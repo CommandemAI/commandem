@@ -186,6 +186,12 @@ enum WorkPaneHandoff: Equatable {
     case sheet(WorkPaneSheet)
     /// The Inbox super-pane on its Approvals tab.
     case approvals
+    /// Replay opened from a pane whose state the user will want back (Run
+    /// Reports with its filter and period, or Monitor). Replay then offers a
+    /// way back to it.
+    case replayFrom(runID: String, back: ReplayReturn)
+    /// Replay's back control.
+    case backFromReplay
 
     var steps: [WorkPaneStep] {
         switch self {
@@ -194,6 +200,8 @@ enum WorkPaneHandoff: Equatable {
         case .replay(let id): return [.openReplay(runID: id)]
         case .receipts(let f): return [.openReceipts(filter: f)]
         case .approvals: return [.openNeedsYouApprovals]
+        case .replayFrom(let id, let back): return [.openReplayFrom(runID: id, back: back)]
+        case .backFromReplay: return [.returnFromReplay]
         // The pane closes BEFORE a sheet is presented: a sheet is never opened
         // from a closing presentation.
         case .sheet(let s): return [.closePane, .openSheet(s)]
@@ -212,6 +220,39 @@ enum WorkPaneStep: Equatable {
     case openReceipts(filter: String)
     case openSheet(WorkPaneSheet)
     case openNeedsYouApprovals
+    case openReplayFrom(runID: String, back: ReplayReturn)
+    case returnFromReplay
+}
+
+/// Where Replay's back control returns to. Run Reports carries its filter and
+/// period so the same report is rebuilt (group selection and scroll position are
+/// not restored). Monitor restores its last-used scope from its own pref.
+enum ReplayReturn: Equatable {
+    case receipts(filter: String, period: ReceiptReportPeriod)
+    case monitor
+
+    var title: String {
+        switch self {
+        case .receipts: return "Run Reports"
+        case .monitor: return ProductWorkspace.monitor.title
+        }
+    }
+}
+
+/// What the window does when a route (palette, menu, notification) asks to
+/// replace the pane that is up. Pure so the order is unit-tested: a sheet
+/// attached to the window means the route cannot be answered now (the
+/// confirmation could not present, and the pane would be replaced beneath the
+/// sheet), unsaved work asks first, anything else opens.
+enum WorkPaneAdmission: Equatable {
+    case open, askFirst, refuseSheetUp
+
+    static func decide(current: WorkPane?, requested: WorkPane,
+                       dirty: Bool, sheetUp: Bool, handoffApproved: Bool) -> WorkPaneAdmission {
+        guard let current, current != requested, !handoffApproved else { return .open }
+        if sheetUp { return .refuseSheetUp }
+        return dirty ? .askFirst : .open
+    }
 }
 
 /// The ONE stable object a pane view and its chrome share. Everything a pane
@@ -229,6 +270,17 @@ final class WorkPaneHost {
     /// Set once by the window's opener (`openWorkPane`).
     @ObservationIgnored var close: () -> Void = {}
     @ObservationIgnored var handoff: (WorkPaneHandoff) -> Void = { _ in }
+
+    /// The window installs `close`/`handoff` as closures over itself, and the
+    /// window holds this host in @State: host -> closure -> window -> host. A
+    /// struct cannot be captured weakly, so the cycle is broken explicitly when
+    /// the window really closes. The next open re-installs both, so this never
+    /// breaks a live pane; it is not tied to a pane's disappearance.
+    func detachOwner() {
+        close = {}
+        handoff = { _ in }
+        pendingTransition = nil
+    }
 
     // MARK: Unsaved work guard
     /// A pane with unsaved work (a Brief draft, a Reviews comment, a paid AI
@@ -249,14 +301,52 @@ final class WorkPaneHost {
     /// drop any copy it keeps for forced dismissals (Brief's draft stash).
     @ObservationIgnored var onDiscard: (() -> Void)?
 
-    /// The dialog's "Discard": close regardless.
+    /// The dialog's "Discard": close regardless, or carry on to the route that
+    /// asked (a palette/notification open of another pane) when one is pending.
     func confirmDiscard() {
         confirmingDiscard = false
         onDiscard?()
-        close()
+        if let go = pendingTransition {
+            pendingTransition = nil
+            go()
+        } else {
+            close()
+        }
     }
 
-    func cancelDiscard() { confirmingDiscard = false }
+    func cancelDiscard() {
+        confirmingDiscard = false
+        pendingTransition = nil
+    }
+
+    // MARK: Transition admission
+    /// A non-pane route (palette, menu, notification) that would replace this
+    /// pane while it holds unsaved work. Kept so "Discard and continue" still
+    /// opens what was asked for and "Keep editing" drops it. Cleared on detach.
+    @ObservationIgnored var pendingTransition: (() -> Void)?
+    /// True while the window executes a hand-off the pane itself chose: those
+    /// close without asking (see `hasUnsavedWork`).
+    @ObservationIgnored var approvingHandoff = false
+
+    /// Ask first for `go`; returns false (caller proceeds) when nothing is at risk.
+    func askBeforeTransition(_ go: @escaping () -> Void) -> Bool {
+        guard hasUnsavedWork() else { return false }
+        pendingTransition = go
+        confirmingDiscard = true
+        return true
+    }
+
+    /// Hand the window a fresh mount token. Every mounted pane instance claims
+    /// one when it installs its handlers, so a re-mount of the SAME pane (a new
+    /// `.id`, e.g. a second Run Reports notification) is distinguishable from its
+    /// predecessor: the predecessor's late `reset(generation:)` is then ignored
+    /// instead of wiping the replacement's handlers. Claiming clears the previous
+    /// instance's handlers, which is right: they belong to a view going away.
+    func claimMount() -> Int {
+        generation += 1
+        clearHandlers()
+        return generation
+    }
 
     // MARK: Pane identity (generation)
     /// Bumped each time a DIFFERENT pane becomes the presented one. A pane view
@@ -380,7 +470,8 @@ struct SuperPaneChrome<Content: View>: View, Equatable {
                             isPresented: Binding(get: { host.confirmingDiscard },
                                                  set: { if !$0 { host.cancelDiscard() } }),
                             titleVisibility: .visible) {
-            Button("Discard and close", role: .destructive) { host.confirmDiscard() }
+            Button(host.pendingTransition == nil ? "Discard and close" : "Discard and continue",
+                   role: .destructive) { host.confirmDiscard() }
             Button("Keep editing", role: .cancel) { host.cancelDiscard() }
         } message: {
             Text(host.unsavedWorkSummary)

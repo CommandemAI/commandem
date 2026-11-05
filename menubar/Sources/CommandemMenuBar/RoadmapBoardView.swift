@@ -442,6 +442,9 @@ struct RoadmapBoardView: View {
         .onChange(of: model.commandemPath) { _ in operationPlan.invalidate() }
         .onDisappear {
             paneHost?.reset(generation: hostGeneration)
+            // rowActions -> closure -> this view value -> rowActions is a retain
+            // cycle: break it when the pane unmounts (a new mount owns a new object).
+            rowActions.detach()
             operationPlan.invalidate()
 #if DEBUG
             previewOperationSelectionProbe?.uninstall()
@@ -473,7 +476,7 @@ struct RoadmapBoardView: View {
         .task {
             // In a pane, Esc first clears the search box (chrome binds Esc once).
             if let paneHost {
-                hostGeneration = paneHost.generation
+                hostGeneration = paneHost.claimMount()
                 paneHost.escapeConsumer = {
                     if searchText.isEmpty { return false }
                     searchText = ""
@@ -1505,7 +1508,11 @@ struct RoadmapBoardView: View {
                 }, onDirtyChange: { dirty in
                     if editorDirty != dirty { editorDirty = dirty }
                 })
-                .id(card.planningRevision)
+                // Keyed by Mission identity, NOT by its planning revision: a save of
+                // Priority or Size (or a poll update) changes the revision, and
+                // re-keying rebuilt every field, wiping unrelated typed text.
+                // The editor reconciles saved changes field by field instead.
+                .id(card.id)
                 if let total = card.tasksTotal, total > 0 {
                     Label("\(card.tasksDone ?? 0) of \(total) tasks complete", systemImage: "checklist")
                         .font(.callout).foregroundStyle(.secondary)
@@ -2111,6 +2118,14 @@ final class PlanRowActions {
     var comment: (CommandemRoadmapBoard.Mission) -> Void = { _ in }
     var togglePin: (CommandemRoadmapBoard.Mission) -> Void = { _ in }
     var setOperationSelection: (CommandemRoadmapBoard.Mission, Bool) -> Void = { _, _ in }
+
+    /// Drops the closures (which capture the owning view) at final unmount.
+    func detach() {
+        select = { _ in }
+        comment = { _ in }
+        togglePin = { _ in }
+        setOperationSelection = { _, _ in }
+    }
 }
 
 /// One table line (Operation checkbox + row + divider) behind an Equatable
@@ -2226,6 +2241,40 @@ enum PlanUnsavedWork {
 /// Typed text in the planning editor that was not submitted yet (priority and
 /// size submit on change, so only the text fields can be pending).
 enum PlanPlanningDraft {
+    struct Fields: Equatable {
+        var priority: Int
+        var estimate: String
+        var start: String
+        var end: String
+        var dependencies: String
+
+        init(priority: Int, estimate: String, start: String, end: String, dependencies: String) {
+            self.priority = priority; self.estimate = estimate; self.start = start
+            self.end = end; self.dependencies = dependencies
+        }
+
+        init(card: CommandemRoadmapBoard.Mission) {
+            self.init(priority: card.priority ?? -1, estimate: card.estimate ?? "",
+                      start: card.plannedStart ?? "", end: card.plannedEnd ?? "",
+                      dependencies: card.dependsOn.joined(separator: ", "))
+        }
+    }
+
+    /// The fields after the SAVED card changed from `old` to `new`: only a field
+    /// whose saved value changed takes the new value; every other field keeps
+    /// what the user has typed.
+    static func reconciled(current: Fields, old: CommandemRoadmapBoard.Mission,
+                           new: CommandemRoadmapBoard.Mission) -> Fields {
+        let o = Fields(card: old), n = Fields(card: new)
+        var f = current
+        if o.priority != n.priority { f.priority = n.priority }
+        if o.estimate != n.estimate { f.estimate = n.estimate }
+        if o.start != n.start { f.start = n.start }
+        if o.end != n.end { f.end = n.end }
+        if o.dependencies != n.dependencies { f.dependencies = n.dependencies }
+        return f
+    }
+
     static func unsubmitted(card: CommandemRoadmapBoard.Mission, start: String, end: String,
                             dependencies: String) -> Bool {
         start != (card.plannedStart ?? "") || end != (card.plannedEnd ?? "")
@@ -2258,6 +2307,8 @@ private struct PlanPlanningEditor: View {
     @State private var plannedStart: String
     @State private var plannedEnd: String
     @State private var dependencies: String
+    /// The saved card the fields were last reconciled against.
+    @State private var seen: CommandemRoadmapBoard.Mission
 
     init(card: CommandemRoadmapBoard.Mission, disabled: Bool,
          onSubmit: @escaping (PlanMutation) -> Void,
@@ -2271,6 +2322,7 @@ private struct PlanPlanningEditor: View {
         _plannedStart = State(initialValue: card.plannedStart ?? "")
         _plannedEnd = State(initialValue: card.plannedEnd ?? "")
         _dependencies = State(initialValue: card.dependsOn.joined(separator: ", "))
+        _seen = State(initialValue: card)
     }
 
     var body: some View {
@@ -2285,12 +2337,17 @@ private struct PlanPlanningEditor: View {
                         Text("P\(value)").tag(value)
                     }
                 }
-                .onChange(of: priority) { value in onSubmit(.priority(value < 0 ? nil : value)) }
+                .onChange(of: priority) { value in
+                    // Not for a value that merely mirrors a saved change (reconcile).
+                    if value != (card.priority ?? -1) { onSubmit(.priority(value < 0 ? nil : value)) }
+                }
                 Picker("Size", selection: $estimate) {
                     Text("No size").tag("")
                     ForEach(["XS", "S", "M", "L", "XL"], id: \.self) { Text($0).tag($0) }
                 }
-                .onChange(of: estimate) { value in onSubmit(.estimate(value.isEmpty ? nil : value)) }
+                .onChange(of: estimate) { value in
+                    if value != (card.estimate ?? "") { onSubmit(.estimate(value.isEmpty ? nil : value)) }
+                }
             }
             .labelsHidden()
             HStack(spacing: Space.xs) {
@@ -2325,6 +2382,18 @@ private struct PlanPlanningEditor: View {
             }
         }
         .disabled(disabled)
+        .onChange(of: card) { _, new in
+            let merged = PlanPlanningDraft.reconciled(
+                current: .init(priority: priority, estimate: estimate, start: plannedStart,
+                               end: plannedEnd, dependencies: dependencies),
+                old: seen, new: new)
+            seen = new
+            if priority != merged.priority { priority = merged.priority }
+            if estimate != merged.estimate { estimate = merged.estimate }
+            if plannedStart != merged.start { plannedStart = merged.start }
+            if plannedEnd != merged.end { plannedEnd = merged.end }
+            if dependencies != merged.dependencies { dependencies = merged.dependencies }
+        }
         .onChange(of: unsubmitted) { _, dirty in onDirtyChange(dirty) }
         .onDisappear { onDirtyChange(false) }
     }

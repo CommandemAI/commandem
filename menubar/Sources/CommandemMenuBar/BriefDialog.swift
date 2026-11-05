@@ -104,7 +104,7 @@ struct BriefEditorView: View {
         .onAppear {
             // The chrome asks before a user-initiated close (x, Esc, selecting a
             // project) while this is true, and owns the confirmation dialog.
-            paneGeneration = paneHost?.generation
+            paneGeneration = paneHost?.claimMount()
             paneHost?.hasUnsavedWork = { draft.isDirty }
             paneHost?.unsavedWorkSummary = "Your standing directives have unsaved edits. Dry-run or Save & Apply writes them."
             paneHost?.onDiscard = { BriefDraftStash.clear(); savedText = content }
