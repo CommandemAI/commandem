@@ -26261,6 +26261,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Combined full native failed naturally on three mounted accessibility observations (6213 passed,142 skipped,3 failed across6358); originals retained. The exact five-method sample reproduced the same three failures with two healthy passes. Adding one explicit contain accessibility group before the new ProjectDetail root identifier restored all five methods, without fixture/assertion edits (matching native0,43.649s). This targets our new capture accessibility scope; explicit native inputs match but the development caller inherited other environment values, so final clean qualification remains required; source and docs are re-frozen before fresh full qualification. Snapshot rendering had a live CPU-active child and completed naturally; no signal or retry. Live captures, delivery and post-owner-relaunch soak remain pending."
     at = "2026-11-05T14:16:20Z"
 
+  [[mission.comment]]
+    text = "Owner directs local build/install now for the presentation, with no push. Final full native, browser, full Go and real-window/live capture checks are skipped at that decision. The last full native on the earlier tree showed 6213 passed,142 skipped,3 failed; the capture accessibility grouping correction only has a five-method matching development PASS, with explicit-input equality but other inherited environment values unattested. Autopilot and browser merges already completed are retained; the unstarted CSS branch is deferred. Final docs restamp is deferred because it is not one quick step. Preserve owner dirty guides by dropping the overlapping Usage guide paragraph from this branch (the CLI/HTML docs remain). Normal commit hooks and the normal post-merge release build/install still apply; compile errors stop delivery. Soak is deferred and has NOT passed; tests, fixes and any normal revert wait until after the presentation."
+    at = "2026-11-05T14:35:30Z"
+
 [[mission]]
   id = "m-69e3a80c"
   title = "Make autopilot verifier scheduling and stop exits honest"
