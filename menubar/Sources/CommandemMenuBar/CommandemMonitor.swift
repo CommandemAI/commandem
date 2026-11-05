@@ -538,3 +538,150 @@ func monitorStatusColor(_ status: String) -> MonitorColor {
 enum MonitorColor: String {
     case up, down, unknown
 }
+
+
+// MARK: - Tolerant `observe` decoding
+//
+// The Go side marshals with `omitempty` and may emit `null` for a nil slice, so
+// every list can be absent or null. Requiring them failed the whole snapshot
+// on one row (516 real signals, one gate result with no `evidence` key: the
+// Monitor read "unavailable"). Rules: a list is absent/null == empty; one
+// malformed signal drops that signal, not the snapshot; a malformed gate
+// drops the gate, not its signal. Required scalar identity fields stay
+// required (a row without an id is not a row).
+
+private struct DiscardedElement: Decodable { init(from decoder: Decoder) throws {} }
+
+/// An array whose malformed elements are dropped (and counted) rather than
+/// failing the whole array.
+private struct LossyList<Element: Decodable>: Decodable {
+    let items: [Element]
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        var out: [Element] = []
+        var dropped = 0
+        while !container.isAtEnd {
+            if let element = try? container.decode(Element.self) {
+                out.append(element)
+            } else {
+                dropped += 1
+                _ = try? container.decode(DiscardedElement.self)
+            }
+        }
+        if dropped > 0 {
+            FileHandle.standardError.write(
+                Data("commandem-menubar: observe dropped \(dropped) malformed signal(s)\n".utf8))
+        }
+        items = out
+    }
+}
+
+extension KeyedDecodingContainer {
+    fileprivate func list<T: Decodable>(_ type: T.Type, _ key: Key) throws -> [T] {
+        try decodeIfPresent([T].self, forKey: key) ?? []
+    }
+    fileprivate func lossySignals(_ key: Key) throws -> [CommandemMonitor.Signal] {
+        try decodeIfPresent(LossyList<CommandemMonitor.Signal>.self, forKey: key)?.items ?? []
+    }
+}
+
+extension CommandemMonitor.Snapshot {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        generation = try c.decodeIfPresent(String.self, forKey: .generation)
+        generatedAt = try c.decode(String.self, forKey: .generatedAt)
+        signals = try c.lossySignals(.signals)
+        sources = try c.decodeIfPresent([String: CommandemMonitor.SourceStatus].self, forKey: .sources) ?? [:]
+    }
+}
+
+extension CommandemMonitor.Delta {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        baseGeneration = try c.decode(String.self, forKey: .baseGeneration)
+        generation = try c.decode(String.self, forKey: .generation)
+        generatedAt = try c.decode(String.self, forKey: .generatedAt)
+        upsert = try c.lossySignals(.upsert)
+        remove = try c.list(String.self, .remove)
+        sources = try c.decodeIfPresent([String: CommandemMonitor.SourceStatus].self, forKey: .sources) ?? [:]
+    }
+}
+
+extension CommandemMonitor.Signal {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        source = try c.decode(String.self, forKey: .source)
+        kind = try c.decode(String.self, forKey: .kind)
+        state = try c.decode(String.self, forKey: .state)
+        severity = try c.decode(String.self, forKey: .severity)
+        summary = try c.decode(String.self, forKey: .summary)
+        evidence = try c.decodeIfPresent(String.self, forKey: .evidence) ?? ""
+        observedAt = try c.decode(String.self, forKey: .observedAt)
+        freshUntil = try c.decode(String.self, forKey: .freshUntil)
+        project = try c.decodeIfPresent(String.self, forKey: .project)
+        agent = try c.decodeIfPresent(String.self, forKey: .agent)
+        provider = try c.decodeIfPresent(String.self, forKey: .provider)
+        account = try c.decodeIfPresent(String.self, forKey: .account)
+        node = try c.decodeIfPresent(String.self, forKey: .node)
+        correlationKey = try c.decodeIfPresent(String.self, forKey: .correlationKey)
+        references = try c.list(CommandemMonitor.Reference.self, .references)
+        actions = try c.list(String.self, .actions)
+        // A malformed gate drops the gate, never its signal.
+        gate = (try? c.decodeIfPresent(CommandemMonitor.GateResult.self, forKey: .gate)) ?? nil
+        stale = try c.decodeIfPresent(Bool.self, forKey: .stale)
+        effectiveSeverity = try c.decodeIfPresent(String.self, forKey: .effectiveSeverity)
+        unconfirmed = try c.decodeIfPresent(Bool.self, forKey: .unconfirmed)
+        ageUnknown = try c.decodeIfPresent(Bool.self, forKey: .ageUnknown)
+        agesOutAt = try c.decodeIfPresent(String.self, forKey: .agesOutAt)
+    }
+}
+
+extension CommandemMonitor.GateResult {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        contractID = try c.decode(String.self, forKey: .contractID)
+        contractRevision = try c.decode(String.self, forKey: .contractRevision)
+        status = try c.decode(String.self, forKey: .status)
+        claims = try c.list(CommandemMonitor.GateClaim.self, .claims)
+        protectedInputs = try c.list(CommandemMonitor.GateProtectedInput.self, .protectedInputs)
+        evidence = try c.list(CommandemMonitor.GateEvidence.self, .evidence)
+        limitations = try c.list(String.self, .limitations)
+        legacy = try c.decodeIfPresent(CommandemMonitor.GateLegacy.self, forKey: .legacy)
+    }
+}
+
+extension CommandemMonitor.GateClaim {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        claimID = try c.decode(String.self, forKey: .claimID)
+        statement = try c.decode(String.self, forKey: .statement)
+        status = try c.decode(String.self, forKey: .status)
+        checks = try c.list(CommandemMonitor.GateCheck.self, .checks)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+    }
+}
+
+extension CommandemMonitor.GateCheck {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        checkID = try c.decode(String.self, forKey: .checkID)
+        status = try c.decode(String.self, forKey: .status)
+        durationMS = try c.decodeIfPresent(Int64.self, forKey: .durationMS) ?? 0
+        evidenceIDs = try c.list(String.self, .evidenceIDs)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+    }
+}
+
+extension CommandemMonitor.GateProtectedInput {
+    enum CodingKeys: String, CodingKey { case kind, path, status }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(String.self, forKey: .kind)
+        path = try c.decodeIfPresent(String.self, forKey: .path)
+        // `status` is omitempty on the Go side.
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? ""
+    }
+}
