@@ -117,7 +117,9 @@ struct ProjectOverviewContent: View {
         case .ok(let list):
             HomeCard("Agents", systemImage: "person.2", count: list.totalCount,
                      accessory: {
-                Text("Running only when a worker is verified").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                Text(list.rows.contains { $0.stateLabel == "Unknown" }
+                     ? "Unknown: owner or process state could not be confirmed"
+                     : "Last observed app and worker state").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
             }, content: {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     ForEach(list.rows) { OverviewAgentRowView(row: $0, open: open) }
@@ -380,9 +382,6 @@ private struct OverviewAgentRowView: View {
                 Text((row.taskIsRecorded ? "Recorded task: " : "") + OverviewText.headline(task, limit: 140))
                     .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                     .lineLimit(1).truncationMode(.tail).padding(.leading, 22)
-            } else if row.count == 1 {
-                Text("No task reported").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
-                    .padding(.leading, 22)
             }
         }
         .accessibilityElement(children: .contain)

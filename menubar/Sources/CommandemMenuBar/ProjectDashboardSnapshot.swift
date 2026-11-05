@@ -106,6 +106,8 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
         let account: String?
         let state: String
         let liveVerified: Bool
+        let appOwnedState: Bool?
+        let lastTurnEnd: String?
         let currentTask: String?
         // A stored/queued label is not evidence of current execution.
         let recordedTask: String?
@@ -116,6 +118,7 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
         let actions: TrackerActions
         enum CodingKeys: String, CodingKey {
             case kind, id, agent, model, account, state, liveVerified = "live_verified"
+            case appOwnedState = "app_owned_state", lastTurnEnd = "last_turn_end"
             case currentTask = "current_task", recordedTask = "recorded_task"
             case runID = "run_id", sessionID = "session_id"
             case lastCompleted = "last_completed", actions
