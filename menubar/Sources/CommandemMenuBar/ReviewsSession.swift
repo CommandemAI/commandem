@@ -30,11 +30,19 @@ final class ReviewsSession {
     /// Written through by rows; rows read it only at creation, so keystrokes
     /// never invalidate another row's body.
     @ObservationIgnored var comments: [String: String] = [:]
+    /// When each comment was last edited, for the absent-PR expiry rule.
+    @ObservationIgnored private var commentEditedAt: [String: Date] = [:]
 
     func comment(for id: String) -> String { comments[id] ?? "" }
 
     func setComment(_ text: String, for id: String) {
-        if text.isEmpty { comments[id] = nil } else { comments[id] = text }
+        if text.isEmpty {
+            comments[id] = nil
+            commentEditedAt[id] = nil
+        } else {
+            comments[id] = text
+            commentEditedAt[id] = Date()
+        }
     }
 
     /// Starts one AI review for `id` unless one is already running. The work
@@ -50,18 +58,31 @@ final class ReviewsSession {
         }
     }
 
-    /// After a SUCCESSFUL load: a comment for a PR that left the list (merged or
-    /// closed) is dropped, since there is nothing to post it on. A PAID result is
-    /// kept for `resultRetention` even when its PR is absent, because the CLI's
-    /// per-project fan-out can return a short list, and discarding paid work on
-    /// a short list would be the worse error. A running review is never discarded.
+    /// After a SUCCESSFUL load. A successful envelope is NOT proof that an absent
+    /// PR closed: the CLI's per-project fan-out drops a project's error and still
+    /// returns success, so a network/auth/rate-limit failure yields a short list.
+    /// Deleting on absence therefore destroyed typed comments and paid results on a
+    /// transient failure. Instead both are kept while the PR is absent and expire
+    /// by a clear rule: a PAID result 24h after it landed, a typed comment 14 days
+    /// after its last edit (typed work is dearer than a result that can be re-run).
+    /// A PR still in the list is never expired, and clearing the field is the
+    /// owner's explicit discard. A running review is never discarded.
     static let resultRetention: TimeInterval = 24 * 3600
+    static let commentRetention: TimeInterval = 14 * 24 * 3600
 
     func prune(keeping ids: [String], now: Date = Date()) {
         let keep = Set(ids)
         for id in results.keys where !keep.contains(id) {
             if let r = results[id], now.timeIntervalSince(r.at) > Self.resultRetention { results[id] = nil }
         }
-        for id in comments.keys where !keep.contains(id) { comments[id] = nil }
+        for id in comments.keys where !keep.contains(id) {
+            // A comment with no stamp (should not happen) is stamped now, never dropped.
+            let edited = commentEditedAt[id] ?? now
+            commentEditedAt[id] = edited
+            if now.timeIntervalSince(edited) > Self.commentRetention {
+                comments[id] = nil
+                commentEditedAt[id] = nil
+            }
+        }
     }
 }

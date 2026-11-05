@@ -66,16 +66,32 @@ final class ReviewsRunnerPaneTests: XCTestCase {
     }
 
     @MainActor
-    func testPruneDropsCommentsForGonePRsButKeepsRecentPaidResults() async {
+    func testPruneKeepsTypedCommentsAndPaidResultsWhenAPRIsAbsentFromOneList() async {
         let s = ReviewsSession()
         s.setComment("c", for: "gone#1")
         s.startAIReview(id: "gone#1") { ["paid"] }
         for _ in 0..<200 where s.loadingIDs.contains("gone#1") { await Task.yield() }
+        // A short (partial but successful) list from the CLI's per-project fan-out
+        // must not destroy typed work: absence is not proof the PR closed.
         s.prune(keeping: ["other#2"])
-        XCTAssertEqual(s.comment(for: "gone#1"), "")
+        XCTAssertEqual(s.comment(for: "gone#1"), "c", "a typed comment survives one short list")
         XCTAssertNotNil(s.results["gone#1"], "a short list from the CLI must not discard paid work")
-        s.prune(keeping: ["other#2"], now: Date().addingTimeInterval(ReviewsSession.resultRetention + 60))
+        // A PR that stays absent past the retention window is expired, comment and result.
+        let later = Date().addingTimeInterval(14 * 86400 + 60)
+        s.prune(keeping: ["other#2"], now: later)
+        XCTAssertEqual(s.comment(for: "gone#1"), "", "expired by rule after two weeks absent")
         XCTAssertNil(s.results["gone#1"])
+    }
+
+    @MainActor
+    func testAPRThatReappearsKeepsItsCommentAndTheOwnerCanStillDiscardIt() {
+        let s = ReviewsSession()
+        s.setComment("draft", for: "api#7")
+        s.prune(keeping: ["other#2"])
+        s.prune(keeping: ["api#7"])
+        XCTAssertEqual(s.comment(for: "api#7"), "draft")
+        s.setComment("", for: "api#7")
+        XCTAssertEqual(s.comment(for: "api#7"), "", "clearing the field is the owner's discard")
     }
 
     // MARK: Reviews focus without a remount
