@@ -2832,8 +2832,11 @@ struct CommandemWindowView: View {
         switch pane {
         case .receipts:
             let runID = model.pendingReceiptsRunID
+            let textFilter = model.pendingReceiptsFilter
             model.pendingReceiptsRunID = nil
+            model.pendingReceiptsFilter = nil
             if let runID { openReceiptsInputs(filter: runID, focusedRun: true, debrief: nil) }
+            else if let textFilter { openReceiptsInputs(filter: textFilter, focusedRun: false, debrief: nil) }
             else { openReceiptsInputs(filter: "", focusedRun: false, debrief: nil) }
         case .replay:
             // Read first, assign only when something is named: a bare command with

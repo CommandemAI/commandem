@@ -60,13 +60,17 @@ type LastCompleted struct {
 	FinishedAt time.Time `json:"finished_at"`
 }
 type TrackerRow struct {
-	Kind          string         `json:"kind"`
-	ID            string         `json:"id"`
-	Agent         *string        `json:"agent"`
-	Model         *string        `json:"model"`
-	Account       *string        `json:"account"`
-	State         string         `json:"state"`
-	LiveVerified  bool           `json:"live_verified"`
+	Kind         string  `json:"kind"`
+	ID           string  `json:"id"`
+	Agent        *string `json:"agent"`
+	Model        *string `json:"model"`
+	Account      *string `json:"account"`
+	State        string  `json:"state"`
+	LiveVerified bool    `json:"live_verified"`
+	// The recorded live app owner owns this exact proxy generation. State is
+	// its turn-boundary observation, separate from a verified run worker.
+	AppOwnedState bool           `json:"app_owned_state,omitempty"`
+	LastTurnEnd   *string        `json:"last_turn_end,omitempty"`
 	CurrentTask   *string        `json:"current_task"`
 	RecordedTask  *string        `json:"recorded_task"`
 	RunID         *string        `json:"run_id"`
@@ -140,6 +144,15 @@ type Inputs struct {
 	// liveness-checked before the overall deadline; a nonzero count makes
 	// Needs-you partial rather than clear.
 	WorkerUnverified func() int `json:"-"`
+	// WorkerAlive, when set, says an in-flight run's worker process is VERIFIED
+	// alive: the pid exists and its start time matches the one the run recorded
+	// (a recycled pid or a legacy run with no recorded start is not alive here).
+	// It is the only source of a tracker row's live_verified=true. Nil, a
+	// run with no pid, or a check that could not finish means false, never a guess.
+	WorkerAlive func(agents.AgentRun) bool `json:"-"`
+	// LaneOwned verifies the owner/proxy birth identities and their ancestry. A stored
+	// busy/idle string alone never earns app-owned state or delivery authority.
+	LaneOwned func(chatlanes.Entry) bool `json:"-"`
 }
 
 func text(s string) *string {
@@ -263,7 +276,7 @@ func disabledActions() Actions {
 // sessions remain separate rows. No title, preview, provider default or timing
 // heuristic can supply a task/account/model or bind a receipt.
 func Build(in Inputs) Dashboard {
-	d := Dashboard{SchemaVersion: 1, Project: in.Identity, ObservedAt: in.Now.UTC(), AccountSlots: Slots{Status: "unavailable", Reason: "Account-bound lane capacity is not delivered."}, Limits: []string{"Stored observations do not verify process liveness, delivery, or account capacity."}, Sources: map[string]Source{"lanes": in.LaneSource, "runs": in.RunSource, "receipts": in.ReceiptSource, "snapshot": in.SnapshotSource}}
+	d := Dashboard{SchemaVersion: 1, Project: in.Identity, ObservedAt: in.Now.UTC(), AccountSlots: Slots{Status: "unavailable", Reason: "Account-bound lane capacity is not delivered."}, Limits: []string{"Only explicitly marked process observations verify runtime identity; delivery and account capacity remain unverified."}, Sources: map[string]Source{"lanes": in.LaneSource, "runs": in.RunSource, "receipts": in.ReceiptSource, "snapshot": in.SnapshotSource}}
 	rows := []TrackerRow{}
 	used := map[int]bool{}
 	if available(in.LaneSource) {
@@ -279,6 +292,10 @@ func Build(in Inputs) Dashboard {
 				id = "unaddressed-lane"
 			}
 			row := TrackerRow{Kind: "lane", ID: id, Agent: l.Agent, State: l.State, SessionID: l.SessionID, Actions: disabledActions()}
+			if in.LaneOwned != nil && in.LaneOwned(l) {
+				row.AppOwnedState = true
+				row.LastTurnEnd = l.LastTurnEnd
+			}
 			matches := []int{}
 			if available(in.RunSource) && l.SessionID != nil && *l.SessionID != "" && l.Agent != nil && *l.Agent != "" {
 				for k, r := range in.Runs {
@@ -331,7 +348,7 @@ func Build(in Inputs) Dashboard {
 			rows = append(rows, row)
 		}
 	}
-	trackerSource := Source{Status: "available", Reason: "Stored lane/run observations; liveness and delivery are not verified."}
+	trackerSource := Source{Status: "available", Reason: "Stored observations; owner-bound lane state and verified workers are explicitly marked per row. Delivery is not verified."}
 	if !available(in.LaneSource) && !available(in.RunSource) {
 		trackerSource = unavailable("Neither lane nor run observations are available.")
 	} else if !available(in.LaneSource) || !available(in.RunSource) {
@@ -414,6 +431,7 @@ func attachRun(row *TrackerRow, r agents.AgentRun, in Inputs) {
 	}
 	if r.Phase == agents.Planning || r.Phase == agents.Executing {
 		row.CurrentTask = text(displayTaskPreview(r.Task))
+		row.LiveVerified = in.WorkerAlive != nil && in.WorkerAlive(r)
 	}
 	if !available(in.ReceiptSource) || r.RunID == "" {
 		return

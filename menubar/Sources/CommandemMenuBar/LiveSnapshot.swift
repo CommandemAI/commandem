@@ -1623,6 +1623,47 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .overview
                 await settle(4.0) // dashboard CLI read + document build
                 capture("live-15b-overview-tab")
+                // OVERVIEW of the three projects the redesign was judged on, at
+                // single-pane and two-pane widths, over the real registry; plus an
+                // idle render census on the first one (nothing changing).
+                for (i, name) in ["Commandem", "a tester-3D-Portfolio", "beacon"].enumerated()
+                where model.projects.contains(where: { $0.name == name }) {
+                    ChatRegistry.shared.viewState(for: name).tab = .chat
+                    await settle(0.5)
+                    model.navigate(to: name)
+                    ChatRegistry.shared.viewState(for: name).tab = .overview
+                    await settle(6.0) // dashboard read + receipts + git history
+                    capture("live-15f-overview-\(name)-single")
+                    if i == 0 {
+                        let names = ["ProjectOverviewTab", "ProjectOverviewContent", "OverviewCommitsCard", "OverviewRunsCard", "CommandemWindow"]
+                        let before = names.map { RenderWatch.evaluationCount(for: $0) }
+                        await settle(12)
+                        let after = names.map { RenderWatch.evaluationCount(for: $0) }
+                        let line = zip(names, zip(before, after)).map { "\($0) \(Double($1.1 - $1.0) / 12)/s" }.joined(separator: "; ")
+                        log("overview idle census (12s): \(line)")
+                    }
+                    model.pendingWindowCommand = "toggleSecondPane"
+                    await settle(0.8)
+                    ChatRegistry.shared.viewState(for: name, secondary: true).tab = .overview
+                    await settle(5.0)
+                    capture("live-15g-overview-\(name)-two-pane")
+                    model.pendingWindowCommand = "toggleSecondPane"
+                    await settle(0.8)
+                }
+                // Click paths that go through the window's command route: send each
+                // command the Overview sends and check the window consumed it.
+                for d in [OverviewDestination.usage, .monitor, .agents, .approvals, .receipts(filter: "Commandem")] {
+                    guard let cmd = d.windowCommand else { continue }
+                    if case .receipts(let f) = d { model.pendingReceiptsFilter = f }
+                    model.pendingWindowCommand = cmd
+                    await settle(1.5)
+                    log("overview click path \(cmd): consumed=\(model.pendingWindowCommand == nil)")
+                    model.pendingWindowCommand = WorkPane.closeCommand
+                    await settle(0.6)
+                }
+                model.navigate(to: chatty)
+                ChatRegistry.shared.viewState(for: chatty).tab = .overview
+                await settle(1.0)
                 // A SAVED legacy "overview" Roadmap sub-tab must open Missions
                 // under Roadmap (it used to be the Overview document).
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat

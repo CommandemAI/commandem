@@ -8,6 +8,8 @@ final class AgentCopyGuardTests: XCTestCase {
     // Routing identifiers/model IDs are not copy; the lexer excludes those
     // separately, but still checks a bare name passed to a UI text constructor.
     private static let allowed: [(file: String, substring: String)] = [
+        ("ProjectOverviewModel.swift", "Claude only: about "), // Dollars exist only for the Claude sessions (Codex has no price table); the tile must say so.
+        ("ProjectOverviewModel.swift", "The legacy tokens total covers Claude main sessions only"), // Names why the old total is not used.
         ("AgentSetupObservation.swift", "claude auth status --json"), // Exact Go-owned setup probe provenance, not display copy; changing the wire token would reject valid observations.
         ("AgentBuilderSheet.swift", "Sets which engine this agent is routed to. Create always writes a Claude file now; "), // Genuinely Claude-specific today: agents --create always compiles the Claude target regardless of the chosen engine (CLAUDE.md's "agents --create" doc: "+ its compiled claude target, legacy --create parity"); other engines only land from Compile. Not selected-agent display copy.
         ("PrivateDemoLaunch.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude runtime environment binding for its empty private config root; never displayed as selected-agent copy.

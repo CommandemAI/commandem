@@ -1636,24 +1636,35 @@ enum Snapshot {
         }
     }
 
-    /// Six passive synthetic Region shots, not a Roadmap/root routing proof.
-    static func renderProjectDashboardSamples(into dir: String) {
-        let samples: [ProjectDashboardSnapshotFixtures.Sample]
-        do { samples = try ProjectDashboardSnapshotFixtures.makeSamples() }
-        catch {
-            FileHandle.standardError.write(Data("commandem-snapshot: dashboard fixture did not settle; required images were not rendered.\n".utf8))
-            preconditionFailure("Synthetic dashboard snapshot fixture did not settle")
-        }
-        var all = samples
-        // Healthy realistic-shape cases (Overview polish): quiet fresh sources.
-        for (kind, name, width, dark) in [(ProjectDashboardSnapshotFixtures.HealthyKind.needsItem, "22-dashboard-healthy-needs-wide-dark", CGFloat(900), true),
-                                          (.clear, "22-dashboard-healthy-clear-narrow-light", CGFloat(420), false)] {
-            if let extra = try? ProjectDashboardSnapshotFixtures.makeHealthySample(kind, name: name, width: width, dark: dark) { all.append(extra) }
-        }
-        defer { all.forEach { $0.retire() } }
-        for sample in all {
-            FileHandle.standardError.write(Data("commandem-snapshot: rendering \(sample.name) (synthetic Region only).\n".utf8))
-            shot(sample.name, into: dir, size: sample.size) { sample.view }
+    /// Synthetic Overview states (no real data): busy, calm, older receipts without
+    /// titles or verdicts, failed sources and empty, at single-pane (1200) and
+    /// two-pane (620) widths in both appearances. Real projects are captured by the
+    /// live-snapshot harness.
+    static func renderProjectOverviewSamples(into dir: String) {
+        let now = Date()
+        for sample in ProjectOverviewSnapshotData.samples(now: now) {
+            let model = ProjectOverviewModel.make(sample.inputs, now: now)
+            let hoverDay: Date? = sample.name == "busy" ? {
+                guard case .ok(let c) = model.commits else { return nil }
+                return c.max { $0.count < $1.count }?.day
+            }() : nil
+            for width in [CGFloat(1200), 620] {
+                for dark in [true, false] {
+                    let name = "overview-\(sample.name)-\(Int(width))-\(dark ? "dark" : "light")"
+                    withAppearancePref(dark: dark) {
+                        func page() -> AnyView {
+                            AnyView(ProjectOverviewContent(model: model, width: width, previewHoverDay: hoverDay)
+                                .padding(Space.lg)
+                                .frame(width: width, alignment: .topLeading)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .preferredColorScheme(dark ? .dark : .light))
+                        }
+                        let probe = NSHostingView(rootView: page())
+                        probe.frame = CGRect(x: 0, y: 0, width: width, height: 10)
+                        shot(name, into: dir, size: CGSize(width: width, height: max(300, ceil(probe.fittingSize.height) + 24))) { page() }
+                    }
+                }
+            }
         }
     }
 
@@ -1672,7 +1683,7 @@ enum Snapshot {
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
         renderNextWaitingLine(into: dir)
-        renderProjectDashboardSamples(into: dir)
+        renderProjectOverviewSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

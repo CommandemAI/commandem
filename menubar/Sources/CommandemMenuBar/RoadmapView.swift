@@ -1824,14 +1824,39 @@ struct RoadmapView: View {
     }
 
     private var dashboardPage: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            ProjectDashboardRegion(project: project, controller: dashboardController,
-                findPaneKey: findPaneKey,
-                onOpenMissions: { openRoadmapTab(.missions) },
-                onOpenNews: { openRoadmapTab(.news) })
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ProjectOverviewTab(project: project, controller: dashboardController, model: model,
+                           findPaneKey: findPaneKey, missionCounts: overviewMissionCounts,
+                           newsUnread: loading ? nil : newsUnreadCount,
+                           open: openOverviewDestination)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Counts from this view's own Roadmap load: no second roadmap read.
+    private var overviewMissionCounts: OverviewSource<OverviewMissionCounts> {
+        if loading { return .unavailable("The roadmap is still loading") }
+        func n(_ s: String) -> Int { missions.filter { $0.status == s }.count }
+        return .ok(OverviewMissionCounts(done: n("done"), now: n("now"), next: n("next"), later: n("later")))
+    }
+
+    /// Every Overview click goes through an existing route: the Roadmap sub-tabs,
+    /// the project tab switch, or the window's one-shot command route.
+    private func openOverviewDestination(_ d: OverviewDestination) {
+        switch d {
+        case .missions: openRoadmapTab(.missions)
+        case .news: openRoadmapTab(.news)
+        case .diff: openProjectTab?(.diff)
+        case .chat: openProjectTab?(.chat)
+        case .usage:
+            model.openUsage(for: project)
+        case .monitor, .agents, .approvals:
+            model.pendingWindowCommand = d.windowCommand
+        case .receipts(let filter):
+            model.pendingReceiptsFilter = filter
+            model.pendingWindowCommand = d.windowCommand
+        case .receiptRun(let id):
+            model.pendingReceiptsRunID = id
+            model.pendingWindowCommand = d.windowCommand
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: header

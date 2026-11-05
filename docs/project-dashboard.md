@@ -26,11 +26,15 @@ The notice is part of the displayed value and must remain visible in Overview, e
 
 ## Overview delivery
 
-The native Overview will use one selectable document with bounded sections for Needs you, Agent tracker, Now/Next, Project News and Health. Existing saved project tab choices remain respected. A project without a saved choice adopts Overview. Existing explicit global preferences are treated as saved choices.
+The Overview tab is a page of cards: a row of vitals tiles (checks, uncommitted files, ahead/behind, Missions done, runs in 7 days, tokens in 30 days), Needs you, Agents, Missions with task meters, a 30-day commits chart, a run-outcomes chart (drawn only when runs span three or more days), What changed and Health (monitor and workbenches). Existing saved project tab choices remain respected. A project without a saved choice adopts Overview.
 
-Overview reuses the existing stream for coalesced refreshes rather than introducing a polling loop per section. Hidden views release their subscription. Unresolved or unauthorized lane actions explain why they are unavailable; they do not route to another lane or send to a whole project.
+Figures that come from saved records say so once in the header ("Saved data, read 3m ago"). A source that failed or was never measured reads Unknown or collapses to one line with its reason; it is never drawn as zero, an empty bar or an all-clear. Commit counts come from git history, run outcomes from `queue --receipts`, and Mission counts from the Roadmap view's own load.
 
-The already-shipped style-only News badge retains its existing timestamp-based seen behavior. This model does not claim the stronger published-and-exposed seen semantics from the design.
+A run reads Running only when its worker is verified alive (pid and start time match the run record). A chat-lane ledger entry is never verified live. Finished runs older than a day collapse to one line and are not counted as agents.
+
+"Verified" means a passed outcome gate. `queue --receipts --json` adds a derived `verdict` (`outcome`, `gate_state`, `gate_source`, optional `note`) per receipt, computed by the same gate reading Debrief uses; a passing plain verify command reads Unverified with a note saying so. New receipts also carry an optional `title`; older receipts have none.
+
+Tiles with an existing destination open it: Uncommitted opens Diff, Missions done opens Missions, Runs opens Run Reports for the project, Tokens opens Usage and Checks opens Monitor. Needs-you rows open Inbox approvals, Agent runs or the run's report. Steer and Stop remain unavailable. See [the design](design-project-dashboard.md) for the ledger of what the earlier page offered and where each item went.
 
 ## Needs you and task titles (Overview polish)
 
