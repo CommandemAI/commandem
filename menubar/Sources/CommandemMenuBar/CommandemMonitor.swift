@@ -53,6 +53,9 @@ enum CommandemMonitor {
         let generatedAt: String
         let signals: [Signal]
         let sources: [String: SourceStatus]
+        /// Signals in the payload that could not be decoded and were dropped.
+        /// Carried in the value (not only logged) so the view can say so.
+        var droppedSignals: Int = 0
 
         enum CodingKeys: String, CodingKey {
             case generation, signals, sources
@@ -69,6 +72,8 @@ enum CommandemMonitor {
         let upsert: [Signal]
         let remove: [String]
         let sources: [String: SourceStatus]
+        /// Upserted signals that could not be decoded and were dropped.
+        var droppedSignals: Int = 0
 
         enum CodingKeys: String, CodingKey {
             case generation, upsert, remove, sources
@@ -131,6 +136,28 @@ enum CommandemMonitor {
             .map(\.0)
     }
 
+    /// What the Monitor says about signals it could not read. A snapshot with
+    /// NO readable signals but some dropped is a FAILED read, never "empty";
+    /// a large share (half or more) dropped is a PARTIAL snapshot.
+    struct UnreadableNotice: Equatable {
+        let text: String
+        let failed: Bool
+    }
+
+    static func unreadableNotice(dropped: Int, readable: Int) -> UnreadableNotice? {
+        guard dropped > 0 else { return nil }
+        let total = dropped + readable
+        if readable == 0 {
+            return UnreadableNotice(text: "Snapshot unreadable: all \(dropped) signal\(dropped == 1 ? "" : "s") could not be read",
+                                    failed: true)
+        }
+        if dropped * 2 >= total {
+            return UnreadableNotice(text: "Partial snapshot: \(dropped) of \(total) signals could not be read",
+                                    failed: false)
+        }
+        return UnreadableNotice(text: "\(dropped) signal\(dropped == 1 ? "" : "s") could not be read", failed: false)
+    }
+
     static func applying(_ delta: Delta, to snapshot: Snapshot) -> Snapshot? {
         applying([delta], to: snapshot)
     }
@@ -162,12 +189,14 @@ enum CommandemMonitor {
         var byID = Dictionary(uniqueKeysWithValues: snapshot.signals.map { ($0.id, $0) })
         var expectedBase = startGeneration
         var last: Delta?
+        var dropped = snapshot.droppedSignals
         for delta in deltas {
             guard delta.schemaVersion == snapshot.schemaVersion,
                   delta.baseGeneration == expectedBase else { return nil }
             for id in delta.remove { byID.removeValue(forKey: id) }
             for signal in delta.upsert { byID[signal.id] = signal }
             expectedBase = delta.generation
+            dropped += delta.droppedSignals
             last = delta
         }
         // An empty batch is a no-op (never produced by the stream's own
@@ -176,7 +205,7 @@ enum CommandemMonitor {
         guard let last else { return snapshot }
         return Snapshot(schemaVersion: snapshot.schemaVersion, generation: last.generation,
                         generatedAt: last.generatedAt, signals: sortedSignals(byID.values),
-                        sources: last.sources)
+                        sources: last.sources, droppedSignals: dropped)
     }
 
     static func transitions(for delta: Delta) -> [Transition] {
@@ -556,6 +585,7 @@ private struct DiscardedElement: Decodable { init(from decoder: Decoder) throws 
 /// failing the whole array.
 private struct LossyList<Element: Decodable>: Decodable {
     let items: [Element]
+    let dropped: Int
     init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         var out: [Element] = []
@@ -573,6 +603,7 @@ private struct LossyList<Element: Decodable>: Decodable {
                 Data("commandem-menubar: observe dropped \(dropped) malformed signal(s)\n".utf8))
         }
         items = out
+        self.dropped = dropped
     }
 }
 
@@ -580,8 +611,9 @@ extension KeyedDecodingContainer {
     fileprivate func list<T: Decodable>(_ type: T.Type, _ key: Key) throws -> [T] {
         try decodeIfPresent([T].self, forKey: key) ?? []
     }
-    fileprivate func lossySignals(_ key: Key) throws -> [CommandemMonitor.Signal] {
-        try decodeIfPresent(LossyList<CommandemMonitor.Signal>.self, forKey: key)?.items ?? []
+    fileprivate func lossySignals(_ key: Key) throws -> (items: [CommandemMonitor.Signal], dropped: Int) {
+        let list = try decodeIfPresent(LossyList<CommandemMonitor.Signal>.self, forKey: key)
+        return (list?.items ?? [], list?.dropped ?? 0)
     }
 }
 
@@ -591,7 +623,9 @@ extension CommandemMonitor.Snapshot {
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         generation = try c.decodeIfPresent(String.self, forKey: .generation)
         generatedAt = try c.decode(String.self, forKey: .generatedAt)
-        signals = try c.lossySignals(.signals)
+        let lossy = try c.lossySignals(.signals)
+        signals = lossy.items
+        droppedSignals = lossy.dropped
         sources = try c.decodeIfPresent([String: CommandemMonitor.SourceStatus].self, forKey: .sources) ?? [:]
     }
 }
@@ -603,7 +637,9 @@ extension CommandemMonitor.Delta {
         baseGeneration = try c.decode(String.self, forKey: .baseGeneration)
         generation = try c.decode(String.self, forKey: .generation)
         generatedAt = try c.decode(String.self, forKey: .generatedAt)
-        upsert = try c.lossySignals(.upsert)
+        let lossy = try c.lossySignals(.upsert)
+        upsert = lossy.items
+        droppedSignals = lossy.dropped
         remove = try c.list(String.self, .remove)
         sources = try c.decodeIfPresent([String: CommandemMonitor.SourceStatus].self, forKey: .sources) ?? [:]
     }

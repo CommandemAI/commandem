@@ -86,6 +86,15 @@ struct MonitorView: View {
             } else if loading && snapshot == nil {
                 ProgressView("Collecting operational signals…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if allSignals.isEmpty, let snapshot, snapshot.droppedSignals > 0 {
+                // Nothing readable but rows were dropped: a failed read, not "no signals".
+                ContentUnavailableCompat(
+                    title: "\(ProductWorkspace.monitor.title) could not read its signals",
+                    systemImage: "exclamationmark.triangle",
+                    description: CommandemMonitor.unreadableNotice(dropped: snapshot.droppedSignals, readable: 0)?.text
+                        ?? "Signals could not be read.") {
+                        Button("Retry") { Task { await refresh() } }
+                    }
             } else if allSignals.isEmpty {
                 ContentUnavailableCompat(
                     title: "No operational signals",
@@ -163,6 +172,14 @@ struct MonitorView: View {
     }
 
     @ViewBuilder private var sourceHealthLine: some View {
+        if let snapshot,
+           let notice = CommandemMonitor.unreadableNotice(dropped: snapshot.droppedSignals,
+                                                          readable: snapshot.signals.count) {
+            monitorBanner(
+                icon: notice.failed ? "xmark.octagon.fill" : "exclamationmark.triangle.fill",
+                message: notice.text,
+                color: notice.failed ? StatusPalette.bad : StatusPalette.warn)
+        }
         if let lastError, snapshot != nil {
             monitorBanner(
                 icon: "arrow.triangle.2.circlepath.circle.fill",
