@@ -8,7 +8,17 @@ import SwiftUI
 // `commandem queue --receipts --json` which emits {"receipts": [...]}.
 struct ReceiptsView: View {
     let model: CommandemModel
+    /// Set when the view is mounted as a main-window work pane (SuperPane.swift).
+    var paneHost: WorkPaneHost? = nil
+    private var inPane: Bool { paneHost != nil }
     @Environment(\.dismiss) private var dismiss
+    @State private var gate = PaneLoadGate()
+    /// Why the last read failed, or nil. A failed read must say so, never read as
+    /// "No receipts yet."
+    @State private var loadError: String?
+    /// Test/harness seam: a deterministic loader for the fixture runs (live
+    /// harness only). nil in production.
+    @MainActor static var loaderOverride: ((ReceiptReportPeriod) -> ReceiptsLoad.Parsed)?
 
     @State private var receipts: [ReceiptJSON] = []
     @State private var groups: [ReceiptGroupJSON] = []
@@ -27,8 +37,9 @@ struct ReceiptsView: View {
     private let focusedRun: Bool
 
     init(model: CommandemModel, initialFilter: String = "", focusedRun: Bool = false,
-         initialDebriefRunID: String? = nil) {
+         initialDebriefRunID: String? = nil, paneHost: WorkPaneHost? = nil) {
         self.model = model
+        self.paneHost = paneHost
         self.focusedRun = focusedRun
         _filter = State(initialValue: initialFilter)
         self.initialDebriefRunID = initialDebriefRunID
@@ -57,18 +68,22 @@ struct ReceiptsView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("ReceiptsView")
         VStack(alignment: .leading, spacing: 0) {
-            // Header
-            HStack {
-                Label("Run Reports", systemImage: "receipt")
-                    .font(.title2).bold()
-                Spacer()
-                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+            // Header: the sheet keeps its own title and Close; in a pane the
+            // chrome owns both.
+            if !inPane {
+                HStack {
+                    Label("Run Reports", systemImage: "receipt")
+                        .font(.title2).bold()
+                    Spacer()
+                    Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+                .padding()
             }
-            .padding()
             Text("Receipt-backed provider, Profile, model, effort, token, cost, and outcome reporting.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+                .padding(.top, inPane ? Space.sm : 0)
             Divider().padding(.top, Space.sm)
 
             // Filter bar
@@ -98,12 +113,28 @@ struct ReceiptsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Reload run reports")
+                    .accessibilityLabel("Reload run reports")
             }
             .padding(.horizontal).padding(.vertical, Space.sm)
+            .paneHorizontallyScrollable(minWidth: 520, enabled: inPane, showsIndicators: false)
             .themedSurface(.inset, fallback: Color.secondary.opacity(0.06))
 
             if !loadedOnce {
                 HStack { Spacer(); ProgressView().controlSize(.small); Spacer() }.padding()
+            } else if let loadError, receipts.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(StatusPalette.warn)
+                    Text("Run reports could not be read.").foregroundStyle(.secondary)
+                    Text(loadError).font(.caption).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center).padding(.horizontal)
+                        .textSelection(.enabled)
+                    Button("Try again") { Task { await load() } }
+                        .accessibilityIdentifier("commandcenter.receipts.retry")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("commandcenter.receipts.error")
             } else if filtered.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "tray").font(.title).foregroundStyle(.secondary)
@@ -125,6 +156,12 @@ struct ReceiptsView: View {
                     // a filter keystroke that doesn't change the filtered
                     // set re-runs ZERO row bodies (the typing-lag class).
                     VStack(alignment: .leading, spacing: 6) {
+                        if let loadError {
+                            Label("Could not refresh: \(loadError) Showing the last result.",
+                                  systemImage: "exclamationmark.triangle")
+                                .font(.caption).foregroundStyle(StatusPalette.warn)
+                                .accessibilityIdentifier("commandcenter.receipts.stale")
+                        }
                         if let economics {
                             ReceiptReportSummary(
                                 period: period,
@@ -145,7 +182,21 @@ struct ReceiptsView: View {
             }
         }
         .accessibilityIdentifier("commandcenter.receipts")
-        .frame(minWidth: 640, idealWidth: 760, minHeight: 440, idealHeight: 560)
+        .frame(minWidth: inPane ? 0 : 640, idealWidth: inPane ? nil : 760,
+               maxWidth: inPane ? .infinity : nil,
+               minHeight: inPane ? 0 : 440, idealHeight: inPane ? nil : 560,
+               maxHeight: inPane ? .infinity : nil)
+        .onAppear {
+            paneHost?.escapeConsumer = {
+                if groupFilter != nil { groupFilter = nil; return true }
+                if !filter.isEmpty { filter = ""; return true }
+                return false
+            }
+        }
+        .onDisappear {
+            gate.invalidate()
+            paneHost?.escapeConsumer = nil
+        }
         .task {
             // A nested sheet true on first render is often ignored: present once the pane is up.
             if let id = initialDebriefRunID, DebriefDoc.isValidRunID(id), debriefRunID == nil {
@@ -169,7 +220,9 @@ struct ReceiptsView: View {
                   let runID = url.pathComponents.dropFirst().first else { return .systemAction }
             if url.host == "debrief" { debriefRunID = runID; return .handled }
             guard url.host == "replay" else { return .systemAction }
-            replayRunID = runID
+            // In a pane, Replay replaces this pane; the sheet is the fallback
+            // for a host-less (snapshot) mount.
+            if let paneHost { paneHost.handoff(.replay(runID: runID)) } else { replayRunID = runID }
             return .handled
         })
         .sheet(isPresented: Binding(get: { debriefRunID != nil }, set: { if !$0 { debriefRunID = nil } })) {
@@ -181,35 +234,85 @@ struct ReceiptsView: View {
     }
 
     private func load() async {
-        var receiptArgs = ["queue", "--receipts", "--json"]
-        var groupArgs = ["queue", "--receipts", "--group-by", "agent,account,model,effort", "--json"]
-        if let value = period.cliValue {
-            receiptArgs += ["--period", value]
-            groupArgs += ["--period", value]
+        let ticket = gate.begin()
+        let parsed: ReceiptsLoad.Parsed
+        if let override = Self.loaderOverride {
+            parsed = override(period)
+        } else {
+            var receiptArgs = ["queue", "--receipts", "--json"]
+            var groupArgs = ["queue", "--receipts", "--group-by", "agent,account,model,effort", "--json"]
+            if let value = period.cliValue {
+                receiptArgs += ["--period", value]
+                groupArgs += ["--period", value]
+            }
+            let frozenReceiptArgs = receiptArgs
+            let frozenGroupArgs = groupArgs
+            async let receiptResult = CommandemExec.capture(
+                commandemPath: model.commandemPath, frozenReceiptArgs, timeout: 30)
+            async let groupResult = CommandemExec.capture(
+                commandemPath: model.commandemPath, frozenGroupArgs, timeout: 30)
+            let (rawReceipts, rawGroups) = await (receiptResult, groupResult)
+            parsed = ReceiptsLoad.parse(receipts: rawReceipts, groups: rawGroups)
         }
-        let frozenReceiptArgs = receiptArgs
-        let frozenGroupArgs = groupArgs
-        async let receiptResult = CommandemExec.capture(
-            commandemPath: model.commandemPath,
-            frozenReceiptArgs
-        )
-        async let groupResult = CommandemExec.capture(
-            commandemPath: model.commandemPath,
-            frozenGroupArgs
-        )
-        let (rawReceipts, rawGroups) = await (receiptResult, groupResult)
-        if let data = rawReceipts.output.data(using: .utf8),
-           let top = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
-            if top.receipts != receipts { receipts = top.receipts }
-            economics = top.economics
+        // A newer load (or the pane closing) owns the state now.
+        guard gate.isCurrent(ticket) else { return }
+        if let fresh = parsed.receipts {
+            if fresh != receipts { receipts = fresh }
+            economics = parsed.economics
+            loadError = nil
+        } else {
+            loadError = parsed.error
         }
-        if let data = rawGroups.output.data(using: .utf8),
-           let top = try? JSONDecoder().decode(ReceiptGroupsPayload.self, from: data) {
-            groups = top.groups
-            economics = top.economics
-        }
+        if let g = parsed.groups { groups = g.groups; economics = g.economics }
         loadedOnce = true
     }
+}
+
+/// Pure read of the two `queue --receipts` calls, so "a failed read says so"
+/// is unit-tested without a process.
+enum ReceiptsLoad {
+    struct Parsed {
+        var receipts: [ReceiptJSON]?
+        var economics: ReceiptEconomicsJSON?
+        var groups: ReceiptGroupsPayload?
+        var error: String?
+    }
+
+    static func parse(receipts: CommandemExec.Result, groups: CommandemExec.Result) -> Parsed {
+        var out = Parsed()
+        if let data = receipts.output.data(using: .utf8),
+           let top = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
+            out.receipts = top.receipts
+            out.economics = top.economics
+        } else {
+            out.error = failureText(receipts)
+        }
+        if let data = groups.output.data(using: .utf8),
+           let top = try? JSONDecoder().decode(ReceiptGroupsPayload.self, from: data) {
+            out.groups = top
+        }
+        return out
+    }
+
+    static func failureText(_ r: CommandemExec.Result) -> String {
+        if r.stderr.contains("capture timeout") { return "The read timed out after 30 seconds." }
+        let raw = (r.stderr.isEmpty ? r.output : r.stderr)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if raw.isEmpty { return "The reader returned nothing (exit \(r.exitCode))." }
+        let line = raw.split(separator: "\n").first.map(String.init) ?? raw
+        return String(line.prefix(240))
+    }
+}
+
+/// Generation guard for a pane's async loads: only the newest ticket may write
+/// state, and closing the pane invalidates every ticket (CommandemExec does not
+/// kill a child when its awaiting Task is cancelled).
+@MainActor
+final class PaneLoadGate {
+    private var generation = 0
+    func begin() -> Int { generation += 1; return generation }
+    func isCurrent(_ ticket: Int) -> Bool { ticket == generation }
+    func invalidate() { generation += 1 }
 }
 
 enum ReceiptReportPeriod: String, CaseIterable, Identifiable {
@@ -588,12 +691,12 @@ private let receiptTimeFmt: DateFormatter = {
 }()
 
 // Top-level JSON envelope from `commandem queue --receipts --json`.
-private struct ReceiptsPayload: Decodable {
+struct ReceiptsPayload: Decodable {
     let receipts: [ReceiptJSON]
     let economics: ReceiptEconomicsJSON
 }
 
-private struct ReceiptGroupsPayload: Decodable {
+struct ReceiptGroupsPayload: Decodable {
     let groups: [ReceiptGroupJSON]
     let economics: ReceiptEconomicsJSON
 }

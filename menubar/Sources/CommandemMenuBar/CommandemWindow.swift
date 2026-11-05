@@ -535,12 +535,11 @@ struct CommandemWindowView: View {
     @State private var workPane: WorkPane?
     @State private var workPaneHost = WorkPaneHost()
     @State private var matrixPaneActions = MatrixPaneActions()
-    @State private var showReceipts = false
     @State private var receiptsInitialFilter = ""
     /// True when Run Reports was opened for ONE run (a finished-run notification),
     /// so an empty result can say "not written yet" rather than "no match".
     @State private var receiptsFocusedRun = false
-    /// Bumped on every open so re-opening for the SAME run while the sheet is up
+    /// Bumped on every open so re-opening for the SAME run while the pane is up
     /// remounts the report and reloads it (the receipt may have landed since).
     @State private var receiptsOpenCount = 0
     @State private var receiptsInitialDebrief: String?
@@ -2452,6 +2451,7 @@ struct CommandemWindowView: View {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 replayRunID = runID
                 replayCompareRunID = nil
+                openWorkPane(.replay)
             }, onOpenTheater: { theater in
                 // Reuse the EXACT filter key RoadmapBoardView's own theater
                 // rail already writes on tap ("commandem.plan.theater",
@@ -2670,6 +2670,10 @@ struct CommandemWindowView: View {
         case .discover, .matrix: return "\(pane.rawValue)|\(model.commandemPath ?? "")"
         // These take the stable model and read the path at call time.
         case .branchReview, .gitRollup, .brief, .insights: return pane.rawValue
+        case .receipts:
+            return "receipts|\(receiptsInitialFilter)|\(receiptsFocusedRun)|\(receiptsOpenCount)|\(receiptsInitialDebrief ?? "")"
+        case .replay: return "replay|\(replayRunID ?? "")|\(replayCompareRunID ?? "")"
+        case .context: return "context|\(contextOwner ?? "")|\(contextTurn.map(String.init) ?? "")"
         default: return pane.rawValue
         }
     }
@@ -2680,15 +2684,16 @@ struct CommandemWindowView: View {
             switch step {
             case .closePane: closeWorkPane()
             case .openPane(let pane): openWorkPane(pane)
+            case .openReplay(let id):
+                replayRunID = id
+                replayCompareRunID = nil
+                openWorkPane(.replay)
+            case .openReceipts(let filter): openReceipts(filter: filter)
             case .openNeedsYouApprovals: openNeedsYou(.approvals)
             case .openSheet(let sheet):
                 // MERGE POINT: a lane that converts one of these to a pane
                 // deletes its arm and its WorkPaneSheet case.
                 switch sheet {
-                case .replay(let id):
-                    replayRunID = id
-                    replayCompareRunID = nil
-                case .receipts(let filter): openReceipts(filter: filter)
                 case .profiles: showProfileManager = true
                 }
             }
@@ -2740,7 +2745,53 @@ struct CommandemWindowView: View {
             }
             return AnyView(AllSessionsGraphView(commandemPath: model.commandemPath,
                                                 actions: matrixPaneActions, paneHost: workPaneHost))
+        case .receipts:
+            // The .id remounts on every open (a second link to the SAME run, or a
+            // new filter, must reload).
+            return AnyView(ReceiptsView(model: model, initialFilter: receiptsInitialFilter,
+                                        focusedRun: receiptsFocusedRun,
+                                        initialDebriefRunID: receiptsInitialDebrief,
+                                        paneHost: workPaneHost)
+                .id("\(receiptsInitialFilter)#\(receiptsOpenCount)"))
+        case .replay:
+            guard let id = replayRunID else { return AnyView(EmptyView()) }
+            return AnyView(ReplayView(model: model, runID: id, compareRunID: replayCompareRunID,
+                                      paneHost: workPaneHost)
+                .id("\(id)|\(replayCompareRunID ?? "")"))
+        case .context:
+            guard let owner = contextOwner else { return AnyView(EmptyView()) }
+            return AnyView(ContextInspectorView(model: model, owner: owner, turn: contextTurn,
+                                                paneHost: workPaneHost)
+                .id("\(owner)|\(contextTurn.map(String.init) ?? "")"))
         }
+    }
+
+    // The command route sets a pane's inputs from the model's one-shot pending
+    // fields. A plain "receipts" with nothing pending must open UNFILTERED, so
+    // the previous open's filter is reset here.
+    @discardableResult
+    private func consumePendingWorkPaneInputs(_ pane: WorkPane) -> Bool {
+        switch pane {
+        case .receipts:
+            let runID = model.pendingReceiptsRunID
+            model.pendingReceiptsRunID = nil
+            if let runID { openReceiptsInputs(filter: runID, focusedRun: true, debrief: nil) }
+            else { openReceiptsInputs(filter: "", focusedRun: false, debrief: nil) }
+        case .replay:
+            replayRunID = model.pendingReplayRunID
+            replayCompareRunID = model.pendingReplayCompareID
+            model.pendingReplayRunID = nil
+            model.pendingReplayCompareID = nil
+            return replayRunID != nil
+        case .context:
+            contextOwner = model.pendingContextOwner
+            contextTurn = model.pendingContextTurn
+            model.pendingContextOwner = nil
+            model.pendingContextTurn = nil
+            return contextOwner != nil
+        default: break
+        }
+        return true
     }
 
     private func showSettingsPane() {
@@ -2783,11 +2834,15 @@ struct CommandemWindowView: View {
     }
 
     private func openReceipts(filter: String = "", focusedRun: Bool = false, debrief: String? = nil) {
+        openReceiptsInputs(filter: filter, focusedRun: focusedRun, debrief: debrief)
+        openWorkPane(.receipts)
+    }
+
+    private func openReceiptsInputs(filter: String, focusedRun: Bool, debrief: String?) {
         receiptsInitialFilter = filter
         receiptsFocusedRun = focusedRun
         receiptsInitialDebrief = debrief
         receiptsOpenCount += 1
-        showReceipts = true
     }
 
     private func openMonitor(_ scope: CommandemMonitor.Scope?) {
@@ -3700,23 +3755,6 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showRoadmapBoard) {
                 RoadmapBoardView(model: model)
             }
-            .sheet(isPresented: $showReceipts) {
-                ReceiptsView(model: model, initialFilter: receiptsInitialFilter,
-                             focusedRun: receiptsFocusedRun,
-                             initialDebriefRunID: receiptsInitialDebrief)
-                    // openCount bumps on every open, so a second link to the SAME run remounts.
-                    .id("\(receiptsInitialFilter)#\(receiptsOpenCount)")
-            }
-            .sheet(isPresented: Binding(get: { replayRunID != nil }, set: {
-                if !$0 { replayRunID = nil; replayCompareRunID = nil }
-            })) {
-                if let replayRunID { ReplayView(model: model, runID: replayRunID, compareRunID: replayCompareRunID) }
-            }
-            .sheet(isPresented: Binding(get: { contextOwner != nil }, set: {
-                if !$0 { contextOwner = nil; contextTurn = nil }
-            })) {
-                if let contextOwner { ContextInspectorView(model: model, owner: contextOwner, turn: contextTurn) }
-            }
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
             }
@@ -4247,7 +4285,10 @@ struct CommandemWindowView: View {
             // Plain "reviews" clears any earlier PR focus; reviewsFocus: sets one.
             case "reviews": openReviews(focus: nil)
             case let c where WorkPane.forCommand(c) != nil:
-                if let pane = WorkPane.forCommand(c) { openWorkPane(pane) }
+                if let pane = WorkPane.forCommand(c) {
+                    // A replay/context command with no run named opens nothing.
+                    if consumePendingWorkPaneInputs(pane) { openWorkPane(pane) }
+                }
             // Next item waiting on you (navigation only; see NextWaiting.swift).
             case "nextWaiting": NextWaitingController.shared.press(model: model)
             // Selecting a project does not close the Needs You overlay (only Home
@@ -4295,21 +4336,11 @@ struct CommandemWindowView: View {
             // the documented type-check ceiling note there.
             case "fleet": FleetWindow.show(model: model)
             case "fleet:swarms": FleetWindow.show(model: model, initialTab: .swarms)
-            case "replay":
-                replayRunID = model.pendingReplayRunID
-                replayCompareRunID = model.pendingReplayCompareID
-                model.pendingReplayRunID = nil
-                model.pendingReplayCompareID = nil
-            case "debriefLiveClose" where LiveSnapshot.enabled: showReceipts = false
+            case "debriefLiveClose" where LiveSnapshot.enabled: closeWorkPane()
             case "debrief":
                 // Never filter the list behind a Debrief.
                 if let id = model.pendingDebriefRunID { openReceipts(debrief: id) }
                 model.pendingDebriefRunID = nil
-            case "context":
-                contextOwner = model.pendingContextOwner
-                contextTurn = model.pendingContextTurn
-                model.pendingContextOwner = nil
-                model.pendingContextTurn = nil
             // "approvals" / "inbox" / "notifications" are the STABLE,
             // pre-existing pendingWindowCommand strings every call site
             // across the app (CommandemApp.swift's native-notification
@@ -4323,15 +4354,6 @@ struct CommandemWindowView: View {
             case "approvals": openNeedsYou(.approvals)
             case "inbox": openNeedsYou(.inbox)
             case "runMonitor": openMonitor(.runs)
-            case "receipts":
-                // A finished-run notification names its run (NotificationRouteApplier);
-                // consume it so a later plain "receipts" open is unfiltered.
-                if let run = model.pendingReceiptsRunID {
-                    model.pendingReceiptsRunID = nil
-                    openReceipts(filter: run, focusedRun: true)
-                } else {
-                    openReceipts()
-                }
             case "commandCenter": openHome(inlet: "goal")
             case "changelog": showChangelog = true
             case "roadmapBoard": showRoadmapBoard = true
