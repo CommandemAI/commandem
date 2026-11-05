@@ -657,6 +657,13 @@ enum UsageTable {
                 if let t = m.turns { bits.append("\(t) turns") }
                 if let d = m.durationS { bits.append(UsageFormat.duration(d)) }
                 if m.runsWithoutTokens > 0 { bits.append("\(m.runsWithoutTokens) reported no tokens") }
+                if m.runsWithoutCost > 0, m.costUSD != nil {
+                    if let runs = m.runs, runs >= m.runsWithoutCost {
+                        bits.insert("Partial cost: \(runs - m.runsWithoutCost) of \(runs) runs", at: 0)
+                    } else {
+                        bits.insert("Partial cost: some runs have no price", at: 0)
+                    }
+                }
                 let name = tied ? (m.title.isEmpty ? m.missionRef : m.title) : "Not tied to a Mission"
                 return UsageRow(id: "mi|" + m.missionRef, name: name,
                                 subtitle: tied ? (m.title.isEmpty ? "" : m.missionRef) : "",
