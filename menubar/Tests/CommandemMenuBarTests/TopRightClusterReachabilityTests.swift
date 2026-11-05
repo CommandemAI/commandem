@@ -62,10 +62,13 @@ final class TopRightClusterReachabilityTests: XCTestCase {
         let w = try source("CommandemWindow.swift")
         XCTAssertTrue(w.contains(#"PaletteCommand(title: "Provider usage") { openMonitor(.providers) }"#))
         XCTAssertTrue(w.contains(#"case "usage": openMonitor(.providers)"#))
-        XCTAssertTrue(w.contains("onOpenUsage: {"))
-        XCTAssertTrue(w.contains("UsageView(model: model"), "the usage dialog is still presented")
+        // Usage is now a work pane: the window mounts it in the .usage arm and
+        // Monitor's "Usage details" hands off to it through the pane host.
+        XCTAssertTrue(w.contains("case .usage:"))
+        XCTAssertTrue(w.contains("UsageView(model: model"), "the usage view is still mounted")
         let m = try source("MonitorDialog.swift")
         XCTAssertTrue(m.contains(#"Button("Usage details""#))
+        XCTAssertTrue(m.contains("paneHost.handoff(.pane(.usage))"))
         XCTAssertTrue(m.contains("scope == .providers"))
         // The palette command id and its shortcut slot are unchanged.
         let usage = try XCTUnwrap(KBCommandAction.palette.first { $0.id == "usage" })
