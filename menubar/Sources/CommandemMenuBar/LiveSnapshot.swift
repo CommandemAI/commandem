@@ -286,6 +286,24 @@ enum PlanLoadFixture {
     }
 }
 
+extension LiveSnapshot {
+    /// The RenderWatch tick name each census pane is measured by. Every pane
+    /// that opens in the main window has one, so none is reported by silence.
+    static func workPaneCensusView(_ pane: WorkPane) -> String? {
+        switch pane {
+        case .agents: return "AgentsView"
+        case .reviews: return "ReviewsDialog"
+        case .automations: return "AutomationsView"
+        case .experiments: return "ExperimentsView"
+        case .runner: return "RunnerPanelView"
+        case .monitor: return "MonitorView"
+        case .usage: return "UsageView"
+        case .activity: return "GlobalActivityView"
+        default: return nil
+        }
+    }
+}
+
 struct LiveSnapshotStateLedger {
     enum State: String {
         case operationPlan = "operation-plan"
@@ -1990,7 +2008,7 @@ enum LiveSnapshot {
                 var l = [Double](repeating: 0, count: 3)
                 return getloadavg(&l, 3) == 3 ? String(format: "%.1f/%.1f/%.1f", l[0], l[1], l[2]) : "unknown"
             }
-            for pane in [WorkPane.agents, .reviews, .automations, .experiments, .runner] {
+            for pane in [WorkPane.agents, .reviews, .automations, .experiments, .runner, .monitor, .usage, .activity] {
                 model.pendingWindowCommand = pane.command
                 await settle(1.2)
                 capture("live-09d-workpane-\(pane.rawValue)")
@@ -2002,7 +2020,7 @@ enum LiveSnapshot {
                     if let paneFrame { w.setFrame(paneFrame, display: true) }
                     await settle(0.5)
                 }
-                if let view = (pane == .agents ? "AgentsView" : pane == .reviews ? "ReviewsDialog" : nil) {
+                if let view = Self.workPaneCensusView(pane) {
                     // IDLE RENDER CENSUS. Counts the pane's own body evaluations over
                     // 20 idle seconds (RenderWatch.evaluationCount, exact, not the
                     // warn log) and FAILS the run when the rate exceeds the ceiling,
@@ -2011,6 +2029,11 @@ enum LiveSnapshot {
                     await stateLedger.runState(.workPaneIdleRender) {
                         let ceiling = Double(ProcessInfo.processInfo.environment["COMMANDEM_WORKPANE_IDLE_MAX_RATE"] ?? "") ?? 1.0
                         let before = RenderWatch.evaluationCount(for: view)
+                        // A zero rate only means something if the view rendered at all.
+                        if before == 0 {
+                            log("IDLE-CENSUS \(view) NEVER RENDERED: the pane did not mount or has no render tick, so 0.00/s would be vacuous")
+                            throw WorkPaneIdleRenderFailure()
+                        }
                         let load0 = loadAverage()
                         await settle(20)
                         let evals = RenderWatch.evaluationCount(for: view) - before

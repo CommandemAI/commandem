@@ -209,6 +209,7 @@ struct ExperimentsView: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("ExperimentsView")
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if selectedName != nil { Button("All \(ProductWorkspace.experiments.title)") { selectedName = nil; rebuild() } }
