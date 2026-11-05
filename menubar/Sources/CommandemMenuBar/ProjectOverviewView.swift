@@ -9,21 +9,6 @@ import SwiftUI
 // two Swift Charts. Truth: every element reads `ProjectOverviewModel`, which
 // keeps unknown separate from zero.
 
-/// The scrolled page. Not used by the harness, which renders `ProjectOverviewContent`
-/// directly at a stated width so the layout is deterministic.
-struct ProjectOverviewView: View {
-    let model: ProjectOverviewModel
-    @State private var width: CGFloat = 0
-
-    var body: some View {
-        ScrollView {
-            ProjectOverviewContent(model: model, width: width)
-                .padding(Space.lg)
-        }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }, action: { width = $0 })
-    }
-}
-
 struct ProjectOverviewContent: View {
     let model: ProjectOverviewModel
     /// Width of the page including its own padding; the page chooses one or two
@@ -31,6 +16,8 @@ struct ProjectOverviewContent: View {
     let width: CGFloat
     /// Snapshot hook: pretend the pointer is over this day in both charts.
     var previewHoverDay: Date? = nil
+    /// Every click goes through here, to a route that already exists.
+    var open: (OverviewDestination) -> Void = { _ in }
 
     private var wide: Bool { width >= 900 }
     /// Two columns only when Agents is a real card; a one-line "none" would leave a hole.
@@ -40,6 +27,7 @@ struct ProjectOverviewContent: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("ProjectOverviewContent")
         VStack(alignment: .leading, spacing: Space.md) {
             header
             vitals
@@ -82,7 +70,7 @@ struct ProjectOverviewContent: View {
 
     private var vitals: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
-            ForEach(model.tiles) { OverviewTileView(tile: $0) }
+            ForEach(model.tiles) { OverviewTileView(tile: $0, open: open) }
         }
     }
 
@@ -105,7 +93,10 @@ struct ProjectOverviewContent: View {
                                 .foregroundStyle(HomeTone.needsYou.color).font(.system(size: 13))
                                 .accessibilityHidden(true)
                         }, trailing: {
-                            Button("Review") {}.controlSize(.small)
+                            if let d = r.destination, let label = r.actionLabel {
+                                Button(label) { open(d) }.controlSize(.small)
+                                    .accessibilityLabel("\(label): \(r.title)")
+                            }
                         })
                     }
                 }
@@ -121,17 +112,26 @@ struct ProjectOverviewContent: View {
             OverviewUnavailableCard(title: "Agents", systemImage: "person.2", reason: why)
         case .ok(let list) where list.rows.isEmpty:
             OverviewQuietLine(systemImage: "person.2", title: "Agents",
-                              detail: "No lanes or runs recorded.", tone: .neutral)
+                              detail: list.older.map { "None live or recent. \($0.count) older finished runs (\($0.breakdown))." }
+                                  ?? "No lanes or runs recorded.", tone: .neutral)
         case .ok(let list):
             HomeCard("Agents", systemImage: "person.2", count: list.totalCount,
                      accessory: {
-                Text("Saved records, not live").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                Text("Running only when a worker is verified").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
             }, content: {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    ForEach(list.rows) { OverviewAgentRowView(row: $0) }
+                    ForEach(list.rows) { OverviewAgentRowView(row: $0, open: open) }
                     if list.hiddenCount > 0 {
                         Text("+ \(list.hiddenCount) more").font(HomeType.secondary)
                             .foregroundStyle(HomeType.secondaryColor)
+                    }
+                    if let o = list.older {
+                        Button { open(.agents) } label: {
+                            Text("\(o.count) older finished \(o.count == 1 ? "run" : "runs") (\(o.breakdown)), not counted above")
+                                .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Opens Agent runs")
                     }
                 }
             })
@@ -148,9 +148,11 @@ struct ProjectOverviewContent: View {
             OverviewQuietLine(systemImage: "flag", title: "Missions",
                               detail: "No Missions marked now or next.", tone: .neutral)
         case .ok(let list):
-            HomeCard("Missions", systemImage: "flag", count: list.rows.count, content: {
+            HomeCard("Missions", systemImage: "flag", count: list.rows.count, accessory: {
+                Button("Open Missions") { open(.missions) }.buttonStyle(.link).font(HomeType.secondary)
+            }, content: {
                 VStack(alignment: .leading, spacing: Space.md) {
-                    ForEach(list.rows) { OverviewMissionRowView(row: $0) }
+                    ForEach(list.rows) { r in OverviewMissionRowView(row: r, open: open) }
                     if list.hasMore {
                         Text("More Missions are open. See the Missions tab.").font(HomeType.secondary)
                             .foregroundStyle(HomeType.secondaryColor)
@@ -176,18 +178,33 @@ struct ProjectOverviewContent: View {
         }
     }
 
+    /// The run-outcomes chart is drawn only when runs span enough days
+    /// (`OverviewRunSeries.minActiveDaysForChart`); otherwise it is one line.
+    private var runsChartCollapsed: OverviewRunSeries? {
+        if case .ok(let s) = model.runs, !s.showsChart { return s }
+        return nil
+    }
+
     @ViewBuilder private var activityCharts: some View {
         let commitsCard = OverviewCommitsCard(source: model.commits, previewHoverDay: previewHoverDay)
-        let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay)
-        if wide {
-            HStack(alignment: .top, spacing: Space.md) {
-                commitsCard.frame(maxWidth: .infinity, alignment: .topLeading)
-                    .layoutPriority(1)
-                runsCard.frame(width: max(320, (width - 2 * Space.lg - Space.md) * 0.38), alignment: .topLeading)
-            }
-        } else {
+        if let s = runsChartCollapsed {
             commitsCard
-            runsCard
+            OverviewQuietLine(systemImage: "chart.bar.xaxis", title: "Run outcomes",
+                              detail: s.total + s.unclassified == 0
+                                  ? "No finished runs in the last 30 days."
+                                  : s.summaryLine + " Too few days for a chart.", tone: .neutral)
+        } else {
+            let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay)
+            if wide {
+                HStack(alignment: .top, spacing: Space.md) {
+                    commitsCard.frame(maxWidth: .infinity, alignment: .topLeading)
+                        .layoutPriority(1)
+                    runsCard.frame(width: max(320, (width - 2 * Space.lg - Space.md) * 0.38), alignment: .topLeading)
+                }
+            } else {
+                commitsCard
+                runsCard
+            }
         }
     }
 
@@ -201,9 +218,18 @@ struct ProjectOverviewContent: View {
             OverviewQuietLine(systemImage: "clock.arrow.circlepath", title: "What changed",
                               detail: "No finished runs or news saved.", tone: .neutral)
         case .ok(let c):
-            HomeCard("What changed", systemImage: "clock.arrow.circlepath") {
-                OverviewChangesList(changes: c)
-            }
+            HomeCard("What changed", systemImage: "clock.arrow.circlepath", accessory: {
+                HStack(spacing: Space.sm) {
+                    if let n = model.newsUnread {
+                        Text(n == 0 ? "No unread updates" : "\(n) unread \(n == 1 ? "update" : "updates")")
+                            .font(HomeType.secondary.weight(n == 0 ? .regular : .semibold))
+                            .foregroundStyle(n == 0 ? HomeType.secondaryColor : .primary)
+                    }
+                    Button("Open News") { open(.news) }.buttonStyle(.link).font(HomeType.secondary)
+                }
+            }, content: {
+                OverviewChangesList(changes: c, open: open)
+            })
         }
     }
 
@@ -211,7 +237,7 @@ struct ProjectOverviewContent: View {
 
     private var health: some View {
         HomeCard("Health", systemImage: "heart.text.square") {
-            OverviewChipFlow(chips: model.chips)
+            OverviewChipFlow(chips: model.chips, open: open)
         }
     }
 }
@@ -220,7 +246,9 @@ struct ProjectOverviewContent: View {
 
 private struct OverviewTileView: View {
     let tile: OverviewTile
-    var body: some View {
+    let open: (OverviewDestination) -> Void
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: tile.systemImage).font(.system(size: 12))
@@ -233,12 +261,38 @@ private struct OverviewTileView: View {
                 .foregroundStyle(tile.unknown ? HomeType.secondaryColor : (tile.tone == .failed ? tile.tone.color : .primary))
                 .lineLimit(1).minimumScaleFactor(0.7)
             Text(tile.detail ?? " ").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                .lineLimit(6).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            // Reserved even with no destination, so tiles never change size.
+            HStack(spacing: 2) {
+                Spacer(minLength: 0)
+                Text(tile.destinationLabel ?? "Details").font(.system(size: 11))
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(HomeType.secondaryColor)
+            .opacity(tile.destination == nil ? 0 : 1)
+            .accessibilityHidden(true)
         }
-        .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 112, maxHeight: .infinity, alignment: .topLeading)
         .homeCardSurface(tint: tile.tone == .failed ? tile.tone.color : nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(tile.label): \(tile.value). \(tile.detail ?? "")")
+        .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        if let d = tile.destination {
+            Button { open(d) } label: { card }
+                .buttonStyle(.plain)
+                .help(tile.help ?? "\(tile.destinationLabel ?? "Open details")")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(tile.label): \(tile.value). \(tile.detail?.replacingOccurrences(of: "\n", with: ". ") ?? "")")
+                .accessibilityHint("Opens \(tile.destinationLabel ?? "details")")
+                .accessibilityAddTraits(.isButton)
+        } else {
+            card
+                .help(tile.help ?? "")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(tile.label): \(tile.value). \(tile.detail ?? "")")
+        }
     }
 }
 
@@ -284,6 +338,7 @@ private struct OverviewUnavailableCard: View {
 private struct OverviewOutcomeChip: View {
     let outcome: OverviewOutcome?
     let text: String
+    var note: String? = nil
     var body: some View {
         let tone: HomeTone = outcome == .failed ? .failed : (outcome == .verified ? .good : .neutral)
         HStack(spacing: 4) {
@@ -293,11 +348,15 @@ private struct OverviewOutcomeChip: View {
         .foregroundStyle(tone == .neutral ? HomeType.secondaryColor : tone.color)
         .padding(.horizontal, 6).padding(.vertical, 1)
         .background(tone.color.opacity(tone == .neutral ? 0.12 : 0.16), in: Capsule())
+        .help(note ?? "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text + (note.map { ". " + $0 } ?? ""))
     }
 }
 
 private struct OverviewAgentRowView: View {
     let row: OverviewAgentRow
+    let open: (OverviewDestination) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
@@ -309,7 +368,13 @@ private struct OverviewAgentRowView: View {
                 Text(row.stateLabel).font(HomeType.secondary)
                     .foregroundStyle(row.stateTone == .neutral ? HomeType.secondaryColor : row.stateTone.color)
                 Spacer(minLength: Space.sm)
-                if let r = row.result { OverviewOutcomeChip(outcome: r.outcome, text: r.text) }
+                if let r = row.result { OverviewOutcomeChip(outcome: r.outcome, text: r.text, note: r.note) }
+                if let d = row.destination, let l = row.destinationLabel {
+                    Button(l) { open(d) }.controlSize(.small)
+                }
+            }
+            if let n = row.stateNote {
+                Text(n).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor).padding(.leading, 22)
             }
             if let task = row.task {
                 Text((row.taskIsRecorded ? "Recorded task: " : "") + OverviewText.headline(task, limit: 140))
@@ -320,13 +385,19 @@ private struct OverviewAgentRowView: View {
                     .padding(.leading, 22)
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 
 private struct OverviewMissionRowView: View {
     let row: OverviewMissionRow
+    let open: (OverviewDestination) -> Void
     var body: some View {
+        Button { open(.missions) } label: { content }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the Missions tab")
+    }
+    private var content: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Text(MissionStatusPalette.glyph(row.status))
@@ -352,7 +423,6 @@ private struct OverviewMissionRowView: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens the Mission in Missions")
     }
 }
 
@@ -374,15 +444,19 @@ private struct OverviewProgressBar: View {
 
 private struct OverviewChangesList: View {
     let changes: OverviewChanges
+    let open: (OverviewDestination) -> Void
     @State private var showCommits = false
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             ForEach(changes.finishedRuns) { change in
-                if case .run(_, let title, let meta, let outcome) = change {
+                if case .run(let runID, let title, let meta, let outcome, let note) = change {
                     HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                        OverviewOutcomeChip(outcome: outcome, text: outcome?.label ?? "Not classified")
-                            .frame(width: 100, alignment: .leading)
-                        Text(title).font(.callout).lineLimit(1).truncationMode(.tail)
+                        OverviewOutcomeChip(outcome: outcome, text: outcome?.label ?? "Not classified", note: note)
+                            .frame(width: 124, alignment: .leading)
+                        Button { open(.receiptRun(runID.replacingOccurrences(of: "run:", with: ""))) } label: {
+                            Text(title).font(.callout).lineLimit(1).truncationMode(.tail)
+                        }
+                        .buttonStyle(.plain).help(note ?? "Open the run report")
                         Spacer(minLength: Space.sm)
                         Text(meta).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor).lineLimit(1)
                     }
@@ -432,9 +506,23 @@ private struct OverviewChangesList: View {
 
 private struct OverviewChipFlow: View {
     let chips: [OverviewChip]
+    let open: (OverviewDestination) -> Void
     var body: some View {
         OverviewFlowLayout(spacing: Space.sm) {
             ForEach(chips) { c in
+                chip(c)
+            }
+        }
+    }
+    @ViewBuilder private func chip(_ c: OverviewChip) -> some View {
+        if let d = c.destination {
+            Button { open(d) } label: { chipBody(c) }.buttonStyle(.plain)
+                .accessibilityHint("Opens the details")
+        } else { chipBody(c) }
+    }
+    private func chipBody(_ c: OverviewChip) -> some View {
+        Group {
+            Group {
                 HStack(spacing: 5) {
                     Image(systemName: c.systemImage).font(.system(size: 12))
                     Text(c.label).font(.system(size: 12, weight: .medium)).lineLimit(1)
@@ -529,12 +617,13 @@ private func overviewNearestDay(_ proxy: ChartProxy, x: CGFloat, days: [Date]) -
     return days.min { abs($0.timeIntervalSince(d)) < abs($1.timeIntervalSince(d)) }
 }
 
-private struct OverviewCommitsCard: View {
+struct OverviewCommitsCard: View {
     let source: OverviewSource<[OverviewCommitBin]>
     var previewHoverDay: Date?
     @State private var hover: Date?
 
     var body: some View {
+        let _ = RenderWatch.tick("OverviewCommitsCard")
         switch source {
         case .unavailable(let why):
             OverviewUnavailableCard(title: "Commits per day", systemImage: "chart.bar", reason: why)
@@ -618,12 +707,13 @@ private struct OverviewCommitsCard: View {
     }
 }
 
-private struct OverviewRunsCard: View {
+struct OverviewRunsCard: View {
     let source: OverviewSource<OverviewRunSeries>
     var previewHoverDay: Date?
     @State private var hover: Date?
 
     var body: some View {
+        let _ = RenderWatch.tick("OverviewRunsCard")
         switch source {
         case .unavailable(let why):
             OverviewUnavailableCard(title: "Run outcomes per day", systemImage: "chart.bar.xaxis", reason: why)

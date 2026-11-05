@@ -644,6 +644,8 @@ final class CommandemModel {
     /// Run id a finished-run notification wants Run Reports filtered to; read and
     /// cleared by the window's "receipts" command (see NotificationRouteApplier).
     var pendingReceiptsRunID: String? = nil
+    /// One-shot: open Run Reports with this text in its filter box (not a run id).
+    var pendingReceiptsFilter: String? = nil
     /// Run id whose Debrief the window should open (see openDebrief(runID:)).
     var pendingDebriefRunID: String? = nil
     var pendingReplayCompareID: String? = nil

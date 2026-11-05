@@ -187,6 +187,12 @@ type Receipt struct {
 	// comma-joined subset of command,url,until,gate in that order. CheckLabel
 	// is bounded and redacted (a URL carries no query/fragment). CheckOutcome
 	// is passed|failed|not_run and is empty when CheckKind is none or absent.
+	// Title is a short human title written at receipt time: the bound
+	// Mission's title, else the first line of the goal, redacted and bounded
+	// (DeriveReceiptTitle). Additive/omitempty; ABSENT means an older receipt
+	// or no usable text, and a reader must not fabricate one.
+	Title string `json:"title,omitempty"`
+
 	CheckKind    string `json:"check_kind,omitempty"`
 	CheckLabel   string `json:"check_label,omitempty"`
 	CheckOutcome string `json:"check_outcome,omitempty"`
@@ -222,6 +228,9 @@ func receiptPath() string { return support.Path("receipts.jsonl") }
 func AppendReceipt(r Receipt) error {
 	if r.FinishedAt.IsZero() {
 		r.FinishedAt = time.Now().UTC()
+	}
+	if r.Title == "" {
+		r.Title = DeriveReceiptTitle(r)
 	}
 	if len(r.Continuity) == 0 && r.SessionID != "" {
 		r.Continuity = TakeContinuityForReceipt(r.SessionID)

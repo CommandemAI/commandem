@@ -185,6 +185,18 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 		return gone
 	}
 	in.WorkerUnverified = func() int { return unverified }
+	// Verified alive: same probes as WorkerGone, but true only when every probe
+	// completed and agreed. Anything undecided is false (shown as unknown).
+	in.WorkerAlive = func(r agents.AgentRun) bool {
+		if r.PID <= 0 || r.ProcStarted == "" || liveCtx.Err() != nil {
+			return false
+		}
+		if !agents.PIDAlive(r.PID) {
+			return false
+		}
+		st := agents.ProcLstartCtx(liveCtx, r.PID)
+		return st != "" && st == r.ProcStarted
+	}
 	data, s := readBounded(paths.Receipts)
 	in.ReceiptSource = s
 	if available(s) {
