@@ -262,7 +262,16 @@ type quotaSample struct {
 	ResetsAt  string `json:"resets_at"`
 	FlipTS    string `json:"flip_ts"`
 	OutTokens int64  `json:"out_tokens"`
+	// Counting names how OutTokens was counted. Samples written before
+	// 2026-11-05 summed every streamed line of a message (about 1.7x too
+	// high) and carry no value here; they are not comparable with the
+	// message-level count the window's consumption now uses, so they are
+	// re-measured from the transcripts, never mixed in.
+	Counting string `json:"counting,omitempty"`
 }
+
+// quotaCountingMessage marks a sample counted once per assistant message.
+const quotaCountingMessage = "message"
 
 func quotaSamplesPath() string {
 	return filepath.Join(stateDir(), "quota_samples.jsonl")
@@ -291,7 +300,7 @@ func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
 	var ranges []claude.TimeRange
 	var pending []agents.QuotaWindow
 	for _, w := range flips {
-		if _, ok := cached[w.ResetsAt.UTC().Format(time.RFC3339)]; ok {
+		if c, ok := cached[w.ResetsAt.UTC().Format(time.RFC3339)]; ok && c.Counting == quotaCountingMessage {
 			continue
 		}
 		ranges = append(ranges, claude.TimeRange{Since: w.Start, Until: w.FlipTS})
@@ -320,6 +329,7 @@ func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
 				ResetsAt:  w.ResetsAt.UTC().Format(time.RFC3339),
 				FlipTS:    w.FlipTS.UTC().Format(time.RFC3339),
 				OutTokens: sum[i],
+				Counting:  quotaCountingMessage,
 			}
 			added = true
 		}
@@ -330,6 +340,9 @@ func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
 
 	outs := make([]int64, 0, len(cached))
 	for _, s := range cached {
+		if s.Counting != quotaCountingMessage {
+			continue // legacy per-line count: re-measured above or left out
+		}
 		outs = append(outs, s.OutTokens)
 	}
 	return agents.EstimateFromSamples(outs)

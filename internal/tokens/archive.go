@@ -9,8 +9,9 @@ package tokens
 // tokens and nothing else while the owner's Codex accounts, used mostly on this
 // repository, registered far higher. The legacy report (Build) reads one
 // transcript directory per profile, ignores subagent transcripts, ignores every
-// other agent, and sums every streamed line of a message. It is left exactly as
-// it was (frozen --json shape); this analysis is additive under `all_agents`.
+// other agent. (It also summed every streamed line of a message; that was
+// corrected at the root on 2026-11-05, with the --json shape unchanged.) This
+// analysis is additive under `all_agents`.
 
 import (
 	"crypto/sha256"
@@ -691,7 +692,7 @@ func archiveNotes(opt ArchiveOptions, rep *ArchiveReport) []string {
 		"Provider run rows in `providers` count queued runs only and are a subset of this archive usage; do not add them.",
 		"unattributed is global (no project owns it) and is not part of any project total.",
 		"Claude events whose cwd matches no project fall back to the transcript directory's project (method transcript_dir); a directory launched from /tmp or from an unregistered path stays unattributed.",
-		"The legacy tokens total sums every streamed line of a message: for the same sessions it is about 1.7x the de-duplicated figure.",
+		"The legacy per-project and per-session figures now count each streamed Claude message once, like this analysis (until 2026-11-05 they summed every streamed line, about 1.5x to 1.7x too high); they still read only one transcript directory per Profile and no subagent transcripts, so they remain a subset of this total.",
 	}
 	if opt.CacheOnly {
 		notes = append(notes, "cache_only: no transcript was read. Files with no fresh cache entry are listed as pending and contribute their stale cached value or nothing, so the totals are a lower bound until a refresh run completes.")

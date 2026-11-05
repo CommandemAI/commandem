@@ -75,8 +75,8 @@ func TestEstimateQuotaFromCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Both windows already sampled -> estimateQuota does zero parsing.
-	qs := `{"resets_at":"2026-05-16T19:00:00Z","flip_ts":"2026-05-16T17:30:00Z","out_tokens":1000}
-{"resets_at":"2026-05-17T00:00:00Z","flip_ts":"2026-05-16T22:00:00Z","out_tokens":3000}`
+	qs := `{"resets_at":"2026-05-16T19:00:00Z","flip_ts":"2026-05-16T17:30:00Z","out_tokens":1000,"counting":"message"}
+{"resets_at":"2026-05-17T00:00:00Z","flip_ts":"2026-05-16T22:00:00Z","out_tokens":3000,"counting":"message"}`
 	if err := os.WriteFile(filepath.Join(supp, "quota_samples.jsonl"), []byte(qs), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +94,32 @@ func TestEstimateQuotaFromCache(t *testing.T) {
 	os.Remove(filepath.Join(supp, "quota_samples.jsonl"))
 	if est := estimateQuota(nil); est.Samples != 0 {
 		t.Errorf("no telemetry must yield Samples=0, got %+v", est)
+	}
+}
+
+// A sample stored before the message-level count (no counting field) summed
+// every streamed line, so it is not comparable with the window's consumption
+// any more. It must not feed the estimate; it is left to be re-measured.
+func TestEstimateQuotaIgnoresLegacyPerLineSamples(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	supp := filepath.Join(home, "state")
+	t.Setenv("COMMANDEM_HOME", supp)
+	if err := os.MkdirAll(supp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rl := `{"ts":"2026-05-16T17:30:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-16T19:00:00Z","overage":true}
+{"ts":"2026-05-16T22:00:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-17T00:00:00Z","overage":true}`
+	qs := `{"resets_at":"2026-05-16T19:00:00Z","flip_ts":"2026-05-16T17:30:00Z","out_tokens":1700}
+{"resets_at":"2026-05-17T00:00:00Z","flip_ts":"2026-05-16T22:00:00Z","out_tokens":1000,"counting":"message"}`
+	for name, body := range map[string]string{"ratelimit.jsonl": rl, "quota_samples.jsonl": qs} {
+		if err := os.WriteFile(filepath.Join(supp, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	est := estimateQuota([]registry.ProjectConfig{})
+	if est.Samples != 1 || est.MedianOut != 1000 {
+		t.Errorf("estimate = %+v, want only the message-counted sample (1 sample, median 1000)", est)
 	}
 }
 
