@@ -14,6 +14,13 @@ final class UsageEvidenceTests: XCTestCase {
         XCTAssertTrue(lines.contains("2 unreadable")); XCTAssertTrue(lines.contains("3 usage records"))
         XCTAssertTrue(lines.contains("Fixture format not supported")); XCTAssertTrue(lines.contains("lower bound"))
     }
+    func testTruncatedReceiptSliceIsNotACompleteCount() throws {
+        for (count, expected) in [(0, "unknown"), (2, "at least 2")] {
+            let data = try JSONSerialization.data(withJSONObject: ["receipts": ["evidence": "reported", "truncated": true, "in_window": count]])
+            let r = try JSONDecoder().decode(UsageTokens.Report.self, from: data)
+            XCTAssertEqual(UsageTiles.make(r)[2].value, expected)
+        }
+    }
     func testHealthyZeroAndPositivePartialReceiptCountsStayDistinct() throws {
         let healthy = try XCTUnwrap(UsageTokens.decode(#"{"receipts":{"evidence":"reported","in_window":0}}"#))
         XCTAssertEqual(UsageTiles.make(healthy)[2].value, "0")

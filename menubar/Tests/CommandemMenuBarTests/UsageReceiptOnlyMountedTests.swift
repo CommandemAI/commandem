@@ -57,6 +57,13 @@ final class UsageReceiptOnlyMountedTests: XCTestCase {
         XCTAssertTrue(text.contains("Receipt-only delivery"), "receipt table must remain mounted")
         XCTAssertFalse(text.contains("No usage in this period"), "archive emptiness is not whole-report emptiness")
     }
+    func testFailedReceiptReadDoesNotClaimNoFinishedRuns() async throws {
+        let r = try XCTUnwrap(UsageTokens.decode(#"{"all_agents":{"total":{"tokens":0},"daily":[]},"receipts":{"evidence":"partial","in_window":0,"notes":["fixture permission denied"]}}"#))
+        let text = try await visibleText(r)
+        XCTAssertTrue(text.contains("Runs: unknown"))
+        XCTAssertTrue(text.contains("fixture permission denied"))
+        XCTAssertFalse(text.contains("No finished runs"), "failed reads cannot establish an empty log")
+    }
     func testTrulyEmptyArchivesRetainAnHonestLocalEmptyState() async throws {
         let text = try await visibleText(UsageFixtures.empty())
         XCTAssertTrue(text.localizedCaseInsensitiveContains("no usage") || text.localizedCaseInsensitiveContains("no recorded archive usage"))
