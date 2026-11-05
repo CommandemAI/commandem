@@ -58,32 +58,63 @@ final class SpeechPlaybackDisappearTests: XCTestCase {
         XCTAssertTrue(session.isLive, "a stale deferred stop must not kill the new subscription")
     }
 
-    /// Closest static guard: a disappear closure must not call the synchronous
-    /// `stop()` on the playback controller or the catalog session.
+    /// A view that disappears and reappears within one turn: `onDisappear`
+    /// defers a stop, then `onAppear` calls start(), which no-ops on a live
+    /// session. The deferred stop must not then kill it.
+    func testDeferredStopThenStartInOneTurnLeavesSessionLive() async {
+        let owner = SpeechVoiceCatalog(provider: { [] })
+        let session = owner.makeSession()
+        session.start()
+        session.stopDeferred()
+        session.start()
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertTrue(session.isLive, "stopDeferred(); start(); yield must leave isLive == true")
+    }
+
+    func testIdleVoiceCancelPublishesNothing() async {
+        let voice = VoiceInput()
+        var sends = 0
+        let sub = voice.objectWillChange.sink { _ in sends += 1 }
+        voice.cancel()
+        XCTAssertEqual(sends, 0, "idle cancel() must not invalidate observing views")
+        voice.cancelDeferred()
+        await Task.yield(); await Task.yield()
+        XCTAssertEqual(sends, 0)
+        sub.cancel()
+    }
+
+    /// Static guard over every `.onDisappear` body (indentation-delimited, not
+    /// brace-counted): no synchronous stop()/cancel() on a @Published-backed
+    /// speech or voice object. The deferred forms are the allowed ones.
     func testDisappearPathsUseDeferredStops() throws {
         let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/CommandemMenuBar")
+        let banned = try NSRegularExpression(
+            pattern: #"\b(player|speaker|catalogSession|voice|confirmationVoice|SpeechPlaybackController\.shared)\.(stop|cancel)\(\)"#)
+        var scanned = 0
         for name in ["SpeechPlaybackSettings.swift", "VoiceInput.swift"] {
-            let text = try String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)
-            var rest = Substring(text)
-            while let r = rest.range(of: ".onDisappear {") {
-                let tail = rest[r.upperBound...]
-                var depth = 1, end = tail.startIndex
-                for i in tail.indices {
-                    if tail[i] == "{" { depth += 1 } else if tail[i] == "}" { depth -= 1 }
-                    if depth == 0 { end = i; break }
+            let lines = try String(contentsOf: dir.appendingPathComponent(name), encoding: .utf8)
+                .components(separatedBy: "\n")
+            func indent(_ l: String) -> Int { l.prefix { $0 == " " }.count }
+            for (n, line) in lines.enumerated() where line.contains(".onDisappear") {
+                scanned += 1
+                var body = [line]
+                var k = n + 1
+                while k < lines.count,
+                      lines[k].trimmingCharacters(in: .whitespaces).isEmpty || indent(lines[k]) > indent(line) {
+                    body.append(lines[k]); k += 1
                 }
-                let body = String(tail[tail.startIndex..<end])
-                for line in body.split(separator: "\n") {
-                    let code = line.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
-                    XCTAssertFalse(
-                        code.contains("player.stop()") || code.contains("speaker.stop()")
-                            || code.contains("catalogSession.stop()"),
-                        "\(name): synchronous stop() in .onDisappear: \(line)")
+                // The closing line of a multi-line closure shares the opener's indent.
+                if k < lines.count, lines[k].trimmingCharacters(in: .whitespaces) == "}" { body.append(lines[k]) }
+                for l in body {
+                    let code = l.components(separatedBy: "//").first ?? l
+                    let range = NSRange(code.startIndex..., in: code)
+                    XCTAssertNil(banned.firstMatch(in: code, range: range),
+                                 "\(name):\(n + 1): synchronous stop()/cancel() in .onDisappear: \(l)")
                 }
-                rest = tail[end...]
             }
         }
+        XCTAssertGreaterThanOrEqual(scanned, 3, "the guard must actually find the disappear sites")
     }
 }

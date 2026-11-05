@@ -290,11 +290,27 @@ final class VoiceInput: ObservableObject {
         task = nil
         request = nil
         onFinal = nil
-        listening = false
-        finishing = false
+        // @Published sends on every assignment, equal value or not: write only
+        // on change so an idle cancel() invalidates no observing view.
+        if listening { listening = false }
+        if finishing { finishing = false }
         evidenceID = ""
         evidenceProject = nil
         captureStartedAt = nil
+    }
+
+    /// `cancel()` for `.onDisappear`. A disappear action can run inside
+    /// AppKit's layout pass, where a synchronous @Published write raises
+    /// "layout requested while layout in progress". Idle: cancel() writes
+    /// nothing, so it runs now. Active: run on the next main turn, and only if
+    /// no newer capture started meanwhile (the generation is unchanged).
+    func cancelDeferred() {
+        guard onFinal != nil || listening || finishing else { cancel(); return }
+        let generation = captureGeneration
+        Task { @MainActor [weak self] in
+            guard let self, self.captureGeneration == generation else { return }
+            self.cancel()
+        }
     }
 
     private func releasePendingCallback() {
@@ -525,7 +541,7 @@ struct VoiceInputButton: View {
             guard spokenLoopArmed, !voice.listening, !voice.finishing else { return }
             beginDictation()
         }
-        .onDisappear { voice.cancel() }
+        .onDisappear { voice.cancelDeferred() }
     }
 
     @ViewBuilder private var dictationMenu: some View {
@@ -771,7 +787,7 @@ struct VoiceCommandPreview: View {
                 recordDecision(outcome: "cancelled", source: "manual")
             }
             active = false
-            confirmationVoice.cancel()
+            confirmationVoice.cancelDeferred()
             speaker.stopDeferred()
         }
     }
