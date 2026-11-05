@@ -35,6 +35,7 @@ import (
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/swarm"
+	"github.com/Scarcrux/commandem/internal/tokens"
 	"github.com/Scarcrux/commandem/internal/wiretime"
 	"github.com/Scarcrux/commandem/internal/workspace"
 	"github.com/Scarcrux/commandem/internal/worktree"
@@ -1307,13 +1308,26 @@ func watchQueue(swarmIDs ...string) int {
 // verdict is computed at print time and never written to receipts.jsonl.
 type receiptRow struct {
 	agents.Receipt
-	Verdict debrief.Verdict `json:"verdict"`
+	Verdict debrief.Verdict     `json:"verdict"`
+	Owner   tokens.ReceiptOwner `json:"owner"`
 }
 
 func receiptRows(receipts []agents.Receipt, now time.Time) []receiptRow {
+	configs, err := registry.Load()
+	var projects []tokens.ArchiveProject
+	for _, p := range configs {
+		projects = append(projects, tokens.ArchiveProject{Name: p.Name, WorkingDir: p.WorkingDir, Tags: p.Tags})
+	}
+	owners := tokens.ReceiptProjectOwners(projects)
 	out := make([]receiptRow, 0, len(receipts))
 	for _, r := range receipts {
-		out = append(out, receiptRow{Receipt: r, Verdict: debrief.ReceiptVerdict(r, now)})
+		owner, known := owners[r.Project]
+		if err != nil {
+			owner = tokens.ReceiptOwner{Reason: "project registry could not be read"}
+		} else if !known {
+			owner = tokens.ReceiptOwner{Reason: "receipt project is not registered; owner unknown"}
+		}
+		out = append(out, receiptRow{Receipt: r, Verdict: debrief.ReceiptVerdict(r, now), Owner: owner})
 	}
 	return out
 }

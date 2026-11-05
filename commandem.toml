@@ -26185,6 +26185,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Trigger: working views opened as sheets that covered the sidebar and could not coexist with the window; owner asked for panes and then for a seven-button project bar (decision: build it now, let REG rebase over it). Evidence: batch 4 landed as 41d8904fb (18 views as main-window panes through the WorkPane helper, Plan pane, Run Reports/Replay/Context, fix lanes, handbook pages); native 6194 tests 0 failures on 107cee62c. The bar (56f1dc6c7 and review fixes) failed one full-native guard, ProductLanguageRolloutTests, on four literal Monitor strings in the live harness, fixed in 38cde9cc2 (the focused hook run does not cover that guard); native on 38cde9cc2 6225 tests, 147 skipped, 0 failures after one run hung in ProjectNewsTransportTests joinExtra (test-fixture hang, unbounded wait, queued after the demo). Mechanism: panes need one stable host and one Esc/guard rule; the bar needs the section it displays to be the single source of what is highlighted. Open, by coordinator decision: the toolbar7 review's low items (evidence/claude-lanes-20261103/toolbar7-review.md). NOT DONE: the interaction soak, including the Plan arm (COMMANDEM_SOAK_PLAN=1), was deferred at the owner's decision and has NOT passed; no soak pass completed."
   issue = 0
+
 [[mission]]
   id = "m-6c3dd99c"
   title = "Close independently reproduced Antigravity approval boundary gaps"
@@ -26210,8 +26211,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-05 Codex addressed all seven ranked Usage review findings privately, one finding per commit: Profile-bound quota state and late-result fences; partial-source/receipt evidence; unknown numeric decoding; receipt-only UI visibility; undated daily-chart omission disclosure via existing notes; field-wise streamed input maxima with rec3 cache invalidation; partial Mission cost labels. A follow-up closes false empty-run text and truncated-count overclaims. Focused RED-first evidence is preserved; final Swift cohort 33 PASS, archive cohort 11 PASS, aggregation/window/cache cohort 7 PASS, normal hooks PASS. One initial accessibility traversal failed its healthy control and stays instrument-invalid; the repaired hidden owned-window controls pass. No provider turns, owner-window input, full suites, restamp, land, push or install. Existing URI-slash edge and Release/runtime performance remain unverified; combined review/integration still pending. Report: orchestration/evidence/claude-lanes-20261103/usagepane-review.md."
     at = "2026-11-05T12:39:29Z"
-
-
 
 [[mission]]
   id = "m-3f06f977"
@@ -26249,7 +26248,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner authorized delivery after released batch 4 and its seven-button project bar, superseding the original cutoff. The prepared source is adopted over released 5d7bce1a; the seven-button bar and pane routes remain incoming. Prior tests and failed capture attempts remain historical; fresh qualification and actual captures are required before delivery. All slice tasks remain open at this checkpoint."
     at = "2026-11-05T09:48:49Z"
 
-
 [[mission]]
   id = "m-085f5b34"
   title = "Integrate reviewed security, Usage, Overview and chat tabs in one qualified build"
@@ -26275,6 +26273,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-05 Both owner-approved autopilot changes are privately implemented on the final Antigravity security base 6fb1d16ff. Prompt 6b8503f60 tells only non-Claude workers with a configured shell verifier that the harness runs it after completion; no permissions/allow rules or Claude Arm E wording changed. Foreground outcome fee0a4e45: 0 declared completion, 1 error/unknown, existing usage 2, 3 budget, 4 turn cap, 5 cap after rejected completion, 6 blocked, 130 observed stop. Receipt reasons/JSON shapes remain unchanged; Fleet/project caps and blocked outcomes are Failed, with killed-write races and quota requeue preserved. App caption 9f113b781 calls the mixed terminal bucket Finished without changing counts or neutral color. Follow-up bf82ede00 observes stops at the final unfinished boundary without flipping completed goals to failure. RED-first controls preserved; final 44 focused caller methods, 53 pure-loop/concurrency methods, 14 native presenter/decoder methods PASS/no skips, normal hooks PASS. CLI and handbook behavior change documented. No provider turn, full suite, restamp, install, land or push; real vendor, physical signal/UI and detached-child runtime remain unverified. Report: orchestration/evidence/claude-lanes-20261103/autopilot-outcome-codex/REPORT.md. Last observed weekly use 86 percent; private source ready for combined review, not release qualification."
     at = "2026-11-05T13:33:02Z"
+
 [[mission]]
   id = "m-1a4ffe88"
   title = "Diagnose intermittent blank chat without speculative rendering changes"
@@ -26288,4 +26287,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Owner saw old saved Roadmap when the secondary pane followed selection. Mechanism proven by source and RED control: the follow handler only changed project and ProjectViewState restored saved tabs (two assertions failed: Overview and no-manifest Chat). Session defaults now bypass preference writes until an explicit tab assignment, including Diff review. Focused 25-method cohort passes, including unchanged saved bytes, explicit session choices, follow/restore/preview decisions, restart preservation and native render-health controls. Static inspection found normal toggles reopen with following=true; cross-project restoration, preview origins and explicit/scripted pins can retain false by design. No independent normal-toggle bug was proven. No new body modifiers; Release and owner-window behavior unverified. Private source only."
   issue = 0
+
+[[mission]]
+  id = "m-b4db4975"
+  title = "Show agent activity and honest job coverage in Overview"
+  status = "now"
+  note = "Owner saw an Overview chart stale since October despite heavy chat activity. Receipts cover dispatched jobs only, and exact project matching excludes workbench jobs. Reuse Usage daily archive data and core ownership rules; qualify focused controls and light/dark fixtures privately. No land, push, install or live turns."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Attribution controls are RED then GREEN: exact-name Swift selection chose an ambiguous direct receipt and missed a lane; core duplicate repository registrations chose different owners by list order. Shared archive ownership now rejects that ambiguity, queue JSON adds owner evidence, and Overview consumes it with excluded counts. Four focused Go methods and 35 focused Swift methods pass. Read-only live receipt sample: 47 attributable Commandem jobs versus 46 exact matches; 50 unknown owners across all projects (including 38 unregistered Commandem lane receipts) remain excluded, without invented working directories. Activity and stale-job presentation are still in progress. Private source only."
+    at = "2026-11-05T20:18:56Z"
 # <<< commandem roadmap <<<

@@ -49,3 +49,5 @@ The Overview header says when this view read its sources ("Read just now", "Read
 Cost bounds: a task is scanned, redacted and previewed within a 64 KiB window (a private-key header whose END lies beyond the window is cut at the header). All approval owner checks share one 3 second deadline and all run-liveness checks share another; entries or runs not checked in time are counted, never guessed, and make Needs-you partial.
 
 Known limit: a `receipts.jsonl` with more than 8192 lines or more than 8 MiB is refused whole, which keeps Needs-you unavailable (named as unreadable receipts) until the file is trimmed or the reader gains a tail read. This is a follow-up, not handled here.
+
+Overview job totals and charts group registered workbench receipts under the parent project using the same directory resolver as `tokens --all-agents`. Stored receipt project names and outcome verdicts stay intact. An ambiguous repository owner is excluded and counted; a missing registration is unknown, without a name-based guess. Older CLIs show exact-name results with an ownership coverage notice. This grouping does not establish a run/chat identity join.
