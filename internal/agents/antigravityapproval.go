@@ -300,13 +300,14 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// An unresolved file target is one-call-only in acceptEdits. Classify
 	// before deriving actions so descriptive or blank targets cannot reuse
 	// or create a shared file grant.
-	uncertainEdit := g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !antigravityEditTargetWithinWorkspace(g.workingDir, p)
+	unscopedEdit := isEditShapedAntigravityTool(p.ToolName) && !antigravityEditTargetWithinWorkspace(g.workingDir, p)
+	uncertainEdit := g.mode == "acceptEdits" && unscopedEdit
 	// An unrecognised or state-changing tool (antigravity:<name>) never
 	// reuses or creates a shared grant either: there is no stable resource to
 	// scope one to, so each call is its own decision.
 	other := strings.HasPrefix(p.ToolName, antigravityOtherToolPrefix)
 	protectedControl := antigravityProtectedControlCall(g.workingDir, p, shell)
-	oneCallOnly := uncertainEdit || other || shell.Uncertain || protectedControl
+	oneCallOnly := unscopedEdit || other || shell.Uncertain || protectedControl
 	var actions []policy.GrantAction
 	if !oneCallOnly {
 		actions = sharedActions(g.workingDir, p)

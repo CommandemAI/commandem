@@ -2,40 +2,17 @@ package agents
 
 import (
 	"encoding/json"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
 // Resolve a new target through its nearest existing parent. Unlike the
 // workspace-display compatibility helper, resolution errors stay errors.
 func antigravityResolveControlPath(root, target string) (string, error) {
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(root, target)
-	}
-	target, err := filepath.Abs(target)
-	if err != nil {
-		return "", err
-	}
-	var tail []string
-	for {
-		resolved, err := filepath.EvalSymlinks(target)
-		if err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				resolved = filepath.Join(resolved, tail[i])
-			}
-			return resolved, nil
-		}
-		if !os.IsNotExist(err) {
-			return "", err
-		}
-		parent := filepath.Dir(target)
-		if parent == target {
-			return "", err
-		}
-		tail = append(tail, filepath.Base(target))
-		target = parent
-	}
+	return policy.ResolveLiteralPath(root, target)
 }
 
 func antigravityProtectedControlPath(root, target string) bool {
@@ -56,11 +33,36 @@ func antigravityProtectedControlPath(root, target string) bool {
 		if err != nil {
 			return true
 		}
-		// Replacing/removing an ancestor can remove the control file too.
-		rel, err := filepath.Rel(candidate, control)
+		candidateInfo, candidateErr := os.Stat(candidate)
+		_, controlErr := os.Stat(control)
+		if candidateErr == nil && controlErr == nil {
+			// Identity catches hard links, case aliases and ancestor aliases.
+			for cur := control; ; cur = filepath.Dir(cur) {
+				info, statErr := os.Stat(cur)
+				if statErr != nil {
+					return true
+				}
+				if os.SameFile(candidateInfo, info) {
+					return true
+				}
+				if filepath.Dir(cur) == cur {
+					break
+				}
+			}
+			continue
+		}
+		if candidateErr != nil && !os.IsNotExist(candidateErr) || controlErr != nil && !os.IsNotExist(controlErr) {
+			return true
+		}
+		left, right := candidate, control
+		if runtime.GOOS == "darwin" {
+			left, right = strings.ToLower(left), strings.ToLower(right)
+		}
+		rel, err := filepath.Rel(left, right)
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return true
 		}
+
 	}
 	return false
 }
