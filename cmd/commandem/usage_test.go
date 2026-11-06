@@ -234,3 +234,41 @@ func TestUsageRetainsUnavailableProject(t *testing.T) {
 		t.Fatalf("healthy recovery: %d %s", code, out)
 	}
 }
+
+func TestEstimateQuotaDoesNotCachePartialProjectSample(t *testing.T) {
+	path, _ := auditUsageFixture(t)
+	root := filepath.Dir(path)
+	other := t.TempDir()
+	otherPath := filepath.Join(root, claude.EncodePath(other))
+	if err := os.MkdirAll(otherPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":100}},"timestamp":"2026-05-16T17:00:00Z"}`
+	if err := os.WriteFile(filepath.Join(path, "ok.jsonl"), []byte(line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(otherPath, "bad.jsonl")
+	if err := os.WriteFile(bad, []byte(strings.Repeat("x", 9*1024*1024)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rl := `{"ts":"2026-05-16T17:30:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-16T19:00:00Z","overage":true}`
+	if err := os.WriteFile(filepath.Join(os.Getenv("COMMANDEM_HOME"), "ratelimit.jsonl"), []byte(rl), 0600); err != nil {
+		t.Fatal(err)
+	}
+	configs := []registry.ProjectConfig{{}, {WorkingDir: other}}
+	// Resolve the registered fixture's exact working directory.
+	cfgs, err := registry.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	configs[0] = cfgs[0]
+	if got := estimateQuota(configs); got.Samples != 0 || len(loadQuotaSamples()) != 0 {
+		t.Fatalf("partial sample cached: %+v cache=%+v", got, loadQuotaSamples())
+	}
+	if err := os.WriteFile(bad, []byte(line+"\n"+line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := estimateQuota(configs); got.Samples != 1 || got.MedianOut != 300 {
+		t.Fatalf("repaired sample not retried completely: %+v", got)
+	}
+}
