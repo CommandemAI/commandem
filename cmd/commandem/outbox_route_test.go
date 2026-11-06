@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -315,5 +316,37 @@ func TestNonDarwinRouteRespectsInterruptsAndJournalsAttempts(t *testing.T) {
 	}
 	if calls != before+1 {
 		t.Errorf("must-deliver owner capability removed: %d", calls)
+	}
+}
+
+func TestPersistedOutboxRetentionFailureDoesNotLeaveDuplicateAlert(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	h := newRouteHarness(t)
+	// Existing files remain appendable, but atomic retention rewrites cannot
+	// create a scratch file in this owned directory. No live disk fault injected.
+	if err := os.WriteFile(h.path, []byte(strings.Repeat(`{"v":1,"type":"claim","id":"old"}`+"\n", outbox.MaxLines)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(h.path+".lck", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(h.path)
+	if err := os.Chmod(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0700)
+	if err := routeNote(outbox.KindSignIn, "synthetic", "synthetic", "notifications"); err != nil {
+		t.Fatalf("stored note delivery failed: %v", err)
+	}
+	if len(h.banners) != 1 {
+		t.Fatalf("must deliver exactly once now: %+v", h.banners)
+	}
+	if pending := outbox.Unclaimed(h.path); len(pending) != 0 {
+		t.Fatalf("already bannered note remains for a second delivery: %+v", pending)
+	}
+	raw, _ := os.ReadFile(h.path)
+	if !strings.Contains(string(raw), `"by":"osascript"`) {
+		t.Fatalf("fallback delivery has no durable claim")
 	}
 }
