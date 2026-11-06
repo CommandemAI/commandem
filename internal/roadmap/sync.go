@@ -133,12 +133,31 @@ func managedTaskBlock(body string) (string, bool) {
 	return rest[:end], true
 }
 
+// ValidateTaskBlock refuses ambiguous managed boundaries without guessing
+// which checklist or prose the owner meant to replace.
+func ValidateTaskBlock(body string) error {
+	starts, ends := strings.Count(body, taskBlockStartPrefix), strings.Count(body, taskBlockEnd)
+	if starts == 0 && ends == 0 {
+		return nil
+	}
+	if starts != 1 || ends != 1 || strings.Index(body, taskBlockEnd) < strings.Index(body, taskBlockStartPrefix) {
+		return fmt.Errorf("malformed managed task markers: expected one ordered start/end pair; repair the issue markers before syncing")
+	}
+	if _, ok := managedTaskBlock(body); !ok {
+		return fmt.Errorf("malformed managed task block: repair the issue markers before syncing")
+	}
+	return nil
+}
+
 // UpsertTaskBlock rewrites the managed checklist block inside an issue body
 // from the given tasks, preserving all prose outside it byte-for-byte. With no
 // block present it appends one (before the status footer when that is the
 // body's tail, so promote-composed bodies keep note -> tasks -> footer order).
 // An empty task list removes the block.
 func UpsertTaskBlock(body string, tasks []registry.MissionTask) string {
+	if ValidateTaskBlock(body) != nil {
+		return body
+	} // preserve owner bytes; sync reports the validation error
 	rendered := ""
 	if len(tasks) > 0 {
 		rendered = taskBlockStart + "\n" + RenderTaskList(tasks) + "\n" + taskBlockEnd
