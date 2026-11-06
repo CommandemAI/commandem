@@ -180,6 +180,7 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 				if err := ghIssueClose(ctx, wd, mission.Issue); err != nil {
 					fmt.Fprintf(os.Stderr, "commandem: issue #%d close failed: %v\n", mission.Issue, err)
 					summary.Failed++
+					continue // no agreed baseline until every requested remote effect succeeds
 				} else {
 					fmt.Printf("  Mission %d %q -> pushed to #%d and closed it\n", i+1, mission.Title, mission.Issue)
 				}
@@ -208,7 +209,9 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 		fmt.Printf("  %d field conflict(s) need you -- review with `commandem inbox` (resolve with `commandem roadmap %s --resolve-conflict ...`)\n", conflictsFound, project)
 	}
 	if len(outcomes) == 0 {
-		if skipped > 0 {
+		if summary.Failed > 0 {
+			fmt.Printf("Nothing synced (%d issue operation(s) failed; synchronization stamps were not advanced).\n", summary.Failed)
+		} else if skipped > 0 {
 			fmt.Println("Nothing synced (linked issues unreachable).")
 		} else if conflictsFound > 0 {
 			fmt.Println("Conflicts recorded; nothing auto-merged this pass.")
