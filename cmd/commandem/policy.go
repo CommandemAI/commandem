@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -341,9 +342,20 @@ func policyEditGlobal(tier, pattern string, add bool) int {
 		return 2
 	}
 	path := policy.GlobalPath()
+	release, lockErr := store.Lock(path)
+	if lockErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock policy: %v\n", lockErr)
+		return 1
+	}
+	defer release()
+
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if err := validatePolicyDocument(raw, false); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
 	}
 	if len(raw) == 0 {
@@ -381,7 +393,7 @@ func policyEditGlobal(tier, pattern string, add bool) int {
 		*list = append((*list)[:idx], (*list)[idx+1:]...)
 	}
 
-	lines := strings.Split(string(raw), "\n")
+	lines := collapsePolicyArray(strings.Split(string(raw), "\n"), "", tier, "")
 	if len(*list) == 0 {
 		lines = tomledit.RemoveKey(lines, tier)
 	} else {
@@ -391,7 +403,7 @@ func policyEditGlobal(tier, pattern string, add bool) int {
 		}
 		lines = tomledit.SetKey(lines, tier, "["+strings.Join(enc, ", ")+"]")
 	}
-	if err := store.WriteAtomic(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+	if err := writePolicyDocument(path, []byte(strings.Join(lines, "\n")), false); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -451,6 +463,10 @@ func policyEditProject(tier, pattern, workingDir, projectName string, add bool) 
 		return 1
 	}
 
+	if err := validatePolicyDocument(raw, true); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
 	cur := policy.LoadProject(workingDir)
 	list := map[string]*[]string{
 		"deny": &cur.Deny, "ask": &cur.Ask,
@@ -480,7 +496,7 @@ func policyEditProject(tier, pattern, workingDir, projectName string, add bool) 
 	}
 
 	const managed = "# >>>" // roadmap managed-block marker family
-	lines := strings.Split(string(raw), "\n")
+	lines := collapsePolicyArray(strings.Split(string(raw), "\n"), "policy", tier, managed)
 	if len(*list) == 0 {
 		lines = tomledit.RemoveKeyInSection(lines, "policy", tier, managed)
 	} else {
@@ -490,7 +506,7 @@ func policyEditProject(tier, pattern, workingDir, projectName string, add bool) 
 		}
 		lines = tomledit.SetKeyInSection(lines, "policy", tier, "["+strings.Join(enc, ", ")+"]", managed)
 	}
-	if err := store.WriteAtomic(mp, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+	if err := writePolicyDocument(mp, []byte(strings.Join(lines, "\n")), true); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -543,6 +559,7 @@ func applyFloorLift(existing []string, disable bool) []string {
 // writeUnsafeAllow rewrites just the unsafe_allow key of a policy file
 // (global: no section; project: the [policy] section) comment-preservingly.
 func writeUnsafeAllow(lines []string, list []string, section, managed string) []string {
+	lines = collapsePolicyArray(lines, section, "unsafe_allow", managed)
 	remove := func(l []string) []string {
 		if section == "" {
 			return tomledit.RemoveKey(l, "unsafe_allow")
@@ -567,9 +584,20 @@ func writeUnsafeAllow(lines []string, list []string, section, managed string) []
 // floor in the global policy.toml, in ONE atomic write.
 func policyFloorGlobal(disable bool) int {
 	path := policy.GlobalPath()
+	release, lockErr := store.Lock(path)
+	if lockErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock policy: %v\n", lockErr)
+		return 1
+	}
+	defer release()
+
 	raw, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if err := validatePolicyDocument(raw, false); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
 	}
 	if len(raw) == 0 {
@@ -585,7 +613,7 @@ func policyFloorGlobal(disable bool) int {
 	cur := policy.LoadGlobal()
 	cur.UnsafeAllow = applyFloorLift(cur.UnsafeAllow, disable)
 	lines := writeUnsafeAllow(strings.Split(string(raw), "\n"), cur.UnsafeAllow, "", "")
-	if err := store.WriteAtomic(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+	if err := writePolicyDocument(path, []byte(strings.Join(lines, "\n")), false); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -608,11 +636,15 @@ func policyFloorProject(workingDir, projectName string, disable bool) int {
 			projectName, err, workingDir)
 		return 1
 	}
+	if err := validatePolicyDocument(raw, true); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
 	cur := policy.LoadProject(workingDir)
 	cur.UnsafeAllow = applyFloorLift(cur.UnsafeAllow, disable)
 	const managed = "# >>>"
 	lines := writeUnsafeAllow(strings.Split(string(raw), "\n"), cur.UnsafeAllow, "policy", managed)
-	if err := store.WriteAtomic(mp, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+	if err := writePolicyDocument(mp, []byte(strings.Join(lines, "\n")), true); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -767,7 +799,22 @@ func policyAudit(n int, jsonOut bool, project string, md bool) int {
 // policyFloorMode writes the global floor_mode key (tomledit, comment-safe).
 func policyFloorMode(mode string) int {
 	path := policy.GlobalPath()
-	raw, _ := os.ReadFile(path)
+	release, lockErr := store.Lock(path)
+	if lockErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock policy: %v\n", lockErr)
+		return 1
+	}
+	defer release()
+
+	raw, readErr := os.ReadFile(path)
+	if readErr != nil && !os.IsNotExist(readErr) {
+		fmt.Fprintln(os.Stderr, "commandem:", readErr)
+		return 1
+	}
+	if err := validatePolicyDocument(raw, false); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
 	if len(raw) == 0 {
 		raw = []byte("# commandem fleet policy -- edit by hand or via `commandem policy add|rm`.\n\n")
 	}
@@ -777,7 +824,7 @@ func policyFloorMode(mode string) int {
 	} else {
 		lines = tomledit.SetKey(lines, "floor_mode", tomledit.EncString(mode))
 	}
-	if err := store.WriteAtomic(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+	if err := writePolicyDocument(path, []byte(strings.Join(lines, "\n")), false); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
@@ -787,4 +834,65 @@ func policyFloorMode(mode string) int {
 		fmt.Println("floor_mode = hard: hard-floor lifts are refused again (recorded as refused lifts).")
 	}
 	return 0
+}
+
+// collapsePolicyArray finds the complete active assignment with the TOML
+// parser, so brackets in strings/comments cannot truncate its boundary. Only
+// this owned key is collapsed; the existing editor then sets/removes it.
+func collapsePolicyArray(lines []string, section, key, managed string) []string {
+	start, end := 0, tomledit.Bound(lines)
+	if section != "" {
+		var found bool
+		start, end, found = tomledit.SectionBounds(lines, section, managed)
+		if !found {
+			return lines
+		}
+	}
+	for i := start; i < end; i++ {
+		text := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(text, "#") {
+			continue
+		}
+		equal := strings.IndexByte(text, '=')
+		if equal < 0 {
+			continue
+		}
+		lhs := strings.TrimSpace(text[:equal])
+		if unquoted, err := strconv.Unquote(lhs); err == nil {
+			lhs = unquoted
+		}
+		lhs = strings.Trim(lhs, "'")
+		if lhs != key {
+			continue
+		}
+		for last := i; last < len(lines); last++ {
+			var parsed map[string]any
+			if toml.Unmarshal([]byte(strings.Join(lines[i:last+1], "\n")), &parsed) == nil {
+				out := append([]string(nil), lines[:i]...)
+				out = append(out, key+" = []")
+				return append(out, lines[last+1:]...)
+			}
+		}
+		return lines // invalid existing document is refused by validation
+	}
+	return lines
+}
+
+func validatePolicyDocument(raw []byte, project bool) error {
+	var target any = &policy.Policy{}
+	if project {
+		target = &struct {
+			Policy policy.Policy `toml:"policy"`
+		}{}
+	}
+	if err := toml.Unmarshal(raw, target); err != nil {
+		return fmt.Errorf("policy TOML is invalid; refusing to change it: %w", err)
+	}
+	return nil
+}
+func writePolicyDocument(path string, raw []byte, project bool) error {
+	if err := validatePolicyDocument(raw, project); err != nil {
+		return err
+	}
+	return store.WriteAtomic(path, raw, 0o644)
 }
