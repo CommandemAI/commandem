@@ -133,10 +133,11 @@ func hardFloorSet() map[string]bool {
 // FRIENDLY command prefixes ("git push", "gh", "WebFetch") or full canonical
 // forms ("Bash(git push:*)"); NormalizeEntry maps between them.
 type Policy struct {
-	Deny        []string `toml:"deny"`
-	Ask         []string `toml:"ask"`
-	Allow       []string `toml:"allow"`
-	UnsafeAllow []string `toml:"unsafe_allow"`
+	refusedUnsafeAllow []string // changed after authorization; disclosed as refusals
+	Deny               []string `toml:"deny"`
+	Ask                []string `toml:"ask"`
+	Allow              []string `toml:"allow"`
+	UnsafeAllow        []string `toml:"unsafe_allow"`
 	// FloorMode scopes the HARD floor's hardness to the user's posture
 	// (owner decision 2026-07-27: strictness is a chosen persona, not a
 	// universal -- corporate/regulated keeps the immutable wall, a solo/
@@ -344,6 +345,7 @@ func pinnedGlobal() Policy {
 	// lift the floor. effective() then records the attempt in RefusedLifts,
 	// so the refusal is visible rather than silent.
 	g.FloorMode = "hard"
+	g.refusedUnsafeAllow, g.UnsafeAllow = g.UnsafeAllow, nil
 	return g
 }
 
@@ -354,6 +356,15 @@ func EffectiveMerge(global, project Policy) Effective { return effective(global,
 
 func effective(global, project Policy) Effective {
 	var eff Effective
+	pinned.RLock()
+	unattended := pinned.active
+	pinned.RUnlock()
+	unattended = unattended || os.Getenv("COMMANDEM_AGENT_RUN") == "1"
+	for _, s := range global.refusedUnsafeAllow {
+		if e := NormalizeEntry(s); e != "" {
+			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "global"})
+		}
+	}
 
 	// unsafe_allow lifts: canonical set + provenance.
 	lifted := map[string]string{} // entry -> source
@@ -364,6 +375,10 @@ func effective(global, project Policy) Effective {
 	}
 	for _, s := range project.UnsafeAllow {
 		if e := NormalizeEntry(s); e != "" {
+			if unattended {
+				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "project"})
+				continue
+			}
 			lifted[e] = "project"
 		}
 	}
@@ -420,6 +435,18 @@ func effective(global, project Policy) Effective {
 	}
 	for _, s := range project.Allow {
 		if e := NormalizeEntry(s); e != "" {
+			ownerAsk := false
+			if unattended {
+				for _, ask := range global.Ask {
+					if NormalizeEntry(ask) == e {
+						ownerAsk = true
+						break
+					}
+				}
+			}
+			if ownerAsk {
+				continue
+			}
 			allowSet[e] = "project"
 		}
 	}
