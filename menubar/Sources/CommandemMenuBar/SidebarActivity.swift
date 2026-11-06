@@ -180,7 +180,8 @@ struct SidebarAgentRunsPanel: View {
     let model: CommandemModel
     let onOpenFull: () -> Void
 
-    @State private var runs: [CommandemAgentRuns.Run] = []
+    @State private var queue = CommandemAgentRuns.ListState()
+    private var runs: [CommandemAgentRuns.Run] { queue.runs }
     @State private var loading = true
     @State private var working = false
     @State private var lastError: String?
@@ -216,10 +217,13 @@ struct SidebarAgentRunsPanel: View {
                     .padding(8)
             }
 
+            if let error = queue.error {
+                Text(error).font(.caption).foregroundStyle(StatusPalette.bad).padding(8)
+            }
             if ordered.isEmpty && !loading {
                 ContentUnavailableCompat(
-                    title: "No agent runs", systemImage: "tray",
-                    description: "Queued and active work will appear here.")
+                    title: queue.error == nil ? "No agent runs" : "Agent runs unavailable", systemImage: "tray",
+                    description: queue.error ?? "Queued and active work will appear here.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(ordered.prefix(30)) { run in
@@ -280,7 +284,7 @@ struct SidebarAgentRunsPanel: View {
     private func refresh() async {
         if runs.isEmpty { loading = true }
         let fetched = await CommandemAgentRuns.list(commandemPath: model.commandemPath)
-        if fetched != runs { runs = fetched }
+        queue.apply(fetched)
         loading = false
     }
 
