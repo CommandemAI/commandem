@@ -433,6 +433,7 @@ func newWebServer(cfg webConfig) *webServer {
 }
 
 func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setHTTPResponseGuards(w)
 	ip := webRemoteIP(r)
 	now := time.Now()
 
@@ -493,10 +494,6 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-
-	// Security headers for all authenticated responses.
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("X-Frame-Options", "DENY")
 
 	// Routes (all authenticated), dispatched through webRoutes -- the single
 	// source of truth for the authenticated route surface, also what

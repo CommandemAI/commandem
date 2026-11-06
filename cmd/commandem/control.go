@@ -297,6 +297,7 @@ func newControlServer(cfg controlConfig) *controlServer {
 }
 
 func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setHTTPResponseGuards(w)
 	start := time.Now()
 	ip := remoteIP(r)
 
@@ -331,10 +332,6 @@ func (s *controlServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return
 	}
-
-	// Security headers for all authenticated responses.
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("X-Frame-Options", "DENY")
 
 	// Routes. Everything else is the verb dispatch.
 	switch {
