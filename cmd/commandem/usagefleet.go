@@ -313,8 +313,12 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 			amount := spend["anthropic"]
 			r.AmountUSD = &amount
 			r.Evidence = fleetEvidenceReported
-		} else {
+		} else if !in.ReceiptsError {
 			r.Source += "; no metered cost in the last 7 days"
+		}
+		if in.ReceiptsError {
+			r.Evidence = fleetEvidenceUnavailable
+			r.Source += "; receipt history incomplete; known spend is a lower bound"
 		}
 		rows = append(rows, r)
 	}
@@ -324,8 +328,12 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 			amount := spend["openai"]
 			r.AmountUSD = &amount
 			r.Evidence = fleetEvidenceReported
-		} else {
+		} else if !in.ReceiptsError {
 			r.Source += "; no metered cost in the last 7 days"
+		}
+		if in.ReceiptsError {
+			r.Evidence = fleetEvidenceUnavailable
+			r.Source += "; receipt history incomplete; known spend is a lower bound"
 		}
 		rows = append(rows, r)
 	}
@@ -424,7 +432,7 @@ func readFleetUsageCached(now time.Time) fleetUsageReport {
 }
 
 func readFleetUsageMode(ctx context.Context, now time.Time, cacheOnly bool) fleetUsageReport {
-	receipts, err := agents.RecentReceipts(0)
+	receipts, err := agents.RecentReceiptsStrict(0)
 	claudeProfiles := fleetProfiles("claude")
 	claudeAccounts := make([]fleetClaudeAccount, 0, len(claudeProfiles))
 	for _, profile := range claudeProfiles {
