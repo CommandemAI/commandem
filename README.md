@@ -2,7 +2,8 @@
 
 **The local-first orchestration layer for coding agents.** Plan work across
 projects, route it to the right provider and account, monitor every run, and
-verify results with gates and receipts.
+inspect results with gates and receipts. Commandem can check work when a
+Mission has a gate; work without a gate remains unverified.
 
 You don't work in one repo or with one agent. Each project has its own failing
 checks, open PRs, sessions, permissions, and unattended work. Provider tools now
@@ -12,10 +13,13 @@ across every project, dispatches the chosen agent per project, and records why
 each unattended run passed, stopped, or needs attention.
 
 <!-- TODO(launch): replace with docs/demo.gif (the 60s autopilot demo) -->
-![Command Center: the fleet's live state in one pane -- running and queued agent runs, pending tool approvals you can allow or deny inline, open chats, and the cross-project git rollup](docs/img/command-center.png)
+![Home: synthetic workspace showing approvals, a failed run, stalled sessions and active jobs; rendered offscreen November 5, 2026](docs/img/command-center.png)
+
+Synthetic component example from `5f3eb6bb2`; no live account or provider data.
+See [the family media refresh notes](docs/media-refresh-20261105.md).
 
 > Not another coding agent. The command center for planning, dispatching,
-> monitoring, and proving their work across all your projects. Frontier models,
+> monitoring, and inspecting their work across all your projects. Frontier models,
 > your machine, your subscription: no Commandem cloud account, no lock-in,
 > never root.
 
