@@ -3,6 +3,7 @@ package codescan
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -194,7 +195,7 @@ func listDiffFiles(ctx context.Context, dir string) ([]string, error) {
 	} {
 		o, err := runGitCmd(ctx, dir, args...)
 		if err != nil {
-			continue // a bare repo / no commits yet -- treat as "nothing changed", not fatal
+			return nil, fmt.Errorf("git %s failed while listing changed files: %w", strings.Join(args, " "), err)
 		}
 		for _, f := range splitNonEmptyLines(o) {
 			if !seen[f] {
