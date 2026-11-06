@@ -68,6 +68,8 @@ final class CommandemStream {
     private var notifiedEpisode: Set<String> = []
     private var rearmTasks: [String: Task<Void, Never>] = [:]
     private var notifiedApprovalIDs: Set<String> = []
+    private var planBaseline: Set<PlanNoticeIdentity>?
+    private var notifiedPlans: Set<PlanNoticeIdentity> = []
 
     // Coalescing buffer for `monitor_delta` lines (Mechanism 3,
     // $HOME/Library/Application Support/commandem/orchestration/evidence/
@@ -226,6 +228,8 @@ final class CommandemStream {
         // so a reconnect intentionally does not re-alert them.
         notifiedEpisode.removeAll()
         inAttention.removeAll()
+        planBaseline = nil
+        notifiedPlans.removeAll()
         for t in rearmTasks.values { t.cancel() }
         rearmTasks.removeAll()
         lastLineAt = Date()
@@ -404,6 +408,7 @@ final class CommandemStream {
         case "snapshot":
             do {
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
+                if snap.stale == false, !LiveSoak.ownsProjects { observePendingPlans(snap.projects) }
                 var changed = false
                 // Only reassign (and trigger the full SwiftUI re-diff +
                 // didSet bucket recompute) when the decoded state actually
@@ -541,6 +546,19 @@ final class CommandemStream {
         }
     }
 
+    // A pending plan is its own decision, even while another condition keeps
+    // the project in attention. First fresh snapshot only seeds reconnect state.
+    private func observePendingPlans(_ projects: [CommandemProject]) {
+        let current = Set(projects.compactMap(pendingPlanNoticeIdentity))
+        defer { planBaseline = current }
+        guard let previous = planBaseline else { return }
+        for project in projects {
+            guard let identity = pendingPlanNoticeIdentity(project),
+                  !previous.contains(identity), notifiedPlans.insert(identity).inserted else { continue }
+            notifyAttention(project: project.name, reason: "plan awaiting approval", kind: .plan)
+        }
+    }
+
     // A project entered the attention bucket. Notify at most once per
     // episode; a re-entry while still within the cooldown of a recent
     // leave (the iterative-job flap) is intentionally silent.
@@ -556,9 +574,11 @@ final class CommandemStream {
         // categorization mirrors rules.Bucket but runs Swift-side
         // because the stream protocol carries the attention event
         // without the reason text.
-        let reason = attentionReason(for: project)
-        notifyAttention(project: project, reason: reason,
-                        kind: attentionNotifKind(projects: model.projects, project: project))
+        let kind = attentionNotifKind(projects: model.projects, project: project)
+        if let row = model.projects.first(where: { $0.name == project }),
+           let identity = pendingPlanNoticeIdentity(row), !notifiedPlans.insert(identity).inserted { return }
+        let reason = kind == .plan ? "plan awaiting approval" : attentionReason(for: project)
+        notifyAttention(project: project, reason: reason, kind: kind)
     }
 
     private func attentionReason(for project: String) -> String {
@@ -721,13 +741,25 @@ func approvalNotificationCopy(_ item: ApprovalItem) -> (title: String, body: Str
 /// reason is a contextual phrase the caller derives from snapshot state
 /// ("finished", "check failing", "needs attention"); it goes verbatim
 /// after the project name in the body text.
+private struct PlanNoticeIdentity: Hashable {
+    let project: String
+    let run: String
+}
+
+private func pendingPlanNoticeIdentity(_ project: CommandemProject) -> PlanNoticeIdentity? {
+    guard let agent = project.agent, AgentPhase.matches(agent.phase, AgentPhase.needsApproval) else { return nil }
+    let run = agent.runID.flatMap { $0.isEmpty ? nil : $0 } ?? agent.task ?? "legacy"
+    return PlanNoticeIdentity(project: project.name, run: run)
+}
+
 func attentionNotifKind(projects: [CommandemProject], project: String) -> NotifKind {
     // Go's SuggestAction says "approve" only when its reason chain reached an
     // agent plan awaiting approval (pending tool approvals report "open" and
     // have their own `approvals` event). A plan is an approval, so it keeps
     // the plan kind and interrupts under interrupts=approvals; every other
     // attention entry stays the quiet attention kind.
-    projects.first(where: { $0.name == project })?.action?.kind == "approve" ? .plan : .attention
+    guard let row = projects.first(where: { $0.name == project }) else { return .attention }
+    return AgentPhase.matches(row.agent?.phase, AgentPhase.needsApproval) || row.action?.kind == "approve" ? .plan : .attention
 }
 
 private func notifyAttention(project: String, reason: String, kind: NotifKind) {
