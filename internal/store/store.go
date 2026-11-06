@@ -22,6 +22,7 @@
 package store
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -132,11 +133,15 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
 	}
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	// A shared .tmp name lets concurrent writers truncate/rename each other's
+	// bytes. Exclusive private names also refuse pre-existing symlinks, and
+	// OpenFile keeps the caller's permission mode subject to its usual umask.
+	tmp := path + ".tmp-" + rand.Text()
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return fmt.Errorf("store: write tmp for %s: %w", path, err)
 	}
+	defer os.Remove(tmp) // only this writer owns this exclusive temporary file
 	if _, err := f.Write(data); err != nil {
 		f.Close()
 		return fmt.Errorf("store: write tmp for %s: %w", path, err)
@@ -149,9 +154,6 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("store: close tmp for %s: %w", path, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		// Best effort: leave the tmp behind so the cause is visible
-		// from a filesystem listing; the next successful write will
-		// overwrite it.
 		return fmt.Errorf("store: rename to %s: %w", path, err)
 	}
 	// fsync the parent directory so the rename (a directory-entry
