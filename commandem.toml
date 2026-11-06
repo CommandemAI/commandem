@@ -26263,6 +26263,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner directs local build/install now for the presentation, with no push. Final full native, browser, full Go and real-window/live capture checks are skipped at that decision. The last full native on the earlier tree showed 6213 passed,142 skipped,3 failed; the capture accessibility grouping correction only has a five-method matching development PASS, with explicit-input equality but other inherited environment values unattested. Autopilot and browser merges already completed are retained; the unstarted CSS branch is deferred. Final docs restamp is deferred because it is not one quick step. Preserve owner dirty guides by dropping the overlapping Usage guide paragraph from this branch (the CLI/HTML docs remain). Normal commit hooks and the normal post-merge release build/install still apply; compile errors stop delivery. Soak is deferred and has NOT passed; tests, fixes and any normal revert wait until after the presentation."
     at = "2026-11-05T14:35:30Z"
 
+  [[mission.comment]]
+    text = "Owner authorized land, test and push after the talk. CSS branch merged cleanly; other cloud branches untouched. Reviewed handbook restamped once: 98 controls and 41 pages pass. Initial full native: 6251 passed, 141 skipped, 2 failed bitmap fixtures; focused RED proved inherited 2x display-cache pixels. Explicit 1x fixture allocation retains every assertion; 18 focused methods and ordinary hooks pass. Final full native on 6a9540f6f: 6253 passed, 141 skipped, zero failures, plus discrimination control PASS; display awake, slots restored to 2. Browser: 30 tests pass. Initial temp-HOME full Go: 23640 pass, 41 skip, one notify TempDir cleanup failure with gh/device-id left behind. Owned process-group cleanup passes all 10 focused repetitions. Complete ordinary pre-push full Go remains required. Native product code did not change for these corrections. Installation and push follow qualification; not claimed here. Soak has NOT passed and requires the owner relaunch; original blank-chat mechanism remains unproven."
+    at = "2026-11-06T00:39:52Z"
+
 [[mission]]
   id = "m-69e3a80c"
   title = "Make autopilot verifier scheduling and stop exits honest"
@@ -26280,6 +26284,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner reports transient blank chat after sends; no CLEARED/REPLACED evidence and no confirmed-send reproduction. Send/start and transcript files unchanged from 41d8904fb to fa89faf. Always-on asynchronous, episode-deduplicated breadcrumbs now name native storage/document/viewport failures with identity, key/paint/update and follow state. Three instrument controls pass, including a mounted fixture send/remount; the 25-method focused cohort passes. No blanking reproduced: the owner bug is NOT fixed. First build invalidated by our source edit and first mounted fixture omitted its window budget; corrected runs retained. Owner app, pixels and Release remain unverified; private source only."
   issue = 0
+
+  [[mission.comment]]
+    text = "Post-talk full qualification passes after fixture-only corrections: final native 6253 pass/141 skip/0 fail; browser 30 pass. RENDER-EMPTY instrumentation is included. The original blank transcript has not been reproduced or proven fixed. Soak has NOT passed; it awaits the owner relaunch. No paid provider turn or owner-app restart occurred."
+    at = "2026-11-06T00:39:53Z"
 
 [[mission]]
   id = "m-3d3675d1"
@@ -26327,5 +26335,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Name completion checks in Work in Chat drafts"
   status = "done"
   note = "Private source complete. Trigger: Work in Chat drafts omitted completion checks despite no automatic chat verification. RED: both gate/no-gate draft-line controls failed. Fix: Roadmap, Week and Home Mission draft handoffs reuse launch read-only unique-gate preview, append one Mission/check line, and stage the same editable draft for manual review/send. Unknown preview explicitly says configuration could not be read. Tooltip states Chat work is not checked automatically. Final focused development cohort: 100 Swift tests pass, including native alert, draft preservation, preview-only argv and real attributed-link tooltip. Ordinary commit gate still required. No chat verification built. Live gestures, installed app, Release and full suites unverified; no restamp."
+  issue = 0
+
+[[mission]]
+  id = "m-b361bb3d"
+  title = "Qualify post-talk chatfix integration for landing"
+  status = "done"
+  note = "Owner authorized land, test and push after the talk. CSS branch merged cleanly; other cloud branches untouched. Reviewed handbook restamped once: 98 controls and 41 pages pass. Initial full native: 6251 passed, 141 skipped, 2 failed bitmap fixtures; focused RED proved inherited 2x display-cache pixels. Explicit 1x fixture allocation retains every assertion; 18 focused methods and ordinary hooks pass. Final full native on 6a9540f6f: 6253 passed, 141 skipped, zero failures, plus discrimination control PASS; display awake, slots restored to 2. Browser: 30 tests pass. Initial temp-HOME full Go: 23640 pass, 41 skip, one notify TempDir cleanup failure with gh/device-id left behind. Owned process-group cleanup passes all 10 focused repetitions. Complete ordinary pre-push full Go remains required. Native product code did not change for these corrections. Installation and push follow qualification; not claimed here. Soak has NOT passed and requires the owner relaunch; original blank-chat mechanism remains unproven."
   issue = 0
 # <<< commandem roadmap <<<
