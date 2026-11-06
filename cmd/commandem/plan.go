@@ -63,7 +63,7 @@ func defaultPlanCollectors(now time.Time) planCollectors {
 			if err != nil {
 				return nil, err
 			}
-			return resolveWeekCommitments(state.Committed), nil
+			return resolveWeekCommitments(state.Committed)
 		},
 		inbox: func(ctx context.Context, cutoff time.Time) ([]inboxItem, error) {
 			// Plan is a partial planning read: PR review fan-out belongs to inbox.
