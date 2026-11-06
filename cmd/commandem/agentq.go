@@ -182,6 +182,18 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	// hold onto their own r and expect it mutated in place.
 	r.Phase, r.PID, r.ProcStarted, r.StartedAt =
 		claimed.Phase, claimed.PID, claimed.ProcStarted, claimed.StartedAt
+	// Claim reloads the budget guards. Preserve the reviewed task/plan and the
+	// stricter positive cap, while spend/unknown-turn evidence only increases.
+	if claimed.MaxBudgetUSD > 0 && (r.MaxBudgetUSD <= 0 || claimed.MaxBudgetUSD < r.MaxBudgetUSD) {
+		r.MaxBudgetUSD = claimed.MaxBudgetUSD
+	}
+	if claimed.SpentUSD > r.SpentUSD {
+		r.SpentUSD = claimed.SpentUSD
+	}
+	if claimed.UnreportedTurns > r.UnreportedTurns {
+		r.UnreportedTurns = claimed.UnreportedTurns
+	}
+
 	// A run with its own cap charges every turn below to one ledger.
 	ctx = withRunBudget(ctx, r)
 	if r.Node != "" {

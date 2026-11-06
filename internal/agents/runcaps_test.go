@@ -230,3 +230,40 @@ func TestRepairRunCapsClearsTheErrorAndNamesUncappedRuns(t *testing.T) {
 		t.Fatalf("still erroring after repair: %v", s3.CapsError())
 	}
 }
+
+func TestClaimsRefuseCapsThatBecameUnreadableAfterLoad(t *testing.T) {
+	for _, kind := range []string{"approve", "queued"} {
+		t.Run(kind, func(t *testing.T) {
+			dir, path, store := capFixture(t)
+			run := store.GetRun("r1")
+			if kind == "approve" {
+				run.Phase = AwaitingApproval
+				if err := store.PutRun(run); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if store.CapsError() != nil {
+				t.Fatal(store.CapsError())
+			}
+			if err := os.WriteFile(filepath.Join(dir, runCapsFile), []byte("invalid"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if kind == "approve" {
+				_, err = store.ClaimForApproval("r1", 123, "owned")
+			} else {
+				_, err = store.ClaimQueuedBatch(1, 123, "owned")
+			}
+			if err == nil || !strings.Contains(err.Error(), "caps") {
+				t.Errorf("unknown caps still claimable: %v", err)
+			}
+			after, _ := os.ReadFile(path)
+			if string(after) != string(before) {
+				t.Error("failed cap verification changed queue")
+			}
+		})
+	}
+}
