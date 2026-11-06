@@ -114,8 +114,9 @@ type weekCollectors struct {
 	experiments func() (experimentLinksProjection, error)
 	inbox       func(context.Context, time.Time) []inboxItem
 	// prReviews is optional: nil skips the PR cache (older test literals).
-	prReviews func(time.Time) ([]inboxItem, weekPRStatus)
-	roadmap   func() []roadmap.MissionCard
+	prReviews      func(time.Time) ([]inboxItem, weekPRStatus)
+	roadmap        func() []roadmap.MissionCard
+	roadmapChecked func() ([]roadmap.MissionCard, error)
 	// theaterProgress is optional like experiments; a nil value skips the
 	// source entirely (no SourceMS entry), matching the existing experiments
 	// optionality so pre-existing collector literals in tests keep compiling
@@ -148,15 +149,15 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			// live gh fan-out Week would have to wait for.
 			return gatherInbox(ctx, cutoff, "", true)
 		},
-		roadmap: func() []roadmap.MissionCard {
-			cards, _ := roadmap.BoardData()
+		roadmapChecked: func() ([]roadmap.MissionCard, error) {
+			cards, _, _, sourceErrors := roadmap.BoardDataChecked(roadmap.Options{})
 			out := make([]roadmap.MissionCard, 0, len(cards))
 			for _, card := range cards {
 				if card.Status == "now" || card.Status == "next" {
 					out = append(out, card)
 				}
 			}
-			return out
+			return out, roadmap.SourceReadError(sourceErrors)
 		},
 		prReviews:       readWeekPRs,
 		theaterProgress: roadmap.TheaterRollup,
@@ -556,7 +557,21 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			}
 		})
 	}
-	run("roadmap", func(ctx context.Context) func() { v := collectors.roadmap(); return func() { snapshot.Candidates = v } })
+	run("roadmap", func(ctx context.Context) func() {
+		var v []roadmap.MissionCard
+		var err error
+		if collectors.roadmapChecked != nil {
+			v, err = collectors.roadmapChecked()
+		} else if collectors.roadmap != nil {
+			v = collectors.roadmap()
+		}
+		return func() {
+			snapshot.Candidates = v
+			if err != nil {
+				snapshot.SourceErrors["roadmap"] = err.Error()
+			}
+		}
+	})
 	run("reminders", func(ctx context.Context) func() {
 		v := collectors.reminders(now)
 		return func() { snapshot.Reminders = v }

@@ -14,7 +14,9 @@
 package roadmap
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -54,9 +56,18 @@ func SelectProjects(configs []registry.ProjectConfig, opts Options) (kept []regi
 // first "now" mission title, and done/total mission counts. total==0 means the
 // project has no roadmap. Pure over registry.LoadManifest.
 func Progress(workingDir string) (nowMission string, done, total int) {
+	nowMission, done, total, _ = ProgressChecked(workingDir)
+	return
+}
+
+// ProgressChecked distinguishes observed absence from an unreadable roadmap.
+func ProgressChecked(workingDir string) (nowMission string, done, total int, readErr error) {
 	cfg, err := registry.LoadManifest(workingDir)
 	if err != nil {
-		return "", 0, 0
+		if errors.Is(err, os.ErrNotExist) {
+			return "", 0, 0, nil
+		}
+		return "", 0, 0, err
 	}
 	total = len(cfg.Missions)
 	for _, mission := range cfg.Missions {
@@ -69,7 +80,7 @@ func Progress(workingDir string) (nowMission string, done, total int) {
 			}
 		}
 	}
-	return nowMission, done, total
+	return nowMission, done, total, nil
 }
 
 // RollupRow is one project's roadmap state in the cross-project rollup.
@@ -125,13 +136,24 @@ func Rollup() (rows []RollupRow, done, total, active int) {
 // reading their manifests. Its final count describes excluded lane projects
 // in that scope; opt-in returns zero hidden projects.
 func RollupWithOptions(opts Options) (rows []RollupRow, done, total, active, hidden int) {
+	rows, done, total, active, hidden, _ = RollupChecked(opts)
+	return
+}
+
+func RollupChecked(opts Options) (rows []RollupRow, done, total, active, hidden int, sourceErrors map[string]string) {
+	sourceErrors = map[string]string{}
 	configs, err := registry.Load()
 	if err != nil {
-		return nil, 0, 0, 0, 0
+		sourceErrors["registry"] = "project registry could not be read; inspect it locally"
+		return nil, 0, 0, 0, 0, sourceErrors
 	}
 	configs, hidden = SelectProjects(configs, opts)
 	for _, c := range configs {
-		now, d, t := Progress(c.WorkingDir)
+		now, d, t, readErr := ProgressChecked(c.WorkingDir)
+		if readErr != nil {
+			sourceErrors[c.Name] = "commandem.toml could not be read or parsed; inspect the project manifest locally"
+			continue
+		}
 		if t == 0 {
 			continue // no roadmap in this project
 		}
@@ -158,7 +180,7 @@ func RollupWithOptions(opts Options) (rows []RollupRow, done, total, active, hid
 		}
 		return rows[i].Project < rows[j].Project
 	})
-	return rows, done, total, active, hidden
+	return rows, done, total, active, hidden, sourceErrors
 }
 
 // TheaterRollupRow is one theater's roadmap progress across every member
@@ -372,9 +394,16 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 // catalogs, then returns their missions/campaigns and hidden lane-project
 // count in one registry pass. Dependency issues describe the selected board.
 func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
+	cards, campaigns, hidden, _ := BoardDataChecked(opts)
+	return cards, campaigns, hidden
+}
+
+func BoardDataChecked(opts Options) ([]MissionCard, []CampaignCard, int, map[string]string) {
+	sourceErrors := map[string]string{}
 	configs, err := registry.Load()
 	if err != nil {
-		return nil, nil, 0
+		sourceErrors["registry"] = "project registry could not be read; inspect it locally"
+		return nil, nil, 0, sourceErrors
 	}
 	// Retain only the names of intentionally excluded lanes, not their
 	// manifests. A dependency into that set was not inspected in this view
@@ -394,6 +423,9 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 	for _, c := range configs {
 		cfg, err := registry.LoadManifest(c.WorkingDir)
 		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				sourceErrors[c.Name] = "commandem.toml could not be read or parsed; inspect the project manifest locally"
+			}
 			continue
 		}
 		scannedProjects[c.Name] = true
@@ -470,6 +502,9 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 		if excluded[project] {
 			return "dependency project excluded from this view (target not inspected): "
 		}
+		if sourceErrors[project] != "" {
+			return "dependency project unavailable (manifest read failed; target not inspected): "
+		}
 		return ""
 	})
 
@@ -499,7 +534,7 @@ func BoardDataWithOptions(opts Options) ([]MissionCard, []CampaignCard, int) {
 	}
 	PruneStalePins(liveM, liveC, scannedProjects)
 
-	return out, campaigns, hidden
+	return out, campaigns, hidden, sourceErrors
 }
 
 // AnnotateDependencyIssues resolves dependency refs against one already-loaded
@@ -661,4 +696,21 @@ func attachedGate(gates []missionGate, missionRef, missionID string) (missionGat
 func Board() []MissionCard {
 	cards, _ := BoardData()
 	return cards
+}
+
+// SourceReadError gives aggregate readers one deterministic causal diagnostic.
+func SourceReadError(sourceErrors map[string]string) error {
+	if len(sourceErrors) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(sourceErrors))
+	for key := range sourceErrors {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+": "+sourceErrors[key])
+	}
+	return fmt.Errorf("roadmap sources unavailable: %s", strings.Join(parts, "; "))
 }

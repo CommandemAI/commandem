@@ -21,6 +21,7 @@ func TestAuditWeekReceiptReadErrorsDoNotClaimUnverified(t *testing.T) {
 			}
 			now := time.Now()
 			c := defaultWeekCollectors(now)
+			c.roadmapChecked = nil
 			c.inbox = func(context.Context, time.Time) []inboxItem { return nil }
 			c.roadmap = func() []roadmap.MissionCard { return nil }
 			c.reminders = func(time.Time) []Reminder { return nil }

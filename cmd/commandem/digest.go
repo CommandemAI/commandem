@@ -31,6 +31,7 @@ type digestProject struct {
 	// Roadmap + deploy activity (composed from the in-repo [[mission]] block and
 	// the deploy receipts). Zero values omit from JSON + the text render.
 	RoadmapNow    string `json:"roadmap_now,omitempty"`
+	RoadmapError  string `json:"roadmap_error,omitempty"`
 	MissionsDone  int    `json:"missions_done,omitempty"`
 	MissionsTotal int    `json:"missions_total,omitempty"`
 	Deploys       int    `json:"deploys,omitempty"`
@@ -53,9 +54,10 @@ type digestReport struct {
 	ActiveCount  int `json:"active_count"`
 	// Cross-project roadmap rollup (across ALL projects with a roadmap, not just
 	// the active ones): missions done / total, and how many have a "now" mission.
-	RoadmapDone   int `json:"roadmap_missions_done"`
-	RoadmapTotal  int `json:"roadmap_missions_total"`
-	RoadmapActive int `json:"roadmap_active"`
+	RoadmapSourceErrors map[string]string `json:"roadmap_source_errors,omitempty"`
+	RoadmapDone         int               `json:"roadmap_missions_done"`
+	RoadmapTotal        int               `json:"roadmap_missions_total"`
+	RoadmapActive       int               `json:"roadmap_active"`
 	// PartialProjects names projects whose diffstat is a lower bound.
 	PartialProjects []string `json:"partial_projects,omitempty"`
 }
@@ -71,6 +73,12 @@ type digestReport struct {
 func accumulateDigestTotals(rep *digestReport, dp digestProject) {
 	// Roadmap rollup accumulates across ALL rows passed in, active or not
 	// (the struct's own contract: "not just the active ones").
+	if dp.RoadmapError != "" {
+		if rep.RoadmapSourceErrors == nil {
+			rep.RoadmapSourceErrors = map[string]string{}
+		}
+		rep.RoadmapSourceErrors[dp.Name] = dp.RoadmapError
+	}
 	rep.RoadmapDone += dp.MissionsDone
 	rep.RoadmapTotal += dp.MissionsTotal
 	if dp.RoadmapNow != "" {
@@ -237,7 +245,11 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 
 		branch := gitCurrentBranch(c.WorkingDir)
 		attnHits := countAttentionHits(c.Name, since)
-		nowMission, pDone, pTotal := roadmap.Progress(c.WorkingDir)
+		nowMission, pDone, pTotal, progressErr := roadmap.ProgressChecked(c.WorkingDir)
+		roadmapError := ""
+		if progressErr != nil {
+			roadmapError = progressErr.Error()
+		}
 		deploys := deploysSince(c.Name, since)
 
 		dp := digestProject{
@@ -251,6 +263,7 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 			EstimatedH:    hours,
 			AttentionHits: attnHits,
 			RoadmapNow:    nowMission,
+			RoadmapError:  roadmapError,
 			MissionsDone:  pDone,
 			MissionsTotal: pTotal,
 			Deploys:       deploys,
@@ -295,6 +308,9 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 	fmt.Fprintf(&b, "Polaris Digest: %s - %s\n", sinceStr, nowStr)
 	fmt.Fprintf(&b, "%d active project(s), %d commit(s), %d deploy(s).\n",
 		rep.ActiveCount, rep.TotalCommits, rep.TotalDeploys)
+	if cause := roadmap.SourceReadError(rep.RoadmapSourceErrors); cause != nil {
+		fmt.Fprintf(&b, "Roadmap totals incomplete: %v\n", cause)
+	}
 	if rep.RoadmapTotal > 0 {
 		fmt.Fprintf(&b, "Roadmaps: %d/%d Missions done across %d project(s) with active work.\n",
 			rep.RoadmapDone, rep.RoadmapTotal, rep.RoadmapActive)

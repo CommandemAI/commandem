@@ -55,8 +55,8 @@ type planCollectors struct {
 func defaultPlanCollectors(now time.Time) planCollectors {
 	return planCollectors{
 		roadmaps: func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error) {
-			missions, campaigns := roadmap.BoardData()
-			return missions, campaigns, nil
+			missions, campaigns, _, sourceErrors := roadmap.BoardDataChecked(roadmap.Options{})
+			return missions, campaigns, roadmap.SourceReadError(sourceErrors)
 		},
 		committed: func() ([]weekCommitment, error) {
 			state, err := loadWeekState(isoWeekID(now))

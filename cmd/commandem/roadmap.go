@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -139,7 +140,15 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		// it (the read-only "bridge both" companion) for --json rather than
 		// erroring -- so a markdown roadmap with no structured missions still shows.
 		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
-			if doc := findRoadmapDoc(wd, roadmapDocOverride(wd)); doc != nil {
+			doc := findRoadmapDoc(wd, roadmapDocOverride(wd))
+			if !errors.Is(err, os.ErrNotExist) {
+				out := map[string]any{"project": p.Name, "missions": []registry.Mission{}}
+				if doc != nil {
+					out["doc"] = doc
+				}
+				return emitRoadmapReadResult(out, map[string]string{p.Name: err.Error()})
+			}
+			if doc != nil {
 				return emitJSON(map[string]any{"project": p.Name, "missions": []registry.Mission{}, "doc": doc})
 			}
 		}
@@ -1449,7 +1458,7 @@ func roadmapRollup(jsonOut bool) int {
 func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
 	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches, ProjectNames: workspace.MemberNames()}
 	links := loadExperimentLinks(roadmapVisibleProjectNames(opts))
-	rows, totalDone, totalMissions, active, hidden := roadmap.RollupWithOptions(opts)
+	rows, totalDone, totalMissions, active, hidden, sourceErrors := roadmap.RollupChecked(opts)
 	if jsonOut {
 		printRoadmapWorkbenchNote(os.Stderr, hidden)
 	} else {
@@ -1468,11 +1477,18 @@ func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
 		if theaters, err := roadmap.TheaterRollupWithOptions(opts); err == nil && len(theaters) > 0 {
 			out["theater_progress"] = theaters
 		}
-		return emitJSON(out)
+		return emitRoadmapReadResult(out, sourceErrors)
 	}
 	renderExperimentLinks(os.Stdout, links)
+	if cause := roadmap.SourceReadError(sourceErrors); cause != nil {
+		fmt.Fprintln(os.Stderr, cause)
+	}
 
 	if len(rows) == 0 {
+		if len(sourceErrors) > 0 {
+			fmt.Println("Roadmap data unavailable.")
+			return 1
+		}
 		fmt.Println("No project roadmaps yet. Add Missions with `commandem roadmap <project> --add \"...\"`.")
 		return 0
 	}
@@ -1500,6 +1516,9 @@ func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
 			fmt.Printf("  %s  Missions %d/%d, Campaigns %d/%d  (%s)\n", t.Theater, t.MissionsDone, t.MissionsTotal, t.CampaignsDone, t.CampaignsTotal, strings.Join(t.Projects, ", "))
 		}
 	}
+	if len(sourceErrors) > 0 {
+		return 1
+	}
 	return 0
 }
 
@@ -1513,7 +1532,7 @@ func roadmapBoardOutput(jsonOut bool) int {
 func roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches bool) int {
 	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches, ProjectNames: workspace.MemberNames()}
 	links := loadExperimentLinks(roadmapVisibleProjectNames(opts))
-	cards, campaigns, hidden := roadmap.BoardDataWithOptions(opts)
+	cards, campaigns, hidden, sourceErrors := roadmap.BoardDataChecked(opts)
 	if jsonOut {
 		printRoadmapWorkbenchNote(os.Stderr, hidden)
 	} else {
@@ -1540,10 +1559,17 @@ func roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches bool) int {
 		// log` per PROJECT, not per Mission (attachCardSteps).
 		out := map[string]any{"missions": attachCardSteps(cards, loadMissionStepEvidence()), "campaigns": campaigns, "hidden_workbenches": hidden}
 		attachExperimentLinks(out, links)
-		return emitJSON(out)
+		return emitRoadmapReadResult(out, sourceErrors)
 	}
 	renderExperimentLinks(os.Stdout, links)
+	if cause := roadmap.SourceReadError(sourceErrors); cause != nil {
+		fmt.Fprintln(os.Stderr, cause)
+	}
 	if len(cards) == 0 {
+		if len(sourceErrors) > 0 {
+			fmt.Println("Roadmap data unavailable.")
+			return 1
+		}
 		fmt.Println("No project roadmaps yet. Add Missions with `commandem roadmap <project> --add \"...\"`.")
 		return 0
 	}
@@ -1561,6 +1587,9 @@ func roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches bool) int {
 		for _, c := range col {
 			fmt.Printf("  %-18s  %s\n", c.Project, c.Title)
 		}
+	}
+	if len(sourceErrors) > 0 {
+		return 1
 	}
 	return 0
 }
@@ -1690,4 +1719,18 @@ func progressBar(done, total, width int) string {
 		filled = 0
 	}
 	return "[" + strings.Repeat("#", filled) + strings.Repeat("·", width-filled) + "]"
+}
+
+func emitRoadmapReadResult(out map[string]any, sourceErrors map[string]string) int {
+	if len(sourceErrors) > 0 {
+		out["source_errors"] = sourceErrors
+		fmt.Fprintln(os.Stderr, roadmap.SourceReadError(sourceErrors))
+	}
+	if code := emitJSON(out); code != 0 {
+		return code
+	}
+	if len(sourceErrors) > 0 {
+		return 1
+	}
+	return 0
 }
