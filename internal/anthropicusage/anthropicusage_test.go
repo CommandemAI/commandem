@@ -3,6 +3,7 @@ package anthropicusage
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -128,4 +129,63 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestReportsFollowPaginationAndRefuseIncompletePages(t *testing.T) {
+	for _, kind := range []string{"usage", "cost"} {
+		for _, mode := range []string{"complete", "missing-cursor", "cycle", "later-failure"} {
+			t.Run(kind+"/"+mode, func(t *testing.T) {
+				requests := 0
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					requests++
+					if requests > 4 {
+						http.Error(w, "unbounded pagination", 500)
+						return
+					}
+					if r.URL.Query().Get("starting_at") == "" || r.URL.Query().Get("ending_at") == "" {
+						t.Error("span lost")
+					}
+					if requests > 1 && r.URL.Query().Get("page") != "next" {
+						t.Errorf("cursor not delivered: %s", r.URL.RawQuery)
+					}
+					if requests > 1 && mode == "later-failure" {
+						http.Error(w, "synthetic failed page", 503)
+						return
+					}
+					more := requests == 1 || mode == "cycle"
+					next := "next"
+					if mode == "missing-cursor" {
+						next = ""
+					}
+					if kind == "usage" {
+						fmt.Fprintf(w, `{"data":[{"results":[{"model":"fixture","output_tokens":%d}]}],"has_more":%t,"next_page":%q}`, requests*10, more, next)
+					} else {
+						fmt.Fprintf(w, `{"data":[{"results":[{"amount":%q,"currency":"USD"}]}],"has_more":%t,"next_page":%q}`, fmt.Sprint(requests*100), more, next)
+					}
+				}))
+				defer srv.Close()
+				c := &Client{BaseURL: srv.URL, Key: "synthetic", HTTP: srv.Client()}
+				var err error
+				if kind == "usage" {
+					var got *Report
+					got, err = c.Usage(context.Background(), time.Now().Add(-24*time.Hour), time.Now(), "1d")
+					if mode == "complete" && (err != nil || got == nil || got.Totals().Output != 30 || requests != 2) {
+						t.Fatalf("incomplete usage presented: %+v err=%v requests=%d", got, err, requests)
+					}
+					if mode != "complete" && (err == nil || got != nil) {
+						t.Fatalf("bad pagination accepted: %+v %v requests=%d", got, err, requests)
+					}
+				} else {
+					var got float64
+					got, err = c.Cost(context.Background(), time.Now().Add(-24*time.Hour), time.Now())
+					if mode == "complete" && (err != nil || got != 3 || requests != 2) {
+						t.Fatalf("incomplete cost presented: %v err=%v requests=%d", got, err, requests)
+					}
+					if mode != "complete" && (err == nil || got != 0) {
+						t.Fatalf("bad pagination accepted: %v %v requests=%d", got, err, requests)
+					}
+				}
+			})
+		}
+	}
 }
