@@ -163,10 +163,12 @@ func TestFetchRunsAndKill(t *testing.T) {
 			case "kill":
 				killedRun = body.Flags["run"]
 				w.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 			case "enqueue":
 				enqueuePosts++
 				enqProject, enqTask = body.Project, body.Flags["task"]
 				w.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 			default:
 				w.WriteHeader(http.StatusBadRequest)
 			}
@@ -303,6 +305,9 @@ func TestDispatchOpStart(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			gotAction, gotOp = body.Action, body.Flags["op"]
 			w.WriteHeader(dispatchStatus)
+			if dispatchStatus == http.StatusOK {
+				_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+			}
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}

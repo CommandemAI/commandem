@@ -656,7 +656,7 @@ func KillRemote(ctx context.Context, n Node, runID string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("node returned %s", resp.Status)
 	}
-	return nil
+	return dispatchResult(resp.Body)
 }
 
 // EnqueueRemote STAGES an agent task on a node over its dispatch surface:
@@ -713,7 +713,7 @@ func EnqueueRemote(ctx context.Context, n Node, project, task string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("node returned %s", resp.Status)
 	}
-	return nil
+	return dispatchResult(resp.Body)
 }
 
 // DispatchOpStart triggers authorize+dispatch of an ALREADY-STAGED operation
@@ -792,6 +792,30 @@ func DispatchOpStart(ctx context.Context, n Node, opID string) error {
 	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("node returned %s", resp.Status)
+	}
+	return dispatchResult(resp.Body)
+}
+
+// HTTP success only confirms transport delivery. The node's command may have
+// failed and returned the historical HTTP 200 {ok:false,error:...} envelope.
+func dispatchResult(body io.Reader) error {
+	var result struct {
+		OK    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	decoder := json.NewDecoder(io.LimitReader(body, 1024*1024))
+	if err := decoder.Decode(&result); err != nil {
+		return fmt.Errorf("node dispatch outcome unreadable: %w", err)
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return errors.New("node dispatch outcome has trailing or unreadable data")
+	}
+	if result.Error != "" {
+		return fmt.Errorf("node dispatch failed: %s", result.Error)
+	}
+	if result.OK == nil || !*result.OK {
+		return errors.New("node dispatch did not confirm success (ok:true missing)")
 	}
 	return nil
 }
