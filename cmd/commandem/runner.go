@@ -673,6 +673,12 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	run.LimitRuleRevision = limitRule.Revision
 	run.LimitRuleSource = limitRule.Sources["on_exhausted"]
 	run.LimitFailover = append([]string(nil), limitRule.Failover...)
+	if err := validateRunBudgetRoute(run, binding.Agent, limitRule.Failover); err != nil {
+		run.Phase, run.Err, run.Reason, run.EndedAt = agents.Failed, err.Error(), "budget", time.Now().UTC()
+		_ = store.PutRun(run)
+		logf("run %s: %v", run.RunID, err)
+		return false
+	}
 	orderedFallbacks, fallbackErr := resolveLimitFallbacks(binding, limitRule.Failover)
 	if fallbackErr != nil {
 		run.Phase, run.Err = agents.Failed, fallbackErr.Error()
