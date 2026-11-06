@@ -63,7 +63,7 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		baseline := gatecontract.Evaluate(ctx, *c.GateContract, base.Dir, c.LaneID+":base", false, cfg.GateRunner)
 		completed := gatecontract.Evaluate(ctx, *c.GateContract, branch.Dir, c.LaneID+":branch", changed, cfg.GateRunner)
 		v.BaseGate, v.BranchGate = &baseline, &completed
-		v.BaseFailed = baseline.Status == gatecontract.ResultRejected
+		v.BaseFailed = behavioralRed(*c.GateContract, baseline)
 		v.BranchPassed = completed.Status == gatecontract.ResultPassed
 		v.BaseOutput, v.BranchOutput = gateSummary(baseline), gateSummary(completed)
 		switch {
@@ -253,4 +253,27 @@ func stackLaneGate(ctx context.Context, cfg Config, dir string, c Candidate) Gat
 		return GateRun{Output: "no frozen lane gate"}
 	}
 	return cfg.runGate()(ctx, dir, c.Verify)
+}
+
+// A changed-file requirement can reject every unchanged baseline by design.
+// Only an observed command, test, or artifact rejection establishes behavior.
+func behavioralRed(contract gatecontract.GateContract, result gatecontract.GateResult) bool {
+	if result.Status != gatecontract.ResultRejected {
+		return false
+	}
+	kinds := map[string]gatecontract.CheckKind{}
+	for _, claim := range contract.Claims {
+		for _, check := range claim.Checks {
+			kinds[claim.ID+"/"+check.ID] = check.Kind
+		}
+	}
+	for _, claim := range result.Claims {
+		for _, check := range claim.Checks {
+			kind := kinds[claim.ClaimID+"/"+check.CheckID]
+			if check.Status == gatecontract.ResultRejected && (kind == gatecontract.CheckCommand || kind == gatecontract.CheckTest || kind == gatecontract.CheckArtifact) {
+				return true
+			}
+		}
+	}
+	return false
 }
