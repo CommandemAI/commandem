@@ -57,6 +57,7 @@ type weekCommitment struct {
 	CommittedAt time.Time `json:"committed_at"`
 	RolledFrom  string    `json:"rolled_from,omitempty"`
 	Missing     bool      `json:"missing,omitempty"`
+	SourceError string    `json:"source_error,omitempty"`
 }
 
 type weekReviewItem struct {
@@ -176,7 +177,7 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			if err != nil {
 				return nil, err
 			}
-			return resolveWeekCommitments(state.Committed), nil
+			return resolveWeekCommitments(state.Committed)
 		},
 		missionDue: weekMissionDueLookup(),
 		carryover: func() ([]weekCommitment, error) {
@@ -184,14 +185,14 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			if err != nil {
 				return nil, err
 			}
-			resolved := resolveWeekCommitments(state.Committed)
+			resolved, resolveErr := resolveWeekCommitments(state.Committed)
 			out := make([]weekCommitment, 0, len(resolved))
 			for _, item := range resolved {
-				if !item.Missing && item.Status != "done" {
+				if !item.Missing && (item.Status != "done" || item.SourceError != "") {
 					out = append(out, item)
 				}
 			}
-			return out, nil
+			return out, resolveErr
 		},
 	}
 }
@@ -314,7 +315,10 @@ func rollWeekCommitments(now time.Time) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("load %s: %w", previousWeek, err)
 	}
-	eligible := resolveWeekCommitments(previous.Committed)
+	eligible, resolveErr := resolveWeekCommitments(previous.Committed)
+	if resolveErr != nil {
+		return 0, fmt.Errorf("cannot roll commitments while their scope is unavailable: %w", resolveErr)
+	}
 	currentWeek := isoWeekID(now)
 	rolled := 0
 	err = store.WithLock(support.Path("weeks.lock"), func() error {
@@ -366,6 +370,8 @@ func buildWeekReviewChecked(committed []weekCommitment, finished []weekReceipt, 
 	for _, item := range committed {
 		review := weekReviewItem{Ref: item.Ref, Project: item.Project, Mission: item.Mission, Title: item.Title}
 		switch {
+		case item.SourceError != "":
+			review.Status = "not_checked"
 		case item.Missing:
 			review.Status = "missing"
 		case item.Status != "done":
@@ -384,14 +390,26 @@ func buildWeekReviewChecked(committed []weekCommitment, finished []weekReceipt, 
 	return out
 }
 
-func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
-	configs, _ := registry.Load()
+func resolveWeekCommitments(committed []weekCommitment) ([]weekCommitment, error) {
+	configs, invalid, registryErr := registry.LoadFromCollect(registry.Dir())
+	if registryErr == nil && len(invalid) > 0 {
+		registryErr = fmt.Errorf("commitment registry is incomplete (%d invalid registration(s))", len(invalid))
+	}
+	if registryErr != nil {
+		for i := range committed {
+			committed[i].Missing = false
+			committed[i].SourceError = registryErr.Error()
+		}
+		return committed, registryErr
+	}
+	var sourceErrors []error
 	byProject := make(map[string]registry.ProjectConfig, len(configs))
 	for _, config := range configs {
 		byProject[config.Name] = config
 	}
 	for i := range committed {
 		item := &committed[i]
+		item.Missing, item.SourceError = false, ""
 		config, ok := byProject[item.Project]
 		if !ok {
 			item.Missing = true
@@ -399,7 +417,13 @@ func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
 		}
 		manifest, err := registry.LoadManifest(config.WorkingDir)
 		if err != nil {
-			item.Missing = true
+			if errors.Is(err, os.ErrNotExist) {
+				item.Missing = true
+			} else {
+				cause := fmt.Errorf("commitment %s manifest unavailable: %w", item.Ref, err)
+				item.SourceError = cause.Error()
+				sourceErrors = append(sourceErrors, cause)
+			}
 			continue
 		}
 		ref, ok := roadmap.ParseRef(item.Ref)
@@ -422,7 +446,7 @@ func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
 		item.Mission = index + 1 // current display position, never identity
 		item.Status = mission.Status
 	}
-	return committed
+	return committed, errors.Join(sourceErrors...)
 }
 
 func weekReceiptCompleted(receipt agents.Receipt) bool {
