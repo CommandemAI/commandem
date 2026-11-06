@@ -56,6 +56,8 @@ enum CommandemMonitor {
         /// Signals in the payload that could not be decoded and were dropped.
         /// Carried in the value (not only logged) so the view can say so.
         var droppedSignals: Int = 0
+        // Identifiable unreadable updates remain unresolved until repaired/removed.
+        var rejectedSignalIDs: Set<String> = []
 
         enum CodingKeys: String, CodingKey {
             case generation, signals, sources
@@ -74,6 +76,8 @@ enum CommandemMonitor {
         let sources: [String: SourceStatus]
         /// Upserted signals that could not be decoded and were dropped.
         var droppedSignals: Int = 0
+        // Identifiable unreadable updates remain unresolved until repaired/removed.
+        var rejectedSignalIDs: Set<String> = []
 
         enum CodingKeys: String, CodingKey {
             case generation, upsert, remove, sources
@@ -189,14 +193,20 @@ enum CommandemMonitor {
         var byID = Dictionary(uniqueKeysWithValues: snapshot.signals.map { ($0.id, $0) })
         var expectedBase = startGeneration
         var last: Delta?
-        var dropped = snapshot.droppedSignals
+        var rejected = snapshot.rejectedSignalIDs
+        var unidentified = max(0, snapshot.droppedSignals - rejected.count)
         for delta in deltas {
             guard delta.schemaVersion == snapshot.schemaVersion,
                   delta.baseGeneration == expectedBase else { return nil }
-            for id in delta.remove { byID.removeValue(forKey: id) }
-            for signal in delta.upsert { byID[signal.id] = signal }
+            for id in delta.remove { byID.removeValue(forKey: id); rejected.remove(id) }
+            for signal in delta.upsert { byID[signal.id] = signal; rejected.remove(signal.id) }
+            for id in delta.rejectedSignalIDs {
+                rejected.insert(id)
+                // Retain prior severity/actions: a decode failure is not recovery.
+                if var prior = byID[id] { prior.unconfirmed = true; byID[id] = prior }
+            }
             expectedBase = delta.generation
-            dropped += delta.droppedSignals
+            unidentified += max(0, delta.droppedSignals - delta.rejectedSignalIDs.count)
             last = delta
         }
         // An empty batch is a no-op (never produced by the stream's own
@@ -205,7 +215,8 @@ enum CommandemMonitor {
         guard let last else { return snapshot }
         return Snapshot(schemaVersion: snapshot.schemaVersion, generation: last.generation,
                         generatedAt: last.generatedAt, signals: sortedSignals(byID.values),
-                        sources: last.sources, droppedSignals: dropped)
+                        sources: last.sources, droppedSignals: unidentified + rejected.count,
+                        rejectedSignalIDs: rejected)
     }
 
     static func transitions(for delta: Delta) -> [Transition] {
@@ -580,30 +591,39 @@ enum MonitorColor: String {
 // required (a row without an id is not a row).
 
 private struct DiscardedElement: Decodable { init(from decoder: Decoder) throws {} }
+private struct RejectedSignalIdentity: Decodable { let id: String? }
 
 /// An array whose malformed elements are dropped (and counted) rather than
 /// failing the whole array.
 private struct LossyList<Element: Decodable>: Decodable {
     let items: [Element]
     let dropped: Int
+    let rejectedIDs: Set<String>
     init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         var out: [Element] = []
-        var dropped = 0
+        var unidentified = 0
+        var rejected: Set<String> = []
         while !container.isAtEnd {
             if let element = try? container.decode(Element.self) {
                 out.append(element)
             } else {
-                dropped += 1
-                _ = try? container.decode(DiscardedElement.self)
+                if let identity = try? container.decode(RejectedSignalIdentity.self) {
+                    if let id = identity.id, !id.isEmpty { rejected.insert(id) } else { unidentified += 1 }
+                } else {
+                    unidentified += 1
+                    _ = try? container.decode(DiscardedElement.self)
+                }
             }
         }
+        let dropped = unidentified + rejected.count
         if dropped > 0 {
             FileHandle.standardError.write(
                 Data("commandem-menubar: observe dropped \(dropped) malformed signal(s)\n".utf8))
         }
         items = out
         self.dropped = dropped
+        rejectedIDs = rejected
     }
 }
 
@@ -611,9 +631,9 @@ extension KeyedDecodingContainer {
     fileprivate func list<T: Decodable>(_ type: T.Type, _ key: Key) throws -> [T] {
         try decodeIfPresent([T].self, forKey: key) ?? []
     }
-    fileprivate func lossySignals(_ key: Key) throws -> (items: [CommandemMonitor.Signal], dropped: Int) {
+    fileprivate func lossySignals(_ key: Key) throws -> (items: [CommandemMonitor.Signal], dropped: Int, rejected: Set<String>) {
         let list = try decodeIfPresent(LossyList<CommandemMonitor.Signal>.self, forKey: key)
-        return (list?.items ?? [], list?.dropped ?? 0)
+        return (list?.items ?? [], list?.dropped ?? 0, list?.rejectedIDs ?? [])
     }
 }
 
@@ -626,6 +646,7 @@ extension CommandemMonitor.Snapshot {
         let lossy = try c.lossySignals(.signals)
         signals = lossy.items
         droppedSignals = lossy.dropped
+        rejectedSignalIDs = lossy.rejected
         sources = try c.decodeIfPresent([String: CommandemMonitor.SourceStatus].self, forKey: .sources) ?? [:]
     }
 }
@@ -640,6 +661,7 @@ extension CommandemMonitor.Delta {
         let lossy = try c.lossySignals(.upsert)
         upsert = lossy.items
         droppedSignals = lossy.dropped
+        rejectedSignalIDs = lossy.rejected
         remove = try c.list(String.self, .remove)
         sources = try c.decodeIfPresent([String: CommandemMonitor.SourceStatus].self, forKey: .sources) ?? [:]
     }
