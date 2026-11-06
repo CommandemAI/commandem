@@ -170,6 +170,26 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 				fmt.Printf("  Mission %d %q has app-side edits (push them with --sync)\n", i+1, mission.Title)
 				continue // app wins; pushing is --sync's job, --pull stays read-only
 			}
+			// The gh GET may have taken long enough for an owner edit to land.
+			// Never send a snapshot already known to be stale to the remote issue.
+			current, err := registry.LoadManifest(wd)
+			if err != nil {
+				summary.Failed++
+				fmt.Fprintf(os.Stderr, "commandem: re-read before issue push: %v\n", err)
+				continue
+			}
+			stillCurrent := false
+			for _, fresh := range current.Missions {
+				if fresh.Id == mission.Id && fresh.Issue == mission.Issue && roadmap.MissionFingerprint(fresh) == roadmap.MissionFingerprint(mission) {
+					stillCurrent = true
+					break
+				}
+			}
+			if !stillCurrent {
+				skipped++
+				fmt.Printf("  Mission %d changed while its issue was read; push skipped for a fresh sync.\n", i+1)
+				continue
+			}
 			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, act.Merged.Tasks), act.Merged.Status, act.Merged.Due)
 			if err := ghIssueEdit(ctx, wd, mission.Issue, act.Merged.Title, body); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: issue #%d edit failed -- skipped: %v\n", mission.Issue, err)
