@@ -534,6 +534,12 @@ func splitDenyEntries(v string) []string {
 func launchReceiptFacts(rs []agents.Receipt) []launch.ReceiptFact {
 	var recs []launch.ReceiptFact
 	byRun := map[string]int{}
+	planRuns := map[string]bool{}
+	for _, r := range rs {
+		if r.Kind == "runner-plan" && r.RunID != "" {
+			planRuns[r.RunID] = true
+		}
+	}
 	for _, r := range rs {
 		cost := r.CostUSD
 		if r.CumulativeUSD > 0 {
@@ -543,8 +549,11 @@ func launchReceiptFacts(rs []agents.Receipt) []launch.ReceiptFact {
 		if r.Gate != nil {
 			f.GateStatus = string(r.Gate.Status)
 		}
-		if r.RunID != "" && r.CumulativeUSD > 0 {
+		if r.RunID != "" && (r.CumulativeUSD > 0 || planRuns[r.RunID]) {
 			if i, ok := byRun[r.RunID]; ok {
+				if r.CumulativeUSD == 0 {
+					f.CostUSD += recs[i].CostUSD
+				}
 				recs[i] = f
 				continue
 			}
