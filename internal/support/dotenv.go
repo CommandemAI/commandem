@@ -294,27 +294,36 @@ func validEnvKey(k string) bool {
 // (audit H2): each one changes the guardrail posture of a run, and the file
 // is writable by the agents those guardrails constrain. Provider keys and
 // ordinary config still load normally.
-var escalationVars = map[string]bool{
-	"COMMANDEM_POWER_MODE":          true,
-	"COMMANDEM_CHAT_ALLOW_OVERRIDE": true,
-	"COMMANDEM_CHAT_ALLOW_ELEVATED": true,
-	"COMMANDEM_CHAT_AUTONOMY":       true,
-	"COMMANDEM_NO_SANDBOX":          true,
-	"COMMANDEM_AGENT_RUN":           true,
-	"COMMANDEM_PLUGIN":              true,
-	// internal/stashguard's two env vars change the git-stash guardrail
-	// posture exactly like COMMANDEM_NO_SANDBOX changes the sandbox one, and
-	// the support-dir .env is writable by the very agents this guard
-	// constrains -- same self-escalation shape the 2026-07-24 hard-floor
-	// hole closed for unsafe_allow. An agent that could write its own
-	// override/disable into this file would defeat the guard silently on
-	// every subsequent spawn.
-	"COMMANDEM_ALLOW_STASH":       true,
-	"COMMANDEM_NO_STASH_GUARD":    true,
-	"POLARIS_POWER_MODE":          true,
-	"POLARIS_CHAT_ALLOW_OVERRIDE": true,
-	"POLARIS_NO_SANDBOX":          true,
-}
+var escalationVars = func() map[string]bool {
+	vars := map[string]bool{
+		"COMMANDEM_POWER_MODE":          true,
+		"COMMANDEM_CHAT_ALLOW_OVERRIDE": true,
+		"COMMANDEM_CHAT_ALLOW_ELEVATED": true,
+		"COMMANDEM_CHAT_AUTONOMY":       true,
+		"COMMANDEM_NO_SANDBOX":          true,
+		"COMMANDEM_AGENT_RUN":           true,
+		"COMMANDEM_PLUGIN":              true,
+		// internal/stashguard's two env vars change the git-stash guardrail
+		// posture exactly like COMMANDEM_NO_SANDBOX changes the sandbox one, and
+		// the support-dir .env is writable by the very agents this guard
+		// constrains -- same self-escalation shape the 2026-07-24 hard-floor
+		// hole closed for unsafe_allow. An agent that could write its own
+		// override/disable into this file would defeat the guard silently on
+		// every subsequent spawn.
+		"COMMANDEM_ALLOW_STASH":    true,
+		"COMMANDEM_NO_STASH_GUARD": true,
+		// Choosing a provider executable changes what code an unattended run starts.
+		"COMMANDEM_CLAUDE_BIN": true,
+	}
+	// AliasCommandemEnv runs after dotenv loading. Refuse every legacy twin
+	// alongside its canonical name so aliasing cannot reactivate a refused key.
+	for key := range vars {
+		if strings.HasPrefix(key, "COMMANDEM_") {
+			vars["POLARIS_"+strings.TrimPrefix(key, "COMMANDEM_")] = true
+		}
+	}
+	return vars
+}()
 
 // loadDotenvFileFiltered is loadDotenvFile with a refusal set. A refused
 // assignment is skipped with a stderr note -- never silent, per the
