@@ -154,10 +154,17 @@ func (s *Store) writeCaps() error {
 	}
 	s.mu.RLock()
 	next := map[string]*runCap{}
+	// Missing run records are not evidence that their independent budget
+	// guard may be discarded: agents.json can self-heal empty after corruption.
+	// Keep orphan bindings so recovery of the same run restores its cap/spend.
+	for id, entry := range doc.Caps {
+		next[id] = entry
+	}
 	for id, r := range s.runs {
 		old := doc.Caps[id]
 		if old != nil && !old.matches(r) {
 			old = nil // entry belongs to a different record
+			delete(next, id)
 		}
 		switch {
 		case r.MaxBudgetUSD > 0:
