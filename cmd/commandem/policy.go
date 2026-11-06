@@ -243,6 +243,10 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 
 func policyList(workingDir, projectName string, jsonOut bool) int {
 	eff := policy.EffectiveFor(workingDir)
+	if err := eff.ReadError(); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"project":     projectName,
@@ -281,6 +285,10 @@ func policyList(workingDir, projectName string, jsonOut bool) int {
 
 func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 	eff := policy.EffectiveFor(workingDir)
+	if err := eff.ReadError(); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
 	verdict, rule := eff.Test(command)
 	unattended := verdict
 	if verdict == "ask" {

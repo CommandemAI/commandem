@@ -133,6 +133,7 @@ func hardFloorSet() map[string]bool {
 // FRIENDLY command prefixes ("git push", "gh", "WebFetch") or full canonical
 // forms ("Bash(git push:*)"); NormalizeEntry maps between them.
 type Policy struct {
+	readErr            error    // unavailable owner rules must never be mistaken for defaults
 	refusedUnsafeAllow []string // changed after authorization; disclosed as refusals
 	Deny               []string `toml:"deny"`
 	Ask                []string `toml:"ask"`
@@ -164,9 +165,10 @@ type Rule struct {
 
 // Effective is the merged policy for one project.
 type Effective struct {
-	Deny  []Rule `json:"deny"`
-	Ask   []Rule `json:"ask"`
-	Allow []Rule `json:"allow"`
+	ReadErrors []string `json:"read_errors,omitempty"`
+	Deny       []Rule   `json:"deny"`
+	Ask        []Rule   `json:"ask"`
+	Allow      []Rule   `json:"allow"`
 	// Lifts are floor entries REMOVED by unsafe_allow -- the disclosure
 	// payload: enforcement callers print these at run start.
 	Lifts []Rule `json:"lifts"`
@@ -181,20 +183,26 @@ type Effective struct {
 // GlobalPath is the hand-editable global policy file.
 func GlobalPath() string { return support.Path("policy.toml") }
 
-// LoadGlobal reads policy.toml (absent file = empty policy, never an error --
-// the zero policy is the shipped default behavior).
+// LoadGlobal reads policy.toml. Missing means the shipped default; unreadable
+// or invalid rules carry an error through Effective.ReadError.
 func LoadGlobal() Policy {
 	var p Policy
-	b, err := os.ReadFile(GlobalPath())
+	path := GlobalPath()
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return p
+		if os.IsNotExist(err) {
+			return p
+		}
+		return Policy{readErr: fmt.Errorf("global policy cannot be read: %w", err)}
 	}
-	_ = toml.Unmarshal(b, &p) // corrupt file: empty policy (fail closed to defaults)
+	if err := toml.Unmarshal(b, &p); err != nil {
+		return Policy{readErr: fmt.Errorf("global policy %s is invalid TOML; repair it before dispatch", path)}
+	}
 	return p
 }
 
-// LoadProject reads the [policy] table from the repo's manifest
-// (commandem.toml / legacy polaris.toml). Hand-authored; absent = empty.
+// LoadProject reads the hand-authored [policy] table. Missing is optional;
+// unreadable/invalid is unavailable, not an empty owner policy.
 func LoadProject(workingDir string) Policy {
 	if strings.TrimSpace(workingDir) == "" {
 		return Policy{}
@@ -202,12 +210,26 @@ func LoadProject(workingDir string) Policy {
 	var wrap struct {
 		Policy Policy `toml:"policy"`
 	}
-	b, err := os.ReadFile(registry.ManifestPath(workingDir))
+	path := registry.ManifestPath(workingDir)
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return Policy{}
+		if os.IsNotExist(err) {
+			return Policy{}
+		}
+		return Policy{readErr: fmt.Errorf("project policy cannot be read: %w", err)}
 	}
-	_ = toml.Unmarshal(b, &wrap)
+	if err := toml.Unmarshal(b, &wrap); err != nil {
+		return Policy{readErr: fmt.Errorf("project policy %s is invalid TOML; repair it before dispatch", path)}
+	}
 	return wrap.Policy
+}
+
+// ReadError refuses dispatch when required owner rules could not be loaded.
+func (e Effective) ReadError() error {
+	if len(e.ReadErrors) == 0 {
+		return nil
+	}
+	return fmt.Errorf("policy unavailable: %s", strings.Join(e.ReadErrors, "; "))
 }
 
 // NormalizeEntry maps a user pattern to canonical form:
@@ -356,6 +378,11 @@ func EffectiveMerge(global, project Policy) Effective { return effective(global,
 
 func effective(global, project Policy) Effective {
 	var eff Effective
+	for _, p := range []Policy{global, project} {
+		if p.readErr != nil {
+			eff.ReadErrors = append(eff.ReadErrors, p.readErr.Error())
+		}
+	}
 	pinned.RLock()
 	unattended := pinned.active
 	pinned.RUnlock()
@@ -502,6 +529,9 @@ func (e Effective) UnattendedDenyEntries() []string {
 // invariant that replaced immutability. Empty when nothing is lifted.
 func (e Effective) DisclosureLines() []string {
 	var out []string
+	if err := e.ReadError(); err != nil {
+		out = append(out, err.Error())
+	}
 	for _, l := range e.Lifts {
 		out = append(out, fmt.Sprintf(
 			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
