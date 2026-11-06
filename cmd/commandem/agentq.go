@@ -1344,7 +1344,7 @@ func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string)
 		// receipts the way the flat default view is.
 		limit = 0
 	}
-	receipts, err := agents.RecentReceipts(limit)
+	receipts, err := agents.RecentReceiptsStrict(limit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
