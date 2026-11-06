@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"strings"
 	"time"
@@ -21,27 +22,40 @@ import (
 // eligibility, and DecidePrune's other bars (clean, landed, idle) still
 // apply regardless of whether this could run.
 func RunningCwds(ctx context.Context) []string {
+	dirs, _ := RunningCwdsChecked(ctx)
+	return dirs
+}
+
+// RunningCwdsChecked distinguishes a known empty inventory from failure.
+// Automatic removal must use this form; unavailable is never evidence of idle.
+func RunningCwdsChecked(ctx context.Context) ([]string, error) {
 	if _, err := exec.LookPath("lsof"); err != nil {
-		return nil
+		return nil, fmt.Errorf("process cwd inventory requires lsof: %w", err)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(cctx, "lsof", "-d", "cwd").Output()
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("read process cwd inventory: %w", err)
 	}
-	lines := strings.Split(string(out), "\n")
-	var dirs []string
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) == 0 || !strings.HasPrefix(lines[0], "COMMAND") || !strings.HasSuffix(strings.TrimSpace(lines[0]), "NAME") {
+		return nil, fmt.Errorf("process cwd inventory returned no recognized lsof header")
+	}
+	dirs := []string{}
 	for _, line := range lines[1:] { // header: COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME
 		fields := strings.Fields(line)
-		if len(fields) < 9 {
+		if len(fields) == 0 {
 			continue
+		}
+		if len(fields) < 9 {
+			return nil, fmt.Errorf("process cwd inventory returned an incomplete lsof row")
 		}
 		// NAME is everything from field 8 on, rejoined -- a path can itself
 		// contain spaces.
 		dirs = append(dirs, strings.Join(fields[8:], " "))
 	}
-	return dirs
+	return dirs, nil
 }
 
 // IsBusy reports whether dir, or anything nested inside it, is a running
