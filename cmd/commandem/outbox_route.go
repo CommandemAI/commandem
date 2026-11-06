@@ -86,11 +86,16 @@ func routeNote(kind, title, body, destination string) error {
 	n := outbox.New(kind, title, body, destination, "", outboxNow())
 	path := outboxPath()
 	if err := outbox.Append(path, n); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: notification outbox append failed (%s): %v\n", kind, err)
-		if pol.MustDeliver && !notifyAppRunning() {
-			return fallbackBanner(kind, title, body)
+		if outbox.WasStored(err) {
+			fmt.Fprintf(os.Stderr, "commandem: notification outbox retention warning (%s): %v\n", kind, err)
+			// The app may read this record; preserve the normal shared claim path.
+		} else {
+			fmt.Fprintf(os.Stderr, "commandem: notification outbox append failed (%s): %v\n", kind, err)
+			if pol.MustDeliver && !notifyAppRunning() {
+				return fallbackBanner(kind, title, body)
+			}
+			return err
 		}
-		return err
 	}
 	if !pol.MustDeliver || notifyAppRunning() {
 		return nil // the app delivers it (or it waits for the app)
