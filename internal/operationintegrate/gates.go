@@ -240,3 +240,17 @@ func refuseStackDrift(integ *operation.Integration, scratch *worktree.Worktree, 
 	integ.Notes = append(integ.Notes, "stacked suite changed the pinned stack checkout; refusing to merge: "+err.Error()+" (re-run to restack and recheck)")
 	return true
 }
+
+// stackLaneGate evaluates the same frozen Mission definition without trying
+// to establish RED again: the merged stack must retain every branch's GREEN.
+func stackLaneGate(ctx context.Context, cfg Config, dir string, c Candidate) GateRun {
+	if c.GateContract != nil {
+		started := time.Now()
+		result := gatecontract.Evaluate(ctx, *c.GateContract, dir, c.LaneID+":stack", true, cfg.GateRunner)
+		return GateRun{Passed: result.Status == gatecontract.ResultPassed, Output: gateSummary(result), DurationS: int(time.Since(started).Seconds())}
+	}
+	if strings.TrimSpace(c.Verify) == "" {
+		return GateRun{Output: "no frozen lane gate"}
+	}
+	return cfg.runGate()(ctx, dir, c.Verify)
+}
