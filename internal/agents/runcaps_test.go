@@ -267,3 +267,49 @@ func TestClaimsRefuseCapsThatBecameUnreadableAfterLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestRepairHealthyCapsRestoresStrippedFieldsWithoutQuarantine(t *testing.T) {
+	dir, path, store := capFixture(t)
+	run := store.GetRun("r1")
+	run.SpentUSD = .25
+	run.UnreportedTurns = 1
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	stripCap(t, path)
+	before, err := os.ReadFile(filepath.Join(dir, runCapsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(dir, runCapsFile+".corrupt")
+	if err := os.WriteFile(backup, []byte("prior recovery evidence"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.GetRun("r1").MaxBudgetUSD != 1 {
+		t.Fatal("healthy sidecar did not restore fixture")
+	}
+	uncapped, err := loaded.RepairRunCaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(filepath.Join(dir, runCapsFile))
+	prior, _ := os.ReadFile(backup)
+	fresh, err := LoadStoreAt(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fresh.GetRun("r1")
+	if len(uncapped) != 0 || got.MaxBudgetUSD != 1 || got.SpentUSD != .25 || got.UnreportedTurns != 1 {
+		t.Errorf("healthy repair discarded independent guards: uncapped=%v run=%+v", uncapped, got)
+	}
+	if string(after) != string(before) {
+		t.Errorf("healthy sidecar changed: before=%s after=%s", before, after)
+	}
+	if string(prior) != "prior recovery evidence" {
+		t.Errorf("healthy repair overwrote previous recovery evidence: %s", prior)
+	}
+}
