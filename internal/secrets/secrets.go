@@ -13,6 +13,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // rule is one detector: a compiled pattern and how to mask a match. When
@@ -150,4 +152,29 @@ func CopyRedacted(dst io.Writer, src io.Reader) error {
 		}
 	}
 	return sc.Err()
+}
+
+// ApplyTruncatedPrefix masks a captured prefix whose unseen suffix was dropped.
+// A cut token may be too short for any detector, and a PEM block may lack its
+// closing marker. Omit that incomplete tail before displaying the bounded
+// result. The owner redaction opt-out remains effective.
+func ApplyTruncatedPrefix(text string) string {
+	if !Enabled() {
+		return text
+	}
+	last, _ := utf8.DecodeLastRuneInString(text)
+	red := Apply(text)
+	// Complete blocks have already been masked; any remaining opening marker
+	// belongs to an incomplete block whose body must not leave the process.
+	if marker := privateKeyLine.FindStringIndex(red); marker != nil {
+		red = red[:marker[0]]
+	}
+	if !unicode.IsSpace(last) {
+		if i := strings.LastIndexFunc(red, unicode.IsSpace); i >= 0 {
+			red = red[:i]
+		} else {
+			red = ""
+		}
+	}
+	return red
 }
