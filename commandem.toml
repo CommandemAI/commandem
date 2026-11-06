@@ -26348,6 +26348,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-456d8690"
   title = "Reproduce and repair ranked cloud audit findings"
   status = "now"
-  note = "Owner approved fixes lane 2026-11-05. Triage is source-read evidence only: reproduce each finding with a failing focused test before changing it; preserve owner capabilities and guardrails. Commit-only lane; retain per-item verdicts and test logs in audit-fixes-report.md. Item 1 reproduced: 1001 receipts became 500 and corrupt JSON vanished silently. Archive rotation retains 1001 in order at mode 0600; strict readers report gaps, legacy readers warn. Focused receipt tests pass; historical evictions cannot be recovered."
+  note = "Owner approved fixes lane 2026-11-05. Triage is source-read evidence only: reproduce each finding with a failing focused test before changing it; preserve owner capabilities and guardrails. Commit-only lane; retain per-item verdicts and test logs in audit-fixes-report.md. Item 1 reproduced: 1001 receipts became 500 and corrupt JSON vanished silently. Archive rotation retains 1001 in order at mode 0600; strict readers report gaps, legacy readers warn. Focused receipt tests pass; historical evictions cannot be recovered. Item 2 reproduced through the CLI: a pinned_links-only patch erased commands, privacy, memory and limits. Decode onto current fields; focused test proves preservation and explicit clearing."
   issue = 0
 # <<< commandem roadmap <<<
