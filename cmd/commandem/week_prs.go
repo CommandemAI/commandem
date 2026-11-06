@@ -125,10 +125,13 @@ func loadWeekPRCache() (c weekPRCache, readOnly bool) {
 // weekPRProjects are the projects whose PRs Week asks about: registered,
 // non-lane, with a git working tree. Workbench lanes share their base repo's
 // PRs and used to cost one gh call each.
-func weekPRProjects() []registry.ProjectConfig {
-	configs, err := registry.Load()
+func weekPRProjects() ([]registry.ProjectConfig, error) {
+	configs, invalid, err := registry.LoadFromCollect(registry.Dir())
 	if err != nil {
-		return nil
+		return nil, err
+	}
+	if len(invalid) > 0 {
+		return nil, fmt.Errorf("project registry is incomplete (%d invalid registration(s)); run commandem doctor", len(invalid))
 	}
 	configs, _ = roadmap.SelectProjects(configs, roadmap.Options{})
 	out := configs[:0:0]
@@ -137,7 +140,7 @@ func weekPRProjects() []registry.ProjectConfig {
 			out = append(out, c)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // weekRefreshBlocked says why a background refresh must not start, "" if none:
@@ -156,10 +159,11 @@ func weekRefreshBlocked() string {
 }
 
 var weekRefreshBlockedWords = map[string]string{
-	"disabled":    "background refresh disabled",
-	"unattended":  "unattended run or plugin",
-	"stopped":     "stop requested",
-	"newer_cache": "cache written by a newer commandem",
+	"disabled":       "background refresh disabled",
+	"unattended":     "unattended run or plugin",
+	"stopped":        "stop requested",
+	"newer_cache":    "cache written by a newer commandem",
+	"registry_error": "project registry unavailable",
 }
 
 // prAgeWords is humanAge's own wording: "just now" or "3h ago".
@@ -187,7 +191,19 @@ func prBackoff(count int) time.Duration {
 // touches the network.
 func readWeekPRs(now time.Time) ([]inboxItem, weekPRStatus) {
 	cache, readOnly := loadWeekPRCache()
-	expected := weekPRProjects()
+	expected, registryErr := weekPRProjects()
+	if registryErr != nil {
+		// The current scope is unknown. Keep the last successfully selected
+		// project set rather than claiming no projects/no reviews.
+		var names []string
+		for name := range cache.Projects {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			expected = append(expected, registry.ProjectConfig{Name: name})
+		}
+	}
 	var items []inboxItem
 	status := weekPRStatus{State: weekPRCurrent}
 	var oldest time.Time
@@ -256,10 +272,16 @@ func readWeekPRs(now time.Time) ([]inboxItem, weekPRStatus) {
 	if cache.LastNote != "" {
 		parts = append(parts, cache.LastNote)
 	}
+	if registryErr != nil {
+		status.State = weekPRStale
+		status.Refresh = "registry_error"
+		status.Note = ""
+		parts = append(parts, "PR project registry unavailable; using last good cached reviews: "+registryErr.Error())
+	}
 	if readOnly {
 		status.State = weekPRNewerCache
 		status.Refresh = "newer_cache"
-	} else if blocked := weekRefreshBlocked(); blocked != "" {
+	} else if blocked := weekRefreshBlocked(); blocked != "" && status.Refresh == "" {
 		status.Refresh = blocked
 	}
 	if status.Refresh != "" {
@@ -317,7 +339,10 @@ func refreshWeekPRsLocked(ctx context.Context, now time.Time) {
 	if cache.Failing == nil {
 		cache.Failing = map[string]weekPRFailure{}
 	}
-	all := weekPRProjects()
+	all, registryErr := weekPRProjects()
+	if registryErr != nil {
+		return
+	}
 	registered := map[string]bool{}
 	for _, p := range all {
 		registered[p.Name] = true
