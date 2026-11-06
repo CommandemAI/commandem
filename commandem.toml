@@ -26161,6 +26161,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "November 6 publication qualification passes: unchanged image edge gate below 0.7 percent; reviewed pre-release restamp on stable trunk production source; 98 site controls, 41 pages, tracked package and freshness; complete real CLI/Chrome SiteDocs/Launch/Reference suite; planted-defect task-finding/keyboard/semantics; homepage Lighthouse 99 performance and 100 accessibility/best practices/SEO; nine light audits 100 accessibility/SEO after convicted table-link cue fix. Production Chrome no Insights injection or CSP errors, existing no-transform retained; all three registry curl routes HTTP 200. Optional live VoiceOver blocked by first-run Quickstart/Apple Event timeouts, cancelled with original volume restored; human acceptance remains open. Commit/land/push/deploy and new live bytes remain subsequent steps."
     at = "2026-11-06T17:44:42Z"
 
+  [[mission.comment]]
+    text = "Full pre-push Go gate passed and fe7038ce7 reached private origin after scrubbing inherited CODEX_HOME and recipe overrides; the initial gate correctly refused three fixture writes to real support state, and all three passed the focused isolation control. Final source-map review caught and corrected an accidental duplicate Commandem Overview: project Overview again uses the owner-selected Textem demo capture, cropped above activity, edge 0.64 percent. Rebuilt site passes all 98 controls, 41 pages, package and freshness; original pixels and offline desktop/narrow previews inspected. Follow-up correction is being committed/landed before publication; no deployed-byte claim yet."
+    at = "2026-11-06T17:57:52Z"
+
 [[mission]]
   id = "m-31a9ea05"
   title = "Week dated checkpoints derived from Mission due dates"
