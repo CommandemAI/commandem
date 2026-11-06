@@ -37,6 +37,8 @@ import (
 
 // Seams. Production values; tests replace them.
 var (
+	// Platform seam exercises the real non-macOS branch with an owned sender.
+	routeNoteOS = runtime.GOOS
 	// notifyAppRunning is the real signal: a kernel flock the app holds.
 	notifyAppRunning = func() bool { return outbox.AppRunning(support.Dir()) }
 	// osascriptSend is the fallback banner.
@@ -67,8 +69,18 @@ func outboxSender(kind, destination string) notifySender {
 }
 
 func routeNote(kind, title, body, destination string) error {
-	if runtime.GOOS != "darwin" {
-		return osascriptSend(title, body) // notify-send / unsupported: unchanged
+	if routeNoteOS != "darwin" {
+		// Non-macOS has no app outbox consumer. Preserve must-deliver alerts,
+		// but quiet kinds still need the owner interruption opt-in.
+		pol := outbox.PolicyFor(kind)
+		if !pol.MustDeliver {
+			prefs, _ := support.LoadPreferences()
+			if !support.InterruptsAll(prefs.Interrupts) {
+				fmt.Fprintf(os.Stderr, "commandem: notification suppressed (%s): interrupts=approvals\n", kind)
+				return nil
+			}
+		}
+		return fallbackBanner(kind, title, body)
 	}
 	pol := outbox.PolicyFor(kind)
 	n := outbox.New(kind, title, body, destination, "", outboxNow())
