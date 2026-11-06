@@ -310,11 +310,15 @@ func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
 	}
 	if len(ranges) > 0 {
 		sum := make([]int64, len(ranges))
+		complete := true
 		for _, c := range configs {
 			if outs, err := claude.AggregateRanges(c.WorkingDir, ranges); err == nil {
 				for i, v := range outs {
 					sum[i] += v
 				}
+			} else {
+				complete = false
+				fmt.Fprintf(os.Stderr, "commandem: quota sample incomplete for %q (%v); pending windows will be retried\n", c.Name, err)
 			}
 		}
 		added := false
@@ -324,7 +328,7 @@ func estimateQuota(configs []registry.ProjectConfig) agents.QuotaEstimate {
 			// measurable", not "the ceiling was 0" — caching it would
 			// crush MedianOut and make PctUsed explode. Leave it
 			// uncached so it's retried next run.
-			if sum[i] <= 0 {
+			if !complete || sum[i] <= 0 {
 				continue
 			}
 			cached[w.ResetsAt.UTC().Format(time.RFC3339)] = quotaSample{
