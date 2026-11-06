@@ -43,7 +43,13 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 		if code := guardWriteTarget(repo, p.Name, primary); code != 0 {
 			return code
 		}
-		var patch registry.ManifestFields
+		// Decode onto the current state: omitted JSON keys are not edits.
+		// Explicit empty values still clear fields through WriteManifestFields.
+		patch, err := registry.ReadManifestFields(repo)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
 		if err := json.NewDecoder(os.Stdin).Decode(&patch); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: read JSON patch from stdin: %v\n", err)
 			return 1
