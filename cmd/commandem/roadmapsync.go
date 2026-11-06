@@ -250,6 +250,12 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 	// is NOW, keyed by issue number. A mission edited since our snapshot (its
 	// fresh fingerprint differs from what we reconciled against) skips its
 	// write-back -- that edit's own auto-sync re-runs the reconcile.
+	releaseManifest, err := registry.LockRoadmap(wd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock sync write-back: %v\n", err)
+		return 1, summary
+	}
+	defer releaseManifest()
 	fresh, err := registry.LoadManifest(wd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: re-read for write-back: %v\n", err)

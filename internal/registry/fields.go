@@ -105,6 +105,34 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 // declare both a check_command and a process_pattern (two modes), the write
 // is refused and the file is left untouched.
 func WriteManifestFields(repoPath string, f ManifestFields) error {
+	release, err := LockRoadmap(repoPath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return writeManifestFields(repoPath, f)
+}
+
+// UpdateManifestFields serializes the complete read/edit/write transaction
+// with roadmap, policy and other manifest writers. edit sees fresh fields;
+// callers must not bring a previously captured replacement snapshot here.
+func UpdateManifestFields(repoPath string, edit func(*ManifestFields) error) error {
+	release, err := LockRoadmap(repoPath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	fields, err := ReadManifestFields(repoPath)
+	if err != nil {
+		return err
+	}
+	if err := edit(&fields); err != nil {
+		return err
+	}
+	return writeManifestFields(repoPath, fields)
+}
+
+func writeManifestFields(repoPath string, f ManifestFields) error {
 	mp := ManifestPath(repoPath)
 	raw, err := os.ReadFile(mp)
 	if err != nil {

@@ -115,6 +115,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	// Atomic rename prevents torn bytes but not two processes loading the same
 	// old snapshot and then replacing each other's changes. Hold one per-manifest
 	// lock from BEFORE the load below through the final write/response.
+	var releaseRoadmap func()
 	if roadmapMutationRequested(cmd) {
 		primary, _ := cmd.Flags().GetBool("primary")
 		if code := guardWriteTarget(wd, p.Name, primary); code != 0 {
@@ -125,7 +126,12 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
 			return 1
 		}
-		defer release()
+		releaseRoadmap = release
+		defer func() {
+			if releaseRoadmap != nil {
+				releaseRoadmap()
+			}
+		}()
 	}
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
@@ -234,9 +240,17 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return promoteMissionToIssue(wd, cfg.Name, missions, promoteIdx, yes)
 	}
 	if pull {
+		if releaseRoadmap != nil {
+			releaseRoadmap()
+			releaseRoadmap = nil
+		}
 		return runRoadmapSync(wd, cfg.Name, roadmapSyncPullOnly)
 	}
 	if syncNow {
+		if releaseRoadmap != nil {
+			releaseRoadmap()
+			releaseRoadmap = nil
+		}
 		return runRoadmapSync(wd, cfg.Name, roadmapSyncFull)
 	}
 
