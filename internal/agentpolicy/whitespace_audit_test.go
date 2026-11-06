@@ -40,3 +40,24 @@ func TestAuditShellWhitespaceStillMatchesGuard(t *testing.T) {
 		})
 	}
 }
+
+func TestAuditShellExecutableCaseCannotBypassGuard(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\nprintf '%s\\n' \"$1\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// This bypass concerns a case-insensitive executable filesystem, not an
+	// invented upper-case Git subcommand. No real Git process is involved.
+	if _, err := os.Stat(filepath.Join(dir, "GIT")); err != nil {
+		t.Skip("fixture filesystem has case-sensitive executable names")
+	}
+	cmd := exec.Command("/bin/sh", "-c", "GIT push origin main")
+	cmd.Env = append(os.Environ(), "PATH="+dir)
+	got, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(got)) != "push" {
+		t.Fatal("case alias did not deliver the real lower-case subcommand")
+	}
+	if name, ok := MatchElevatedTool("Bash", "GIT push origin main"); !ok || name != "git push" {
+		t.Error("executable case alias bypasses guard")
+	}
+}
