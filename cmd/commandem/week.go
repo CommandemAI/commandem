@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -123,6 +124,7 @@ type weekCollectors struct {
 	usage           func(time.Time) fleetUsageReport
 	digest          func() json.RawMessage
 	receipts        func() []weekReceipt
+	receiptsChecked func() ([]weekReceipt, error)
 	committed       func() ([]weekCommitment, error)
 	carryover       func() ([]weekCommitment, error)
 	// missionDue is optional: nil skips checkpoints (no SourceMS entry), like
@@ -164,10 +166,10 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			defer cancel()
 			return gatherDigestJSONCtx(ctx, "7d")
 		},
-		receipts: func() []weekReceipt {
-			receipts, _ := agents.RecentReceipts(0)
-			anchors, _ := sessiongraph.LoadAnchors()
-			return joinWeekReceiptRefs(receipts, anchors, since)
+		receiptsChecked: func() ([]weekReceipt, error) {
+			receipts, receiptErr := agents.RecentReceiptsStrict(0)
+			anchors, anchorErr := sessiongraph.LoadAnchors()
+			return joinWeekReceiptRefs(receipts, anchors, since), errors.Join(receiptErr, anchorErr)
 		},
 		committed: func() ([]weekCommitment, error) {
 			state, err := loadWeekState(isoWeekID(now))
@@ -537,7 +539,23 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	})
 	run("usage", func(ctx context.Context) func() { v := collectors.usage(now); return func() { snapshot.Usage = v } })
 	run("digest", func(ctx context.Context) func() { v := collectors.digest(); return func() { snapshot.Digest = v } })
-	run("receipts", func(ctx context.Context) func() { v := collectors.receipts(); return func() { snapshot.Finished = v } })
+	run("receipts", func(ctx context.Context) func() {
+		var v []weekReceipt
+		var err error
+		if collectors.receiptsChecked != nil {
+			v, err = collectors.receiptsChecked()
+		} else if collectors.receipts != nil {
+			v = collectors.receipts()
+		} else {
+			err = fmt.Errorf("receipt collector unavailable")
+		}
+		return func() {
+			snapshot.Finished = v
+			if err != nil {
+				snapshot.SourceErrors["receipts"] = err.Error()
+			}
+		}
+	})
 	run("committed", func(ctx context.Context) func() {
 		committed, err := collectors.committed()
 		return func() {
