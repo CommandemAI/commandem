@@ -98,6 +98,15 @@ func HasManifest(repoPath string) bool {
 	return err == nil && !fi.IsDir()
 }
 
+// missingManifestError preserves the longstanding owner-facing message while
+// retaining absence identity for readers that distinguish missing from failed.
+type missingManifestError struct{ repoPath string }
+
+func (e *missingManifestError) Error() string {
+	return fmt.Sprintf("%s: no %s (run `commandem init` there)", e.repoPath, ManifestName)
+}
+func (e *missingManifestError) Unwrap() error { return os.ErrNotExist }
+
 // LoadManifest reads and validates a project's in-repo commandem.toml.
 // working_dir defaults to repoPath when omitted (the common case —
 // the manifest lives at the working dir). Returns a ProjectConfig
@@ -111,7 +120,7 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 				return ProjectConfig{}, fmt.Errorf("%s: %s is retired, rename it to %s (git mv %s %s)",
 					repoPath, LegacyManifestName, ManifestName, LegacyManifestName, ManifestName)
 			}
-			return ProjectConfig{}, fmt.Errorf("%s: no %s (run `commandem init` there)", repoPath, ManifestName)
+			return ProjectConfig{}, &missingManifestError{repoPath: repoPath}
 		}
 		return ProjectConfig{}, fmt.Errorf("decode %s: %w", mp, err)
 	}
