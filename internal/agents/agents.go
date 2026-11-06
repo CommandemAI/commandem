@@ -916,6 +916,7 @@ func parseAgentRunForAccount(r io.Reader, projectName, account string,
 type agentRunDetail struct {
 	resultText, sessionID, errMsg string
 	costUSD                       float64
+	zeroCostReported              bool // explicit provider result, distinct from absent cost
 	mcpServers                    []string
 	scanErr                       error
 	planText                      string // ExitPlanMode's input.plan, when emitted
@@ -1046,10 +1047,10 @@ func parseAgentRunDetailObserved(r io.Reader, projectName, account string,
 			continue
 		}
 		var rr struct {
-			Result   string  `json:"result"`
-			IsError  bool    `json:"is_error"`
-			CostUSD  float64 `json:"total_cost_usd"`
-			NumTurns int     `json:"num_turns"`
+			Result   string   `json:"result"`
+			IsError  bool     `json:"is_error"`
+			CostUSD  *float64 `json:"total_cost_usd"`
+			NumTurns int      `json:"num_turns"`
 		}
 		if json.Unmarshal(line, &rr) == nil {
 			if !rr.IsError {
@@ -1057,8 +1058,11 @@ func parseAgentRunDetailObserved(r io.Reader, projectName, account string,
 			}
 			// total_cost_usd is reported on the result event; capture it for
 			// the autopilot budget cap (callers that don't need it ignore it).
-			if rr.CostUSD > 0 {
-				costUSD = rr.CostUSD
+			if rr.CostUSD != nil {
+				d.zeroCostReported = *rr.CostUSD == 0
+				if *rr.CostUSD > 0 {
+					costUSD = *rr.CostUSD
+				}
 			}
 		}
 	}
@@ -1627,7 +1631,12 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		if turnCtx.Err() != nil {
 			return fmt.Errorf("claude (%s) failed: %s", mode, message)
 		}
-		return claudeRunFailureAt(mode, message, account, agentHome)
+		failure := ClassifyQuotaError("claude", account, claudeRunFailureAt(mode, message, account, agentHome))
+		var quota *QuotaExhaustedError
+		if detail.zeroCostReported && cost == 0 && scanErr == nil && errors.As(failure, &quota) {
+			return &zeroCostQuotaRefusal{failure}
+		}
+		return failure
 	}
 	if waitErr != nil {
 		// Surface whatever claude wrote on stderr. mapClaudeEvent's

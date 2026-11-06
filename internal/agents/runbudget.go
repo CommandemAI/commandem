@@ -80,13 +80,21 @@ func (b *RunBudget) Reserve() (float64, error) {
 	return rem, nil
 }
 
+// zeroCostQuotaRefusal is minted only after a complete provider stream
+// explicitly reports total_cost_usd=0 and a typed quota refusal. A missing
+// cost, generic quota diagnostic, timeout, or start failure cannot mint it.
+type zeroCostQuotaRefusal struct{ error }
+
+func (e *zeroCostQuotaRefusal) Unwrap() error { return e.error }
+
 // Settle charges a finished turn. A turn that fails after the cumulative cost
 // reached the cap is reported as a budget stop (wrapping the original error).
 func (b *RunBudget) Settle(cost float64, err error) error {
 	b.mu.Lock()
+	var zeroRefusal *zeroCostQuotaRefusal
 	if cost > 0 {
 		b.spent += cost
-	} else {
+	} else if !errors.As(err, &zeroRefusal) {
 		b.unreported++
 	}
 	spent, unreported := b.spent, b.unreported
