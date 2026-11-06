@@ -15,6 +15,7 @@ func TestOutcomeExitCodesKeepCompletionAndBackstopsDistinct(t *testing.T) {
 		{Outcome{Reason: "verified", VerifyFails: 3}, ExitGoalReached},
 		{Outcome{Reason: "until"}, ExitGoalReached},
 		{Outcome{Reason: "budget"}, ExitBudget},
+		{Outcome{Reason: "budget", Err: errors.New("spend cannot be tracked")}, ExitBudget},
 		{Outcome{Reason: "max-turns"}, ExitTurnCap},
 		{Outcome{Reason: "max-turns", VerifyFails: 1}, ExitVerifyExhausted},
 		{Outcome{Reason: "blocked"}, ExitBlocked},
