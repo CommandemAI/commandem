@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
@@ -158,5 +160,77 @@ func TestTrafficLineStaleWindowDropsDeadStatus(t *testing.T) {
 	})
 	if !strings.Contains(fresh, "approaching limit") {
 		t.Errorf("fresh warning should show the status, got %q", fresh)
+	}
+}
+
+func auditUsageFixture(t *testing.T) (string, string) {
+	t.Helper()
+	dir := roleFixture(t, "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ANTHROPIC_ADMIN_KEY", "")
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	root := filepath.Join(home, ".claude")
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	// A backstop makes any accidental refresh local and observable, never paid.
+	fake := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho unexpected-provider-refresh >&2\nexit 91\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fake)
+	path := filepath.Join(root, "projects", claude.EncodePath(dir))
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return path, root
+}
+func TestUsageRetainsUnavailableProject(t *testing.T) {
+	path, _ := auditUsageFixture(t)
+	healthy := t.TempDir()
+	if _, err := registry.Register(registry.ProjectConfig{Name: "healthy", WorkingDir: healthy}); err != nil {
+		t.Fatal(err)
+	}
+	// Valid JSON is insufficient: the real scanner must handle the line.
+	file := filepath.Join(path, "oversized.jsonl")
+	if err := os.WriteFile(file, []byte(strings.Repeat("x", 9*1024*1024)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, diag := roleVerb(t, "usage", "--json")
+	var got struct {
+		Projects []struct {
+			Name  string
+			Error string
+		}
+		TotalsPartial bool `json:"totals_partial"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err, out)
+	}
+	found, good := false, false
+	for _, r := range got.Projects {
+		if r.Name == "role-fixture" {
+			found = r.Error != ""
+		}
+		if r.Name == "healthy" {
+			good = r.Error == ""
+		}
+	}
+	if !found || !good || !got.TotalsPartial || code == 0 {
+		t.Fatalf("failure hidden: code=%d report=%+v stderr=%s", code, got, diag)
+	}
+	_, out, _ = roleVerb(t, "usage")
+	if !strings.Contains(out, "partial") || !strings.Contains(out, "role-fixture") || !strings.Contains(out, "unavailable") {
+		t.Fatalf("text hides failed scope: %s", out)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = roleVerb(t, "usage", "--json")
+	got.TotalsPartial = false
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 || got.TotalsPartial || len(got.Projects) != 2 {
+		t.Fatalf("healthy recovery: %d %s", code, out)
 	}
 }

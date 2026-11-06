@@ -25,7 +25,8 @@ import (
 // usageRow is one project's Claude usage; embedding flattens
 // claude.Stats into the JSON ({name, sessions, user_messages, …}).
 type usageRow struct {
-	Name string `json:"name"`
+	Name  string `json:"name"`
+	Error string `json:"error,omitempty"`
 	claude.Stats
 }
 
@@ -124,8 +125,9 @@ func shortDur(d time.Duration) string {
 }
 
 type usageReport struct {
-	Total  claude.Stats  `json:"total"`
-	Window *windowReport `json:"window,omitempty"`
+	TotalsPartial bool          `json:"totals_partial,omitempty"`
+	Total         claude.Stats  `json:"total"`
+	Window        *windowReport `json:"window,omitempty"`
 	// Both rate-limit windows (5h session + 7d weekly) as traffic lights,
 	// sorted five_hour-then-seven_day. The live, headless-available usage
 	// signal (see windowLight). Empty until a chat/agent run records one.
@@ -669,6 +671,8 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 			// line) would otherwise vanish from the totals with zero signal.
 			fmt.Fprintf(os.Stderr,
 				"commandem: warning: skipped %q usage (%v)\n", r.name, r.err)
+			rep.TotalsPartial = true
+			rep.Projects = append(rep.Projects, usageRow{Name: r.name, Error: "transcript usage unavailable: " + r.err.Error()})
 			continue
 		}
 		rep.Total.Sessions += r.st.Sessions
@@ -736,7 +740,13 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	})
 
 	if jsonOut {
-		return emitJSON(rep)
+		if code := emitJSON(rep); code != 0 {
+			return code
+		}
+		if rep.TotalsPartial {
+			return 1
+		}
+		return 0
 	}
 	if o := rep.Org; o != nil {
 		fmt.Println()
@@ -813,7 +823,11 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	}
 	t := rep.Total
 	fmt.Printf("Claude usage across %d projects\n\n", len(rep.Projects))
-	fmt.Println("  Total")
+	if rep.TotalsPartial {
+		fmt.Println("  Total (partial; unavailable projects excluded)")
+	} else {
+		fmt.Println("  Total")
+	}
 	fmt.Printf("    sessions            %d\n", t.Sessions)
 	fmt.Printf("    your messages       %s\n", commifyInt64(int64(t.UserMessages)))
 	fmt.Printf("    agent messages      %s\n", commifyInt64(int64(t.AssistantMessages)))
@@ -853,6 +867,10 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		fmt.Println()
 	}
 	for _, p := range rep.Projects {
+		if p.Error != "" {
+			fmt.Printf("  %s: %s\n", p.Name, p.Error)
+			continue
+		}
 		if p.Sessions == 0 {
 			continue
 		}
@@ -867,6 +885,9 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		printActivityAnalysis(rep.Activity)
 	} else if rep.Activity != nil {
 		fmt.Println("\n  (run `commandem usage --analysis` for the weekly claude activity breakdown)")
+	}
+	if rep.TotalsPartial {
+		return 1
 	}
 	return 0
 }
