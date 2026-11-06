@@ -289,6 +289,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	if verb == "" {
 		return false, 0
 	}
+	if pluginOwnerEffect(verb, args) {
+		fmt.Fprintf(os.Stderr, "commandem: %s changes owner authorization, starts a chat, or installs software/jobs; a plugin may inspect it but cannot perform that effect. Run it yourself.\n", verb)
+		return true, 1
+	}
 	if verb == "prefs" && cliUpdatePreferenceMutation(args) {
 		fmt.Fprintln(os.Stderr, "commandem: CLI auto-update preferences are owner-only; a plugin cannot arm or widen unattended software updates.")
 		return true, 1
@@ -629,4 +633,42 @@ func cliUpdatePreferenceMutation(args []string) bool {
 		return false
 	}
 	return len(positional) > 1 || argsHaveFlag(args, "clear")
+}
+
+// These are owner authorization and persistent execution effects, beyond
+// the fan-out verbs. Keep read-only inspection and dry-run persona previews.
+func pluginOwnerEffect(verb string, args []string) bool {
+	if verb == "approve-tool" || verb == "chat" {
+		return true
+	}
+	if argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall") {
+		return true
+	}
+	contains := func(words ...string) bool {
+		for _, a := range args {
+			for _, word := range words {
+				if a == word {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	switch verb {
+	case "policy":
+		return contains("add", "rm") || argsHaveFlag(args, "revoke")
+	case "prefs":
+		return argsHaveFlag(args, "set")
+	case "persona":
+		return contains("apply") && !argsHaveFlag(args, "dry-run")
+	case "env":
+		return argsHaveFlag(args, "allow") || argsHaveFlag(args, "revoke")
+	case "roles":
+		return contains("set")
+	case "mcp":
+		return contains("add", "rm", "remove")
+	case "plugins", "skills":
+		return contains("install", "uninstall", "update")
+	}
+	return false
 }
