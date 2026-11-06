@@ -434,9 +434,20 @@ final class CommandemStream {
                 // A lossy decode kept the good projects; report any dropped
                 // ones instead of clearing the error. Guard the write: an
                 // unconditional `= nil` still fires objectWillChange.
-                let newErr: String? = snap.dropped > 0
-                    ? "snapshot: dropped \(snap.dropped) malformed project(s) (schema drift?)"
-                    : nil
+                var warnings: [String] = []
+                if snap.dropped > 0 {
+                    warnings.append("snapshot: dropped \(snap.dropped) malformed project(s) (schema drift?)")
+                }
+                if snap.stale == true {
+                    if let date = snap.asOf {
+                        warnings.append("snapshot: cached data, source as of \(date.formatted(.iso8601))")
+                    } else {
+                        warnings.append("snapshot: cached data, source time unavailable")
+                    }
+                } else if snap.stale == nil {
+                    warnings.append("snapshot: freshness unavailable (invalid stale metadata)")
+                }
+                let newErr = warnings.isEmpty ? nil : warnings.joined(separator: "; ")
                 if model.lastError != newErr {
                     model.lastError = newErr
                     changed = true
@@ -446,7 +457,11 @@ final class CommandemStream {
                 // per-tick `Date()` invalidated the WHOLE window every few
                 // seconds -- the engine behind the update-storm. An unchanged
                 // keepalive tick now causes ZERO re-renders.
-                if changed {
+                if snap.stale != false {
+                    // Cached data carries its source time, never receipt time.
+                    // Unknown metadata must not retain an apparently fresh stamp.
+                    if model.lastUpdated != snap.asOf { model.lastUpdated = snap.asOf }
+                } else if changed {
                     model.lastUpdated = Date()
                 }
             } catch {
@@ -609,11 +624,23 @@ private struct SnapshotPayload: Decodable {
     // Missing, malformed or negative optional counts mean unavailable, never
     // zero. A partial/older server must still deliver its healthy projects.
     let reviewTotal: Int?
+    // Missing stale is the older/fresh wire contract. A malformed value is
+    // unknown, not fresh; retain healthy projects while disclosing that gap.
+    let stale: Bool?
+    let asOf: Date?
+    private static let fractionalTime: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+    private static let plainTime = ISO8601DateFormatter()
 
     enum CodingKeys: String, CodingKey {
         case projects
         case fleetAttention = "fleet_attention"
         case reviewTotal = "review_total"
+        case stale
+        case asOf = "as_of"
     }
 
     init(from decoder: Decoder) throws {
@@ -624,6 +651,12 @@ private struct SnapshotPayload: Decodable {
                                                  forKey: .fleetAttention)) ?? []
         let count = try? c.decodeIfPresent(Int.self, forKey: .reviewTotal)
         reviewTotal = count.flatMap { $0 >= 0 ? $0 : nil }
+        stale = c.contains(.stale) ? (try? c.decode(Bool.self, forKey: .stale)) : false
+        if stale == true, let raw = try? c.decode(String.self, forKey: .asOf), GoTime.hasRealYear(raw) {
+            asOf = Self.fractionalTime.date(from: raw) ?? Self.plainTime.date(from: raw)
+        } else {
+            asOf = nil
+        }
     }
 }
 
