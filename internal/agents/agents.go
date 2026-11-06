@@ -1588,7 +1588,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
 	// -- a human gates every tool call there. Best-effort floor (an agent with
 	// Bash can strip the env), documented as such in docs/plugin-security.md.
-	cmd.Env = append(append(append(claudebin.CleanEnvAt(agentHome), "COMMANDEM_AGENT_RUN=1"), egressEnv...), tierEnv...)
+	cmd.Env = append(append(append(claudebin.CleanEnvAt(agentHome), "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment()), egressEnv...), tierEnv...)
 	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {

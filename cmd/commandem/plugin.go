@@ -153,6 +153,7 @@ var pluginExecutionVerbs = map[string]bool{
 // Best-effort, in the COMMANDEM_AGENT_RUN honesty class (env is strippable);
 // it raises the floor, it is not a sandbox.
 var agentSelfVerbs = map[string]bool{
+	"approve": true, "ask": true, "retry": true,
 	"roles": true, // An unattended run must never rebind its own tier.
 	"hooks": true, // Nor install its tier gate into the user's raw Claude sessions.
 	"exec":  true, "autopilot": true, "nudge": true, "runner": true,
@@ -247,8 +248,9 @@ func agentSelfGate(args []string) (bool, int) {
 	quickRunEffect := verb == "quick" && (argsHaveFlag(args, "run") || argsHaveFlag(args, "pin") || argsHaveFlag(args, "unpin"))
 	// launch --execute starts an agent run through enqueue/autopilot; the bare
 	// preview writes and spends nothing and stays allowed.
-	launchExecute := verb == "launch" && argsHaveFlag(args, "execute")
-	if verb == "" || (!agentSelfVerbs[verb] && !launchExecute && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	launchExecute := pluginExecuteGatedVerbs[verb] && argsHaveFlag(args, "execute")
+	manifestWrite := verb == "manifest" && argsHaveFlag(args, "write")
+	if verb == "" || (!agentSelfVerbs[verb] && !manifestWrite && !launchExecute && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -315,7 +317,7 @@ func pluginFleetGate(args []string) (bool, int) {
 		fmt.Fprintln(os.Stderr, "commandem: `fleet add --kind managed-agents` is refused for a plugin-invoked commandem -- registering a Managed Agents surface mints a new spend-capable credential reference, not an observe/stage-dispatch action. Run it yourself.")
 		return true, 1
 	}
-	if pluginExecutionVerbs[verb] {
+	if pluginExecutionVerbs[verb] || verb == "approve" || verb == "ask" || verb == "retry" || (verb == "manifest" && argsHaveFlag(args, "write")) {
 		fmt.Fprintf(os.Stderr, "commandem: `%s` is refused for a plugin-invoked commandem -- plugins may OBSERVE and stage-dispatch the fleet, not trigger unattended execution or outward actions (see docs/plugin-security.md). Run it yourself.\n", verb)
 		return true, 1
 	}
