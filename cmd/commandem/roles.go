@@ -180,26 +180,27 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			if code := guardWriteTarget(p.WorkingDir, p.Name, primary); code != 0 {
 				return code
 			}
-			fields, err := registry.ReadManifestFields(p.WorkingDir)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-				return 1
-			}
-			if fields.Roles == nil {
-				fields.Roles = make(map[string]string)
-			}
-			if task {
-				if fields.RolesTasks == nil {
-					fields.RolesTasks = make(map[string]string)
+			var fields registry.ManifestFields
+			if err := registry.UpdateManifestFields(p.WorkingDir, func(current *registry.ManifestFields) error {
+				fields = *current
+				if fields.Roles == nil {
+					fields.Roles = make(map[string]string)
 				}
-				fields.RolesTasks[string(role)] = value
-			} else {
-				fields.Roles[string(role)] = value
-			}
-			if err := registry.WriteManifestFields(p.WorkingDir, fields); err != nil {
+				if task {
+					if fields.RolesTasks == nil {
+						fields.RolesTasks = make(map[string]string)
+					}
+					fields.RolesTasks[string(role)] = value
+				} else {
+					fields.Roles[string(role)] = value
+				}
+				*current = fields
+				return nil
+			}); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 				return 1
 			}
+
 			cfg.Roles = fields.Roles
 			cfg.RolesTasks = fields.RolesTasks
 		}

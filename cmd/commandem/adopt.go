@@ -71,6 +71,13 @@ func cmdAdopt(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 
+	releaseManifest, lockErr := registry.LockRoadmap(abs)
+	if lockErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock adoption manifest: %v\n", lockErr)
+		return 1
+	}
+	defer releaseManifest()
+	manifestExists = fileExists(filepath.Join(abs, registry.ManifestName)) || fileExists(filepath.Join(abs, registry.LegacyManifestName))
 	// Apply. Scaffold an in-repo commandem.toml if missing (WriteMissions needs it),
 	// register in the central registry, then write the seeded roadmap block.
 	if !manifestExists {

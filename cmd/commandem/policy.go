@@ -433,6 +433,12 @@ func liftInertNote(tier, norm string) {
 // survive byte-for-byte (the [policy] section is always created BEFORE the
 // managed block; landing after/inside it was the phase-corruption class).
 func policyEditProject(tier, pattern, workingDir, projectName string, add bool) int {
+	release, lockErr := registry.LockRoadmap(workingDir)
+	if lockErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock manifest: %v\n", lockErr)
+		return 1
+	}
+	defer release()
 	if pattern == "" {
 		fmt.Fprintln(os.Stderr, "commandem: empty pattern.")
 		return 2
@@ -589,6 +595,12 @@ func policyFloorGlobal(disable bool) int {
 
 // policyFloorProject does the same for one project's manifest [policy] table.
 func policyFloorProject(workingDir, projectName string, disable bool) int {
+	release, lockErr := registry.LockRoadmap(workingDir)
+	if lockErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock manifest: %v\n", lockErr)
+		return 1
+	}
+	defer release()
 	mp := registry.ManifestPath(workingDir)
 	raw, err := os.ReadFile(mp)
 	if err != nil {
