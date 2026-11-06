@@ -218,7 +218,7 @@ func ChatDenylist(allowElevated bool) []string {
 // liftable tool. The Bash match is word-boundary aware ("git push origin" hits
 // "git push", but "git pushup" does not). Pure + exported for unit testing.
 func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
-	cmd := shellSpacing(command)
+	cmd := guardCommand(command)
 	for _, entry := range RiskyToolDenylist {
 		if HardFloor[entry] {
 			continue // hard floor is never elevated
@@ -243,7 +243,7 @@ func MatchElevatedTool(tool, command string) (friendly string, ok bool) {
 // Mirrors MatchElevatedTool's matching exactly; the two sets are disjoint by
 // construction. Pure + exported for unit testing.
 func MatchFloorTool(tool, command string) (friendly string, ok bool) {
-	cmd := shellSpacing(command)
+	cmd := guardCommand(command)
 	for _, entry := range RiskyToolDenylist {
 		if !HardFloor[entry] {
 			continue
@@ -261,10 +261,16 @@ func MatchFloorTool(tool, command string) (friendly string, ok bool) {
 	return "", false
 }
 
-// Shell field separators must not bypass prefix checks. Preserve command/token
-// case and punctuation: this is spacing normalization, not a shell parser.
-func shellSpacing(command string) string {
-	return strings.Join(strings.FieldsFunc(strings.TrimSpace(command), func(r rune) bool {
+// Shell field separators and filesystem executable-case aliases must not
+// bypass prefix checks. Subcommand/argument case and punctuation remain literal:
+// GIT push can execute git push on a case-insensitive volume; GIT PUSH is not
+// the same Git subcommand. This remains a prefix matcher, not a shell parser.
+func guardCommand(command string) string {
+	fields := strings.FieldsFunc(strings.TrimSpace(command), func(r rune) bool {
 		return r == ' ' || r == '\t'
-	}), " ")
+	})
+	if len(fields) > 0 {
+		fields[0] = strings.ToLower(fields[0])
+	}
+	return strings.Join(fields, " ")
 }
