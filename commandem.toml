@@ -26153,6 +26153,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-0e87d5d5"
     title = "Unit 13 (claude-loop-demo): demo loop runbook draft (loop-design/DEMO_LOOP_DRAFT.md) and these Missions; owner replaces DEMO_RUNBOOK.md after landings"
 
+  [[mission.comment]]
+    text = "Publish continuation authorized November 6. Unchanged edge gate reproduced false background selection at transparent corners. Flattened source corners without padding; Overview ends above cut activity card, Usage retains complete chart panel, Plan trims only three outer-rim pixels. All four corrected edge fractions below 0.7 percent. Reviewed changed toolbar/Overview and Mission completion/draft contracts against source; restamped pre-release handbook deliberately. Site qualification and hosting injection checks in progress; no new deployment claimed."
+    at = "2026-11-06T17:38:11Z"
+
+  [[mission.comment]]
+    text = "November 6 publication qualification passes: unchanged image edge gate below 0.7 percent; reviewed pre-release restamp on stable trunk production source; 98 site controls, 41 pages, tracked package and freshness; complete real CLI/Chrome SiteDocs/Launch/Reference suite; planted-defect task-finding/keyboard/semantics; homepage Lighthouse 99 performance and 100 accessibility/best practices/SEO; nine light audits 100 accessibility/SEO after convicted table-link cue fix. Production Chrome no Insights injection or CSP errors, existing no-transform retained; all three registry curl routes HTTP 200. Optional live VoiceOver blocked by first-run Quickstart/Apple Event timeouts, cancelled with original volume restored; human acceptance remains open. Commit/land/push/deploy and new live bytes remain subsequent steps."
+    at = "2026-11-06T17:44:42Z"
+
 [[mission]]
   id = "m-31a9ea05"
   title = "Week dated checkpoints derived from Mission due dates"

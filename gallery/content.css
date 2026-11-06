@@ -157,3 +157,6 @@ a,button{ -webkit-tap-highlight-color:transparent }
 .btn.kill:active:not(:disabled){background:color-mix(in srgb,var(--err) 84%,var(--fg))}
 a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* Table prose links need a shape cue as well as color in both palettes. */
+.prose td a{text-decoration:underline;text-underline-offset:3px}

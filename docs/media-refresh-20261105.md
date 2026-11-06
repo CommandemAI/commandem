@@ -77,3 +77,36 @@ Eight current components were captured from this baseline and individually
 inspected. The homepage includes the seven-button bar, project Overview,
 Usage, Launch and vacuous-gate Debrief examples alongside refreshed Home, Plan Table
 and Monitor. All use synthetic input; viewport limits are captioned.
+
+## November 6 approved publication qualification
+
+The owner approved publication of the current real captures and revised copy.
+The edge gate initially sampled transparent black in rounded window corners.
+Flattening exposed remaining mismatches: Overview included a cut activity card,
+Usage included a partial sidebar, and Plan's empty column had a different
+background. The accepted source crops end above Overview's activity card and
+at the complete Plan board; Plan trims three outer-rim pixels, and Usage keeps
+the complete chart panel. Transparent pixels are composited onto the window
+background without padding. The unchanged edge gate measures below 0.7 percent
+for all four corrected PNGs; corresponding WebP files and HTML dimensions agree.
+
+Reviewed the changed project toolbar and Overview contracts, editable Mission
+chat drafts, completion disclosures, and the three reference-page capture
+captions against source. The pre-release review pins the common trunk source,
+whose production contract bytes match the reviewed checkout, so landing does
+not invalidate ancestry. The first browser run caught the visible handbook
+date lagging its metadata; corrected both. A light-palette Lighthouse run found
+two table links distinguishable only by color; table prose links now have an
+underline. No verification threshold or assertion was changed.
+
+Local site qualification passes 98 controls, all 41 pages, exact tracked build
+inputs and freshness. Scripted handbook task-finding, keyboard and semantics
+checks pass, including planted negative controls. Production Chrome requests
+on the homepage, docs, storefront and gallery showed no Insights injection or
+CSP error under the existing no-transform response policy. All three real
+same-origin registry routes returned HTTP 200 via curl; Python urllib received
+HTTP 403, so it does not certify that client path. Public release, installed
+app behavior and human screen-reader acceptance are separate claims. A live
+VoiceOver attempt met first-run Quickstart/Apple Event timeouts and provides no
+announcement acceptance. Publish receipt and final live checks belong in the
+private orchestration PUBLISH.md, not in a claim inferred from this local build.
