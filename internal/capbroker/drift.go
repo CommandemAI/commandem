@@ -88,7 +88,14 @@ func driftedInput(g *Grant) string {
 func ResolveEffects(workdir, pattern string) []string {
 	var out []string
 	if strings.Contains(pattern, "git ") && (strings.Contains(pattern, "push") || strings.Contains(pattern, "remote")) {
-		if url := gitRemoteURL(workdir); url != "" {
+		urls := []string{}
+		if strings.Contains(pattern, "push") {
+			urls = gitRemoteValues(workdir, "pushurl")
+		}
+		if len(urls) == 0 {
+			urls = gitRemoteValues(workdir, "url")
+		}
+		for _, url := range urls {
 			out = append(out, "git remote origin -> "+url)
 		}
 	}
@@ -96,10 +103,19 @@ func ResolveEffects(workdir, pattern string) []string {
 }
 
 func gitRemoteURL(workdir string) string {
+	urls := gitRemoteValues(workdir, "url")
+	if len(urls) > 0 {
+		return urls[0]
+	}
+	return ""
+}
+
+func gitRemoteValues(workdir, key string) []string {
 	b, err := os.ReadFile(gitConfigPath(workdir))
 	if err != nil {
-		return ""
+		return nil
 	}
+	var urls []string
 	inOrigin := false
 	for _, ln := range strings.Split(string(b), "\n") {
 		t := strings.TrimSpace(ln)
@@ -110,9 +126,12 @@ func gitRemoteURL(workdir string) string {
 		if strings.HasPrefix(t, "[") {
 			inOrigin = false
 		}
-		if inOrigin && strings.HasPrefix(t, "url = ") {
-			return strings.TrimPrefix(t, "url = ")
+		if inOrigin {
+			k, v, ok := strings.Cut(t, "=")
+			if ok && strings.EqualFold(strings.TrimSpace(k), key) && strings.TrimSpace(v) != "" {
+				urls = append(urls, strings.TrimSpace(v))
+			}
 		}
 	}
-	return ""
+	return urls
 }
