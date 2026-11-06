@@ -537,10 +537,16 @@ func (e Effective) DisclosureLines() []string {
 			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
 			FriendlyName(l.Entry), l.Source))
 	}
+	hard := hardFloorSet()
 	for _, r := range e.RefusedLifts {
-		out = append(out, fmt.Sprintf(
-			"policy: unsafe_allow of %q IGNORED -- hard floor, never liftable (%s policy)",
-			FriendlyName(r.Entry), r.Source))
+		reason := "hard floor requires an authorized global disclosed posture"
+		if !hard[r.Entry] {
+			reason = "global policy changed after run authorization"
+			if r.Source == "project" {
+				reason = "repo policy cannot authorize an unattended floor lift"
+			}
+		}
+		out = append(out, fmt.Sprintf("policy: unsafe_allow of %q IGNORED -- %s (%s policy)", FriendlyName(r.Entry), reason, r.Source))
 	}
 	return out
 }
