@@ -559,6 +559,11 @@ func recipeInstall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	if res.Slug != args[0] || res.Slug == "" || recipehub.SanitizeSlug(res.Slug) != res.Slug {
+		fmt.Fprintf(os.Stderr, "commandem: registry returned invalid or mismatched recipe slug %q for %q\n", res.Slug, args[0])
+		return 1
+	}
+
 	// A recipe is a prompt that will drive your coding agent -- show it and
 	// confirm before writing it into your library.
 	fmt.Printf("Recipe %q", res.Slug)
