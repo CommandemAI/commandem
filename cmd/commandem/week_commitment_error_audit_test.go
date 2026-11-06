@@ -54,3 +54,24 @@ func TestAuditWeekUnreadableManifestDoesNotDropCommitments(t *testing.T) {
 		t.Error("captured source commitment changed")
 	}
 }
+
+func TestAuditWeekGenuinelyAbsentManifestRemainsMissing(t *testing.T) {
+	dir := roleFixture(t, "")
+	now := time.Now()
+	item := weekCommitment{Ref: "role-fixture@m-11111111", Project: "role-fixture", Title: "fixture", Status: "now"}
+	for _, week := range []string{isoWeekID(now), isoWeekID(now.AddDate(0, 0, -7))} {
+		if err := saveWeekState(weekState{SchemaVersion: weekSchemaVersion, Week: week, Committed: []weekCommitment{item}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, registry.ManifestName)); err != nil {
+		t.Fatal(err)
+	}
+	items, err := defaultWeekCollectors(now).committed()
+	if err != nil || len(items) != 1 || !items[0].Missing || items[0].SourceError != "" {
+		t.Errorf("genuine absence became unavailable: err=%v rows=%+v", err, items)
+	}
+	if count, err := rollWeekCommitments(now); err != nil || count != 0 {
+		t.Errorf("known missing rollover behavior changed: count=%d err=%v", count, err)
+	}
+}
