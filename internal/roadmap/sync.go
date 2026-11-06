@@ -559,11 +559,22 @@ func mergeTasks(mission registry.Mission, github []registry.MissionTask, baselin
 	used := make([]bool, len(github))
 	for i := range out {
 		ls := out[i].TaskState()
+		baselineTask := taskBaseline(baseline, local, i)
 		gj := -1
 		for j := range github {
 			if !used[j] && github[j].Title == out[i].Title {
 				gj = j
 				break
+			}
+		}
+		if gj < 0 && baselineTask != nil && baselineTask.Id != "" && baselineTask.Title != out[i].Title {
+			// The last agreed local ID identifies the old title after an app rename.
+			// Remote bodies keep their existing privacy contract: no local IDs sent.
+			for j := range github {
+				if !used[j] && github[j].Title == baselineTask.Title {
+					gj = j
+					break
+				}
 			}
 		}
 		if gj < 0 {
@@ -588,7 +599,10 @@ func mergeTasks(mission registry.Mission, github []registry.MissionTask, baselin
 			}
 			continue
 		}
-		bs := baselineTaskState(baseline, out[i].Title)
+		bs := registry.TaskStatePending
+		if baselineTask != nil {
+			bs = baseStateOrPending(baselineTask.State)
+		}
 		// An ATTRIBUTABLE app uncheck: the app moved a task AWAY from a done
 		// baseline while GitHub still holds it at that same done value. The app is
 		// the authoring surface, so its deliberate uncheck is honored over
@@ -689,14 +703,15 @@ func advanceBaseline(m *registry.Mission) {
 	m.SyncHash = MissionFingerprint(*m)
 }
 
-// baselineTasksOf snapshots a task slice into the baseline's title+state form.
+// baselineTasksOf snapshots local identity, title and state without exporting
+// that identity into a GitHub checklist.
 func baselineTasksOf(tasks []registry.MissionTask) []registry.MissionTaskBaseline {
 	if len(tasks) == 0 {
 		return nil
 	}
 	out := make([]registry.MissionTaskBaseline, len(tasks))
 	for i, t := range tasks {
-		out[i] = registry.MissionTaskBaseline{Title: t.Title, State: t.TaskState()}
+		out[i] = registry.MissionTaskBaseline{Id: t.Id, Title: t.Title, State: t.TaskState()}
 	}
 	return out
 }
@@ -715,21 +730,36 @@ func baselineDue(b *registry.MissionSyncBaseline) string {
 	return b.Due
 }
 
-// baselineTaskState returns the baseline's effective state for a task title
-// (first match), or pending when the baseline has no entry for it.
-func baselineTaskState(b *registry.MissionSyncBaseline, title string) string {
+// taskBaseline matches durable local identity first. Legacy baselines have
+// no IDs, so equal-title tasks retain the established occurrence ordering.
+// A legacy rename without identity cannot safely be inferred from position.
+func taskBaseline(b *registry.MissionSyncBaseline, local []registry.MissionTask, index int) *registry.MissionTaskBaseline {
 	if b == nil {
-		return registry.TaskStatePending
+		return nil
 	}
-	for _, t := range b.Tasks {
-		if t.Title == title {
-			if t.State == "" {
-				return registry.TaskStatePending
+	task := local[index]
+	if task.Id != "" {
+		for i := range b.Tasks {
+			if b.Tasks[i].Id == task.Id {
+				return &b.Tasks[i]
 			}
-			return t.State
 		}
 	}
-	return registry.TaskStatePending
+	occurrence := 0
+	for _, prior := range local[:index] {
+		if prior.Title == task.Title {
+			occurrence++
+		}
+	}
+	for i := range b.Tasks {
+		if b.Tasks[i].Title == task.Title {
+			if occurrence == 0 {
+				return &b.Tasks[i]
+			}
+			occurrence--
+		}
+	}
+	return nil
 }
 
 // localChangedSinceBaseline reports whether any syncable field differs from the

@@ -337,9 +337,10 @@ type MissionSyncBaseline struct {
 	Tasks  []MissionTaskBaseline `toml:"task,omitempty" json:"tasks,omitempty"`
 }
 
-// MissionTaskBaseline is one task's title + effective state at the last sync,
-// keyed by title to match MergeGitHubTasks's existing title-based matching.
+// MissionTaskBaseline is one task's local identity, title and effective state
+// at the last sync. Older baselines have no identity and match by occurrence.
 type MissionTaskBaseline struct {
+	Id    string `toml:"id,omitempty" json:"id,omitempty"` // local identity; never rendered into GitHub bodies
 	Title string `toml:"title" json:"title"`
 	// State is the effective TaskState() value (pending|done|ask|skip) at the
 	// last sync, not the raw Done/State split -- the merge reasons over the
