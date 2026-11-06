@@ -86,4 +86,10 @@ def main():
     if any(x['invalid'] for x in results): return 2
     return 1 if any(x['oracle_green'] is False for x in results) else 0
 
-if __name__=='__main__': sys.exit(main())
+if __name__=='__main__':
+    try:
+        code=main()
+    except Exception as exc:
+        print('INVALID instrument infrastructure: '+type(exc).__name__)
+        code=2
+    sys.exit(code)

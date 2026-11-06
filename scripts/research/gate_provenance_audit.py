@@ -18,6 +18,8 @@ def main():
     ap.add_argument('--owner-home', type=Path, required=True)
     ap.add_argument('--output', type=Path, required=True)
     a = ap.parse_args()
+    if not a.registry.is_dir():
+        raise FileNotFoundError("registry directory unavailable")
     controls = {'unknown-history': classify({}) == 'unknown-writer',
                 'known-agent-write': classify({'source':'user-authored','reviewed':True}, 'agent') == 'contradicted-source'}
     assert all(controls.values()), 'INVALID classification controls'
@@ -106,4 +108,9 @@ def main():
     a.output.write_text(json.dumps(payload,indent=2)+'\n')
     print(json.dumps(payload['summary']))
 
-if __name__=='__main__': main()
+if __name__=='__main__':
+    try:
+        main()
+    except Exception as exc:
+        print('INVALID instrument infrastructure: '+type(exc).__name__)
+        raise SystemExit(2)
