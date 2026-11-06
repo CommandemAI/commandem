@@ -135,12 +135,16 @@ func (c *cappedBuffer) String() string { return c.buf.String() }
 
 // mcpPluginOutput caps and redacts captured plugin output for MCP egress.
 func mcpPluginOutput(s string) string {
-	truncated := false
+	truncated := len(s) > mcpPluginOutputCap
+	if truncated {
+		s = secrets.ApplyTruncatedPrefix(s)
+	} else {
+		s = secrets.Apply(s)
+	}
 	if len(s) > mcpPluginOutputCap {
 		s = strings.ToValidUTF8(s[:mcpPluginOutputCap], "")
 		truncated = true
 	}
-	s = secrets.Apply(s)
 	if truncated {
 		s += fmt.Sprintf("\n[commandem: plugin output truncated at %d bytes]", mcpPluginOutputCap)
 	}
@@ -180,11 +184,11 @@ func mcpDispatchPluginTool(name string, args []string) (mcpToolResult, bool) {
 	code := runPlugin(path, args, strings.NewReader(""), &stdout, &stderr)
 	out := stdout.String()
 	if code != 0 {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = strings.TrimSpace(out)
+		msg := stderr.String()
+		if strings.TrimSpace(msg) == "" {
+			msg = out
 		}
-		return mcpErrorResult(fmt.Sprintf("plugin %q exited %d: %s", pname, code, mcpPluginOutput(msg))), true
+		return mcpErrorResult(fmt.Sprintf("plugin %q exited %d: %s", pname, code, strings.TrimSpace(mcpPluginOutput(msg)))), true
 	}
 	if strings.TrimSpace(out) == "" {
 		out = "(plugin produced no output)"
