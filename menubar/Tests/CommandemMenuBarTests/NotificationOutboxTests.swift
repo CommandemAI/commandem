@@ -68,6 +68,30 @@ final class NotificationOutboxTests: XCTestCase {
         XCTAssertTrue(drain().isEmpty)
     }
 
+    func testNoteAppendedAfterUnlockIsSeenOnNextTick() throws {
+        try write([noteLine(id: "a", kind: "sign_in_expired", level: "alert")])
+        var appendError: Error?
+        NotificationOutboxWatch.afterClaimForTesting = {
+            NotificationOutboxWatch.afterClaimForTesting = nil
+            do {
+                let lockFD = open(self.file.path + ".lck", O_CREAT | O_RDWR, 0o600)
+                guard lockFD >= 0 else { throw CocoaError(.fileWriteUnknown) }
+                defer { close(lockFD) }
+                guard flock(lockFD, LOCK_EX) == 0 else { throw CocoaError(.fileWriteUnknown) }
+                defer { flock(lockFD, LOCK_UN) }
+                let handle = try FileHandle(forWritingTo: self.file)
+                defer { try? handle.close() }
+                try handle.seekToEnd()
+                try handle.write(contentsOf: Data((self.noteLine(id: "b", kind: "deployment_cap", level: "alert") + "\n").utf8))
+            } catch { appendError = error }
+        }
+        let first = drain()
+        XCTAssertNil(appendError)
+        XCTAssertEqual(first.map(\.identifier), ["commandem-outbox:a"])
+        XCTAssertEqual(drain().map(\.identifier), ["commandem-outbox:b"], "new producer bytes cannot be included in the already-processed signature")
+        XCTAssertTrue(drain().isEmpty, "both claims stay at most once")
+    }
+
     func testTwoConsumersCannotBothClaimTheSameNote() throws {
         try write([noteLine(id: "a", kind: "cli_health", level: "quiet")])
         let first = NotificationOutbox.claimPending(file: file, now: now)
