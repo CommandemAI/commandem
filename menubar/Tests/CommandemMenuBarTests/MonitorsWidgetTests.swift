@@ -2,6 +2,15 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class MonitorsWidgetTests: XCTestCase {
+    func testStoredChecksDiscloseTheirRecordedTime() throws {
+        let raw = #"{"results":[{"project":"API","url":"local","status":"down","latency_ms":23,"checked_at":"2026-11-05T10:00:00Z"},{"project":"New","url":"local","status":"unknown","latency_ms":0}]}"#
+        let env = try JSONDecoder().decode(MonitorsWidgetEnvelope.self, from: Data(raw.utf8))
+        let text = String(MonitorsWidgetDocument.render(.init(checks: env.results, deploys: [])).characters)
+        XCTAssertTrue(text.contains("last recorded 2026-11-05T10:00:00Z"))
+        XCTAssertTrue(text.contains("no recorded check time"))
+        XCTAssertTrue(text.contains("down"))
+        XCTAssertTrue(text.contains("unknown"))
+    }
     func testDocumentAndNavigation() {
         let rows = HomeFleetFixture().monitors
         let doc = MonitorsWidgetDocument.render(rows)

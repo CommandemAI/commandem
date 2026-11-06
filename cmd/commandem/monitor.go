@@ -8,6 +8,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -20,15 +21,21 @@ import (
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func cmdMonitor(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	watch, _ := cmd.Flags().GetBool("watch")
+	cached, _ := cmd.Flags().GetBool("cached")
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	history, _ := cmd.Flags().GetBool("history")
 	envFilter, _ := cmd.Flags().GetString("env")
 
+	if cached && (!jsonOut || watch || history) {
+		fmt.Fprintln(os.Stderr, "commandem: --cached requires --json and cannot combine with --watch or --history")
+		return 2
+	}
 	interval, err := time.ParseDuration(intervalStr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid --interval %q: %v\n", intervalStr, err)
@@ -91,6 +98,9 @@ func cmdMonitor(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 
+	if cached {
+		return printCachedMonitor(pms)
+	}
 	if len(pms) == 0 {
 		// --json must keep stdout clean (object, not human text): emit an
 		// empty results object so a consumer parses {"results":[]} instead
@@ -378,4 +388,41 @@ func watchMonitor(pms []monitor.ProjectMonitor, interval time.Duration, jsonOut 
 		case <-time.After(interval):
 		}
 	}
+}
+
+// printCachedMonitor is a pure filesystem read. In particular LoadState is not
+// used here: that compatibility API quarantines malformed files on a read.
+func printCachedMonitor(pms []monitor.ProjectMonitor) int {
+	var state monitor.MonitorState
+	raw, err := os.ReadFile(support.Path("monitor.json"))
+	if err == nil {
+		err = json.Unmarshal(raw, &state)
+	} else if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err == nil && state.SchemaVersion > monitor.CurrentSchemaVersion {
+		err = fmt.Errorf("monitor state uses newer schema %d", state.SchemaVersion)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: recorded monitor checks unavailable:", err)
+		_ = emitJSON(map[string]any{"results": nil, "cached": true, "source_error": "recorded monitor checks unavailable"})
+		return 1
+	}
+	rows := make([]monitor.ResultJSON, 0, len(pms))
+	for _, pm := range pms {
+		row := monitor.ResultJSON{Project: pm.Name, URL: pm.HealthURL, Status: string(monitor.StatusUnknown), Error: "no recorded check"}
+		if row.URL == "" && len(pm.Checks) > 0 {
+			row.URL = pm.Checks[0].URL
+		}
+		if st, ok := state.Projects[pm.Name]; ok && !st.LastChecked.IsZero() {
+			row.Status = string(st.CurrentStatus)
+			row.CheckedAt = st.LastChecked.UTC().Format(time.RFC3339)
+			row.Error = ""
+			if len(st.History) > 0 {
+				row.LatencyMS = st.History[len(st.History)-1].Latency
+			}
+		}
+		rows = append(rows, row)
+	}
+	return emitJSON(map[string]any{"results": rows, "cached": true})
 }
