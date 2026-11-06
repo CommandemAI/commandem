@@ -792,7 +792,7 @@ func mergeMonitorState(projects []project.Project, configs []registry.ProjectCon
 	// configured (legacy health_url, or a declared environment with checks).
 	byName := make(map[string]registry.ProjectConfig, len(configs))
 	for _, c := range configs {
-		if c.HealthURL != "" || environmentsHaveChecks(c.Environments) {
+		if c.HealthURL != "" || len(c.Checks) > 0 || environmentsHaveChecks(c.Environments) {
 			byName[c.Name] = c
 		}
 	}
