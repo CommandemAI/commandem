@@ -227,6 +227,9 @@ func Scan(ctx context.Context, workingDir string) (Report, error) {
 		return Report{}, fmt.Errorf("osv-scanner exit %d: %s", exitCode, firstLine(stderr.String()))
 	}
 
+	if len(bytes.TrimSpace(stdout.Bytes())) == 0 {
+		return Report{}, fmt.Errorf("osv-scanner exit %d returned no JSON report; prior findings are retained", exitCode)
+	}
 	findings, perr := parseOutput(stdout.Bytes())
 	if perr != nil {
 		return Report{}, fmt.Errorf("parse osv-scanner output: %w", perr)
