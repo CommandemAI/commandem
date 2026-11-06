@@ -68,12 +68,12 @@ func cmdReviews(cmd *cobra.Command, args []string) int {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		prs := fetchReviewPRs(ctx, p.Name, p.WorkingDir)
-		if asJSON {
-			return reviewsPrintJSON(prs)
+		prs, state := fetchReviewPRsChecked(ctx, p.Name, p.WorkingDir)
+		var failures []string
+		if failure := reviewLookupFailure(p.Name, state); failure != "" {
+			failures = append(failures, failure)
 		}
-		reviewsPrintHuman(prs)
-		return 0
+		return printReviewResults(prs, failures, asJSON)
 	}
 
 	// All-projects mode.
@@ -91,8 +91,9 @@ func cmdReviews(cmd *cobra.Command, args []string) int {
 	defer cancel()
 
 	var (
-		mu  sync.Mutex
-		prs []reviewPR
+		mu       sync.Mutex
+		prs      []reviewPR
+		failures []string
 	)
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(sources.FanoutLimit)
@@ -102,21 +103,48 @@ func cmdReviews(cmd *cobra.Command, args []string) int {
 			if !isGitRepo(pc.WorkingDir) {
 				return nil
 			}
-			found := fetchReviewPRs(gctx, pc.Name, pc.WorkingDir)
-			if len(found) > 0 {
-				mu.Lock()
-				prs = append(prs, found...)
-				mu.Unlock()
+			found, state := fetchReviewPRsChecked(gctx, pc.Name, pc.WorkingDir)
+			mu.Lock()
+			prs = append(prs, found...)
+			if failure := reviewLookupFailure(pc.Name, state); failure != "" {
+				failures = append(failures, failure)
 			}
+			mu.Unlock()
 			return nil
 		})
 	}
 	_ = g.Wait()
 
-	if asJSON {
-		return reviewsPrintJSON(prs)
+	return printReviewResults(prs, failures, asJSON)
+}
+
+func reviewLookupFailure(name string, state prFetchState) string {
+	switch state {
+	case prFetchFailed:
+		return name + ": gh PR lookup failed"
+	case prFetchCanceled:
+		return name + ": gh PR lookup cancelled or timed out"
+	default:
+		return ""
 	}
-	reviewsPrintHuman(prs)
+}
+
+func printReviewResults(prs []reviewPR, failures []string, asJSON bool) int {
+	sort.Strings(failures)
+	for _, failure := range failures {
+		fmt.Fprintln(os.Stderr, "commandem: "+failure)
+	}
+	if asJSON {
+		return reviewsPrintJSON(prs, failures...)
+	}
+	if len(prs) > 0 || len(failures) == 0 {
+		reviewsPrintHuman(prs)
+	} else {
+		fmt.Println("PR reviews unavailable; lookup failed.")
+	}
+	if len(failures) > 0 {
+		return 1
+	}
 	return 0
 }
 
@@ -262,15 +290,19 @@ func humanAge(iso string, now time.Time) string {
 	}
 }
 
-func reviewsPrintJSON(prs []reviewPR) int {
+func reviewsPrintJSON(prs []reviewPR, sourceErrors ...string) int {
 	prs = deduplicateReviewPRs(prs)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(map[string]any{
-		"reviews": prs,
-		"total":   len(prs),
-	}); err != nil {
+	result := map[string]any{"reviews": prs, "total": len(prs)}
+	if len(sourceErrors) > 0 {
+		result["source_errors"] = sourceErrors
+	}
+	if err := enc.Encode(result); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
+		return 1
+	}
+	if len(sourceErrors) > 0 {
 		return 1
 	}
 	return 0
