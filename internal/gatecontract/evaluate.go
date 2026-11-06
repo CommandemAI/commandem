@@ -52,9 +52,21 @@ func Evaluate(ctx context.Context, contract GateContract, projectRoot, runID str
 					if check.Expected.ExitCode != nil {
 						want = *check.Expected.ExitCode
 					}
-					if execResult.ExitCode != want {
+					matches := execResult.ExitCode == want
+					if check.Kind == CheckTest && check.Expected.TestState != "" {
+						stateMatches := (check.Expected.TestState == TestPassed && execResult.ExitCode == 0) || (check.Expected.TestState == TestFailed && execResult.ExitCode != 0)
+						if check.Expected.ExitCode == nil {
+							matches = stateMatches
+						} else {
+							matches = matches && stateMatches
+						}
+					}
+					if !matches {
 						checked.Status = ResultRejected
 						checked.Detail = boundedOutput(execResult.Output)
+						if check.Kind == CheckTest && check.Expected.TestState != "" {
+							checked.Detail = boundedOutput([]byte(fmt.Sprintf("expected test state %s; command exited %d: %s", check.Expected.TestState, execResult.ExitCode, execResult.Output)))
+						}
 					}
 				}
 			case CheckArtifact:
