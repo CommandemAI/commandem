@@ -944,6 +944,16 @@ func mergeLinksState(projects []project.Project, configs []registry.ProjectConfi
 			projects[i].Links = &project.LinksInfo{OK: true}
 			continue
 		}
+		if ps.Errored && !ps.OK && (ps.HasResult || ps.BrokenCount > 0) {
+			cause := "link check unavailable; the last known link check failed"
+			if ps.BrokenCount > 0 {
+				cause = fmt.Sprintf("link check unavailable; the last known result reports %d broken links", ps.BrokenCount)
+			}
+			if projects[i].Error != "" {
+				projects[i].Error += "; "
+			}
+			projects[i].Error += cause
+		}
 		li := &project.LinksInfo{
 			OK:          ps.OK,
 			BrokenCount: ps.BrokenCount,
