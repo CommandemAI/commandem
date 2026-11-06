@@ -146,7 +146,8 @@ type usageReport struct {
 	AccountState string `json:"account_state,omitempty"`
 	// Weekly activity analysis from claude's own stats-cache.json (the data
 	// behind its in-app /usage). Nil when the cache is absent/unreadable.
-	Activity *activityReport `json:"activity,omitempty"`
+	Activity      *activityReport `json:"activity,omitempty"`
+	ActivityError string          `json:"activity_error,omitempty"`
 	// GROUND-TRUTH API usage + cost from the Usage & Cost Admin API, for
 	// accounts whose traffic is billed to a Claude Console ORGANIZATION.
 	// Additive + omitempty: nil for everyone else, which is most people --
@@ -728,6 +729,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	// mode only with --analysis. A missing cache is silent; a real read
 	// error is surfaced but non-fatal.
 	if sc, scErr := claude.LoadStatsCacheAt(claudeAccountHome); scErr != nil {
+		rep.ActivityError = "Claude activity unavailable: " + scErr.Error()
 		fmt.Fprintf(os.Stderr, "commandem: warning: could not read claude stats-cache (%v)\n", scErr)
 	} else {
 		rep.Activity = buildActivityReport(sc)
@@ -747,7 +749,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		if code := emitJSON(rep); code != 0 {
 			return code
 		}
-		if rep.TotalsPartial {
+		if rep.TotalsPartial || rep.ActivityError != "" {
 			return 1
 		}
 		return 0
@@ -885,12 +887,14 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 			commifyInt64(p.OutputTokens))
 	}
 
-	if analysis {
+	if analysis && rep.ActivityError != "" {
+		fmt.Printf("\n  %s\n", rep.ActivityError)
+	} else if analysis {
 		printActivityAnalysis(rep.Activity)
 	} else if rep.Activity != nil {
 		fmt.Println("\n  (run `commandem usage --analysis` for the weekly claude activity breakdown)")
 	}
-	if rep.TotalsPartial {
+	if rep.TotalsPartial || rep.ActivityError != "" {
 		return 1
 	}
 	return 0
