@@ -6,6 +6,7 @@ struct MonitorsWidgetRow: Decodable, Equatable {
     let url: String
     let status: String
     let latency_ms: Int
+    var checked_at: String? = nil
 }
 struct MonitorsWidgetDeploy: Decodable, Equatable {
     let ts: String
@@ -45,7 +46,8 @@ enum MonitorsWidgetDocument {
         if rows.checks == nil { doc.append(AttributedString("\(ProductWorkspace.monitor.title) checks unavailable.\n")) }
         for (i, row) in (rows.checks ?? []).enumerated() {
             HomeWidgetLink.append(row.project, url: HomeWidgetLink.url("monitors", i, "open"), to: &doc)
-            doc.append(AttributedString(" · \(row.status) · \(row.latency_ms) ms · \(row.url)\n"))
+            let recorded = row.checked_at.map { "last recorded \($0)" } ?? "no recorded check time"
+            doc.append(AttributedString(" · \(row.status) · \(row.latency_ms) ms · \(row.url) · \(recorded)\n"))
         }
         for (i, row) in rows.deploys.enumerated() {
             HomeWidgetLink.append(row.project, url: HomeWidgetLink.url("monitors", (rows.checks ?? []).count + i, "open"), to: &doc)

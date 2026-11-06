@@ -1529,6 +1529,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("monitor [pattern]",
 			"HTTP health checks against projects with health_url configured.",
 			func(fs *pflag.FlagSet) {
+				fs.Bool("cached", false, "Read last recorded checks without HTTP requests or state writes (requires --json).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Continuous monitoring (Ctrl-C to stop).")
 				fs.String("interval", "60s", "Polling interval for --watch (floor 5s).")
