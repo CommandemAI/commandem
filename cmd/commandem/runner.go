@@ -722,7 +722,29 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	runDir := cfg.WorkingDir
 	primaryBinding := binding
-	planFor := func(active roleRow, task string) (string, float64, error) {
+	planFor := func(active roleRow, task string) (out string, cost float64, err error) {
+		started := time.Now()
+		defer func() {
+			// Record reported spend; a zero/unknown result is not a cost claim.
+			if cost <= 0 {
+				return
+			}
+			reason := "planned"
+			if err != nil {
+				reason = runStopReason(err, "plan-error")
+			}
+			if receiptErr := agents.AppendReceipt(agents.Receipt{
+				RunID: run.RunID, Project: cfg.Name, MissionRef: run.MissionRef,
+				Task: run.Task, Kind: "runner-plan", Role: string(active.Role),
+				Agent: active.Agent, Account: active.Account, Model: active.Model,
+				Effort: active.Effort, Reason: reason, CostUSD: cost,
+				DurationS:     int(time.Since(started).Seconds()),
+				CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run),
+			}.WithCheck(runCheck(run, effectiveVerify), notRunOutcome(runCheck(run, effectiveVerify)))); receiptErr != nil {
+				logf("run %s: planning receipt failed: %v", run.RunID, receiptErr)
+			}
+		}()
+
 		// Claude's permission-mode=plan is a UI/tool policy, not a kernel
 		// write boundary: Bash can still mutate files. Runner planning is a
 		// read-only phase, so confine this one provider process tree before it
@@ -932,17 +954,9 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				agents.AuditRoleRouting(cfg.Name, "escalate", "runner planning turn requested super judgment")
 			}
 			if perr == nil && super.Agent == "claude" {
-				if super.accountHome == "" {
-					guidance, _, perr = planFor(super, run.Task+"\n\nESCALATE: "+question)
-				} else {
-					guidance, _, perr = agents.PlanWithAccount(runnerPlanningContext(ctx, super.Agent), runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg), super.Account, super.accountHome)
-				}
+				guidance, _, perr = planFor(super, run.Task+"\n\nESCALATE: "+question)
 			} else if perr == nil {
-				var a agents.TurnAgent
-				a, perr = resolveAutopilotAgent(super.Agent)
-				if perr == nil {
-					guidance, _, _, perr = agents.PlanAgentTurnWithAccount(runnerPlanningContext(ctx, super.Agent), a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question, super.Account, super.accountHome)
-				}
+				guidance, _, perr = planFor(super, run.Task+"\n\n"+question)
 			}
 			if perr == nil {
 				discloseRole(binding, "resume worker plan")

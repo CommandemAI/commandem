@@ -63,12 +63,22 @@ func loadDebriefInputs(id string) (*debrief.Inputs, error) {
 	if rerr != nil {
 		in.ReceiptsErr = rerr
 	}
+	var reportedCost float64
+	hasPlanReceipt := false
 	for i := len(rcs) - 1; i >= 0; i-- {
 		if rcs[i].RunID == id {
-			r := rcs[i]
-			in.Receipt = &r
-			break
+			if in.Receipt == nil {
+				r := rcs[i]
+				in.Receipt = &r
+			}
+			reportedCost += rcs[i].CostUSD
+			hasPlanReceipt = hasPlanReceipt || rcs[i].Kind == "runner-plan"
 		}
+	}
+	// New planning receipts make the reported stretches reconstructable even
+	// without a hard cap. Older histories still disclose only their old data.
+	if hasPlanReceipt && in.Receipt != nil && in.Receipt.CumulativeUSD == 0 {
+		in.Receipt.CumulativeUSD = reportedCost
 	}
 	if in.Run == nil && in.Receipt == nil {
 		return nil, fmt.Errorf("no run %q in the queue history or receipts.", id)
