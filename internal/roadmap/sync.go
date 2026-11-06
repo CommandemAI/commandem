@@ -539,7 +539,7 @@ func Reconcile(mission registry.Mission, gh IssueSide, remembered RememberedRule
 	}
 	advanceBaseline(&merged)
 	act.Merged = merged
-	act.Push = localTouched
+	act.Push = localTouched || remoteOwnedFieldsDiffer(merged, gh, githubTasks)
 	act.Close = localTouched && merged.Status == "done"
 	// !baselineKnown forces the write so a migration mission's freshly seeded
 	// baseline persists even on a quiet pass (see the closed-branch note).
@@ -834,3 +834,35 @@ func ConflictKeyPrefix(m registry.Mission) string {
 // nowStamp is the RFC3339 time for a preserved-title comment. Indirected so a
 // test can pin it.
 var nowStamp = func() string { return time.Now().UTC().Format(time.RFC3339) }
+
+// App-owned fields may diverge because GitHub alone changed. Keeping the app
+// value locally is not convergence until the remote side receives it too.
+func remoteOwnedFieldsDiffer(merged registry.Mission, gh IssueSide, remote []registry.MissionTask) bool {
+	if gh.Title != "" && gh.Title != merged.Title {
+		return true
+	}
+	if gh.Due != merged.Due {
+		return true
+	}
+	if _, managed := managedTaskBlock(gh.Body); managed && len(remote) != len(merged.Tasks) {
+		return true
+	}
+	used := make([]bool, len(remote))
+	for _, local := range merged.Tasks {
+		found := false
+		for i, task := range remote {
+			if !used[i] && task.Title == local.Title {
+				used[i] = true
+				found = true
+				if task.TaskState() != local.TaskState() {
+					return true
+				}
+				break
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	return false
+}
