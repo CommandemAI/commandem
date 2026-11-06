@@ -75,6 +75,10 @@ func cmdRollback(cfg *registry.ProjectConfig, env registry.Environment, yes, jso
 			return 2
 		}
 	}
+	if !usingRollbackCmd && strings.TrimSpace(previous.CommitSHA) == "" {
+		fmt.Fprintf(os.Stderr, "commandem: rollback unavailable -- previous successful deploy %q has no recorded commit SHA. Configure an explicit rollback_command for provider-managed rollbacks; current HEAD cannot stand in for the historical deploy.\n", previous.Version)
+		return 1
+	}
 
 	caveat := rollbackCaveat(command, previous.CommitSHA, previous.Version)
 	fmt.Fprint(os.Stderr, caveat)
