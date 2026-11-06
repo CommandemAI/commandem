@@ -1115,12 +1115,19 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches}
-	rows, done, total, active, hidden := roadmap.RollupWithOptions(opts)
+	rows, done, total, active, hidden, sourceErrors := roadmap.RollupChecked(opts)
 	projects := make([]contract.RoadmapProject, 0, len(rows))
 	for _, r := range rows {
 		projects = append(projects, roadmapProjectToContract(r))
 	}
-	cards, campaigns, _ := roadmap.BoardDataWithOptions(opts) // durable targets for mobile drill-downs
+	cards, campaigns, _, boardErrors := roadmap.BoardDataChecked(opts) // durable targets for mobile drill-downs
+	for name, cause := range boardErrors {
+		sourceErrors[name] = cause
+	}
+	if cause := roadmap.SourceReadError(sourceErrors); cause != nil {
+		webJSON(w, http.StatusServiceUnavailable, map[string]any{"error": cause.Error(), "source_errors": sourceErrors})
+		return
+	}
 	missions := make([]contract.RoadmapMission, 0, len(cards))
 	for _, c := range cards {
 		missions = append(missions, roadmapMissionToContract(c))
