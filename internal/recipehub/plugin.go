@@ -191,34 +191,44 @@ func ParsePluginArtifact(raw string) (PluginManifest, string, error) {
 		}
 	}
 
+	if err := ValidatePluginContent(m, script); err != nil {
+		return m, "", err
+	}
+	return m, script, nil
+}
+
+// ValidatePluginContent checks the manifest/script contract on both sides of
+// the registry boundary. The install wire carries the parsed manifest and the
+// body without frontmatter; clients still verify it before materialization.
+func ValidatePluginContent(m PluginManifest, script string) error {
 	if m.Schema != 1 {
-		return m, "", fmt.Errorf("unsupported manifest schema %d (want 1)", m.Schema)
+		return fmt.Errorf("unsupported manifest schema %d (want 1)", m.Schema)
 	}
 	slug := sanitizeSlug(m.Name)
 	if slug == "" || slug != m.Name {
-		return m, "", fmt.Errorf("invalid plugin name %q (use lowercase letters, digits, - and _)", m.Name)
+		return fmt.Errorf("invalid plugin name %q (use lowercase letters, digits, - and _)", m.Name)
 	}
 	if _, _, _, err := parseSemver(m.Version); err != nil {
-		return m, "", fmt.Errorf("version: %w", err)
+		return fmt.Errorf("version: %w", err)
 	}
 	if strings.TrimSpace(m.Description) == "" {
-		return m, "", errors.New("description is required")
+		return errors.New("description is required")
 	}
 	if len(m.Platforms) != 1 || m.Platforms[0] != "darwin" {
-		return m, "", errors.New(`platforms must be ["darwin"] in v1`)
+		return errors.New(`platforms must be ["darwin"] in v1`)
 	}
 	if !interpreterAllowlist[m.Interpreter] {
-		return m, "", fmt.Errorf("interpreter %q not allowed (sh, bash, zsh, python3 only)", m.Interpreter)
+		return fmt.Errorf("interpreter %q not allowed (sh, bash, zsh, python3 only)", m.Interpreter)
 	}
 	if !strings.HasPrefix(script, "#!") {
-		return m, "", errors.New("script must start with a #! shebang")
+		return errors.New("script must start with a #! shebang")
 	}
 	shebang := strings.TrimSpace(strings.SplitN(script, "\n", 2)[0][2:])
 	base := m.Interpreter[strings.LastIndex(m.Interpreter, "/")+1:]
 	if shebang != m.Interpreter && shebang != "/usr/bin/env "+base {
-		return m, "", fmt.Errorf("shebang %q does not match manifest interpreter %q", shebang, m.Interpreter)
+		return fmt.Errorf("shebang %q does not match manifest interpreter %q", shebang, m.Interpreter)
 	}
-	return m, script, nil
+	return nil
 }
 
 // parseSemver parses a strict x.y.z version.
