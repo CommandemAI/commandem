@@ -1,5 +1,26 @@
 # Family media refresh, November 5, 2026
 
+## November 6 owner correction
+
+The owner selected real installed-app window captures on real project data.
+Overview replaces Home in the main gallery assets and README. Matching Plan,
+Overview activity, Usage, Launch and Debrief captures replace the corresponding
+component examples; other accepted images remain. The gallery hero and wide
+captures use the available width, and portrait dialogs preserve their aspect
+ratio. Captions and alternative text describe only the supplied capture scope.
+
+The portfolio `app/assets/gallery/` and `app/assets/products/` paths are absent
+from this checkout. No portfolio files were created here.
+
+Local site build passed with a writable temporary Go cache and the required
+local `/api/registry` setting. Desktop and narrow browser acceptance is pending:
+the local HTTP preview listener was refused with `listen EPERM`, and the
+direct-file headless Chrome attempt exited before rendering. No commit,
+push, publication, deployment or visibility change occurred. The November 5
+component provenance below is historical; current gallery asset provenance is
+in `website-screenshot-capture.json`.
+
+
 The owner requested current screenshots and documentation everywhere the family
 sites mention Commandem. The source baseline is main `5f3eb6bb2`.
 October 22 Home and Plan examples in both portfolios predate the toolbar,

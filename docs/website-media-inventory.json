@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "mission_id": "m-914cd4b5",
-  "checked": "2026-11-05",
-  "scope": "Local family-site source inventory and synthetic component draft against 5f3eb6bb2; no production revalidation or publication",
+  "checked": "2026-11-06",
+  "scope": "Local owner-selected real window capture correction; browser acceptance pending; no publication",
   "consumers": [
     {
       "site": "https://commandem.app/",
@@ -380,5 +380,17 @@
       "mode": "offscreen production component, synthetic fixtures",
       "inspection": "Accepted after direct original inspection: no blank panes or private names/account details. Context generic ~/Code/Commandem path and prompt are hardcoded fixture data; no owner-home path or actual prompt. Replay names are generic; study labels are fixture examples, not new research results."
     }
-  ]
+  ],
+  "owner_correction_20261106": {
+    "trigger": "Owner selected Overview as the main product image and removed Home media from the site.",
+    "change": "Replaced Home gallery/README assets with overview-main, and matching Plan, Overview activity, Usage, Launch and Debrief slots with supplied real window captures. Updated dimensions, captions and display sizes.",
+    "capture_scope": "Real window captures of Commandem on real project data.",
+    "absent_paths": [
+      "app/assets/gallery/commandem-overview.webp",
+      "app/assets/products/commandem-overview.webp"
+    ],
+    "build": "Local static site build passed.",
+    "render_acceptance": "Blocked: local HTTP preview listener refused with listen EPERM; direct-file headless Chrome exited before rendering. Desktop/narrow acceptance has not passed.",
+    "publication": "None"
+  }
 }

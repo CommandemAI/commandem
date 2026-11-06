@@ -8,7 +8,16 @@ Last checked: 2026-10-19. Controlling Mission: 697 (`m-914cd4b5`).
 Machine-readable consumer inventory: [website-media-inventory.json](website-media-inventory.json).
 Capture history: [website source refresh](design-697-website-source-refresh.md).
 
-## November 5, 2026 local draft (not published)
+## November 6, 2026 owner correction
+
+Overview replaces the Home hero and documentation image. Plan, Overview activity,
+Usage, Launch and Debrief now use the owner-supplied real window captures on
+real project data. Other accepted images remain. These local source changes
+have built successfully; desktop and narrow rendered acceptance remains pending
+because the preview listener was denied by the sandbox. No publication occurred.
+See [the correction and local evidence](media-refresh-20261105.md).
+
+## November 5, 2026 local draft (historical, not published)
 
 The owner requested a synchronized family-site refresh against main `5f3eb6bb2`.
 Eight current components were captured with the existing harness and synthetic

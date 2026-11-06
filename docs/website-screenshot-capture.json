@@ -4,40 +4,40 @@
   "purpose": "Capture-time provenance for every published gallery/shots/*.png, gated by scripts/test_site_screenshots.py's ScreenshotAppearanceTests. Exists because the two fields it checks -- stream connection state and forced appearance -- are not otherwise recoverable from the PNG bytes themselves, and this repo has no committed OCR/Vision capture-observer (docs/website-media-status.md records that the one used for the 2026-10-19 regression was an ad hoc, never-committed Swift harness). Real pixel darkness is checked separately and directly (scripts/png_luminance.py), not from this file.",
   "assets": {
     "01-command-center-current.png": {
-      "source_case": "home-redesign-bad-dark",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
+      "source_case": "overview-main.png",
+      "source_file": "Owner-supplied installed-app window capture: overview-main.png",
+      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
+      "source_revision": null,
+      "captured": "2026-11-06 owner selection; capture date not independently established",
       "appearance": "dark",
-      "appearance_forced": true,
+      "appearance_forced": null,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "293dc7549ee19a54a4f99e6aa6bcb9269d7f6396ff58be34c72867ecc31dd713",
+      "png_sha256": "736c485a4c4182f885de7e4f1d6e4ab9f066708c2302ef811f863835b514343c",
       "pixels": [
-        760,
-        1043
+        1615,
+        944
       ],
-      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
     },
     "23-plan-current.png": {
-      "source_case": "23-plan-current",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
+      "source_case": "plan.png",
+      "source_file": "Owner-supplied installed-app window capture: plan.png",
+      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
+      "source_revision": null,
+      "captured": "2026-11-06 owner selection; capture date not independently established",
       "appearance": "dark",
-      "appearance_forced": true,
+      "appearance_forced": null,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "d0be7089f1c61b5249a55ee24cc904969ed9d40cd817ddc0f398a8880ceb9066",
+      "png_sha256": "094d5d930f094da4ee2fddb4264a6e364835789c0bfa499018f34b4dd6989639",
       "pixels": [
-        1160,
-        620
+        1615,
+        820
       ],
-      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
     },
     "01-overview.png": {
       "source_case": "01-overview",
@@ -160,58 +160,58 @@
       "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     },
     "20261105-debrief.png": {
-      "source_case": "27c-debrief-touched-rules-dark",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
+      "source_case": "debrief.png",
+      "source_file": "Owner-supplied installed-app window capture: debrief.png",
+      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
+      "source_revision": null,
+      "captured": "2026-11-06 owner selection; capture date not independently established",
       "appearance": "dark",
-      "appearance_forced": true,
+      "appearance_forced": null,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "eee64f8de6c3b28d752b17cde9fb00cbbf9ef495aefecd021d57d124e349c312",
+      "png_sha256": "341f57c13994d85dfce374171845e5143a15d1f194bbc85e0cb1a0380e00ef8b",
       "pixels": [
-        720,
-        660
+        660,
+        760
       ],
-      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
     },
     "20261105-launch-card.png": {
-      "source_case": "launch-card-gate-dark",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
+      "source_case": "launch.png",
+      "source_file": "Owner-supplied installed-app window capture: launch.png",
+      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
+      "source_revision": null,
+      "captured": "2026-11-06 owner selection; capture date not independently established",
       "appearance": "dark",
-      "appearance_forced": true,
+      "appearance_forced": null,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "5bb582a8bcdc076f5b88f7e03e3a8481ff421523e7457c1d275c68e08c10cde5",
+      "png_sha256": "4f2d1a6ccdd009264884b0387eea6c8e53736c456149e02cc441282db1a22619",
       "pixels": [
-        640,
-        700
+        700,
+        760
       ],
-      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
     },
     "20261105-project-overview.png": {
-      "source_case": "overview-busy-1200-dark",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
+      "source_case": "overview-activity.png",
+      "source_file": "Owner-supplied installed-app window capture: overview-activity.png",
+      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
+      "source_revision": null,
+      "captured": "2026-11-06 owner selection; capture date not independently established",
       "appearance": "dark",
-      "appearance_forced": true,
+      "appearance_forced": null,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "41cf30475a2d73b2b091e6972d5cdb67c0ecee1184902a177c8284cfccf7efb1",
+      "png_sha256": "997147219048f8d7089e17a19d544242c0d31860b34f88d217be9b087b2cd7ea",
       "pixels": [
-        1200,
-        1632
+        1615,
+        944
       ],
-      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
     },
     "20261105-seven-button-bar.png": {
       "source_case": "59e4-bar7-overview",
@@ -232,22 +232,22 @@
       "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     },
     "20261105-usage.png": {
-      "source_case": "63-usage-ready-dark",
-      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
-      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
-      "captured": "2026-11-05",
+      "source_case": "usage.png",
+      "source_file": "Owner-supplied installed-app window capture: usage.png",
+      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
+      "source_revision": null,
+      "captured": "2026-11-06 owner selection; capture date not independently established",
       "appearance": "dark",
-      "appearance_forced": true,
+      "appearance_forced": null,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "png_sha256": "fed07e2d39c4e436dd3c82c218aba4a0b38b104d95b561d914e1489d900bb989",
+      "png_sha256": "1922394385922f403f8506cc54a1ab51b9f22cb680d73df3aac2ea6da5fdef06",
       "pixels": [
-        960,
-        1500
+        1615,
+        560
       ],
-      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
     }
   }
 }
