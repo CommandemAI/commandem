@@ -177,42 +177,78 @@ type wire struct {
 			Model         string `json:"model"`
 		} `json:"results"`
 	} `json:"data"`
-	HasMore bool `json:"has_more"`
+	pageInfo
+}
+
+// pageInfo is shared by both legacy Admin report endpoints.
+type pageInfo struct {
+	HasMore  bool   `json:"has_more"`
+	NextPage string `json:"next_page"`
+}
+
+// advancePage refuses a broken/infinite continuation rather than returning a
+// partial bill as complete. The bound caps malformed or excessive responses.
+func advancePage(q url.Values, p pageInfo, seen map[string]bool) (bool, error) {
+	if !p.HasMore {
+		return false, nil
+	}
+	if strings.TrimSpace(p.NextPage) == "" {
+		return false, fmt.Errorf("usage API pagination incomplete: has_more without next_page")
+	}
+	if seen[p.NextPage] {
+		return false, fmt.Errorf("usage API pagination incomplete: repeated cursor")
+	}
+	if len(seen) >= 999 {
+		return false, fmt.Errorf("usage API pagination incomplete: exceeded 1000 pages")
+	}
+	seen[p.NextPage] = true
+	q.Set("page", p.NextPage)
+	return true, nil
 }
 
 // Usage fetches the messages usage report between two instants.
 //
 // bucketWidth is "1m", "1h" or "1d"; the endpoint caps how many buckets each
-// width may return (1d: 31), so callers pick a span that fits rather than
-// paginating a year of dailies.
+// width may return (1d: 31). All continuation pages are required for a
+// complete report; a failed or malformed continuation returns an error.
 func (c *Client) Usage(ctx context.Context, from, to time.Time, bucketWidth string) (*Report, error) {
 	q := url.Values{}
 	q.Set("starting_at", from.UTC().Format(time.RFC3339))
 	q.Set("ending_at", to.UTC().Format(time.RFC3339))
 	q.Set("bucket_width", bucketWidth)
 	q.Add("group_by[]", "model")
-	var w wire
-	if err := c.get(ctx, "/v1/organizations/usage_report/messages", q, &w); err != nil {
-		return nil, err
-	}
-	rep := &Report{StartingAt: from.UTC().Format(time.RFC3339),
-		EndingAt: to.UTC().Format(time.RFC3339)}
-	for _, d := range w.Data {
-		b := Bucket{StartsAt: d.StartingAt, EndsAt: d.EndingAt, PerModel: map[string]int64{}}
-		for _, r := range d.Results {
-			b.UncachedInput += r.UncachedInput
-			b.CachedInput += r.CachedInput
-			b.CacheCreation += r.CacheCreation
-			b.Output += r.Output
-			if r.Model != "" {
-				b.PerModel[r.Model] += r.UncachedInput + r.CachedInput + r.CacheCreation + r.Output
+	rep := &Report{StartingAt: from.UTC().Format(time.RFC3339), EndingAt: to.UTC().Format(time.RFC3339)}
+	seen := map[string]bool{}
+	for {
+		var w wire
+		if err := c.get(ctx, "/v1/organizations/usage_report/messages", q, &w); err != nil {
+			return nil, err
+		}
+		for _, d := range w.Data {
+			b := Bucket{StartsAt: d.StartingAt, EndsAt: d.EndingAt, PerModel: map[string]int64{}}
+			for _, r := range d.Results {
+				b.UncachedInput += r.UncachedInput
+				b.CachedInput += r.CachedInput
+				b.CacheCreation += r.CacheCreation
+				b.Output += r.Output
+				if r.Model != "" {
+					b.PerModel[r.Model] += r.UncachedInput + r.CachedInput + r.CacheCreation + r.Output
+				}
 			}
+			if len(b.PerModel) == 0 {
+				b.PerModel = nil
+			}
+			rep.Buckets = append(rep.Buckets, b)
 		}
-		if len(b.PerModel) == 0 {
-			b.PerModel = nil
+		more, err := advancePage(q, w.pageInfo, seen)
+		if err != nil {
+			return nil, err
 		}
-		rep.Buckets = append(rep.Buckets, b)
+		if !more {
+			break
+		}
 	}
+
 	return rep, nil
 }
 
@@ -220,6 +256,7 @@ func (c *Client) Usage(ctx context.Context, from, to time.Time, bucketWidth stri
 // docs describe them in lowest units (cents), so they are parsed and scaled
 // rather than read as dollars -- an off-by-100 here would misreport the bill.
 type costWire struct {
+	pageInfo
 	Data []struct {
 		Results []struct {
 			Amount   string `json:"amount"`
@@ -233,11 +270,22 @@ func (c *Client) Cost(ctx context.Context, from, to time.Time) (float64, error) 
 	q := url.Values{}
 	q.Set("starting_at", from.UTC().Format(time.RFC3339))
 	q.Set("ending_at", to.UTC().Format(time.RFC3339))
-	var w costWire
-	if err := c.get(ctx, "/v1/organizations/cost_report", q, &w); err != nil {
-		return 0, err
+	var total float64
+	seen := map[string]bool{}
+	for {
+		var w costWire
+		if err := c.get(ctx, "/v1/organizations/cost_report", q, &w); err != nil {
+			return 0, err
+		}
+		total += SumCents(w)
+		more, err := advancePage(q, w.pageInfo, seen)
+		if err != nil {
+			return 0, err
+		}
+		if !more {
+			return total, nil
+		}
 	}
-	return SumCents(w), nil
 }
 
 // SumCents totals a cost response. Split out so the cents->dollars contract is
