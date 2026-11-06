@@ -438,3 +438,53 @@ func TestUsageFleetClaudeFiveHourRowFollowsWindowShape(t *testing.T) {
 		t.Fatalf("%s", b)
 	}
 }
+
+// The real receipt reader must carry a gap through to both API meters.
+func TestFleetReceiptGapDoesNotReportCompleteAPISpend(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("ANTHROPIC_API_KEY", "synthetic")
+	t.Setenv("OPENAI_API_KEY", "synthetic")
+	fake := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", fake)
+	now := time.Now()
+	b, _ := json.Marshal(agents.Receipt{Model: "claude", CostUSD: 1.25, FinishedAt: now})
+	path := support.Path("receipts.jsonl")
+	if err := os.WriteFile(path, append(b, []byte("\ninvalid\n")...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(gap bool) {
+		t.Helper()
+		n := 0
+		for _, row := range readFleetUsageMode(context.Background(), now, true).Rows {
+			if row.Kind != "api" {
+				continue
+			}
+			n++
+			if gap && (row.Evidence != fleetEvidenceUnavailable || !strings.Contains(row.Source, "incomplete") || strings.Contains(row.Source, "no metered cost")) {
+				t.Errorf("gap presented as complete: %+v", row)
+			}
+			if row.Provider == "anthropic" && (row.AmountUSD == nil || *row.AmountUSD != 1.25) {
+				t.Errorf("known spend lost: %+v", row)
+			}
+			if !gap && row.Provider == "anthropic" && row.Evidence != fleetEvidenceReported {
+				t.Errorf("healthy spend unavailable: %+v", row)
+			}
+			if !gap && row.Provider == "openai" && row.Evidence != fleetEvidenceUnreported {
+				t.Errorf("healthy absence unavailable: %+v", row)
+			}
+		}
+		if n != 2 {
+			t.Fatalf("API rows=%d", n)
+		}
+	}
+	check(true)
+	if err := os.WriteFile(path, append(b, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+}
