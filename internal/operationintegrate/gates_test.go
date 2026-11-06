@@ -328,6 +328,12 @@ func TestMissionGateDiffCheckUsesCommittedDiffAgainstPinnedTrunk(t *testing.T) {
 	c.Claims[0].Evidence[0].Kind = gatecontract.EvidenceDiff
 	c.Claims[0].Checks[0] = gatecontract.GateCheck{ID: "diff", Kind: gatecontract.CheckDiff, EvidenceIDs: []string{"check"},
 		Expected: gatecontract.CheckExpectation{DiffState: gatecontract.DiffChanged}}
+	// Diff evidence stays required, alongside a real behavior that is RED
+	// before this lane. A diff alone cannot establish Mission completion.
+	behavior := missionFrozenGate(t, "test -f file-a.txt").Claims[0]
+	behavior.ID = "behavior"
+	c.Claims = append(c.Claims, behavior)
+
 	res, err := IntegrateProject(context.Background(), Config{AutoIntegrate: true, SuiteCommand: "true"}, repo,
 		[]Candidate{{LaneID: "committed-diff", Branch: branch, GateContract: missionRefreeze(t, c)}})
 	if err != nil {
