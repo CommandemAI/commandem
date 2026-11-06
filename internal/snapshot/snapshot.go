@@ -358,6 +358,7 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	fctx, fcancel := context.WithTimeout(ctx, fanoutTimeout())
 	defer fcancel()
 	fanoutStart := time.Now()
+	var ghFailures map[string]string
 	g, gctx := errgroup.WithContext(fctx)
 	g.Go(func() error {
 		t := time.Now()
@@ -380,14 +381,22 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	g.Go(func() error {
 		// Snapshot is cache-first and cheap when gh is absent (fast
 		// LookPath, no network), so it joins the fan-out
-		// unconditionally; an empty map merges as "no gh data".
+		// unconditionally; checked failures retain their cause through cache hits.
 		t := time.Now()
-		snap.GHData = gh.Snapshot(gctx, workingDirs)
+		snap.GHData, ghFailures = gh.SnapshotChecked(gctx, workingDirs)
 		snapshotTiming("source-gh", t)
 		return nil
 	})
 	_ = g.Wait()
 	snapshotTiming("fanout-join", fanoutStart)
+	for i := range snap.Projects {
+		if cause := ghFailures[snap.Projects[i].WorkingDir]; cause != "" {
+			if snap.Projects[i].Error != "" {
+				snap.Projects[i].Error += "; "
+			}
+			snap.Projects[i].Error += cause
+		}
+	}
 	fanoutErr := fctx.Err()
 	if fanoutErr != nil {
 		cause := fmt.Sprintf("source snapshot incomplete: fan-out interrupted (%v); incomplete results were not cached", fanoutErr)
