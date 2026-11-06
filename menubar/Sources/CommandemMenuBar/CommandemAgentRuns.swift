@@ -69,15 +69,64 @@ enum CommandemAgentRuns {
     // /api/queue shape). Decoded tolerantly alongside the legacy bare array so
     // an older CLI (bare array) and a newer one (object) both parse -- no
     // lockstep release needed, the same migration sessions --json used.
-    private struct Wrapped: Decodable { let runs: [Run] }
+    private struct Wrapped: Decodable {
+        let runs: [Run]
+        let dropped: Int
+        enum CodingKeys: CodingKey { case runs }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            if try c.decodeNil(forKey: .runs) { runs = []; dropped = 0; return }
+            var arr = try c.nestedUnkeyedContainer(forKey: .runs)
+            (runs, dropped) = try decodeLossyArray(Run.self, from: &arr)
+        }
+    }
+    private struct Legacy: Decodable {
+        let runs: [Run]
+        let dropped: Int
+        init(from decoder: Decoder) throws {
+            var arr = try decoder.unkeyedContainer()
+            (runs, dropped) = try decodeLossyArray(Run.self, from: &arr)
+        }
+    }
     private struct Single: Decodable { let run: Run }
 
-    static func list(commandemPath: String?) async -> [Run] {
+    struct ListOutcome {
+        // nil means unavailable; [] means a successfully read empty queue.
+        let runs: [Run]?
+        let error: String?
+    }
+
+    struct ListState {
+        private(set) var runs: [Run] = []
+        private(set) var error: String?
+        mutating func apply(_ result: ListOutcome) {
+            if let fresh = result.runs, fresh != runs { runs = fresh }
+            let detail = result.error.map { result.runs == nil && !runs.isEmpty
+                ? "Showing last successful queue. " + $0 : $0 }
+            if error != detail { error = detail }
+        }
+    }
+
+    static func list(commandemPath: String?) async -> ListOutcome {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
-                                          ["queue", "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8) else { return [] }
-        if let w = try? JSONDecoder().decode(Wrapped.self, from: data) { return w.runs }
-        return decodeJSON([Run].self, from: data, context: "queue") ?? []
+                                          ["queue", "--json"], timeout: 30)
+        return outcome(ok: r.ok, output: r.output, detail: r.combined)
+    }
+
+    static func outcome(ok: Bool, output: String, detail: String) -> ListOutcome {
+        guard ok else {
+            let d = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+            return ListOutcome(runs: nil, error: "Agent queue unavailable: " + (d.isEmpty ? "command failed." : String(d.prefix(300))))
+        }
+        let data = Data(output.utf8)
+        let decoded: ([Run], Int)?
+        if let w = try? JSONDecoder().decode(Wrapped.self, from: data) { decoded = (w.runs, w.dropped) }
+        else if let w = try? JSONDecoder().decode(Legacy.self, from: data) { decoded = (w.runs, w.dropped) }
+        else { decoded = nil }
+        guard let (runs, dropped) = decoded else {
+            return ListOutcome(runs: nil, error: "Agent queue unavailable: invalid JSON or queue shape.")
+        }
+        return ListOutcome(runs: runs, error: dropped > 0 ? "Agent queue: dropped \(dropped) malformed run(s); list is incomplete." : nil)
     }
 
     /// Narrow state read used only to reconcile an approval that lost a race
