@@ -142,6 +142,11 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 			skipped++
 			continue
 		}
+		if err := roadmap.ValidateTaskBlock(gh.Body); err != nil {
+			summary.Failed++
+			fmt.Fprintf(os.Stderr, "commandem: issue #%d not synced: %v; no issue write or synchronization stamp change.\n", mission.Issue, err)
+			continue
+		}
 		act := roadmap.Reconcile(mission, gh, remembered)
 
 		// Record THIS mission's true conflicts (observational; independent of
