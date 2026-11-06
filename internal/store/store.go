@@ -216,7 +216,8 @@ func SplitLines(b []byte) [][]byte {
 // path (and its parent dir) if missing. Used for the JSONL telemetry
 // files -- ratelimit.jsonl, history.jsonl, quota_samples.jsonl --
 // where each line is one observation and the file is read by streaming
-// over it.
+// over it. A readable unterminated tail is separated before the new record,
+// never erased. An unreadable tail retains write-only capability with a warning.
 //
 // The append + write are NOT atomic against concurrent appenders
 // (two writers could interleave bytes within a line). commandem's
@@ -236,9 +237,35 @@ func AppendLine(path string, b []byte, perm os.FileMode) error {
 		return fmt.Errorf("store: open append %s: %w", path, err)
 	}
 	defer f.Close()
-	line := make([]byte, len(b)+1)
-	copy(line, b)
-	line[len(b)] = '\n'
+	// Preserve an unterminated prior fragment as evidence, but prevent it from
+	// swallowing this record. Empty/explicit separator appends keep their bytes.
+	prefix := 0
+	if len(b) > 0 && b[0] != '\n' {
+		info, statErr := f.Stat()
+		if statErr == nil && info.Size() > 0 {
+			reader, readErr := os.Open(path)
+			if readErr == nil {
+				var tail [1]byte
+				_, readErr = reader.ReadAt(tail[:], info.Size()-1)
+				_ = reader.Close()
+				if readErr == nil && tail[0] != '\n' {
+					prefix = 1
+				}
+			}
+			if readErr != nil {
+				log.Warnf("store: append boundary unavailable for %s; preserving write-only append behavior: %v", path, readErr)
+			}
+		} else if statErr != nil {
+			log.Warnf("store: append boundary unavailable for %s: %v", path, statErr)
+		}
+	}
+
+	line := make([]byte, prefix+len(b)+1)
+	if prefix > 0 {
+		line[0] = '\n'
+	}
+	copy(line[prefix:], b)
+	line[len(line)-1] = '\n'
 	if _, err := f.Write(line); err != nil {
 		return fmt.Errorf("store: write %s: %w", path, err)
 	}
