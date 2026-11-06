@@ -32,13 +32,21 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		v.Reason = "vacuous_gate: no Mission contract or explicit verify command; repo health is not completion evidence"
 		return v, branchHead
 	}
-	diff, err := runGit(repoDir, "diff", "--name-only", trunkHead, branchHead, "--")
+	// Compare a lane with its actual ancestry, not with unrelated changes
+	// committed to trunk after dispatch. Otherwise trunk regressions supply RED.
+	baseHead, err := runGit(repoDir, "merge-base", trunkHead, branchHead)
+	if err != nil {
+		v.Reason = "baseline_gate_infrastructure-error: cannot resolve lane base: " + err.Error()
+		return v, branchHead
+	}
+	baseHead = strings.TrimSpace(baseHead)
+	diff, err := runGit(repoDir, "diff", "--name-only", baseHead, branchHead, "--")
 	if err != nil {
 		v.Reason = "branch_gate_infrastructure-error: cannot inspect committed lane diff: " + err.Error()
 		return v, branchHead
 	}
 	changed := strings.TrimSpace(diff) != ""
-	base, err := gateScratch(repoDir, trunkHead, trunkHead, "base")
+	base, err := gateScratch(repoDir, trunkHead, baseHead, "base")
 	if err != nil {
 		v.Reason = "baseline_gate_infrastructure-error: " + err.Error()
 		return v, branchHead
@@ -62,13 +70,13 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		case c.ReviewOnly:
 			v.Reason = "vacuous_gate: review-only repo-health fallback cannot establish Mission completion"
 		case baseline.Status == gatecontract.ResultPassed || baseline.Status == gatecontract.ResultVacuous:
-			v.Reason = "vacuous_gate: Mission checks already pass on unchanged trunk"
+			v.Reason = "vacuous_gate: Mission checks already pass on unchanged lane base"
 		case !v.BaseFailed:
 			v.Reason = "baseline_gate_" + string(baseline.Status) + ": behavioral RED was not established"
 		case !v.BranchPassed:
 			v.Reason = "branch_gate_" + string(completed.Status) + ": Mission completion was not established"
 		case !changed:
-			v.Reason = "vacuous_gate: lane has no committed diff against the pinned trunk"
+			v.Reason = "vacuous_gate: lane has no committed diff against its pinned base"
 		default:
 			v.Eligible = true
 		}
@@ -90,18 +98,18 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		case completed.Err != "":
 			v.Reason = "branch_gate_infrastructure-error: " + completed.Err
 		case !v.BaseFailed:
-			v.Reason = "vacuous_gate: the verify command already passes on unchanged trunk"
+			v.Reason = "vacuous_gate: the verify command already passes on unchanged lane base"
 		case !v.BranchPassed:
 			v.Reason = "dishonest gate: the verify command still fails on the lane's own branch"
 		case !changed:
-			v.Reason = "vacuous_gate: lane has no committed diff against the pinned trunk"
+			v.Reason = "vacuous_gate: lane has no committed diff against its pinned base"
 		default:
 			v.Eligible = true
 		}
 	}
 	// A gate that commits in its own checkout changed what was evaluated.
 	// Keep its typed result as evidence, but never merge on that evidence.
-	if err := checkoutStillPinned(base.Dir, trunkHead); err != nil {
+	if err := checkoutStillPinned(base.Dir, baseHead); err != nil {
 		v.Eligible = false
 		v.Reason = "baseline_gate_infrastructure-error: " + err.Error()
 	}
@@ -109,6 +117,7 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		v.Eligible = false
 		v.Reason = "branch_gate_infrastructure-error: " + err.Error()
 	}
+	v.BaseOutput = "baseline commit " + baseHead + "\n" + v.BaseOutput
 	return v, branchHead
 }
 

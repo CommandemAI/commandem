@@ -248,6 +248,10 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 			}
 			break
 		}
+		if _, err := runGit(scratch.Dir, "merge-base", "--is-ancestor", head, "HEAD"); err == nil {
+			integ.Notes = append(integ.Notes, fmt.Sprintf("lane %s contributes no new commits to the stack; not counted as landed", c.LaneID))
+			continue
+		}
 		if _, err := runGit(scratch.Dir, "merge", "--no-ff", "--no-edit", head); err != nil {
 			_, _ = runGit(scratch.Dir, "merge", "--abort")
 			integ.Notes = append(integ.Notes, fmt.Sprintf("lane %s could not be stacked (merge conflict against %s); it and everything after it in stacking order are unlanded", c.LaneID, trunk))
