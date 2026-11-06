@@ -311,7 +311,16 @@ func applyMergedMission(dst *registry.Mission, merged registry.Mission, now stri
 	dst.Title = merged.Title
 	dst.Status = merged.Status
 	dst.Due = merged.Due
-	dst.Tasks = merged.Tasks
+	// IDs can be backfilled while the network read is in flight. They do not
+	// affect the sync fingerprint, so keep fresh identity for the same ordered
+	// titles rather than replacing it with the older snapshot's missing IDs.
+	freshTasks := dst.Tasks
+	dst.Tasks = append([]registry.MissionTask(nil), merged.Tasks...)
+	for i := range dst.Tasks {
+		if i < len(freshTasks) && freshTasks[i].Title == dst.Tasks[i].Title && freshTasks[i].Id != "" {
+			dst.Tasks[i].Id = freshTasks[i].Id
+		}
+	}
 	if githubTitlePreserved != "" {
 		dst.Comments = append(dst.Comments, registry.MissionComment{
 			Text: "GitHub edit preserved: " + githubTitlePreserved,
