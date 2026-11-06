@@ -119,7 +119,7 @@ struct SidebarChangesPanel: View {
                     .foregroundStyle(Color.accentColor)
                 Text("Changes").font(.headline)
                 Spacer()
-                if diff.loading { ProgressView().controlSize(.small) }
+                if diff.fileListLoading { ProgressView().controlSize(.small) }
                 Button {
                     Task { await reload() }
                 } label: { Image(systemName: "arrow.clockwise") }
@@ -132,11 +132,15 @@ struct SidebarChangesPanel: View {
 
             Divider()
 
-            if diff.changedFiles.isEmpty && !diff.loading {
+            if let error = diff.fileListError {
+                Text((diff.changedFiles.isEmpty ? "" : "Showing last successful changes. ") + error)
+                    .font(.caption).foregroundStyle(StatusPalette.bad).padding(8)
+            }
+            if diff.changedFiles.isEmpty && !diff.fileListLoading {
                 ContentUnavailableCompat(
-                    title: "No changes",
-                    systemImage: "checkmark.circle",
-                    description: "The working tree is clean.")
+                    title: diff.fileListError == nil ? "No changes" : "Changes unavailable",
+                    systemImage: diff.fileListError == nil ? "checkmark.circle" : "exclamationmark.triangle",
+                    description: diff.fileListError == nil ? "The working tree is clean." : "Refresh after resolving the Git status error.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(diff.changedFiles) { file in
