@@ -353,8 +353,8 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	// Bound the whole fan-out so a wedged source (a hung gh/git) degrades to
 	// "skipped this tick" rather than stalling status/stream indefinitely. Each
 	// source already has its own shorter per-call timeout; this is the aggregate
-	// backstop. g.Wait's error is ignored below, so a source cancelled by this
-	// deadline simply merges as empty data.
+	// backstop. Interrupted results stay visible with an existing project error
+	// and must not replace the last-good cache as a fresh, quiet snapshot.
 	fctx, fcancel := context.WithTimeout(ctx, fanoutTimeout())
 	defer fcancel()
 	fanoutStart := time.Now()
@@ -388,6 +388,16 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	})
 	_ = g.Wait()
 	snapshotTiming("fanout-join", fanoutStart)
+	fanoutErr := fctx.Err()
+	if fanoutErr != nil {
+		cause := fmt.Sprintf("source snapshot incomplete: fan-out interrupted (%v); incomplete results were not cached", fanoutErr)
+		for i := range snap.Projects {
+			if snap.Projects[i].Error != "" {
+				snap.Projects[i].Error += "; "
+			}
+			snap.Projects[i].Error += cause
+		}
+	}
 
 	// Offline detection: if gh is installed but returned zero results
 	// for a non-trivial project set, we are likely offline. The gh
@@ -486,7 +496,9 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	// are reconstructible from them (sourceMapsFromProjects). Write
 	// errors are non-fatal.
 	t = time.Now()
-	_ = cache.Write(&cache.Entry{Projects: snap.Projects})
+	if fanoutErr == nil {
+		_ = cache.Write(&cache.Entry{Projects: snap.Projects})
+	}
 	snapshotTiming("cache-write", t)
 
 	// Cache holds the FULL set (above, every lane included); filter the
