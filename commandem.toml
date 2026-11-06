@@ -26343,4 +26343,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Owner authorized land, test and push after the talk. CSS branch merged cleanly; other cloud branches untouched. Reviewed handbook restamped once: 98 controls and 41 pages pass. Initial full native: 6251 passed, 141 skipped, 2 failed bitmap fixtures; focused RED proved inherited 2x display-cache pixels. Explicit 1x fixture allocation retains every assertion; 18 focused methods and ordinary hooks pass. Final full native on 6a9540f6f: 6253 passed, 141 skipped, zero failures, plus discrimination control PASS; display awake, slots restored to 2. Browser: 30 tests pass. Initial temp-HOME full Go: 23640 pass, 41 skip, one notify TempDir cleanup failure with gh/device-id left behind. Owned process-group cleanup passes all 10 focused repetitions. Complete ordinary pre-push full Go remains required. Native product code did not change for these corrections. Installation and push follow qualification; not claimed here. Soak has NOT passed and requires the owner relaunch; original blank-chat mechanism remains unproven."
   issue = 0
+
+[[mission]]
+  id = "m-456d8690"
+  title = "Reproduce and repair ranked cloud audit findings"
+  status = "now"
+  note = "Owner approved fixes lane 2026-11-05. Triage is source-read evidence only: reproduce each finding with a failing focused test before changing it; preserve owner capabilities and guardrails. Commit-only lane; retain per-item verdicts and test logs in audit-fixes-report.md. Item 1 reproduced: 1001 receipts became 500 and corrupt JSON vanished silently. Archive rotation retains 1001 in order at mode 0600; strict readers report gaps, legacy readers warn. Focused receipt tests pass; historical evictions cannot be recovered."
+  issue = 0
 # <<< commandem roadmap <<<
