@@ -425,6 +425,14 @@ func pluginsInstall(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: sha256 mismatch between received script and the registry's pinned value; refusing.")
 		return 1
 	}
+	if err := recipehub.ValidatePluginContent(d.Manifest, d.Script); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: invalid registry plugin descriptor: %v; refusing.\n", err)
+		return 1
+	}
+	if d.Manifest.Name != d.Slug || d.Manifest.Version != d.Version {
+		fmt.Fprintln(os.Stderr, "commandem: registry plugin manifest does not match the selected name/version; refusing.")
+		return 1
+	}
 	// Pin: if the caller (the app's review sheet) reviewed a specific version +
 	// sha, refuse to install anything else -- closes the review->install TOCTOU
 	// where a newer version could be approved in between.
