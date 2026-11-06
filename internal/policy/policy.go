@@ -32,6 +32,7 @@ package policy
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"sort"
@@ -276,7 +277,40 @@ func PinGlobal() {
 	pinned.Lock()
 	pinned.active = true
 	pinned.sum = sha256.Sum256(b)
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
+		pinned.sum = inheritedPin()
+	}
 	pinned.Unlock()
+}
+
+const pinEnv = "COMMANDEM_POLICY_PIN_SHA256"
+
+// inheritedPin refuses a missing or malformed child authorization by using a
+// digest that cannot match an ordinary policy file. This is best-effort like
+// the unattended marker itself; stripping environment is not sandboxed here.
+func inheritedPin() (sum [32]byte) {
+	b, err := hex.DecodeString(os.Getenv(pinEnv))
+	if err == nil && len(b) == len(sum) {
+		copy(sum[:], b)
+	}
+	return sum
+}
+
+// PinnedEnvironment carries the original authorization to provider children.
+// It contains only a digest, never policy contents or credentials.
+func PinnedEnvironment() string {
+	pinned.RLock()
+	active, sum := pinned.active, pinned.sum
+	pinned.RUnlock()
+	if !active {
+		if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
+			sum = inheritedPin()
+		} else {
+			b, _ := os.ReadFile(GlobalPath())
+			sum = sha256.Sum256(b)
+		}
+	}
+	return pinEnv + "=" + hex.EncodeToString(sum[:])
 }
 
 // UnpinGlobal releases the pin (run finished, or a test).
@@ -297,7 +331,10 @@ func pinnedGlobal() Policy {
 	active, want := pinned.active, pinned.sum
 	pinned.RUnlock()
 	if !active {
-		return g
+		if os.Getenv("COMMANDEM_AGENT_RUN") != "1" {
+			return g
+		}
+		want = inheritedPin()
 	}
 	b, _ := os.ReadFile(GlobalPath())
 	if sha256.Sum256(b) == want {

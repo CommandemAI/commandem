@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -1674,6 +1675,8 @@ func checkHealthy(name string, force bool) error {
 // immediately with no approve step. Flags precede positionals
 // (stdlib flag): commandem ask --mode plan <pattern> <task...>
 func cmdAsk(cmd *cobra.Command, args []string) int {
+	policy.PinGlobal()
+	defer policy.UnpinGlobal()
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
@@ -1820,6 +1823,8 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 // the dry-run-first gate: nothing executes that wasn't planned and
 // explicitly approved.
 func cmdApprove(cmd *cobra.Command, args []string) int {
+	policy.PinGlobal()
+	defer policy.UnpinGlobal()
 	allRuns, _ := cmd.Flags().GetBool("all")
 	runID, _ := cmd.Flags().GetString("run")
 	force, _ := cmd.Flags().GetBool("force")

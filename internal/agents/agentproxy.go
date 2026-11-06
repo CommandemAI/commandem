@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"io"
 	"os"
 	"os/exec"
@@ -870,7 +871,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		if base == nil {
 			base = os.Environ()
 		}
-		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1")
+		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
 	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
 }
