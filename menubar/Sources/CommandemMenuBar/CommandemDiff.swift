@@ -209,6 +209,8 @@ final class CommandemDiff: ObservableObject {
     }
 
     @Published var changedFiles: [DiffFile] = []
+    @Published var fileListError: String?
+    @Published var fileListLoading = false
 
     struct DiffFile: Identifiable, Hashable {
         let id: String
@@ -218,16 +220,22 @@ final class CommandemDiff: ObservableObject {
     }
 
     func loadFileList(workingDir: String) async {
+        fileListLoading = true
+        defer { fileListLoading = false }
         let r = await CommandemExec.captureRaw(
             binary: "/usr/bin/git",
             args: ["--no-optional-locks", "status", "--porcelain=v2", "--untracked-files=normal", "-z"],
-            cwd: workingDir)
+            cwd: workingDir, timeout: 30)
         guard r.ok, let files = DiffPaneFind.statusFiles(r.output) else {
-            changedFiles = []
-            lastError = lastError ?? "Couldn't read changed file paths from Git status."
-            return
+            let detail = r.combined.isEmpty ? "Git status failed or returned invalid paths." : String(r.combined.prefix(300))
+            let error = "Couldn't read changed file paths: " + detail
+            if fileListError != error { fileListError = error }
+            if lastError != error { lastError = error }
+            return // Retain the last successful list, with an explicit warning.
         }
-        changedFiles = files
+        if let previous = fileListError, lastError == previous { lastError = nil }
+        if fileListError != nil { fileListError = nil }
+        if changedFiles != files { changedFiles = files }
     }
 
     // runGit runs a staging command and surfaces failures. Previously
