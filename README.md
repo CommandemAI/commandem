@@ -13,9 +13,9 @@ across every project, dispatches the chosen agent per project, and records why
 each unattended run passed, stopped, or needs attention.
 
 <!-- TODO(launch): replace with docs/demo.gif (the 60s autopilot demo) -->
-![Home: synthetic workspace showing approvals, a failed run, stalled sessions and active jobs; rendered offscreen November 5, 2026](docs/img/command-center.png)
+![Overview: real window capture of Commandem on real project data](docs/img/command-center.png)
 
-Synthetic component example from `5f3eb6bb2`; no live account or provider data.
+Real window capture of Commandem on real project data.
 See [the family media refresh notes](docs/media-refresh-20261105.md).
 
 > Not another coding agent. The command center for planning, dispatching,
