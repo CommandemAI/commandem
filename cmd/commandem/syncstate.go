@@ -269,10 +269,9 @@ func syncUnlink(supportDir, icloudDir string) int {
 		}
 	}
 
-	// Remove the iCloud directory.
-	_ = os.RemoveAll(icloudDir)
-
-	fmt.Println("Sync disabled. State is local-only.")
+	// Other machines may still link to these shared files. Unlink only this
+	// machine; deleting the shared directory would erase their live state.
+	fmt.Println("Sync disabled on this Mac. Local copies restored; shared state preserved for other Macs.")
 	return 0
 }
 
