@@ -246,6 +246,11 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		_ = store.PutRun(r)
 		return xerr
 	}
+	if err := validateRunBudgetRoute(r, binding.Agent, r.LimitFailover); err != nil {
+		r.Phase, r.Err, r.Reason, r.EndedAt = agents.Failed, err.Error(), "budget", time.Now().UTC()
+		_ = store.PutRun(r)
+		return err
+	}
 	discloseRole(binding)
 	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
 	r.FallbackAccount = binding.FallbackAccount
@@ -1924,4 +1929,19 @@ func queueRepairCaps() int {
 		}
 	}
 	return 0
+}
+
+// Routing is re-resolved at execution, so enqueue-time cap validation alone
+// cannot establish that every future provider turn enforces the run's cap.
+func validateRunBudgetRoute(run *agents.AgentRun, agent string, failover []string) error {
+	if run.MaxBudgetUSD <= 0 {
+		return nil
+	}
+	if agent != "claude" {
+		return fmt.Errorf("%w: --max-budget-usd is not enforceable for agent %q: its cost and remaining budget are not tracked by this adapter", agents.ErrRunBudget, agent)
+	}
+	if why := capFailoverRefusal(launchFallbackAgents(failover)); why != "" {
+		return fmt.Errorf("%w: %s", agents.ErrRunBudget, why)
+	}
+	return nil
 }
