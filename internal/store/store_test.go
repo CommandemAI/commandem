@@ -295,3 +295,51 @@ func TestAppendLineCappedDisabled(t *testing.T) {
 		t.Errorf("maxLines<=0 should not trim; got %d lines, want 50", n)
 	}
 }
+
+func TestAppendLineSeparatesExistingUnterminatedRecords(t *testing.T) {
+	for _, prior := range []string{`{"old":true}`, `{"old":"torn`} {
+		t.Run(prior, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "owned.jsonl")
+			if err := os.WriteFile(path, []byte(prior), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := AppendLine(path, []byte(`{"new":true}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := prior + "\n" + `{"new":true}` + "\n"
+			if string(raw) != want {
+				t.Fatalf("new record swallowed by unterminated prior bytes: got=%q want=%q", raw, want)
+			}
+		})
+	}
+}
+func TestAppendLinePreservesWriteOnlyAndExplicitSeparatorCapabilities(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owned.jsonl")
+	if err := os.WriteFile(path, []byte("prior\n"), 0200); err != nil {
+		t.Fatal(err)
+	}
+	if err := AppendLine(path, []byte("new"), 0200); err != nil {
+		t.Fatalf("write-only append capability removed: %v", err)
+	}
+	if err := os.Chmod(path, 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	if string(raw) != "prior\nnew\n" {
+		t.Fatalf("write-only append changed bytes: %q", raw)
+	}
+	if err := os.WriteFile(path, []byte("torn"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := AppendLine(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = os.ReadFile(path)
+	if string(raw) != "torn\n" {
+		t.Fatalf("explicit separator changed: %q", raw)
+	}
+}
