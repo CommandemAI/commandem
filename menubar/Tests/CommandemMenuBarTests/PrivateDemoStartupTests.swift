@@ -360,7 +360,13 @@ final class PrivateDemoStartupTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         }
-        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        // This fixture promises 1x PNGs; AppKit's display-cache allocator
+        // otherwise inherits the current screen's backing scale (including 2x).
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil,
+            pixelsWide: 1100, pixelsHigh: 760, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = host.bounds.size
         host.cacheDisplay(in: host.bounds, to: bitmap)
         XCTAssertEqual(bitmap.pixelsWide, 1100); XCTAssertEqual(bitmap.pixelsHigh, 760)
         if let dir = ProcessInfo.processInfo.environment["COMMANDEM_PRIVATE_DEMO_TEST_IMAGES"] {
