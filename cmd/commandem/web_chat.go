@@ -847,7 +847,11 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var d contract.ApprovalDecisionRequest
-	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+	body, ok := readBoundedWebBody(w, r, maxWebTurnBodyBytes)
+	if !ok {
+		return
+	}
+	if err := json.Unmarshal(body, &d); err != nil {
 		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
 		return
 	}
@@ -1364,7 +1368,11 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req webChatRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	body, ok := readBoundedWebBody(w, r, maxWebTurnBodyBytes)
+	if !ok {
+		return
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
 		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
 		return
 	}
@@ -1634,7 +1642,11 @@ func (s *webServer) handlePairPreflight(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		Proof string `json:"proof"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
+	body, ok := readBoundedWebBody(w, r, maxWebPairBodyBytes)
+	if !ok {
+		return
+	}
+	if err := json.Unmarshal(body, &req); err != nil ||
 		!pairingPreflightMatches(strings.TrimSpace(req.Proof)) {
 		// Deliberately generic. A valid proof is high-entropy and exists only
 		// between the local CLI and the server it is checking.
@@ -1651,7 +1663,11 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		Code string `json:"code"`
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Code) == "" {
+	body, ok := readBoundedWebBody(w, r, maxWebPairBodyBytes)
+	if !ok {
+		return
+	}
+	if err := json.Unmarshal(body, &req); err != nil || strings.TrimSpace(req.Code) == "" {
 		http.Error(w, `{"error":"invalid pairing request"}`, http.StatusBadRequest)
 		return
 	}
@@ -1885,7 +1901,11 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		Pattern   string `json:"pattern,omitempty"`
 		Source    string `json:"source,omitempty"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
+	body, ok := readBoundedWebBody(w, r, maxWebTurnBodyBytes)
+	if !ok {
+		return
+	}
+	if err := json.Unmarshal(body, &d); err != nil {
 		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
 		return
 	}
