@@ -272,3 +272,44 @@ func TestEstimateQuotaDoesNotCachePartialProjectSample(t *testing.T) {
 		t.Fatalf("repaired sample not retried completely: %+v", got)
 	}
 }
+
+func TestUsageActivityDistinguishesUnreadableAndAbsentCache(t *testing.T) {
+	_, root := auditUsageFixture(t)
+	path := filepath.Join(root, "stats-cache.json")
+	if err := os.WriteFile(path, []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, diag := roleVerb(t, "usage", "--json")
+	var got struct {
+		ActivityError string          `json:"activity_error"`
+		Activity      *activityReport `json:"activity"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err, out)
+	}
+	if code == 0 || got.ActivityError == "" || got.Activity != nil {
+		t.Errorf("read failure missing from result: %d %s %s", code, out, diag)
+	}
+	_, out, _ = roleVerb(t, "usage", "--analysis")
+	if strings.Contains(out, "no stats-cache.json found") || !strings.Contains(out, "activity unavailable") {
+		t.Errorf("read failure called absent: %s", out)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = roleVerb(t, "usage", "--analysis")
+	if code != 0 || !strings.Contains(out, "no stats-cache.json found") {
+		t.Errorf("absent cache changed: %d %s", code, out)
+	}
+	if err := os.WriteFile(path, []byte(`{"version":1,"lastComputedDate":"2026-11-05","dailyActivity":[{"date":"2026-11-05","messageCount":7,"sessionCount":1}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = roleVerb(t, "usage", "--json")
+	got.ActivityError = ""
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 || got.ActivityError != "" || got.Activity == nil {
+		t.Errorf("healthy cache unavailable: %d %s", code, out)
+	}
+}
