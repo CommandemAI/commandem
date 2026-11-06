@@ -140,7 +140,11 @@ func (s *Store) SubmitSkill(name, skillMD, eval, submitter string, verified bool
 		}
 		if prev, ok := m[slug]; ok {
 			e.Downloads = prev.Downloads
-			e.Verdict = prev.Verdict // a measured verdict survives a re-submit
+			// Measurement describes these exact inputs. Changed content must
+			// be measured again or explicitly approved as unmeasured by owner.
+			if prev.SkillMD == e.SkillMD && prev.Eval == e.Eval {
+				e.Verdict = prev.Verdict
+			}
 		}
 		m[slug] = e
 		out = e
