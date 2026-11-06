@@ -26350,4 +26350,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: owner 2026-11-06, 'the roadmap in general looks extremely cluttered rather than polished'. Evidence: real captures show every Mission row with progress dots, id, edit and move icons, Comments, Work in Chat, Launch, Tracker and delete always visible, plus several lines of raw agent notes; Commandem has 100+ open Missions. Plan: one or two line rows with status, title, real task progress and whether a check is set; actions on hover or selection with Launch and Work in Chat prominent; notes in a detail panel; a compact summary strip; Now and Next sections, Done collapsed; Overview card style. Constraint: this pane became a document to stop freezes, so measure scroll cost and idle rate against the current pane before landing, and write the affordance ledger first. Show the owner a real-data render before building. Screenshots use Kanban until this lands."
   issue = 0
+
+[[mission]]
+  id = "m-c6f5e422"
+  title = "Refresh Commandem media across family sites for owner review"
+  status = "done"
+  note = "Owner requested synchronized family media. Prepared11 current synthetic component views (33 exports) from main5f3eb6bb2; same Home bytes on all3 sites and Plan bytes on Commandem/Scarcrux. Corrected Mission-gate claims, dimensions, captions and provenance. make snapshots passed574 raw cases; selected originals and all33 exports inspected. Rejected initial clipped Debrief/Monitor without weakening edge checks. Site-verify passed98 controls,41 pages, exact tracked package and freshness;28 browser arms plus4 focused render arms pass. Both portfolio builds and2 browser tests each pass. Live harness LIVEHANG1500 produced104 fully composited images but failed operation-plan selectable-missions timeout; no full live PASS. Live Home quota and unavailable Overview rejected; no live image used by sites. Local draft only: no land/push/deploy/visibility change, owner publication approval pending."
+  issue = 0
 # <<< commandem roadmap <<<

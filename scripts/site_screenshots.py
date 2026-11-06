@@ -13,7 +13,9 @@ import re
 import shutil
 from urllib.parse import unquote, urlsplit
 
-# These 22 assets were already published by the old gallery/shots copy glob.
+# Existing assets were published by the old gallery/shots copy glob.
+# November 5 component additions are a local reviewed draft; deployment still
+# requires owner approval. The explicit list never expands by tree glob.
 # A new screenshot needs an explicit publication review, not a new glob hit.
 # "03-detail.png" was removed here (Mission m-914cd4b5, 2026-10-21): it was
 # never linked from any gallery/*.html page (confirmed by grep across
@@ -22,6 +24,12 @@ from urllib.parse import unquote, urlsplit
 # state with no source capture in this repo to regenerate it from -- see
 # docs/website-media-status.md's prior disclosure of the same defect.
 SCREENSHOTS = (
+    "20261105-seven-button-bar.png", "20261105-seven-button-bar.webp",
+    "20261105-project-overview.png", "20261105-project-overview.webp",
+    "20261105-usage.png", "20261105-usage.webp",
+    "20261105-launch-card.png", "20261105-launch-card.webp",
+    "20261105-debrief.png", "20261105-debrief.webp",
+
     "01-command-center-current.png", "01-command-center-current.webp",
     "01-overview.png", "01-overview.webp",
     "20-session-graph.png", "20-session-graph.webp",

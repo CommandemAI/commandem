@@ -4,38 +4,40 @@
   "purpose": "Capture-time provenance for every published gallery/shots/*.png, gated by scripts/test_site_screenshots.py's ScreenshotAppearanceTests. Exists because the two fields it checks -- stream connection state and forced appearance -- are not otherwise recoverable from the PNG bytes themselves, and this repo has no committed OCR/Vision capture-observer (docs/website-media-status.md records that the one used for the 2026-10-19 regression was an ad hoc, never-committed Swift harness). Real pixel darkness is checked separately and directly (scripts/png_luminance.py), not from this file.",
   "assets": {
     "01-command-center-current.png": {
-      "source_case": "01-command-center-current",
+      "source_case": "home-redesign-bad-dark",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderWebsiteShowcaseSamples(into:)",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
       "appearance": "dark",
       "appearance_forced": true,
-      "stream_connected": true,
+      "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "media_bundle": "website-media-bundle-20261022-busy-workspace.json",
-      "png_sha256": "429feaa7230464cc5aa3616f85a58a9cc7d627824db340a1086a20fa8b5d869a",
+      "png_sha256": "293dc7549ee19a54a4f99e6aa6bcb9269d7f6396ff58be34c72867ecc31dd713",
       "pixels": [
         760,
-        1080
+        1043
       ],
-      "note": "Accepted R4 actual original, captured 2026-10-22 under the dedicated busy-workspace renderer and root plus peer original pixel review. Eight data methods passed; numeric Vision/OCR attempt remains INVALID, never a numeric OCR pass. Off-screen synthetic sample only; no installed/provider/interaction/browser/publication acceptance. Historical prior capture is retained in Git and the Oct19 bundle is unchanged."
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     },
     "23-plan-current.png": {
       "source_case": "23-plan-current",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
-      "capture_entrypoint": "Snapshot.renderWebsiteShowcaseSamples(into:)",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
       "appearance": "dark",
       "appearance_forced": true,
-      "stream_connected": true,
+      "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "media_bundle": "website-media-bundle-20261022-busy-workspace.json",
-      "png_sha256": "99f0fad108bbe4ffb4874bc073726e0cb8840e51752f45d26dd00679e01d345d",
+      "png_sha256": "d0be7089f1c61b5249a55ee24cc904969ed9d40cd817ddc0f398a8880ceb9066",
       "pixels": [
         1160,
-        730
+        620
       ],
-      "note": "Accepted R4 actual original, captured 2026-10-22 under the dedicated busy-workspace renderer and root plus peer original pixel review. Eight data methods passed; numeric Vision/OCR attempt remains INVALID, never a numeric OCR pass. Off-screen synthetic sample only; no installed/provider/interaction/browser/publication acceptance. Historical prior capture is retained in Git and the Oct19 bundle is unchanged."
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     },
     "01-overview.png": {
       "source_case": "01-overview",
@@ -86,44 +88,166 @@
       "note": "Orphaned legacy 2x asset (not linked from any gallery/*.html page). Visually inspected 2026-10-21: clean."
     },
     "44-context-current.png": {
-      "source_case": "44g-context (per docs/website-screenshot-audit-2026-10-12.md, confirmed RMSE 0 against this live shot)",
+      "source_case": "44g-context",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
       "appearance": "dark",
-      "appearance_forced": false,
+      "appearance_forced": true,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "Referenced live (gallery/index.html, gallery/reference-context.html). Visually inspected 2026-10-21: clean."
+      "png_sha256": "2200ed6490d6c927d0fd4bd7b580d358ce951bfa074e9be559708741396c4630",
+      "pixels": [
+        1080,
+        700
+      ],
+      "note": "Current synthetic component capture, original pixels visually inspected. Replaces an active homepage/reference image; not a historical research figure or new measured result. Local draft only."
     },
     "44-experiments-current.png": {
-      "source_case": "44d-experiments-index (per docs/website-screenshot-audit-2026-10-12.md, confirmed RMSE 0 against this live shot)",
+      "source_case": "44d-experiments-index",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
       "appearance": "dark",
-      "appearance_forced": false,
+      "appearance_forced": true,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "Referenced live (gallery/index.html, gallery/reference-workspaces.html). Visually inspected 2026-10-21: clean."
+      "png_sha256": "c3e99fe9313da07cf10d40aafdbb3312bc1a2334dfd7361d7c97ce9b00d5bc50",
+      "pixels": [
+        820,
+        560
+      ],
+      "note": "Current synthetic component capture, original pixels visually inspected. Replaces an active homepage/reference image; not a historical research figure or new measured result. Local draft only."
     },
     "44-replay-current.png": {
-      "source_case": "44c-replay (per docs/website-screenshot-audit-2026-10-12.md, confirmed RMSE 0 against this live shot)",
+      "source_case": "44c-replay",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
       "appearance": "dark",
-      "appearance_forced": false,
+      "appearance_forced": true,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "Referenced live (gallery/index.html, gallery/reference-context.html). Visually inspected 2026-10-21: clean."
+      "png_sha256": "75b7abdc73e36ee0dee9b10ce7ebd54f1fbe926290b260e6d56a5e6f74f7399a",
+      "pixels": [
+        1040,
+        680
+      ],
+      "note": "Current synthetic component capture, original pixels visually inspected. Replaces an active homepage/reference image; not a historical research figure or new measured result. Local draft only."
     },
     "60-monitor-current.png": {
-      "source_case": "60-monitor-gate (per docs/website-screenshot-audit-2026-10-12.md, confirmed RMSE 0 against this live shot)",
+      "source_case": "62-monitor-pane-wide",
       "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
       "appearance": "dark",
-      "appearance_forced": false,
+      "appearance_forced": true,
       "stream_connected": null,
       "contains_reconnecting": false,
       "contains_loading": false,
-      "note": "Referenced live (gallery/index.html, gallery/reference-workspaces.html). Visually inspected 2026-10-21: shows a deliberate, disclosed 'Monitor is partial -- Fleet: studio timed out' banner -- an honest degraded-state demo, not a reconnecting/loading defect."
+      "png_sha256": "14cbb6ba71e79a9b808ca35bf11d281d04cd3bf7efd1fa9a1c3005f51a390429",
+      "pixels": [
+        1180,
+        590
+      ],
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+    },
+    "20261105-debrief.png": {
+      "source_case": "27c-debrief-touched-rules-dark",
+      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
+      "appearance": "dark",
+      "appearance_forced": true,
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "eee64f8de6c3b28d752b17cde9fb00cbbf9ef495aefecd021d57d124e349c312",
+      "pixels": [
+        720,
+        660
+      ],
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+    },
+    "20261105-launch-card.png": {
+      "source_case": "launch-card-gate-dark",
+      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
+      "appearance": "dark",
+      "appearance_forced": true,
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "5bb582a8bcdc076f5b88f7e03e3a8481ff421523e7457c1d275c68e08c10cde5",
+      "pixels": [
+        640,
+        700
+      ],
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+    },
+    "20261105-project-overview.png": {
+      "source_case": "overview-busy-1200-dark",
+      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
+      "appearance": "dark",
+      "appearance_forced": true,
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "41cf30475a2d73b2b091e6972d5cdb67c0ecee1184902a177c8284cfccf7efb1",
+      "pixels": [
+        1200,
+        1632
+      ],
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+    },
+    "20261105-seven-button-bar.png": {
+      "source_case": "59e4-bar7-overview",
+      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
+      "appearance": "dark",
+      "appearance_forced": true,
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "279520235532a2cb253b503b2168b55728292e9340b5e846d234e6ee7ea29541",
+      "pixels": [
+        900,
+        40
+      ],
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
+    },
+    "20261105-usage.png": {
+      "source_case": "63-usage-ready-dark",
+      "source_file": "menubar/Sources/CommandemMenuBar/Snapshot.swift",
+      "capture_entrypoint": "Snapshot.renderAll(into:) via make snapshots",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "captured": "2026-11-05",
+      "appearance": "dark",
+      "appearance_forced": true,
+      "stream_connected": null,
+      "contains_reconnecting": false,
+      "contains_loading": false,
+      "png_sha256": "fed07e2d39c4e436dd3c82c218aba4a0b38b104d95b561d914e1489d900bb989",
+      "pixels": [
+        960,
+        1500
+      ],
+      "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     }
   }
 }

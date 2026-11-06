@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "mission_id": "m-914cd4b5",
-  "checked": "2026-10-19",
-  "scope": "Known local website consumers; not an exhaustive internet search",
+  "checked": "2026-11-05",
+  "scope": "Local family-site source inventory and synthetic component draft against 5f3eb6bb2; no production revalidation or publication",
   "consumers": [
     {
       "site": "https://commandem.app/",
@@ -14,8 +14,8 @@
         "gallery/shots/23-plan-current.png",
         "gallery/shots/23-plan-current.webp"
       ],
-      "status": "Home_and_Table_live_verified; other_view_freshness_review_pending",
-      "finding": "Home hero lacks current Review queue; Plan mode must be explicitly bound",
+      "status": "local_draft_only_pending_owner_publication_approval",
+      "finding": "November 5 Home replacement prepared across all three sites; Plan replacement prepared on Commandem and Scarcrux. Old findings below are historical.",
       "scope": "Complete tracked screenshot reference inventory; only Home/Plan are confirmed replacement targets. Other views retained, current-render freshness not yet qualified.",
       "screenshot_references": [
         {
@@ -24,7 +24,7 @@
             "gallery/index.html",
             "gallery/reference-workspaces.html"
           ],
-          "status": "regenerated_2026-10-21_uniformity_fix_pending_live_verification"
+          "status": "current_synthetic_component_local_draft_only"
         },
         {
           "asset": "gallery/shots/01-command-center-current.webp",
@@ -32,7 +32,7 @@
             "gallery/index.html",
             "gallery/reference-workspaces.html"
           ],
-          "status": "regenerated_2026-10-21_uniformity_fix_pending_live_verification"
+          "status": "current_synthetic_component_local_draft_only"
         },
         {
           "asset": "gallery/shots/23-plan-current.png",
@@ -41,7 +41,7 @@
             "gallery/reference-planning.html",
             "gallery/reference-project.html"
           ],
-          "status": "regenerated_2026-10-21_uniformity_fix_pending_live_verification"
+          "status": "current_synthetic_component_local_draft_only"
         },
         {
           "asset": "gallery/shots/23-plan-current.webp",
@@ -50,7 +50,7 @@
             "gallery/reference-planning.html",
             "gallery/reference-project.html"
           ],
-          "status": "regenerated_2026-10-21_uniformity_fix_pending_live_verification"
+          "status": "current_synthetic_component_local_draft_only"
         },
         {
           "asset": "gallery/shots/44-context-current.png",
@@ -106,7 +106,7 @@
             "gallery/index.html",
             "gallery/reference-workspaces.html"
           ],
-          "status": "retained_freshness_not_yet_qualified"
+          "status": "current_synthetic_component_local_draft_only"
         },
         {
           "asset": "gallery/shots/60-monitor-current.webp",
@@ -114,7 +114,7 @@
             "gallery/index.html",
             "gallery/reference-workspaces.html"
           ],
-          "status": "retained_freshness_not_yet_qualified"
+          "status": "current_synthetic_component_local_draft_only"
         }
       ],
       "deployment": "e2c71fcf",
@@ -168,7 +168,7 @@
       ],
       "capture_provenance": "README: October 7 captures from October 5 debug build, synthetic data",
       "live_verified": "2026-10-19; HTTP200 and exact local bytes",
-      "status": "reviewed_replacement_live_verified; deployed_candidate_not_yet_integrated_to_git_main",
+      "status": "local_draft_only_pending_owner_publication_approval",
       "candidate_commit": "e05ff0d06603c0b325d5f8d983b592427250ad48",
       "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e",
       "deployment": "ec8aa9e5",
@@ -176,7 +176,8 @@
       "live_marketing_urls": [
         "https://scarcrux.com/assets/commandem-overview-B_EoHdu6.webp",
         "https://scarcrux.com/assets/commandem-planning-DUZK_sEB.webp"
-      ]
+      ],
+      "finding": "November 5 Home replacement prepared across all three sites; Plan replacement prepared on Commandem and Scarcrux. Old findings below are historical."
     },
     {
       "site": "https://scarpelli.ai/",
@@ -193,14 +194,15 @@
       },
       "shared_with": "scarcrux.com overview",
       "live_verified": "2026-10-19; HTTP200 and exact local bytes",
-      "status": "reviewed_replacement_live_verified; deployed_candidate_not_yet_integrated_to_git_main",
+      "status": "local_draft_only_pending_owner_publication_approval",
       "candidate_commit": "7e0cad0b0034bcb83ecf8ef08c776ca3e532f286",
       "new_home_sha256": "ed092e645d18b51a68aeff48c381b9dbf351d16b3a0959c730deae3b36d0670e",
       "deployment": "73b4811b",
       "live_verification": "2026-10-19: public pages and selected marketing assets HTTP200; exact reviewed package hashes and dimensions",
       "live_marketing_urls": [
         "https://scarpelli.ai/assets/commandem-overview-B_EoHdu6.webp"
-      ]
+      ],
+      "finding": "November 5 Home replacement prepared across all three sites; Plan replacement prepared on Commandem and Scarcrux. Old findings below are historical."
     }
   ],
   "protected": [
@@ -242,5 +244,141 @@
       }
     ],
     "historical_live_bundle": "replacement_bundle and existing consumer deployment/status fields remain the October 19 live record."
-  }
+  },
+  "draft_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+  "publication": "held_pending_owner_approval",
+  "current_bundle": [
+    {
+      "name": "project-overview.png",
+      "source": "overview-busy-1200-dark.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        2400,
+        3264
+      ],
+      "sha256": "7cde70d7538f1eaa2e954b92bb866bc2c57a81e81847cb8ad45cc736878ae341",
+      "mode": "offscreen production component, synthetic fixtures",
+      "inspection": "Accepted: rendered content complete for viewport; no private names, prompts, paths or real account details visible. Generic default account is fixture configuration. Launch card contains scrollable Notes below viewport; no blank pane."
+    },
+    {
+      "name": "launch-card.png",
+      "source": "launch-card-gate-dark.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        1280,
+        1400
+      ],
+      "sha256": "ed96c384efc5686a4b3db310f249ed87041806cd0323e654d613c874d90f575b",
+      "mode": "offscreen production component, synthetic fixtures",
+      "inspection": "Accepted: rendered content complete for viewport; no private names, prompts, paths or real account details visible. Generic default account is fixture configuration. Launch card contains scrollable Notes below viewport; no blank pane."
+    },
+    {
+      "name": "home.png",
+      "source": "home-redesign-bad-dark.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        1720,
+        2360
+      ],
+      "sha256": "e7fd0a1048f5ab045dd78bbca8cecdea2e852167d7b2965846660979fa8d99ea",
+      "mode": "offscreen production component, hardcoded synthetic fixtures",
+      "inspection": "Accepted: inspected original pixels; no private names, prompts, paths or actual account details. Project brand labels and generic default/work Profiles are hardcoded fixture values. Content complete for captured viewport, no blank pane. Usage numbers are examples, not account evidence. Monitor deliberately shows a partial-source warning."
+    },
+    {
+      "name": "usage.png",
+      "source": "63-usage-ready-dark.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        1920,
+        3000
+      ],
+      "sha256": "617d3c1a6cc3abe331ed2d34ab2ab07196e633ae0fe908b4cd3b096b08ad264d",
+      "mode": "offscreen production component, hardcoded synthetic fixtures",
+      "inspection": "Accepted: inspected original pixels; no private names, prompts, paths or actual account details. Project brand labels and generic default/work Profiles are hardcoded fixture values. Content complete for captured viewport, no blank pane. Usage numbers are examples, not account evidence. Monitor deliberately shows a partial-source warning."
+    },
+    {
+      "name": "monitor.png",
+      "source": "62-monitor-pane-wide.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        2800,
+        1400
+      ],
+      "sha256": "1737284106b5e78b0fa7bc45e6140eb6ef238db5f0a17d90084f7c9cfc0c8bbe",
+      "mode": "offscreen production component, hardcoded synthetic fixtures",
+      "inspection": "Accepted replacement after direct original-pixel inspection: dark, no private names/prompts/paths/account details; no blank pane or edge cut. Synthetic fixture. Embedded Monitor wide fixture includes Usage details; generic work/studio profiles are synthetic."
+    },
+    {
+      "name": "plan.png",
+      "source": "23-plan-current.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        2320,
+        1240
+      ],
+      "sha256": "cb946d1091d715ab465a8e3872761fbd0233c18a445f1750c0f439429bb32440",
+      "mode": "offscreen production component, synthetic fixtures",
+      "inspection": "Accepted: no private names, prompts, paths or real account details; no blank pane. Plan is explicitly Table with seven Missions across three fictional projects. Debrief shows an ungated synthetic run as Unverified; lower actions continue below the captured viewport."
+    },
+    {
+      "name": "debrief.png",
+      "source": "27c-debrief-touched-rules-dark.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        1440,
+        1320
+      ],
+      "sha256": "42e3f5371d618b20c8353bcd4b567e67b7c6d70acb782594678c86b5955cb09a",
+      "mode": "offscreen production component, synthetic fixtures",
+      "inspection": "Accepted replacement after direct original-pixel inspection: dark, no private names/prompts/paths/account details; no blank pane or edge cut. Synthetic fixture. Debrief reports a vacuous gate and changes to its own rules; ordinary filenames are fictional evidence paths."
+    },
+    {
+      "name": "seven-button-bar.png",
+      "source": "59e4-bar7-overview.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        1800,
+        80
+      ],
+      "sha256": "decb510e86178948b8a2c550e9e48edd9612a21d828c384082b8aef72532c86d",
+      "mode": "offscreen production project bar, synthetic fixtures",
+      "inspection": "Accepted: all seven destinations visible and Overview selected; no private content, clipping or blank pane."
+    },
+    {
+      "name": "context.png",
+      "source": "44g-context.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        2160,
+        1400
+      ],
+      "sha256": "9f4f25b8e01bf8f64cae65aeae4521fb5e261b842037254cb448f79b90803744",
+      "mode": "offscreen production component, synthetic fixtures",
+      "inspection": "Accepted after direct original inspection: no blank panes or private names/account details. Context generic ~/Code/Commandem path and prompt are hardcoded fixture data; no owner-home path or actual prompt. Replay names are generic; study labels are fixture examples, not new research results."
+    },
+    {
+      "name": "experiments.png",
+      "source": "44d-experiments-index.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        1640,
+        1120
+      ],
+      "sha256": "a075d091359969789552a0251d6d317771a7fb1906dc46169e37b622634dcb3b",
+      "mode": "offscreen production component, synthetic fixtures",
+      "inspection": "Accepted after direct original inspection: no blank panes or private names/account details. Context generic ~/Code/Commandem path and prompt are hardcoded fixture data; no owner-home path or actual prompt. Replay names are generic; study labels are fixture examples, not new research results."
+    },
+    {
+      "name": "replay.png",
+      "source": "44c-replay.png",
+      "source_revision": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
+      "dimensions": [
+        2080,
+        1360
+      ],
+      "sha256": "0aba8a15679d6efdebb8746a19d76f3f660fa55026baf4a42a4e6c11825eec4d",
+      "mode": "offscreen production component, synthetic fixtures",
+      "inspection": "Accepted after direct original inspection: no blank panes or private names/account details. Context generic ~/Code/Commandem path and prompt are hardcoded fixture data; no owner-home path or actual prompt. Replay names are generic; study labels are fixture examples, not new research results."
+    }
+  ]
 }

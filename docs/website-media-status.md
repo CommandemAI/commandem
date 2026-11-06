@@ -8,6 +8,29 @@ Last checked: 2026-10-19. Controlling Mission: 697 (`m-914cd4b5`).
 Machine-readable consumer inventory: [website-media-inventory.json](website-media-inventory.json).
 Capture history: [website source refresh](design-697-website-source-refresh.md).
 
+## November 5, 2026 local draft (not published)
+
+The owner requested a synchronized family-site refresh against main `5f3eb6bb2`.
+Eight current components were captured with the existing harness and synthetic
+input: seven-button bar, project Overview, Usage, Plan Table, Launch card,
+Monitor, Debrief and Home. The local Commandem draft, Scarcrux portfolio and
+Scarpelli portfolio use the same reviewed Home bytes. Commandem and Scarcrux
+also share the reviewed Plan bytes. New captions state the source date, scope
+and actual dimensions. Earlier published-image records below are historical.
+
+The initial Debrief and Monitor originals failed the existing edge-clip gate
+and were rejected. Complete existing fixture cases replaced them. The README
+and product copy now state that Commandem can check work when a Mission has a
+gate, and that work without a gate remains unverified. The new Debrief example
+shows a vacuous gate as Unverified and discloses changes to the run's own rules.
+
+These are synthetic component captures, not live account or provider evidence.
+Current original-pixel inspection and per-asset hashes are recorded in
+[the capture metadata](website-screenshot-capture.json). Local build and browser
+results, exact diffs and local commit IDs are recorded in the orchestration
+media review. No push, landing, deployment or visibility change is claimed.
+Publication requires owner approval. See [the refresh process](media-refresh-20261105.md).
+
 ## Findings and remaining stale media
 
 The live marketing screenshots on **commandem.app**, **scarcrux.com** and
