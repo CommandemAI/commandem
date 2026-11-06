@@ -13,11 +13,20 @@ type autopilotBudgetKey struct{}
 // Retries/failover within that turn share the same ledger.
 func autopilotBudgetContexts() func(context.Context, float64, float64) context.Context {
 	unreported := 0
+	knownSpent := 0.0
 	return func(ctx context.Context, capUSD, spentUSD float64) context.Context {
 		if capUSD <= 0 {
 			return ctx
 		}
-		b := agents.NewRunBudget(capUSD, spentUSD, unreported, func(_ float64, u int) { unreported = u })
+		// The outer loop may report only the final retry/failover result. A
+		// provider charge already observed by its shared ledger cannot vanish
+		// when the next loop context is prepared from that smaller tally.
+		if knownSpent > spentUSD {
+			spentUSD = knownSpent
+		}
+		b := agents.NewRunBudget(capUSD, spentUSD, unreported, func(spent float64, u int) {
+			knownSpent, unreported = spent, u
+		})
 		return context.WithValue(ctx, autopilotBudgetKey{}, b)
 	}
 }
