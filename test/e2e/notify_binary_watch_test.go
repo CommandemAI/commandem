@@ -1,8 +1,6 @@
 package e2e
 
 import (
-	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -25,6 +23,8 @@ func TestNotifyExitsOnBinarySwap(t *testing.T) {
 	copyExecutable(t, exePath)
 
 	cmd := exec.Command(exePath, "notify", "--interval", "5s")
+	// Snapshot collection fans out git/gh children under this fixture HOME.
+	ownProcessGroup(cmd)
 	cmd.Env = append(baseEnv(c.home),
 		"COMMANDEM_BINARY_WATCH_INTERVAL=200ms",
 	)
@@ -37,10 +37,8 @@ func TestNotifyExitsOnBinarySwap(t *testing.T) {
 	go func() { done <- cmd.Wait() }()
 	reaped := false
 	defer func() {
+		killProcessGroup(t, cmd)
 		if !reaped {
-			if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-				t.Errorf("kill leftover notify process: %v", err)
-			}
 			<-done
 		}
 	}()
@@ -78,6 +76,8 @@ func TestNotifyBinaryWatchOptOut(t *testing.T) {
 	copyExecutable(t, exePath)
 
 	cmd := exec.Command(exePath, "notify", "--interval", "5s")
+	// Snapshot collection fans out git/gh children under this fixture HOME.
+	ownProcessGroup(cmd)
 	cmd.Env = append(baseEnv(c.home),
 		"COMMANDEM_BINARY_WATCH_INTERVAL=200ms",
 		"COMMANDEM_NO_BINARY_WATCH=1",
@@ -90,9 +90,7 @@ func TestNotifyBinaryWatchOptOut(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	defer func() {
-		if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			t.Errorf("kill notify process: %v", err)
-		}
+		killProcessGroup(t, cmd)
 		<-done
 	}()
 
