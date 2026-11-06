@@ -301,6 +301,45 @@ final class NotificationOutboxTests: XCTestCase {
         XCTAssertFalse(NotificationPreferences.interrupts(.attention, defaults: MemoryDefaults()))
     }
 
+    private func planSnapshotLine(phase: String, run: String = "r1", stale: Bool = false) throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["event": "snapshot", "stale": stale,
+            "projects": [["name": "api", "working_dir": "/tmp/api", "bucket": "attention",
+                "action": ["kind": "check", "ref": "api", "label": "Check"],
+                "agent": ["phase": phase, "run_id": run, "task": "synthetic plan"]]]])
+    }
+
+    func testPlanPhaseWinsOverUnrelatedSuggestedAction() throws {
+        let (_, stream) = streamFixture()
+        var seen: [NotificationManager.PostRequest] = []
+        NotificationManager.postInterceptor = { seen.append($0) }
+        defer { NotificationManager.postInterceptor = nil }
+        stream.handle(line: try planSnapshotLine(phase: "awaiting-approval"))
+        XCTAssertTrue(seen.isEmpty, "first snapshot seeds the reconnect baseline without alerting")
+        stream.handle(line: Data(#"{"event":"attention_enter","project":"api"}"#.utf8))
+        XCTAssertEqual(seen.map(\.kind), [.plan])
+        XCTAssertTrue(seen.first?.body.contains("plan awaiting approval") == true)
+    }
+
+    func testNewPlanNotifiesInsideExistingAttentionEpisodeOncePerRun() throws {
+        let (_, stream) = streamFixture()
+        var seen: [NotifKind] = []
+        NotificationManager.postInterceptor = { seen.append($0.kind) }
+        defer { NotificationManager.postInterceptor = nil }
+        stream.handle(line: try planSnapshotLine(phase: "planning"))
+        stream.handle(line: Data(#"{"event":"attention_enter","project":"api"}"#.utf8))
+        XCTAssertEqual(seen, [.attention])
+        stream.handle(line: try planSnapshotLine(phase: "awaiting-approval"))
+        stream.handle(line: try planSnapshotLine(phase: "awaiting-approval"))
+        stream.handle(line: Data(#"{"event":"attention_enter","project":"api"}"#.utf8))
+        XCTAssertEqual(seen, [.attention, .plan], "pending plan is separate from the unrelated attention episode")
+        stream.handle(line: try planSnapshotLine(phase: "awaiting-approval", run: "r2"))
+        XCTAssertEqual(seen, [.attention, .plan, .plan], "another run genuinely needs review")
+        stream.handle(line: try planSnapshotLine(phase: "awaiting-approval", run: "r3", stale: true))
+        XCTAssertEqual(seen.count, 3, "cached evidence cannot cause a new alert")
+        stream.handle(line: try planSnapshotLine(phase: "awaiting-approval", run: "r3"))
+        XCTAssertEqual(seen.count, 4)
+    }
+
     func testOtherAttentionKindsStayQuiet() {
         for action in ["open", "review", "check", "monitor"] {
             let (_, stream) = streamFixture()
