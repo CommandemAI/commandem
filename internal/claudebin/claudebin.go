@@ -18,6 +18,7 @@
 package claudebin
 
 import (
+	"github.com/Scarcrux/commandem/internal/childenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,7 +72,7 @@ func CleanEnvAt(configDir string) []string { return profileEnvAt(configDir, true
 func StatusEnvAt(configDir string) []string { return profileEnvAt(configDir, false) }
 
 func profileEnvAt(configDir string, guard bool) []string {
-	env := slices.DeleteFunc(slices.Clone(os.Environ()), func(kv string) bool {
+	env := slices.DeleteFunc(childenv.WithoutServerTokens(os.Environ()), func(kv string) bool {
 		if configDir != "" && strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
 			return true
 		}
