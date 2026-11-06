@@ -130,6 +130,16 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := support.GuardTestWrite(path); err != nil {
 		return err
 	}
+	resolved, err := support.AtomicStateWritePath(path)
+	if err != nil {
+		return err
+	}
+	if resolved != path {
+		if err := support.GuardTestWrite(resolved); err != nil {
+			return err
+		}
+		path = resolved
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
 	}

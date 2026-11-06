@@ -22,29 +22,10 @@ import (
 
 // syncableFiles lists the files/dirs that benefit from cross-machine sync.
 // Directories end with "/".
-var syncableFiles = []string{
-	"state.json",
-	"settings.toml",
-	"preferences.json", // legacy (pre-TOML); kept so an un-migrated machine still syncs
-	"notes/",
-	"history.jsonl",
-	"agents.json",
-	"policy.toml", // fleet guardrail policy: edited on one machine, applies on all
-	// DELIBERATELY EXCLUDED: nodes.json (fleet node bearer tokens) and
-	// devices.json (paired-device token hashes) are secrets that must not be
-	// copied into iCloud. This is an allowlist, so they're excluded by default;
-	// this note exists so a future maintainer doesn't add them.
-}
+var syncableFiles = support.StateSyncEntries()
 
 // iCloudSyncDir returns the iCloud directory used for commandem state sync.
-func iCloudSyncDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "Library", "Mobile Documents",
-		"com~apple~CloudDocs", "polaris-state")
-}
+func iCloudSyncDir() string { return support.StateSyncDir() }
 
 func cmdSyncState(cmd *cobra.Command, _ []string) int {
 	setup, _ := cmd.Flags().GetBool("setup")
