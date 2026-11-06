@@ -426,6 +426,7 @@ type inboxPartialKey struct{}
 // that wants to DISCLOSE what the active workspace hid (inbox --next, inbox)
 // can read it without changing gatherInboxStatus's signature.
 type inboxHiddenKey struct{}
+type inboxWorkspaceErrorKey struct{}
 
 func withInboxHiddenCounter(ctx context.Context) (context.Context, *int) {
 	n := new(int)
@@ -452,6 +453,8 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 // The ranking is identical; only the error is no longer swallowed.
 func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs bool) ([]inboxItem, map[string]error) {
 	errs := map[string]error{}
+	var workspaceErr error
+	ctx = context.WithValue(ctx, inboxWorkspaceErrorKey{}, &workspaceErr)
 	var items []inboxItem
 	started := time.Now()
 	ap, err := inboxApprovalsErr()
@@ -497,6 +500,9 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 	}
 
 	items = scopeInboxToWorkspace(ctx, items)
+	if workspaceErr != nil {
+		errs["workspace"] = workspaceErr
+	}
 	sortInboxItems(items)
 	recordInboxElapsed(ctx, "finish", started)
 	return items, errs
@@ -522,15 +528,25 @@ func scopeInboxToWorkspace(ctx context.Context, items []inboxItem) []inboxItem {
 	if visible == nil {
 		visible = map[string]bool{}
 	}
+	membershipKnown := true
 	if w.Smartgroup != "" {
-		if snap, err := inboxSnapshotFetch(ctx); err == nil && snap != nil {
+		snap, err := inboxSnapshotFetch(ctx)
+		if err == nil && snap != nil {
 			for _, p := range snap.Projects {
 				visible[p.Name] = true
+			}
+		} else {
+			membershipKnown = false
+			if err == nil {
+				err = fmt.Errorf("snapshot unavailable")
+			}
+			if target, ok := ctx.Value(inboxWorkspaceErrorKey{}).(*error); ok {
+				*target = fmt.Errorf("workspace membership unavailable: %w", err)
 			}
 		}
 	}
 	kept := filterInboxByNames(items, visible)
-	if n, ok := ctx.Value(inboxHiddenKey{}).(*int); ok {
+	if n, ok := ctx.Value(inboxHiddenKey{}).(*int); ok && membershipKnown {
 		*n += len(items) - len(kept)
 	}
 	return kept
