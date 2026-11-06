@@ -89,27 +89,71 @@ var controlReadOnlyVerbs = map[string]bool{
 	"version":  true,
 }
 
-// controlVerbArgAllow restricts the ARGS of an allowlisted verb that has
-// mutating sub-actions, so the read-only guarantee covers the verb's
-// arguments too -- not just its name. `account` is on the read-only
-// allowlist for `account status`, but `account login` spawns a Terminal
-// and `account logout` clears the Claude session; only the read-only
-// status sub-action (and its --json flag) is permitted here. A verb
-// absent from this map accepts any args (all its sub-actions are
-// read-only). Default-deny within a restricted verb: every arg must be
-// in the allow-set.
+// Account subcommands have no free positional project selector.
 var controlVerbArgAllow = map[string]map[string]bool{
 	"account": {"status": true, "--json": true},
 }
 
+// Explicit read-only flag schemas: true takes a value, false is boolean.
+// New flags stay unavailable until reviewed here, even on an exposed verb.
+// Positional selectors and the -- terminator retain normal Cobra semantics.
+var controlReadFlags = map[string]map[string]bool{
+	"status":   {"--json": false, "--tag": true, "--group": true, "--by-group": false, "--since": true, "--top": true, "--include-workbenches": false},
+	"projects": {"--json": false, "--include-workbenches": false},
+	"log":      {"--lines": true, "-n": true, "--follow": false},
+	"sessions": {"--view": false, "--page": false, "--before": true, "--agent": true, "--account": true, "--all-accounts": false, "--ledger": false, "--session": true, "--limit": true, "-n": true, "--json": false, "--graph": false, "--all": false, "--cached": false, "--dot": false, "--model": true, "--label-queue": false, "--cross-provider": false, "--learning-status": false, "--capture-status": false},
+	"config":   {"--json": false, "--show": true},
+	"stats":    {"--json": false},
+	"usage":    {"--fleet": false, "--refresh-estimate": false, "--agent": true, "--account": true, "--json": false, "--analysis": false},
+	"queue":    {"--json": false, "--swarm": true, "--watch": false, "--receipts": false, "--md": false, "--timeline": false, "--run": true, "--group-by": true, "--period": true},
+	"history":  {"--limit": true, "-n": true, "--json": false},
+	"version":  {"--json": false, "--check": false},
+}
+
 func controlArgsAllowed(verb string, args []string) bool {
-	allow, restricted := controlVerbArgAllow[verb]
-	if !restricted {
+	if allow, restricted := controlVerbArgAllow[verb]; restricted {
+		for _, a := range args {
+			if !allow[a] {
+				return false
+			}
+		}
 		return true
 	}
-	for _, a := range args {
-		if !allow[a] {
+	flags, known := controlReadFlags[verb]
+	if !known {
+		return false
+	}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return true
+		}
+		if a == "-" || !strings.HasPrefix(a, "-") {
+			continue
+		}
+		name, value, inline := strings.Cut(a, "=")
+		// Preserve the existing numeric -n shorthand, including -n20.
+		if strings.HasPrefix(name, "-n") && !strings.HasPrefix(name, "--") && name != "-n" {
+			value, name, inline = strings.TrimPrefix(a, "-n"), "-n", true
+		}
+		takesValue, allowed := flags[name]
+		if name == "--help" || name == "-h" {
+			allowed, takesValue = true, false
+		}
+		if !allowed {
 			return false
+		}
+		if takesValue {
+			if !inline {
+				i++
+				if i >= len(args) || strings.HasPrefix(args[i], "--") {
+					return false
+				}
+			}
+		} else if inline {
+			if _, err := strconv.ParseBool(value); err != nil {
+				return false
+			}
 		}
 	}
 	return true
