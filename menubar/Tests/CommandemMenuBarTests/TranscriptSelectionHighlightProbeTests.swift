@@ -117,7 +117,13 @@ final class TranscriptSelectionHighlightProbeTests: XCTestCase {
     /// Render the text view's current state (including its selection) into
     /// an offscreen bitmap.
     private func bitmap(_ tv: NSTextView) -> NSBitmapImageRep? {
-        guard let rep = tv.bitmapImageRepForCachingDisplay(in: tv.bounds) else { return nil }
+        // Geometry below is in points, so request one pixel per point instead
+        // of inheriting a Retina display's scale from the cache allocator.
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil,
+            pixelsWide: Int(tv.bounds.width), pixelsHigh: Int(tv.bounds.height),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        rep.size = tv.bounds.size
         tv.cacheDisplay(in: tv.bounds, to: rep)
         return rep
     }
@@ -154,6 +160,8 @@ final class TranscriptSelectionHighlightProbeTests: XCTestCase {
 
         fx.tv.selectedRange = NSRange(location: 0, length: fx.storage.length)
         guard let rep = bitmap(fx.tv) else { return XCTFail("could not render offscreen") }
+        XCTAssertEqual(rep.pixelsWide, Int(fx.tv.bounds.width), "The point-indexed pixel probe requires a 1x bitmap")
+        XCTAssertEqual(rep.pixelsHigh, Int(fx.tv.bounds.height), "The point-indexed pixel probe requires a 1x bitmap")
 
         guard let shortHi = highlightExtent(rep, y: bitmapRow(for: fx.shortLineRect)) else {
             return XCTFail("expected a highlighted run on the short paragraph's own row")
