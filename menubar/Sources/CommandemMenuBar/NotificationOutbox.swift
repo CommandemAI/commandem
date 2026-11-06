@@ -199,18 +199,30 @@ enum NotificationOutbox {
         return notes.filter { !claimed.contains($0.id) }
     }
 
+    static func fileSignature(_ url: URL) -> String? {
+        guard let a = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+        let m = (a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return "\(m)|\(a[.size] as? Int ?? 0)"
+    }
+
     /// Claims up to `batch` unclaimed notes under the shared flock and returns
     /// the ones this caller won. Returns [] if the lock cannot be taken (never
     /// risk a double delivery to make progress).
     static func claimPending(file: URL, now: Date,
+                             recordSignature: ((String?) -> Void)? = nil,
                              accept: (OutboxNote) -> Bool = { _ in true }) -> [OutboxNote] {
         let lockFD = open(file.path + ".lck", O_CREAT | O_RDWR, 0o644)
         guard lockFD >= 0 else { return [] }
         defer { close(lockFD) }
         guard flock(lockFD, LOCK_EX) == 0 else { return [] }
         defer { flock(lockFD, LOCK_UN) }
+        // Registered after unlock's defer, so this stamp is taken FIRST while
+        // every cooperating producer is still excluded by the same flock.
+        var completed = false
+        defer { recordSignature?(completed ? fileSignature(file) : nil) }
 
         guard let data = try? Data(contentsOf: file) else { return [] }
+        completed = true
         let won = Array(unclaimed(in: data).filter(accept).prefix(batch))
         guard !won.isEmpty else { return [] }
 
@@ -230,6 +242,7 @@ enum NotificationOutbox {
             try h.seekToEnd()
             try h.write(contentsOf: out)
         } catch {
+            completed = false
             return [] // nothing claimed, nothing posted
         }
         return won
@@ -267,6 +280,8 @@ enum AppPresence {
 /// Polls the outbox. Started from AnnounceWatch's existing background loop.
 enum NotificationOutboxWatch {
     nonisolated(unsafe) static var fileOverride: URL?
+    // Deterministic producer scheduling seam after the claim releases its flock.
+    nonisolated(unsafe) static var afterClaimForTesting: (() -> Void)?
     /// Last (mtime,size) seen, so an unchanged file costs one stat per tick.
     nonisolated(unsafe) private static var lastSignature: String?
 
@@ -288,13 +303,9 @@ enum NotificationOutboxWatch {
         return false
     }
 
-    static func resetForTesting() { lastSignature = nil }
+    static func resetForTesting() { lastSignature = nil; afterClaimForTesting = nil }
 
-    private static func signature(_ url: URL) -> String? {
-        guard let a = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
-        let m = (a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-        return "\(m)|\(a[.size] as? Int ?? 0)"
-    }
+    private static func signature(_ url: URL) -> String? { NotificationOutbox.fileSignature(url) }
 
     /// One poll. `deliver` defaults to the real notification manager; tests pass a sink.
     static func tick(now: Date = Date(),
@@ -316,9 +327,12 @@ enum NotificationOutboxWatch {
         // when native notifications are not authorized, so it stays unclaimed
         // rather than being claimed and lost.
         let ready = nativeReady()
-        let won = NotificationOutbox.claimPending(file: url, now: now) { ready || $0.level == "alert" }
-        // Our own claim lines change the signature; remember the post-claim state.
-        lastSignature = signature(url)
+        var claimedSignature: String?
+        let won = NotificationOutbox.claimPending(file: url, now: now, recordSignature: { claimedSignature = $0 }) { ready || $0.level == "alert" }
+        afterClaimForTesting?()
+        // Use only bytes observed under the claim lock. A new producer after
+        // unlock must change the next tick, never become "already processed".
+        lastSignature = claimedSignature
         for post in NotificationOutbox.posts(for: won, now: now, defaults: defaults) {
             deliver(post)
         }
