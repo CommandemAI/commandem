@@ -262,7 +262,21 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	ctx, hiddenN := withInboxHiddenCounter(ctx)
-	items := gatherInbox(ctx, cutoff, kind, noPRs)
+	items, readErrors := gatherInboxStatus(ctx, cutoff, kind, noPRs)
+	sourceErrors := make(map[string]string, len(readErrors))
+	sourceNames := make([]string, 0, len(readErrors))
+	for source, err := range readErrors {
+		sourceErrors[source] = secrets.Apply(err.Error())
+		sourceNames = append(sourceNames, source)
+	}
+	sort.Strings(sourceNames)
+	status := 0
+	if len(sourceNames) > 0 {
+		status = 1
+		for _, source := range sourceNames {
+			fmt.Fprintf(os.Stderr, "commandem: inbox %s unavailable: %s\n", source, sourceErrors[source])
+		}
+	}
 	if items == nil {
 		// Same "[] not null" normalization mcpToolInbox and handleInbox
 		// apply -- see web_inbox.go's handleInbox for the schema-conformance
@@ -283,25 +297,36 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 		byKind := inboxByKind(items)
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{
+		payload := map[string]any{
 			"items":   items,
 			"total":   len(items),
 			"by_kind": byKind,
 			// Additive: items hidden because they belong to projects outside the
 			// active workspace (0 with no workspace active).
 			"out_of_workspace": *hiddenN,
-		}); err != nil {
+		}
+		if len(sourceErrors) > 0 {
+			payload["source_errors"] = sourceErrors
+		}
+		if err := enc.Encode(payload); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
 			return 1
 		}
-		return 0
+		return status
 	}
 
+	if len(items) == 0 && status != 0 {
+		fmt.Println("Review inbox unavailable -- local sources failed; no complete verdict is available.")
+		return status
+	}
 	if len(items) == 0 {
 		fmt.Println("Review inbox is clear -- nothing needs you right now." + inboxHiddenSuffix(*hiddenN))
 		return 0
 	}
 
+	if status != 0 {
+		fmt.Println("Review inbox incomplete -- showing readable sources only.")
+	}
 	fmt.Printf("Fleet review inbox -- %d item(s) need you:\n\n", len(items))
 	for _, it := range items {
 		proj := it.Project
@@ -318,7 +343,7 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 		}
 	}
 	fmt.Printf("\n%s\n", inboxSummary(inboxByKind(items)))
-	return 0
+	return status
 }
 
 // collapseKilledItems folds every "killed" item for the SAME project (same
