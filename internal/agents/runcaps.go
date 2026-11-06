@@ -202,8 +202,9 @@ func (s *Store) writeCaps() error {
 // than fall back to the $5 per-invocation backstop.
 func (s *Store) CapsError() error { return s.capsErr }
 
-// RepairRunCaps is the explicit way out of a CapsError: it moves an unusable
-// sidecar aside (run_caps.json.corrupt) and rebuilds it from the caps the
+// RepairRunCaps is the explicit way out of a CapsError. A readable sidecar
+// stays in place so reload can restore independently recorded guards; an unusable
+// sidecar is moved aside (run_caps.json.corrupt) and rebuilt from the caps the
 // agents.json records still carry. Runs whose cap was stripped and not
 // restorable are returned so the owner can re-enqueue them with their cap.
 func (s *Store) RepairRunCaps() (uncapped []string, err error) {
@@ -212,7 +213,8 @@ func (s *Store) RepairRunCaps() (uncapped []string, err error) {
 		return nil, errors.New("no support directory")
 	}
 	werr := withFileLock(s.path, func() {
-		if _, serr := os.Stat(p); serr == nil {
+		_, _, readErr := s.readCaps()
+		if _, serr := os.Stat(p); readErr != nil && serr == nil {
 			if _, qerr := store.QuarantineCorrupt(p); qerr != nil {
 				err = qerr
 				return
