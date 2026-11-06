@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "reviewed": "2026-11-05",
-  "source": "9d9890cc468dfb6a4b0694c21caf313dde3f60b6",
+  "reviewed": "2026-11-06",
+  "source": "5f3eb6bb213e140c994f9d30d23d47caba65e32a",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -3151,24 +3151,24 @@
       },
       "target": "reference-workspaces.html#widget-connectphone"
     },
-"control:SettingsWindow:Toggle:Icons-only chat tabs": {
-  "evidence": {
-    "kind": "control",
-    "key": "Icons-only chat tabs",
-    "type": "Toggle",
-    "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
-  },
-  "target": "reference-preferences.html#chat-tab-icons-only-control"
-},
-"preference:SettingsWindow:chatTabIconsOnly": {
-  "evidence": {
-    "kind": "preference",
-    "key": "chatTabIconsOnly",
-    "storage": "\"commandem.chatTabIconsOnly\"",
-    "initializer": "false",
-    "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
-  },
-  "target": "reference-preferences.html#chat-tab-icons-only-default"
-}
+    "control:SettingsWindow:Toggle:Icons-only chat tabs": {
+      "evidence": {
+        "kind": "control",
+        "key": "Icons-only chat tabs",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#chat-tab-icons-only-control"
+    },
+    "preference:SettingsWindow:chatTabIconsOnly": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatTabIconsOnly",
+        "storage": "\"commandem.chatTabIconsOnly\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#chat-tab-icons-only-default"
+    }
   }
 }
