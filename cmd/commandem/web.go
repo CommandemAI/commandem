@@ -479,18 +479,18 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Bound failed authentication attempts as well as authenticated requests.
+	if !s.allow(ip, now) {
+		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		return
+	}
+
 	// Auth gate (everything else: the /api/* data + dispatch surface).
 	// A request authenticates with EITHER the static --token-file token or a
 	// per-device token minted by `commandem pair` (revocable individually).
 	if !bearerAuth(r, s.cfg.Token) && !s.devices.authenticate(bearerToken(r)) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="commandem-web"`)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
-		return
-	}
-
-	// Rate limit.
-	if !s.allow(ip, now) {
-		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return
 	}
 
