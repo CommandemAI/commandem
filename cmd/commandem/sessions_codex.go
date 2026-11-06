@@ -65,7 +65,7 @@ func cmdCodexSessions(cfg registry.ProjectConfig, view bool, sessionID string, n
 }
 
 func listCodexSessionsAcrossAccounts(workingDir string) ([]codex.ListedSession, error) {
-	var sessions []codex.ListedSession
+	sessions := []codex.ListedSession{}
 	for _, profile := range sessionProfiles("codex") {
 		more, err := codex.ListSessionsAt(profile.Home, workingDir)
 		if err != nil {

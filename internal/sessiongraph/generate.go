@@ -202,7 +202,7 @@ func GenerateWithOptions(project string, data []SessionData, recorded []Branch,
 
 func generate(project string, data []SessionData, recorded []Branch,
 	embed func(string) ([]float32, error), scorer *ScorerProvenance) Graph {
-	g := Graph{Scorer: scorer}
+	g := Graph{Scorer: scorer, Nodes: []Node{}, Edges: []Edge{}}
 	nodeKeys := make([]string, len(data))
 	for i, sd := range data {
 		p := sd.Project // per-session project wins (cross-project graph); else the arg
