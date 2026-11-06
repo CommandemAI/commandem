@@ -1671,15 +1671,19 @@ func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid pairing request"}`, http.StatusBadRequest)
 		return
 	}
-	suggested, scope, ok := consumePairing(strings.TrimSpace(req.Code))
+	if err := validateDeviceNameInput(req.Name); err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)
+		return
+	}
+	name, scope, ok, nameErr := consumePairingNamed(strings.TrimSpace(req.Code), req.Name)
+	if nameErr != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, nameErr.Error()), http.StatusBadRequest)
+		return
+	}
 	if !ok {
 		// Deliberately generic: no signal whether a pairing is armed at all.
 		http.Error(w, `{"error":"pairing failed"}`, http.StatusForbidden)
 		return
-	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		name = suggested
 	}
 	// scope travels from the owner's `commandem pair --scope` choice through
 	// consumePairing, already normalized -- the phone never chooses its own
