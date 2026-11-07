@@ -26373,4 +26373,46 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Owner requested synchronized family media. Prepared11 current synthetic component views (33 exports) from main5f3eb6bb2; same Home bytes on all3 sites and Plan bytes on Commandem/Scarcrux. Corrected Mission-gate claims, dimensions, captions and provenance. make snapshots passed574 raw cases; selected originals and all33 exports inspected. Rejected initial clipped Debrief/Monitor without weakening edge checks. Site-verify passed98 controls,41 pages, exact tracked package and freshness;28 browser arms plus4 focused render arms pass. Both portfolio builds and2 browser tests each pass. Live harness LIVEHANG1500 produced104 fully composited images but failed operation-plan selectable-missions timeout; no full live PASS. Live Home quota and unavailable Overview rejected; no live image used by sites. Local draft only: no land/push/deploy/visibility change, owner publication approval pending."
   issue = 0
+
+[[mission]]
+  id = "m-d57c8847"
+  title = "Deliver the owner-approved post-talk queue privately"
+  status = "now"
+  note = "Owner 2026-11-07: review audit regressions, fix Overview Mission counts, build isolated chat checks, persistent fleet terminal, routed credentials, review-only Plan/Home renders, then receipt research. Commit each unit privately with focused gates; no land/push/install/provider turn. Unit 1 reproduced and corrected explicit map replacement in partial manifest patches; focused checks and required vet pass. Remaining units are open, not claimed complete."
+
+  [[mission.task]]
+    id = "t-9c5fc885"
+    title = "Independently review merged audit and fix reproduced regressions"
+    done = true
+
+  [[mission.task]]
+    id = "t-cd9964d5"
+    title = "Fix first-open Overview Mission completion counts"
+    done = false
+
+  [[mission.task]]
+    id = "t-a220dd6c"
+    title = "Build isolated chat Mission checks and Debrief"
+    done = false
+
+  [[mission.task]]
+    id = "t-f90adc0c"
+    title = "Design and build fleet terminal with relaunch persistence"
+    done = false
+
+  [[mission.task]]
+    id = "t-48035818"
+    title = "Build routed Credentials pane and project grants"
+    done = false
+
+  [[mission.task]]
+    id = "t-65ae41aa"
+    title = "Render opt-in Plan and Home prototypes for owner review"
+    done = false
+
+  [[mission.task]]
+    id = "t-715930aa"
+    title = "Complete unpaid receipt-research criteria"
+    done = false
+
 # <<< commandem roadmap <<<
