@@ -9,6 +9,8 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
     let tracker: Section<TrackerRow>
     let accountSlots: AccountSlots
     let missions: Section<MissionRow>
+    let missionCounts: MissionCounts?
+    let hasMissionCounts: Bool
     let news: Section<NewsRow>
     let needsYou: Section<OpaqueValue>
     let health: Health
@@ -19,6 +21,7 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version", project, observedAt = "observed_at"
         case tracker, accountSlots = "account_slots", missions, news
+        case missionCounts = "mission_counts"
         case needsYou = "needs_you", health, usage, limits, sources
     }
 
@@ -34,6 +37,8 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
         tracker = try c.decode(Section<TrackerRow>.self, forKey: .tracker)
         accountSlots = try c.decode(AccountSlots.self, forKey: .accountSlots)
         missions = try c.decode(Section<MissionRow>.self, forKey: .missions)
+        hasMissionCounts = c.contains(.missionCounts)
+        missionCounts = try? c.decode(MissionCounts.self, forKey: .missionCounts)
         news = try c.decode(Section<NewsRow>.self, forKey: .news)
         needsYou = try c.decode(Section<OpaqueValue>.self, forKey: .needsYou)
         health = try c.decode(Health.self, forKey: .health)
@@ -153,6 +158,18 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
         let open: CapabilityHint
         let steer: CapabilityHint
         let stop: CapabilityHint
+    }
+    struct MissionCounts: Decodable, Equatable, Sendable {
+        let status: SourceStatus
+        let reason: String
+        let done: Int, now: Int, next: Int, later: Int
+        var overview: OverviewSource<OverviewMissionCounts> {
+            guard status.isAvailable else { return .unavailable(reason.isEmpty ? "Mission counts unavailable" : reason) }
+            guard [done, now, next, later].allSatisfy({ $0 >= 0 && $0 <= Int.max / 4 }) else {
+                return .unavailable("Mission counts are invalid")
+            }
+            return .ok(.init(done: done, now: now, next: next, later: later))
+        }
     }
     struct MissionRow: Decodable, Equatable, Sendable {
         let id: String
