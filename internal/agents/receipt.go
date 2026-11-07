@@ -2,7 +2,7 @@ package agents
 
 // Receipt is P6's audit record of a finished unattended run: what it cost, how
 // long it took, why it stopped, and -- when the run was isolated -- the branch
-// + diffstat to review. Append-only (receipts.jsonl, capped); the run summary
+// + diffstat to review. Append-only (receipts.jsonl plus archives); the run summary
 // you can look back on after the overnight loop, distinct from the live queue.
 
 import (
@@ -11,12 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -223,8 +225,8 @@ type BrowserVerificationReceipt struct {
 
 func receiptPath() string { return support.Path("receipts.jsonl") }
 
-// AppendReceipt records a finished run (capped at 500 lines so the audit log
-// can't grow unbounded).
+// AppendReceipt records a finished run. Full 500-line segments are archived,
+// never evicted. Readers join archives and the active segment under one lock.
 func AppendReceipt(r Receipt) error {
 	if r.FinishedAt.IsZero() {
 		r.FinishedAt = time.Now().UTC()
@@ -239,56 +241,110 @@ func AppendReceipt(r Receipt) error {
 	if err != nil {
 		return err
 	}
-	return store.AppendLineCapped(receiptPath(), b, 0o644, 500)
+	path := receiptPath()
+	if err := support.GuardTestWrite(path); err != nil {
+		return err
+	}
+	release, err := store.Lock(path)
+	if err != nil {
+		return err
+	}
+	defer release()
+	data, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if len(store.SplitLines(data)) >= 500 {
+		// A fresh exclusive name avoids replacing any prior segment, including
+		// after a crash between reserving the name and renaming the active file.
+		archive, err := os.CreateTemp(filepath.Dir(path), "receipts.jsonl.archive-"+time.Now().UTC().Format("20060102T150405.000000000")+"-")
+		if err != nil {
+			return err
+		}
+		name := archive.Name()
+		if err := archive.Close(); err != nil {
+			return err
+		}
+		if err := os.Rename(path, name); err != nil {
+			return err
+		}
+		if err := os.Chmod(name, 0o600); err != nil {
+			return err
+		}
+	}
+	if err := store.AppendLine(path, b, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
 }
 
-// RecentReceipts returns the last n receipts (oldest-first). Missing file =
-// empty; torn/corrupt lines skipped.
+// RecentReceipts returns the last n receipts (oldest-first), with any read
+// gap reported alongside the surviving records. Missing history is never success.
 func RecentReceipts(n int) ([]Receipt, error) {
 	all, err := RecentReceiptsStrict(n)
-	if err != nil && len(all) == 0 && !errors.Is(err, errReceiptScan) {
-		return nil, err
+	if err != nil && (len(all) > 0 || errors.Is(err, errReceiptScan)) {
+		log.Warnf("receipt history incomplete: %v", err)
+		return all, nil
 	}
-	return all, nil
+	return all, err
 }
 
 var errReceiptScan = errors.New("receipts log read stopped early")
 
-// RecentReceiptsStrict is RecentReceipts that also reports a scan failure
-// (for example one line over the 1 MiB scanner limit) instead of silently
-// dropping every later receipt. It returns the receipts read before the
-// failure alongside the error. Read-only.
+// RecentReceiptsStrict joins all archived segments and the active log. It
+// reports corrupt lines and scan errors alongside records that could be read.
+// Archives from older capped writers cannot restore already-evicted receipts.
 func RecentReceiptsStrict(n int) ([]Receipt, error) {
-	f, err := os.Open(receiptPath())
+	path := receiptPath()
+	if _, err := os.Stat(filepath.Dir(path)); errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	release, err := store.Lock(path)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
 		return nil, err
 	}
-	defer f.Close()
-	var all []Receipt
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		line := sc.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-		var r Receipt
-		if json.Unmarshal(line, &r) != nil {
-			continue
-		}
-		all = append(all, r)
+	defer release()
+	paths, err := filepath.Glob(path + ".archive-*")
+	if err != nil {
+		return nil, err
 	}
-	scanErr := sc.Err()
+	sort.Strings(paths)
+	paths = append(paths, path)
+	var all []Receipt
+	var gaps []error
+	for _, name := range paths {
+		f, err := os.Open(name)
+		if err != nil {
+			if name == path && errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			gaps = append(gaps, fmt.Errorf("receipt history gap in %s: %w", filepath.Base(name), err))
+			continue
+		}
+		sc := bufio.NewScanner(f)
+		sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+		lineNo := 0
+		for sc.Scan() {
+			lineNo++
+			if len(sc.Bytes()) == 0 {
+				continue
+			}
+			var r Receipt
+			if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
+				gaps = append(gaps, fmt.Errorf("receipt history gap in %s line %d: invalid JSON", filepath.Base(name), lineNo))
+				continue
+			}
+			all = append(all, r)
+		}
+		if err := sc.Err(); err != nil {
+			gaps = append(gaps, fmt.Errorf("%w in %s: %v", errReceiptScan, filepath.Base(name), err))
+		}
+		f.Close()
+	}
 	if n > 0 && len(all) > n {
 		all = all[len(all)-n:]
 	}
-	if scanErr != nil {
-		return all, fmt.Errorf("%w: %v", errReceiptScan, scanErr)
-	}
-	return all, nil
+	return all, errors.Join(gaps...)
 }
 
 // mcpToolsBySession accumulates observations across resumed turns until a

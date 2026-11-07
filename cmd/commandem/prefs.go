@@ -322,21 +322,21 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		if code := guardWriteTarget(cfg.WorkingDir, cfg.Name, primary); code != 0 {
 			return code
 		}
-		fields, err := registry.ReadManifestFields(cfg.WorkingDir)
+		err := validateTierPref(key, rest[1])
 		if err == nil {
-			err = validateTierPref(key, rest[1])
+			err = registry.UpdateManifestFields(cfg.WorkingDir, func(fields *registry.ManifestFields) error {
+				if key == "roles.super_floor" {
+					fields.RolesSuperFloor = rest[1]
+				} else if key == "roles.enforce_edits" {
+					fields.RolesEnforceEdits = rest[1]
+				} else {
+					n, _ := strconv.Atoi(rest[1])
+					fields.RolesReadCapLines = &n
+				}
+				return nil
+			})
 		}
-		if err == nil {
-			if key == "roles.super_floor" {
-				fields.RolesSuperFloor = rest[1]
-			} else if key == "roles.enforce_edits" {
-				fields.RolesEnforceEdits = rest[1]
-			} else {
-				n, _ := strconv.Atoi(rest[1])
-				fields.RolesReadCapLines = &n
-			}
-			err = registry.WriteManifestFields(cfg.WorkingDir, fields)
-		}
+
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 1

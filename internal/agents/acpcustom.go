@@ -15,6 +15,7 @@ package agents
 import (
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/childenv"
 	"os"
 	"os/exec"
 	"time"
@@ -65,7 +66,7 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 		if bin == "" {
 			return nil, func() {}, fmt.Errorf("acp agent %q: %q was not found (absolute path or PATH lookup)", profile.Name, profile.Command)
 		}
-		env := os.Environ()
+		env := childenv.WithoutServerTokens(os.Environ())
 		for k, v := range profile.Env {
 			env = append(env, k+"="+v)
 		}

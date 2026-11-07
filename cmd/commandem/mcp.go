@@ -988,7 +988,7 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 		names = map[string]bool{match.Name: true}
 		args.IncludeWorkbenches = true
 	}
-	rows, _, _, _, hidden := roadmap.RollupWithOptions(roadmap.Options{
+	rows, _, _, _, hidden, sourceErrors := roadmap.RollupChecked(roadmap.Options{
 		IncludeWorkbenches: args.IncludeWorkbenches,
 		ProjectNames:       names,
 	})
@@ -1006,13 +1006,17 @@ func mcpToolRoadmap(rawArgs json.RawMessage) mcpToolResult {
 			active++
 		}
 	}
-	out, err := json.MarshalIndent(map[string]any{
+	payload := map[string]any{
 		"projects":           rows,
 		"done":               done,
 		"total":              total,
 		"active":             active,
 		"hidden_workbenches": hidden,
-	}, "", "  ")
+	}
+	if len(sourceErrors) > 0 {
+		payload["source_errors"] = sourceErrors
+	}
+	out, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
 		return mcpErrorResult(fmt.Sprintf("marshal roadmap: %v", err))
 	}
@@ -1863,7 +1867,7 @@ func mcpRoadmapRollupResource() any {
 	}
 	// The fixed resource keeps the default view. The tool's opt-in never
 	// widens this resource or the project allowlist used before lane counts.
-	rows, done, total, active, hidden := roadmap.RollupWithOptions(roadmap.Options{ProjectNames: names})
+	rows, done, total, active, hidden, sourceErrors := roadmap.RollupChecked(roadmap.Options{ProjectNames: names})
 	rows = mcpClampRollupRows(activeMCPAllowlist, rows)
 	if rows == nil {
 		rows = []roadmap.RollupRow{}
@@ -1876,7 +1880,11 @@ func mcpRoadmapRollupResource() any {
 			active++
 		}
 	}
-	return map[string]any{"projects": rows, "done": done, "total": total, "active": active, "hidden_workbenches": hidden}
+	payload := map[string]any{"projects": rows, "done": done, "total": total, "active": active, "hidden_workbenches": hidden}
+	if len(sourceErrors) > 0 {
+		payload["source_errors"] = sourceErrors
+	}
+	return payload
 }
 
 // mcpProjectRoadmapResource returns one project's full roadmap (campaigns +

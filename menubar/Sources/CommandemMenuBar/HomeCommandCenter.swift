@@ -1703,7 +1703,7 @@ struct HomeFleetFeed: View {
     }
     private func refreshMonitors() async {
         guard !editingLayout, wants("monitors") else { return }
-        let checks = await fetch(["monitor", "--json"], as: MonitorsWidgetEnvelope.self)
+        let checks = await fetch(["monitor", "--cached", "--json"], as: MonitorsWidgetEnvelope.self)
         guard !Task.isCancelled else { return }
         let projects = await fetch(["projects", "--json"], as: MonitorsProjectsEnvelope.self)
         var deploys: [MonitorsWidgetDeploy] = []

@@ -286,7 +286,10 @@ func resolveOrigin(origin string) (registry.ProjectConfig, bool) {
 }
 
 func buildCurrentState(workingDir string) CurrentStateSection {
-	nowMission, _, total := roadmap.Progress(workingDir)
+	nowMission, _, total, err := roadmap.ProgressChecked(workingDir)
+	if err != nil {
+		return CurrentStateSection{Status: StatusUnknown, Detail: "roadmap unavailable: " + err.Error()}
+	}
 	if total == 0 {
 		return CurrentStateSection{Status: StatusEmpty, Detail: "no roadmap in the origin project"}
 	}

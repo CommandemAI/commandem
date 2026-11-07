@@ -784,12 +784,15 @@ func MatchFloorTool(tool, command string) (friendly string, ok bool) {
 // allow is the per-run `--allow` escape hatch (nil for every non-autopilot/
 // orchestrate/conduct path); EffectiveDenylistWith folds it into the floor.
 func claudeArgs(workingDir, task, mode, model, effort string, allowWeb bool, allow []string) []string {
+	return claudeArgsWithPolicy(policy.EffectiveFor(workingDir), task, mode, model, effort, allowWeb, allow)
+}
+
+func claudeArgsWithPolicy(eff policy.Effective, task, mode, model, effort string, allowWeb bool, allow []string) []string {
 	// FLEET POLICY: the deny base is the project's effective policy (default
 	// floor minus explicit unsafe_allow lifts, plus user deny entries), with
 	// the ask tier FOLDED INTO deny -- an unattended run has no human to ask,
 	// and "ask me first" means "not without me". Per-run flags apply last,
 	// unchanged. Lifts are disclosed at spawn (see runClaudeTurnLocked).
-	eff := policy.EffectiveFor(workingDir)
 	denylist, _, _, _ := effectiveDenylistOver(eff.UnattendedDenyEntries(), allowWeb, allow)
 	a := []string{
 		"-p",
@@ -916,6 +919,7 @@ func parseAgentRunForAccount(r io.Reader, projectName, account string,
 type agentRunDetail struct {
 	resultText, sessionID, errMsg string
 	costUSD                       float64
+	zeroCostReported              bool // explicit provider result, distinct from absent cost
 	mcpServers                    []string
 	scanErr                       error
 	planText                      string // ExitPlanMode's input.plan, when emitted
@@ -1046,10 +1050,10 @@ func parseAgentRunDetailObserved(r io.Reader, projectName, account string,
 			continue
 		}
 		var rr struct {
-			Result   string  `json:"result"`
-			IsError  bool    `json:"is_error"`
-			CostUSD  float64 `json:"total_cost_usd"`
-			NumTurns int     `json:"num_turns"`
+			Result   string   `json:"result"`
+			IsError  bool     `json:"is_error"`
+			CostUSD  *float64 `json:"total_cost_usd"`
+			NumTurns int      `json:"num_turns"`
 		}
 		if json.Unmarshal(line, &rr) == nil {
 			if !rr.IsError {
@@ -1057,8 +1061,11 @@ func parseAgentRunDetailObserved(r io.Reader, projectName, account string,
 			}
 			// total_cost_usd is reported on the result event; capture it for
 			// the autopilot budget cap (callers that don't need it ignore it).
-			if rr.CostUSD > 0 {
-				costUSD = rr.CostUSD
+			if rr.CostUSD != nil {
+				d.zeroCostReported = *rr.CostUSD == 0
+				if *rr.CostUSD > 0 {
+					costUSD = *rr.CostUSD
+				}
 			}
 		}
 	}
@@ -1525,7 +1532,11 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	// DISCLOSURE (the invariant that replaced floor immutability -- see
 	// internal/policy): any config-lifted floor entry is named on stderr at
 	// every spawn, and never silently.
-	for _, line := range policy.EffectiveFor(workingDir).DisclosureLines() {
+	eff := policy.EffectiveFor(workingDir)
+	if err := eff.ReadError(); err != nil {
+		return "", "", 0, err
+	}
+	for _, line := range eff.DisclosureLines() {
 		fmt.Fprintln(os.Stderr, line)
 	}
 	if line := stashguard.DisclosureLine(); line != "" {
@@ -1535,7 +1546,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	if tierErr != nil {
 		return "", "", 0, tierErr
 	}
-	base := claudeArgs(workingDir, task, mode, model, effort, allowWeb, allow)
+	base := claudeArgsWithPolicy(eff, task, mode, model, effort, allowWeb, allow)
 	// A run with its own cap (enqueue --max-budget-usd) hands each turn only
 	// what remains of it, replacing the per-invocation backstop for that run,
 	// and charges the turn's reported cost afterwards. Absent a ledger the
@@ -1584,7 +1595,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
 	// -- a human gates every tool call there. Best-effort floor (an agent with
 	// Bash can strip the env), documented as such in docs/plugin-security.md.
-	cmd.Env = append(append(append(claudebin.CleanEnvAt(agentHome), "COMMANDEM_AGENT_RUN=1"), egressEnv...), tierEnv...)
+	cmd.Env = append(append(append(claudebin.CleanEnvAt(agentHome), "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment()), egressEnv...), tierEnv...)
 	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {
@@ -1627,7 +1638,12 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		if turnCtx.Err() != nil {
 			return fmt.Errorf("claude (%s) failed: %s", mode, message)
 		}
-		return claudeRunFailureAt(mode, message, account, agentHome)
+		failure := ClassifyQuotaError("claude", account, claudeRunFailureAt(mode, message, account, agentHome))
+		var quota *QuotaExhaustedError
+		if detail.zeroCostReported && cost == 0 && scanErr == nil && errors.As(failure, &quota) {
+			return &zeroCostQuotaRefusal{failure}
+		}
+		return failure
 	}
 	if waitErr != nil {
 		// Surface whatever claude wrote on stderr. mapClaudeEvent's

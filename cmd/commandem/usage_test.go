@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
 )
 
@@ -158,5 +160,156 @@ func TestTrafficLineStaleWindowDropsDeadStatus(t *testing.T) {
 	})
 	if !strings.Contains(fresh, "approaching limit") {
 		t.Errorf("fresh warning should show the status, got %q", fresh)
+	}
+}
+
+func auditUsageFixture(t *testing.T) (string, string) {
+	t.Helper()
+	dir := roleFixture(t, "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ANTHROPIC_ADMIN_KEY", "")
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	root := filepath.Join(home, ".claude")
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	// A backstop makes any accidental refresh local and observable, never paid.
+	fake := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\necho unexpected-provider-refresh >&2\nexit 91\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fake)
+	path := filepath.Join(root, "projects", claude.EncodePath(dir))
+	if err := os.MkdirAll(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return path, root
+}
+func TestUsageRetainsUnavailableProject(t *testing.T) {
+	path, _ := auditUsageFixture(t)
+	healthy := t.TempDir()
+	if _, err := registry.Register(registry.ProjectConfig{Name: "healthy", WorkingDir: healthy}); err != nil {
+		t.Fatal(err)
+	}
+	// Valid JSON is insufficient: the real scanner must handle the line.
+	file := filepath.Join(path, "oversized.jsonl")
+	if err := os.WriteFile(file, []byte(strings.Repeat("x", 9*1024*1024)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, diag := roleVerb(t, "usage", "--json")
+	var got struct {
+		Projects []struct {
+			Name  string
+			Error string
+		}
+		TotalsPartial bool `json:"totals_partial"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err, out)
+	}
+	found, good := false, false
+	for _, r := range got.Projects {
+		if r.Name == "role-fixture" {
+			found = r.Error != ""
+		}
+		if r.Name == "healthy" {
+			good = r.Error == ""
+		}
+	}
+	if !found || !good || !got.TotalsPartial || code == 0 {
+		t.Fatalf("failure hidden: code=%d report=%+v stderr=%s", code, got, diag)
+	}
+	_, out, _ = roleVerb(t, "usage")
+	if !strings.Contains(out, "partial") || !strings.Contains(out, "role-fixture") || !strings.Contains(out, "unavailable") {
+		t.Fatalf("text hides failed scope: %s", out)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = roleVerb(t, "usage", "--json")
+	got.TotalsPartial = false
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 || got.TotalsPartial || len(got.Projects) != 2 {
+		t.Fatalf("healthy recovery: %d %s", code, out)
+	}
+}
+
+func TestEstimateQuotaDoesNotCachePartialProjectSample(t *testing.T) {
+	path, _ := auditUsageFixture(t)
+	root := filepath.Dir(path)
+	other := t.TempDir()
+	otherPath := filepath.Join(root, claude.EncodePath(other))
+	if err := os.MkdirAll(otherPath, 0700); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"assistant","message":{"role":"assistant","usage":{"output_tokens":100}},"timestamp":"2026-05-16T17:00:00Z"}`
+	if err := os.WriteFile(filepath.Join(path, "ok.jsonl"), []byte(line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(otherPath, "bad.jsonl")
+	if err := os.WriteFile(bad, []byte(strings.Repeat("x", 9*1024*1024)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rl := `{"ts":"2026-05-16T17:30:00Z","project":"P","session":"s","status":"allowed","rate_type":"five_hour","resets_at":"2026-05-16T19:00:00Z","overage":true}`
+	if err := os.WriteFile(filepath.Join(os.Getenv("COMMANDEM_HOME"), "ratelimit.jsonl"), []byte(rl), 0600); err != nil {
+		t.Fatal(err)
+	}
+	configs := []registry.ProjectConfig{{}, {WorkingDir: other}}
+	// Resolve the registered fixture's exact working directory.
+	cfgs, err := registry.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	configs[0] = cfgs[0]
+	if got := estimateQuota(configs); got.Samples != 0 || len(loadQuotaSamples()) != 0 {
+		t.Fatalf("partial sample cached: %+v cache=%+v", got, loadQuotaSamples())
+	}
+	if err := os.WriteFile(bad, []byte(line+"\n"+line), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := estimateQuota(configs); got.Samples != 1 || got.MedianOut != 300 {
+		t.Fatalf("repaired sample not retried completely: %+v", got)
+	}
+}
+
+func TestUsageActivityDistinguishesUnreadableAndAbsentCache(t *testing.T) {
+	_, root := auditUsageFixture(t)
+	path := filepath.Join(root, "stats-cache.json")
+	if err := os.WriteFile(path, []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, diag := roleVerb(t, "usage", "--json")
+	var got struct {
+		ActivityError string          `json:"activity_error"`
+		Activity      *activityReport `json:"activity"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err, out)
+	}
+	if code == 0 || got.ActivityError == "" || got.Activity != nil {
+		t.Errorf("read failure missing from result: %d %s %s", code, out, diag)
+	}
+	_, out, _ = roleVerb(t, "usage", "--analysis")
+	if strings.Contains(out, "no stats-cache.json found") || !strings.Contains(out, "activity unavailable") {
+		t.Errorf("read failure called absent: %s", out)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = roleVerb(t, "usage", "--analysis")
+	if code != 0 || !strings.Contains(out, "no stats-cache.json found") {
+		t.Errorf("absent cache changed: %d %s", code, out)
+	}
+	if err := os.WriteFile(path, []byte(`{"version":1,"lastComputedDate":"2026-11-05","dailyActivity":[{"date":"2026-11-05","messageCount":7,"sessionCount":1}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = roleVerb(t, "usage", "--json")
+	got.ActivityError = ""
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if code != 0 || got.ActivityError != "" || got.Activity == nil {
+		t.Errorf("healthy cache unavailable: %d %s", code, out)
 	}
 }

@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/childenv"
 	"net"
 	"os"
 	"os/exec"
@@ -434,7 +435,7 @@ func antigravityApprovalCommand(ctx context.Context, opts ChatOpts, resumeID, pr
 	args = append(args, "-p", prompt)
 	cmd := antigravitybin.Command(ctx, args...)
 	cmd.Dir = opts.WorkingDir
-	cmd.Env = append(os.Environ(), antigravityApprovalSockEnv+"="+sock)
+	cmd.Env = append(childenv.WithoutServerTokens(os.Environ()), antigravityApprovalSockEnv+"="+sock)
 	return cmd
 }
 

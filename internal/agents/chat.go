@@ -1690,6 +1690,9 @@ func verifyResumeOwnership(opts *ChatOpts) (note string, clearedID string) {
 // caller's own copy reflects what was actually resumed (exactly as the
 // inline loop this replaced did to opts.ResumeID).
 func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, stderr *strings.Builder, claudeBin string, eff policy.Effective, settingsJSON string, allowElevated, allowOverride bool, tlog func(string)) (cmd *exec.Cmd, stdin io.WriteCloser, stdoutReader io.Reader, resumeFellBack bool, err error) {
+	if err := eff.ReadError(); err != nil {
+		return nil, nil, nil, false, err
+	}
 	for peekAttempt := 0; ; peekAttempt++ {
 		tierEnv, tierCommand, tierErr := TierSpawn(opts.WorkingDir, opts.Model)
 		if tierErr != nil {
@@ -2083,6 +2086,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// banner: per-switch transcript spam was a recorded complaint, and stderr
 	// + `policy ls` keep the lift visible without it.
 	eff := policyEffectiveFor(opts.WorkingDir)
+	if err := eff.ReadError(); err != nil {
+		return err
+	}
 	for _, line := range eff.DisclosureLines() {
 		fmt.Fprintln(os.Stderr, line)
 	}

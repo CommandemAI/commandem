@@ -48,6 +48,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -440,6 +441,9 @@ func armPairing(name string, ttl time.Duration) (code string, err error) {
 // scope must be deviceScopeRead or deviceScopeDispatch (callers validate via
 // validDeviceScope before arming).
 func armPairingWithPreflight(name string, ttl time.Duration, scope string) (code, proof string, err error) {
+	if err := validateDeviceNameInput(name); err != nil {
+		return "", "", err
+	}
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", "", err
@@ -497,6 +501,15 @@ func clearPairingPreflight(proof string) {
 	})
 }
 
+const maxDeviceNameCharacters = 128
+
+func validateDeviceNameInput(name string) error {
+	if utf8.RuneCountInString(name) > maxDeviceNameCharacters {
+		return fmt.Errorf("device name exceeds %d characters", maxDeviceNameCharacters)
+	}
+	return nil
+}
+
 // consumePairing validates a presented code against the armed pairing. On
 // success the pairing file is deleted (single-use) and the SCOPE the owner
 // armed it with (via `commandem pair --scope`) is returned, already
@@ -504,6 +517,13 @@ func clearPairingPreflight(proof string) {
 // power, it only receives whatever the Mac decided at arm time. A mismatch
 // increments the failure count; three failures void the pairing entirely.
 func consumePairing(code string) (suggestedName, scope string, ok bool) {
+	suggestedName, scope, ok, _ = consumePairingNamed(code, "")
+	return
+}
+
+// Validate the effective name before consuming a valid code. An explicit new
+// name lets an owner repair an oversized legacy suggestion without re-arming.
+func consumePairingNamed(code, overrideName string) (suggestedName, scope string, ok bool, nameErr error) {
 	// The read-modify-write of the failure counter MUST be atomic. Without the
 	// lock, two concurrent /api/pair requests can both read Failures=N and both
 	// write N+1 (a lost update), so a brute-forcer sending parallel guesses
@@ -533,8 +553,16 @@ func consumePairing(code string) (suggestedName, scope string, ok bool) {
 			}
 			return nil
 		}
+		name := strings.TrimSpace(overrideName)
+		if name == "" {
+			name = ps.Name
+		}
+		if err := validateDeviceNameInput(name); err != nil {
+			nameErr = err
+			return nil
+		}
 		_ = os.Remove(pairingPath())
-		suggestedName, ok = ps.Name, true
+		suggestedName, ok = name, true
 		scope = deviceEffectiveScope(ps.Scope)
 		return nil
 	})
@@ -557,6 +585,9 @@ func mintDeviceToken(name string) (token string, finalName string, err error) {
 // --scope`); an empty/unrecognized value is stored as-is and will read back
 // as full dispatch power via deviceEffectiveScope, same as a legacy device.
 func mintDeviceTokenWithScope(name, scope string) (token string, finalName string, err error) {
+	if err := validateDeviceNameInput(name); err != nil {
+		return "", "", err
+	}
 	var b [32]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", "", err

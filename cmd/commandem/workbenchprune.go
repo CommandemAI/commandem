@@ -62,7 +62,10 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 		return code
 	}
 
-	cwds := workbench.RunningCwds(context.Background())
+	cwds, inventoryErr := workbench.RunningCwdsChecked(context.Background())
+	if inventoryErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: process inventory unavailable; automatic removal refused: %v\n", inventoryErr)
+	}
 	now := time.Now()
 
 	var all []workbench.PruneCandidate
@@ -77,6 +80,14 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", b.Name, err)
 			continue
+		}
+		if inventoryErr != nil {
+			for i := range cands {
+				if cands[i].Eligible {
+					cands[i].Eligible = false
+					cands[i].Reason = "process inventory unavailable: " + inventoryErr.Error()
+				}
+			}
 		}
 		all = append(all, cands...)
 	}
@@ -138,7 +149,7 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 	}
 
 	if jsonOut {
-		return emitJSON(map[string]any{
+		result := map[string]any{
 			"workbenches":    items,
 			"checked":        len(all),
 			"eligible":       eligibleCount,
@@ -146,11 +157,21 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 			"applied":        apply,
 			"removed":        removed,
 			"remove_failed":  removeFailed,
-		})
+		}
+		if inventoryErr != nil {
+			result["source_error"] = inventoryErr.Error()
+		}
+		if code := emitJSON(result); code != 0 {
+			return code
+		}
+		if inventoryErr != nil {
+			return 1
+		}
+		return 0
 	}
 
 	printPruneReport(items, eligibleCount, totalBytes, apply, removed, removeFailed)
-	if removeFailed > 0 {
+	if removeFailed > 0 || inventoryErr != nil {
 		return 1
 	}
 	return 0

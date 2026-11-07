@@ -129,6 +129,7 @@ struct FleetAreaView: View {
         _record = State(initialValue: previewRecord)
         _report = State(initialValue: previewReport)
         _activeSwarms = State(initialValue: previewActiveSwarms ?? [])
+        _fleetLoaded = State(initialValue: previewNodes != nil)
     }
 
     @State private var tab: FleetAreaTab
@@ -139,6 +140,8 @@ struct FleetAreaView: View {
     @State private var record: SwarmsModel.Record?
     @State private var report: SwarmsModel.Report?
     @State private var loadedOnce = false
+    @State private var fleetLoaded: Bool
+    @State private var fleetError: String?
 
     var body: some View {
         let _ = RenderWatch.tick("FleetAreaView")
@@ -181,6 +184,9 @@ struct FleetAreaView: View {
     private var overviewContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.md) {
+                if let error = fleetError {
+                    Text(error).font(.callout).foregroundStyle(StatusPalette.bad)
+                }
                 activeSwarmsStrip
                 Divider()
                 nodesSection
@@ -202,7 +208,7 @@ struct FleetAreaView: View {
                 Text("\(activeSwarms.count)").font(.caption).foregroundStyle(.secondary)
             }
             if activeSwarms.isEmpty {
-                Text(loadedOnce ? "No swarm has a worker executing right now." : "Loading…")
+                Text(fleetError != nil ? "Active swarm status unavailable." : (fleetLoaded ? "No swarm has a worker executing right now." : "Loading…"))
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 ForEach(activeSwarms) { a in
@@ -236,9 +242,9 @@ struct FleetAreaView: View {
                 Text("\(nodes.count)").font(.caption).foregroundStyle(.secondary)
             }
             if nodes.isEmpty {
-                Text(loadedOnce
+                Text(fleetError != nil ? "Node status unavailable." : (fleetLoaded
                      ? "No fleet nodes or Managed Agents surfaces registered. Local capacity still runs ordinary autopilot/conduct/orchestrate work."
-                     : "Loading…")
+                     : "Loading…"))
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 ForEach(nodes) { n in
@@ -338,8 +344,19 @@ struct FleetAreaView: View {
     }
 
     private func loadFleet() async {
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["fleet", "--json"])
-        guard r.ok, let decoded = decodeJSON(FleetAreaFleetJSON.self, from: Data(r.output.utf8), context: "fleet") else { return }
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["fleet", "--json"], timeout: 30)
+        let detail: String?
+        let decoded = r.ok ? try? JSONDecoder().decode(FleetAreaFleetJSON.self, from: Data(r.output.utf8)) : nil
+        if !r.ok {
+            let reason = r.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            detail = "Fleet unavailable: " + (reason.isEmpty ? "command failed." : String(reason.prefix(300)))
+        } else if decoded == nil {
+            detail = "Fleet unavailable: invalid JSON or fleet shape."
+        } else { detail = nil }
+        let error = detail.map { fleetLoaded ? $0 + " Showing last successful fleet." : $0 }
+        if fleetError != error { fleetError = error }
+        guard let decoded else { return }
+        if !fleetLoaded { fleetLoaded = true }
         let decodedNodes = decoded.nodes ?? []
         if decodedNodes != nodes { nodes = decodedNodes }
         let decodedActive = decoded.active_swarms ?? []

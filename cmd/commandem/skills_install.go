@@ -22,6 +22,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/recipehub"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/skill"
 )
@@ -49,6 +50,10 @@ func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	defer cleanup()
+	if !safeSkillInstallName(skillName) {
+		fmt.Fprintf(os.Stderr, "commandem: invalid skill name %q\n", skillName)
+		return 1
+	}
 
 	pattern := ""
 	if len(args) > 1 {
@@ -153,6 +158,10 @@ func cmdSkillsInstall(cmd *cobra.Command, args []string) int {
 // identical package is a no-op, a differing one is overwritten (the user asked
 // for this exact skill).
 func installSkillUserLevel(srcDir, name string) int {
+	if !safeSkillInstallName(name) {
+		fmt.Fprintf(os.Stderr, "commandem: invalid skill name %q\n", name)
+		return 1
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -211,6 +220,9 @@ func resolveSkillSource(src string) (dir, name string, cleanup func(), err error
 			Eval    string `json:"eval"`
 		}
 		if e := registryRequest("GET", base+"/v1/skills/"+src+"/install", "", nil, &res); e == nil && res.SkillMD != "" {
+			if res.Slug != src || !safeSkillInstallName(res.Slug) || recipehub.SanitizeSlug(res.Slug) != res.Slug {
+				return "", "", noop, fmt.Errorf("registry returned invalid or mismatched skill slug %q for %q", res.Slug, src)
+			}
 			tmp, terr := os.MkdirTemp("", "commandem-skill-")
 			if terr != nil {
 				return "", "", noop, terr
@@ -230,6 +242,9 @@ func resolveSkillSource(src string) (dir, name string, cleanup func(), err error
 	proj, sk, ok := strings.Cut(src, ":")
 	if !ok {
 		return "", "", noop, fmt.Errorf("source %q is not a directory, a builtin skill, a published skill, or <project>:<name>", src)
+	}
+	if !safeSkillInstallName(sk) {
+		return "", "", noop, fmt.Errorf("invalid skill name %q", sk)
 	}
 	configs, err := registry.Load()
 	if err != nil {
@@ -311,4 +326,9 @@ func copySkillDir(src, dest string) error {
 		}
 		return os.WriteFile(target, data, info.Mode().Perm())
 	})
+}
+
+// A skill name is one path component, never a path relative to the install root.
+func safeSkillInstallName(name string) bool {
+	return strings.TrimSpace(name) != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00") && filepath.Base(name) == name
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/childenv"
 	"io"
 	"os"
 	"os/exec"
@@ -24,6 +25,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
@@ -244,6 +246,9 @@ func GeminiKeyReady() bool {
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
+		return err
+	}
 	opts, out = preparePrivacyOverrideOutput(opts, out)
 	if opts.Incognito {
 		support := incognito.ProviderSupport(agent.Name())
@@ -791,6 +796,9 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 }
 
 func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
+		return "", err
+	}
 	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse(agent.Name())
 	if maintenanceErr != nil {
 		return "", maintenanceErr
@@ -870,8 +878,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		if base == nil {
 			base = os.Environ()
 		}
-		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1")
+		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
+	cmd.Env = childenv.WithoutServerTokens(cmd.Environ())
 	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
 }
 

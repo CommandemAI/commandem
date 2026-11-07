@@ -248,6 +248,10 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 			}
 			break
 		}
+		if _, err := runGit(scratch.Dir, "merge-base", "--is-ancestor", head, "HEAD"); err == nil {
+			integ.Notes = append(integ.Notes, fmt.Sprintf("lane %s contributes no new commits to the stack; not counted as landed", c.LaneID))
+			continue
+		}
 		if _, err := runGit(scratch.Dir, "merge", "--no-ff", "--no-edit", head); err != nil {
 			_, _ = runGit(scratch.Dir, "merge", "--abort")
 			integ.Notes = append(integ.Notes, fmt.Sprintf("lane %s could not be stacked (merge conflict against %s); it and everything after it in stacking order are unlanded", c.LaneID, trunk))
@@ -261,6 +265,7 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 	}
 
 	var suiteRun *GateRun
+	stackGatesPassed := true
 	var stackHead string
 	if stackedAny {
 		// The suite must test the exact stack we assembled. A successful
@@ -273,6 +278,22 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 		stackHead = strings.TrimSpace(out)
 		if refuseStackDrift(integ, scratch, stackHead) {
 			return &Result{Integration: integ, Conflicted: conflicted}, nil
+		}
+		// Independent branches can invalidate each other's Mission guarantees.
+		// Re-run every frozen lane definition on the exact pinned merged stack.
+		for i, candidate := range ordered {
+			if !integ.LaneVerdicts[i].Eligible {
+				continue
+			} // already refused; no merge can use this lane
+			outcome := stackLaneGate(ctx, cfg, scratch.Dir, candidate)
+			passed := outcome.Passed && outcome.Err == ""
+			if !passed {
+				stackGatesPassed = false
+			}
+			integ.Notes = append(integ.Notes, fmt.Sprintf("merged stack lane %s gate passed=%t: %s %s", candidate.LaneID, passed, outcome.Output, outcome.Err))
+			if refuseStackDrift(integ, scratch, stackHead) {
+				return &Result{Integration: integ, Conflicted: conflicted}, nil
+			}
 		}
 		var sr GateRun
 		if strings.TrimSpace(cfg.SuiteCommand) == "" {
@@ -311,7 +332,7 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 			return &Result{Integration: integ, Conflicted: conflicted}, nil
 		}
 	}
-	eligibleToMerge := allEligible && len(conflicted) == 0 && suitePassed
+	eligibleToMerge := allEligible && stackGatesPassed && len(conflicted) == 0 && suitePassed
 
 	switch {
 	case !stackedAny:
@@ -323,6 +344,10 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 	case !suitePassed:
 		integ.Status = "failed"
 		integ.Notes = append(integ.Notes, fmt.Sprintf("the stacked full-suite run failed (%s); nothing landed", cfg.SuiteCommand))
+		return &Result{Integration: integ, Conflicted: conflicted}, nil
+	case !stackGatesPassed:
+		integ.Status = "failed"
+		integ.Notes = append(integ.Notes, "a frozen lane gate failed on the merged stack; nothing landed")
 		return &Result{Integration: integ, Conflicted: conflicted}, nil
 	case !allEligible:
 		integ.Status = "awaiting_review"

@@ -1,0 +1,87 @@
+import AppKit
+import SwiftUI
+import Vision
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+final class SidebarGitReadHonestyTests: XCTestCase {
+    func testFailedGitReadDoesNotRenderClean() async throws {
+        _ = NSApplication.shared
+        let suite = "audit-fleet-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let previous = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
+        for kind in ["empty", "failed"] {
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("audit-fleet-" + UUID().uuidString)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let git = Process()
+            git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            git.arguments = ["init", "-q", dir.path]
+            try git.run(); git.waitUntilExit(); XCTAssertEqual(git.terminationStatus, 0)
+            if kind == "failed" {
+                try Data("broken-index".utf8).write(to: dir.appendingPathComponent(".git/index"))
+            }
+            let probe = CommandemDiff()
+            await probe.loadFileList(workingDir: dir.path)
+            if kind == "failed" { XCTAssertNotNil(probe.lastError, "the real Git failure must reach the producer") }
+            else { XCTAssertNil(probe.lastError) }
+            let host = NSHostingView(rootView: AnyView(SidebarChangesPanel(project: "fixture", workingDir: dir.path, onOpenDiff: {})
+                .defaultAppStorage(defaults).environment(\.colorScheme, .light).background(Color.white)))
+            host.frame = NSRect(x: 0, y: 0, width: 920, height: 700)
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 920, height: 700), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.animationBehavior = .none; window.contentView = host; window.orderFront(nil)
+            defer { host.rootView = AnyView(EmptyView()); window.orderOut(nil); window.contentView = nil; window.close() }
+            var captured = ""
+            let rendered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard Thread.isMainThread else { return false }
+                return MainActor.assumeIsolated {
+                    do {
+                        host.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+                        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 920, pixelsHigh: 700, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 920 * 4, bitsPerPixel: 32))
+                        bitmap.size = NSSize(width: 920, height: 700); host.cacheDisplay(in: host.bounds, to: bitmap)
+                        let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
+                        try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
+                        captured = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+                        let settled = kind == "empty" ? captured.contains("working tree is clean") : captured.contains("Changes unavailable")
+                        if settled, let root = ProcessInfo.processInfo.environment["COMMANDEM_AUDIT_SNAPSHOT_DIR"] {
+                            try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+                            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: root).appendingPathComponent(kind + ".png"))
+                        }
+                        return settled
+                    } catch { return false }
+                }
+            }, object: nil)
+            await fulfillment(of: [rendered], timeout: 10)
+            if kind == "empty" { XCTAssertTrue(captured.contains("working tree is clean"), captured) }
+            else {
+                XCTAssertTrue(captured.contains("Changes unavailable"), captured)
+                XCTAssertFalse(captured.contains("working tree is clean"), captured)
+            }
+        }
+    }
+    func testFailedRefreshRetainsKnownRowsAndFreshRecoveryClearsError() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("audit-git-retain-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let git = Process(); git.executableURL = URL(fileURLWithPath: "/usr/bin/git"); git.arguments = ["init", "-q", dir.path]
+        try git.run(); git.waitUntilExit(); XCTAssertEqual(git.terminationStatus, 0)
+        let file = dir.appendingPathComponent("fixture.txt")
+        try Data("change".utf8).write(to: file)
+        let model = CommandemDiff()
+        await model.loadFileList(workingDir: dir.path)
+        XCTAssertEqual(model.changedFiles.map(\.path), ["fixture.txt"])
+        let index = dir.appendingPathComponent(".git/index")
+        try Data("broken-index".utf8).write(to: index)
+        await model.loadFileList(workingDir: dir.path)
+        XCTAssertEqual(model.changedFiles.map(\.path), ["fixture.txt"])
+        XCTAssertNotNil(model.fileListError)
+        try FileManager.default.removeItem(at: index); try FileManager.default.removeItem(at: file)
+        await model.loadFileList(workingDir: dir.path)
+        XCTAssertTrue(model.changedFiles.isEmpty)
+        XCTAssertNil(model.fileListError)
+        XCTAssertNil(model.lastError)
+    }
+}

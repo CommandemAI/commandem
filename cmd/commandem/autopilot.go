@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -461,6 +462,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	runIDSlot := ""
 	steerRunID := func() string { return runIDSlot }
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+		ctx = autopilotProviderBudget(ctx, "claude")
 		result, session, cost, err := agents.RunTurnWithAccount(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList, binding.Account, binding.accountHome)
 		if err != nil {
 			// A turn that hung at an exhausted window is an exhaustion the
@@ -492,8 +494,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	var lastBrowserVerification *agents.BrowserVerificationReceipt
 	var evaluationReceipts []agents.EvaluationReceipt
 	hooks := autopilot.Hooks{
-		Caps: runCapsHook(steerRunID),
-		Log:  func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
+		TurnContext: autopilotBudgetContexts(),
+		Caps:        runCapsHook(steerRunID),
+		Log:         func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
 		// agents.StopRequested polls the same sentinel `commandem kill` sets,
 		// so the emergency brake halts autopilot between turns. The per-run
 		// brake (`kill --run <id>`) is layered on below once the run record
@@ -901,6 +904,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		MaxTurns:       maxTurns,
 		MaxBudgetUSD:   maxBudget,
 	}, turn, hooks)
+
+	if errors.Is(out.Err, agents.ErrRunBudget) {
+		out.Reason = "budget"
+	}
 
 	var readOnlyDivergence []string
 	if readOnly {

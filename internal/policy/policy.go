@@ -32,6 +32,7 @@ package policy
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"sort"
@@ -132,10 +133,12 @@ func hardFloorSet() map[string]bool {
 // FRIENDLY command prefixes ("git push", "gh", "WebFetch") or full canonical
 // forms ("Bash(git push:*)"); NormalizeEntry maps between them.
 type Policy struct {
-	Deny        []string `toml:"deny"`
-	Ask         []string `toml:"ask"`
-	Allow       []string `toml:"allow"`
-	UnsafeAllow []string `toml:"unsafe_allow"`
+	readErr            error    // unavailable owner rules must never be mistaken for defaults
+	refusedUnsafeAllow []string // changed after authorization; disclosed as refusals
+	Deny               []string `toml:"deny"`
+	Ask                []string `toml:"ask"`
+	Allow              []string `toml:"allow"`
+	UnsafeAllow        []string `toml:"unsafe_allow"`
 	// FloorMode scopes the HARD floor's hardness to the user's posture
 	// (owner decision 2026-07-27: strictness is a chosen persona, not a
 	// universal -- corporate/regulated keeps the immutable wall, a solo/
@@ -162,9 +165,10 @@ type Rule struct {
 
 // Effective is the merged policy for one project.
 type Effective struct {
-	Deny  []Rule `json:"deny"`
-	Ask   []Rule `json:"ask"`
-	Allow []Rule `json:"allow"`
+	ReadErrors []string `json:"read_errors,omitempty"`
+	Deny       []Rule   `json:"deny"`
+	Ask        []Rule   `json:"ask"`
+	Allow      []Rule   `json:"allow"`
 	// Lifts are floor entries REMOVED by unsafe_allow -- the disclosure
 	// payload: enforcement callers print these at run start.
 	Lifts []Rule `json:"lifts"`
@@ -179,20 +183,26 @@ type Effective struct {
 // GlobalPath is the hand-editable global policy file.
 func GlobalPath() string { return support.Path("policy.toml") }
 
-// LoadGlobal reads policy.toml (absent file = empty policy, never an error --
-// the zero policy is the shipped default behavior).
+// LoadGlobal reads policy.toml. Missing means the shipped default; unreadable
+// or invalid rules carry an error through Effective.ReadError.
 func LoadGlobal() Policy {
 	var p Policy
-	b, err := os.ReadFile(GlobalPath())
+	path := GlobalPath()
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return p
+		if os.IsNotExist(err) {
+			return p
+		}
+		return Policy{readErr: fmt.Errorf("global policy cannot be read: %w", err)}
 	}
-	_ = toml.Unmarshal(b, &p) // corrupt file: empty policy (fail closed to defaults)
+	if err := toml.Unmarshal(b, &p); err != nil {
+		return Policy{readErr: fmt.Errorf("global policy %s is invalid TOML; repair it before dispatch", path)}
+	}
 	return p
 }
 
-// LoadProject reads the [policy] table from the repo's manifest
-// (commandem.toml / legacy polaris.toml). Hand-authored; absent = empty.
+// LoadProject reads the hand-authored [policy] table. Missing is optional;
+// unreadable/invalid is unavailable, not an empty owner policy.
 func LoadProject(workingDir string) Policy {
 	if strings.TrimSpace(workingDir) == "" {
 		return Policy{}
@@ -200,12 +210,26 @@ func LoadProject(workingDir string) Policy {
 	var wrap struct {
 		Policy Policy `toml:"policy"`
 	}
-	b, err := os.ReadFile(registry.ManifestPath(workingDir))
+	path := registry.ManifestPath(workingDir)
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return Policy{}
+		if os.IsNotExist(err) {
+			return Policy{}
+		}
+		return Policy{readErr: fmt.Errorf("project policy cannot be read: %w", err)}
 	}
-	_ = toml.Unmarshal(b, &wrap)
+	if err := toml.Unmarshal(b, &wrap); err != nil {
+		return Policy{readErr: fmt.Errorf("project policy %s is invalid TOML; repair it before dispatch", path)}
+	}
 	return wrap.Policy
+}
+
+// ReadError refuses dispatch when required owner rules could not be loaded.
+func (e Effective) ReadError() error {
+	if len(e.ReadErrors) == 0 {
+		return nil
+	}
+	return fmt.Errorf("policy unavailable: %s", strings.Join(e.ReadErrors, "; "))
 }
 
 // NormalizeEntry maps a user pattern to canonical form:
@@ -276,7 +300,40 @@ func PinGlobal() {
 	pinned.Lock()
 	pinned.active = true
 	pinned.sum = sha256.Sum256(b)
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
+		pinned.sum = inheritedPin()
+	}
 	pinned.Unlock()
+}
+
+const pinEnv = "COMMANDEM_POLICY_PIN_SHA256"
+
+// inheritedPin refuses a missing or malformed child authorization by using a
+// digest that cannot match an ordinary policy file. This is best-effort like
+// the unattended marker itself; stripping environment is not sandboxed here.
+func inheritedPin() (sum [32]byte) {
+	b, err := hex.DecodeString(os.Getenv(pinEnv))
+	if err == nil && len(b) == len(sum) {
+		copy(sum[:], b)
+	}
+	return sum
+}
+
+// PinnedEnvironment carries the original authorization to provider children.
+// It contains only a digest, never policy contents or credentials.
+func PinnedEnvironment() string {
+	pinned.RLock()
+	active, sum := pinned.active, pinned.sum
+	pinned.RUnlock()
+	if !active {
+		if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
+			sum = inheritedPin()
+		} else {
+			b, _ := os.ReadFile(GlobalPath())
+			sum = sha256.Sum256(b)
+		}
+	}
+	return pinEnv + "=" + hex.EncodeToString(sum[:])
 }
 
 // UnpinGlobal releases the pin (run finished, or a test).
@@ -297,7 +354,10 @@ func pinnedGlobal() Policy {
 	active, want := pinned.active, pinned.sum
 	pinned.RUnlock()
 	if !active {
-		return g
+		if os.Getenv("COMMANDEM_AGENT_RUN") != "1" {
+			return g
+		}
+		want = inheritedPin()
 	}
 	b, _ := os.ReadFile(GlobalPath())
 	if sha256.Sum256(b) == want {
@@ -307,6 +367,7 @@ func pinnedGlobal() Policy {
 	// lift the floor. effective() then records the attempt in RefusedLifts,
 	// so the refusal is visible rather than silent.
 	g.FloorMode = "hard"
+	g.refusedUnsafeAllow, g.UnsafeAllow = g.UnsafeAllow, nil
 	return g
 }
 
@@ -317,6 +378,20 @@ func EffectiveMerge(global, project Policy) Effective { return effective(global,
 
 func effective(global, project Policy) Effective {
 	var eff Effective
+	for _, p := range []Policy{global, project} {
+		if p.readErr != nil {
+			eff.ReadErrors = append(eff.ReadErrors, p.readErr.Error())
+		}
+	}
+	pinned.RLock()
+	unattended := pinned.active
+	pinned.RUnlock()
+	unattended = unattended || os.Getenv("COMMANDEM_AGENT_RUN") == "1"
+	for _, s := range global.refusedUnsafeAllow {
+		if e := NormalizeEntry(s); e != "" {
+			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "global"})
+		}
+	}
 
 	// unsafe_allow lifts: canonical set + provenance.
 	lifted := map[string]string{} // entry -> source
@@ -327,6 +402,10 @@ func effective(global, project Policy) Effective {
 	}
 	for _, s := range project.UnsafeAllow {
 		if e := NormalizeEntry(s); e != "" {
+			if unattended {
+				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "project"})
+				continue
+			}
 			lifted[e] = "project"
 		}
 	}
@@ -383,6 +462,18 @@ func effective(global, project Policy) Effective {
 	}
 	for _, s := range project.Allow {
 		if e := NormalizeEntry(s); e != "" {
+			ownerAsk := false
+			if unattended {
+				for _, ask := range global.Ask {
+					if NormalizeEntry(ask) == e {
+						ownerAsk = true
+						break
+					}
+				}
+			}
+			if ownerAsk {
+				continue
+			}
 			allowSet[e] = "project"
 		}
 	}
@@ -438,15 +529,24 @@ func (e Effective) UnattendedDenyEntries() []string {
 // invariant that replaced immutability. Empty when nothing is lifted.
 func (e Effective) DisclosureLines() []string {
 	var out []string
+	if err := e.ReadError(); err != nil {
+		out = append(out, err.Error())
+	}
 	for _, l := range e.Lifts {
 		out = append(out, fmt.Sprintf(
 			"policy: floor lifted: %q is PERMITTED by unsafe_allow (%s policy)",
 			FriendlyName(l.Entry), l.Source))
 	}
+	hard := hardFloorSet()
 	for _, r := range e.RefusedLifts {
-		out = append(out, fmt.Sprintf(
-			"policy: unsafe_allow of %q IGNORED -- hard floor, never liftable (%s policy)",
-			FriendlyName(r.Entry), r.Source))
+		reason := "hard floor requires an authorized global disclosed posture"
+		if !hard[r.Entry] {
+			reason = "global policy changed after run authorization"
+			if r.Source == "project" {
+				reason = "repo policy cannot authorize an unattended floor lift"
+			}
+		}
+		out = append(out, fmt.Sprintf("policy: unsafe_allow of %q IGNORED -- %s (%s policy)", FriendlyName(r.Entry), reason, r.Source))
 	}
 	return out
 }

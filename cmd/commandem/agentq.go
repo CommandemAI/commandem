@@ -182,6 +182,18 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	// hold onto their own r and expect it mutated in place.
 	r.Phase, r.PID, r.ProcStarted, r.StartedAt =
 		claimed.Phase, claimed.PID, claimed.ProcStarted, claimed.StartedAt
+	// Claim reloads the budget guards. Preserve the reviewed task/plan and the
+	// stricter positive cap, while spend/unknown-turn evidence only increases.
+	if claimed.MaxBudgetUSD > 0 && (r.MaxBudgetUSD <= 0 || claimed.MaxBudgetUSD < r.MaxBudgetUSD) {
+		r.MaxBudgetUSD = claimed.MaxBudgetUSD
+	}
+	if claimed.SpentUSD > r.SpentUSD {
+		r.SpentUSD = claimed.SpentUSD
+	}
+	if claimed.UnreportedTurns > r.UnreportedTurns {
+		r.UnreportedTurns = claimed.UnreportedTurns
+	}
+
 	// A run with its own cap charges every turn below to one ledger.
 	ctx = withRunBudget(ctx, r)
 	if r.Node != "" {
@@ -245,6 +257,11 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		r.EndedAt = time.Now().UTC()
 		_ = store.PutRun(r)
 		return xerr
+	}
+	if err := validateRunBudgetRoute(r, binding.Agent, r.LimitFailover); err != nil {
+		r.Phase, r.Err, r.Reason, r.EndedAt = agents.Failed, err.Error(), "budget", time.Now().UTC()
+		_ = store.PutRun(r)
+		return err
 	}
 	discloseRole(binding)
 	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
@@ -1344,7 +1361,7 @@ func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string)
 		// receipts the way the flat default view is.
 		limit = 0
 	}
-	receipts, err := agents.RecentReceipts(limit)
+	receipts, err := agents.RecentReceiptsStrict(limit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -1924,4 +1941,19 @@ func queueRepairCaps() int {
 		}
 	}
 	return 0
+}
+
+// Routing is re-resolved at execution, so enqueue-time cap validation alone
+// cannot establish that every future provider turn enforces the run's cap.
+func validateRunBudgetRoute(run *agents.AgentRun, agent string, failover []string) error {
+	if run.MaxBudgetUSD <= 0 {
+		return nil
+	}
+	if agent != "claude" {
+		return fmt.Errorf("%w: --max-budget-usd is not enforceable for agent %q: its cost and remaining budget are not tracked by this adapter", agents.ErrRunBudget, agent)
+	}
+	if why := capFailoverRefusal(launchFallbackAgents(failover)); why != "" {
+		return fmt.Errorf("%w: %s", agents.ErrRunBudget, why)
+	}
+	return nil
 }

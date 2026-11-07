@@ -4,6 +4,7 @@ package geminibin
 import (
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/childenv"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,7 +67,7 @@ func EnvAt(bin, home string) []string {
 	d := append([]string{filepath.Dir(bin)}, dirs()...)
 	d = append(d, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 	env := []string{}
-	for _, kv := range os.Environ() {
+	for _, kv := range childenv.WithoutServerTokens(os.Environ()) {
 		if strings.HasPrefix(kv, "PATH=") || (home != "" && strings.HasPrefix(kv, "GEMINI_CLI_HOME=")) {
 			continue
 		}

@@ -50,7 +50,8 @@ struct CommandPaletteView: View {
     @State private var convSearching = false
     @State private var convTask: Task<Void, Never>? = nil
     @State private var roadmapMissions: [PaletteRoadmapMission] = []
-    @State private var agentRuns: [CommandemAgentRuns.Run] = []
+    @State private var queue = CommandemAgentRuns.ListState()
+    private var agentRuns: [CommandemAgentRuns.Run] { queue.runs }
     @FocusState private var focused: Bool
 
     private struct Item: Identifiable {
@@ -297,6 +298,9 @@ struct CommandPaletteView: View {
                     highlight = 0
                     scheduleConversationSearch()
                 }
+            if let error = queue.error {
+                Text(error).font(.caption).foregroundStyle(StatusPalette.bad).padding(8)
+            }
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -392,8 +396,8 @@ struct CommandPaletteView: View {
 
     // The board and run queue are fleet-wide and relatively slow compared with
     // filtering in memory, so fetch each once per palette presentation. They
-    // remain absent on failure; ordinary commands and project/file search keep
-    // working when the CLI is unavailable.
+    // retain their last successful queue on failure and disclose the reason;
+    // ordinary commands and project/file search still work when unavailable.
     private func loadFleetObjects() async {
         async let board = CommandemExec.capture(
             commandemPath: model.commandemPath,
@@ -403,7 +407,7 @@ struct CommandPaletteView: View {
         if boardResult.ok, let data = boardResult.output.data(using: .utf8) {
             roadmapMissions = Self.decodeRoadmapMissions(data)
         }
-        agentRuns = loadedRuns
+        queue.apply(loadedRuns)
     }
 }
 

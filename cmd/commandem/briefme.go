@@ -203,7 +203,11 @@ func gatherDigestJSONCtx(ctx context.Context, period string) json.RawMessage {
 			stamps := gitCommitTimestamps(c.WorkingDir, since)
 			sessions := clusterSessions(stamps)
 			hours := totalDuration(sessions).Hours()
-			nowMission, pDone, pTotal := roadmap.Progress(c.WorkingDir)
+			nowMission, pDone, pTotal, progressErr := roadmap.ProgressChecked(c.WorkingDir)
+			roadmapError := ""
+			if progressErr != nil {
+				roadmapError = progressErr.Error()
+			}
 			rows[i] = row{active: true, dp: digestProject{
 				Name:            c.Name,
 				Commits:         commits,
@@ -213,6 +217,7 @@ func gatherDigestJSONCtx(ctx context.Context, period string) json.RawMessage {
 				Deletions:       del,
 				EstimatedH:      hours,
 				RoadmapNow:      nowMission,
+				RoadmapError:    roadmapError,
 				MissionsDone:    pDone,
 				MissionsTotal:   pTotal,
 				Deploys:         deploysSince(c.Name, since),

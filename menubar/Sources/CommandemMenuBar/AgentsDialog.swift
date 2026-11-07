@@ -17,7 +17,8 @@ struct AgentsView: View {
     /// chrome owns the title and the close button.
     var paneHost: WorkPaneHost? = nil
     private var inPane: Bool { paneHost != nil }
-    @State private var runs: [CommandemAgentRuns.Run] = []
+    @State private var queue = CommandemAgentRuns.ListState()
+    private var runs: [CommandemAgentRuns.Run] { queue.runs }
     @State private var loading = true
     @State private var working = false   // a bulk action (approve --all / kill) is in flight
     @State private var lastError: String?
@@ -102,13 +103,16 @@ struct AgentsView: View {
             if let err = lastError {
                 Text(err).font(.caption).foregroundStyle(.red)
             }
+            if let err = queue.error {
+                Text(err).font(.caption).foregroundStyle(.red)
+            }
 
             // Live runs feed.
             if runs.isEmpty && !loading {
                 ContentUnavailableCompat(
-                    title: "No agent runs",
+                    title: queue.error == nil ? "No agent runs" : "Agent runs unavailable",
                     systemImage: "tray",
-                    description: "Enqueue work with `commandem enqueue <project> \"<task>\"` to populate this view.")
+                    description: queue.error ?? "Enqueue work with `commandem enqueue <project> \"<task>\"` to populate this view.")
                     .frame(maxHeight: .infinity)
             } else {
                 List {
@@ -345,7 +349,7 @@ struct AgentsView: View {
         if runs.isEmpty { loading = true }
         let fetched = await CommandemAgentRuns.list(commandemPath: model.commandemPath)
         // Change-detected assign: an unchanged tick is a render no-op.
-        if fetched != runs { runs = fetched }
+        queue.apply(fetched)
         if loading { loading = false }
     }
 

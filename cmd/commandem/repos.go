@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/Scarcrux/commandem/internal/gitro"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources"
 )
 
@@ -57,7 +58,7 @@ func cmdRepos(cmd *cobra.Command, _ []string) int {
 	if dirtyOnly {
 		var f []repoState
 		for _, s := range states {
-			if s.IsGit && (s.Dirty > 0 || s.Ahead > 0) {
+			if s.IsGit && (s.Error != "" || s.Dirty > 0 || s.Ahead > 0) {
 				f = append(f, s)
 			}
 		}
@@ -66,9 +67,15 @@ func cmdRepos(cmd *cobra.Command, _ []string) int {
 
 	sum := reposSummary(states)
 	if jsonOut {
-		return emitJSON(map[string]any{"repos": states, "summary": sum})
+		if code := emitJSON(map[string]any{"repos": states, "summary": sum}); code != 0 {
+			return code
+		}
+	} else {
+		printRepos(states, sum)
 	}
-	printRepos(states, sum)
+	if sum.Unavailable > 0 {
+		return 1
+	}
 	return 0
 }
 
@@ -82,6 +89,7 @@ type repoState struct {
 	Ahead      int    `json:"ahead"`    // commits ahead of upstream
 	Behind     int    `json:"behind"`   // commits behind upstream
 	Branches   int    `json:"branches"` // local branch count
+	Error      string `json:"error,omitempty"`
 }
 
 // repoGitState gathers a repo's state in one `git status --porcelain=v2
@@ -94,6 +102,10 @@ func repoGitState(ctx context.Context, name, dir string) repoState {
 	s.IsGit = true
 	out, err := reposGit(ctx, dir, "status", "--porcelain=v2", "--branch")
 	if err != nil {
+		s.Error = fmt.Sprintf("git status unavailable: %v", err)
+		if detail := strings.TrimSpace(out); detail != "" {
+			s.Error += ": " + secrets.Apply(detail)
+		}
 		return s
 	}
 	s.Branch, s.Ahead, s.Behind, s.Dirty = parseGitStatusV2(out)
@@ -144,6 +156,7 @@ type reposSum struct {
 	Ahead         int `json:"ahead"`
 	Behind        int `json:"behind"`
 	ExtraBranches int `json:"extra_branches"`
+	Unavailable   int `json:"unavailable"`
 }
 
 func reposSummary(states []repoState) reposSum {
@@ -154,6 +167,10 @@ func reposSummary(states []repoState) reposSum {
 			continue
 		}
 		s.Git++
+		if r.Error != "" {
+			s.Unavailable++
+			continue
+		}
 		if r.Dirty > 0 {
 			s.Dirty++
 		}
@@ -174,6 +191,10 @@ func printRepos(states []repoState, sum reposSum) {
 	for _, r := range states {
 		if !r.IsGit {
 			fmt.Printf("  %-24s (not a git repo)\n", r.Project)
+			continue
+		}
+		if r.Error != "" {
+			fmt.Printf("  %-24s unavailable: %s\n", r.Project, r.Error)
 			continue
 		}
 		var tags []string
@@ -197,4 +218,7 @@ func printRepos(states []repoState, sum reposSum) {
 	}
 	fmt.Printf("\n%d repos (%d git): %d dirty, %d ahead, %d behind, %d with extra branches.\n",
 		sum.Total, sum.Git, sum.Dirty, sum.Ahead, sum.Behind, sum.ExtraBranches)
+	if sum.Unavailable > 0 {
+		fmt.Printf("%d repo(s) unavailable; counts above cover readable status only.\n", sum.Unavailable)
+	}
 }

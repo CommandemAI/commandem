@@ -142,6 +142,11 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 			skipped++
 			continue
 		}
+		if err := roadmap.ValidateTaskBlock(gh.Body); err != nil {
+			summary.Failed++
+			fmt.Fprintf(os.Stderr, "commandem: issue #%d not synced: %v; no issue write or synchronization stamp change.\n", mission.Issue, err)
+			continue
+		}
 		act := roadmap.Reconcile(mission, gh, remembered)
 
 		// Record THIS mission's true conflicts (observational; independent of
@@ -170,6 +175,26 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 				fmt.Printf("  Mission %d %q has app-side edits (push them with --sync)\n", i+1, mission.Title)
 				continue // app wins; pushing is --sync's job, --pull stays read-only
 			}
+			// The gh GET may have taken long enough for an owner edit to land.
+			// Never send a snapshot already known to be stale to the remote issue.
+			current, err := registry.LoadManifest(wd)
+			if err != nil {
+				summary.Failed++
+				fmt.Fprintf(os.Stderr, "commandem: re-read before issue push: %v\n", err)
+				continue
+			}
+			stillCurrent := false
+			for _, fresh := range current.Missions {
+				if fresh.Id == mission.Id && fresh.Issue == mission.Issue && roadmap.MissionFingerprint(fresh) == roadmap.MissionFingerprint(mission) {
+					stillCurrent = true
+					break
+				}
+			}
+			if !stillCurrent {
+				skipped++
+				fmt.Printf("  Mission %d changed while its issue was read; push skipped for a fresh sync.\n", i+1)
+				continue
+			}
 			body := roadmap.UpsertStatusFooter(roadmap.UpsertTaskBlock(gh.Body, act.Merged.Tasks), act.Merged.Status, act.Merged.Due)
 			if err := ghIssueEdit(ctx, wd, mission.Issue, act.Merged.Title, body); err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: issue #%d edit failed -- skipped: %v\n", mission.Issue, err)
@@ -180,6 +205,7 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 				if err := ghIssueClose(ctx, wd, mission.Issue); err != nil {
 					fmt.Fprintf(os.Stderr, "commandem: issue #%d close failed: %v\n", mission.Issue, err)
 					summary.Failed++
+					continue // no agreed baseline until every requested remote effect succeeds
 				} else {
 					fmt.Printf("  Mission %d %q -> pushed to #%d and closed it\n", i+1, mission.Title, mission.Issue)
 				}
@@ -208,7 +234,9 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 		fmt.Printf("  %d field conflict(s) need you -- review with `commandem inbox` (resolve with `commandem roadmap %s --resolve-conflict ...`)\n", conflictsFound, project)
 	}
 	if len(outcomes) == 0 {
-		if skipped > 0 {
+		if summary.Failed > 0 {
+			fmt.Printf("Nothing synced (%d issue operation(s) failed; synchronization stamps were not advanced).\n", summary.Failed)
+		} else if skipped > 0 {
 			fmt.Println("Nothing synced (linked issues unreachable).")
 		} else if conflictsFound > 0 {
 			fmt.Println("Conflicts recorded; nothing auto-merged this pass.")
@@ -222,6 +250,12 @@ func runRoadmapSyncSummary(wd, project string, mode roadmapSyncMode) (int, roadm
 	// is NOW, keyed by issue number. A mission edited since our snapshot (its
 	// fresh fingerprint differs from what we reconciled against) skips its
 	// write-back -- that edit's own auto-sync re-runs the reconcile.
+	releaseManifest, err := registry.LockRoadmap(wd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: lock sync write-back: %v\n", err)
+		return 1, summary
+	}
+	defer releaseManifest()
 	fresh, err := registry.LoadManifest(wd)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: re-read for write-back: %v\n", err)
@@ -288,7 +322,16 @@ func applyMergedMission(dst *registry.Mission, merged registry.Mission, now stri
 	dst.Title = merged.Title
 	dst.Status = merged.Status
 	dst.Due = merged.Due
-	dst.Tasks = merged.Tasks
+	// IDs can be backfilled while the network read is in flight. They do not
+	// affect the sync fingerprint, so keep fresh identity for the same ordered
+	// titles rather than replacing it with the older snapshot's missing IDs.
+	freshTasks := dst.Tasks
+	dst.Tasks = append([]registry.MissionTask(nil), merged.Tasks...)
+	for i := range dst.Tasks {
+		if i < len(freshTasks) && freshTasks[i].Title == dst.Tasks[i].Title && freshTasks[i].Id != "" {
+			dst.Tasks[i].Id = freshTasks[i].Id
+		}
+	}
 	if githubTitlePreserved != "" {
 		dst.Comments = append(dst.Comments, registry.MissionComment{
 			Text: "GitHub edit preserved: " + githubTitlePreserved,

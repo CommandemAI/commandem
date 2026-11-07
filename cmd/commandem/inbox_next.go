@@ -124,6 +124,13 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 		}
 	}
 
+	// Scope failures are independent of readable approval/run stores.
+	for name, err := range errs {
+		if name != "approvals" && name != "runs" && err != nil {
+			res.Sources[name] = errSource(err)
+		}
+	}
+
 	others, checks := []nextitem.Item{}, []nextitem.Item{}
 	prTotal, stalledRows := 0, 0
 	snap, err := src.snapshot(ctx)

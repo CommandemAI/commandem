@@ -293,7 +293,12 @@ func RunScript(ctx context.Context, workingDir, command string, timeout time.Dur
 	elapsed := time.Since(started).Milliseconds()
 
 	raw := out.buf.String()
+	captureTruncated := len(raw) > MaxScriptOutputBytes
+	if captureTruncated {
+		raw = secrets.ApplyTruncatedPrefix(raw)
+	}
 	preview, _, truncated := RedactedPreview(raw, MaxScriptOutputBytes)
+	truncated = truncated || captureTruncated
 	res := ScriptRunResult{Output: preview, Truncated: truncated, DurationMS: elapsed}
 
 	if runCtx.Err() == context.DeadlineExceeded {

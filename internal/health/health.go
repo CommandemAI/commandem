@@ -1287,6 +1287,15 @@ func ApplyFix(name, workingDir string, c *Result) bool {
 // already exist, using the directory basename as the project name (the user
 // edits + re-runs `commandem add .`). Returns nil if it already exists.
 func scaffoldManifest(workingDir string) error {
+	release, err := registry.LockRoadmap(workingDir)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return scaffoldManifestUnlocked(workingDir)
+}
+
+func scaffoldManifestUnlocked(workingDir string) error {
 	path := registry.ManifestPath(workingDir)
 	if _, err := os.Stat(path); err == nil {
 		return nil // already present
@@ -1312,8 +1321,24 @@ func applyFixPolarisManifest(workingDir string, c *Result) bool {
 // app can surface. It ensures a manifest exists first (WriteMissions edits it in
 // place), so it works even when run standalone.
 func applyFixRoadmap(workingDir string, c *Result) bool {
-	if err := scaffoldManifest(workingDir); err != nil {
+	release, err := registry.LockRoadmap(workingDir)
+	if err != nil {
+		c.Message = "lock roadmap: " + err.Error()
+		return false
+	}
+	defer release()
+	if err := scaffoldManifestUnlocked(workingDir); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: seed roadmap for %s: %v\n", workingDir, err)
+		return false
+	}
+	current, err := registry.LoadManifest(workingDir)
+	if err != nil {
+		c.Message = "read current roadmap: " + err.Error()
+		return false
+	}
+	if len(current.Missions) > 0 {
+		c.Status = StatusPass
+		c.Message = "roadmap already present; preserved current Missions"
 		return false
 	}
 	starter := []registry.Mission{{

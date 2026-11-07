@@ -201,3 +201,37 @@ func TestProbeRetriesSoAnotherProbeIsNotReportedAsTheApp(t *testing.T) {
 		t.Fatal("a lock that stays held is a running app")
 	}
 }
+
+func TestRetentionErrorDistinguishesStoredAndFailedAppend(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := os.WriteFile(path, []byte(strings.Repeat("{}\n", MaxLines)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".lck", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0700)
+	n := New(KindSignIn, "synthetic", "", "", "", t0)
+	err := Append(path, n)
+	if err == nil || !WasStored(err) || !strings.Contains(err.Error(), "record stored") {
+		t.Fatalf("stored retention failure hidden/ambiguous: %v", err)
+	}
+	if got := Unclaimed(path); len(got) != 1 || got[0].ID != n.ID {
+		t.Fatalf("positive stored fact untrue: %+v", got)
+	}
+	if err := os.Chmod(path, 0400); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(path, 0600)
+	err = Append(path, New(KindSignIn, "another", "", "", "", t0))
+	if err == nil || WasStored(err) {
+		t.Fatalf("failed append incorrectly called stored: %v", err)
+	}
+	if got := Unclaimed(path); len(got) != 1 {
+		t.Fatalf("failed append changed records: %+v", got)
+	}
+}
