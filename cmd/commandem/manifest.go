@@ -48,7 +48,7 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: read JSON patch from stdin: %v\n", err)
 			return 1
 		}
-		if err := registry.UpdateManifestFields(repo, func(fields *registry.ManifestFields) error { return json.Unmarshal(patch, fields) }); err != nil {
+		if err := registry.UpdateManifestFields(repo, func(fields *registry.ManifestFields) error { return applyManifestFieldsPatch(patch, fields) }); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
@@ -121,4 +121,37 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println("\nEdit with the Commandem app form, `commandem manifest <name> --write` (JSON on stdin), or the raw commandem.toml.")
 	return 0
+}
+
+// A supplied map replaces its prior entries, like the complete conventions
+// form did before partial patches. Unmarshal alone merges existing maps, so
+// removing a role or window entry would silently keep it active. Omitted
+// maps and omitted scalar fields still retain their current values.
+func applyManifestFieldsPatch(patch []byte, fields *registry.ManifestFields) error {
+	var supplied struct {
+		Roles      json.RawMessage `json:"roles"`
+		RolesTasks json.RawMessage `json:"roles_tasks"`
+		Limits     struct {
+			Windows json.RawMessage `json:"windows"`
+			Near    struct {
+				Thresholds json.RawMessage `json:"thresholds"`
+			} `json:"near"`
+		} `json:"limits"`
+	}
+	if err := json.Unmarshal(patch, &supplied); err != nil {
+		return err
+	}
+	if len(supplied.Roles) > 0 {
+		fields.Roles = nil
+	}
+	if len(supplied.RolesTasks) > 0 {
+		fields.RolesTasks = nil
+	}
+	if len(supplied.Limits.Windows) > 0 {
+		fields.Limits.Windows = nil
+	}
+	if len(supplied.Limits.Near.Thresholds) > 0 {
+		fields.Limits.Near.Thresholds = nil
+	}
+	return json.Unmarshal(patch, fields)
 }
