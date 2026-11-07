@@ -26388,7 +26388,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-cd9964d5"
     title = "Fix first-open Overview Mission completion counts"
-    done = false
+    done = true
 
   [[mission.task]]
     id = "t-a220dd6c"

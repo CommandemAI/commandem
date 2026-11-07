@@ -915,7 +915,9 @@ struct ProjectOverviewModel: Equatable {
             OverviewTiles.checks(i.checks),
             OverviewTiles.uncommitted(gitFacts, why: gitWhy),
             OverviewTiles.aheadBehind(gitFacts, why: gitWhy, now: now),
-            OverviewTiles.missions(i.missionCounts),
+            OverviewTiles.missions(snap?.hasMissionCounts == true
+                ? (snap?.missionCounts?.overview ?? .unavailable("Mission counts could not be decoded"))
+                : i.missionCounts),
             OverviewTiles.runs7d(i.receipts, project: i.project, now: now, calendar: calendar),
             OverviewTiles.tokens30d(i.tokens),
         ]

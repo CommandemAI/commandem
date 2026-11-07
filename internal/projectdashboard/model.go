@@ -102,12 +102,23 @@ type Health struct {
 	Source
 	Project *ProjectFacts `json:"project"`
 }
+
+// MissionCounts covers the complete manifest, independently of the six-row
+// Now/Next preview. Source availability is part of the observation.
+type MissionCounts struct {
+	Source
+	Done  int `json:"done"`
+	Now   int `json:"now"`
+	Next  int `json:"next"`
+	Later int `json:"later"`
+}
 type Dashboard struct {
 	SchemaVersion int                     `json:"schema_version"`
 	Project       Identity                `json:"project"`
 	ObservedAt    time.Time               `json:"observed_at"`
 	Tracker       Section[TrackerRow]     `json:"tracker"`
 	AccountSlots  Slots                   `json:"account_slots"`
+	MissionCounts MissionCounts           `json:"mission_counts"`
 	Missions      Section[Mission]        `json:"missions"`
 	News          Section[activity.Event] `json:"news"`
 	NeedsYou      Section[NeedsItem]      `json:"needs_you"`
@@ -355,6 +366,21 @@ func Build(in Inputs) Dashboard {
 		trackerSource.Reason += " One source is unavailable; see sources."
 	}
 	d.Tracker = section(trackerSource, rows, 8)
+	d.MissionCounts = MissionCounts{Source: in.MissionSource}
+	if available(in.MissionSource) {
+		for _, m := range in.Missions {
+			switch m.Status {
+			case "done":
+				d.MissionCounts.Done++
+			case "now":
+				d.MissionCounts.Now++
+			case "next":
+				d.MissionCounts.Next++
+			case "later":
+				d.MissionCounts.Later++
+			}
+		}
+	}
 	missions := []Mission{}
 	if available(in.MissionSource) {
 		for _, m := range in.Missions {
