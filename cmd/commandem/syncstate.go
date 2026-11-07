@@ -22,29 +22,10 @@ import (
 
 // syncableFiles lists the files/dirs that benefit from cross-machine sync.
 // Directories end with "/".
-var syncableFiles = []string{
-	"state.json",
-	"settings.toml",
-	"preferences.json", // legacy (pre-TOML); kept so an un-migrated machine still syncs
-	"notes/",
-	"history.jsonl",
-	"agents.json",
-	"policy.toml", // fleet guardrail policy: edited on one machine, applies on all
-	// DELIBERATELY EXCLUDED: nodes.json (fleet node bearer tokens) and
-	// devices.json (paired-device token hashes) are secrets that must not be
-	// copied into iCloud. This is an allowlist, so they're excluded by default;
-	// this note exists so a future maintainer doesn't add them.
-}
+var syncableFiles = support.StateSyncEntries()
 
 // iCloudSyncDir returns the iCloud directory used for commandem state sync.
-func iCloudSyncDir() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, "Library", "Mobile Documents",
-		"com~apple~CloudDocs", "polaris-state")
-}
+func iCloudSyncDir() string { return support.StateSyncDir() }
 
 func cmdSyncState(cmd *cobra.Command, _ []string) int {
 	setup, _ := cmd.Flags().GetBool("setup")
@@ -96,6 +77,30 @@ func syncSetup(supportDir, icloudDir string) int {
 		return 1
 	}
 
+	// Refuse conflicts before changing any entry. Choosing which machine's
+	// state wins requires a merge; setup must not silently make that choice.
+	for _, name := range syncableFiles {
+		clean := strings.TrimSuffix(name, "/")
+		src, dst := filepath.Join(supportDir, clean), filepath.Join(icloudDir, clean)
+		if target, err := os.Readlink(src); err == nil {
+			if target == dst {
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "commandem: %s links elsewhere; setup left both copies unchanged.\n", clean)
+			return 1
+		}
+		_, srcErr := os.Lstat(src)
+		_, dstErr := os.Lstat(dst)
+		if (srcErr != nil && !errors.Is(srcErr, os.ErrNotExist)) || (dstErr != nil && !errors.Is(dstErr, os.ErrNotExist)) {
+			fmt.Fprintf(os.Stderr, "commandem: inspect sync copies for %s: local=%v shared=%v\n", clean, srcErr, dstErr)
+			return 1
+		}
+		if srcErr == nil && dstErr == nil {
+			fmt.Fprintf(os.Stderr, "commandem: local and shared %s both exist; merge or back up the local copy before setup. Neither copy was changed.\n", clean)
+			return 1
+		}
+	}
+
 	for _, name := range syncableFiles {
 		isDir := strings.HasSuffix(name, "/")
 		cleanName := strings.TrimSuffix(name, "/")
@@ -106,6 +111,24 @@ func syncSetup(supportDir, icloudDir string) int {
 		if target, err := os.Readlink(src); err == nil {
 			if target == dst {
 				continue // already linked
+			}
+		}
+
+		// A second machine with no local copy adopts shared state, never writes it.
+		if _, err := os.Lstat(dst); err == nil {
+			if err := os.Symlink(dst, src); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: link shared %s: %v\n", cleanName, err)
+				return 1
+			}
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		if isDir {
+			if err := os.Mkdir(dst, 0o755); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: reserve shared %s: %v\n", cleanName, err)
+				return 1
 			}
 		}
 
@@ -124,16 +147,19 @@ func syncSetup(supportDir, icloudDir string) int {
 				}
 			}
 			// Remove the original directory.
-			_ = os.RemoveAll(src)
+			if err := os.RemoveAll(src); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
 		} else {
-			if err := copyFile(src, dst); err != nil {
+			if err := copySyncFileExclusive(src, dst); err != nil {
 				// If source doesn't exist, create empty file in iCloud.
 				if errors.Is(err, os.ErrNotExist) {
 					if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 						fmt.Fprintf(os.Stderr, "commandem: mkdir: %v\n", err)
 						return 1
 					}
-					if err := os.WriteFile(dst, nil, 0o644); err != nil {
+					if err := copySyncFileExclusive("", dst); err != nil {
 						fmt.Fprintf(os.Stderr, "commandem: create %s: %v\n", dst, err)
 						return 1
 					}
@@ -143,7 +169,10 @@ func syncSetup(supportDir, icloudDir string) int {
 				}
 			}
 			// Remove the original file.
-			_ = os.Remove(src)
+			if err := os.Remove(src); err != nil && !errors.Is(err, os.ErrNotExist) {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
 		}
 
 		// Create symlink from support dir to iCloud location.
@@ -221,11 +250,39 @@ func syncUnlink(supportDir, icloudDir string) int {
 		}
 	}
 
-	// Remove the iCloud directory.
-	_ = os.RemoveAll(icloudDir)
-
-	fmt.Println("Sync disabled. State is local-only.")
+	// Other machines may still link to these shared files. Unlink only this
+	// machine; deleting the shared directory would erase their live state.
+	fmt.Println("Sync disabled on this Mac. Local copies restored; shared state preserved for other Macs.")
 	return 0
+}
+
+// copySyncFileExclusive reserves a previously absent shared file. A racing
+// setup cannot truncate an existing shared copy. Empty src creates a blank
+// initial file only when neither machine has state yet.
+func copySyncFileExclusive(src, dst string) error {
+	var in *os.File
+	var err error
+	if src != "" {
+		in, err = os.Open(src)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+	}
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	if in != nil {
+		if _, err := io.Copy(out, in); err != nil {
+			return err
+		}
+	}
+	if err := out.Sync(); err != nil {
+		return err
+	}
+	return out.Close()
 }
 
 // copyFile copies a single file from src to dst. Parent dirs are created.

@@ -119,7 +119,7 @@ struct SidebarChangesPanel: View {
                     .foregroundStyle(Color.accentColor)
                 Text("Changes").font(.headline)
                 Spacer()
-                if diff.loading { ProgressView().controlSize(.small) }
+                if diff.fileListLoading { ProgressView().controlSize(.small) }
                 Button {
                     Task { await reload() }
                 } label: { Image(systemName: "arrow.clockwise") }
@@ -132,11 +132,15 @@ struct SidebarChangesPanel: View {
 
             Divider()
 
-            if diff.changedFiles.isEmpty && !diff.loading {
+            if let error = diff.fileListError {
+                Text((diff.changedFiles.isEmpty ? "" : "Showing last successful changes. ") + error)
+                    .font(.caption).foregroundStyle(StatusPalette.bad).padding(8)
+            }
+            if diff.changedFiles.isEmpty && !diff.fileListLoading {
                 ContentUnavailableCompat(
-                    title: "No changes",
-                    systemImage: "checkmark.circle",
-                    description: "The working tree is clean.")
+                    title: diff.fileListError == nil ? "No changes" : "Changes unavailable",
+                    systemImage: diff.fileListError == nil ? "checkmark.circle" : "exclamationmark.triangle",
+                    description: diff.fileListError == nil ? "The working tree is clean." : "Refresh after resolving the Git status error.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(diff.changedFiles) { file in
@@ -180,7 +184,8 @@ struct SidebarAgentRunsPanel: View {
     let model: CommandemModel
     let onOpenFull: () -> Void
 
-    @State private var runs: [CommandemAgentRuns.Run] = []
+    @State private var queue = CommandemAgentRuns.ListState()
+    private var runs: [CommandemAgentRuns.Run] { queue.runs }
     @State private var loading = true
     @State private var working = false
     @State private var lastError: String?
@@ -216,10 +221,13 @@ struct SidebarAgentRunsPanel: View {
                     .padding(8)
             }
 
+            if let error = queue.error {
+                Text(error).font(.caption).foregroundStyle(StatusPalette.bad).padding(8)
+            }
             if ordered.isEmpty && !loading {
                 ContentUnavailableCompat(
-                    title: "No agent runs", systemImage: "tray",
-                    description: "Queued and active work will appear here.")
+                    title: queue.error == nil ? "No agent runs" : "Agent runs unavailable", systemImage: "tray",
+                    description: queue.error ?? "Queued and active work will appear here.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(ordered.prefix(30)) { run in
@@ -280,7 +288,7 @@ struct SidebarAgentRunsPanel: View {
     private func refresh() async {
         if runs.isEmpty { loading = true }
         let fetched = await CommandemAgentRuns.list(commandemPath: model.commandemPath)
-        if fetched != runs { runs = fetched }
+        queue.apply(fetched)
         loading = false
     }
 

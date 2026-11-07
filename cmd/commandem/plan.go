@@ -55,15 +55,15 @@ type planCollectors struct {
 func defaultPlanCollectors(now time.Time) planCollectors {
 	return planCollectors{
 		roadmaps: func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error) {
-			missions, campaigns := roadmap.BoardData()
-			return missions, campaigns, nil
+			missions, campaigns, _, sourceErrors := roadmap.BoardDataChecked(roadmap.Options{})
+			return missions, campaigns, roadmap.SourceReadError(sourceErrors)
 		},
 		committed: func() ([]weekCommitment, error) {
 			state, err := loadWeekState(isoWeekID(now))
 			if err != nil {
 				return nil, err
 			}
-			return resolveWeekCommitments(state.Committed), nil
+			return resolveWeekCommitments(state.Committed)
 		},
 		inbox: func(ctx context.Context, cutoff time.Time) ([]inboxItem, error) {
 			// Plan is a partial planning read: PR review fan-out belongs to inbox.

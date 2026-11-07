@@ -1,8 +1,8 @@
 // Package gh contributes per-project GitHub state (open PRs, MyOpenPRs,
 // AwaitingMyReview) to commandem's project view. It augments the registry
 // working_dir list; each directory is inspected in its own goroutine,
-// and non-github repos or auth failures are silently skipped so one
-// bad repo doesn't kill the fan-out.
+// and known non-GitHub repos are skipped. Checked entry points retain
+// unavailable causes without aborting readable projects.
 //
 // Short-TTL disk cache (phase 7, justified by measurement, not
 // premature): empirically `gh` is ~85% of `commandem status` latency
@@ -19,6 +19,8 @@ package gh
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -42,10 +44,12 @@ const defaultCacheTTL = 90 * time.Second
 // cache simply didn't cover - only a superset+fresh+same-user cache
 // may be served.
 type ghCache struct {
-	FetchedAt   time.Time                   `json:"fetched_at"`
-	CurrentUser string                      `json:"current_user"`
-	CoveredDirs []string                    `json:"covered_dirs"`
-	Results     map[string]project.GHStatus `json:"results"`
+	OutcomeVersion int                         `json:"outcome_version,omitempty"`
+	Errors         map[string]string           `json:"errors,omitempty"`
+	FetchedAt      time.Time                   `json:"fetched_at"`
+	CurrentUser    string                      `json:"current_user"`
+	CoveredDirs    []string                    `json:"covered_dirs"`
+	Results        map[string]project.GHStatus `json:"results"`
 }
 
 func cacheDisabled() bool { return os.Getenv("COMMANDEM_GH_NO_CACHE") == "1" }
@@ -121,21 +125,29 @@ func writeCache(c ghCache) {
 // parsed state keyed by working_dir. Pass the current gh user (from
 // CurrentUser) so per-PR author + reviewer counts can be tallied.
 //
-// Per-repo errors are logged to stderr and skipped, not returned, so
-// a single broken repo doesn't kill the whole fan-out.
+// This compatibility entry point returns successful data only. Readers
+// that distinguish unavailable from empty use FetchChecked.
 func Fetch(ctx context.Context, workingDirs []string, currentUser string) map[string]project.GHStatus {
+	data, _ := FetchChecked(ctx, workingDirs, currentUser)
+	return data
+}
+
+// FetchChecked retains unavailable outcomes separately from successful empty
+// PR lists and known non-GitHub skips, including when serving the source cache.
+func FetchChecked(ctx context.Context, workingDirs []string, currentUser string) (map[string]project.GHStatus, map[string]string) {
 	now := time.Now()
-	if c, ok := readCache(); ok && c.serveable(workingDirs, currentUser, now) {
+	if c, ok := readCache(); ok && c.serveable(workingDirs, currentUser, now) && c.explicitOutcomes(workingDirs) {
 		out := make(map[string]project.GHStatus, len(workingDirs))
 		for _, d := range workingDirs {
 			if gs, ok := c.Results[d]; ok {
 				out[d] = gs
 			}
 		}
-		return out
+		return out, c.errorsFor(workingDirs)
 	}
 
 	results := make(map[string]project.GHStatus, len(workingDirs))
+	failures := map[string]string{}
 	var mu sync.Mutex
 	// Bounded fan-out: one `gh` network call per repo, capped so a large
 	// registry doesn't fire 50+ GitHub API calls at once on the hot path.
@@ -144,12 +156,14 @@ func Fetch(ctx context.Context, workingDirs []string, currentUser string) map[st
 	for _, dir := range workingDirs {
 		dir := dir
 		g.Go(func() error {
-			gs, ok := inspect(gctx, dir, currentUser)
-			if !ok {
-				return nil
-			}
+			gs, ok, err := inspectChecked(gctx, dir, currentUser)
 			mu.Lock()
-			results[dir] = gs
+			if ok {
+				results[dir] = gs
+			}
+			if err != nil {
+				failures[dir] = err.Error()
+			}
 			mu.Unlock()
 			return nil
 		})
@@ -157,12 +171,13 @@ func Fetch(ctx context.Context, workingDirs []string, currentUser string) map[st
 	_ = g.Wait()
 
 	writeCache(ghCache{
+		OutcomeVersion: 1, Errors: failures,
 		FetchedAt:   now,
 		CurrentUser: currentUser,
 		CoveredDirs: append([]string{}, workingDirs...),
 		Results:     results,
 	})
-	return results
+	return results, failures
 }
 
 // Snapshot is the single cached entry point for the gh contribution
@@ -175,24 +190,29 @@ func Fetch(ctx context.Context, workingDirs []string, currentUser string) map[st
 // empty map (gh absent / unauthed) is returned, which callers already
 // treat as "no gh data".
 func Snapshot(ctx context.Context, workingDirs []string) map[string]project.GHStatus {
+	data, _ := SnapshotChecked(ctx, workingDirs)
+	return data
+}
+
+func SnapshotChecked(ctx context.Context, workingDirs []string) (map[string]project.GHStatus, map[string]string) {
 	now := time.Now()
-	if c, ok := readCache(); ok && c.freshCovers(workingDirs, now) {
+	if c, ok := readCache(); ok && c.freshCovers(workingDirs, now) && c.explicitOutcomes(workingDirs) {
 		out := make(map[string]project.GHStatus, len(workingDirs))
 		for _, d := range workingDirs {
 			if gs, ok := c.Results[d]; ok {
 				out[d] = gs
 			}
 		}
-		return out
+		return out, c.errorsFor(workingDirs)
 	}
 	if _, err := exec.LookPath("gh"); err != nil {
-		return map[string]project.GHStatus{}
+		return map[string]project.GHStatus{}, nil
 	}
 	me := CurrentUser(ctx)
 	if me == "" { // not authenticated (or the call failed) - skip gh
-		return map[string]project.GHStatus{}
+		return map[string]project.GHStatus{}, nil
 	}
-	return Fetch(ctx, workingDirs, me)
+	return FetchChecked(ctx, workingDirs, me)
 }
 
 // CurrentUser returns the gh-authenticated user login (e.g., "Scarcrux"),
@@ -227,6 +247,11 @@ type ghUserOrTeam struct {
 }
 
 func inspect(ctx context.Context, dir, me string) (project.GHStatus, bool) {
+	status, ok, _ := inspectChecked(ctx, dir, me)
+	return status, ok
+}
+
+func inspectChecked(ctx context.Context, dir, me string) (project.GHStatus, bool, error) {
 	cctx, cancel := context.WithTimeout(ctx, ghExecTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "gh", "pr", "list",
@@ -236,15 +261,24 @@ func inspect(ctx context.Context, dir, me string) (project.GHStatus, bool) {
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
-		// Most common reasons: not a github repo, no remote, auth scope
-		// missing. Silently skip — commandem doesn't want to spam stderr
-		// for every non-github project in the working set.
-		return project.GHStatus{}, false
+		if cctx.Err() != nil {
+			return project.GHStatus{}, false, fmt.Errorf("GitHub PR lookup interrupted: %w", cctx.Err())
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			low := strings.ToLower(string(exit.Stderr))
+			for _, marker := range []string{"no git remotes", "known github host", "not a git repository"} {
+				if strings.Contains(low, marker) {
+					return project.GHStatus{}, false, nil
+				}
+			}
+		}
+		return project.GHStatus{}, false, fmt.Errorf("GitHub PR lookup failed: %w", err)
 	}
 	var rows []prRow
 	if err := json.Unmarshal(out, &rows); err != nil {
 		log.Warnf("gh source: %s: parse error: %v", dir, err)
-		return project.GHStatus{}, false
+		return project.GHStatus{}, false, fmt.Errorf("GitHub PR report invalid: %w", err)
 	}
 	gs := project.GHStatus{FetchedAt: time.Now()}
 	for _, pr := range rows {
@@ -261,5 +295,30 @@ func inspect(ctx context.Context, dir, me string) (project.GHStatus, bool) {
 			}
 		}
 	}
-	return gs, true
+	return gs, true, nil
+}
+
+// Old caches recorded failed lookups as covered absence without a cause. Reuse
+// only complete successes from that format; new outcomes explicitly separate
+// failures from known non-GitHub skips.
+func (c *ghCache) explicitOutcomes(dirs []string) bool {
+	if c.OutcomeVersion == 1 {
+		return true
+	}
+	for _, dir := range dirs {
+		if _, ok := c.Results[dir]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func (c *ghCache) errorsFor(dirs []string) map[string]string {
+	out := map[string]string{}
+	for _, dir := range dirs {
+		if cause := c.Errors[dir]; cause != "" {
+			out[dir] = cause
+		}
+	}
+	return out
 }

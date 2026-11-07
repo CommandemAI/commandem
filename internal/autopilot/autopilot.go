@@ -148,6 +148,10 @@ type Hooks struct {
 	// Escalate runs at most once per loop, counted against the same turn and
 	// budget caps. Its provider session never replaces the worker session.
 	Escalate TurnFunc
+	// TurnContext receives the effective cumulative cap and reported spend
+	// immediately before each worker/super turn. Runtimes can carry their
+	// per-turn budget ledger without coupling this pure loop to a provider.
+	TurnContext func(context.Context, float64, float64) context.Context
 
 	Log        func(string) // progress line per turn
 	GoalMet    func() bool  // external goal-check (--until); nil = never
@@ -409,7 +413,11 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		if out.Turns > 0 {
 			task = continuationpkg.AutomaticEnvelope(taskReason, task)
 		}
-		result, sid, cost, err := activeTurn(ctx, task, resume)
+		turnCtx := ctx
+		if h.TurnContext != nil {
+			turnCtx = h.TurnContext(ctx, cfg.MaxBudgetUSD, out.CostUSD)
+		}
+		result, sid, cost, err := activeTurn(turnCtx, task, resume)
 		out.Turns++
 		out.CostUSD += cost
 		if err != nil {

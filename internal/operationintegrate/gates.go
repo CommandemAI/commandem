@@ -32,13 +32,21 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		v.Reason = "vacuous_gate: no Mission contract or explicit verify command; repo health is not completion evidence"
 		return v, branchHead
 	}
-	diff, err := runGit(repoDir, "diff", "--name-only", trunkHead, branchHead, "--")
+	// Compare a lane with its actual ancestry, not with unrelated changes
+	// committed to trunk after dispatch. Otherwise trunk regressions supply RED.
+	baseHead, err := runGit(repoDir, "merge-base", trunkHead, branchHead)
+	if err != nil {
+		v.Reason = "baseline_gate_infrastructure-error: cannot resolve lane base: " + err.Error()
+		return v, branchHead
+	}
+	baseHead = strings.TrimSpace(baseHead)
+	diff, err := runGit(repoDir, "diff", "--name-only", baseHead, branchHead, "--")
 	if err != nil {
 		v.Reason = "branch_gate_infrastructure-error: cannot inspect committed lane diff: " + err.Error()
 		return v, branchHead
 	}
 	changed := strings.TrimSpace(diff) != ""
-	base, err := gateScratch(repoDir, trunkHead, trunkHead, "base")
+	base, err := gateScratch(repoDir, trunkHead, baseHead, "base")
 	if err != nil {
 		v.Reason = "baseline_gate_infrastructure-error: " + err.Error()
 		return v, branchHead
@@ -55,20 +63,20 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		baseline := gatecontract.Evaluate(ctx, *c.GateContract, base.Dir, c.LaneID+":base", false, cfg.GateRunner)
 		completed := gatecontract.Evaluate(ctx, *c.GateContract, branch.Dir, c.LaneID+":branch", changed, cfg.GateRunner)
 		v.BaseGate, v.BranchGate = &baseline, &completed
-		v.BaseFailed = baseline.Status == gatecontract.ResultRejected
+		v.BaseFailed = behavioralRed(*c.GateContract, baseline)
 		v.BranchPassed = completed.Status == gatecontract.ResultPassed
 		v.BaseOutput, v.BranchOutput = gateSummary(baseline), gateSummary(completed)
 		switch {
 		case c.ReviewOnly:
 			v.Reason = "vacuous_gate: review-only repo-health fallback cannot establish Mission completion"
 		case baseline.Status == gatecontract.ResultPassed || baseline.Status == gatecontract.ResultVacuous:
-			v.Reason = "vacuous_gate: Mission checks already pass on unchanged trunk"
+			v.Reason = "vacuous_gate: Mission checks already pass on unchanged lane base"
 		case !v.BaseFailed:
 			v.Reason = "baseline_gate_" + string(baseline.Status) + ": behavioral RED was not established"
 		case !v.BranchPassed:
 			v.Reason = "branch_gate_" + string(completed.Status) + ": Mission completion was not established"
 		case !changed:
-			v.Reason = "vacuous_gate: lane has no committed diff against the pinned trunk"
+			v.Reason = "vacuous_gate: lane has no committed diff against its pinned base"
 		default:
 			v.Eligible = true
 		}
@@ -90,18 +98,18 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		case completed.Err != "":
 			v.Reason = "branch_gate_infrastructure-error: " + completed.Err
 		case !v.BaseFailed:
-			v.Reason = "vacuous_gate: the verify command already passes on unchanged trunk"
+			v.Reason = "vacuous_gate: the verify command already passes on unchanged lane base"
 		case !v.BranchPassed:
 			v.Reason = "dishonest gate: the verify command still fails on the lane's own branch"
 		case !changed:
-			v.Reason = "vacuous_gate: lane has no committed diff against the pinned trunk"
+			v.Reason = "vacuous_gate: lane has no committed diff against its pinned base"
 		default:
 			v.Eligible = true
 		}
 	}
 	// A gate that commits in its own checkout changed what was evaluated.
 	// Keep its typed result as evidence, but never merge on that evidence.
-	if err := checkoutStillPinned(base.Dir, trunkHead); err != nil {
+	if err := checkoutStillPinned(base.Dir, baseHead); err != nil {
 		v.Eligible = false
 		v.Reason = "baseline_gate_infrastructure-error: " + err.Error()
 	}
@@ -109,6 +117,7 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		v.Eligible = false
 		v.Reason = "branch_gate_infrastructure-error: " + err.Error()
 	}
+	v.BaseOutput = "baseline commit " + baseHead + "\n" + v.BaseOutput
 	return v, branchHead
 }
 
@@ -230,4 +239,41 @@ func refuseStackDrift(integ *operation.Integration, scratch *worktree.Worktree, 
 	integ.Status = "awaiting_review"
 	integ.Notes = append(integ.Notes, "stacked suite changed the pinned stack checkout; refusing to merge: "+err.Error()+" (re-run to restack and recheck)")
 	return true
+}
+
+// stackLaneGate evaluates the same frozen Mission definition without trying
+// to establish RED again: the merged stack must retain every branch's GREEN.
+func stackLaneGate(ctx context.Context, cfg Config, dir string, c Candidate) GateRun {
+	if c.GateContract != nil {
+		started := time.Now()
+		result := gatecontract.Evaluate(ctx, *c.GateContract, dir, c.LaneID+":stack", true, cfg.GateRunner)
+		return GateRun{Passed: result.Status == gatecontract.ResultPassed, Output: gateSummary(result), DurationS: int(time.Since(started).Seconds())}
+	}
+	if strings.TrimSpace(c.Verify) == "" {
+		return GateRun{Output: "no frozen lane gate"}
+	}
+	return cfg.runGate()(ctx, dir, c.Verify)
+}
+
+// A changed-file requirement can reject every unchanged baseline by design.
+// Only an observed command, test, or artifact rejection establishes behavior.
+func behavioralRed(contract gatecontract.GateContract, result gatecontract.GateResult) bool {
+	if result.Status != gatecontract.ResultRejected {
+		return false
+	}
+	kinds := map[string]gatecontract.CheckKind{}
+	for _, claim := range contract.Claims {
+		for _, check := range claim.Checks {
+			kinds[claim.ID+"/"+check.ID] = check.Kind
+		}
+	}
+	for _, claim := range result.Claims {
+		for _, check := range claim.Checks {
+			kind := kinds[claim.ClaimID+"/"+check.CheckID]
+			if check.Status == gatecontract.ResultRejected && (kind == gatecontract.CheckCommand || kind == gatecontract.CheckTest || kind == gatecontract.CheckArtifact) {
+				return true
+			}
+		}
+	}
+	return false
 }

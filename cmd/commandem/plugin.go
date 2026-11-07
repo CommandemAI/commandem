@@ -153,6 +153,7 @@ var pluginExecutionVerbs = map[string]bool{
 // Best-effort, in the COMMANDEM_AGENT_RUN honesty class (env is strippable);
 // it raises the floor, it is not a sandbox.
 var agentSelfVerbs = map[string]bool{
+	"approve": true, "ask": true, "retry": true,
 	"roles": true, // An unattended run must never rebind its own tier.
 	"hooks": true, // Nor install its tier gate into the user's raw Claude sessions.
 	"exec":  true, "autopilot": true, "nudge": true, "runner": true,
@@ -247,8 +248,9 @@ func agentSelfGate(args []string) (bool, int) {
 	quickRunEffect := verb == "quick" && (argsHaveFlag(args, "run") || argsHaveFlag(args, "pin") || argsHaveFlag(args, "unpin"))
 	// launch --execute starts an agent run through enqueue/autopilot; the bare
 	// preview writes and spends nothing and stays allowed.
-	launchExecute := verb == "launch" && argsHaveFlag(args, "execute")
-	if verb == "" || (!agentSelfVerbs[verb] && !launchExecute && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	launchExecute := pluginExecuteGatedVerbs[verb] && argsHaveFlag(args, "execute")
+	manifestWrite := verb == "manifest" && argsHaveFlag(args, "write")
+	if verb == "" || (!agentSelfVerbs[verb] && !manifestWrite && !launchExecute && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -287,6 +289,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	if verb == "" {
 		return false, 0
 	}
+	if pluginOwnerEffect(verb, args) {
+		fmt.Fprintf(os.Stderr, "commandem: %s changes owner authorization, starts a chat, or installs software/jobs; a plugin may inspect it but cannot perform that effect. Run it yourself.\n", verb)
+		return true, 1
+	}
 	if verb == "prefs" && cliUpdatePreferenceMutation(args) {
 		fmt.Fprintln(os.Stderr, "commandem: CLI auto-update preferences are owner-only; a plugin cannot arm or widen unattended software updates.")
 		return true, 1
@@ -315,7 +321,7 @@ func pluginFleetGate(args []string) (bool, int) {
 		fmt.Fprintln(os.Stderr, "commandem: `fleet add --kind managed-agents` is refused for a plugin-invoked commandem -- registering a Managed Agents surface mints a new spend-capable credential reference, not an observe/stage-dispatch action. Run it yourself.")
 		return true, 1
 	}
-	if pluginExecutionVerbs[verb] {
+	if pluginExecutionVerbs[verb] || verb == "approve" || verb == "ask" || verb == "retry" || (verb == "manifest" && argsHaveFlag(args, "write")) {
 		fmt.Fprintf(os.Stderr, "commandem: `%s` is refused for a plugin-invoked commandem -- plugins may OBSERVE and stage-dispatch the fleet, not trigger unattended execution or outward actions (see docs/plugin-security.md). Run it yourself.\n", verb)
 		return true, 1
 	}
@@ -627,4 +633,42 @@ func cliUpdatePreferenceMutation(args []string) bool {
 		return false
 	}
 	return len(positional) > 1 || argsHaveFlag(args, "clear")
+}
+
+// These are owner authorization and persistent execution effects, beyond
+// the fan-out verbs. Keep read-only inspection and dry-run persona previews.
+func pluginOwnerEffect(verb string, args []string) bool {
+	if verb == "approve-tool" || verb == "chat" {
+		return true
+	}
+	if argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall") {
+		return true
+	}
+	contains := func(words ...string) bool {
+		for _, a := range args {
+			for _, word := range words {
+				if a == word {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	switch verb {
+	case "policy":
+		return contains("add", "rm") || argsHaveFlag(args, "revoke")
+	case "prefs":
+		return argsHaveFlag(args, "set")
+	case "persona":
+		return contains("apply") && !argsHaveFlag(args, "dry-run")
+	case "env":
+		return argsHaveFlag(args, "allow") || argsHaveFlag(args, "revoke")
+	case "roles":
+		return contains("set")
+	case "mcp":
+		return contains("add", "rm", "remove")
+	case "plugins", "skills":
+		return contains("install", "uninstall", "update")
+	}
+	return false
 }

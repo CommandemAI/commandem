@@ -32,6 +32,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -143,6 +145,19 @@ func New(kind, title, body, destination, project string, now time.Time) Note {
 	}
 }
 
+// RetentionError distinguishes a stored record from failure to append it.
+// The retention bound still failed and remains an error; callers must not
+// resend an already stored note as if persistence had failed.
+type RetentionError struct{ Err error }
+
+func (e *RetentionError) Error() string {
+	return fmt.Sprintf("outbox record stored; retention trim failed: %v", e.Err)
+}
+func (e *RetentionError) Unwrap() error { return e.Err }
+
+// WasStored reports the positive persistence fact carried by a trim failure.
+func WasStored(err error) bool { var stored *RetentionError; return errors.As(err, &stored) }
+
 // Append adds n to the file at path under the file lock, capped to MaxLines.
 func Append(path string, n Note) error { return appendLine(path, n) }
 
@@ -162,7 +177,10 @@ func appendLine(path string, v any) error {
 		if err := store.AppendLine(path, line, 0o600); err != nil {
 			return err
 		}
-		return trim(path)
+		if err := trim(path); err != nil {
+			return &RetentionError{Err: err}
+		}
+		return nil
 	})
 }
 

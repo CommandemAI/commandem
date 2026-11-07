@@ -28,6 +28,9 @@ type State struct {
 
 // ProjectState is the latest link-check result + history for one project.
 type ProjectState struct {
+	// HasResult distinguishes an observed hook verdict from an error before
+	// any measurement; a zero-line failed hook is still a known failure.
+	HasResult   bool           `json:"has_result,omitempty"`
 	OK          bool           `json:"ok"`
 	BrokenCount int            `json:"broken_count"`
 	LastChecked time.Time      `json:"last_checked"`
@@ -123,6 +126,7 @@ func UpdateState(s *State, results []Result) (newlyBroken []string) {
 		ps.LastOutput = r.Output
 		ps.Errored = r.Error != ""
 		if r.Error == "" {
+			ps.HasResult = true
 			ps.OK = r.OK
 			ps.BrokenCount = r.BrokenCount
 		}

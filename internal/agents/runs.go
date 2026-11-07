@@ -534,6 +534,9 @@ func (s *Store) ResolveContextReview(runID, decision, reviewRevision string, now
 func (s *Store) ClaimForApproval(runID string, pid int, procStarted string) (*AgentRun, error) {
 	var claimed *AgentRun
 	err := s.mutate(func() error {
+		if s.capsErr != nil {
+			return fmt.Errorf("run cost caps cannot be verified at claim: %w", s.capsErr)
+		}
 		cur := s.runs[runID]
 		if cur == nil {
 			return fmt.Errorf("%w: run %s is gone", ErrNotAwaitingApproval, runID)
@@ -602,6 +605,9 @@ func (s *Store) ClaimQueuedBatch(limit, pid int, procStarted string) ([]*AgentRu
 	}
 	var claimed []*AgentRun
 	err := s.mutate(func() error {
+		if s.capsErr != nil {
+			return fmt.Errorf("run cost caps cannot be verified at claim: %w", s.capsErr)
+		}
 		queued := make([]*AgentRun, 0, len(s.runs))
 		blockedProjects := make(map[string]struct{})
 		for _, run := range s.runs {

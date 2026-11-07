@@ -262,7 +262,21 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	ctx, hiddenN := withInboxHiddenCounter(ctx)
-	items := gatherInbox(ctx, cutoff, kind, noPRs)
+	items, readErrors := gatherInboxStatus(ctx, cutoff, kind, noPRs)
+	sourceErrors := make(map[string]string, len(readErrors))
+	sourceNames := make([]string, 0, len(readErrors))
+	for source, err := range readErrors {
+		sourceErrors[source] = secrets.Apply(err.Error())
+		sourceNames = append(sourceNames, source)
+	}
+	sort.Strings(sourceNames)
+	status := 0
+	if len(sourceNames) > 0 {
+		status = 1
+		for _, source := range sourceNames {
+			fmt.Fprintf(os.Stderr, "commandem: inbox %s unavailable: %s\n", source, sourceErrors[source])
+		}
+	}
 	if items == nil {
 		// Same "[] not null" normalization mcpToolInbox and handleInbox
 		// apply -- see web_inbox.go's handleInbox for the schema-conformance
@@ -283,25 +297,36 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 		byKind := inboxByKind(items)
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{
+		payload := map[string]any{
 			"items":   items,
 			"total":   len(items),
 			"by_kind": byKind,
 			// Additive: items hidden because they belong to projects outside the
 			// active workspace (0 with no workspace active).
 			"out_of_workspace": *hiddenN,
-		}); err != nil {
+		}
+		if len(sourceErrors) > 0 {
+			payload["source_errors"] = sourceErrors
+		}
+		if err := enc.Encode(payload); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
 			return 1
 		}
-		return 0
+		return status
 	}
 
+	if len(items) == 0 && status != 0 {
+		fmt.Println("Review inbox unavailable -- local sources failed; no complete verdict is available.")
+		return status
+	}
 	if len(items) == 0 {
 		fmt.Println("Review inbox is clear -- nothing needs you right now." + inboxHiddenSuffix(*hiddenN))
 		return 0
 	}
 
+	if status != 0 {
+		fmt.Println("Review inbox incomplete -- showing readable sources only.")
+	}
 	fmt.Printf("Fleet review inbox -- %d item(s) need you:\n\n", len(items))
 	for _, it := range items {
 		proj := it.Project
@@ -318,7 +343,7 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 		}
 	}
 	fmt.Printf("\n%s\n", inboxSummary(inboxByKind(items)))
-	return 0
+	return status
 }
 
 // collapseKilledItems folds every "killed" item for the SAME project (same
@@ -401,6 +426,7 @@ type inboxPartialKey struct{}
 // that wants to DISCLOSE what the active workspace hid (inbox --next, inbox)
 // can read it without changing gatherInboxStatus's signature.
 type inboxHiddenKey struct{}
+type inboxWorkspaceErrorKey struct{}
 
 func withInboxHiddenCounter(ctx context.Context) (context.Context, *int) {
 	n := new(int)
@@ -427,6 +453,8 @@ func gatherInbox(ctx context.Context, cutoff time.Time, kind string, noPRs bool)
 // The ranking is identical; only the error is no longer swallowed.
 func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs bool) ([]inboxItem, map[string]error) {
 	errs := map[string]error{}
+	var workspaceErr error
+	ctx = context.WithValue(ctx, inboxWorkspaceErrorKey{}, &workspaceErr)
 	var items []inboxItem
 	started := time.Now()
 	ap, err := inboxApprovalsErr()
@@ -472,6 +500,9 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 	}
 
 	items = scopeInboxToWorkspace(ctx, items)
+	if workspaceErr != nil {
+		errs["workspace"] = workspaceErr
+	}
 	sortInboxItems(items)
 	recordInboxElapsed(ctx, "finish", started)
 	return items, errs
@@ -497,15 +528,25 @@ func scopeInboxToWorkspace(ctx context.Context, items []inboxItem) []inboxItem {
 	if visible == nil {
 		visible = map[string]bool{}
 	}
+	membershipKnown := true
 	if w.Smartgroup != "" {
-		if snap, err := inboxSnapshotFetch(ctx); err == nil && snap != nil {
+		snap, err := inboxSnapshotFetch(ctx)
+		if err == nil && snap != nil {
 			for _, p := range snap.Projects {
 				visible[p.Name] = true
+			}
+		} else {
+			membershipKnown = false
+			if err == nil {
+				err = fmt.Errorf("snapshot unavailable")
+			}
+			if target, ok := ctx.Value(inboxWorkspaceErrorKey{}).(*error); ok {
+				*target = fmt.Errorf("workspace membership unavailable: %w", err)
 			}
 		}
 	}
 	kept := filterInboxByNames(items, visible)
-	if n, ok := ctx.Value(inboxHiddenKey{}).(*int); ok {
+	if n, ok := ctx.Value(inboxHiddenKey{}).(*int); ok && membershipKnown {
 		*n += len(items) - len(kept)
 	}
 	return kept

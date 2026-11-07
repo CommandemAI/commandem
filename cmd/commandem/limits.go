@@ -104,16 +104,11 @@ func cmdLimits(cmd *cobra.Command, args []string) int {
 			if code := guardWriteTarget(p.WorkingDir, p.Name, primary); code != 0 {
 				return code
 			}
-			fields, err := registry.ReadManifestFields(p.WorkingDir)
-			if err != nil {
+			if err := registry.UpdateManifestFields(p.WorkingDir, func(fields *registry.ManifestFields) error { fields.Limits = desired; return nil }); err != nil {
 				fmt.Fprintln(os.Stderr, "commandem: limits:", err)
 				return 1
 			}
-			fields.Limits = desired
-			if err := registry.WriteManifestFields(p.WorkingDir, fields); err != nil {
-				fmt.Fprintln(os.Stderr, "commandem: limits:", err)
-				return 1
-			}
+
 			projectLimits = desired
 		}
 	}

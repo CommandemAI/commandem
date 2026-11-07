@@ -38,9 +38,9 @@ type Report struct {
 }
 
 // AllOK reports whether every Result in the report is OK. False if the
-// report has no Results (defensively — an empty array shouldn't pass).
+// process exited nonzero or has no Results (an empty array cannot pass).
 func (r *Report) AllOK() bool {
-	if len(r.Results) == 0 {
+	if r.ExitCode != 0 || len(r.Results) == 0 {
 		return false
 	}
 	for _, res := range r.Results {

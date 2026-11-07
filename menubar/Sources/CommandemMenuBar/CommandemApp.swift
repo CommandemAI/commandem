@@ -1462,7 +1462,7 @@ struct MenuContent: View {
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
         }
-        if !model.streamConnected, let err = model.lastError {
+        if let err = model.lastError {
             Text(err)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
