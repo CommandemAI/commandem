@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -56,6 +57,7 @@ type weekCommitment struct {
 	CommittedAt time.Time `json:"committed_at"`
 	RolledFrom  string    `json:"rolled_from,omitempty"`
 	Missing     bool      `json:"missing,omitempty"`
+	SourceError string    `json:"source_error,omitempty"`
 }
 
 type weekReviewItem struct {
@@ -112,8 +114,9 @@ type weekCollectors struct {
 	experiments func() (experimentLinksProjection, error)
 	inbox       func(context.Context, time.Time) []inboxItem
 	// prReviews is optional: nil skips the PR cache (older test literals).
-	prReviews func(time.Time) ([]inboxItem, weekPRStatus)
-	roadmap   func() []roadmap.MissionCard
+	prReviews      func(time.Time) ([]inboxItem, weekPRStatus)
+	roadmap        func() []roadmap.MissionCard
+	roadmapChecked func() ([]roadmap.MissionCard, error)
 	// theaterProgress is optional like experiments; a nil value skips the
 	// source entirely (no SourceMS entry), matching the existing experiments
 	// optionality so pre-existing collector literals in tests keep compiling
@@ -123,6 +126,7 @@ type weekCollectors struct {
 	usage           func(time.Time) fleetUsageReport
 	digest          func() json.RawMessage
 	receipts        func() []weekReceipt
+	receiptsChecked func() ([]weekReceipt, error)
 	committed       func() ([]weekCommitment, error)
 	carryover       func() ([]weekCommitment, error)
 	// missionDue is optional: nil skips checkpoints (no SourceMS entry), like
@@ -145,15 +149,15 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			// live gh fan-out Week would have to wait for.
 			return gatherInbox(ctx, cutoff, "", true)
 		},
-		roadmap: func() []roadmap.MissionCard {
-			cards, _ := roadmap.BoardData()
+		roadmapChecked: func() ([]roadmap.MissionCard, error) {
+			cards, _, _, sourceErrors := roadmap.BoardDataChecked(roadmap.Options{})
 			out := make([]roadmap.MissionCard, 0, len(cards))
 			for _, card := range cards {
 				if card.Status == "now" || card.Status == "next" {
 					out = append(out, card)
 				}
 			}
-			return out
+			return out, roadmap.SourceReadError(sourceErrors)
 		},
 		prReviews:       readWeekPRs,
 		theaterProgress: roadmap.TheaterRollup,
@@ -164,17 +168,17 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			defer cancel()
 			return gatherDigestJSONCtx(ctx, "7d")
 		},
-		receipts: func() []weekReceipt {
-			receipts, _ := agents.RecentReceipts(0)
-			anchors, _ := sessiongraph.LoadAnchors()
-			return joinWeekReceiptRefs(receipts, anchors, since)
+		receiptsChecked: func() ([]weekReceipt, error) {
+			receipts, receiptErr := agents.RecentReceiptsStrict(0)
+			anchors, anchorErr := sessiongraph.LoadAnchors()
+			return joinWeekReceiptRefs(receipts, anchors, since), errors.Join(receiptErr, anchorErr)
 		},
 		committed: func() ([]weekCommitment, error) {
 			state, err := loadWeekState(isoWeekID(now))
 			if err != nil {
 				return nil, err
 			}
-			return resolveWeekCommitments(state.Committed), nil
+			return resolveWeekCommitments(state.Committed)
 		},
 		missionDue: weekMissionDueLookup(),
 		carryover: func() ([]weekCommitment, error) {
@@ -182,14 +186,14 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 			if err != nil {
 				return nil, err
 			}
-			resolved := resolveWeekCommitments(state.Committed)
+			resolved, resolveErr := resolveWeekCommitments(state.Committed)
 			out := make([]weekCommitment, 0, len(resolved))
 			for _, item := range resolved {
-				if !item.Missing && item.Status != "done" {
+				if !item.Missing && (item.Status != "done" || item.SourceError != "") {
 					out = append(out, item)
 				}
 			}
-			return out, nil
+			return out, resolveErr
 		},
 	}
 }
@@ -312,7 +316,10 @@ func rollWeekCommitments(now time.Time) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("load %s: %w", previousWeek, err)
 	}
-	eligible := resolveWeekCommitments(previous.Committed)
+	eligible, resolveErr := resolveWeekCommitments(previous.Committed)
+	if resolveErr != nil {
+		return 0, fmt.Errorf("cannot roll commitments while their scope is unavailable: %w", resolveErr)
+	}
 	currentWeek := isoWeekID(now)
 	rolled := 0
 	err = store.WithLock(support.Path("weeks.lock"), func() error {
@@ -364,6 +371,8 @@ func buildWeekReviewChecked(committed []weekCommitment, finished []weekReceipt, 
 	for _, item := range committed {
 		review := weekReviewItem{Ref: item.Ref, Project: item.Project, Mission: item.Mission, Title: item.Title}
 		switch {
+		case item.SourceError != "":
+			review.Status = "not_checked"
 		case item.Missing:
 			review.Status = "missing"
 		case item.Status != "done":
@@ -382,14 +391,26 @@ func buildWeekReviewChecked(committed []weekCommitment, finished []weekReceipt, 
 	return out
 }
 
-func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
-	configs, _ := registry.Load()
+func resolveWeekCommitments(committed []weekCommitment) ([]weekCommitment, error) {
+	configs, invalid, registryErr := registry.LoadFromCollect(registry.Dir())
+	if registryErr == nil && len(invalid) > 0 {
+		registryErr = fmt.Errorf("commitment registry is incomplete (%d invalid registration(s))", len(invalid))
+	}
+	if registryErr != nil {
+		for i := range committed {
+			committed[i].Missing = false
+			committed[i].SourceError = registryErr.Error()
+		}
+		return committed, registryErr
+	}
+	var sourceErrors []error
 	byProject := make(map[string]registry.ProjectConfig, len(configs))
 	for _, config := range configs {
 		byProject[config.Name] = config
 	}
 	for i := range committed {
 		item := &committed[i]
+		item.Missing, item.SourceError = false, ""
 		config, ok := byProject[item.Project]
 		if !ok {
 			item.Missing = true
@@ -397,7 +418,13 @@ func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
 		}
 		manifest, err := registry.LoadManifest(config.WorkingDir)
 		if err != nil {
-			item.Missing = true
+			if errors.Is(err, os.ErrNotExist) {
+				item.Missing = true
+			} else {
+				cause := fmt.Errorf("commitment %s manifest unavailable: %w", item.Ref, err)
+				item.SourceError = cause.Error()
+				sourceErrors = append(sourceErrors, cause)
+			}
 			continue
 		}
 		ref, ok := roadmap.ParseRef(item.Ref)
@@ -420,7 +447,7 @@ func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
 		item.Mission = index + 1 // current display position, never identity
 		item.Status = mission.Status
 	}
-	return committed
+	return committed, errors.Join(sourceErrors...)
 }
 
 func weekReceiptCompleted(receipt agents.Receipt) bool {
@@ -530,14 +557,44 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			}
 		})
 	}
-	run("roadmap", func(ctx context.Context) func() { v := collectors.roadmap(); return func() { snapshot.Candidates = v } })
+	run("roadmap", func(ctx context.Context) func() {
+		var v []roadmap.MissionCard
+		var err error
+		if collectors.roadmapChecked != nil {
+			v, err = collectors.roadmapChecked()
+		} else if collectors.roadmap != nil {
+			v = collectors.roadmap()
+		}
+		return func() {
+			snapshot.Candidates = v
+			if err != nil {
+				snapshot.SourceErrors["roadmap"] = err.Error()
+			}
+		}
+	})
 	run("reminders", func(ctx context.Context) func() {
 		v := collectors.reminders(now)
 		return func() { snapshot.Reminders = v }
 	})
 	run("usage", func(ctx context.Context) func() { v := collectors.usage(now); return func() { snapshot.Usage = v } })
 	run("digest", func(ctx context.Context) func() { v := collectors.digest(); return func() { snapshot.Digest = v } })
-	run("receipts", func(ctx context.Context) func() { v := collectors.receipts(); return func() { snapshot.Finished = v } })
+	run("receipts", func(ctx context.Context) func() {
+		var v []weekReceipt
+		var err error
+		if collectors.receiptsChecked != nil {
+			v, err = collectors.receiptsChecked()
+		} else if collectors.receipts != nil {
+			v = collectors.receipts()
+		} else {
+			err = fmt.Errorf("receipt collector unavailable")
+		}
+		return func() {
+			snapshot.Finished = v
+			if err != nil {
+				snapshot.SourceErrors["receipts"] = err.Error()
+			}
+		}
+	})
 	run("committed", func(ctx context.Context) func() {
 		committed, err := collectors.committed()
 		return func() {

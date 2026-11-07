@@ -28,7 +28,7 @@ func IsCompletionReason(reason string) bool {
 // A rejected verifier followed by a real completion is still success; only
 // exhausting the turn cap with rejected completions is verify-exhausted.
 func (o Outcome) ExitCode() int {
-	if o.Err != nil && o.Reason != "stopped" {
+	if o.Err != nil && o.Reason != "stopped" && o.Reason != "budget" {
 		return ExitRunError
 	}
 	if IsCompletionReason(o.Reason) {

@@ -79,6 +79,32 @@ final class MonitorObserveDecodeTests: XCTestCase {
         XCTAssertEqual(next.droppedSignals, 3, "the view's state keeps the running count")
     }
 
+    func testUnreadableUpdateRetainsLastKnownSignalAsUnconfirmedAndRecovers() throws {
+        let base = try JSONDecoder().decode(CommandemMonitor.Snapshot.self, from: snapshot([Self.realGateSignal]))
+        let id = try XCTUnwrap(base.signals.first?.id)
+        func delta(_ from: String, _ to: String, _ rows: [String], remove: [String] = []) throws -> CommandemMonitor.Delta {
+            let removed = String(data: try JSONEncoder().encode(remove), encoding: .utf8)!
+            return try JSONDecoder().decode(CommandemMonitor.Delta.self, from: Data(("{\"schema_version\":1,\"base_generation\":\"\(from)\",\"generation\":\"\(to)\",\"generated_at\":\"2026-11-04T22:01:00Z\",\"upsert\":[" + rows.joined(separator: ",") + "],\"remove\":\(removed),\"sources\":{}}").utf8))
+        }
+        let broken = "{\"id\":\"\(id)\",\"severity\":[]}"
+        let first = try XCTUnwrap(CommandemMonitor.applying(delta("g", "h", [broken]), to: base))
+        XCTAssertEqual(first.signals.first?.id, id, "last known failure must remain visible")
+        XCTAssertEqual(first.signals.first?.unconfirmed, true, "old value cannot pass as a successful update")
+        XCTAssertEqual(first.signals.first?.severity, base.signals.first?.severity)
+        XCTAssertEqual(first.droppedSignals, 1)
+        XCTAssertTrue(SignalsDoc.freshnessNote(try XCTUnwrap(first.signals.first), isStale: false, now: Date()).contains("last known"))
+        let repeated = try XCTUnwrap(CommandemMonitor.applying(delta("h", "i", [broken]), to: first))
+        XCTAssertEqual(repeated.droppedSignals, 1, "one bad identity is one unresolved signal")
+        let recovered = try XCTUnwrap(CommandemMonitor.applying(delta("i", "j", [Self.realGateSignal]), to: repeated))
+        XCTAssertEqual(recovered.droppedSignals, 0)
+        XCTAssertEqual(recovered.signals.first?.unconfirmed, base.signals.first?.unconfirmed)
+        let removed = try XCTUnwrap(CommandemMonitor.applying(delta("i", "j", [], remove: [id]), to: repeated))
+        XCTAssertEqual(removed.droppedSignals, 0)
+        XCTAssertTrue(removed.signals.isEmpty)
+        let batch = try XCTUnwrap(CommandemMonitor.applying([delta("g", "h", [broken]), delta("h", "i", [broken]), delta("i", "j", [Self.realGateSignal])], to: base))
+        XCTAssertEqual(batch, recovered, "batched stream updates preserve the same repair evidence")
+    }
+
     func testNoticePolicy() {
         XCTAssertNil(CommandemMonitor.unreadableNotice(dropped: 0, readable: 10))
         let quiet = CommandemMonitor.unreadableNotice(dropped: 2, readable: 514)

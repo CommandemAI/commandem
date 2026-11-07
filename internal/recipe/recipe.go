@@ -218,6 +218,9 @@ func BuiltinNames() map[string]bool {
 // SaveUser writes a raw recipe .md into the user recipe dir as <name>.md -- the
 // install side of `recipe install` (fetch a recipe from a registry, save it).
 func SaveUser(name, raw string) error {
+	if strings.TrimSpace(name) == "" || name == "." || name == ".." || filepath.Base(name) != name || strings.ContainsAny(name, "/\\\x00") {
+		return fmt.Errorf("recipe name %q must be a single filename component", name)
+	}
 	dir, err := userDir()
 	if err != nil {
 		return err

@@ -22,6 +22,7 @@
 package store
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -129,14 +130,28 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := support.GuardTestWrite(path); err != nil {
 		return err
 	}
+	resolved, err := support.AtomicStateWritePath(path)
+	if err != nil {
+		return err
+	}
+	if resolved != path {
+		if err := support.GuardTestWrite(resolved); err != nil {
+			return err
+		}
+		path = resolved
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("store: mkdir parent of %s: %w", path, err)
 	}
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+	// A shared .tmp name lets concurrent writers truncate/rename each other's
+	// bytes. Exclusive private names also refuse pre-existing symlinks, and
+	// OpenFile keeps the caller's permission mode subject to its usual umask.
+	tmp := path + ".tmp-" + rand.Text()
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return fmt.Errorf("store: write tmp for %s: %w", path, err)
 	}
+	defer os.Remove(tmp) // only this writer owns this exclusive temporary file
 	if _, err := f.Write(data); err != nil {
 		f.Close()
 		return fmt.Errorf("store: write tmp for %s: %w", path, err)
@@ -149,9 +164,6 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 		return fmt.Errorf("store: close tmp for %s: %w", path, err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		// Best effort: leave the tmp behind so the cause is visible
-		// from a filesystem listing; the next successful write will
-		// overwrite it.
 		return fmt.Errorf("store: rename to %s: %w", path, err)
 	}
 	// fsync the parent directory so the rename (a directory-entry
@@ -204,7 +216,8 @@ func SplitLines(b []byte) [][]byte {
 // path (and its parent dir) if missing. Used for the JSONL telemetry
 // files -- ratelimit.jsonl, history.jsonl, quota_samples.jsonl --
 // where each line is one observation and the file is read by streaming
-// over it.
+// over it. A readable unterminated tail is separated before the new record,
+// never erased. An unreadable tail retains write-only capability with a warning.
 //
 // The append + write are NOT atomic against concurrent appenders
 // (two writers could interleave bytes within a line). commandem's
@@ -224,9 +237,35 @@ func AppendLine(path string, b []byte, perm os.FileMode) error {
 		return fmt.Errorf("store: open append %s: %w", path, err)
 	}
 	defer f.Close()
-	line := make([]byte, len(b)+1)
-	copy(line, b)
-	line[len(b)] = '\n'
+	// Preserve an unterminated prior fragment as evidence, but prevent it from
+	// swallowing this record. Empty/explicit separator appends keep their bytes.
+	prefix := 0
+	if len(b) > 0 && b[0] != '\n' {
+		info, statErr := f.Stat()
+		if statErr == nil && info.Size() > 0 {
+			reader, readErr := os.Open(path)
+			if readErr == nil {
+				var tail [1]byte
+				_, readErr = reader.ReadAt(tail[:], info.Size()-1)
+				_ = reader.Close()
+				if readErr == nil && tail[0] != '\n' {
+					prefix = 1
+				}
+			}
+			if readErr != nil {
+				log.Warnf("store: append boundary unavailable for %s; preserving write-only append behavior: %v", path, readErr)
+			}
+		} else if statErr != nil {
+			log.Warnf("store: append boundary unavailable for %s: %v", path, statErr)
+		}
+	}
+
+	line := make([]byte, prefix+len(b)+1)
+	if prefix > 0 {
+		line[0] = '\n'
+	}
+	copy(line[prefix:], b)
+	line[len(line)-1] = '\n'
 	if _, err := f.Write(line); err != nil {
 		return fmt.Errorf("store: write %s: %w", path, err)
 	}

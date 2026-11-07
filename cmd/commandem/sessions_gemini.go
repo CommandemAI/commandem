@@ -11,7 +11,7 @@ import (
 )
 
 func cmdGeminiSessions(cfg registry.ProjectConfig, view bool, sessionID string, n int, jsonOut bool, home, account string, allAccounts bool) int {
-	var sessions []gemini.ListedSession
+	sessions := []gemini.ListedSession{}
 	var err error
 	if allAccounts {
 		for _, profile := range sessionProfiles("gemini") {

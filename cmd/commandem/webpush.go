@@ -23,6 +23,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -218,22 +219,33 @@ func (pm *pushManager) saveSubs() {
 
 // --- subscription management ---
 
-// Subscribe adds a subscription (deduped by endpoint). Returns false if the
-// subscription is malformed.
+// Existing entries are never evicted, including stores already over the cap.
+const maxPushSubscriptions = 1024
+
+var errPushSubscriptionLimit = fmt.Errorf("push subscription limit reached (%d); remove an unused subscription and retry", maxPushSubscriptions)
+
+// Subscribe preserves the legacy boolean API; handlers use the causal error.
 func (pm *pushManager) Subscribe(s webpush.Subscription) bool {
+	return pm.subscribe(s) == nil
+}
+
+func (pm *pushManager) subscribe(s webpush.Subscription) error {
 	if s.Endpoint == "" || s.Keys.P256dh == "" || s.Keys.Auth == "" {
-		return false
+		return errors.New("invalid subscription")
 	}
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
 	for _, e := range pm.subs {
 		if e.Endpoint == s.Endpoint {
-			return true // already subscribed
+			return nil
 		}
+	}
+	if len(pm.subs) >= maxPushSubscriptions {
+		return errPushSubscriptionLimit
 	}
 	pm.subs = append(pm.subs, s)
 	pm.saveSubs()
-	return true
+	return nil
 }
 
 func (pm *pushManager) Unsubscribe(endpoint string) {
@@ -391,8 +403,16 @@ func (pm *pushManager) handleSubscribe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var s webpush.Subscription
-	if json.Unmarshal(body, &s) != nil || !pm.Subscribe(s) {
+	if json.Unmarshal(body, &s) != nil {
 		webJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid subscription"})
+		return
+	}
+	if err := pm.subscribe(s); err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, errPushSubscriptionLimit) {
+			status = http.StatusConflict
+		}
+		webJSON(w, status, map[string]string{"error": err.Error()})
 		return
 	}
 	webJSON(w, http.StatusOK, map[string]bool{"ok": true})

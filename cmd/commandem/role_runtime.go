@@ -148,6 +148,7 @@ func roleWorkerTurn(r roleRow, project, dir, effort string, mem int, allowWeb bo
 		effort = r.Effort
 	}
 	return func(ctx context.Context, task, resume string) (string, string, float64, error) {
+		ctx = autopilotProviderBudget(ctx, r.Agent)
 		if r.Agent == "claude" {
 			return agents.RunTurnWithAccount(ctx, dir, task, "bypassPermissions", r.Model, effort, resume, mem, allowWeb, allow, r.Account, r.accountHome)
 		}

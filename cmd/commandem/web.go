@@ -433,6 +433,7 @@ func newWebServer(cfg webConfig) *webServer {
 }
 
 func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setHTTPResponseGuards(w)
 	ip := webRemoteIP(r)
 	now := time.Now()
 
@@ -479,6 +480,12 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Bound failed authentication attempts as well as authenticated requests.
+	if !s.allow(ip, now) {
+		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+		return
+	}
+
 	// Auth gate (everything else: the /api/* data + dispatch surface).
 	// A request authenticates with EITHER the static --token-file token or a
 	// per-device token minted by `commandem pair` (revocable individually).
@@ -487,16 +494,6 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
-
-	// Rate limit.
-	if !s.allow(ip, now) {
-		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
-		return
-	}
-
-	// Security headers for all authenticated responses.
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("X-Frame-Options", "DENY")
 
 	// Routes (all authenticated), dispatched through webRoutes -- the single
 	// source of truth for the authenticated route surface, also what
@@ -1118,12 +1115,19 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches}
-	rows, done, total, active, hidden := roadmap.RollupWithOptions(opts)
+	rows, done, total, active, hidden, sourceErrors := roadmap.RollupChecked(opts)
 	projects := make([]contract.RoadmapProject, 0, len(rows))
 	for _, r := range rows {
 		projects = append(projects, roadmapProjectToContract(r))
 	}
-	cards, campaigns, _ := roadmap.BoardDataWithOptions(opts) // durable targets for mobile drill-downs
+	cards, campaigns, _, boardErrors := roadmap.BoardDataChecked(opts) // durable targets for mobile drill-downs
+	for name, cause := range boardErrors {
+		sourceErrors[name] = cause
+	}
+	if cause := roadmap.SourceReadError(sourceErrors); cause != nil {
+		webJSON(w, http.StatusServiceUnavailable, map[string]any{"error": cause.Error(), "source_errors": sourceErrors})
+		return
+	}
 	missions := make([]contract.RoadmapMission, 0, len(cards))
 	for _, c := range cards {
 		missions = append(missions, roadmapMissionToContract(c))
