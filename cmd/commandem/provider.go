@@ -13,6 +13,10 @@ import (
 )
 
 func cmdProvider(cmd *cobra.Command, args []string) int {
+	if len(args) > 0 && strings.HasPrefix(args[0], "credential-") {
+		return cmdCredentialRoutes(cmd, args)
+	}
+
 	fail := func(err error) int { fmt.Fprintf(os.Stderr, "commandem: %v\n", err); return 1 }
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	emit := func(key string, value any) int {
