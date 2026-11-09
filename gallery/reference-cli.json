@@ -409,7 +409,7 @@
     },
     {
       "name": "gate",
-      "short": "Catalog, draft, inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.",
+      "short": "Catalog and preflight Gate contracts, or create isolated Mission chat workspaces, check their captured changes and read chat Debriefs; never starts a provider turn.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": true

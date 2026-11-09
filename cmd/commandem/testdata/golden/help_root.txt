@@ -35,7 +35,7 @@ Status & observation:
   deps                   Show which registered projects depend on each other.
   diff                   Show uncommitted changes across all (or one) registered project(s).
   digest                 Weekly work summary across registered projects (workbenches hidden by default).
-  gate                   Catalog, draft, inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.
+  gate                   Catalog and preflight Gate contracts, or create isolated Mission chat workspaces, check their captured changes and read chat Debriefs; never starts a provider turn.
   gitguard               Watch registered repos' git metadata (config + indexes); log each change with a key diff + process snapshot.
   history                Tail polaris's check transition log (history.jsonl).
   inbox                  Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).

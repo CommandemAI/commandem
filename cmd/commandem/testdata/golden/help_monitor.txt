@@ -4,6 +4,7 @@ Usage:
   commandem monitor [pattern] [flags]
 
 Flags:
+      --cached            Read last recorded checks without HTTP requests or state writes (requires --json).
       --env string        Scope to one named [[environment]] (a project declaring none is unaffected).
   -h, --help              help for monitor
       --history           Show recent check history for the matched project.

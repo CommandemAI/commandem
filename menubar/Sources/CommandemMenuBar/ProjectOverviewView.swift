@@ -187,6 +187,14 @@ struct ProjectOverviewContent: View, Equatable {
             commitsCard
             runsCard
         }
+        if let chats = model.chatChecks, chats.available {
+            let detail = "\(chats.linked) linked chats: \(chats.verified) verified, \(chats.failed) failed, \(chats.unverified) unverified. " + chats.reason
+            OverviewQuietLine(systemImage: "checkmark.bubble", title: "Recorded chat candidates", detail: detail, tone: .neutral)
+                .help(detail)
+        } else {
+            OverviewQuietLine(systemImage: "questionmark.bubble", title: "Chat checks",
+                detail: "Recorded chat-check counts unavailable. Shared and unchecked chat work remains Unverified.", tone: .neutral)
+        }
     }
 
     // MARK: 6. What changed
