@@ -4,13 +4,17 @@ Usage:
   commandem open [flags] <pattern>
 
 Flags:
-      --agent agent    Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml agent.
-      --claude         Open a claude session in the project working_dir (default).
-      --cloud <task>   Dispatch a Claude Code <task> cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.
-      --code           Open the project in VS Code.
-  -h, --help           help for open
-      --list-agents    List the known agent CLIs and whether each is installed, then exit.
-      --pathem         Open the project in the Pathem file manager (if installed).
-      --print          Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding).
-      --teleport       Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker.
-      --terminal       Open a Terminal window in the project working_dir.
+      --agent agent            Coding agent CLI to launch (claude/codex/gemini/copilot/aider/goose, or acp:<name> for a CLI declared via commandem acp add); overrides the project's commandem.toml agent.
+      --claude                 Open a claude session in the project working_dir (default).
+      --cloud <task>           Dispatch a Claude Code <task> cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.
+      --code                   Open the project in VS Code.
+      --fleet                  With shell-session, use the app-level terminal rooted in the home directory.
+  -h, --help                   help for open
+      --json                   Emit terminal-session references as JSON; attach is a PTY operation.
+      --list-agents            List the known agent CLIs and whether each is installed, then exit.
+      --pathem                 Open the project in the Pathem file manager (if installed).
+      --print                  Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding).
+      --session-id string      Exact terminal epoch for shell-session attach/close.
+      --shell-session string   Manage a persistent local terminal: list, create, attach or close; never silently recreate a missing holder.
+      --teleport               Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker.
+      --terminal               Open a Terminal window in the project working_dir.

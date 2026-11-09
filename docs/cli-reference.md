@@ -723,9 +723,13 @@ Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem.
 | `--claude` | Open a claude session in the project working_dir (default). |
 | `--cloud` | Dispatch a Claude Code `<task>` cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal. |
 | `--code` | Open the project in VS Code. |
+| `--fleet` | With shell-session, use the app-level terminal rooted in the home directory. |
+| `--json` | Emit terminal-session references as JSON; attach is a PTY operation. |
 | `--list-agents` | List the known agent CLIs and whether each is installed, then exit. |
 | `--pathem` | Open the project in the Pathem file manager (if installed). |
 | `--print` | Print the cd <dir> && exec <agent> launch line to stdout and spawn nothing (for your own keybind / tmux binding). |
+| `--session-id` | Exact terminal epoch for shell-session attach/close. |
+| `--shell-session` | Manage a persistent local terminal: list, create, attach or close; never silently recreate a missing holder. |
 | `--teleport` | Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker. |
 | `--terminal` | Open a Terminal window in the project working_dir. |
 
@@ -2456,3 +2460,13 @@ Print the build-stamped version; --check notifies if newer.
 |---|---|
 | `--check` | Check GitHub for a newer release (notify only). |
 | `--json` | Emit machine-readable JSON. |
+
+### Persistent terminal session examples
+
+`commandem open --shell-session list --fleet --json` reads fleet references.
+Use `create` to start a shell in the home directory, then `attach --session-id
+<ID>` in a PTY. For a project, replace `--fleet` with its registered name.
+`close --session-id <ID>` explicitly ends that exact holder. Attach never
+creates a missing session. The app uses the same core; a window close detaches
+its client, while the holder retains the shell and its bounded scrollback.
+macOS screen is required. Shells do not survive a reboot.

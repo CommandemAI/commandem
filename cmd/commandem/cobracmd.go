@@ -248,6 +248,10 @@ func subcommands() []*cobra.Command {
 			}, cmdStatus)),
 		withProjectCompletion(leafCobra("open [flags] <pattern>", "Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem. From inside tmux, opens a new tmux window instead of Terminal.app.",
 			func(fs *pflag.FlagSet) {
+				fs.String("shell-session", "", "Manage a persistent local terminal: list, create, attach or close; never silently recreate a missing holder.")
+				fs.String("session-id", "", "Exact terminal epoch for shell-session attach/close.")
+				fs.Bool("fleet", false, "With shell-session, use the app-level terminal rooted in the home directory.")
+				fs.Bool("json", false, "Emit terminal-session references as JSON; attach is a PTY operation.")
 				fs.Bool("claude", false, "Open a claude session in the project working_dir (default).")
 				fs.Bool("code", false, "Open the project in VS Code.")
 				fs.Bool("terminal", false, "Open a Terminal window in the project working_dir.")

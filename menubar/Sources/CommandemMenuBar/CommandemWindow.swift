@@ -1022,6 +1022,7 @@ struct CommandemWindowView: View {
         let nextB = kbBinding(kbDefaults.string(forKey: "commandem.kb.nextProject") ?? "cmd+]", .nextProject)
         let notifB = kbBinding(kbDefaults.string(forKey: "commandem.kb.notificationCenter") ?? "cmd+shift+b", .notificationCenter)
         Group {
+            Button("") { openWorkPane(.fleetTerminal) }.keyboardShortcut("t", modifiers: [.command, .option])
             Button("") {
                 actOnSelection { p in
                     CommandemDispatch.open(commandemPath: model.commandemPath, project: p.name)
@@ -1111,6 +1112,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Peer review workspace") {
                 openReviews(focus: nil)
             },
+            PaletteCommand(title: "Fleet terminal (⌥⌘T)") { openWorkPane(.fleetTerminal) },
             PaletteCommand(title: "Plan") { openWorkPane(.plan) },
             PaletteCommand(title: "Agent runs") { openWorkPane(.agents) },
             PaletteCommand(title: "Runner control") { openWorkPane(.runner) },
@@ -2830,6 +2832,7 @@ struct CommandemWindowView: View {
             return AnyView(ContextInspectorView(model: model, owner: owner, turn: contextTurn,
                                                 paneHost: workPaneHost)
                 .id("\(owner)|\(contextTurn.map(String.init) ?? "")"))
+        case .fleetTerminal: return AnyView(FleetTerminalPane(model: model))
         case .plan: return AnyView(RoadmapBoardView(model: model, paneHost: workPaneHost,
                                                     previewCards: RoadmapBoardView.harnessCards))
         }
@@ -4601,8 +4604,9 @@ struct CommandemWindowView: View {
             // bar (the app stays running). Only the explicit "Minimize to Tray"
             // drops to accessory -- and it HIDES the window rather than closing
             // it, so this onDisappear never fires for that path (chats survive).
-            // LAST window closed: stop live chats + terminals so no orphan
-            // `commandem chat` / claude / shell processes outlive their UI.
+            // LAST window closed: stop live chats and detach terminal clients.
+            // Explicit background holders retain their shells/history. Transient
+            // chat and sign-in processes are still stopped.
             // The explicitly enabled phone server is app-scoped and remains
             // available while this menu-bar app is still running; deterministic
             // app-termination teardown lives in SnapshotDelegate.

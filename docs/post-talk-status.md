@@ -90,3 +90,32 @@ authenticated or an OS security boundary. A recorded candidate pass does not
 certify subsequent edits. The implementation is private; no land/install/push.
 Evidence: `/tmp/codex-post-talk.f9FvBu/unit3-*` and
 `renders/unit3-mission-checks.png` in that private root.
+
+## Fleet terminal built
+
+The fleet terminal is available through the palette and Option-Command-T,
+starting new shells in the home directory. Project Shell tabs retain their
+own terminals and quick-command mode. Go owns durable references and exact
+scope checks; the native shell renders and attaches using the existing themed
+SwiftTerm view. macOS screen owns the background shell/history, so app close
+terminates only its attach client. Explicit Close ends that holder. Missing
+holders are not replaced automatically; uncertain liveness retains evidence.
+No new helper, root privilege, installer or transcript logging was added.
+
+The real owned-screen sample preserved a variable and 80 history lines across
+two independent PTY clients, including SIGTERM of the first client. Explicit
+close and missing-reattach opposites passed. Three focused Go cases pass,
+including reconstruction with no app memory, scope and namespace refusals,
+unknown-liveness preservation and the fleet CLI route. The fleet XCTest first
+failed, then all 52 selected native methods passed. Its empty-state fixture
+render was inspected; no owner shell or provider was touched.
+
+Invalid attempts are retained: a PTY without a controlling child session, the
+incorrect socket-only probe, the exit-zero-only screen listing probe, an
+initial test return-type compile error, and a filter that selected zero tests.
+They are not counted as semantic evidence. Darwin's actual FIFO shape and
+screen listing exit were measured before correction. No fake holders remain.
+The required text gate passes. Full suites, installed app relaunch and physical
+shortcut use remain unverified. Holders/history do not survive reboot; the UI
+reports their absence. Evidence: `/tmp/codex-post-talk.f9FvBu/unit4-*` and
+`terminal-sample/` plus `renders/unit4-fleet-terminal.png` in that private root.
