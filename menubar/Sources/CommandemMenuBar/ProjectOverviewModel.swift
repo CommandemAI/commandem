@@ -875,6 +875,7 @@ struct OverviewChip: Equatable, Identifiable {
 // MARK: The assembled model
 
 struct ProjectOverviewModel: Equatable {
+    var chatChecks: ProjectDashboardSnapshot.ChatCheckSummary? = nil
     var title: String
     var branch: String?
     /// Said once: that the figures are saved, and how old the read is.
@@ -989,7 +990,7 @@ struct ProjectOverviewModel: Equatable {
         }()
 
         return ProjectOverviewModel(
-            title: i.project,
+            chatChecks: snap?.chatChecks, title: i.project,
             branch: gitFacts?.branch,
             savedLine: snap.flatMap { ProjectDashboardPresentation.age($0.observedAt, now: now) }
                 .map { "Saved data, read \($0)" } ?? (snap == nil ? "Saved data could not be read" : nil),

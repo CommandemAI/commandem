@@ -1657,10 +1657,12 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the machine-readable Plan snapshot and coverage details.")
 			}, cmdPlan),
-		leafCobra("gate <list|draft|show|validate|resolve|preflight> <project>",
-			"Catalog, draft, inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.",
+		leafCobra("gate <list|draft|show|validate|resolve|preflight|chat-create|chat-check|chat-debrief> <project>",
+			"Catalog and preflight Gate contracts, or create isolated Mission chat workspaces, check their captured changes and read chat Debriefs; never starts a provider turn.",
 			func(fs *pflag.FlagSet) {
 				fs.String("id", "", "Contract id under .commandem/gates (default.json or the only contract when omitted).")
+				fs.String("agent", "claude", "Provider identity for chat-create; no provider is started.")
+				fs.String("account", "default", "Provider Profile identity for chat-create.")
 				fs.String("file", "", "Project-relative contract path; overrides --id.")
 				fs.Bool("json", false, "Emit machine-readable JSON (show preserves unknown additive fields).")
 				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
