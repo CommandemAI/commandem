@@ -152,3 +152,24 @@ consumer integrations and full suites remain unverified. The store is not an
 OS security boundary against the same user, nor proof a trusted consumer
 cannot log a value. No tool, account or custom vault was installed. Evidence:
 `/tmp/codex-post-talk.f9FvBu/unit5-*` and `renders/unit5-*` in that private root.
+
+## Plan and Home review prototypes
+
+Built real DEBUG-only SwiftUI proposals and eight fixture PNGs under
+`docs/redesign-renders/`: both panes at narrow/wide sizes in light/dark. All
+frames were inspected. Plan uses a compact attributed document with Now/Next,
+a collapsed Done section and selected details; Home leads with ranked needs-you
+items, keeps quota Unknown without an account observation, separates checked
+outcomes from Unverified completions and collapses Start work. Project-filter
+summary counts follow the selected fixture scope.
+
+The exact render artifact gate first failed before any images existed, then
+passed. Two focused native tests pass: generating the actual images and
+preserving the existing production Plan/Home route. This is prototype and
+fixture evidence only. No layout was activated, no owner registry was read,
+and no live launch, provider call or preference write occurred. Plan launch
+controls are disabled; Home controls only update a local preview label.
+Real-data captures, complete action/accessibility wiring, scale/scroll/idle
+measurements and release qualification remain open before activation.
+Evidence: `/tmp/codex-post-talk.f9FvBu/unit6-*`; the source/affordance ledger is
+`docs/design-post-talk-review-prototypes.md`.
