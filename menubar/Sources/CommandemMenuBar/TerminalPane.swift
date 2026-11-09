@@ -55,6 +55,7 @@ final class TerminalRegistry {
     private struct Session {
         let id: Int
         let view: LocalProcessTerminalView
+        var holderID: String?
     }
     private var store: [String: [Session]] = [:]
     private var nextID: [String: Int] = [:]
@@ -90,9 +91,21 @@ final class TerminalRegistry {
                             execName: nil,
                             currentDirectory: workingDir.isEmpty ? nil : workingDir)
         }
-        store[project, default: []].append(Session(id: id, view: tv))
+        store[project, default: []].append(Session(id: id, view: tv, holderID: nil))
         selectedByProject[project] = id
         return id
+    }
+
+    func attach(_ reference: PersistentTerminal.Reference, commandemPath: String) -> Int {
+        let project = reference.project
+        if let existing = store[project]?.first(where: { $0.holderID == reference.id }) { return existing.id }
+        let id = newSession(for: project, workingDir: reference.workingDirectory,
+            executable: commandemPath, arguments: PersistentTerminal.arguments("attach", project: project, id: reference.id))
+        if let index = store[project]?.firstIndex(where: { $0.id == id }) { store[project]?[index].holderID = reference.id }
+        return id
+    }
+    func holderID(project: String, session: Int) -> String? {
+        store[project]?.first(where: { $0.id == session })?.holderID
     }
 
     // Borrow a session's view (detached from any prior SwiftUI host so it can
@@ -126,7 +139,8 @@ final class TerminalRegistry {
     // Whether a project has any live terminal (drives the sidebar glyph).
     func isLive(_ project: String) -> Bool { !(store[project]?.isEmpty ?? true) }
 
-    // App / window teardown: terminate every shell so none orphan. Idempotent.
+    // App/window teardown: detach holder clients; transient sign-in PTYs end.
+    // The background holders keep shells/history until explicit owner close.
     func stopAll() {
         for list in store.values { for s in list { s.view.terminate() } }
         store.removeAll()
@@ -186,6 +200,7 @@ struct CommandemTerminal: NSViewRepresentable {
 struct TerminalTabView: View {
     let project: String
     let workingDir: String
+    var commandemPath: String? = nil
 
     @AppStorage(ThemePrefs.modeKey) private var appearanceMode = "system"
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
@@ -198,6 +213,10 @@ struct TerminalTabView: View {
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @State private var sessionIDs: [Int] = []
     @State private var selected: Int?
+    @State private var references: [PersistentTerminal.Reference] = []
+    @State private var operationBusy = false
+    @State private var holderMessage = ""
+
 
     private var isDark: Bool {
         switch AppearanceMode(rawValue: appearanceMode) {
@@ -218,6 +237,13 @@ struct TerminalTabView: View {
         let _ = themeGen  // re-render (recreating CommandemTerminal) on a theme change
         return VStack(alignment: .leading, spacing: 6) {
             sessionBar
+            Text("Shells keep running when the app closes. History: Ctrl-A, then [.")
+                .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
+            if !holderMessage.isEmpty { Text(holderMessage).font(.callout).textSelection(.enabled).padding(.horizontal) }
+            if references.contains(where: { $0.state == "gone" || $0.state == "closed" }) {
+                Button("Forget ended sessions") { Task { await forgetEnded() } }.disabled(operationBusy)
+                    .padding(.horizontal)
+            }
             if let sel = selected {
                 CommandemTerminal(project: project, sessionID: sel, isDark: isDark,
                                 accent: accentNS, cbSafe: colorBlindSafe, fontSize: fontSize)
@@ -226,13 +252,13 @@ struct TerminalTabView: View {
             } else {
                 VStack(spacing: Space.sm) {
                     Image(systemName: "terminal").font(.largeTitle).foregroundStyle(.secondary)
-                    Button("New Terminal") { addSession() }
+                    Button("New Terminal") { Task { await addSession() } }.disabled(operationBusy || commandemPath == nil)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear(perform: sync)
+        .task(id: project + "|" + workingDir) { await sync() }
     }
 
     private var sessionBar: some View {
@@ -241,7 +267,7 @@ struct TerminalTabView: View {
                 HStack(spacing: Space.xs) {
                     Image(systemName: "terminal").font(.caption2)
                     Text("\(idx + 1)").font(.caption.monospacedDigit())
-                    Button { close(sid) } label: {
+                    Button { Task { await close(sid) } } label: {
                         Image(systemName: "xmark").font(.caption2)
                     }
                     .buttonStyle(.plain).foregroundStyle(.secondary)
@@ -254,15 +280,16 @@ struct TerminalTabView: View {
                 .contentShape(Capsule())
                 .onTapGesture { selected = sid; TerminalRegistry.shared.select(sid, for: project) }
             }
-            Button { addSession() } label: { Image(systemName: "plus") }
+            Button { Task { await addSession() } } label: { Image(systemName: "plus") }
                 .buttonStyle(.borderless)
-                .help("New terminal")
+                .help("New terminal").disabled(operationBusy || commandemPath == nil)
                 .accessibilityLabel("New terminal")
             if selected != nil {
                 DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Terminal actions",
                              contextItems: { terminalMenuItems() }, items: { terminalMenuItems() })
                     .frame(width: 22, height: 22)
             }
+            Button("Refresh") { Task { await sync() } }.disabled(operationBusy)
             Spacer()
             Text(workingDir.isEmpty ? "(no working dir)" : workingDir)
                 .font(.caption).foregroundStyle(.secondary)
@@ -277,30 +304,59 @@ struct TerminalTabView: View {
             TerminalRegistry.shared.menuEntries(project: project, session: selected))
     }
 
-    // Mirror the registry's sessions into local state on appear. Restores
-    // persisted sessions + selection after a project switch; creates the first
-    // session lazily the very first time.
-    private func sync() {
-        var ids = TerminalRegistry.shared.ids(for: project)
-        if ids.isEmpty {
-            ids = [TerminalRegistry.shared.newSession(for: project, workingDir: workingDir)]
+    // One explicit restore/read per mount or Refresh, never in the body.
+    @MainActor private func sync() async {
+        guard !isSnapshotting, let commandemPath else { return }
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+            PersistentTerminal.arguments("list", project: project), timeout: 12)
+        guard !Task.isCancelled else { return }
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let refs = try? JSONDecoder().decode([PersistentTerminal.Reference].self, from: data),
+              refs.allSatisfy({ $0.project == project && URL(fileURLWithPath: $0.workingDirectory).standardizedFileURL.resolvingSymlinksInPath().path == URL(fileURLWithPath: workingDir).standardizedFileURL.resolvingSymlinksInPath().path }) else {
+            holderMessage = "Terminal references unavailable. " + String(result.combined.prefix(400)); return
         }
+        references = refs
+        let live = refs.filter { $0.state == "running" }
+        let ids = live.map { TerminalRegistry.shared.attach($0, commandemPath: commandemPath) }
+        // Retire only stale client views. Holders are closed by the Go action.
+        for old in sessionIDs where !ids.contains(old) { TerminalRegistry.shared.close(project: project, session: old) }
         sessionIDs = ids
-        let restored = TerminalRegistry.shared.selectedSession(for: project)
-        selected = (restored.map(ids.contains) == true) ? restored : ids.first
+        if let remembered = TerminalRegistry.shared.selectedSession(for: project), ids.contains(remembered) { selected = remembered }
+        else { selected = ids.first }
+        if let selected { TerminalRegistry.shared.select(selected, for: project) }
+        let ended = refs.filter { $0.state != "running" }.count
+        holderMessage = ended > 0 ? "\(ended) saved shell(s) ended or are unavailable. They were not replaced; create a new terminal explicitly." : ""
     }
-
-    private func addSession() {
-        let id = TerminalRegistry.shared.newSession(for: project, workingDir: workingDir)
-        sessionIDs = TerminalRegistry.shared.ids(for: project)
-        selected = id
+    @MainActor private func addSession() async {
+        guard !operationBusy, !isSnapshotting else { return }
+        operationBusy = true; defer { operationBusy = false }
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+            PersistentTerminal.arguments("create", project: project), timeout: 15)
+        guard !Task.isCancelled else { return }
+        if result.ok { await sync() }
+        else { holderMessage = "Terminal was not created. " + String(result.combined.prefix(400)) }
     }
-
-    private func close(_ id: Int) {
+    @MainActor private func forgetEnded() async {
+        guard !operationBusy else { return }; operationBusy = true; defer { operationBusy = false }
+        for reference in references where reference.state == "gone" || reference.state == "closed" {
+            let result = await CommandemExec.capture(commandemPath: commandemPath,
+                PersistentTerminal.arguments("close", project: project, id: reference.id), timeout: 12)
+            guard !Task.isCancelled else { return }
+            guard result.ok else { holderMessage = "Ended reference could not be retired. " + String(result.combined.prefix(400)); return }
+        }
+        await sync()
+    }
+    @MainActor private func close(_ id: Int) async {
+        guard !operationBusy, let holder = TerminalRegistry.shared.holderID(project: project, session: id) else { return }
+        operationBusy = true; defer { operationBusy = false }
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+            PersistentTerminal.arguments("close", project: project, id: holder), timeout: 12)
+        guard !Task.isCancelled else { return }
+        guard result.ok else { holderMessage = "Close was not acknowledged. " + String(result.combined.prefix(400)); return }
         TerminalRegistry.shared.close(project: project, session: id)
-        sessionIDs = TerminalRegistry.shared.ids(for: project)
-        selected = TerminalRegistry.shared.selectedSession(for: project) ?? sessionIDs.first
+        await sync()
     }
+
 }
 
 // ShellTab is the Shell-tab container: a real interactive Terminal (default)
@@ -324,7 +380,7 @@ struct ShellTab: View {
             .padding(.horizontal).padding(.top, Space.sm)
 
             if mode == "terminal" {
-                TerminalTabView(project: project, workingDir: workingDir)
+                TerminalTabView(project: project, workingDir: workingDir, commandemPath: model.commandemPath)
             } else {
                 ShellPaneView(project: project, workingDir: workingDir, model: model)
             }
