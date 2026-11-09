@@ -58,3 +58,35 @@ its 1001-record retention/gap controls passed in Unit 1. No duplicate repair.
 The required Unit 2 text gate passes. Installed/live-owner app behavior and
 full suites remain unverified. Evidence: `/tmp/codex-post-talk.f9FvBu/unit2-*`
 and `renders/unit2-first-open-overview-v3.png` under that same private root.
+
+## Chat checks built
+
+An explicit Mission-check action on a fresh chat creates a dedicated Git
+workspace at a clean recorded base, with a frozen reviewed/preflighted Mission
+gate. Successful proxy results bind the actual provider/Profile/session. The
+owner can then request a local check or a read-only Debrief without sending a
+provider prompt. Ordinary shared/old chats remain Unverified. Recorded chat
+candidates appear separately from queued-job totals; there are no invented
+AgentRun receipts, tokens or cost.
+
+Real temporary-repository checker controls demonstrated bad-to-good candidate
+rejection/pass without changing the chat index. Moving inputs, edited gate or
+control fixtures, cross-account reuse, failed turns, changed registration,
+incognito and self-authorization refuse certification. No-op/already-green work
+stays Unverified. Later failed or missing attempts cannot restore an old pass;
+unknown additive scope fields survive binding. These negative results were
+observed before the corresponding fixes and retained.
+
+All 86 selected native methods passed, including exact action routing, private
+and busy guards, unknown-result labels, scoped summary counts and a panel
+fixture render that was inspected. The initial parent-expression compiler
+failure is retained; separating presentation fixed it before the successful
+run. Final focused Go controls, help goldens and vet passed. Exact CLI
+reference validation is recorded separately. The Unit 3 text gate is checked.
+
+Live providers, owner-window interactions, app restoration and full suites
+remain unverified. Same-user local evidence is not cryptographically
+authenticated or an OS security boundary. A recorded candidate pass does not
+certify subsequent edits. The implementation is private; no land/install/push.
+Evidence: `/tmp/codex-post-talk.f9FvBu/unit3-*` and
+`renders/unit3-mission-checks.png` in that private root.

@@ -249,8 +249,9 @@ func agentSelfGate(args []string) (bool, int) {
 	// launch --execute starts an agent run through enqueue/autopilot; the bare
 	// preview writes and spends nothing and stays allowed.
 	launchExecute := pluginExecuteGatedVerbs[verb] && argsHaveFlag(args, "execute")
+	chatCheckEffect := verb == "gate" && strings.HasPrefix(gateOperation(args), "chat-") && gateOperation(args) != "chat-debrief"
 	manifestWrite := verb == "manifest" && argsHaveFlag(args, "write")
-	if verb == "" || (!agentSelfVerbs[verb] && !manifestWrite && !launchExecute && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	if verb == "" || (!agentSelfVerbs[verb] && !chatCheckEffect && !manifestWrite && !launchExecute && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !fleetAddManaged && !releaseEffect && !quickRunEffect && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -299,6 +300,10 @@ func pluginFleetGate(args []string) (bool, int) {
 	}
 	if verb == "clis" && argsHaveFlag(args, "update") {
 		fmt.Fprintln(os.Stderr, "commandem: CLI updates are refused for a plugin-invoked commandem. Read-only tracking and --dry-run remain available; run software updates yourself.")
+		return true, 1
+	}
+	if verb == "gate" && strings.HasPrefix(gateOperation(args), "chat-") && gateOperation(args) != "chat-debrief" {
+		fmt.Fprintln(os.Stderr, "commandem: chat check creation/execution is owner-only; plugins may read Debrief.")
 		return true, 1
 	}
 	if verb == "gate" && gateOperation(args) == "preflight" {

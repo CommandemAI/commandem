@@ -54,10 +54,31 @@ type gateDraftInput struct {
 
 func cmdGate(cmd *cobra.Command, args []string) int {
 	if len(args) != 2 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem gate <list|draft|show|validate|resolve|preflight> <project> [--id ID|--file PATH]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem gate <list|draft|show|validate|resolve|preflight|chat-create|chat-check|chat-debrief> <project> [--id ID|--file PATH]")
 		return 2
 	}
 	action := args[0]
+	if strings.HasPrefix(action, "chat-") {
+		for _, flag := range []string{"file", "apply", "no-write", "max-age"} {
+			if cmd.Flags().Changed(flag) {
+				fmt.Fprintln(os.Stderr, "commandem: chat checks use their exact Mission attachment and fixed 24-hour preflight ceiling; catalog flags are not accepted")
+				return 2
+			}
+		}
+		if action != "chat-create" && (cmd.Flags().Changed("agent") || cmd.Flags().Changed("account")) {
+			fmt.Fprintln(os.Stderr, "commandem: provider and Profile belong to the existing chat epoch; select them with chat-create")
+			return 2
+		}
+		id, _ := cmd.Flags().GetString("id")
+		operation := strings.TrimPrefix(action, "chat-")
+		request := []string{operation, args[1], id}
+		if operation == "create" {
+			provider, _ := cmd.Flags().GetString("agent")
+			account, _ := cmd.Flags().GetString("account")
+			request = append(request, provider, account)
+		}
+		return cmdChatCheck(cmd, request)
+	}
 	if action != "list" && action != "draft" && action != "show" && action != "validate" && action != "resolve" && action != "preflight" {
 		fmt.Fprintf(os.Stderr, "commandem: unknown gate operation %q (want list|draft|show|validate|resolve|preflight).\n", action)
 		return 2

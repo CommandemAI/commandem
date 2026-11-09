@@ -13,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/activity"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/project"
@@ -113,6 +114,7 @@ type MissionCounts struct {
 	Later int `json:"later"`
 }
 type Dashboard struct {
+	ChatChecks    *chatchecks.Summary     `json:"chat_checks,omitempty"`
 	SchemaVersion int                     `json:"schema_version"`
 	Project       Identity                `json:"project"`
 	ObservedAt    time.Time               `json:"observed_at"`
@@ -130,6 +132,7 @@ type Dashboard struct {
 	Sources map[string]Source `json:"sources"`
 }
 type Inputs struct {
+	ChatChecks     *chatchecks.Summary
 	Identity       Identity
 	Now            time.Time
 	Lanes          chatlanes.Snapshot
@@ -287,7 +290,7 @@ func disabledActions() Actions {
 // sessions remain separate rows. No title, preview, provider default or timing
 // heuristic can supply a task/account/model or bind a receipt.
 func Build(in Inputs) Dashboard {
-	d := Dashboard{SchemaVersion: 1, Project: in.Identity, ObservedAt: in.Now.UTC(), AccountSlots: Slots{Status: "unavailable", Reason: "Account-bound lane capacity is not delivered."}, Limits: []string{"Only explicitly marked process observations verify runtime identity; delivery and account capacity remain unverified."}, Sources: map[string]Source{"lanes": in.LaneSource, "runs": in.RunSource, "receipts": in.ReceiptSource, "snapshot": in.SnapshotSource}}
+	d := Dashboard{ChatChecks: in.ChatChecks, SchemaVersion: 1, Project: in.Identity, ObservedAt: in.Now.UTC(), AccountSlots: Slots{Status: "unavailable", Reason: "Account-bound lane capacity is not delivered."}, Limits: []string{"Only explicitly marked process observations verify runtime identity; delivery and account capacity remain unverified."}, Sources: map[string]Source{"lanes": in.LaneSource, "runs": in.RunSource, "receipts": in.ReceiptSource, "snapshot": in.SnapshotSource}}
 	rows := []TrackerRow{}
 	used := map[int]bool{}
 	if available(in.LaneSource) {

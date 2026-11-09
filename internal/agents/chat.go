@@ -465,6 +465,7 @@ type ChatImageReference struct {
 
 // ChatOpts configures one proxy session.
 type ChatOpts struct {
+	CheckScopeID         string // explicit isolated Mission-check epoch; no ordinary chat default
 	approvalConversation string
 	toolGrantProvider    string
 	Project              string // display name (lock + hello)
@@ -2396,6 +2397,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	var roadmap *sessionRoadmapRecorder
 	if !opts.Incognito {
 		roadmap = newSessionRoadmapRecorder(opts.Project, "claude", opts.Account)
+		roadmap.checkScopeID = opts.CheckScopeID
 	}
 	// claudeWriter indirects classifyInput's out-of-band interrupt write
 	// target so it survives a reconnect respawn (see spawnClaudeAttempt and

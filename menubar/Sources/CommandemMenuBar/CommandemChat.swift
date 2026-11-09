@@ -1998,6 +1998,7 @@ final class CommandemChat {
     // Provider is part of the registry identity. Keeping it explicit lets a
     // pane switch between live provider runtimes without relaunching either.
     @ObservationIgnored var registryAgent = "claude"
+    @ObservationIgnored var checkScopeID: String? = nil
     // App-instance routing only: survives provider-process restarts, expires
     // when this chat is replaced. Never a provider session or permission ID.
     @ObservationIgnored let announceLaneID = UUID().uuidString.lowercased()
@@ -2309,7 +2310,7 @@ final class CommandemChat {
         let isClaude = agent.isEmpty || agent == "claude"
         p.arguments = Self.launchArguments(project: project, mode: mode, resume: resume,
                                            fork: fork, model: model, effort: effort, agent: agent,
-                                           account: account, workbench: workbench)
+                                           account: account, workbench: workbench && checkScopeID == nil)
         if authorizeProjectPrivacy {
             guard var authorizedArguments = p.arguments, authorizedArguments.last == project else { return }
             authorizedArguments.insert(contentsOf: ["--authorize-project-privacy", "--privacy-override-client=chat-v1"],
@@ -2355,6 +2356,8 @@ final class CommandemChat {
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
+        env.removeValue(forKey: "COMMANDEM_CHAT_CHECK_SCOPE")
+        if let checkScopeID, !privacyMode.usesEphemeralRetention { env["COMMANDEM_CHAT_CHECK_SCOPE"] = checkScopeID }
         if privacyMode.usesEphemeralRetention {
             env["COMMANDEM_CHAT_INCOGNITO"] = "1"
         } else {

@@ -17,7 +17,9 @@ import (
 	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"path/filepath"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,
@@ -179,6 +181,29 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: --account is unavailable with --agent %s\n", agentName)
 		return 2
 	}
+	checkScopeID := os.Getenv("COMMANDEM_CHAT_CHECK_SCOPE")
+	if checkScopeID != "" {
+		if useWorkbench {
+			fmt.Fprintln(os.Stderr, "commandem: choose the isolated chat scope or the shared agent workbench, not both")
+			return 1
+		}
+		provider := agentName
+		if provider == "" {
+			provider = "claude"
+		}
+		scope, err := chatchecks.Default().Route(cmd.Context(), checkScopeID, cfg.Name, provider, accountName, resume, incognitoMode)
+		root, rootErr := filepath.EvalSymlinks(cfg.WorkingDir)
+		if err != nil || rootErr != nil || root != scope.Root {
+			fmt.Fprintln(os.Stderr, "commandem: isolated chat scope is unavailable or its project/profile changed:", err)
+			return 1
+		}
+		copyConfig := *cfg
+		copyConfig.WorkingDir = scope.Workspace
+		cfg = &copyConfig
+		if resume == "" {
+			resume = scope.SessionID
+		}
+	}
 	if useWorkbench {
 		// Resolve only supported agents here so an explicit typo retains the
 		// existing, more useful "agent is not supported" error below.
@@ -320,6 +345,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Fprintf(os.Stderr, "commandem: chat --agent %s runs under %s.\n", agentName, posture)
 		opts := agents.ChatOpts{
+			CheckScopeID:          checkScopeID,
 			Project:               cfg.Name,
 			WorkingDir:            cfg.WorkingDir,
 			AgentHome:             agentHome,
@@ -359,6 +385,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	}
 
 	opts := agents.ChatOpts{
+		CheckScopeID:  checkScopeID,
 		Project:       cfg.Name,
 		WorkingDir:    cfg.WorkingDir,
 		AgentHome:     agentHome,

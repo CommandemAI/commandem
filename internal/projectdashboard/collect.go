@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -286,6 +287,11 @@ func Collect(ctx context.Context, cfg registry.ProjectConfig, paths Paths, now t
 				in.NewsSource.AsOf = &at
 			}
 		}
+	}
+	if paths.Snapshot != "" {
+		history := chatchecks.Store{Root: filepath.Join(filepath.Dir(paths.Snapshot), "chat-checks")}
+		summary, _ := history.Summary(cfg.Name, cfg.WorkingDir)
+		in.ChatChecks = &summary
 	}
 	return Build(in)
 }

@@ -1,0 +1,426 @@
+package chatchecks
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/Scarcrux/commandem/internal/worktree"
+)
+
+type Attempt struct {
+	Sequence     int                         `json:"sequence"`
+	Project      string                      `json:"project"`
+	Provider     string                      `json:"provider"`
+	Account      string                      `json:"account"`
+	ID           string                      `json:"id"`
+	ScopeID      string                      `json:"scope_id"`
+	SubjectKind  string                      `json:"subject_kind"`
+	SessionID    string                      `json:"session_id"`
+	MissionRef   string                      `json:"mission_ref"`
+	Base         string                      `json:"base"`
+	Candidate    string                      `json:"candidate"`
+	GateRevision string                      `json:"gate_revision"`
+	Status       string                      `json:"status"`
+	Reason       string                      `json:"reason"`
+	Files        []string                    `json:"files"`
+	Preflight    *gatecontract.GatePreflight `json:"preflight,omitempty"`
+	Baseline     *gatecontract.GateResult    `json:"baseline,omitempty"`
+	Result       *gatecontract.GateResult    `json:"result,omitempty"`
+	StartedAt    time.Time                   `json:"started_at"`
+	FinishedAt   time.Time                   `json:"finished_at"`
+}
+type capturedFile struct {
+	Name string
+	Data []byte
+	Mode os.FileMode
+}
+type capture struct {
+	Head   string
+	Patch  []byte
+	Added  []capturedFile
+	Files  []string
+	Digest string
+	Kinds  map[string]string
+}
+
+func captureScope(ctx context.Context, v Scope) (capture, error) {
+	var c capture
+	if _, err := git(ctx, v.Workspace, nil, "merge-base", "--is-ancestor", v.Base, "HEAD"); err != nil {
+		return c, errors.New("chat branch no longer descends from its recorded base")
+	}
+	h, err := git(ctx, v.Workspace, nil, "rev-parse", "HEAD")
+	if err != nil {
+		return c, err
+	}
+	c.Head = strings.TrimSpace(string(h))
+	c.Patch, err = git(ctx, v.Workspace, nil, "diff", "--binary", "--no-ext-diff", "--no-textconv", v.Base, "--")
+	if err != nil {
+		return c, err
+	}
+	if len(c.Patch) > 32<<20 {
+		return c, errors.New("chat diff exceeds the 32 MiB capture bound")
+	}
+	tracked, err := git(ctx, v.Workspace, nil, "diff", "--name-status", "--no-renames", "-z", v.Base, "--")
+	if err != nil {
+		return c, err
+	}
+	c.Kinds = map[string]string{}
+	parts := bytes.Split(bytes.TrimSuffix(tracked, []byte{0}), []byte{0})
+	if len(tracked) > 0 {
+		if len(parts)%2 != 0 {
+			return c, errors.New("changed-path report is incomplete")
+		}
+		for i := 0; i < len(parts); i += 2 {
+			kind := string(parts[i])
+			if kind != "A" && kind != "M" && kind != "D" {
+				return c, errors.New("unsupported chat path mutation")
+			}
+			c.Kinds[string(parts[i+1])] = kind
+		}
+	}
+	unknown, err := git(ctx, v.Workspace, nil, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return c, err
+	}
+	for _, name := range bytes.Split(unknown, []byte{0}) {
+		if len(name) == 0 {
+			continue
+		}
+		c.Kinds[string(name)] = "A"
+	}
+	if len(c.Kinds) > 500 {
+		return c, errors.New("chat changes exceed the 500-path capture bound")
+	}
+	var body bytes.Buffer
+	body.WriteString(v.Base)
+	body.WriteString(c.Head)
+	body.Write(c.Patch)
+	for name := range c.Kinds {
+		c.Files = append(c.Files, name)
+	}
+	sort.Strings(c.Files)
+	total := len(c.Patch)
+	for _, name := range c.Files {
+		path := filepath.Join(v.Workspace, name)
+		rel, err := filepath.Rel(v.Workspace, path)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(name) {
+			return c, errors.New("changed path leaves chat workspace")
+		}
+		if c.Kinds[name] == "D" {
+			continue
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return c, fmt.Errorf("chat path %q is unreadable or not a regular file", name)
+		}
+		canonical, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return c, err
+		}
+		canonicalRoot, err := filepath.EvalSymlinks(v.Workspace)
+		if err != nil {
+			return c, err
+		}
+		r, err := filepath.Rel(canonicalRoot, canonical)
+		if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+			return c, errors.New("chat path resolves outside its workspace")
+		}
+		if info.Size() > 32<<20 {
+			return c, errors.New("changed file exceeds capture bound")
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return c, err
+		}
+		total += len(b)
+		if total > 32<<20 {
+			return c, errors.New("chat changes exceed aggregate capture bound")
+		}
+		if _, err := git(ctx, v.Workspace, nil, "ls-files", "--error-unmatch", "--", name); err != nil {
+			c.Added = append(c.Added, capturedFile{name, b, info.Mode().Perm()})
+		}
+		body.WriteString(name)
+		body.WriteString(info.Mode().String())
+		body.WriteString(digest(b))
+	}
+	c.Digest = digest(body.Bytes())
+	return c, nil
+}
+func allowed(name string, patterns []string) bool {
+	for _, p := range patterns {
+		if p == "**" {
+			return true
+		}
+		if strings.HasSuffix(p, "/**") && strings.HasPrefix(name, strings.TrimSuffix(p, "**")) {
+			return true
+		}
+		if ok, err := filepath.Match(p, name); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
+func mutationGuard(v Scope, c capture, gate gatecontract.GateContract) error {
+	var scan []verifyguard.File
+	for _, name := range c.Files {
+		patterns := gate.MutationPolicy.Change
+		switch c.Kinds[name] {
+		case "A":
+			patterns = gate.MutationPolicy.Add
+		case "D":
+			patterns = gate.MutationPolicy.Delete
+		}
+		if !allowed(name, patterns) {
+			return fmt.Errorf("Mission mutation policy does not allow %s of %q", c.Kinds[name], name)
+		}
+		if strings.HasSuffix(name, ".go") {
+			var b []byte
+			var err error
+			if c.Kinds[name] != "D" {
+				b, err = os.ReadFile(filepath.Join(v.Workspace, name))
+				if err != nil {
+					return err
+				}
+			}
+			scan = append(scan, verifyguard.File{Path: name, Content: string(b), Changed: true, Added: c.Kinds[name] == "A", Deleted: c.Kinds[name] == "D"})
+		}
+	}
+	if len(verifyguard.Severe(verifyguard.Scan(scan))) > 0 {
+		return errors.New("Go verifier integrity guard requires review of the changed source or tests")
+	}
+	return nil
+}
+func behavioralRed(c gatecontract.GateContract, r gatecontract.GateResult) bool {
+	if r.Status != gatecontract.ResultRejected {
+		return false
+	}
+	kinds := map[string]gatecontract.CheckKind{}
+	for _, claim := range c.Claims {
+		for _, check := range claim.Checks {
+			kinds[claim.ID+"/"+check.ID] = check.Kind
+		}
+	}
+	for _, claim := range r.Claims {
+		for _, check := range claim.Checks {
+			k := kinds[claim.ClaimID+"/"+check.CheckID]
+			if check.Status == gatecontract.ResultRejected && (k == gatecontract.CheckCommand || k == gatecontract.CheckTest || k == gatecontract.CheckArtifact) {
+				return true
+			}
+		}
+	}
+	return false
+}
+func redactResult(r *gatecontract.GateResult) {
+	if r == nil {
+		return
+	}
+	for i := range r.Claims {
+		for j := range r.Claims[i].Checks {
+			r.Claims[i].Checks[j].Detail, _ = secrets.Redact(r.Claims[i].Checks[j].Detail)
+		}
+	}
+}
+
+// Check records every admitted attempt, including refusal/inconclusive outcomes.
+// A frozen checkout is evaluated; the live chat's index is never touched.
+func (s Store) Check(ctx context.Context, id string, runner gatecontract.CommandRunner) (a Attempt, err error) {
+	v, err := s.Load(id)
+	if err != nil {
+		return a, err
+	}
+	p, _ := s.path(id)
+	release, err := store.Lock(p)
+	if err != nil {
+		return a, err
+	}
+	defer release()
+	v, err = s.Load(id)
+	if err != nil {
+		return a, err
+	}
+	if v.CheckSequence >= 2048 {
+		return a, errors.New("this chat reached the 2048-check read bound; history is preserved; review before creating a new epoch")
+	}
+	v.CheckSequence++
+	if err := s.save(v); err != nil {
+		return a, fmt.Errorf("cannot reserve durable chat-check order: %w", err)
+	}
+	a = Attempt{Sequence: v.CheckSequence, Project: v.Project, Provider: v.Provider, Account: v.Account, ID: nonce(), ScopeID: id, SubjectKind: "chat", SessionID: v.SessionID, MissionRef: v.MissionRef, Base: v.Base, GateRevision: v.GateRevision, Status: "inconclusive", Files: []string{}, StartedAt: time.Now().UTC()}
+	defer func() {
+		if err != nil {
+			a.Reason = "Chat check could not establish a bound verdict: " + err.Error()
+		}
+		a.Reason, _ = secrets.Redact(a.Reason)
+		if a.Preflight != nil {
+			for i := range a.Preflight.Checks {
+				for _, control := range []*gatecontract.ControlEvidence{a.Preflight.Checks[i].Negative, a.Preflight.Checks[i].Positive} {
+					if control != nil {
+						control.OutputExcerpt, _ = secrets.Redact(control.OutputExcerpt)
+					}
+				}
+			}
+		}
+		redactResult(a.Baseline)
+		redactResult(a.Result)
+		a.FinishedAt = time.Now().UTC()
+		b, e := json.MarshalIndent(a, "", "  ")
+		if e == nil && len(b) > 4<<20 {
+			e = errors.New("chat check record exceeds its 4 MiB write bound")
+		}
+		if e == nil {
+			e = store.WriteAtomic(filepath.Join(s.Root, id, "checks", fmt.Sprintf("%020d-%s.json", a.Sequence, a.ID)), append(b, '\n'), 0600)
+		}
+		if e != nil {
+			err = fmt.Errorf("chat check evidence could not be saved: %w", e)
+			a.Status = "inconclusive"
+			a.Reason = "Check evidence could not be saved; no bound verdict is available."
+		}
+	}()
+	if _, err := s.Route(ctx, id, v.Project, v.Provider, v.Account, v.SessionID, false); err != nil {
+		return a, err
+	}
+	if v.SessionID == "" || v.FirstSuccessfulTurn == nil {
+		return a, errors.New("no successful provider turn is bound to this isolated chat; it remains Unverified")
+	}
+	raw, err := os.ReadFile(filepath.Join(v.Workspace, v.GatePath))
+	if err != nil || digest(raw) != v.GateSHA256 {
+		return a, errors.New("Mission checker changed since this chat scope was created")
+	}
+	gate, err := gatecontract.DecodeContract(raw)
+	if err != nil || gate.Revision != v.GateRevision || gate.Readiness(time.Now(), 24*time.Hour) != gatecontract.ReadinessPreflighted {
+		return a, errors.New("frozen Mission gate is unavailable or stale")
+	}
+	captured, err := captureScope(ctx, v)
+	if err != nil {
+		return a, err
+	}
+	a.Candidate = captured.Digest
+	a.Files = captured.Files
+	if err := mutationGuard(v, captured, gate); err != nil {
+		return a, err
+	}
+	base, err := worktree.CreateAt(v.Root, "chat-baseline", a.ID, v.Base)
+	if err != nil {
+		return a, err
+	}
+	defer base.Discard()
+	candidate, err := worktree.CreateAt(v.Root, "chat-candidate", a.ID, v.Base)
+	if err != nil {
+		return a, err
+	}
+	defer candidate.Discard()
+	if len(captured.Patch) > 0 {
+		if _, err := git(ctx, candidate.Dir, captured.Patch, "apply", "--binary", "-"); err != nil {
+			return a, err
+		}
+	}
+	for _, f := range captured.Added {
+		p := filepath.Join(candidate.Dir, f.Name)
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+			return a, err
+		}
+		if err := os.WriteFile(p, f.Data, f.Mode); err != nil {
+			return a, err
+		}
+	}
+	after, err := captureScope(ctx, v)
+	if err != nil || after.Digest != captured.Digest {
+		return a, errors.New("chat changed during candidate capture; no verdict is bound")
+	}
+	baseScope := v
+	baseScope.Workspace = base.Dir
+	beforeBase, err := captureScope(ctx, baseScope)
+	if err != nil {
+		return a, err
+	}
+	copyScope := v
+	copyScope.Workspace = candidate.Dir
+	beforeCandidate, err := captureScope(ctx, copyScope)
+	if err != nil {
+		return a, err
+	}
+	preflight := gatecontract.Preflight(ctx, gate, candidate.Dir, time.Now(), runner)
+	a.Preflight = &preflight
+	if preflight.Status != gatecontract.PreflightPassed {
+		return a, errors.New("candidate controls or protected inputs no longer qualify the frozen gate")
+	}
+	gate.Preflight = &preflight
+	baseline := gatecontract.Evaluate(ctx, gate, base.Dir, "chat:"+id+":base", false, runner)
+	a.Baseline = &baseline
+	result := gatecontract.Evaluate(ctx, gate, candidate.Dir, "chat:"+id+":"+a.ID, len(captured.Files) > 0, runner)
+	a.Result = &result
+	afterBase, berr := captureScope(ctx, baseScope)
+	afterCandidate, err := captureScope(ctx, copyScope)
+	afterLive, lerr := captureScope(ctx, v)
+	if err != nil || lerr != nil || berr != nil || afterBase.Digest != beforeBase.Digest || afterCandidate.Digest != beforeCandidate.Digest || afterLive.Digest != captured.Digest {
+		return a, errors.New("chat or evaluated candidate changed during checking; retained result is not a bound verdict")
+	}
+	switch {
+	case result.Status == gatecontract.ResultRejected || result.Status == gatecontract.ResultTampered:
+		a.Status = "failed"
+		a.Reason = "The isolated candidate failed its frozen Mission check."
+	case result.Status == gatecontract.ResultInfrastructureError || result.Status == gatecontract.ResultInconclusive:
+		a.Status = "inconclusive"
+		a.Reason = "The gate could not establish an outcome."
+	case len(captured.Files) == 0 || !behavioralRed(gate, baseline):
+		a.Status = "unverified"
+		a.Reason = "No nonvacuous baseline rejection and changed candidate pair was established."
+	case result.Status == gatecontract.ResultPassed:
+		a.Status = "verified"
+		a.Reason = "The isolated chat candidate passed its frozen Mission gate after a behavioral baseline rejection."
+	default:
+		a.Reason = "The gate did not establish a changed-candidate pass."
+	}
+	return a, nil
+}
+
+type Debrief struct {
+	SubjectKind  string   `json:"subject_kind"`
+	Scope        Scope    `json:"scope"`
+	Status       string   `json:"status"`
+	Latest       *Attempt `json:"latest_check"`
+	Checks       int      `json:"checks"`
+	CostEvidence string   `json:"cost_evidence"`
+	Limitations  []string `json:"limitations"`
+}
+
+func (s Store) Debrief(ctx context.Context, id string) (Debrief, error) {
+	v, err := s.Load(id)
+	if err != nil {
+		return Debrief{}, err
+	}
+	d := Debrief{SubjectKind: "chat", Scope: v, Status: "unverified", CostEvidence: "not_reported", Limitations: []string{"Isolated-workspace attribution is not proof of which same-user process wrote each byte.", "Same-user mutable local records are not cryptographically authenticated.", "No paid run or cost is invented. Existing shared/older chat work is not certified.", "Unicode Foundation argument transport and live provider/app restoration require separate qualification."}}
+	budget := 32 << 20
+	records, err := s.history(v, &budget)
+	if err != nil {
+		return d, err
+	}
+	d.Checks = len(records)
+	if len(records) > 0 {
+		last := records[len(records)-1]
+		d.Latest = &last
+	}
+	if d.Latest != nil {
+		d.Status = d.Latest.Status
+		if d.Status == "verified" {
+			current, err := captureScope(ctx, v)
+			if err != nil || current.Digest != d.Latest.Candidate {
+				d.Status = "unverified"
+				d.Limitations = append(d.Limitations, "Workspace changed or cannot be read since the retained check; current work is unchecked.")
+			}
+		}
+	}
+	return d, nil
+}

@@ -167,12 +167,14 @@ Weekly work summary across registered projects (workbenches hidden by default).
 | `--send` | Delivery method: ntfy or email. |
 | `--tag` | Filter to projects with this tag. |
 
-### `commandem gate <list|draft|show|validate|resolve|preflight> <project>`
+### `commandem gate <list|draft|show|validate|resolve|preflight|chat-create|chat-check|chat-debrief> <project>`
 
-Catalog, draft, inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.
+Catalog and preflight Gate contracts, or create isolated Mission chat workspaces, check their captured changes and read chat Debriefs; never starts a provider turn.
 
 | flag | meaning |
 |---|---|
+| `--account` | Provider Profile identity for chat-create. |
+| `--agent` | Provider identity for chat-create; no provider is started. |
 | `--apply` | Save preflight evidence into the contract (default: no writes). |
 | `--file` | Project-relative contract path; overrides --id. |
 | `--id` | Contract id under .commandem/gates (default.json or the only contract when omitted). |

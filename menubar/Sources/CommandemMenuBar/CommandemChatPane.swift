@@ -64,6 +64,7 @@ struct ChatPaneView: View {
     // Stable from the first default-transcript mount, including before the
     // optional saved-history projection is ready. No per-token observation.
     @State private var savedHistoryOwner = ChatHistoryOwnerBox()
+    @State private var showingMissionChecks = false
     @State private var savedHistoryPresentation: ChatHistoryPresentation? = nil
 
     #if DEBUG
@@ -418,6 +419,7 @@ struct ChatPaneView: View {
 
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
     var effectiveResume: String? {
+        if chat.checkScopeID != nil { return nil } // the Go scope owns its actual session resume
         guard !privacyMode.usesEphemeralRetention else { return nil }
         // Shared with the launch pass; saved live sessions are provider-owned.
         return CommandemChat.resumeID(agent: chatAgent, pick: pick, project: project,
@@ -456,6 +458,7 @@ struct ChatPaneView: View {
     }
 
     var sessionLabel: String {
+        if chat.checkScopeID != nil { return "Isolated Mission chat" }
         if privacyMode.usesEphemeralRetention { return privacyMode.label }
         return Self.providerSafeSessionLabel(agent: chatAgent, pick: pick,
                                              effectiveResume: effectiveResume)
@@ -494,7 +497,7 @@ struct ChatPaneView: View {
         // the identity. Pane keys add nothing: their identities, and every
         // running chat's controlKey, stay byte-identical.
         let tab = ChatRegistry.isChatTabKey(chatNamespace) ? "|pane:\(chatNamespace)" : ""
-        let identity = checkout + account + "|privacy:\(privacyMode.rawValue)" + tab
+        let identity = checkout + account + "|privacy:\(privacyMode.rawValue)" + tab + (chat.checkScopeID.map { "|check:" + $0 } ?? "")
         return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
     }
 
@@ -1363,6 +1366,14 @@ struct ChatPaneView: View {
                 .equatable()
                 .id(noticeOwner)
 
+            HStack {
+                Spacer()
+                Button(chat.checkScopeID == nil ? "Mission checks…" : "Mission checks and Debrief…") { showingMissionChecks = true }
+                    .buttonStyle(.link).font(.caption)
+                    .disabled(privacyMode.usesEphemeralRetention)
+                    .accessibilityIdentifier("chat.check.open")
+            }.padding(.horizontal, Space.md).padding(.vertical, 3)
+
             if showFind { findBar }
 
 
@@ -1773,7 +1784,7 @@ struct ChatPaneView: View {
             // (field report 2026-08-22). Captured BEFORE stop() in case teardown
             // clears it; a fresh chat with no turn yet has no id and falls back.
             let resumeTarget = privacyMode.usesEphemeralRetention ? nil
-                : chat.restartResume(agent: chatAgent, pick: pick, project: project,
+                : chat.checkScopeID != nil ? chat.sessionID : chat.restartResume(agent: chatAgent, pick: pick, project: project,
                                      account: agentAccount)
             chat.stop()
             chat.controlKey = chatKey
@@ -2205,6 +2216,7 @@ struct ChatPaneView: View {
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
         // property, so it costs nothing until the sheet is opened.
         .background(agentSetupPresentation)
+        .background(missionChecksPresentation)
         .background(ChatHistoryPaneBinding(
             chat: chat, project: project,
             enabled: !ChatListView.enabled && !AppKitTranscriptView.enabled,
@@ -2224,6 +2236,36 @@ struct ChatPaneView: View {
             } else {
                 ChatDraftPrefs.setDraft(draft, for: key)
             }
+        }
+    }
+
+    private var missionChecksPresentation: some View {
+        EmptyView()
+        .onChange(of: pick) { old, new in
+            if old != new, chat.checkScopeID != nil {
+                chat.checkScopeID = nil
+                chat.notice = "Conversation selection left the checked workspace. New chat work is Unverified; the previous workspace is retained."
+            }
+        }
+        .onChange(of: reloadNonce) { old, new in
+            if old != new, chat.checkScopeID != nil {
+                chat.checkScopeID = nil
+                chat.notice = "Conversation selection left the checked workspace. New chat work is Unverified; the previous workspace is retained."
+            }
+        }
+        .onChange(of: privacyMode) { _, mode in
+            if mode.usesEphemeralRetention { chat.checkScopeID = nil }
+        }
+        .sheet(isPresented: $showingMissionChecks) {
+            ChatChecksPane(commandemPath: model.commandemPath, project: project,
+                provider: chatAgent, account: agentAccount, chat: chat,
+                ephemeral: privacyMode.usesEphemeralRetention) { scope in
+                    guard showingMissionChecks, !chat.hasMessages, chat.sessionID == nil, !chat.busy else { return }
+                    chat.stop()
+                    chat.checkScopeID = scope.id
+                    chat.controlKey = chatKey
+                    reconnectChat()
+                }
         }
     }
 

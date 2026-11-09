@@ -1,7 +1,7 @@
 # Chat Mission checks: phase 1 scope and evidence
 
-Status: agent-authored design notes; no chat-check implementation or real chat
-verdict is claimed. Scope decision remains with the owner.
+Status: owner selected isolated chat workspaces on 2026-11-07. Implementation is private and focused validation passed; no delivered or
+live-provider verdict is claimed.
 
 ## Trigger and evidence
 
@@ -28,7 +28,7 @@ Current source facts:
 These facts were established by source inspection, not a live chat/provider
 experiment. No paid turn or live OS-post qualification was performed.
 
-## Scope choice needed before implementation
+## Scope options recorded before implementation
 
 1. **Isolated check scope (recommended).** An explicit Mission-linked chat owns
    an isolated Git worktree created from a recorded clean base before its first
@@ -82,8 +82,8 @@ Unverified; linking an old session does not certify its past edits.
 
 Use owned temporary Git repositories, HOME/state, provider stand-ins and actual
 local checker subprocesses. No paid turns, live credentials, app installation,
-notification delivery, push or full-suite run. This is a proposed sample; it
-has not run and has no PASS verdict.
+notification delivery, push or full-suite run. The following criteria were recorded before the sample; the later verdicts
+are recorded below.
 
 - A known-bad candidate must be rejected and a repaired candidate must pass
   through the same real gate/checker. Retain literal exit/result evidence.
@@ -117,3 +117,62 @@ is not live-provider, release, attribution-for-old-chats or full-app proof.
 
 No public material, rollout, install or integration action is part of this
 source-only design unit.
+
+## Owner-selected implementation, 2026-11-07
+
+The post-talk queue explicitly chooses the isolated option. Create one durable
+Git worktree per check epoch from a clean recorded base before starting that
+chat. Freeze the uniquely attached, reviewed/preflighted Mission gate. Existing
+or shared conversations are not moved retroactively. A successful provider
+turn binds its actual session; failures and incognito never mint a binding.
+
+The local `gate chat-create`, `gate chat-check` and `gate chat-debrief` entries create the scope, checks it on explicit request,
+and reads a session Debrief. Capture tracked and nonignored untracked changes
+into a separate checkout without staging the chat's index. Compare the scope
+before and after capture/evaluation; moving inputs or modified checker bytes
+make the attempt inconclusive. A known-bad base must reject behaviorally, and
+the changed candidate must pass; already-green/no-op work stays Unverified.
+The evidence records a chat scope, not an invented AgentRun or paid receipt.
+
+App integration is an explicit Mission-checks action on a fresh empty chat.
+It never auto-sends, auto-runs a gate or closes a Mission. The provider uses
+the scope's directory, with agent/account/session continuity guards. Check is
+disabled during a turn; Debrief is on request. Unknown historical chat work
+stays outside verified-job totals. This is attribution to an isolated workspace,
+not proof of which same-user process authored every byte and not an OS sandbox.
+
+Acceptance uses only temporary Git repositories/state and fake provider events:
+real shell GREEN/RED, moving inputs, gate edits, unrelated shared edits, failed
+turns, cross-account reuse, no-op work and incognito opposites. Every failed
+attempt is retained separately. Full app/provider and release behavior remains
+unverified until separately qualified.
+
+## Focused validation, 2026-11-09
+
+The actual command-handler sample rejects the bad candidate, accepts its
+repair, and preserves the chat index. Its checker receives a separate captured
+candidate and a clean behavioral baseline. Unrelated shared-root changes do not
+enter the epoch. Moving inputs, changed gate/control bytes, wrong Profile,
+changed registered root, no successful session, incognito and agent/plugin
+self-authorization all refuse certification. Already-green/no-change work stays
+Unverified. Successful fake-provider results bind the actual session; failed
+turns do not. Missing/reordered attempts cannot revive an older pass, and
+additive metadata survives later binding. These criteria pass in focused Go
+controls; no real provider was contacted.
+
+The native presentation and adjacent chat/dashboard controls pass all 86
+selected methods. The enlarged parent modifier chain initially failed Swift
+type checking before tests ran; extracting its presentation resolved that
+compiler failure. The Mission-check panel fixture was rendered and inspected.
+Focused Go controls, CLI help goldens, vet and the exact CLI reference contract
+are checked separately in the private evidence directory. A regenerated
+Monitor help golden also includes the existing audit's previously omitted
+`--observe` flag; no assertion was removed.
+
+Limits remain explicit: this is same-user workspace attribution, not proof of
+which process wrote a byte. Local JSON records are not cryptographically
+signed. A bound verdict describes the recorded candidate; later edits require a
+new check. Oversized/incomplete histories refuse instead of evicting evidence.
+No paid cost/run is invented. Live provider behavior, app relaunch restoration,
+Unicode Foundation argument transport and full release qualification were not
+verified. Ordinary shared or historical chats remain Unverified.

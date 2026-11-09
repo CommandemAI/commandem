@@ -10,6 +10,7 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
     let accountSlots: AccountSlots
     let missions: Section<MissionRow>
     let missionCounts: MissionCounts?
+    let chatChecks: ChatCheckSummary?
     let hasMissionCounts: Bool
     let news: Section<NewsRow>
     let needsYou: Section<OpaqueValue>
@@ -22,6 +23,7 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
         case schemaVersion = "schema_version", project, observedAt = "observed_at"
         case tracker, accountSlots = "account_slots", missions, news
         case missionCounts = "mission_counts"
+        case chatChecks = "chat_checks"
         case needsYou = "needs_you", health, usage, limits, sources
     }
 
@@ -37,6 +39,7 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
         tracker = try c.decode(Section<TrackerRow>.self, forKey: .tracker)
         accountSlots = try c.decode(AccountSlots.self, forKey: .accountSlots)
         missions = try c.decode(Section<MissionRow>.self, forKey: .missions)
+        chatChecks = try? c.decode(ChatCheckSummary.self, forKey: .chatChecks)
         hasMissionCounts = c.contains(.missionCounts)
         missionCounts = try? c.decode(MissionCounts.self, forKey: .missionCounts)
         news = try c.decode(Section<NewsRow>.self, forKey: .news)
@@ -158,6 +161,15 @@ struct ProjectDashboardSnapshot: Decodable, Equatable, Sendable {
         let open: CapabilityHint
         let steer: CapabilityHint
         let stop: CapabilityHint
+    }
+    struct ChatCheckSummary: Decodable, Equatable, Sendable {
+        let status: SourceStatus
+        let reason: String
+        let linked: Int, verified: Int, failed: Int, unverified: Int
+        var available: Bool {
+            status.isAvailable && [linked, verified, failed, unverified].allSatisfy { $0 >= 0 && $0 <= 512 }
+                && linked == verified + failed + unverified
+        }
     }
     struct MissionCounts: Decodable, Equatable, Sendable {
         let status: SourceStatus

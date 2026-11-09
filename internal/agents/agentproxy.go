@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/childenv"
 	"io"
 	"os"
@@ -57,11 +58,12 @@ type sessionHandoffRecorder struct {
 }
 
 type sessionRoadmapRecorder struct {
-	mu      sync.Mutex
-	project string
-	source  string
-	account string
-	pending []string
+	checkScopeID string
+	mu           sync.Mutex
+	project      string
+	source       string
+	account      string
+	pending      []string
 }
 
 func newSessionRoadmapRecorder(project, source, account string) *sessionRoadmapRecorder {
@@ -93,6 +95,11 @@ func (r *sessionRoadmapRecorder) complete(session string, succeeded bool) {
 	ref := r.pending[0]
 	r.pending = r.pending[1:]
 	r.mu.Unlock()
+	if r.checkScopeID != "" && succeeded {
+		if err := chatchecks.Default().BindTurn(r.checkScopeID, r.project, r.source, r.account, session, true); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: isolated chat remains Unverified:", err)
+		}
+	}
 	if succeeded && ref != "" && strings.TrimSpace(session) != "" {
 		_ = sessiongraph.RecordAnchor(sessiongraph.Anchor{
 			Project: r.project, Session: session, Source: r.source, Account: r.account, MissionRef: ref,
@@ -678,6 +685,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)
 					recordSessionRoadmap(opts.Project, result.sid, agent.Name(), opts.Account, result.roadmapRef)
+					if opts.CheckScopeID != "" && !opts.Incognito {
+						if err := chatchecks.Default().BindTurn(opts.CheckScopeID, opts.Project, agent.Name(), opts.Account, result.sid, true); err != nil {
+							fmt.Fprintln(os.Stderr, "commandem: isolated chat remains Unverified:", err)
+						}
+					}
 					recordLastChatSessionForAgent(opts.Project, agent.Name(), opts.Account, result.sid)
 				}
 				emit(*result.terminal)
