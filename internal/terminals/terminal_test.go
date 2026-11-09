@@ -1,0 +1,97 @@
+package terminals
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func TestRealHolderSurvivesNewManagerAndNeverRecreatesGoneSession(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS system screen integration")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	root, err := os.MkdirTemp("/tmp", "cmterm-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	work := t.TempDir()
+	m := Manager{Root: filepath.Join(root, "state"), Sockets: filepath.Join(root, "s"), Screen: "/usr/bin/screen"}
+	s, err := m.Create(ctx, "Project", work, "/bin/cat", nil)
+	defer m.Close(ctx, "Project", work, s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A separately initialized manager has no app memory or prior PTY.
+	restored := Manager{Root: m.Root, Sockets: m.Sockets, Screen: m.Screen}
+	list, err := restored.List("Project", work)
+	if err != nil || len(list) != 1 || list[0].State != "running" {
+		t.Fatalf("restore: %+v %v", list, err)
+	}
+	if _, _, err := restored.Attach("Other", work, s.ID); err == nil {
+		t.Fatal("cross-project attach admitted")
+	}
+	if _, _, err := restored.Attach("Project", t.TempDir(), s.ID); err == nil {
+		t.Fatal("changed project root admitted")
+	}
+	unavailable := restored
+	unavailable.Screen = "/not-a-terminal-holder"
+	unknown, err := unavailable.List("Project", work)
+	if err != nil || len(unknown) != 1 || unknown[0].State != "unknown" {
+		t.Fatalf("liveness must stay unknown: %+v %v", unknown, err)
+	}
+	if err := unavailable.Close(ctx, "Project", work, s.ID); err == nil {
+		t.Fatal("unknown holder was forgotten")
+	}
+	retained, err := restored.load(s.ID)
+	if err != nil {
+		t.Fatal("unknown close discarded reference")
+	}
+	retained.Socket = ""
+	if err := restored.save(retained); err != nil {
+		t.Fatal(err)
+	}
+	recovered, err := restored.List("Project", work)
+	if err != nil || len(recovered) != 1 || recovered[0].State != "running" {
+		t.Fatalf("interrupted readiness recovery: %+v %v", recovered, err)
+	}
+	if err := restored.Close(ctx, "Project", work, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := restored.Attach("Project", work, s.ID); err == nil {
+		t.Fatal("closed holder silently recreated")
+	}
+	list, err = restored.List("Project", work)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("closed: %+v %v", list, err)
+	}
+	entries, _ := os.ReadDir(m.Sockets)
+	if len(entries) != 0 {
+		t.Fatal("owned holder not closed")
+	}
+}
+func TestTerminalNamespaceAndReferenceRefusals(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	link := filepath.Join(root, "linked")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	m := Manager{Root: link, Sockets: filepath.Join(root, "s"), Screen: "/usr/bin/screen"}
+	if _, err := m.List("P", root); err == nil {
+		t.Fatal("symlinked state namespace admitted")
+	}
+	m.Root = filepath.Join(root, "state")
+	m.Sockets = link
+	if _, err := m.Create(context.Background(), "P", root, "/bin/cat", nil); err == nil {
+		t.Fatal("symlinked socket namespace admitted")
+	}
+	if _, _, err := m.Attach("P", root, "../../other"); err == nil {
+		t.Fatal("path-like session admitted")
+	}
+}

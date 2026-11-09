@@ -77,6 +77,14 @@ func resolveMemLimit(cfg *registry.ProjectConfig) int {
 // ----- open ---------------------------------------------------------
 
 func cmdOpen(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed("shell-session") {
+		return cmdTerminalSession(cmd, args)
+	}
+	if cmd.Flags().Changed("session-id") || cmd.Flags().Changed("fleet") {
+		fmt.Fprintln(os.Stderr, "commandem: session-id and fleet require shell-session")
+		return 2
+	}
+
 	useClaude, _ := cmd.Flags().GetBool("claude")
 	useCode, _ := cmd.Flags().GetBool("code")
 	useTerminal, _ := cmd.Flags().GetBool("terminal")
