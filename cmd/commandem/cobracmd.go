@@ -1059,13 +1059,14 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude and the measured Codex route; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles contain credential references, never secret values; import diagnoses missing local credentials without erasing existing references.",
+		leafCobra("provider", "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
 			func(fs *pflag.FlagSet) {
+				fs.String("for-project", "", "Exact project for credential-grant/revoke/check; references never imply a fleet grant.")
 				fs.Bool("json", false, "Emit a JSON object.")
 				fs.StringP("output", "o", "", "Write provider export to this file (0600); empty or - writes stdout.")
 				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")
 				fs.String("url", "", "API base URL, including /v1 when required (add).")
-				fs.String("credential-ref", "", "Environment variable name or keychain:item, never a secret (add; empty for unauthenticated servers).")
+				fs.String("credential-ref", "", "Profile add: environment name or keychain:item. credential-add: keychain:item, bitwarden:item-UUID or op://vault/item/field. References only, never secret values.")
 				fs.StringArray("header", nil, "Non-secret header k=v (repeatable, add).")
 				fs.String("default-model", "", "Model ID (add); discover selects the first model when unset.")
 				fs.Bool("streaming", true, "Profile supports streaming responses (add).")

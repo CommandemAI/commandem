@@ -1112,6 +1112,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Peer review workspace") {
                 openReviews(focus: nil)
             },
+            PaletteCommand(title: "Credentials") { openWorkPane(.credentials) },
             PaletteCommand(title: "Fleet terminal (⌥⌘T)") { openWorkPane(.fleetTerminal) },
             PaletteCommand(title: "Plan") { openWorkPane(.plan) },
             PaletteCommand(title: "Agent runs") { openWorkPane(.agents) },
@@ -2832,6 +2833,7 @@ struct CommandemWindowView: View {
             return AnyView(ContextInspectorView(model: model, owner: owner, turn: contextTurn,
                                                 paneHost: workPaneHost)
                 .id("\(owner)|\(contextTurn.map(String.init) ?? "")"))
+        case .credentials: return AnyView(CredentialRoutesPane(model: model, paneHost: workPaneHost))
         case .fleetTerminal: return AnyView(FleetTerminalPane(model: model))
         case .plan: return AnyView(RoadmapBoardView(model: model, paneHost: workPaneHost,
                                                     previewCards: RoadmapBoardView.harnessCards))

@@ -119,3 +119,36 @@ The required text gate passes. Full suites, installed app relaunch and physical
 shortcut use remain unverified. Holders/history do not survive reboot; the UI
 reports their absence. Evidence: `/tmp/codex-post-talk.f9FvBu/unit4-*` and
 `terminal-sample/` plus `renders/unit4-fleet-terminal.png` in that private root.
+
+## Credentials pane built
+
+The palette opens a routed Credentials pane. It stores named Keychain,
+Bitwarden item-UUID and 1Password references, with explicit project/root
+grants. Add, Grant, Revoke, Remove and Check access use the same Go core.
+Values are captured in bounded memory only; the pane, CLI JSON and access
+receipts contain references/status, never the resolved credential. Trusted
+core consumers use an explicitly scoped callback; no paid run is invented.
+Legacy provider profiles and native logins are unchanged and are not
+implicitly granted or automatically migrated to these new routes.
+
+Six core and four CLI/legacy-profile tests pass. Ungranted or moved scope,
+revocation (including during a read), malformed references, reader errors,
+empty/oversized results and callback errors do not leak values or produce a
+resolved consumer success. A real fake-reader pipeline first convicted an
+extra carriage-return trim; preserving everything except its protocol newline
+fixed that RED. Backend argv uses no shell or automatic login/unlock. All
+vault tests use fixed stand-ins and temporary state, never live credentials.
+
+The pane route first failed before treatment. All 41 selected native methods
+pass. Both the reference-only document and full unavailable pane were rendered
+and inspected. The first full-pane capture exposed false empty text after a
+fetch failure; the correction reports unavailable and disables dependent
+actions. Its original image and the invalid compiler/fixture/oracle attempts
+are retained. Help goldens, vet and the exact CLI reference check are focused
+gates; the Unit 5 text gate passes.
+
+Live vault access/unlock, Keychain dialogs, installed-app operation, unrelated
+consumer integrations and full suites remain unverified. The store is not an
+OS security boundary against the same user, nor proof a trusted consumer
+cannot log a value. No tool, account or custom vault was installed. Evidence:
+`/tmp/codex-post-talk.f9FvBu/unit5-*` and `renders/unit5-*` in that private root.

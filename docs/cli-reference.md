@@ -1849,13 +1849,14 @@ Security personas: bundle directives + policy floor + autonomy into one posture.
 
 ### `commandem provider`
 
-Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles contain credential references, never secret values; import diagnoses missing local credentials without erasing existing references.
+Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.
 
 | flag | meaning |
 |---|---|
-| `--credential-ref` | Environment variable name or keychain:item, never a secret (add; empty for unauthenticated servers). |
+| `--credential-ref` | Profile add: environment name or keychain:item. credential-add: keychain:item, bitwarden:item-UUID or op://vault/item/field. References only, never secret values. |
 | `--default-model` | Model ID (add); discover selects the first model when unset. |
 | `--family` | Protocol family: openai-compatible, anthropic or gemini (add). |
+| `--for-project` | Exact project for credential-grant/revoke/check; references never imply a fleet grant. |
 | `--header` | Non-secret header k=v (repeatable, add). |
 | `--json` | Emit a JSON object. |
 | `-o, --output` | Write provider export to this file (0600); empty or - writes stdout. |
@@ -2470,3 +2471,16 @@ Use `create` to start a shell in the home directory, then `attach --session-id
 creates a missing session. The app uses the same core; a window close detaches
 its client, while the holder retains the shell and its bounded scrollback.
 macOS screen is required. Shells do not survive a reboot.
+
+### Scoped credential references
+
+Use `provider credential-add build-key --credential-ref keychain:item` to
+save a reference, not a value. Other supported forms are
+`bitwarden:<exact-item-UUID>` and `op://vault/item/field`.
+`provider credential-grant build-key --for-project <exact-name>` grants its
+current canonical project directory. `credential-revoke` removes that grant;
+`credential-check` returns reference/status evidence and never a value.
+`credential-remove` refuses until all project grants are revoked.
+`credential-list --json` reads references without resolving any credential.
+These management actions are owner-only. Legacy provider profiles and native
+logins retain their existing behavior; no new route is implicitly authorized.

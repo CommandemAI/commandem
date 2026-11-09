@@ -72,6 +72,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
     case receipts, replay, context
     case plan
     case fleetTerminal
+    case credentials
 
     var id: String { rawValue }
 
@@ -95,6 +96,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .receipts: return "Run Reports"
         case .replay: return ProductWorkspace.replay.title
         case .context: return "Context"
+        case .credentials: return "Credentials"
         case .fleetTerminal: return "Fleet terminal"
         case .plan: return "Plan"
         }
@@ -120,6 +122,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .receipts: return "receipt"
         case .replay: return ProductWorkspace.replay.systemImage
         case .context: return "books.vertical"
+        case .credentials: return "key"
         case .fleetTerminal: return "terminal"
         case .plan: return "rectangle.3.group"
         }
@@ -147,6 +150,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .replay: return "replay"
         case .context: return "context"
         // Same command the sheet used, so saved shortcuts keep working.
+        case .credentials: return "credentials"
         case .fleetTerminal: return "fleetTerminal"
         case .plan: return "roadmapBoard"
         }

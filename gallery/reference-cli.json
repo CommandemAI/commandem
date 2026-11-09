@@ -738,7 +738,7 @@
     },
     {
       "name": "provider",
-      "short": "Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles contain credential references, never secret values; import diagnoses missing local credentials without erasing existing references.",
+      "short": "Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
