@@ -27,8 +27,8 @@ See [the family media refresh notes](docs/media-refresh-20261105.md).
 
 - **Plural** — 40 repos, 4 agents, N machines in one view (`status`,
   `orchestrate --all`, `conduct`, `recall`).
-- **Governed** — an editable guardrail floor, policy engine, and audit log in
-  every run. No dead ends: every block is an inline decision, not a wall.
+- **Governed** — an editable guardrail floor, policy engine, and audit log.
+  Supported policy denials expose explanations and explicit review actions.
 - **Open** — MCP-native and agent-agnostic. It *routes* to the best engine; it
   never rebuilds one.
 - **User-owned** — registry, policy, memory, receipts, and tool execution stay
@@ -342,12 +342,13 @@ local-only Commandem certificate; no developer account is required.
 
 Commandem is **macOS-first**, not security-equivalent across platforms. The
 desktop app targets macOS 14+; optional on-device generation needs newer
-hardware/macOS. The native source-build blocker above is independent of OS support.
+hardware/macOS. Building the desktop app also requires the selected full
+Xcode toolchain/SDK and the repository's local packages.
 
 | Capability | macOS | Linux / Unix | Windows / WSL |
 | --- | --- | --- | --- |
 | CLI core | Native build and local Go/e2e verified | Linux amd64 cross-build verified; full-suite portability remains Mission 589 | Native Windows compile fails on Unix APIs; WSL runtime certification remains open |
-| Desktop app | macOS 14+ target; full Xcode and currently private helper access | No native shell released | No native shell released |
+| Desktop app | macOS 14+ target; full Xcode and repository-owned RelaunchSupport | No native shell released | No native shell released |
 | Terminal/app dispatch, launchd, VS Code focus | Native integrations, subject to tool/permission readiness | Mac-specific integrations degrade or return no-op/empty state | Not certified |
 | Commandem `autopilot --sandbox` | Seatbelt when `sandbox-exec` is available; detached helpers remain a caveat | Requested protection refuses without the OS sandbox; not a Linux isolation guarantee | Not available/certified |
 | Managed plugin `network = false` | Deny-network sandbox when available | Refuses without sandbox support unless the explicit logged `COMMANDEM_NO_SANDBOX=1` override is chosen | Not available/certified |
@@ -553,17 +554,17 @@ Full command set: `commandem --help` or any `commandem <verb> --help`.
 
 The agent runtime (`commandem runner`) executes queued tasks unattended. Safety is structural, not advisory:
 
-### No dead ends
+<a id="no-dead-ends"></a>
 
-The organizing principle of the whole gate surface, and the difference from
-tools whose agents hit a wall and die there: **every blocked action is a
-decision, never a dead end.** Each shipped mechanic below closes one way a
-block used to strand you:
+### Policy denial review
 
-- **The denial explainer** -- a refused command says *why* and names the
-  exact path to change the posture, on stderr where the refusal happened.
-- **Denials land in the notification center as actionable rows** -- each
-  recently-blocked action offers *Allow here* (writes this project's
+Supported policy denials can expose an explanation, a notification row,
+or a one-time override. Available review actions depend on the gate and client:
+
+- **The denial explainer** -- recognized tool denials name the policy
+  category and a review path in the chat transcript.
+- **Policy-denial rows in the notification center** -- recorded rows
+  offer *Allow here* (writes this project's
   policy), *Allow everywhere* (writes the global policy), or *Dismiss*.
   The audit record stays (the log is append-only); only the row clears.
 - **One-time overrides** (`chat --allow-override`) -- a live human at the
