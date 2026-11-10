@@ -1256,6 +1256,7 @@ func TestFleetLifecycle(t *testing.T) {
 				killed = body.Flags["run"]
 			}
 			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
