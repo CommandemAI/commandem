@@ -2,7 +2,9 @@ package terminals
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -139,5 +141,41 @@ func TestStuckStartingReferenceIsRemovable(t *testing.T) {
 	}
 	if list, _ = m.List("P", work); len(list) != 0 {
 		t.Fatalf("stuck ref not removed: %+v", list)
+	}
+}
+
+func TestPrunedSocketWithLiveHolderIsNotGone(t *testing.T) {
+	m, work := newTestManager(t)
+	if err := privateDir(m.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateDir(m.Sockets); err != nil {
+		t.Fatal(err)
+	}
+	canon, _ := canonical(work)
+	id := "bbbbbbbbbbbbbbbbbbbbbbbb"
+	holder := exec.Command("/bin/sh", "-c", "sleep 60; true", "cmterm-"+id)
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { holder.Process.Kill(); holder.Wait() }()
+	s := Session{ID: id, Project: "P", Root: canon, State: "running", CreatedAt: time.Now().UTC(),
+		Socket: fmt.Sprintf("%d.cmterm-%s", holder.Process.Pid, id)}
+	if err := m.save(s); err != nil {
+		t.Fatal(err)
+	}
+	// The socket file does not exist (pruned), but the holder process does.
+	list, err := m.List("P", work)
+	if err != nil || len(list) != 1 || list[0].State != "unknown" {
+		t.Fatalf("live holder with pruned socket must not read gone: %+v %v", list, err)
+	}
+	if err := m.Close(context.Background(), "P", work, id); err == nil {
+		t.Fatal("close forgot the only reference to a live holder")
+	}
+	holder.Process.Kill()
+	holder.Wait()
+	list, _ = m.List("P", work)
+	if len(list) != 1 || list[0].State != "gone" {
+		t.Fatalf("dead holder should read gone: %+v", list)
 	}
 }

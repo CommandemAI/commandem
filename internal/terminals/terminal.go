@@ -133,6 +133,20 @@ func (m Manager) discover(s Session) string {
 	}
 	return ""
 }
+
+// holderAlive reports whether the screen server named by the recorded socket
+// ("<pid>.cmterm-<id>") is still running, matching the id in its command line
+// so a reused pid is not mistaken for the holder.
+func holderAlive(s Session) bool {
+	pid, _, ok := strings.Cut(s.Socket, ".")
+	if !ok || pid == "" || strings.Trim(pid, "0123456789") != "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/bin/ps", "-p", pid, "-o", "command=").Output()
+	return err == nil && strings.Contains(string(out), "cmterm-"+s.ID)
+}
 func (m Manager) probe(s Session) string {
 	if s.State == "closed" {
 		return "closed"
@@ -151,6 +165,11 @@ func (m Manager) probe(s Session) string {
 	path := filepath.Join(m.Sockets, s.Socket)
 	st, e := os.Lstat(path)
 	if errors.Is(e, os.ErrNotExist) {
+		// macOS prunes idle files under /tmp, so a missing socket alone does
+		// not prove the shell is gone: check the recorded holder process.
+		if holderAlive(s) {
+			return "unknown"
+		}
 		return "gone"
 	}
 	if e != nil || st.Mode()&(os.ModeSocket|os.ModeNamedPipe) == 0 || !owned(st) {
