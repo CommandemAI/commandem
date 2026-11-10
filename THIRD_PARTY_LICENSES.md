@@ -2,12 +2,12 @@
 
 Commandem ships as two artifacts: a single statically-linked Go binary (the
 CLI) and a native macOS app (the Swift menubar shell). Both bundle the
-third-party code below. All of it is permissive (MIT / BSD / Apache-2.0) and
-compatible with Commandem's own MIT license. The authoritative, versioned
-lists are `go.mod`/`go.sum` for the CLI and `menubar/Package.resolved` for
-the app; this file records the license of each, verified against the actual
-`go list -deps` closure and each package's own `LICENSE` file rather than
-assumed from the module name.
+third-party code below. Most entries are recorded as permissive (MIT / BSD /
+Apache-2.0), but CodeEditLanguages has an unresolved license entry below.
+This inventory does not establish blanket compatibility or redistribution
+permission. The versioned dependency lists are `go.mod`/`go.sum` for the CLI
+and `menubar/Package.resolved` for the app; the license entries below record
+prior checks and their limits.
 
 ## Go (CLI) direct dependencies
 

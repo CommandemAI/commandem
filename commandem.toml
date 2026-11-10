@@ -1715,7 +1715,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-625f8d30"
   title = "v1.0 public release"
   status = "now"
-  note = "PUBLIC open-source v1.0. Seven of nine readiness tasks are complete. Remaining owner-controlled actions: rotate GOOGLE_AI_STUDIO_API_KEY; then explicitly choose the publication moment before release staging, any repository visibility change, the v1.0.0 tag, and announcement. The repository stays PRIVATE until that approval."
+  note = "PUBLIC open-source release preparation. Historical completed checks apply to their original trees, not automatically to the current post-talk candidate. Current open gates include exact combined-candidate qualification and the recorded native dependency license disposition. Existing owner-controlled actions remain: rotate the recorded API key, complete the pre-OSS history/privacy plan, then explicitly choose the publication moment before any repository visibility change, tag or announcement. The repository stays PRIVATE until that approval."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
 
@@ -1856,6 +1856,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-29 assessment t-168dd7c4: docs/prepublic-sweep-2026-10-29.md pins ab2d65ee; 6235 tracked/archive files,5309 HEAD-reachable commits and1351 in5e9e0b6b..HEAD (prior4933 --all baseline not directly comparable). Eight opposed scanner/staging controls passed. Raw checks retained17 redact/28 export/35 history findings, statically classified fixture/prose/hash provenance; credential validity and rotation unverified. Unchanged canonical gate RED identity9/secret_pattern1; nine file treatments proposed only. Known3 email refs are two content introductions plus one removal, not personal author/committer metadata. Synthetic fresh-history and three-commit rewrite mechanics passed privately with no remotes/tags; no actual strip/rewrite/stage/publication/native/provider/push. Owner decisions and fresh gate required; release stays after2026-11-05 presentation. Evidence codex-oss-sweep-20261029."
     at = "2026-10-29T23:19:50Z"
+
+  [[mission.task]]
+    id = "t-9e072d50"
+    title = "Resolve the recorded CodeEditLanguages license exception before native redistribution; retain pinned-dependency provenance"
+    done = false
+
+  [[mission.task]]
+    id = "t-c61d8dde"
+    title = "Qualify the exact combined post-talk release/export candidate with current privacy, artifact and full local checks after authorization"
+    done = false
+
+  [[mission.comment]]
+    text = "Owner 2026-11-09 prioritized open-source readiness. Source-only inventory recovered the85-audit finding ledger and23 retained open/negative dispositions; this is not full qualification. Corrected README's stale private-helper requirement and universal denial-recovery wording to the actual repo-owned package and supported recorded paths, preserving the old section anchor. THIRD_PARTY_LICENSES intro now discloses its own existing unresolved CodeEditLanguages entry instead of claiming blanket permissive compatibility; no upstream/legal or redistribution decision was made. Existing completed release tasks remain historical. Fresh combined-tree/privacy/export qualification and the license disposition stay OPEN; no public action, history rewrite, install or visibility change authorized."
+    at = "2026-11-10T02:22:01Z"
 
 [[mission]]
   id = "m-fb34894d"
