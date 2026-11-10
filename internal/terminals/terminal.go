@@ -223,13 +223,17 @@ func (m Manager) List(project, root string) ([]Session, error) {
 		}
 		s, err := m.load(strings.TrimSuffix(entry.Name(), ".json"))
 		if err != nil {
-			return nil, err
+			// One unreadable reference must not hide every other shell.
+			_, _ = store.QuarantineCorrupt(filepath.Join(m.Root, entry.Name()))
+			continue
 		}
 		if s.Project != project {
 			continue
 		}
 		if s.Root != root {
-			return nil, errors.New("terminal project directory changed; prior shells retained")
+			// The project directory moved: its prior shells are retained on
+			// disk but not offered here, and must not block other work.
+			continue
 		}
 		s.Socket = m.discover(s)
 		s.State = m.probe(s)

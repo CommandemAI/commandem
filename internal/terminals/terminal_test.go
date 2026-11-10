@@ -179,3 +179,35 @@ func TestPrunedSocketWithLiveHolderIsNotGone(t *testing.T) {
 		t.Fatalf("dead holder should read gone: %+v", list)
 	}
 }
+
+func TestListSkipsCorruptReferenceAndMovedProject(t *testing.T) {
+	m, work := newTestManager(t)
+	if err := privateDir(m.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateDir(m.Sockets); err != nil {
+		t.Fatal(err)
+	}
+	canon, _ := canonical(work)
+	good := Session{ID: "cccccccccccccccccccccccc", Project: "P", Root: canon, State: "closed", CreatedAt: time.Now().UTC()}
+	moved := Session{ID: "dddddddddddddddddddddddd", Project: "Q", Root: "/somewhere/else", State: "closed", CreatedAt: time.Now().UTC()}
+	for _, s := range []Session{good, moved} {
+		if err := m.save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := filepath.Join(m.Root, "eeeeeeeeeeeeeeeeeeeeeeee.json")
+	if err := os.WriteFile(bad, []byte("{not json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.List("P", work)
+	if err != nil || len(list) != 1 || list[0].ID != good.ID {
+		t.Fatalf("one bad reference broke the list: %+v %v", list, err)
+	}
+	if _, err := os.Stat(bad + ".corrupt"); err != nil {
+		t.Fatal("corrupt reference not quarantined")
+	}
+	if list, err = m.List("Q", work); err != nil || len(list) != 0 {
+		t.Fatalf("moved project dir must not error: %+v %v", list, err)
+	}
+}
