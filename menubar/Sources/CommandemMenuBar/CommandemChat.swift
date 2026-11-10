@@ -390,11 +390,35 @@ final class CommandemChat {
         privacyOverrideUse = nil
     }
 
+    // The same eligibility decision drives both the disabled action and its
+    // visible explanation. These reasons confer no permission or retry authority.
+    var projectPrivacyOwnerSessionUnavailableReason: String? {
+        if busy {
+            return "Wait for the current reply to finish, or use Stop. Then start with the project privacy override and resend your correction."
+        }
+        if isMentionTurn {
+            return "Project privacy overrides belong to the project's main chat, not a mentioned agent. Open the main project chat to continue."
+        }
+        if transportDir != nil {
+            return "This chat is attached to a background session. Project privacy overrides are not available in this chat."
+        }
+        guard let args = lastStartArgs else {
+            return "Start a local project chat before enabling its project privacy override."
+        }
+        guard args.commandemPath != nil else {
+            return "The local Commandem connection is unavailable. A project privacy override session cannot start here yet."
+        }
+        guard ["claude", "codex", "gemini"].contains(args.agent) else {
+            return "This provider does not support project privacy override sessions."
+        }
+        guard !ChatTransportPrefs.eligible(agent: args.agent, privacyMode: args.privacyMode) else {
+            return "This chat uses shared sessions. Project privacy overrides are not supported on that connection."
+        }
+        return nil
+    }
+
     var canStartProjectPrivacyOwnerSession: Bool {
-        guard !busy, !isMentionTurn, transportDir == nil, let args = lastStartArgs,
-              args.commandemPath != nil, ["claude", "codex", "gemini"].contains(args.agent),
-              !ChatTransportPrefs.eligible(agent: args.agent, privacyMode: args.privacyMode) else { return false }
-        return true
+        projectPrivacyOwnerSessionUnavailableReason == nil
     }
 
     // Only the named owner action calls this. No consent state survives into

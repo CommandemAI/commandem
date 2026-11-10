@@ -125,6 +125,37 @@ Required behavior:
   permitted lifetime and location; do not export chat identities to a permanent
   global Inbox store or repurpose audit digests as chat linkage.
 
+### Producer placement: audit receipts cannot stand in for blocked work
+
+A further source check found an important false-alert trap:
+`internal/privacygate/gate.go:166` appends the policy's decision receipt before
+calling `checkProjectOverride` at the end of `Check`. A saved, explicitly
+authorized exception can therefore admit the attempt even though the audit
+preserves an earlier review-required decision. Reading those audit decisions
+straight into Inbox would report some successful requests as blocked. Conversely,
+a failed audit append may prevent the ordinary receipt from existing at all.
+
+Produce the actionable occurrence from the final typed chat failure, after
+exception evaluation and final admission, rather than from keyword matching or
+the audit receipt's decision string. Retain the separate audit-health flag.
+One stable opaque occurrence ID must survive event serialization, banner,
+Inbox projection and acknowledgement. Repeated publication of the same failure
+must not generate another episode; a later independently rejected attempt must.
+
+The initial lifecycle can be explicit acknowledge-only: a resolved Inbox item
+means “reviewed”, not “request completed” or “permission granted”. Automatic
+resolution is prohibited until a subsequent successful action can be joined to
+the exact attempt. A project-wide later Allow is insufficient. Preserve any
+unacknowledged blocker across ordinary refresh failures, and keep ephemeral
+mode records inside their permitted lifetime rather than a global standard-mode
+store. Do not infer a missing record from a failed read.
+
+Add opposing producer controls: a policy review requirement followed by an
+admitted saved override creates no blocked-work item; a final typed refusal
+does; an audit-write failure stays a check-failed episode rather than becoming
+an Allow or healthy empty Inbox. No request body or finding text is an input to
+the episode title or storage record.
+
 Use the Go core as the authoritative episode producer and lifecycle reader,
 with native views rendering the same descriptor. Do not build a native-only
 notification array that loses the event on restart or disagrees with the CLI.
@@ -169,6 +200,20 @@ the owner's window. No full run or live provider turn is authorized by this doc.
 
 ## Current claim
 
-This proposal and roadmap entry are prepared privately. No policy, permission,
-provider configuration, live chat, document or installed application was changed.
-No runtime reproduction or UI verification is claimed.
+The design and an eligibility-explanation patch are private. The first three-
+method run stopped at the existing private-Foundation-home guard and remains
+instrument-invalid. A bounded Foundation-only diagnostic reproduced a path
+alias; a caller-only home-location correction retained the guard and identical
+test bytes. The corrected untreated run reached the mounted UI: two expected
+missing-explanation assertions failed and the existing banner control passed.
+The matching patch run passed all three methods with the same command, home and
+test bytes (166.453 seconds including compilation); no signal or retry-to-green
+was used. The original invalid and semantic failures remain recorded separately.
+
+The patch renders the existing eligibility reason and keeps the authorization
+method byte-identical. It changes no privacy policy, grant, provider setting,
+live chat, Google document or installed application. This is a three-method
+mounted development result, not full qualification, a real-window capture or
+proof of the Ambulettes runtime state. Inbox publication remains unimplemented.
+Normal commit hooks, later review and any authorized integration are still
+separate steps. Evidence: `codex-privacy-recovery-design-20261109-cp2bpz0e/eligibility-explanation-r1/`.

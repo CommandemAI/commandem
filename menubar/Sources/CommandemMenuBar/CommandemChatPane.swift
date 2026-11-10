@@ -1386,7 +1386,8 @@ struct ChatPaneView: View {
                 onSettings: { guard canAct() else { return }; model.openSettings(.security) },
                 onDismiss: { guard canAct() else { return }; chat.dismissPrivacyIssue(id: issue.id) },
                 onStartOwnerSession: { guard canAct() else { return }; chat.startProjectPrivacyOwnerSession() },
-                canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession)
+                canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession,
+                ownerSessionUnavailableReason: chat.projectPrivacyOwnerSessionUnavailableReason)
                 .equatable()
         }
 
