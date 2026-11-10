@@ -117,9 +117,18 @@ func TestMeasureEvidenceStateFailureAndDistinctRunAllocation(t *testing.T) {
 	if a.state.RunID == b.state.RunID || a.dir == b.dir {
 		t.Fatal("distinct invocations share evidence")
 	}
-	// A pre-existing directory at the tmp target deterministically denies
-	// the atomic write even when tests run as root.
-	if err := os.Mkdir(filepath.Join(a.dir, "run.json.tmp"), 0o700); err != nil {
+	// WriteAtomic now uses a private random temp name, so a planted tmp path
+	// no longer denies it. A non-empty directory at the rename target does,
+	// deterministically, even as root.
+	statePath := filepath.Join(a.dir, "run.json")
+	orig, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(statePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(statePath, "blocker"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.checkpoint(ctxeval.Result{RunID: a.state.RunID}, 1); err == nil {
@@ -127,6 +136,12 @@ func TestMeasureEvidenceStateFailureAndDistinctRunAllocation(t *testing.T) {
 	}
 	if err := a.finish("checkpoint_error", 1); err == nil {
 		t.Fatal("terminal state failure was ignored")
+	}
+	if err := os.RemoveAll(statePath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, orig, 0o600); err != nil {
+		t.Fatal(err)
 	}
 	if state := readRunState(t, a); state.Status != "running" {
 		t.Fatal("unpersisted terminal state inferred")
