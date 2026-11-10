@@ -12,6 +12,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/llm"
+	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/registry"
 	"github.com/CommandemAI/commandem/internal/roles"
 )
@@ -39,6 +40,8 @@ func roleFixture(t *testing.T, roleConfig string) string {
 }
 func roleVerb(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
+	// Run verbs pin the process-global policy; production exits afterwards.
+	t.Cleanup(policy.UnpinGlobal)
 	out, err := os.CreateTemp(t.TempDir(), "stdout")
 	if err != nil {
 		t.Fatal(err)
