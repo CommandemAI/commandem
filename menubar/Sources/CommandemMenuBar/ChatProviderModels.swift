@@ -512,6 +512,7 @@ struct ChatProviderPicker: View {
     var trailing: () -> AnyView = { AnyView(EmptyView()) }
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
+    @ObservedObject private var claudeCatalog = ClaudeModelCatalog.shared
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
@@ -586,7 +587,7 @@ struct ChatProviderPicker: View {
         // Refresh the codex catalog when the picker shows codex (appear or a
         // provider change) -- an event path, not a render path; .task dies
         // with the view and refreshCodex self-limits to one shell per minute.
-        .task(id: agent + "|" + account) {
+        .task(id: agent + "|" + account + "|" + (commandemPath ?? "")) {
             if let profiles = await loadAPIProfiles() {
                 let updated = AgentModelPreferences.syncingAPIProfiles(profiles, raw: preferencesRaw)
                 if updated != preferencesRaw { preferencesRaw = updated }
@@ -595,7 +596,9 @@ struct ChatProviderPicker: View {
                     model = "default"
                 }
             }
-            if agent == "codex" {
+            if agent == "claude" {
+                await claudeCatalog.refresh(commandemPath: commandemPath)
+            } else if agent == "codex" {
                 await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
                                                       account: account)
             } else if agent == "local" {

@@ -26667,4 +26667,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Session icon: mounted untreated control failed only the six default-provider picks; explicit picks were healthy. Removing the hide-on-default condition makes all provider/pick checks pass; 37 session/composer checks pass and the Codex-default image was inspected. Existing Codex session-ID/restoration/list assertions passed, but its first-reply transcript assertion failed identically on the icon candidate and the old icon code (line106); retained as a baseline failure, not waived. Both units remain private with no install or owner App action."
     at = "2026-11-10T23:24:35Z"
 
+[[mission]]
+  id = "m-9cc08e31"
+  title = "Restore truthful model labels and complete scrollable saved chats"
+  status = "now"
+  note = "Owner reported stale Claude alias labels and restored history stopping early. Read the local catalog through CLI without changing defaults; reproduce renderer and source paging limits before repair. Private focused red/green and normal commits only."
+
+  [[mission.task]]
+    id = "t-71abd920"
+    title = "Read current Claude alias targets through CLI and refresh macOS labels"
+    done = true
+
+  [[mission.task]]
+    id = "t-71abd921"
+    title = "Restore bounded older-history paging in the active renderer and Claude source"
+
 # <<< commandem roadmap <<<

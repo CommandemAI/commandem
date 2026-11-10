@@ -94,13 +94,16 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		}
 		if jsonOut {
 			out := struct {
-				Agent     string                 `json:"agent"`
-				Efforts   map[string][]string    `json:"efforts,omitempty"`
-				Models    []string               `json:"models"`
-				Catalog   []claudesrc.ModelEntry `json:"catalog,omitempty"`
-				FetchedAt string                 `json:"fetched_at,omitempty"`
-				Account   string                 `json:"account,omitempty"`
-			}{Agent: agent, Models: cat.Models, Efforts: cat.Efforts, Catalog: cat.Entries, Account: account.Name}
+				Agent                string                                   `json:"agent"`
+				Efforts              map[string][]string                      `json:"efforts,omitempty"`
+				Models               []string                                 `json:"models"`
+				Catalog              []claudesrc.ModelEntry                   `json:"catalog,omitempty"`
+				AliasTargets         map[string]claudesrc.ModelAliasTarget    `json:"alias_targets,omitempty"`
+				ProviderAliasTargets map[string]claudesrc.ProviderAliasTarget `json:"provider_alias_targets,omitempty"`
+				FetchedAt            string                                   `json:"fetched_at,omitempty"`
+				Account              string                                   `json:"account,omitempty"`
+			}{Agent: agent, Models: cat.Models, Efforts: cat.Efforts, Catalog: cat.Entries,
+				AliasTargets: cat.AliasTargets, ProviderAliasTargets: cat.ProviderAliasTargets, Account: account.Name}
 			if cat.FetchedAt > 0 {
 				out.FetchedAt = time.UnixMilli(cat.FetchedAt).UTC().Format(time.RFC3339)
 			}

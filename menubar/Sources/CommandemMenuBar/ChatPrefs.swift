@@ -919,7 +919,8 @@ enum ChatModelPrefs {
     // itself (the tag) is what's passed to claude. "default" means we
     // pass no --model and let claude choose, so say that rather than
     // showing a bare "default" the user can't interpret.
-    // The exact version each short alias currently resolves to in the bundled
+    // Fallback labels for an absent local catalog. Catalog labels take precedence.
+    // Historical version each short alias resolved to in the bundled
     // claude. Shown in the menu so a user can tell WHICH opus/sonnet/haiku they
     // are on -- several are live at once. Display ONLY: the stored value stays
     // the alias, so claude keeps resolving the latest. Verified 2026-09-17
@@ -937,7 +938,7 @@ enum ChatModelPrefs {
         case "default": return "Claude's default"
         case "claude-fable-5": return "Fable 5 (pinned)"
         default:
-            if let v = aliasVersion[m] { return v }
+            if let v = ClaudeModelCatalog.label(m) ?? aliasVersion[m] { return v }
             return m
         }
     }

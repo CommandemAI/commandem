@@ -35,11 +35,27 @@ type ModelCatalog struct {
 	Models []string
 	// Efforts maps a short name to its distinct effort-tier ids.
 	Efforts map[string][]string
-	// Entries is every catalog row (main AND overflow) with the exact model
-	// ID the alias resolves to, in catalog order. Additive: Models/Efforts
-	// keep their main-section-only meaning. The IDs are the CLI's own
-	// published catalog, never guessed.
+	// Entries retains every catalog row (main AND overflow) in catalog order.
+	// AliasTargets below carries default resolution; row aliases can repeat
+	// across generations. Models/Efforts keep their main-section-only meaning.
 	Entries []ModelEntry
+	// AliasTargets resolves the catalog's default provider targets. Explicit
+	// provider_alias_targets take precedence over row short names; an older
+	// catalog without a mapping can still identify aliases from its main rows.
+	AliasTargets map[string]ModelAliasTarget
+	// ProviderAliasTargets retains provider-specific overrides. The default
+	// resolution above is catalog metadata, not proof of a live session's model.
+	ProviderAliasTargets map[string]ProviderAliasTarget
+}
+
+type ModelAliasTarget struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type ProviderAliasTarget struct {
+	Default     string            `json:"default,omitempty"`
+	PerProvider map[string]string `json:"per_provider,omitempty"`
 }
 
 // ModelEntry is one row of Claude Code's own model catalog.
@@ -101,7 +117,8 @@ type rawModelCatalogFile struct {
 	Catalog   struct {
 		Surface string `json:"surface"`
 		Config  struct {
-			Models []struct {
+			ProviderAliasTargets map[string]ProviderAliasTarget `json:"provider_alias_targets"`
+			Models               []struct {
 				ID        string `json:"id"`
 				Name      string `json:"name"`
 				ShortName string `json:"short_name"`
@@ -163,7 +180,34 @@ func parseModelCatalogFile(data []byte) (ModelCatalog, int64, error) {
 			}
 		}
 	}
+	out.ProviderAliasTargets = raw.Catalog.Config.ProviderAliasTargets
+	out.AliasTargets = resolveModelAliasTargets(out.Entries, out.ProviderAliasTargets)
 	return out, raw.FetchedAt, nil
+}
+
+func resolveModelAliasTargets(entries []ModelEntry, explicit map[string]ProviderAliasTarget) map[string]ModelAliasTarget {
+	byID := make(map[string]ModelEntry)
+	resolved := make(map[string]ModelAliasTarget)
+	for _, entry := range entries {
+		previous, found := byID[entry.ID]
+		if !found || previous.Section != "main" && entry.Section == "main" {
+			byID[entry.ID] = entry
+		}
+		if entry.Section == "main" && entry.Alias != "" {
+			if _, found := resolved[entry.Alias]; !found {
+				resolved[entry.Alias] = ModelAliasTarget{ID: entry.ID, Name: entry.Name}
+			}
+		}
+	}
+	for alias, target := range explicit {
+		// A provider-only mapping cannot establish a default. In particular,
+		// do not fall back to a differently named row or an overflow generation.
+		delete(resolved, alias)
+		if id := strings.TrimSpace(target.Default); id != "" {
+			resolved[alias] = ModelAliasTarget{ID: id, Name: byID[id].Name}
+		}
+	}
+	return resolved
 }
 
 // CommonEfforts returns the effort tiers shared by the catalog's models, for
