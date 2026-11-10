@@ -1,6 +1,7 @@
 package watermarkhook
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -551,6 +552,35 @@ func targetFor(root string, p payload) (string, error) {
 	}
 	return target, nil
 }
+
+// backupOriginal keeps the pre-clean bytes under the support dir
+// (watermark-hooks/backups/<project digest>/), private, newest maxBackups kept.
+func backupOriginal(configPath, root, target string, original []byte) error {
+	dir := filepath.Join(filepath.Dir(configPath), "backups", digest([]byte(root)))
+	if support.GuardTestWrite(dir) != nil || os.MkdirAll(dir, 0700) != nil {
+		return ErrUnavailable
+	}
+	name := fmt.Sprintf("%020d-%s-%s.bak", time.Now().UnixNano(), digest([]byte(target))[:12], filepath.Base(target))
+	if store.WriteAtomic(filepath.Join(dir, name), original, 0600) != nil {
+		return ErrUnavailable
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".bak") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	for len(names) > maxBackups {
+		_ = os.Remove(filepath.Join(dir, names[0]))
+		names = names[1:]
+	}
+	return nil
+}
 func refused(reason string) Result {
 	return Result{ExitCode: 1, Stderr: "commandem: watermark hook " + reason + "; file was not confirmed checked\n"}
 }
@@ -606,7 +636,30 @@ func Handle(ctx context.Context, projectRoot, providedPath, generation string, i
 	if ctx.Err() != nil {
 		return refused("deadline has expired")
 	}
+	var restoreMode os.FileMode
+	if c.Mode == "clean" {
+		// The upstream cleaner is not vendored and its handling of zero-width
+		// joiners is not characterised: refuse rather than risk silently
+		// corrupting emoji ZWJ sequences or Persian/Indic ZWNJ text.
+		original, readErr := os.ReadFile(target)
+		if readErr != nil {
+			return refused("target could not be read for backup")
+		}
+		if bytes.Contains(original, []byte("\u200d")) || bytes.Contains(original, []byte("\u200c")) {
+			return refused("Clean is refused for files containing ZWJ/ZWNJ (emoji sequences, Persian text); use Check mode")
+		}
+		if backupOriginal(path, projectRoot, target, original) != nil {
+			return refused("could not keep a recoverable copy of the original")
+		}
+		restoreMode = before.Mode().Perm()
+	}
 	outcome := runDriver(ctx, c, target, admitted)
+	if restoreMode != 0 {
+		// Upstream may replace the file; keep the owner's permission bits.
+		if st, e := os.Lstat(target); e == nil && st.Mode().IsRegular() && st.Mode().Perm() != restoreMode {
+			_ = os.Chmod(target, restoreMode)
+		}
+	}
 	if outcome.err != nil {
 		return refused(outcome.reason)
 	}
