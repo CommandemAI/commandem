@@ -68,6 +68,7 @@ func fakeOutpostNode(t *testing.T, name, token string) (srv *httptest.Server, go
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			*gotAction, *gotOp = body.Action, body.Flags["op"]
 			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
