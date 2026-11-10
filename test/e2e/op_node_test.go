@@ -45,6 +45,7 @@ func TestOpStartNodeDispatchesRemotely(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			gotAction, gotOp = body.Action, body.Flags["op"]
 			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -92,6 +93,7 @@ func TestOpStartNodeRefusals(t *testing.T) {
 		case "/api/dispatch":
 			posts++
 			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]bool{"ok": true})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
