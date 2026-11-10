@@ -29,6 +29,9 @@ type Session struct {
 	State     string    `json:"state"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+const startingGrace = 30 * time.Second
+
 type Manager struct{ Root, Sockets, Screen string }
 
 var idPattern = regexp.MustCompile(`^[a-f0-9]{24}$`)
@@ -135,6 +138,11 @@ func (m Manager) probe(s Session) string {
 		return "closed"
 	}
 	if s.Socket == "" && s.State == "starting" {
+		// A holder that never reported a socket within the readiness window
+		// is not coming; a fresh one may still be starting.
+		if time.Since(s.CreatedAt) > startingGrace {
+			return "gone"
+		}
 		return "unknown"
 	}
 	if s.Socket == "" || filepath.Base(s.Socket) != s.Socket || !strings.HasSuffix(s.Socket, ".cmterm-"+s.ID) {
@@ -237,6 +245,28 @@ func (m Manager) Create(ctx context.Context, project, root, shell string, args [
 	if err = m.save(s); err != nil {
 		return s, err
 	}
+	created, err := m.start(ctx, s, root, shell, args)
+	if err != nil {
+		// A failed start must not leave a reference that reads unknown
+		// forever and counts toward the scope limits.
+		if p, perr := m.record(s.ID); perr == nil {
+			_ = os.Remove(p)
+		}
+		m.quitByName(s.ID)
+		return s, err
+	}
+	return created, nil
+}
+func (m Manager) quitByName(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, m.Screen, "-c", "/dev/null", "-S", "cmterm-"+id, "-X", "quit")
+	cmd.Env = m.env()
+	cmd.WaitDelay = time.Second
+	_ = cmd.Run()
+}
+func (m Manager) start(ctx context.Context, s Session, root, shell string, args []string) (Session, error) {
+	var err error
 	argv := []string{"-c", "/dev/null", "-dmS", "cmterm-" + s.ID, "-h", "10000", shell}
 	argv = append(argv, args...)
 	cmd := exec.CommandContext(ctx, m.Screen, argv...)
@@ -245,7 +275,7 @@ func (m Manager) Create(ctx context.Context, project, root, shell string, args [
 	cmd.WaitDelay = time.Second
 	// Screen's diagnostic output is not terminal content and is never forwarded.
 	if err = cmd.Run(); err != nil {
-		return s, errors.New("terminal holder start failed; saved reference is retained")
+		return s, errors.New("terminal holder start failed; no reference was kept")
 	}
 	timer := time.NewTimer(3 * time.Second)
 	defer timer.Stop()
@@ -269,7 +299,7 @@ func (m Manager) Create(ctx context.Context, project, root, shell string, args [
 		case <-ctx.Done():
 			return s, ctx.Err()
 		case <-timer.C:
-			return s, errors.New("holder did not become available; retained reference is not a successful shell")
+			return s, errors.New("holder did not become available; no reference was kept")
 		case <-tick.C:
 		}
 	}
