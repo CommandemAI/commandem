@@ -7,7 +7,7 @@ is_error with success subtype,Usage,OBSERVED,"Actual CLI payload; no mounted vie
 is_error with success subtype,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
 is_error with success subtype,Inbox,PASS,Actual private Inbox payload contains failed-run item; OS delivery unrun,surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
 is_error with success subtype,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
-is_error with success subtype,notifications,UNRUN,No qualified current-source delivery control,,
+is_error with success subtype,notifications,LIMITED,Actual private ProgressWatch tick over captured failed terminal queue after explicit executing derivative; one intent and no repeats. Feed sample separate; no real provider transition or OS delivery.,progress-watch-r1/REVIEW.json,05ac53ea66c875a265ca088f41d6a8c4242e09d03f37ef4d254997de950c7617
 is_error with success subtype,op integrate,UNRUN,No qualified current-source delivery control,,
 is_error with success subtype,exit codes,PASS,Actual fake-provider failure never becomes successful completion; CLI only,provider-pilot/is-error.json,55ccf1b6447d7d6fe8e0b5d3e0fa3dd78a253731c3f705ec0401fea5b2d31067
 lost result,debrief,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/lost-result.json,53d039a19246f8afc7499d596f81a349529687837a2ce80d08d634bd0a8669ca
@@ -18,7 +18,7 @@ lost result,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or
 lost result,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
 lost result,Inbox,PASS,Actual private Inbox payload contains failed-run item; OS delivery unrun,surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
 lost result,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
-lost result,notifications,UNRUN,No qualified current-source delivery control,,
+lost result,notifications,LIMITED,"Captured Inbox failure payload replay through real refresh: feed/count visible; run excluded from this native producer. No ProgressWatch, mounted badge or OS delivery.",notification-decisions-r1/REVIEW.json,45c81f9296f24a01b3b21c4263b0f2582b6acb4d34b77c3b543b3f8efd28f417
 lost result,op integrate,UNRUN,No qualified current-source delivery control,,
 lost result,exit codes,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/lost-result.json,53d039a19246f8afc7499d596f81a349529687837a2ce80d08d634bd0a8669ca
 provider dies before result,debrief,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/provider-death.json,f4c0b247ffb94d0f0cddf149d785adefb5b110600e91a6dcfa951c4e79b2ccc5
@@ -29,7 +29,7 @@ provider dies before result,Usage,OBSERVED,"Actual CLI payload; no mounted view,
 provider dies before result,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
 provider dies before result,Inbox,PASS,Actual private Inbox payload contains failed-run item; OS delivery unrun,surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
 provider dies before result,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
-provider dies before result,notifications,UNRUN,No qualified current-source delivery control,,
+provider dies before result,notifications,LIMITED,Actual private ProgressWatch tick over captured failed terminal queue after explicit executing derivative; one intent and no repeats. Feed sample separate; no real provider transition or OS delivery.,progress-watch-r1/REVIEW.json,05ac53ea66c875a265ca088f41d6a8c4242e09d03f37ef4d254997de950c7617
 provider dies before result,op integrate,UNRUN,No qualified current-source delivery control,,
 provider dies before result,exit codes,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/provider-death.json,f4c0b247ffb94d0f0cddf149d785adefb5b110600e91a6dcfa951c4e79b2ccc5
 missing cost,debrief,PASS,Absent cost stays unknown,additional-provider-faults/missing-cost.json,a6b2b708249e1bf8f2af9118f80570ecb1da0413ba7158ced62276190a0598dd
@@ -76,14 +76,14 @@ corrupt receipts,attention,OBSERVED,"Actual CLI payload; no mounted view, notifi
 corrupt receipts,notifications,UNRUN,No qualified current-source delivery control,,
 corrupt receipts,op integrate,UNRUN,No qualified current-source delivery control,,
 corrupt receipts,exit codes,UNRUN,No qualified current-source delivery control,,
-future schema,debrief,UNRUN,No qualified current-source delivery control,,
-future schema,queue,UNRUN,No qualified current-source delivery control,,
-future schema,queue-receipts,UNRUN,No qualified current-source delivery control,,
-future schema,Overview,UNRUN,No qualified current-source delivery control,,
-future schema,Usage,UNRUN,No qualified current-source delivery control,,
-future schema,Run Reports,UNRUN,No qualified current-source delivery control,,
-future schema,Inbox,UNRUN,No qualified current-source delivery control,,
-future schema,attention,UNRUN,No qualified current-source delivery control,,
+future schema,debrief,OBSERVED,Actual agents.json v999 read tolerance; unchanged bytes. Queue warns on refused reconciliation; not receipt-schema or mutation support.,future-agent-store/future-agent-store.json,6327539403b46ba776bb853fb38a784cfd6e7f2dac66a981137c833fbd67d2a2
+future schema,queue,FLAGGED,Actual agents.json v999 read tolerance; unchanged bytes. Queue warns on refused reconciliation; not receipt-schema or mutation support.,future-agent-store/future-agent-store.json,6327539403b46ba776bb853fb38a784cfd6e7f2dac66a981137c833fbd67d2a2
+future schema,queue-receipts,OBSERVED,Actual agents.json v999 read tolerance; unchanged bytes. Queue warns on refused reconciliation; not receipt-schema or mutation support.,future-agent-store/future-agent-store.json,6327539403b46ba776bb853fb38a784cfd6e7f2dac66a981137c833fbd67d2a2
+future schema,Overview,OBSERVED,"Actual agents-store v999 payload read, unchanged bytes; no mounted UI or unknown-field rewrite claim.",future-agent-surface/future-agent-store.json,79ea6ef33163fe703d23d854c45ee4b569e3cdabc9432851dd8d08706fdfc6fb
+future schema,Usage,OBSERVED,"Actual agents-store v999 payload read, unchanged bytes; no mounted UI or unknown-field rewrite claim.",future-agent-surface/future-agent-store.json,79ea6ef33163fe703d23d854c45ee4b569e3cdabc9432851dd8d08706fdfc6fb
+future schema,Run Reports,OBSERVED,"Actual agents-store v999 payload read, unchanged bytes; no mounted UI or unknown-field rewrite claim.",future-agent-surface/future-agent-store.json,79ea6ef33163fe703d23d854c45ee4b569e3cdabc9432851dd8d08706fdfc6fb
+future schema,Inbox,OBSERVED,"Actual agents-store v999 payload read, unchanged bytes; no mounted UI or unknown-field rewrite claim.",future-agent-surface/future-agent-store.json,79ea6ef33163fe703d23d854c45ee4b569e3cdabc9432851dd8d08706fdfc6fb
+future schema,attention,OBSERVED,"Actual agents-store v999 payload read, unchanged bytes; no mounted UI or unknown-field rewrite claim.",future-agent-surface/future-agent-store.json,79ea6ef33163fe703d23d854c45ee4b569e3cdabc9432851dd8d08706fdfc6fb
 future schema,notifications,UNRUN,No qualified current-source delivery control,,
 future schema,op integrate,UNRUN,No qualified current-source delivery control,,
 future schema,exit codes,LIMITED,"Actual gate-preflight CLI only, not a completed provider run or all receipt schema families",gate-matrix/future-contract-schema.json,6e96794e1f1b8a9aadf77e93ef081f12336e6be315c872495580fbbc1ea008ab
@@ -120,14 +120,14 @@ read-only support,attention,UNRUN,No qualified current-source delivery control,,
 read-only support,notifications,UNRUN,No qualified current-source delivery control,,
 read-only support,op integrate,UNRUN,No qualified current-source delivery control,,
 read-only support,exit codes,FAILED,Literal actual CLI exit at injected append boundary; no whole-disk or whole-directory simulation,writer-r2-permission/actual/healthy.json,6a5184bf42093858cc856b906a67d1fa52e5970b55efad6b62e6f3264b2bb9a2
-lock contention,debrief,UNRUN,No qualified current-source delivery control,,
-lock contention,queue,UNRUN,No qualified current-source delivery control,,
-lock contention,queue-receipts,UNRUN,No qualified current-source delivery control,,
-lock contention,Overview,UNRUN,No qualified current-source delivery control,,
-lock contention,Usage,UNRUN,No qualified current-source delivery control,,
-lock contention,Run Reports,UNRUN,No qualified current-source delivery control,,
-lock contention,Inbox,UNRUN,No qualified current-source delivery control,,
-lock contention,attention,UNRUN,No qualified current-source delivery control,,
+lock contention,debrief,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
+lock contention,queue,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
+lock contention,queue-receipts,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
+lock contention,Overview,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
+lock contention,Usage,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
+lock contention,Run Reports,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
+lock contention,Inbox,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
+lock contention,attention,LIMITED,"Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.",lock-contention/summary.json,175d44bfef3880e43e96c21c15c44c69d5304c81174f4f7c770e17d8f65227ca
 lock contention,notifications,UNRUN,No qualified current-source delivery control,,
 lock contention,op integrate,UNRUN,No qualified current-source delivery control,,
 lock contention,exit codes,UNRUN,No qualified current-source delivery control,,
@@ -230,9 +230,9 @@ stale check state,attention,OBSERVED,"Actual CLI payload; no mounted view, notif
 stale check state,notifications,UNRUN,No qualified current-source delivery control,,
 stale check state,op integrate,UNRUN,No qualified current-source delivery control,,
 stale check state,exit codes,UNRUN,No qualified current-source delivery control,,
-hook crash,debrief,UNRUN,No qualified current-source delivery control,,
-hook crash,queue,UNRUN,No qualified current-source delivery control,,
-hook crash,queue-receipts,UNRUN,No qualified current-source delivery control,,
+hook crash,debrief,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
+hook crash,queue,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
+hook crash,queue-receipts,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
 hook crash,Overview,UNRUN,No qualified current-source delivery control,,
 hook crash,Usage,UNRUN,No qualified current-source delivery control,,
 hook crash,Run Reports,UNRUN,No qualified current-source delivery control,,
@@ -240,10 +240,10 @@ hook crash,Inbox,UNRUN,No qualified current-source delivery control,,
 hook crash,attention,UNRUN,No qualified current-source delivery control,,
 hook crash,notifications,UNRUN,No qualified current-source delivery control,,
 hook crash,op integrate,UNRUN,No qualified current-source delivery control,,
-hook crash,exit codes,UNRUN,No qualified current-source delivery control,,
-missing hook,debrief,UNRUN,No qualified current-source delivery control,,
-missing hook,queue,UNRUN,No qualified current-source delivery control,,
-missing hook,queue-receipts,UNRUN,No qualified current-source delivery control,,
+hook crash,exit codes,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
+missing hook,debrief,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
+missing hook,queue,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
+missing hook,queue-receipts,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
 missing hook,Overview,UNRUN,No qualified current-source delivery control,,
 missing hook,Usage,UNRUN,No qualified current-source delivery control,,
 missing hook,Run Reports,UNRUN,No qualified current-source delivery control,,
@@ -251,7 +251,7 @@ missing hook,Inbox,UNRUN,No qualified current-source delivery control,,
 missing hook,attention,UNRUN,No qualified current-source delivery control,,
 missing hook,notifications,UNRUN,No qualified current-source delivery control,,
 missing hook,op integrate,UNRUN,No qualified current-source delivery control,,
-missing hook,exit codes,UNRUN,No qualified current-source delivery control,,
+missing hook,exit codes,FAILED,"Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.",hooks-r2/FAULT_REVIEW.json,dee4437af6f09b65f25f7230fc26ba2348999a662d21b84ed93c1d761d1dd389
 two writers,debrief,UNRUN,No qualified current-source delivery control,,
 two writers,queue,UNRUN,No qualified current-source delivery control,,
 two writers,queue-receipts,LIMITED,Actual AppendReceipt/RecentReceiptsStrict core; reader UI not qualified by inference,MULTIPROCESS.json,e36da2e0cf33b2a41a953d095aa9182f33f8813a8401a1e03153dd45cee77838
@@ -273,7 +273,7 @@ workspace mismatch,Inbox,UNRUN,No qualified current-source delivery control,,
 workspace mismatch,attention,UNRUN,No qualified current-source delivery control,,
 workspace mismatch,notifications,UNRUN,No qualified current-source delivery control,,
 workspace mismatch,op integrate,UNRUN,No qualified current-source delivery control,,
-workspace mismatch,exit codes,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,exit codes,LIMITED,"Actual gatecontract Evaluate/RunControl on owned roots; lexical path versus physical cwd/content observation, not a filesystem security boundary or all CLI readers.",PHYSICAL_SCOPE.json,f15c2adf7228869da85610a9627fc0baff05d8f04ee539a9b9f4f63c0834869f
 symlink mismatch,debrief,UNRUN,No qualified current-source delivery control,,
 symlink mismatch,queue,UNRUN,No qualified current-source delivery control,,
 symlink mismatch,queue-receipts,UNRUN,No qualified current-source delivery control,,
@@ -284,7 +284,7 @@ symlink mismatch,Inbox,UNRUN,No qualified current-source delivery control,,
 symlink mismatch,attention,UNRUN,No qualified current-source delivery control,,
 symlink mismatch,notifications,UNRUN,No qualified current-source delivery control,,
 symlink mismatch,op integrate,UNRUN,No qualified current-source delivery control,,
-symlink mismatch,exit codes,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,exit codes,LIMITED,"Actual gatecontract Evaluate/RunControl on owned roots; lexical path versus physical cwd/content observation, not a filesystem security boundary or all CLI readers.",PHYSICAL_SCOPE.json,f15c2adf7228869da85610a9627fc0baff05d8f04ee539a9b9f4f63c0834869f
 partial token read,debrief,UNRUN,No qualified current-source delivery control,,
 partial token read,queue,UNRUN,No qualified current-source delivery control,,
 partial token read,queue-receipts,UNRUN,No qualified current-source delivery control,,
@@ -326,6 +326,6 @@ corrupt run store,Usage,OBSERVED,"Actual CLI payload; no mounted view, notificat
 corrupt run store,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
 corrupt run store,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
 corrupt run store,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
-corrupt run store,notifications,UNRUN,No qualified current-source delivery control,,
+corrupt run store,notifications,OBSERVED,Actual warning-empty Inbox replay becomes zero feed/count; no storage health claim. Separate controlled valid-JSON/nonzero exit clears seen data: retention gap.,notification-decisions-r1/REVIEW.json,45c81f9296f24a01b3b21c4263b0f2582b6acb4d34b77c3b543b3f8efd28f417
 corrupt run store,op integrate,UNRUN,No qualified current-source delivery control,,
 corrupt run store,exit codes,UNRUN,No qualified current-source delivery control,,

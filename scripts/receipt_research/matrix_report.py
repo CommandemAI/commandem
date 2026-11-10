@@ -129,6 +129,64 @@ def main():
     for fault, evidence in [('cap eviction', 'DURABILITY_CORE.json'), ('two writers', 'MULTIPROCESS.json')]:
         put(fault, 'queue-receipts', 'LIMITED', 'Actual AppendReceipt/RecentReceiptsStrict core; reader UI not qualified by inference', evidence)
 
+    # Follow-up observations have their own controls and scope. Do not turn
+    # independent sources or unsigned payload decoding into integrity passes.
+    if (args.study / 'future-agent-store/summary.json').exists():
+        future = read('future-agent-store/summary.json')[1]
+        assert future['case'] == 'future-agent-store'
+        for call in future['calls']:
+            assert call['agent_input_sha256'] == call['agent_after_sha256']
+            put('future schema', call['surface'], 'FLAGGED' if call['stderr'] else 'OBSERVED',
+                'Actual agents.json v999 read tolerance; unchanged bytes. Queue warns on refused reconciliation; not receipt-schema or mutation support.',
+                'future-agent-store/future-agent-store.json')
+    if (args.study / 'future-agent-surface/summary.json').exists():
+        future = read('future-agent-surface/summary.json')[1]
+        assert future['case'] == 'future-agent-store' and len(future['calls']) == 5
+        for call in future['calls']:
+            assert call['agents_before_sha256'] == call['agents_after_sha256']
+            surface = {'overview': 'Overview', 'usage': 'Usage', 'run-reports': 'Run Reports',
+                       'inbox': 'Inbox', 'attention': 'attention'}[call['surface']]
+            put('future schema', surface, 'OBSERVED',
+                'Actual agents-store v999 payload read, unchanged bytes; no mounted UI or unknown-field rewrite claim.',
+                'future-agent-surface/future-agent-store.json')
+    if (args.study / 'lock-contention/summary.json').exists():
+        rows = read('lock-contention/summary.json')
+        assert len(rows) == 16
+        for row in rows:
+            surface = {'overview': 'Overview', 'usage': 'Usage', 'run-reports': 'Run Reports', 'inbox': 'Inbox'}.get(row['surface'], row['surface'])
+            if surface in SURFACES:
+                put('lock contention', surface, 'LIMITED',
+                    'Owned fcntl lock versus unrelated-lock control; actual read timing/descriptor observation and natural completion after release, not a timeout guarantee.',
+                    'lock-contention/summary.json')
+    if (args.study / 'PHYSICAL_SCOPE.json').exists():
+        for fault in ['workspace mismatch', 'symlink mismatch']:
+            put(fault, 'exit codes', 'LIMITED',
+                'Actual gatecontract Evaluate/RunControl on owned roots; lexical path versus physical cwd/content observation, not a filesystem security boundary or all CLI readers.',
+                'PHYSICAL_SCOPE.json')
+    if (args.study / 'notification-decisions-r1/REVIEW.json').exists():
+        review = read('notification-decisions-r1/REVIEW.json')
+        assert review['instrument_verdict'] == 'QUALIFIED_NARROW_SAMPLE'
+        assert review['counts']['refreshes'] == 21 and review['counts']['replay_calls'] == 63
+        for fault in ['is_error with success subtype', 'lost result', 'provider dies before result']:
+            put(fault, 'notifications', 'LIMITED',
+                'Captured Inbox failure payload replay through real refresh: feed/count visible; run excluded from this native producer. No ProgressWatch, mounted badge or OS delivery.',
+                'notification-decisions-r1/REVIEW.json')
+        put('corrupt run store', 'notifications', 'OBSERVED',
+            'Actual warning-empty Inbox replay becomes zero feed/count; no storage health claim. Separate controlled valid-JSON/nonzero exit clears seen data: retention gap.',
+            'notification-decisions-r1/REVIEW.json')
+
+    if (args.study / 'progress-watch-r1/REVIEW.json').exists():
+        for fault in ['is_error with success subtype', 'provider dies before result']:
+            put(fault, 'notifications', 'LIMITED',
+                'Actual private ProgressWatch tick over captured failed terminal queue after explicit executing derivative; one intent and no repeats. Feed sample separate; no real provider transition or OS delivery.',
+                'progress-watch-r1/REVIEW.json')
+    if (args.study / 'hooks-r2/FAULT_REVIEW.json').exists():
+        for fault in ['missing hook', 'hook crash']:
+            for surface in ['debrief', 'queue', 'queue-receipts', 'exit codes']:
+                put(fault, surface, 'FAILED',
+                    'Actual missing/crashed generated-hook process; declared fake-provider reported-error control refuses, stderr-only/silent-success policies become success. Native provider semantics UNVERIFIED.',
+                    'hooks-r2/FAULT_REVIEW.json')
+
     assert len(matrix) == 330
     args.csv.parent.mkdir(parents=True, exist_ok=True)
     with args.csv.open('w', newline='') as stream:

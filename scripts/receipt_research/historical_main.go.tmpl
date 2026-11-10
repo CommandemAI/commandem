@@ -1,0 +1,38 @@
+// Copy only into cmd/receipt-lifecycle-writer/main.go in the exact archived
+// a293ec3d6a2dfeeafd749e0adc589be9d6ba8926 tree. No CLI or historical tests run.
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
+
+func main() {
+	if len(os.Args) != 2 || os.Getenv("COMMANDEM_RECEIPT_RESEARCH") != "1" {
+		os.Exit(64)
+	}
+	path, err := filepath.EvalSymlinks(os.Args[1])
+ owned, ownedErr := filepath.EvalSymlinks(os.Getenv("COMMANDEM_RECEIPT_RESEARCH_ALLOWED_ROOT"))
+ ownedRel, ownedRelErr := filepath.Rel(owned,path)
+	tmp, tmpErr := filepath.EvalSymlinks(os.TempDir())
+	rel, relErr := filepath.Rel(tmp, path)
+	if ownedErr != nil || ownedRelErr != nil || ownedRel == "." || ownedRel == ".." || strings.HasPrefix(ownedRel,".."+string(os.PathSeparator)) || err != nil || tmpErr != nil || relErr != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) || filepath.Base(path) != "agents.json" {
+		os.Exit(64)
+	}
+	s, err := agents.LoadStoreAt(path)
+	loaded := err == nil
+	if loaded {
+		err = s.Set(&agents.State{Project: "RewriteProbe", Phase: agents.Planned})
+	}
+	detail := ""
+	if err != nil { detail = err.Error() }
+	// The post-write State entry is an additional independent delivery witness.
+	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"loaded": loaded, "set_attempted": loaded, "set_succeeded": err == nil, "error": detail})
+	if err != nil {
+		os.Exit(3)
+	}
+}

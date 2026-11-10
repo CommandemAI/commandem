@@ -17,6 +17,7 @@ def main():
     parser.add_argument('--binary', type=Path, required=True)
     parser.add_argument('--study', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--future-store-only', action='store_true')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     sources = [(name, args.study / 'provider-pilot' / (name + '.json'))
@@ -26,6 +27,9 @@ def main():
     sources += [(name, args.study / 'reader-matrix' / (name + '.json'))
                 for name in ['torn-tail', 'corrupt-receipts', 'oversize-line',
                              'missing-receipt', 'corrupt-run-store', 'future-clock', 'stale-check-state']]
+    if args.future_store_only:
+        sources = [('healthy', args.study / 'provider-pilot/healthy.json'),
+                   ('future-agent-store', args.study / 'future-agent-store/future-agent-store.json')]
     rows = []
     for name, source in sources:
         seed = json.loads(source.read_text())
@@ -64,6 +68,8 @@ def main():
             env = {'PATH': '/usr/bin:/bin', 'HOME': str(home), 'COMMANDEM_HOME': str(support),
                    'POLARIS_HOME': str(support), 'TMPDIR': str(root), 'NO_COLOR': '1',
                    'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1'}
+            agents = support / 'agents.json'
+            agents_before = hashlib.sha256(agents.read_bytes()).hexdigest()
             receipt = support / 'receipts.jsonl'
             before = hashlib.sha256(receipt.read_bytes()).hexdigest() if receipt.exists() else None
             proc = subprocess.run([str(args.binary.resolve()), *argv], cwd=project, env=env,
@@ -77,6 +83,8 @@ def main():
             call = {'surface': surface, 'argv': argv, 'exit': proc.returncode,
                     'stdout': proc.stdout, 'stderr': proc.stderr, 'temporary_root': str(root),
                     'json_delivered': payload is not None, 'receipt_before_sha256': before,
+                    'agents_before_sha256': agents_before,
+                    'agents_after_sha256': hashlib.sha256(agents.read_bytes()).hexdigest(),
                     'receipt_after_sha256': hashlib.sha256(receipt.read_bytes()).hexdigest() if receipt.exists() else None}
             row['calls'].append(call)
             if name == 'healthy' and (payload is None or proc.returncode != 0):

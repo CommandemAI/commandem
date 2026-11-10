@@ -97,3 +97,79 @@ product verifier. A script with an attacker-readable signing key or a second
 same-user writable file is not a qualifying substitute. No Secure Enclave
 operation, external witness/push, paid tamper phase or human-review event is
 authorized by these tests.
+
+
+## Extended controls (fresh output only)
+
+The follow-up samples remain opt-in and sequential. Never rerun exclusive
+output-producing tests over an existing evidence directory. Record every
+failed attempt before selecting a corrected successor.
+
+- `TestReceiptResearchLockContention`: actual advisory lock versus unrelated
+  lock, eight independent CLI readers each; release after the finite held
+  observation. A reader completing without that lock is an observation of an
+  independent source, not proof of receipt integrity.
+- `TestReceiptResearchPhysicalExecutionScope`: actual gate/control libraries and
+  distinct owned physical directories. Symlink and lexical-path observations
+  do not establish an OS access boundary.
+- `TestReceiptResearchFutureRunStore` then
+  `TestReceiptResearchFutureSurfacePayloads`: actual agents store schema 999,
+  three reader calls plus five surface payloads and their healthy controls;
+  unchanged state digests are mandatory. Read tolerance is separate from
+  refusal to mutate a newer schema.
+- `TestReceiptLifecycleProposalOldWriter`, `...Rename`, `...PrunePath`: actual
+  store writer, registry rename and selected normal removal path. The old
+  writer needs the explicitly built helper path in
+  `COMMANDEM_RECEIPT_OLD_WRITER` and its digest in
+  `COMMANDEM_RECEIPT_OLD_WRITER_SHA256`. Every child rechecks the digest.
+- `TestReceiptLifecycleRecoveryProposal`: one parent and two explicitly
+  selected fresh reconciler helpers, real PID/start calibration, three joined
+  natural stdin-EOF exits. The helper applies only the exact owned0700 fixture
+  below the explicit output root after TestMain. Timeout/unknown cleanup is
+  invalid; success does not qualify App relaunch, dispatch or provider resume.
+
+`prepare_historical.py` extracts the exact old source and adds only
+`historical_main.go.tmpl` as an enumerated harness; it never builds or runs it.
+It requires the research opt-in and `--scratch-root`, fresh private output
+outside the repository, and Python's safe data extraction filter. Original
+preparation receipts do not retroactively attest these hardened guards.
+`manifest.py` records source bytes; workspace mode explicitly excludes the
+pre-existing top-level `.build/` before enumeration/content reads. Archive
+mode records every original source entry before the harness is added.
+
+`ReceiptNotificationResearchTests` runs serially under the same native queue,
+caffeinate/display and private-home contract as the payload tests. It also
+requires `COMMANDEM_RECEIPT_NOTIFICATION_RESEARCH=1`, a fresh owned
+`COMMANDEM_RECEIPT_NOTIFICATION_OUTPUT`, `COMMANDEM_SNAPSHOT=1` and
+`COMMANDEM_PRIVATE_DEMO=1`. Six tests replay 21 refreshes and 63 private
+subprocess replies through the actual refresh/adapter path. Captured Inbox
+bytes came from `inbox --json`; replay uses the background adapter's
+`inbox --json --no-prs`. Producer intent is intercepted before preference,
+authorization and OS submission. No pixels, OS request or actual click claim.
+The valid-JSON/nonzero-exit characterization records a safety failure even
+when its XCTest passes. The per-instance DEBUG directive override only avoids
+an unrelated owner preference read; nil preserves ordinary behavior.
+
+The hook pilot selects only `TestReceiptResearchHookPilot` first. It checks
+exact generated settings and invokes the actual tier-hook command with
+short-read, advisory-read and malformed-deny opposition. Faults additionally
+require `COMMANDEM_RECEIPT_HOOK_FAULTS=1` and a complete byte-bound pilot.
+Those source overlays simulate missing/crashing hook processes under declared
+fake-provider reporting policies; they do not prove native provider matching,
+timeout or fail-closed behavior. PID/group/session witnesses and normal
+cleanup are checked; pre-witness gaps, forced-controller death and atomic PID
+reuse are not universal guarantees. Use short private TMPDIR paths: capbroker
+uses Unix sockets. The preserved first pilot stopped before provider launch
+when its deep evidence directory exceeded the socket bound.
+
+
+`ProgressWatchTransitionResearchTests` requires a separate fresh output,
+`COMMANDEM_PROGRESS_WATCH_RESEARCH=1`, `COMMANDEM_PROGRESS_WATCH_OUTPUT`, the
+same study sources and capture/private-demo flags. Run only that exact class
+serially through the native queue. Four tests/12 actual private ticks replay
+captured terminal queue bytes after declared synthetic executing predecessors.
+They assert three once-only completion intents and startup/repeat/killed
+opposition. The DEBUG wrapper refuses an active watcher or sink, supplies
+cadence0/modelnil and restores its seen/ping state. Production callers omit
+the optional cadence dependency and retain their original expression. This
+is not an observed provider lifecycle, OS request or background polling test.

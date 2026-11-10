@@ -217,3 +217,44 @@ recorded in the durable private study receipt; outer green tests mean that
 the measurement design qualified, not that product readiness passed. The
 existing queue task t-715930aa remains OPEN, and Mission m-d57c8847 remains
 NOW. This is a private research checkpoint, not a completed security claim.
+
+
+### Unit 7 continuation: lifecycle and notification decisions
+
+Additional finite controls ran after the private checkpoint. Sixteen actual
+CLI lock reads qualified held-vs-unrelated opposition; six readers wait and
+two independent sources do not. Seven physical-scope library observations
+identify symlink content/cwd with distinct owned sentinels, not an OS boundary.
+Healthy and future-version agents-store reads leave bytes unchanged across
+three readers plus five surfaces; only queue names refused reconciliation.
+
+Actual rename and the selected workbench candidate/removal path preserve
+receipt bytes. Dirty and unlanded workbenches refuse removal. An exact old
+source archive plus one guarded harness strips the newly defined
+session_recovery field during same-schema rewrite; current preserves it, and
+both refuse future-schema mutation unchanged. Fresh-process run recovery
+preserves a live worker, fails an exited executing worker and requeues an
+exited quota waiter with reset/session intact. Three workers stop naturally
+by stdin EOF. Initial recovery root admission was invalid before delivery;
+the exact owned-study successor passes, with the original raw retained.
+
+Six serial native tests pass through actual notification refresh/merge/feed/
+badge decisions: 21 refreshes and 63 checked private replay calls. They expose
+that valid empty JSON plus exit1 clears cached source/seen state, while
+malformed JSON retains it. Four actual failure payloads reach feed/count;
+run-kind requests belong to the separate progress watcher, so one explicitly
+derived review-kind request supplies the opposing producer control. No OS
+notification, mounted badge or owner App ran. All results are research scope;
+the full study and task remain open. See the updated criterion report.
+
+
+The follow-up ProgressWatch sample also passes four methods, with 12 actual
+private ticks/queue replays and three intercepted completion intents; observed
+terminal source bytes are paired with explicit predecessor derivatives.
+Generated-hook pilot3 passes before two fault overlays run six declared fake
+reporting-policy cases. Reported-error controls refuse success; stderr-only
+and silent policies produce 16 false-success observations across four fields.
+Native provider hook semantics stay unverified. All original socket/admission
+and preparation-fixture invalid attempts remain separate from valid results.
+Current 330-cell index: 177 UNRUN, 14 failed, no full-study pass. Full suites,
+landing, push, install and actual owner App relaunch were not performed.

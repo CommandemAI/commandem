@@ -151,6 +151,11 @@ final class NotificationCenterStore {
     /// checked yet"; both correctly produce no directive_sync NotifItem.
     private(set) var directiveSyncOutOfDateCount = 0
     @ObservationIgnored private var lastDirectiveSyncCheck = Date.distantPast
+#if DEBUG
+    // Research traverses refresh without consulting owner preferences.
+    // nil preserves ordinary app behavior; each fixture owns its store.
+    @ObservationIgnored var directiveSyncModeForTesting: String?
+#endif
     /// Independent cadence (mirrors the Go side's own decoupled goroutine,
     /// `cmd/commandem/directivesync.go`): a fleet-wide `commandem brief`
     /// dry-run composes every registered project's directive block, so it
@@ -336,7 +341,12 @@ final class NotificationCenterStore {
         guard Date().timeIntervalSince(lastDirectiveSyncCheck) >= Self.directiveSyncCheckInterval
         else { return }
         lastDirectiveSyncCheck = Date()
-        guard PrefsSync.directiveSyncMode != "off" else { return }
+#if DEBUG
+        let directiveMode = directiveSyncModeForTesting ?? PrefsSync.directiveSyncMode
+#else
+        let directiveMode = PrefsSync.directiveSyncMode
+#endif
+        guard directiveMode != "off" else { return }
         if let count = await DirectiveSyncCheck.check(commandemPath: model.commandemPath) {
             directiveSyncOutOfDateCount = count
         }
