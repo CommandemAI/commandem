@@ -26456,4 +26456,32 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Release-readiness source review showed existing Credentials tests did not prove a successful actual reader across CLI restarts. One focused real-main/Cobra lifecycle now passes:9 fresh commands, denied before grant/resolved after grant/denied after revoke, exactly1 owned fake-op call and3 matching reference-only receipts. Fixed synthetic value and diagnostic are absent from CLI output and known route/access records; private modes and exact Unicode workspace survive. No runtime-consumer migration is required by the original explicit Check scope. Live vaults, native clicks, other logs, transformed leakage and installed lifecycle remain unverified; no product treatment or provider call."
     at = "2026-11-10T02:08:32Z"
 
+[[mission]]
+  id = "m-32799f49"
+  title = "Make Watermarks Remover available as an optional Commandem file-write hook"
+  design = "docs/design-watermarks-hook-plugin.md"
+  status = "next"
+  note = "Owner 2026-11-09: 'can we support this as a plugin?' and 'we want the hook to be available within commandem'. Read-only upstream/local assessment finds a local PostToolUse check/clean hook, but current Commandem plugins have no hook contribution dispatcher. Build optional project-scoped Off/Check/Clean with check-only initial mode, explicit cleaning, preserved permission/tier hooks, pinned external runtime and truthful per-agent coverage. No automatic service/model call, install or owner enablement. Claude native composition first; other adapters require authoritative file-completion and feedback proof. Current release-critical Chat/privacy repairs retain priority; research remains paused."
+
+  [[mission.task]]
+    id = "t-13d1e759"
+    title = "Assess upstream hook contract and local plugin/lifecycle fit without execution"
+    done = true
+
+  [[mission.task]]
+    id = "t-e37a615f"
+    title = "Add optional project hook control and preserve live-approval semantics under addon-only settings"
+
+  [[mission.task]]
+    id = "t-67221cdb"
+    title = "Validate pinned runner check/clean behavior, physical path scope, failure and cleanup with opposed fixtures"
+
+  [[mission.task]]
+    id = "t-c98820a9"
+    title = "Prove each supported provider file-completion and feedback path before qualification or owner enablement"
+
+  [[mission.comment]]
+    text = "Assessment is source-only. Upstream hooks.json defaults to a post-file-write handler; the script has separate check/clean semantics and no guarantee over chat responses. Source audit found Commandem chatArgs treats any nonempty settings as live approval, so a hook-only addon must not use that capability seam. No upstream code executed or installed, no runtime/agent coverage PASS, and no existing policy widened."
+    at = "2026-11-10T02:29:01Z"
+
 # <<< commandem roadmap <<<
