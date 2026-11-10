@@ -26661,6 +26661,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
   [[mission.comments]]
     text = "Naming unit: three untreated backend controls failed, then automatic allocation/concurrency and retained rename aliases passed. Full announce package, CLI naming controls and 20 focused native naming/menu controls pass. Existing bindings and queued-note identities are preserved; private source only. Session-icon unit remains in progress."
-    at = "2026-11-10T18:18:00Z"
+    at = "2026-11-10T23:18:29Z"
+
+  [[mission.comments]]
+    text = "Session icon: mounted untreated control failed only the six default-provider picks; explicit picks were healthy. Removing the hide-on-default condition makes all provider/pick checks pass; 37 session/composer checks pass and the Codex-default image was inspected. Existing Codex session-ID/restoration/list assertions passed, but its first-reply transcript assertion failed identically on the icon candidate and the old icon code (line106); retained as a baseline failure, not waived. Both units remain private with no install or owner App action."
+    at = "2026-11-10T23:24:35Z"
 
 # <<< commandem roadmap <<<

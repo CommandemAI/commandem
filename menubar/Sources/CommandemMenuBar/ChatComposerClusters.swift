@@ -594,20 +594,13 @@ struct ComposerControlsCluster: View, Equatable {
     // are all "how this turn executes," one control). `modeAndAutoContinuePill`
     // and `autoContinueItems` stay as reusable, independently-tested static
     // logic (ComposerProviderPill.menuItems() calls `autoContinueItems`
-    // directly); this cluster's body now renders ONLY the conditional
-    // session pill.
+    // directly); this cluster's body renders the session pill for every pick.
     var body: some View {
         let _ = RenderWatch.tick("ComposerControlsCluster")
         HStack(spacing: 6) {
-            // SHOW-ONLY-WHEN-NOT-DEFAULT (composer redesign, control-count
-            // reduction): the session switcher stays reachable at ALL times
-            // via the "/" command menu's "Conversation" section and the
-            // History tab (ComposerControlsCluster.menuSessionCap's own doc
-            // comment already names History as the overflow destination for
-            // sessions beyond the cap) -- so hiding this pill on the common
-            // ".auto" (resume-latest) default loses no affordance, only the
-            // always-visible duplicate of it.
-            if pick != .auto { sessionMenu }
+            // Owner reversed the hide-on-default rule (2026-11-10): every
+            // provider and pick must expose the current ID in one click.
+            sessionMenu
         }
         .font(.caption)
         .controlSize(.small)
