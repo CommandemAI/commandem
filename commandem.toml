@@ -26545,6 +26545,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-0178a826"
     title = "Prove mounted Check outcome handling for verified and failed JSON across actual process exits"
+    done = true
 
   [[mission.task]]
     id = "t-d5b8dc47"
@@ -26557,4 +26558,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Focused repair matching passed all16 methods: original cold scope control unchanged and green,9 exact binding/retirement opposites,6 nil-binary start-policy controls. Actual warm/cold children share the scope and exact saved resume; ordinary child has neither. The native parent exited naturally; all recorded process/group identities were observed absent and owned fake children recorded exit zero after the fixture stopped them. Prior semantic and compile-invalid results retained. True fresh-process restoration, accepted live reconnect/private-mode transitions, mounted exit-contract proof, full qualification and installation remain open."
     at = "2026-11-10T14:26:18Z"
+
+  [[mission.comment]]
+    text = "Mounted outcome control reproduced exactly one false Verified assertion after actual exit7; three healthy exit/output opposites passed. With the seven-line outcome guard, the unchanged mounted method passes all four phase witnesses and five actual calls, preserving useful failedJSON/exit1. Native parent exits were natural, source stayed exact, recorded process/group identities were absent; original failure retained. True two-process restoration and final qualification remain pending; nothing installed."
+    at = "2026-11-10T14:59:39Z"
 # <<< commandem roadmap <<<

@@ -143,6 +143,13 @@ struct ChatChecksPane: View {
                   attempt.subjectKind == "chat" else {
                 status = "inconclusive"; message = "Check evidence unavailable. " + String(r.combined.prefix(600)); return
             }
+            // Failed checks intentionally return useful JSON with nonzero exit.
+            // A success claim additionally needs the process to have succeeded.
+            guard attempt.status != "verified" || r.ok else {
+                status = "inconclusive"
+                message = "The check process failed; verification was not accepted. " + attempt.reason
+                return
+            }
             status = attempt.status; message = attempt.reason
         }
     }

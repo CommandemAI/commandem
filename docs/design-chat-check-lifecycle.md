@@ -52,6 +52,15 @@ Preserve that behavior. A mounted action control must distinguish verified/zero,
 verified/nonzero, failed/nonzero and malformed/zero. Only evidence observed
 through the actual action and process-capture path can convict a change.
 
+The mounted control reproduced one false Verified result after actual exit seven,
+with each result's own displayed reason proving publication before grading. All
+three healthy opposites passed. The narrow guard accepts a verification claim
+only when process success also holds, retaining the explanation on rejection;
+failed/nonzero JSON still renders its useful failure. The unchanged one-method
+matching run passed all four cases and five actual CLI calls, with zero skips or
+unexpected failures and every recorded process/group identity absent. These
+synthetic mounted results do not prove a real provider or gate outcome.
+
 Write pass/fail criteria before each bounded sample and retain invalid setup,
 original failures and source identities. Change only the mechanism demonstrated
 by those controls. Coordinate compiler turns with the other Codex lane, which
