@@ -343,3 +343,23 @@ func TestAppendLinePreservesWriteOnlyAndExplicitSeparatorCapabilities(t *testing
 		t.Fatalf("explicit separator changed: %q", raw)
 	}
 }
+
+func TestWriteAtomicTestFaultSeam(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("COMMANDEM_TEST_FAIL_ATOMIC_WRITE", "blocked.toml")
+	bad := filepath.Join(dir, "blocked.toml")
+	if err := WriteAtomic(bad, []byte("x"), 0o644); err == nil {
+		t.Fatal("seam did not fail the exact basename")
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
+		t.Fatalf("failed write left files: %v", ents)
+	}
+	ok := filepath.Join(dir, "other.toml")
+	if err := WriteAtomic(ok, []byte("x"), 0o644); err != nil {
+		t.Fatalf("other basename affected: %v", err)
+	}
+	t.Setenv("COMMANDEM_TEST_FAIL_ATOMIC_WRITE", "")
+	if err := WriteAtomic(bad, []byte("x"), 0o644); err != nil {
+		t.Fatalf("unset seam affected writes: %v", err)
+	}
+}
