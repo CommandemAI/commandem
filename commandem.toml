@@ -26653,4 +26653,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Summary regression reproduced stale Verified count after a real workspace edit while Debrief said Unverified. With current-candidate recapture, the exact regression and two adjacent real-gate controls pass; original failure retained. All other review fixes and combined qualification remain pending."
     at = "2026-11-10T20:07:52Z"
+[[mission]]
+  id = "m-88221897"
+  title = "Automatic permanent chat names, explicit rename and always-visible session access"
+  status = "now"
+  note = "Owner requested automatic customizable tab names and reversed the hide-on-default session icon. Preserve all existing bindings; retain rename aliases for queued notes. Private focused implementation; no delivery."
+  issue = 0
+  [[mission.comments]]
+    text = "Naming unit: three untreated backend controls failed, then automatic allocation/concurrency and retained rename aliases passed. Full announce package, CLI naming controls and 20 focused native naming/menu controls pass. Existing bindings and queued-note identities are preserved; private source only. Session-icon unit remains in progress."
+    at = "2026-11-10T18:18:00Z"
+
 # <<< commandem roadmap <<<
