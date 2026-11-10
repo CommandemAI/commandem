@@ -227,6 +227,13 @@ final class CloudDispatcher {
     /// once, on the main actor, and always logs the outcome first.
     static func dispatch(project: String, workingDir: String, task: String,
                          commandemPath: String?, completion: @escaping (CloudDispatchOutcome) -> Void) {
+        guard !SeededDemoWorkspace.active else {
+            let outcome = CloudDispatchOutcome(project: project, task: task, status: "error",
+                error: "Demo workspace: cloud dispatch is disabled.")
+            CloudDispatchLog.append(outcome)
+            completion(outcome)
+            return
+        }
         Task { @MainActor in
             let res = await CommandemExec.capture(commandemPath: commandemPath, ["__resolve-claude-bin"])
             guard res.ok else {

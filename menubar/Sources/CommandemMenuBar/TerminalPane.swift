@@ -51,6 +51,10 @@ private func ansiPalette(cbSafe: Bool) -> [SwiftTerm.Color] {
 final class TerminalRegistry {
     static let shared = TerminalRegistry()
     private init() {}
+    #if DEBUG
+    // Owned finite fake children must not leave stale sessions in shared state.
+    static func isolatedForTesting() -> TerminalRegistry { TerminalRegistry() }
+    #endif
 
     private struct Session {
         let id: Int
@@ -81,7 +85,9 @@ final class TerminalRegistry {
                 && self?.store[project]?.contains(where: { $0.id == id && $0.view === tv }) == true
         }
         // Never spawn a shell under the snapshot harness (render-then-exit).
-        if !isSnapshotting {
+        if SeededDemoWorkspace.active {
+            tv.feed(text: "Demo workspace: terminal execution is disabled.\r\nUse the local planning, Files and Git views.\r\n")
+        } else if !isSnapshotting {
             let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
             var env = ProcessInfo.processInfo.environment
             env["TERM"] = "xterm-256color"
@@ -137,7 +143,7 @@ final class TerminalRegistry {
     }
 
     // Whether a project has any live terminal (drives the sidebar glyph).
-    func isLive(_ project: String) -> Bool { !(store[project]?.isEmpty ?? true) }
+    func isLive(_ project: String) -> Bool { !SeededDemoWorkspace.active && !(store[project]?.isEmpty ?? true) }
 
     // App/window teardown: detach holder clients; transient sign-in PTYs end.
     // The background holders keep shells/history until explicit owner close.
