@@ -65,6 +65,10 @@ final class CommandemShell: ObservableObject {
     }
 
     func run(cmd: String, in workingDir: String) {
+        if SeededDemoWorkspace.active {
+            lines.append(Line(kind: .status, text: "Demo workspace: shell execution is disabled. Use the local planning, Files and Git views."))
+            return
+        }
         let trimmed = cmd.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !running else { return }
 

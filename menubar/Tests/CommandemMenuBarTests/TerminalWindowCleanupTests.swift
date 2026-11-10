@@ -3,6 +3,13 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class TerminalWindowCleanupTests: XCTestCase {
+    func testSeededDemoNeverSubmitsOwnerTerminalCleanup() {
+        var submitted = false
+        closeCommandemTerminalWindows(environment: ["COMMANDEM_SEEDED_DEMO": "1"]) { _ in
+            submitted = true
+        }
+        XCTAssertFalse(submitted)
+    }
     private func launches(environment: [String: String]) -> [Process] {
         var submitted: [Process] = []
         closeCommandemTerminalWindows(environment: environment) { submitted.append($0) }

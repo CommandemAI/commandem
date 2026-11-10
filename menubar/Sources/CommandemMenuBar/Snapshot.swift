@@ -212,6 +212,7 @@ func closeCommandemTerminalWindows(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     launch: (Process) throws -> Void = { try $0.run() }
 ) {
+    guard !SeededDemoWorkspace.requested(environment: environment) else { return }
 #if DEBUG
     guard !OperationLiveFixture.active else { return }
 #endif

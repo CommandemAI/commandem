@@ -17,6 +17,10 @@ enum CommandemExec {
                                     isExecutable: (String) -> Bool = {
                                         FileManager.default.isExecutableFile(atPath: $0)
                                     }) -> String? {
+        if SeededDemoWorkspace.requested(environment: environment) {
+            guard let exact = SeededDemoWorkspace.context?.cli.path, isExecutable(exact) else { return nil }
+            return exact
+        }
         if PrivateDemoLaunch.requested(environment) {
             guard environment["COMMANDEM_PRIVATE_DEMO"] == "1",
                   let exact = environment["COMMANDEM_PRIVATE_DEMO_CLI"], isExecutable(exact) else { return nil }
