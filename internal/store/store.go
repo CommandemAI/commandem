@@ -22,10 +22,11 @@
 package store
 
 import (
-	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/filelock"
 	"github.com/Scarcrux/commandem/internal/log"
@@ -109,6 +110,8 @@ func WithLock(path string, fn func() error) error {
 	return fn()
 }
 
+var atomicTmpSeq atomic.Uint64
+
 // WriteAtomic writes data to path via a tmp file + rename. The parent
 // directory is created (0o755) if missing. The rename is the only
 // point at which the file's content changes from a reader's view --
@@ -146,8 +149,19 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	// A shared .tmp name lets concurrent writers truncate/rename each other's
 	// bytes. Exclusive private names also refuse pre-existing symlinks, and
 	// OpenFile keeps the caller's permission mode subject to its usual umask.
-	tmp := path + ".tmp-" + rand.Text()
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	// The name deliberately avoids crypto/rand: callers (and tests) may swap
+	// rand.Reader for a bounded entropy source that this path must not consume.
+	// pid + process counter + clock is unique across and within processes, and
+	// O_EXCL turns any residual collision into a retry.
+	var tmp string
+	var f *os.File
+	for attempt := 0; attempt < 100; attempt++ {
+		tmp = fmt.Sprintf("%s.tmp-%d-%d-%d", path, os.Getpid(), atomicTmpSeq.Add(1), time.Now().UnixNano())
+		f, err = os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if !os.IsExist(err) {
+			break
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("store: write tmp for %s: %w", path, err)
 	}
