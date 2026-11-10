@@ -190,19 +190,22 @@ type privacyClaudeDispatch struct {
 const privacyOverrideWriteBound = 5 * time.Second
 
 func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []byte, stdin io.Writer) (seed string, retErr error) {
+	// Capture the same immutable batch identity before every possible failure,
+	// including an unsupported writer or a failed channel deadline.
+	dispatch := privacyBatchOpts(opts, origins)
+	scope := privacyRecoveryBatchScope(origins)
 	bounded, ok := stdin.(interface{ SetWriteDeadline(time.Time) error })
 	if !ok {
-		return "", &privacyPreflightFailure{cause: &privacyOverrideChannelFailure{}}
+		return "", newPrivacyPreflightFailure(dispatch, &privacyOverrideChannelFailure{}, scope)
 	}
 	if err := bounded.SetWriteDeadline(time.Now().Add(privacyOverrideWriteBound)); err != nil {
-		return "", &privacyPreflightFailure{cause: &privacyOverrideChannelFailure{}}
+		return "", newPrivacyPreflightFailure(dispatch, &privacyOverrideChannelFailure{}, scope)
 	}
 	defer func() { retErr = errors.Join(retErr, bounded.SetWriteDeadline(time.Time{})) }()
 	var holder *reseedHolder
 	if opts.privacyClaudeDispatch != nil {
 		holder = opts.privacyClaudeDispatch.reseed
 	}
-	dispatch := privacyBatchOpts(opts, origins)
 	d := opts.privacyClaudeDispatch
 	// Reuse the existing recorder locks so an immediate provider result cannot
 	// run before the successful dispatch has committed its matching result slot.
@@ -229,7 +232,7 @@ func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []by
 				return err
 			}
 		}
-		if err := privacyPreflight(dispatch, "claude", extractUserText(wire), true); err != nil {
+		if err := privacyPreflight(dispatch, "claude", extractUserText(wire), true, scope); err != nil {
 			return err
 		}
 		wire = append(wire, '\n')
@@ -242,6 +245,32 @@ func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []by
 		}
 		return err
 	})
+}
+
+func privacyRecoveryBatchScope(origins []privacyQueuedOrigin) privacyRecoveryScope {
+	if len(origins) == 0 {
+		return privacyRecoveryUnknown
+	}
+	turn, steer := false, false
+	for _, origin := range origins {
+		// Missing queue-origin metadata cannot establish an ordinary or steer
+		// dispatch, even when neighboring entries carry valid metadata.
+		if origin.Origin == "" || !privacyMessageIdentity(origin.MessageID) {
+			return privacyRecoveryUnknown
+		}
+		if origin.steering {
+			steer = true
+		} else {
+			turn = true
+		}
+	}
+	if turn && steer {
+		return privacyRecoveryMixed
+	}
+	if steer {
+		return privacyRecoverySteer
+	}
+	return privacyRecoveryTurn
 }
 func privacyClaudeDelivered(opts ChatOpts, origins []privacyQueuedOrigin, seed, requestText string) {
 	d := opts.privacyClaudeDispatch

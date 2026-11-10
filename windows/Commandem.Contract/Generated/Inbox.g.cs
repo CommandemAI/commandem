@@ -27,6 +27,12 @@ public sealed record InboxResponse
 
     [JsonPropertyName("by_kind")]
     public Dictionary<string, int>? ByKind { get; init; }
+
+    [JsonPropertyName("complete")]
+    public bool? Complete { get; init; }
+
+    [JsonPropertyName("source_health")]
+    public Dictionary<string, string>? SourceHealth { get; init; }
 }
 
 public sealed record InboxItem
@@ -72,6 +78,9 @@ public sealed record InboxItem
 
     [JsonPropertyName("episode")]
     public string? Episode { get; init; }
+
+    [JsonPropertyName("privacy_recovery")]
+    public Episode? PrivacyRecovery { get; init; }
 
     [JsonPropertyName("risk")]
     public int? Risk { get; init; }
