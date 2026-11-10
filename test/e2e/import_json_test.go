@@ -384,10 +384,10 @@ func TestImportRegistrationFailureIsTruthful(t *testing.T) {
 					c.project("earlier-demo", 2)
 				}
 				blocked := c.project("blocked-demo", 1)
-				blockedTmp := filepath.Join(c.state, "projects", "blocked-demo.toml.tmp")
-				if err := os.MkdirAll(blockedTmp, 0o700); err != nil {
-					t.Fatal(err)
-				}
+				// Test-only fault seam in store.WriteAtomic (the old fixed
+				// .tmp name no longer exists, so a blocking directory cannot work).
+				faultEnv := "COMMANDEM_TEST_FAIL_ATOMIC_WRITE=blocked-demo.toml"
+				c.env = append(c.env, faultEnv)
 				beforeHistory := importTreeBytes(t, filepath.Join(c.home, ".claude"))
 				beforeSource := importTreeBytes(t, filepath.Join(c.home, "Code"))
 				args := []string{"--apply"}
@@ -412,9 +412,7 @@ func TestImportRegistrationFailureIsTruthful(t *testing.T) {
 				// Removing only the owned fault permits retry; earlier success is
 				// filtered by cwd and must not be rewritten or counted again.
 				before := importTreeBytes(t, filepath.Join(c.state, "projects"))
-				if err := os.Remove(blockedTmp); err != nil {
-					t.Fatal(err)
-				}
+				c.env = c.env[:len(c.env)-1]
 				output, stderr, code = c.runImport("--apply", "--json")
 				if code != 0 || stderr != "" {
 					t.Fatalf("retry after owned fault removal exit=%d stderr=%q", code, stderr)
