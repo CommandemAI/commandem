@@ -26635,6 +26635,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-91dd4772"
     title = "Make prototype PNG export explicitly opt-in"
+    done = true
 
   [[mission.task]]
     id = "t-3b5fadd6"
