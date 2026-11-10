@@ -114,6 +114,12 @@ data class ChatEvent (
     @SerialName("privacy_override")
     val privacyOverride: PrivacyOverride? = null,
 
+    @SerialName("privacy_recovery")
+    val privacyRecovery: ChatEventPrivacyRecovery? = null,
+
+    @SerialName("privacy_recovery_item")
+    val privacyRecoveryItem: PrivacyRecoveryItem? = null,
+
     val project: String? = null,
 
     @SerialName("prompt_tokens")
@@ -327,4 +333,87 @@ data class PrivacyOverride (
 
     val phase: String? = null,
     val route: String? = null
+)
+
+@Serializable
+data class ChatEventPrivacyRecovery (
+    val descriptor: PurpleDescriptor? = null,
+    val publication: String? = null,
+    val reason: String? = null,
+
+    @SerialName("review_state")
+    val reviewState: String? = null,
+
+    @SerialName("reviewed_at")
+    val reviewedAt: String? = null
+)
+
+@Serializable
+data class PurpleDescriptor (
+    @SerialName("audit_failed")
+    val auditFailed: Boolean? = null,
+
+    @SerialName("created_at")
+    val createdAt: String? = null,
+
+    val id: String? = null,
+    val kind: String? = null,
+    val project: String? = null,
+    val retention: String? = null,
+
+    @SerialName("schema_version")
+    val schemaVersion: Long? = null,
+
+    val scope: String? = null
+)
+
+@Serializable
+data class PrivacyRecoveryItem (
+    val action: String? = null,
+    val created: String? = null,
+    val detail: String? = null,
+    val episode: String? = null,
+    val kind: String? = null,
+    val notify: Boolean? = null,
+
+    @SerialName("privacy_recovery")
+    val privacyRecovery: PrivacyRecoveryItemPrivacyRecovery? = null,
+
+    val project: String? = null,
+    val ref: String? = null,
+    val title: String? = null,
+    val urgency: Long? = null,
+    val url: String? = null
+)
+
+@Serializable
+data class PrivacyRecoveryItemPrivacyRecovery (
+    val descriptor: FluffyDescriptor? = null,
+    val publication: String? = null,
+    val reason: String? = null,
+
+    @SerialName("review_state")
+    val reviewState: String? = null,
+
+    @SerialName("reviewed_at")
+    val reviewedAt: String? = null
+)
+
+@Serializable
+data class FluffyDescriptor (
+    @SerialName("audit_failed")
+    val auditFailed: Boolean? = null,
+
+    @SerialName("created_at")
+    val createdAt: String? = null,
+
+    val id: String? = null,
+    val kind: String? = null,
+    val project: String? = null,
+    val retention: String? = null,
+
+    @SerialName("schema_version")
+    val schemaVersion: Long? = null,
+
+    val scope: String? = null
 )

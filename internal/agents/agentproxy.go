@@ -516,8 +516,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				Session: result.sessionID, TurnID: result.turnID})
 		case codexSteerHeld:
 			popPending()
-			emit(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: request.message.ID,
-				Message: result.message, Privacy: result.privacy})
+			emit(privacyRecoveryChatEvent(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: request.message.ID,
+				Message: result.message}, result.privacyFailure, "steer"))
 		default:
 			steerDeferred = true
 			emit(ChatEvent{Event: "steer_queued", Ts: nowRFC(), UserMessageID: request.message.ID})
@@ -600,7 +600,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				var next string
 				var err error
 				if turnOpts.PrivacyAuthorization == nil {
-					err = privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local")
+					err = privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local", privacyRecoveryTurnScope(turnOpts))
 				}
 				if err != nil {
 					captureDeniedContext(turnOpts, agent.Name(), turnOpts.approvalConversation, sid, prompt, sequence)
@@ -701,7 +701,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if result.err != nil {
 				var capacity *CapacityError
 				isCapacity := errors.As(result.err, &capacity)
-				emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity}, result.err, "turn"))
+				emit(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity}, result.err, "turn"))
 			} else if result.terminal != nil {
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)
@@ -827,7 +827,10 @@ func captureDeniedContext(opts ChatOpts, agentName, owner, sessionID, prompt str
 // to the client, and return the session id to resume next turn. The session id
 // is stamped onto the turn's result event so the client tracks it.
 func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
-	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local"); err != nil {
+	// Production uses this single-turn wrapper for headless runs. Their
+	// existing run Inbox owns refusal recovery, including later ACP checks.
+	opts.privacyRecoveryNonChat = true
+	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local", privacyRecoveryNonChat); err != nil {
 		return "", err
 	}
 	return runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
@@ -849,7 +852,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	defer release()
 	if opts.PrivacyAuthorization != nil {
-		if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local"); err != nil {
+		if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local", privacyRecoveryTurnScope(opts)); err != nil {
 			return "", err
 		}
 	}
