@@ -64,6 +64,9 @@ public sealed record ChatEvent
     [JsonPropertyName("tool_input")]
     public string? ToolInput { get; init; }
 
+    [JsonPropertyName("elicitation")]
+    public Request? Elicitation { get; init; }
+
     [JsonPropertyName("file_path")]
     public string? FilePath { get; init; }
 
@@ -306,6 +309,81 @@ public sealed record ChatPrivacyOverride
 
     [JsonPropertyName("message_ids")]
     public List<string>? MessageIds { get; init; }
+}
+
+public sealed record Request
+{
+    [JsonPropertyName("server_name")]
+    public string ServerName { get; init; } = "";
+
+    [JsonPropertyName("mode")]
+    public string Mode { get; init; } = "";
+
+    [JsonPropertyName("message")]
+    public string Message { get; init; } = "";
+
+    [JsonPropertyName("url")]
+    public string? Url { get; init; }
+
+    [JsonPropertyName("elicitation_id")]
+    public string? ElicitationId { get; init; }
+
+    [JsonPropertyName("fields")]
+    public List<Field>? Fields { get; init; }
+
+    [JsonPropertyName("unsupported_reason")]
+    public string? UnsupportedReason { get; init; }
+}
+
+public sealed record Field
+{
+    [JsonPropertyName("name")]
+    public string Name { get; init; } = "";
+
+    [JsonPropertyName("title")]
+    public string? Title { get; init; }
+
+    [JsonPropertyName("description")]
+    public string? Description { get; init; }
+
+    [JsonPropertyName("type")]
+    public string Type { get; init; } = "";
+
+    [JsonPropertyName("required")]
+    public bool Required { get; init; }
+
+    [JsonPropertyName("options")]
+    public List<string>? Options { get; init; }
+
+    [JsonPropertyName("option_labels")]
+    public List<string>? OptionLabels { get; init; }
+
+    [JsonPropertyName("default_text")]
+    public string? DefaultText { get; init; }
+
+    [JsonPropertyName("default_bool")]
+    public bool? DefaultBool { get; init; }
+
+    [JsonPropertyName("min_length")]
+    public int? MinLength { get; init; }
+
+    [JsonPropertyName("max_length")]
+    public int? MaxLength { get; init; }
+
+    [JsonPropertyName("min_items")]
+    public int? MinItems { get; init; }
+
+    [JsonPropertyName("max_items")]
+    public int? MaxItems { get; init; }
+
+    [JsonPropertyName("minimum")]
+    public double? Minimum { get; init; }
+
+    [JsonPropertyName("maximum")]
+    public double? Maximum { get; init; }
+
+    [JsonPropertyName("format")]
+    public string? Format { get; init; }
 }
 
 public sealed record ChatImageReference
