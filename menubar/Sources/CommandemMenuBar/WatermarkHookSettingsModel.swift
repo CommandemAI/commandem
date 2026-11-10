@@ -99,7 +99,7 @@ final class WatermarkHookSettingsModel: ObservableObject {
     }
     func bind(bundle: String, python: String) async {
         guard canBind(bundle: bundle, python: python) else { return }
-        await write(["plugins", "hook", "bind", project, bundle, python, "--json"], expectedMode: .off)
+        await write(["plugins", "hook", "bind", project, bundle, python, "--app-confirmed", "--json"], expectedMode: .off)
         if active, status?.mode == .off { desiredMode = .check }
     }
     func requestApply() async {
@@ -118,7 +118,7 @@ final class WatermarkHookSettingsModel: ObservableObject {
         busy = true
         return Task {
             defer { busy = false }
-            await writeWithBusyHeld(["plugins", "hook", "mode", project, "clean", "--json"], expectedMode: .clean)
+            await writeWithBusyHeld(["plugins", "hook", "mode", project, "clean", "--app-confirmed", "--json"], expectedMode: .clean)
         }
     }
     private func apply(_ mode: WatermarkHookMode) async {
