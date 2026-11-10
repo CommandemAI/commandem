@@ -542,6 +542,7 @@ struct ProviderAccountView: View {
                 catalog = ChatProviderModels.codexModels(for: selectedAccount).joined(separator: "\n")
                 if catalog.isEmpty { status += ". Model catalog unavailable; open Codex once to fetch it." }
             } else {
+                await ClaudeModelCatalog.shared.refresh(commandemPath: commandemPath, force: true)
                 catalog = ChatModelPrefs.all.map { ChatModelPrefs.label($0) }.joined(separator: "\n")
             }
         }
