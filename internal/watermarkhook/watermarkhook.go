@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -172,6 +173,25 @@ func readConfig(root string) (configuration, []byte, string, error) {
 	}
 	return c, raw, path, nil
 }
+
+// quarantineInvalid moves an unreadable/corrupt binding aside as
+// <name>.corrupt (bytes preserved) so the project reverts to the explicit
+// Off default and Off/Bind can proceed without a valid existing config.
+func quarantineInvalid(path string) bool {
+	if path == "" || support.GuardTestWrite(path) != nil {
+		return false
+	}
+	if _, err := os.Lstat(path); err != nil {
+		return os.IsNotExist(err)
+	}
+	_ = os.Remove(path + ".corrupt")
+	if os.Rename(path, path+".corrupt") != nil {
+		return false
+	}
+	fmt.Fprintln(os.Stderr, "commandem: watermark hook binding was unreadable or invalid; quarantined as "+filepath.Base(path)+".corrupt and treated as Off")
+	return true
+}
+
 func statusOf(c configuration) Status {
 	s := baseStatus(c.ProjectRoot)
 	s.Mode = c.Mode
@@ -385,8 +405,12 @@ func Bind(projectRoot, bundleDir, pythonPath string) (Status, error) {
 		return unavailable(s, "physical project root is invalid"), ErrUnavailable
 	}
 	// Refuse future/corrupt state instead of overwriting it during a rebind.
+	// An invalid one is quarantined (never overwritten in place) so rebinding
+	// works without a valid existing config.
 	if _, _, _, err = readConfig(projectRoot); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return unavailable(s, "existing binding is invalid; no state changed"), ErrUnavailable
+		if !quarantineInvalid(path) {
+			return unavailable(s, "existing binding is invalid and could not be quarantined; no state changed"), ErrUnavailable
+		}
 	}
 	files, sha, err := closure(bundleDir)
 	if err != nil {
@@ -417,6 +441,14 @@ func SetMode(projectRoot, mode string) (Status, error) {
 		return Inspect(projectRoot), ErrUnavailable
 	}
 	c, _, path, err := readConfig(projectRoot)
+	if mode == "off" && err != nil {
+		// Off must always be selectable: nothing bound is already Off, and an
+		// invalid binding is quarantined.
+		if errors.Is(err, os.ErrNotExist) || quarantineInvalid(path) {
+			return Inspect(projectRoot), nil
+		}
+		return Inspect(projectRoot), ErrUnavailable
+	}
 	if err != nil {
 		return Inspect(projectRoot), ErrUnavailable
 	}
@@ -444,7 +476,12 @@ func Spawn(projectRoot, selfPath string) (string, error) {
 		return "", nil
 	}
 	if err != nil {
-		return "", ErrUnavailable
+		// A corrupt binding must never stop chat. Degrade to Off with a note.
+		if quarantineInvalid(path) {
+			return "", nil
+		}
+		fmt.Fprintln(os.Stderr, "commandem: watermark hook binding is unreadable and could not be quarantined; hook skipped")
+		return "", nil
 	}
 	if c.Mode == "off" {
 		return "", nil
