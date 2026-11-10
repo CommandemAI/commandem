@@ -36,13 +36,13 @@ final class ChatTabContextMenuTests: XCTestCase {
         var calls: [String] = []
         let choices = ChatTabContextMenu.actions(moveLeft: { calls.append("left") },
             moveRight: { calls.append("right") }, moveToOtherPane: { calls.append("other") },
-            close: { calls.append("close") }, copyName: { calls.append("copy") })
+            close: { calls.append("close") }, copyName: { calls.append("copy") }, renameName: { calls.append("rename") })
         XCTAssertEqual(calls, [], "construction must not perform any canonical operation")
-        XCTAssertEqual(choices.map(\.id), [.moveLeft, .moveRight, .moveToOtherPane, .close, .copyName])
-        XCTAssertEqual(choices.map(\.title), ["Move Left", "Move Right", "Move to Other Pane", "Close", "Copy @name"])
+        XCTAssertEqual(choices.map(\.id), [.moveLeft, .moveRight, .moveToOtherPane, .close, .copyName, .renameName])
+        XCTAssertEqual(choices.map(\.title), ["Move Left", "Move Right", "Move to Other Pane", "Close", "Copy @name", "Rename @name…"])
         XCTAssertEqual(Set(ChatTabContextMenu.Action.allCases), Set(choices.map(\.id)))
         choices.forEach { $0.perform() }
-        XCTAssertEqual(calls, ["left", "right", "other", "close", "copy"], "positive control proves dispatch is observable")
+        XCTAssertEqual(calls, ["left", "right", "other", "close", "copy", "rename"], "positive control proves dispatch is observable")
     }
 
     func testAbsentAndDisabledCallbacksCannotActButTheEnabledOppositeCan() throws {

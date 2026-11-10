@@ -3,6 +3,14 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class ChatTabNamesTests: XCTestCase {
+    func testRenamedAliasIsHiddenButCanonicalNameRemains() async throws {
+        let old = ["name": "old", "project": "P", "preference_key": "P", "alias_for": "new"]
+        let current = ["name": "new", "project": "P", "preference_key": "P"]
+        let probe = Probe([try reply([old, current])])
+        let value = await reader(probe).lookup(commandemPath: "/fixture", project: "P", preferenceKey: "P")
+        XCTAssertEqual(value, .available(["new"]))
+    }
+
     private typealias Reply = ChatTabNameReader.CaptureResult
     private struct Call: Equatable, Sendable {
         let path: String

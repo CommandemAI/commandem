@@ -1291,7 +1291,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         let actions = ChatTabContextMenu.actions(
             moveLeft: pendingMoveLeft, moveRight: pendingMoveRight,
             moveToOtherPane: pendingMoveOther, close: contextCloseAction(in: bar),
-            copyName: contextCopyNameAction(in: bar))
+            copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar))
         guard !actions.isEmpty else {
             menuOpen = false
             return nil
@@ -1307,7 +1307,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             case .moveLeft: selector = #selector(moveLeftTapped)
             case .moveRight: selector = #selector(moveRightTapped)
             case .moveToOtherPane: selector = #selector(moveOtherTapped)
-            case .close, .copyName:
+            case .close, .copyName, .renameName:
                 // append keeps this menu's native validation policy. Each
                 // retained item owns its captured callback; a second menu/AX
                 // refresh cannot replace it through a shared pending slot.
@@ -1318,6 +1318,50 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             item.target = self
         }
         return menu
+    }
+
+    private func contextRenameNameAction(in bar: ChatTabBarView) -> (() -> Void)? {
+        guard item.filePath == nil, let lookup = bar.tabNameLookup,
+              let identity = bar.tabNameIdentity?(item.id), identity.count == 4,
+              let executable = String(data: identity[3], encoding: .utf8), !executable.isEmpty,
+              let window else { return nil }
+        let id = item.id, mount = bar.mountGeneration, capability = bar.nameLookupGeneration
+        let report = bar.nameCopyFeedback
+        func admitted(_ chip: ChatTabChipView, _ owner: ChatTabBarView, _ host: NSWindow) -> Bool {
+            chip.window === host && chip.bar === owner && owner.mountGeneration == mount
+                && owner.nameLookupGeneration == capability && owner.tabNameIdentity?(id) == identity
+                && owner.chipView(for: id) === chip && chip.item.filePath == nil
+        }
+        return { [weak self, weak bar, weak window] in
+            Task { @MainActor in
+                guard let self, let bar, let window, admitted(self, bar, window),
+                      let result = await lookup(id), admitted(self, bar, window) else { return }
+                guard case .available(let names) = result, let old = names.sorted().first else {
+                    report?(result.detailText); return
+                }
+                let alert = NSAlert()
+                alert.messageText = "Rename @" + old
+                alert.informativeText = "Use lowercase letters, digits and hyphens, starting with a letter. The old name stays reachable for queued notes."
+                let field = NSTextField(string: old)
+                field.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+                alert.accessoryView = field
+                alert.addButton(withTitle: "Rename")
+                alert.addButton(withTitle: "Cancel")
+                alert.beginSheetModal(for: window) { response in
+                    guard response == .alertFirstButtonReturn,
+                          admitted(self, bar, window) else { return }
+                    let name = field.stringValue.hasPrefix("@") ? String(field.stringValue.dropFirst()) : field.stringValue
+                    Task { @MainActor in
+                        guard admitted(self, bar, window) else { return }
+                        let reply = await CommandemExec.capture(commandemPath: executable,
+                            ["announce", "name", "rename", old, name], timeout: 8)
+                        await ChatTabNameReader.shared.invalidate(commandemPath: executable)
+                        guard admitted(self, bar, window) else { return }
+                        report?(reply.ok && reply.exitCode == 0 ? "Renamed to @" + name : (reply.output.isEmpty ? "Rename failed; the tab name was not changed." : String(reply.output.prefix(512))))
+                    }
+                }
+            }
+        }
     }
 
     private func contextCopyNameAction(in bar: ChatTabBarView) -> (() -> Void)? {
@@ -1396,7 +1440,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         let choices = ChatTabContextMenu.actions(
             moveLeft: left, moveRight: right,
             moveToOtherPane: other, close: contextCloseAction(in: bar),
-            copyName: contextCopyNameAction(in: bar))
+            copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar))
         let actions = choices.map { choice in
             NSAccessibilityCustomAction(name: choice.title) {
                 choice.perform()
