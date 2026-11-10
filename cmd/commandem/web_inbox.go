@@ -25,7 +25,7 @@ import (
 func (s *webServer) handleInbox(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	items := gatherInbox(ctx, time.Now().Add(-48*time.Hour), "", false)
+	items, failures := gatherInboxStatus(ctx, time.Now().Add(-48*time.Hour), "", false)
 	if items == nil {
 		// Found by TestRealHandlerOutputValidatesAgainstContractSchema
 		// (docs/design-api-contract.md Deliverable 2): a zero-item inbox
@@ -37,10 +37,13 @@ func (s *webServer) handleInbox(w http.ResponseWriter, r *http.Request) {
 		// established convention here rather than inventing a new one.
 		items = []contract.InboxItem{}
 	}
+	complete := len(failures) == 0
 	writeJSON(w, contract.InboxResponse{
-		Items:  items,
-		Total:  len(items),
-		ByKind: inboxByKind(items),
+		Items:        items,
+		Total:        len(items),
+		ByKind:       inboxByKind(items),
+		Complete:     &complete,
+		SourceHealth: inboxSourceHealth(failures),
 	})
 }
 

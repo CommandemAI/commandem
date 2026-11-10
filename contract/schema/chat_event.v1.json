@@ -360,6 +360,194 @@
       ],
       "type": "object"
     },
+    "privacy_recovery": {
+      "properties": {
+        "descriptor": {
+          "properties": {
+            "audit_failed": {
+              "type": "boolean"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "retention": {
+              "type": "string"
+            },
+            "schema_version": {
+              "type": "integer"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "audit_failed",
+            "created_at",
+            "id",
+            "kind",
+            "project",
+            "retention",
+            "schema_version",
+            "scope"
+          ],
+          "type": "object"
+        },
+        "publication": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "review_state": {
+          "type": "string"
+        },
+        "reviewed_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "descriptor",
+        "publication",
+        "reason",
+        "review_state",
+        "reviewed_at"
+      ],
+      "type": "object"
+    },
+    "privacy_recovery_item": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "created": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "episode": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "notify": {
+          "type": "boolean"
+        },
+        "privacy_recovery": {
+          "properties": {
+            "descriptor": {
+              "properties": {
+                "audit_failed": {
+                  "type": "boolean"
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "retention": {
+                  "type": "string"
+                },
+                "schema_version": {
+                  "type": "integer"
+                },
+                "scope": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audit_failed",
+                "created_at",
+                "id",
+                "kind",
+                "project",
+                "retention",
+                "schema_version",
+                "scope"
+              ],
+              "type": "object"
+            },
+            "publication": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "review_state": {
+              "type": "string"
+            },
+            "reviewed_at": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "descriptor",
+            "publication",
+            "reason",
+            "review_state",
+            "reviewed_at"
+          ],
+          "type": "object"
+        },
+        "project": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "urgency": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "created",
+        "detail",
+        "episode",
+        "kind",
+        "notify",
+        "project",
+        "ref",
+        "title",
+        "urgency",
+        "url"
+      ],
+      "type": "object"
+    },
     "project": {
       "type": "string"
     },

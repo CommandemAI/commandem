@@ -307,7 +307,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// leaving Commandem's thinking surface silent for the whole turn.
 	turnParams["summary"] = "detailed"
 	if opts.PrivacyAuthorization != nil {
-		if err := privacyPreflight(opts, "codex", prompt, true); err != nil {
+		if err := privacyPreflight(opts, "codex", prompt, true, privacyRecoveryTurnScope(opts)); err != nil {
 			return sid, err
 		}
 	}
@@ -451,11 +451,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			case <-ctx.Done():
 				return sid, ctx.Err()
 			case request := <-opts.codexSteers:
-				if err := privacyPreflight(privacyTurnOpts(opts, request.message, "steer"), "codex", request.message.Text, true); err != nil {
+				if err := privacyPreflight(privacyTurnOpts(opts, request.message, "steer"), "codex", request.message.Text, true, privacyRecoverySteer); err != nil {
 					captureDeniedContext(opts, "codex", opts.approvalConversation, sid, request.message.Text, request.sequence)
 					request.reply <- codexSteerResult{disposition: codexSteerHeld,
-						privacy: privacyChatEvent(ChatEvent{}, err, "steer").Privacy,
-						message: "Codex steering was blocked by the privacy gate. The correction remains in your transcript and was not sent."}
+						privacyFailure: err,
+						message:        "Codex steering was blocked by the privacy gate. The correction remains in your transcript and was not sent."}
 					continue
 				}
 				result, steerErr := rpc("turn/steer", map[string]any{

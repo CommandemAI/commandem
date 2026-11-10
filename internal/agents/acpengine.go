@@ -505,7 +505,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	promptID := fmt.Sprintf("commandem-%d", nextID)
 	promptJSONID, _ := json.Marshal(promptID)
 	if opts.PrivacyAuthorization != nil {
-		if err := privacyPreflight(opts, cfg.provider, prompt, true); err != nil {
+		if err := privacyPreflight(opts, cfg.provider, prompt, true, privacyRecoveryTurnScope(opts)); err != nil {
 			return sid, err
 		}
 	}

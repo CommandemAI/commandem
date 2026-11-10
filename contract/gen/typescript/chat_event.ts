@@ -112,6 +112,56 @@ export interface CommandemChatProxyNDJSONEventV1 {
     route: string;
     [k: string]: unknown;
   };
+  privacy_recovery?: {
+    descriptor: {
+      audit_failed: boolean;
+      created_at: string;
+      id: string;
+      kind: string;
+      project: string;
+      retention: string;
+      schema_version: number;
+      scope: string;
+      [k: string]: unknown;
+    };
+    publication: string;
+    reason: string;
+    review_state: string;
+    reviewed_at: string | null;
+    [k: string]: unknown;
+  };
+  privacy_recovery_item?: {
+    action: string;
+    created: string;
+    detail: string;
+    episode: string;
+    kind: string;
+    notify: boolean;
+    privacy_recovery?: {
+      descriptor: {
+        audit_failed: boolean;
+        created_at: string;
+        id: string;
+        kind: string;
+        project: string;
+        retention: string;
+        schema_version: number;
+        scope: string;
+        [k: string]: unknown;
+      };
+      publication: string;
+      reason: string;
+      review_state: string;
+      reviewed_at: string | null;
+      [k: string]: unknown;
+    };
+    project: string;
+    ref: string;
+    title: string;
+    urgency: number;
+    url: string;
+    [k: string]: unknown;
+  };
   project?: string;
   prompt_tokens?: number;
   provider?: string;

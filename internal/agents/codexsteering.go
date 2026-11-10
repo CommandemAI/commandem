@@ -14,11 +14,11 @@ const (
 )
 
 type codexSteerResult struct {
-	disposition codexSteerDisposition
-	turnID      string
-	sessionID   string
-	message     string // fixed, content-free explanation; never raw provider errors
-	privacy     *ChatPrivacyIssue
+	disposition    codexSteerDisposition
+	turnID         string
+	sessionID      string
+	message        string // fixed, content-free explanation; never raw provider errors
+	privacyFailure error  // exact typed refusal retained until the real final event
 }
 
 type codexSteerRequest struct {

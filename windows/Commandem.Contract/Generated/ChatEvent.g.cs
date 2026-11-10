@@ -49,6 +49,12 @@ public sealed record ChatEvent
     [JsonPropertyName("privacy")]
     public ChatPrivacyIssue? Privacy { get; init; }
 
+    [JsonPropertyName("privacy_recovery")]
+    public Episode? PrivacyRecovery { get; init; }
+
+    [JsonPropertyName("privacy_recovery_item")]
+    public Item? PrivacyRecoveryItem { get; init; }
+
     [JsonPropertyName("privacy_override")]
     public ChatPrivacyOverride? PrivacyOverride { get; init; }
 
@@ -243,6 +249,45 @@ public sealed record ChatPrivacyIssue
 
     [JsonPropertyName("audit_failed")]
     public bool AuditFailed { get; init; }
+}
+
+public sealed record Item
+{
+    [JsonPropertyName("kind")]
+    public string Kind { get; init; } = "";
+
+    [JsonPropertyName("urgency")]
+    public int Urgency { get; init; }
+
+    [JsonPropertyName("project")]
+    public string Project { get; init; } = "";
+
+    [JsonPropertyName("title")]
+    public string Title { get; init; } = "";
+
+    [JsonPropertyName("detail")]
+    public string Detail { get; init; } = "";
+
+    [JsonPropertyName("ref")]
+    public string Ref { get; init; } = "";
+
+    [JsonPropertyName("action")]
+    public string Action { get; init; } = "";
+
+    [JsonPropertyName("url")]
+    public string Url { get; init; } = "";
+
+    [JsonPropertyName("created")]
+    public DateTimeOffset Created { get; init; }
+
+    [JsonPropertyName("notify")]
+    public bool Notify { get; init; }
+
+    [JsonPropertyName("episode")]
+    public string Episode { get; init; } = "";
+
+    [JsonPropertyName("privacy_recovery")]
+    public Episode? PrivacyRecovery { get; init; }
 }
 
 public sealed record ChatPrivacyOverride

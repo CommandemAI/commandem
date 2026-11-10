@@ -9,6 +9,9 @@
         "null"
       ]
     },
+    "complete": {
+      "type": "boolean"
+    },
     "items": {
       "items": {
         "properties": {
@@ -36,6 +39,74 @@
           },
           "notify": {
             "type": "boolean"
+          },
+          "privacy_recovery": {
+            "properties": {
+              "descriptor": {
+                "properties": {
+                  "audit_failed": {
+                    "type": "boolean"
+                  },
+                  "created_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "project": {
+                    "type": "string"
+                  },
+                  "retention": {
+                    "type": "string"
+                  },
+                  "schema_version": {
+                    "type": "integer"
+                  },
+                  "scope": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "audit_failed",
+                  "created_at",
+                  "id",
+                  "kind",
+                  "project",
+                  "retention",
+                  "schema_version",
+                  "scope"
+                ],
+                "type": "object"
+              },
+              "publication": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "review_state": {
+                "type": "string"
+              },
+              "reviewed_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "descriptor",
+              "publication",
+              "reason",
+              "review_state",
+              "reviewed_at"
+            ],
+            "type": "object"
           },
           "project": {
             "type": "string"
@@ -77,6 +148,9 @@
         "array",
         "null"
       ]
+    },
+    "source_health": {
+      "type": "object"
     },
     "total": {
       "type": "integer"

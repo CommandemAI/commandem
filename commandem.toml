@@ -26883,7 +26883,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-e9df65c8"
   title = "Clarify privacy and tool-approval recovery"
   status = "now"
-  note = "Owner: \"the privacy design is poor\" and \"and confusing\". Trigger: Ambulettes showed a disabled project override without explaining session eligibility, followed by a reported Drive MCP rejection without a confirmed prompt. Source-only design docs/design-privacy-approval-recovery.md separates content privacy, operation approval and session state; adds request-specific recovery, truthful decision provenance and acceptance fixtures. Default empty-prompt policy allowed and pending approvals were zero at inspection, neither diagnosing the failed request. Design prepared only; runtime reproduction, product changes and UI checks pending. No permission changes, live provider calls or document writes."
+  note = "Privacy recovery backend: typed final refusal store/publisher/canonical Inbox and coverage controls pass privately. Native follow-up remains uncommitted; matched light/dark captures prove full recovery text readable, while original ScrollView accessibility assertions remain unresolved. No full qualification or install."
   issue = 0
 
   [[mission.comment]]
@@ -26913,4 +26913,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Pure recovery model development sample closed naturally: literal Go0/0.762s, eight top-level controls plus17 subcases (25 unique IDs) allPASS, noFAIL/SKIP/signals, reviewed config byte-exact, source/HEAD unchanged, original process/group absent, private support/profile unchanged. Original assert-based caller remained UNRUN; narrow explicit optimization refusal was independently bound before the sole invocation. This validates descriptor/retention/pure ephemeral Reviewed only, not the missing Inbox behavior. Original chat-to-Inbox RED remains unchanged and unrepaired. Compiler released/no next run queued. Store, worker, final publisher, wire, native lifetime/count/action integration, captures, full qualification and delivery remain open; no installed fix/provider action."
     at = "2026-11-10T02:20:10Z"
+
+  [[mission.comment]]
+    text = "The working privacy-to-Inbox integration now matches the original missing-entry regression: all three unchanged controls and five receiver/health controls PASS in16.35s, including admitted-override and ordinary-allow opposites. Package store/process controls PASS35 methods92 IDs in2.33s: unsafe sources, strict JSON, idempotent review, capacity and finite unknown-slot ownership. Typed final-only publication preserves Codex handoffs and mixed-input identity; private native lifetime, merged counts and Reviewed/status actions are source-prepared, native verification still OPEN. No grants or resends; original negatives retained. No full qualification, installation or owner App action. Evidence: inbox-refusal-controls-r1/working-integration-go-r1."
+    at = "2026-11-10T03:09:52Z"
+
+  [[mission.comment]]
+    text = "Private working integration: store35methods/92IDs, originalInbox3+receiver5, publisher18/46IDs, contract25/214events and40generatedartifacts plus scopedvet pass. Additional Next named-health RED and strict timing-key negative are retained; matching9methods/11events pass. Native initial169PASS+3captureguardFAIL retained, corrected caller+modern observer gives Home/unknownreviewPASS; Inbox still2 AX assertionsFAIL. All6 light/dark captures inspected; title+Reviewed visible. One owned nonkey/nonmain offscreen diagnostic actualframe(-10000,-10000,720,600) passed guards but same2FAIL, refuting simplevisibility; no productguess/assertionwaiver/retry. Investigating measured AXgetter/treeboundary next. Private/uncommitted integration, fullqualification/install/soak and historicalDriveprompt remain unverified."
+    at = "2026-11-10T04:22:25Z"
+
+  [[mission.comment]]
+    text = "Private checkpoint separates verified Go backend from native presentation: store35/92 IDs, Inbox8, publisher18/46 IDs, Next9 and contract/vet pass. Original missing-Inbox negative retained. Synthetic720-point matching captures show full286-character recovery guidance and ordinary-row density; shared stock pure ScrollView healthy control fails, so no Inbox AX cause/fix is claimed. Native source, full qualification, installation, historical Drive diagnosis and soak remain open."
+    at = "2026-11-10T05:07:07Z"
 # <<< commandem roadmap <<<

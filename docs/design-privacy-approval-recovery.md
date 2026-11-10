@@ -235,10 +235,11 @@ separation and exact-ID ephemeral Reviewed semantics. It does not cover a store,
 worker, final publisher, contract wire, native lifetime, UI action or Inbox fix.
 Independent terminal-result review remains separate from the author grade.
 
-## Reviewed implementation constraints still to build
+## Working implementation boundaries
 
-Source design review cleared these boundaries; no runtime integration follows
-from that verdict:
+The private implementation follows these reviewed boundaries. Focused runtime
+evidence and remaining checks are recorded below; source review alone is not
+runtime or delivery proof:
 
 - Keep the existing privacy classifier pure. Carry the complete typed failure
   through Codex steering to its final emitter instead of dropping a new
@@ -270,13 +271,89 @@ from that verdict:
   not a provider session identity. Read/persistence failures are unavailable or
   unknown, never successful emptiness, and cannot authorize an operation.
 
-The next coherent source slices still require their own review and opposing
-controls: finite store/receiver and slot ownership, final producer delivery,
-canonical reader health, native merged counts/lifetime and review actions.
-Passing the first three Inbox controls alone will not establish completion.
-No additional runtime is queued. Full qualification, synthetic UI captures,
-installed behavior, provider/vault calls, land, push and publication remain
-unperformed and unauthorized by this document.
+The finite store/receiver, final producer, canonical reader health and native
+lifetime/count bridge now have private source and focused opposing controls.
+Final integration and delivery remain separate from those development results.
+
+### Working integration checkpoint
+
+This private checkpoint contains Go/backend source and tests, regenerated
+contracts/clients, this design record and this lane's Mission update. It excludes
+every menubar source and test change. Native source remains uncommitted,
+including private in-app lifetime, merged counts, Reviewed/status actions and
+the measured detail wrapping. Native compile and capture results below describe
+the working tree, not behavior delivered by this checkpoint. Private recovery
+metadata may be emitted in the final Go event, but this backend alone does not
+add private notice retention or merged recovery actions to the native app.
+Original Inbox accessibility assertions remain unresolved. Full qualification,
+installation and owner-App verification remain separate.
+
+The original missing-Inbox failure now has a matching development result:
+the three unchanged real-handler controls and five receiver/health controls
+all pass. A final typed privacy refusal creates one stable blocked Inbox item;
+an allowed check and an explicitly admitted override create none. The original
+negative is retained. Separately, all 35 store/worker methods (92 test IDs) and
+18 publisher/adapter methods (46 test IDs) pass, including held Codex steering
+and both mixed-input orders. These are focused private results, not release or
+installed-App claims.
+
+The prepared native boundary owns private notices in memory until the explicit
+chat lifetime ends. Ordinary Stop or proxy exit retires the stream without
+erasing its notices. Saved notices use a descriptor-relative private store and
+a finite process boundary; the parent holds one process-wide slot after an
+unknown result until actual worker completion. This bound does not survive
+parent exit and promises no reparented-child reaper.
+
+Reviewed is acknowledgement only. A launched saved mutation with an
+unconfirmed response retains the item and exposes **Check review status**.
+That explicit action waits for proven worker closure and checks the exact saved
+descriptor, or applies the pure private reducer while its lifetime remains
+open. An ordinary empty Inbox refresh cannot acknowledge an unknown write.
+Unknown or unsafe source reads retain known items and disclose lower-bound
+counts. No permission, retry, external document success or provider completion
+is inferred from review.
+
+Native compilation succeeded. The first focused cohort recorded 169 passes and
+three capture-path prerequisite failures; that failed result remains unchanged.
+A caller-only path correction produced six captures but exposed seven failed
+text-observer assertions. The reviewed modern accessibility observer and opaque
+capture backing resolved the Home lower-bound and unknown-review checks. The
+Inbox title and Reviewed accessibility assertions still fail, although both are
+visible in the inspected light/dark captures. A one-method owned offscreen
+visibility diagnostic passed every geometry/focus guard but did not resolve
+those assertions. Visibility alone is therefore refuted as the cause. A broader
+bounded observer still omitted the labels. The shared stock comparison exposed
+SwiftUI controls in both stack variants but omitted them in both ScrollView
+variants, including its required pure SwiftUI healthy control. That instrument
+failed its mixed-only hypothesis; it does not convict the Inbox menu bridge or
+justify a product accessibility change. The original assertions remain failed
+while the ScrollView measurement boundary is investigated.
+
+A separate prechange capture showed that the one-line Inbox detail hid the
+Privacy settings instruction, private-chat lifetime and exact-chat fallback.
+The reviewed conditional line limit now lets only typed recovery details wrap.
+The identical one-method matching capture passed, and both inspected light/dark
+images show all 286 characters and both actions at the tested 720-point width;
+the ordinary same-text row remains one line. This is a synthetic fixture derived
+from the Go presentation, not an actual provider transcript or narrower-width
+qualification, and it does not resolve the separate accessibility assertions.
+
+Nine matching Go methods now pass after an observed missing named recovery
+health entry in Next and an observed stale exact timing-key expectation. Next
+reports unavailable versus healthy-empty versus typed-row coverage explicitly,
+retains the generic warning and preserves the existing inclusive run count.
+The timing control remains strict and includes the thirteenth named source.
+Both original negatives are retained. Generated-client checks matched all
+40 indexed artifacts; contract tests and scoped vet passed. These focused
+results are not full Go or native qualification.
+
+The historical Drive MCP rejection and whether a provider approval prompt
+existed remain unproven; this change does not invent a pending tool approval
+from that error text. Native source commitment, full qualification, installation,
+owner interaction and post-relaunch soak remain separate and unclaimed. The
+Mission stays in progress while the Inbox accessibility check is unresolved.
+No provider/vault call, owner application action, land, push or publication has
+been performed by this private integration.
 
 Evidence roots: `codex-privacy-recovery-design-20261109-cp2bpz0e/eligibility-explanation-r1/`
 and `codex-privacy-recovery-design-20261109-cp2bpz0e/inbox-refusal-controls-r1/`.

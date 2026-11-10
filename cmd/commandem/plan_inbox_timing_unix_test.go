@@ -413,7 +413,7 @@ func TestPlanInboxTimingAttributesPRDelay(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			got, hold := planInboxTimingFixture(t, held)
-			keys := []string{"approvals", "runs", "remote_runs", "roadmap_conflicts", "owned_reminders", "prs", "finish"}
+			keys := []string{"approvals", "runs", "privacy_recovery", "remote_runs", "roadmap_conflicts", "owned_reminders", "prs", "finish"}
 			var missing []string
 			var total int64
 			for _, key := range keys {
@@ -429,7 +429,7 @@ func TestPlanInboxTimingAttributesPRDelay(t *testing.T) {
 			if len(missing) > 0 {
 				t.Fatalf("missing inbox leg timings after healthy control: %s", strings.Join(missing, ","))
 			}
-			if len(got.SourceMS) != 12 || total > got.SourceMS["inbox"] {
+			if len(got.SourceMS) != 13 || total > got.SourceMS["inbox"] {
 				t.Fatal("leg key set or additive elapsed accounting changed")
 			}
 			if held {

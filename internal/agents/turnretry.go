@@ -90,6 +90,7 @@ func runAgentTurnWithRetry(ctx context.Context, agent TurnAgent, opts ChatOpts, 
 			// this provenance; legacy nil-grant error behavior stays unchanged.
 			if opts.PrivacyAuthorization != nil {
 				originalAdmitted = true
+				opts.privacyRecoveryContinuation = true
 			}
 			prompt = turnRetryContinuationPrompt
 			opts = privacyAutomaticOpts(opts, "turn")
