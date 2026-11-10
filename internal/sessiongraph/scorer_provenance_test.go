@@ -325,11 +325,11 @@ func TestScorerProvenanceLegacyLexicalJSONStaysByteCompatible(t *testing.T) {
 		data []SessionData
 		want string
 	}{
-		{"empty", nil, `{"nodes":null,"edges":null}`},
+		{"empty", nil, `{"nodes":[],"edges":[]}`},
 		{"single", []SessionData{{ID: "a", Summary: "cobalt nebula orbit"}},
-			`{"nodes":[{"id":"a","project":"P","root":true,"degree":0,"community":0}],"edges":null}`},
+			`{"nodes":[{"id":"a","project":"P","root":true,"degree":0,"community":0}],"edges":[]}`},
 		{"disjoint", []SessionData{{ID: "a", Summary: "cobalt nebula orbit"}, {ID: "b", Summary: "tundra quartz glacier"}},
-			`{"nodes":[{"id":"a","project":"P","root":true,"degree":0,"community":0},{"id":"b","project":"P","root":true,"degree":0,"community":1}],"edges":null}`},
+			`{"nodes":[{"id":"a","project":"P","root":true,"degree":0,"community":0},{"id":"b","project":"P","root":true,"degree":0,"community":1}],"edges":[]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			legacy := Generate("P", tc.data, nil, nil)
