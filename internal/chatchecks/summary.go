@@ -1,11 +1,13 @@
 package chatchecks
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // Summary counts recorded candidates, never all historic conversations. It
@@ -109,6 +111,8 @@ func (s Store) Summary(project string, roots ...string) (out Summary, err error)
 		}
 	}
 	budget := 32 << 20
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	for _, entry := range entries {
 		if !safeID.MatchString(entry.Name()) || !entry.IsDir() {
 			return out, errors.New("unrecognized chat scope entry; history preserved")
@@ -142,7 +146,12 @@ func (s Store) Summary(project string, roots ...string) (out Summary, err error)
 		}
 		switch records[len(records)-1].Status {
 		case "verified":
-			out.Verified++
+			current, captureErr := captureScope(ctx, v)
+			if captureErr != nil || current.Digest != records[len(records)-1].Candidate {
+				out.Unverified++
+			} else {
+				out.Verified++
+			}
 		case "failed":
 			out.Failed++
 		default:
