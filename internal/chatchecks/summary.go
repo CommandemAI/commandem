@@ -46,17 +46,17 @@ func boundedRecord(path string) ([]byte, error) {
 }
 
 // history orders by a durable reserved sequence, not a mutable clock/filename.
-// A crash after reservation or a missing/duplicate record is unavailable, never
-// permission to fall back to an older pass.
+// A reserved sequence with no record is explicitly inconclusive. It may still
+// be running or its record may be lost; an older pass never substitutes.
 func (s Store) history(v Scope, budget *int) ([]Attempt, error) {
 	names, err := filepath.Glob(filepath.Join(s.Root, v.ID, "checks", "*.json"))
 	if err != nil {
 		return nil, err
 	}
-	if len(names) > 2048 || len(names) != v.CheckSequence {
+	if v.CheckSequence < 0 || v.CheckSequence > 2048 || len(names) > v.CheckSequence {
 		return nil, errors.New("chat check history has a missing or incomplete attempt; older verdicts cannot substitute")
 	}
-	ordered := make([]Attempt, len(names))
+	ordered := make([]Attempt, v.CheckSequence)
 	seen := map[int]bool{}
 	for _, name := range names {
 		b, err := boundedRecord(name)
@@ -68,7 +68,7 @@ func (s Store) history(v Scope, budget *int) ([]Attempt, error) {
 			return nil, errors.New("chat check history exceeds its 32 MiB read bound; records preserved")
 		}
 		var a Attempt
-		if json.Unmarshal(b, &a) != nil || a.Sequence < 1 || a.Sequence > len(names) || seen[a.Sequence] || a.ScopeID != v.ID || a.SubjectKind != "chat" || a.Project != v.Project || a.Provider != v.Provider || a.Account != v.Account || a.Base != v.Base || a.GateRevision != v.GateRevision {
+		if json.Unmarshal(b, &a) != nil || a.Sequence < 1 || a.Sequence > v.CheckSequence || a.RecordUnavailable || seen[a.Sequence] || a.ScopeID != v.ID || a.SubjectKind != "chat" || a.Project != v.Project || a.Provider != v.Provider || a.Account != v.Account || a.Base != v.Base || a.GateRevision != v.GateRevision {
 			return nil, errors.New("chat check history has invalid or duplicated subject/order evidence")
 		}
 		seen[a.Sequence] = true
@@ -82,6 +82,15 @@ func (s Store) history(v Scope, budget *int) ([]Attempt, error) {
 			return nil, errors.New("unknown chat check status")
 		}
 		ordered[a.Sequence-1] = a
+	}
+	for i := range ordered {
+		if !seen[i+1] {
+			ordered[i] = Attempt{Sequence: i + 1, ScopeID: v.ID, SubjectKind: "chat",
+				Project: v.Project, Provider: v.Provider, Account: v.Account,
+				SessionID: v.SessionID, MissionRef: v.MissionRef, Base: v.Base,
+				GateRevision: v.GateRevision, Status: "inconclusive", RecordUnavailable: true,
+				Reason: "Reserved check has no saved result; it may still be running or its record was lost. No older verdict substitutes."}
+		}
 	}
 	return ordered, nil
 }
