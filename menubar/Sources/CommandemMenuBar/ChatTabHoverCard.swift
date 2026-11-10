@@ -19,12 +19,14 @@ struct ChatTabHoverSnapshot {
     let weeklyQuota: ComposerWeeklyQuotaPresentation?
     /// Stored requested configuration only; never a provider permission report.
     let requestedMode: String?
+    let permanentNames: ChatTabNameLookup?
 
     init(project: String, agentLabel: String, modelLabel: String, resolvedModelID: String? = nil,
          effortLabel: String, account: String? = nil, stateLabel: String,
          lastActivity: Date? = nil, contextDetail: String? = nil, turnCount: Int? = nil,
          turnCountIsLowerBound: Bool = false, pendingApprovals: Int? = nil,
-         weeklyQuota: ComposerWeeklyQuotaPresentation? = nil, requestedMode: String? = nil) {
+         weeklyQuota: ComposerWeeklyQuotaPresentation? = nil, requestedMode: String? = nil,
+         permanentNames: ChatTabNameLookup? = nil) {
         self.project = project
         self.agentLabel = agentLabel
         self.modelLabel = modelLabel
@@ -39,6 +41,7 @@ struct ChatTabHoverSnapshot {
         self.pendingApprovals = pendingApprovals
         self.weeklyQuota = weeklyQuota
         self.requestedMode = requestedMode
+        self.permanentNames = permanentNames
     }
 
     var requestedModeDetail: String {
@@ -75,9 +78,17 @@ struct ChatTabHoverSnapshot {
 struct ChatTabHoverCard: View {
     let snapshot: ChatTabHoverSnapshot
 
+    static func nameDetail(for snapshot: ChatTabHoverSnapshot) -> String? {
+        snapshot.permanentNames?.detailText
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text(snapshot.project).font(Typography.projectName)
+            if let detail = Self.nameDetail(for: snapshot) {
+                Text(detail).font(.caption.monospaced())
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(snapshot.agentLabel + " · " + snapshot.modelLabel + " · " + snapshot.effortLabel)
                 .font(.caption).fixedSize(horizontal: false, vertical: true)
             Text(snapshot.requestedModeDetail).font(.caption)
