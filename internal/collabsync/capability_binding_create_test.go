@@ -635,7 +635,12 @@ func TestCreateCapabilityBindingDistinguishesTransientAndStaleTemporaryFiles(t *
 		t.Fatalf("create did not wait for the cooperating writer: created=%v err=%v", result.created, result.err)
 	case <-time.After(20 * time.Millisecond):
 	}
-	// Finish the ordinary writer's atomic lifecycle before releasing the lock.
+	// Finish the writer's lifecycle before releasing the lock. WriteAtomic now
+	// uses private temporary names (274c32764), so it no longer consumes a
+	// legacy fixed ".tmp"; the cooperating writer's rename is modelled directly.
+	if err := os.Remove(store.path + ".tmp"); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.writeUnlocked(emptyOperationsState()); err != nil {
 		t.Fatal(err)
 	}

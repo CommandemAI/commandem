@@ -395,7 +395,13 @@ func TestWebDAVManagedFilesRecoveryAfterLostResponseAndStateWrite(t *testing.T) 
 				f.server.loseResponse = true
 			} else {
 				f.server.afterPut = func() {
-					if err := os.Mkdir(f.adapter.statePath+".tmp", 0o700); err != nil {
+					// WriteAtomic uses private per-writer temporary names (274c32764),
+					// so a fixed ".tmp" obstacle no longer fails the write. A
+					// directory at the destination makes the final rename fail.
+					if err := os.RemoveAll(f.adapter.statePath); err != nil {
+						t.Error(err)
+					}
+					if err := os.Mkdir(f.adapter.statePath, 0o700); err != nil {
 						t.Error(err)
 					}
 				}
@@ -405,7 +411,7 @@ func TestWebDAVManagedFilesRecoveryAfterLostResponseAndStateWrite(t *testing.T) 
 				t.Fatal("failure not delivered")
 			}
 			if failure == "state_write" {
-				if err := os.Remove(f.adapter.statePath + ".tmp"); err != nil {
+				if err := os.Remove(f.adapter.statePath); err != nil {
 					t.Fatal(err)
 				}
 			}
