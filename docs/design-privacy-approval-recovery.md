@@ -277,16 +277,12 @@ Final integration and delivery remain separate from those development results.
 
 ### Working integration checkpoint
 
-This private checkpoint contains Go/backend source and tests, regenerated
-contracts/clients, this design record and this lane's Mission update. It excludes
-every menubar source and test change. Native source remains uncommitted,
-including private in-app lifetime, merged counts, Reviewed/status actions and
-the measured detail wrapping. Native compile and capture results below describe
-the working tree, not behavior delivered by this checkpoint. Private recovery
-metadata may be emitted in the final Go event, but this backend alone does not
-add private notice retention or merged recovery actions to the native app.
-Original Inbox accessibility assertions remain unresolved. Full qualification,
-installation and owner-App verification remain separate.
+The Go backend was privately committed at `3e8e497de` without native files.
+This follow-up adds the native private-chat lifetime, merged review counts,
+Reviewed/status actions and measured detail wrapping. Results below describe
+private source and owned fixtures; they do not claim an installed recovery
+surface or a completed owner interaction. Normal qualification and installation
+remain separate.
 
 The original missing-Inbox failure now has a matching development result:
 the three unchanged real-handler controls and five receiver/health controls
@@ -326,8 +322,14 @@ bounded observer still omitted the labels. The shared stock comparison exposed
 SwiftUI controls in both stack variants but omitted them in both ScrollView
 variants, including its required pure SwiftUI healthy control. That instrument
 failed its mixed-only hypothesis; it does not convict the Inbox menu bridge or
-justify a product accessibility change. The original assertions remain failed
-while the ScrollView measurement boundary is investigated.
+justify a product accessibility change. A subsequent public-query comparison
+reached the actual controls through a host-scoped post-render hit-test in all
+four stock compositions. The reviewed Inbox fixture now uses that bounded
+read-only route to supplement its original traversal. Its original title,
+Reviewed, count and lower-bound assertions pass unchanged in the matching
+one-method run. Both new Inbox captures were inspected. This proves the named
+fixture route reaches those labels, not full VoiceOver/navigation compliance;
+the prior failed receipts remain unchanged.
 
 A separate prechange capture showed that the one-line Inbox detail hid the
 Privacy settings instruction, private-chat lifetime and exact-chat fallback.
@@ -349,9 +351,9 @@ results are not full Go or native qualification.
 
 The historical Drive MCP rejection and whether a provider approval prompt
 existed remain unproven; this change does not invent a pending tool approval
-from that error text. Native source commitment, full qualification, installation,
-owner interaction and post-relaunch soak remain separate and unclaimed. The
-Mission stays in progress while the Inbox accessibility check is unresolved.
+from that error text. Full qualification, installation, owner interaction and
+post-relaunch soak remain separate and unclaimed. The Mission stays in progress
+until that delivery and verification are complete.
 No provider/vault call, owner application action, land, push or publication has
 been performed by this private integration.
 

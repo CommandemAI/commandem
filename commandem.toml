@@ -26883,7 +26883,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-e9df65c8"
   title = "Clarify privacy and tool-approval recovery"
   status = "now"
-  note = "Privacy recovery backend: typed final refusal store/publisher/canonical Inbox and coverage controls pass privately. Native follow-up remains uncommitted; matched light/dark captures prove full recovery text readable, while original ScrollView accessibility assertions remain unresolved. No full qualification or install."
+  note = "Privacy recovery: Go backend privately committed 3e8e497; native lifetime/counts/Reviewed follow-up prepared. Original Inbox assertions now pass unchanged with a measured host-scoped test reader; matching light/dark detail captures show full guidance. Normal native hooks pending; full qualification, install, historical Drive diagnosis and soak remain open."
   issue = 0
 
   [[mission.comment]]
@@ -26925,4 +26925,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Private checkpoint separates verified Go backend from native presentation: store35/92 IDs, Inbox8, publisher18/46 IDs, Next9 and contract/vet pass. Original missing-Inbox negative retained. Synthetic720-point matching captures show full286-character recovery guidance and ordinary-row density; shared stock pure ScrollView healthy control fails, so no Inbox AX cause/fix is claimed. Native source, full qualification, installation, historical Drive diagnosis and soak remain open."
     at = "2026-11-10T05:07:07Z"
+
+  [[mission.comment]]
+    text = "Native source follow-up preserves private lifetime and unknown saved-review ownership, shares merged Inbox/NeedsYou/Home counts and fixed Go transitions, and wraps only typed recovery details. Original Inbox method passes after fixture-only scoped hit-test reader correction; no product accessibility treatment, full navigation or owner-App claim. Prior failed captures/AX/control runs retained. Backend normal hooks passed at 3e8e497; native normal hooks and delivery remain separate."
+    at = "2026-11-10T05:42:00Z"
 # <<< commandem roadmap <<<

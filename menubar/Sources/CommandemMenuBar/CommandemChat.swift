@@ -384,6 +384,61 @@ final class CommandemChat {
     private(set) var privacyIssue: ChatPrivacyIssueOccurrence?
     private(set) var privacyOverrideUse: ChatPrivacyOverrideUse?
     @ObservationIgnored private var privacyOwnerClientGeneration: Int?
+    @ObservationIgnored private weak var recoveryInbox: PrivacyRecoveryInboxStore?
+    @ObservationIgnored private var recoveryLifetime: PrivacyRecoveryInboxStore.LifetimeToken?
+    @ObservationIgnored private var recoveryRegistration: PrivacyRecoveryInboxStore.Registration?
+    @ObservationIgnored private var recoveryEpochRetention: PrivacyRecoveryDescriptor.Retention?
+    @ObservationIgnored private var recoveryEpochProject: String?
+    #if DEBUG
+    var recoveryRegistrationForTesting: PrivacyRecoveryInboxStore.Registration? { recoveryRegistration }
+    #endif
+
+    var recoveryCoverageWarning: String? {
+        guard let recoveryInbox, let recoveryLifetime else { return nil }
+        return recoveryInbox.coverageWarning(for: recoveryLifetime)
+    }
+
+    func bindPrivacyRecoveryInbox(_ store: PrivacyRecoveryInboxStore) {
+        guard recoveryInbox !== store else { return }
+        endRecoveryLifetime(reason: "owner-changed")
+        recoveryInbox = store
+        recoveryLifetime = store.openLifetime()
+    }
+
+    /// Register before any process starts or startup refusal can be handled.
+    /// Retention comes from these captured launch arguments, never hello's
+    /// resettable incognitoActive value.
+    func beginRecoveryStream(project: String, privacyMode: PrivacyMode) {
+        guard let recoveryInbox else { return }
+        let retention: PrivacyRecoveryDescriptor.Retention = privacyMode.usesEphemeralRetention ? .ephemeral : .standard
+        if (recoveryEpochRetention == .ephemeral && retention == .standard)
+            || (recoveryEpochProject != nil && recoveryEpochProject != project) {
+            endRecoveryLifetime(reason: "private-epoch-ended")
+        }
+        if recoveryLifetime == nil { recoveryLifetime = recoveryInbox.openLifetime() }
+        retireRecoveryStream()
+        if let recoveryLifetime {
+            recoveryRegistration = recoveryInbox.register(recoveryLifetime, project: project, retention: retention)
+        }
+        recoveryEpochRetention = retention
+        recoveryEpochProject = project
+    }
+
+    func retireRecoveryStream() {
+        if let recoveryRegistration { recoveryInbox?.retire(recoveryRegistration) }
+        recoveryRegistration = nil
+    }
+
+    /// Confirmed close/purge/epoch end is distinct from Stop and EOF.
+    func endRecoveryLifetime(reason: String) {
+        for child in mentionTurns.values { child.endRecoveryLifetime(reason: reason) }
+        if let recoveryLifetime { recoveryInbox?.endLifetime(recoveryLifetime) }
+        recoveryLifetime = nil
+        recoveryRegistration = nil
+        recoveryEpochRetention = nil
+        recoveryEpochProject = nil
+    }
+
 
     func dismissPrivacyOverrideUse(id: String) {
         guard privacyOverrideUse?.id == id else { return }
@@ -1940,6 +1995,11 @@ final class CommandemChat {
     // fields (safe from nonisolated deinit); the @Published state is
     // irrelevant once the object is being torn down.
     deinit {
+        let recoveryStore = recoveryInbox
+        let recoveryToken = recoveryLifetime
+        if let recoveryStore, let recoveryToken {
+            Task { @MainActor in recoveryStore.endLifetime(recoveryToken) }
+        }
         if let seed = pendingSuggestionSeed {
             ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "abandoned")
         }
@@ -2417,6 +2477,7 @@ final class CommandemChat {
             ChatTrace.note("START-SKIPPED \(project) already-running via=\(lastStartCaller)")
             return
         }
+        beginRecoveryStream(project: project, privacyMode: privacyMode)
         // Refuse before spawning either a transport host or an unsupported
         // adapter. A rejected explicit request never degrades to silent enable.
         if authorizeProjectPrivacy && (isMentionTurn || transportDir != nil ||
@@ -2733,6 +2794,7 @@ final class CommandemChat {
         do {
             try p.run()
         } catch {
+            retireRecoveryStream()
             lastError = "chat spawn failed: \(error.localizedDescription)"
             mentionEvent?("error")
             return
@@ -2772,6 +2834,7 @@ final class CommandemChat {
         // already split before cancellation can't mutate the next
         // session's state.
         let gen = generation
+        let recoveryRegistration = self.recoveryRegistration
         readTask = Task.detached { [weak self] in
             var buffer = Data()
             var sawFirstByte = false
@@ -2827,7 +2890,7 @@ final class CommandemChat {
                     let batch = lines
                     await MainActor.run { [weak self] in
                         guard let self, self.generation == gen else { return }
-                        for line in batch { self.handle(line) }
+                        for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
                     }
                 }
                 if cursor > buffer.startIndex {
@@ -2837,6 +2900,7 @@ final class CommandemChat {
             await MainActor.run { [weak self] in
                 guard let self, self.generation == gen else { return }
                 if self.busy { self.noteTurnFailed(failureClass: "transport_eof") }
+                self.retireRecoveryStream()
                 self.connected = false
                 self.busy = false
                 self.loading = false
@@ -2882,6 +2946,7 @@ final class CommandemChat {
                                project: String, agent: String, transportDir: String,
                                transportGeneration: UInt64, commandemPath: String?) {
         guard process == nil, p.isRunning else { return }
+        beginRecoveryStream(project: project, privacyMode: .standard)
         retireSavedHistory()
         generation &+= 1  // this instance's own session counter, distinct from transportGeneration
         everStarted = true
@@ -2910,6 +2975,7 @@ final class CommandemChat {
         let readFD = readHandle.fileDescriptor
         loading = true
         let gen = generation
+        let recoveryRegistration = self.recoveryRegistration
         // Process any bytes the reservation step already pulled out of the
         // pipe while hunting for the "attached" control line BEFORE this
         // loop starts its own read -- those bytes will never arrive again.
@@ -2922,7 +2988,7 @@ final class CommandemChat {
             while let nl = leftover[cursor...].firstIndex(of: 0x0A) {
                 let line = Data(leftover[cursor..<nl])
                 cursor = leftover.index(after: nl)
-                if !line.isEmpty { handle(line) }
+                if !line.isEmpty { handle(line, recoveryRegistration: recoveryRegistration) }
             }
             if cursor < leftover.endIndex { seedBuffer = Data(leftover[cursor...]) }
         }
@@ -2947,13 +3013,14 @@ final class CommandemChat {
                     let batch = lines
                     await MainActor.run { [weak self] in
                         guard let self, self.generation == gen else { return }
-                        for line in batch { self.handle(line) }
+                        for line in batch { self.handle(line, recoveryRegistration: recoveryRegistration) }
                     }
                 }
                 if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
             }
             await MainActor.run { [weak self] in
                 guard let self, self.generation == gen else { return }
+                self.retireRecoveryStream()
                 self.connected = false
                 self.busy = false
                 self.loading = false
@@ -4044,6 +4111,7 @@ final class CommandemChat {
     /// must survive. start() owns the replacement generation and its launch.
     private func retireExitedProxyForDisconnectedSend() {
         guard let exited = process, !exited.isRunning else { return }
+        retireRecoveryStream()
         laneLedgerBinding?.close()
         laneLedgerBinding = nil
         laneLifecycle = nil
@@ -4322,6 +4390,7 @@ final class CommandemChat {
         message.sidecarAgent = agent
         messages.append(message)
         let child = CommandemChat()
+        if let recoveryInbox { child.bindPrivacyRecoveryInbox(recoveryInbox) }
         child.isMentionTurn = true
         child.registryPreferenceKey = "\(registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey)#mention:\(agent)"
         child.pendingResend = task
@@ -4627,6 +4696,7 @@ final class CommandemChat {
     func stop(preserveRelaunchSnapshot: Bool = false) {
         relaunchSnapshotStopping = true
         LiveChatRelaunchRecovery.active?.stopped(self, preserveForQuit: preserveRelaunchSnapshot)
+        retireRecoveryStream()
         if !limitResumeInternalLifecycle {
             cancelLimitResume()
             holdReleaseItem?.cancel(); holdReleaseItem = nil
@@ -4901,6 +4971,7 @@ final class CommandemChat {
             + "(AppUpdateWatch relaunch; closing only our stdin -- a plain EOF, "
             + "never a signal -- so the bridge detaches rather than stops, "
             + "leaving the session for the relaunched instance to reattach)")
+        retireRecoveryStream()
         persistUnsentForQuit()
         for id in Array(modelSwitchWaiters.keys) { resolveModelSwitch(id, ok: false) }
         abandonMatrixBridgeWriteForStop()
@@ -5580,7 +5651,7 @@ final class CommandemChat {
 
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
-    func handle(_ data: Data) {
+    func handle(_ data: Data, recoveryRegistration capturedRecoveryRegistration: PrivacyRecoveryInboxStore.Registration? = nil) {
 #if DEBUG
         handshakeForTesting?(data)
 #endif
@@ -5637,6 +5708,16 @@ final class CommandemChat {
             // reconnect attempt. Terminal privacy failures retain the old
             // error-event clearing behavior.
             if privacy.phase != .steer && ev.event != "steer_failed" { reconnectStatus = nil }
+            if let registration = capturedRecoveryRegistration ?? recoveryRegistration {
+                if let recovery = ev.privacyRecovery?.value {
+                    let admitted = recoveryInbox?.receive(recovery, item: ev.privacyRecoveryItem?.value, registration: registration) == true
+                    if admitted, recovery.descriptor.retention == .ephemeral { recoveryEpochRetention = .ephemeral }
+                } else {
+                    // Entropy/descriptor failure and older CLIs can omit both
+                    // fields. The refusal still exists; coverage is incomplete.
+                    recoveryInbox?.rejectPayload(registration: registration)
+                }
+            }
             presentPrivacyIssue(privacy, messageID: ev.userMessageID,
                                 preserveRunningTurn: ev.event == "steer_failed" && privacy.phase == .unknown)
             return
@@ -7035,6 +7116,8 @@ struct ChatEvent: Decodable {
     let message: String?
     let privacy: ChatPrivacyIssuePayload?
     let privacyOverride: ChatPrivacyOverridePayload?
+    let privacyRecovery: PrivacyRecoveryPayload<PrivacyRecoveryEpisode>?
+    let privacyRecoveryItem: PrivacyRecoveryPayload<CommandemInbox.Item>?
     let costUSD: Double?
     let sessionID: String?
     let schemaVersion: Int?
@@ -7108,6 +7191,8 @@ struct ChatEvent: Decodable {
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, privacy, mode, project, resumed
         case privacyOverride = "privacy_override"
+        case privacyRecovery = "privacy_recovery"
+        case privacyRecoveryItem = "privacy_recovery_item"
         case skippedResume = "skipped_resume"
         case historySession = "history_session"
         case historical, overage, diff, flagged, pending, elevated, incognito
@@ -7312,6 +7397,11 @@ final class ChatRegistry: ObservableObject {
             }
         }
     }
+    private weak var recoveryInbox: PrivacyRecoveryInboxStore?
+    func bindPrivacyRecoveryInbox(_ store: PrivacyRecoveryInboxStore) {
+        recoveryInbox = store
+        for chat in chats.values { chat.bindPrivacyRecoveryInbox(store) }
+    }
     /// Least-recently-requested first; drives the count bound in chat(for:).
     private var idleOrder: [String] = []
     /// How many chats stay resident. Generous enough that switching among a
@@ -7361,6 +7451,7 @@ final class ChatRegistry: ObservableObject {
         let prefix = namespace + "\u{1}agent:"
         for k in chats.keys where k.hasPrefix(prefix) {
             chats[k]?.evidenceStopReason = "chat-tab-closed"
+            chats[k]?.endRecoveryLifetime(reason: "chat-tab-closed")
             chats[k]?.stop()
             chats.removeValue(forKey: k)
             idleOrder.removeAll { $0 == k }
@@ -7682,6 +7773,7 @@ final class ChatRegistry: ObservableObject {
             return c.everStarted && !c.isRunning && !c.hasMessages
         }
         for k in dead {
+            chats[k]?.endRecoveryLifetime(reason: "registry-eviction")
             chats[k]?.stop()
             chats.removeValue(forKey: k)
         }
@@ -7706,12 +7798,14 @@ final class ChatRegistry: ObservableObject {
                 // on-screen chat blanks the pane; the 2026-08-09 field report).
                 guard k != key, !isDisplayed(k),
                       let c = chats[k], !c.isRunning else { continue }
+                c.endRecoveryLifetime(reason: "registry-eviction")
                 c.stop()
                 chats.removeValue(forKey: k)
                 idleOrder.removeAll { $0 == k }
             }
         }
         let c = CommandemChat()
+        if let recoveryInbox { c.bindPrivacyRecoveryInbox(recoveryInbox) }
         // Attribution from birth: chat_events.log lines used to print an
         // EMPTY project for any instance that traced before start() set
         // startedProject (exactly the churn instances in eviction/launch
@@ -7809,7 +7903,10 @@ final class ChatRegistry: ObservableObject {
     func stopAll() {
         LiveChatRelaunchRecovery.active?.cancelAutomaticRecovery()
         startupHistoryTaskID = nil; startupHistoryTask?.cancel(); startupHistoryTask = nil
-        for c in chats.values { c.stop() }
+        for c in chats.values {
+            c.endRecoveryLifetime(reason: "registry-closed")
+            c.stop()
+        }
         chats.removeAll()
     }
 
@@ -7852,6 +7949,7 @@ final class ChatRegistry: ObservableObject {
         pausingForQuit = waiting
         onWaiting?(waiting.count)
         for c in live {
+            c.endRecoveryLifetime(reason: "app-exit")
             c.evidenceStopReason = "quit"
             c.pauseForQuit(policy: policy, boundSeconds: boundSeconds, forRelaunch: forRelaunch) { [weak self] in
                 if let i = waiting.firstIndex(where: { $0 === c }) {
