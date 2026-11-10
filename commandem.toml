@@ -26596,6 +26596,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-0cd9425d"
     title = "Recover reserved-attempt gaps without stale verdicts or project-wide outage"
+    done = true
 
   [[mission.task]]
     id = "t-432ccf9f"
