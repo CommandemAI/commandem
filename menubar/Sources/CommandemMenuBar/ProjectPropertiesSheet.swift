@@ -9,6 +9,8 @@ import SwiftUI
 struct ProjectPropertiesSheet: View {
     let project: CommandemProject
     let group: String?
+    var commandemPath: String? = nil
+    @State private var showWatermarkHook = false
     let onRename: () -> Void
     let onChangeIcon: () -> Void
     let onEditManifest: () -> Void
@@ -41,6 +43,10 @@ struct ProjectPropertiesSheet: View {
                     if let a = project.agent, let t = a.task, !t.isEmpty {
                         row("Agent", t)
                     }
+                    Button { showWatermarkHook = true } label: {
+                        Label("Watermark hook…", systemImage: "wand.and.stars")
+                    }
+                    .accessibilityIdentifier("project.watermark-hook")
                 }
                 .padding()
             }
@@ -62,6 +68,12 @@ struct ProjectPropertiesSheet: View {
             .padding()
         }
         .frame(width: 460, height: 400)
+        .sheet(isPresented: $showWatermarkHook) {
+            WatermarkHookSettings(project: project.name, commandemPath: commandemPath,
+                onClose: { showWatermarkHook = false })
+                // A project/source/root change creates a fresh settings owner.
+                .id([Data(project.name.utf8), Data((commandemPath ?? "").utf8), Data(project.workingDir.utf8)])
+        }
     }
 
     private func row(_ label: String, _ value: String,
