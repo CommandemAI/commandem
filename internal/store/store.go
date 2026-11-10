@@ -129,7 +129,15 @@ var atomicTmpSeq atomic.Uint64
 // READERS, not against a crash. The cost is one fsync per write; the
 // state files here are small and written infrequently, so it's paid
 // where durability matters and is negligible in the hot path.
+//
+// COMMANDEM_TEST_FAIL_ATOMIC_WRITE is a TEST-ONLY fault seam (like
+// COMMANDEM_CLAUDE_BIN): when set to a basename, a write whose target
+// has exactly that basename fails before touching disk. It must never be
+// set in normal use.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
+	if fail := os.Getenv("COMMANDEM_TEST_FAIL_ATOMIC_WRITE"); fail != "" && filepath.Base(path) == fail {
+		return fmt.Errorf("store: write %s: injected test fault (COMMANDEM_TEST_FAIL_ATOMIC_WRITE)", path)
+	}
 	if err := support.GuardTestWrite(path); err != nil {
 		return err
 	}
