@@ -2,7 +2,9 @@ package terminals
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -93,5 +95,119 @@ func TestTerminalNamespaceAndReferenceRefusals(t *testing.T) {
 	}
 	if _, _, err := m.Attach("P", root, "../../other"); err == nil {
 		t.Fatal("path-like session admitted")
+	}
+}
+
+func newTestManager(t *testing.T) (Manager, string) {
+	t.Helper()
+	base, err := os.MkdirTemp("/tmp", "cmterm-t-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	return Manager{Root: filepath.Join(base, "state"), Sockets: filepath.Join(base, "s"), Screen: "/not-a-terminal-holder"}, t.TempDir()
+}
+
+func TestFailedCreateLeavesNoReference(t *testing.T) {
+	m, work := newTestManager(t)
+	if _, err := m.Create(context.Background(), "P", work, "/bin/cat", nil); err == nil {
+		t.Fatal("create with missing holder succeeded")
+	}
+	entries, _ := os.ReadDir(m.Root)
+	if len(entries) != 0 {
+		t.Fatalf("failed create left %d reference(s)", len(entries))
+	}
+}
+
+func TestStuckStartingReferenceIsRemovable(t *testing.T) {
+	m, work := newTestManager(t)
+	if err := privateDir(m.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateDir(m.Sockets); err != nil {
+		t.Fatal(err)
+	}
+	canon, _ := canonical(work)
+	s := Session{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Project: "P", Root: canon, State: "starting", CreatedAt: time.Now().Add(-time.Hour).UTC()}
+	if err := m.save(s); err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.List("P", work)
+	if err != nil || len(list) != 1 || list[0].State != "gone" {
+		t.Fatalf("stale starting ref should read gone: %+v %v", list, err)
+	}
+	if err := m.Close(context.Background(), "P", work, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = m.List("P", work); len(list) != 0 {
+		t.Fatalf("stuck ref not removed: %+v", list)
+	}
+}
+
+func TestPrunedSocketWithLiveHolderIsNotGone(t *testing.T) {
+	m, work := newTestManager(t)
+	if err := privateDir(m.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateDir(m.Sockets); err != nil {
+		t.Fatal(err)
+	}
+	canon, _ := canonical(work)
+	id := "bbbbbbbbbbbbbbbbbbbbbbbb"
+	holder := exec.Command("/bin/sh", "-c", "sleep 60; true", "cmterm-"+id)
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { holder.Process.Kill(); holder.Wait() }()
+	s := Session{ID: id, Project: "P", Root: canon, State: "running", CreatedAt: time.Now().UTC(),
+		Socket: fmt.Sprintf("%d.cmterm-%s", holder.Process.Pid, id)}
+	if err := m.save(s); err != nil {
+		t.Fatal(err)
+	}
+	// The socket file does not exist (pruned), but the holder process does.
+	list, err := m.List("P", work)
+	if err != nil || len(list) != 1 || list[0].State != "unknown" {
+		t.Fatalf("live holder with pruned socket must not read gone: %+v %v", list, err)
+	}
+	if err := m.Close(context.Background(), "P", work, id); err == nil {
+		t.Fatal("close forgot the only reference to a live holder")
+	}
+	holder.Process.Kill()
+	holder.Wait()
+	list, _ = m.List("P", work)
+	if len(list) != 1 || list[0].State != "gone" {
+		t.Fatalf("dead holder should read gone: %+v", list)
+	}
+}
+
+func TestListSkipsCorruptReferenceAndMovedProject(t *testing.T) {
+	m, work := newTestManager(t)
+	if err := privateDir(m.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateDir(m.Sockets); err != nil {
+		t.Fatal(err)
+	}
+	canon, _ := canonical(work)
+	good := Session{ID: "cccccccccccccccccccccccc", Project: "P", Root: canon, State: "closed", CreatedAt: time.Now().UTC()}
+	moved := Session{ID: "dddddddddddddddddddddddd", Project: "Q", Root: "/somewhere/else", State: "closed", CreatedAt: time.Now().UTC()}
+	for _, s := range []Session{good, moved} {
+		if err := m.save(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad := filepath.Join(m.Root, "eeeeeeeeeeeeeeeeeeeeeeee.json")
+	if err := os.WriteFile(bad, []byte("{not json"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.List("P", work)
+	if err != nil || len(list) != 1 || list[0].ID != good.ID {
+		t.Fatalf("one bad reference broke the list: %+v %v", list, err)
+	}
+	if _, err := os.Stat(bad + ".corrupt"); err != nil {
+		t.Fatal("corrupt reference not quarantined")
+	}
+	if list, err = m.List("Q", work); err != nil || len(list) != 0 {
+		t.Fatalf("moved project dir must not error: %+v %v", list, err)
 	}
 }
