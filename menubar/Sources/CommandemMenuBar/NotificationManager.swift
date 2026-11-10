@@ -140,7 +140,7 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         let environment = ProcessInfo.processInfo.environment
         return ["COMMANDEM_SNAPSHOT", "POLARIS_SNAPSHOT",
                 "COMMANDEM_LIVE_SNAPSHOT", "POLARIS_LIVE_SNAPSHOT",
-                "COMMANDEM_SOAK", "POLARIS_SOAK"].first { environment[$0] != nil }
+                "COMMANDEM_SOAK", "POLARIS_SOAK", "COMMANDEM_SEEDED_DEMO"].first { environment[$0] != nil }
     }
 
     private static var captureAllowsSystemNotifications: Bool {

@@ -22,6 +22,7 @@ final class GlobalHotKey {
     // Idempotent; a no-op under the snapshot harness (must not grab a system
     // chord during an off-screen UI-audit render).
     func register() {
+        guard !SeededDemoWorkspace.active else { return }
 #if DEBUG
         guard !OperationLiveFixture.active else { return }
 #endif

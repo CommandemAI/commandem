@@ -2128,6 +2128,10 @@ final class CommandemChat {
                expectedGeneration: Int? = nil,
                authorizeProjectPrivacy: Bool = false,
                callerFile: String = #fileID, callerLine: Int = #line) {
+        if SeededDemoWorkspace.active {
+            lastError = "Demo workspace: provider connections are disabled. Local planning, files and Git remain available."
+            return
+        }
         // Name the code path that asked for this start, so every KEPT/CLEARED/
         // REPLACED trace line says WHY the chat restarted (2026-09-25: this
         // pane restarted twice 14s apart after a relaunch, the second time

@@ -1,0 +1,79 @@
+import importlib.util
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+
+def module(name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
+    value = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(value)
+    return value
+
+
+cli = module("demo_workspace_cli")
+launcher = module("demo_workspace_launch")
+
+
+class DemoWorkspaceLaunchTests(unittest.TestCase):
+    def test_real_local_reads_and_scoped_edits_are_admitted(self):
+        for args in [["stream", "--interval", "3s"], ["projects", "dashboard", "Harbor Desk", "--json"],
+                     ["roadmap", "--board", "--json"], ["week", "--json"],
+                     ["roadmap", "Harbor API", "--set", "2", "--status", "done"],
+                     ["week", "--commit", "Harbor API@m-12345678"]]:
+            with self.subTest(args=args):
+                self.assertTrue(cli.permitted(args))
+
+    def test_native_overview_and_news_use_the_actual_read_routes(self):
+        self.assertTrue(cli.permitted(["projects", "dashboard", "Harbor Desk", "--json"]))
+        self.assertTrue(cli.permitted(["activity", "Harbor Desk", "--news-json", "--limit", "20"]))
+
+    def test_provider_service_and_unscoped_writes_refuse(self):
+        for args in [[], ["chat", "Harbor Desk"], ["next", "Harbor Desk"],
+                     ["ask", "Harbor Desk", "--execute"], ["op", "start", "demo"],
+                     ["op", "plan"], ["model", "--sign-in"], ["account", "ls"],
+                     ["plugins", "hook", "bind"], ["roadmap", "Harbor Desk", "--sync"],
+                     ["roadmap", "--set", "2", "--status", "done"],
+                     ["roadmap", "Owner Project", "--set", "2", "--status", "done"],
+                     ["status", "--json=true"], ["stream", "--monitor"],
+                     ["week", "--commit", "Owner Project@m-12345678"]]:
+            with self.subTest(args=args):
+                self.assertFalse(cli.permitted(args))
+
+    def test_environment_does_not_inherit_credentials_or_harness_modes(self):
+        root = Path("/owned-demo")
+        binding = {"cli_sha256": "a" * 64, "backend_sha256": "b" * 64}
+        env = launcher.environment(root, binding)
+        self.assertEqual(env["HOME"], "/owned-demo/home")
+        self.assertEqual(env["CFFIXED_USER_HOME"], env["HOME"])
+        self.assertEqual(env["COMMANDEM_HOME"], "/owned-demo/state")
+        self.assertEqual(env["COMMANDEM_SUPPORT_DIR"], env["COMMANDEM_HOME"])
+        self.assertEqual(env["COMMANDEM_NO_WEEK_BG"], "1")
+        for forbidden in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GH_TOKEN", "POLARIS_HOME",
+                          "COMMANDEM_SNAPSHOT", "COMMANDEM_SOAK", "COMMANDEM_PRIVATE_DEMO"]:
+            self.assertNotIn(forbidden, env)
+
+    def test_existing_write_and_foreign_root_refuse(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sentinel"
+            launcher.write_new(path, b"unchanged")
+            with self.assertRaises(FileExistsError):
+                launcher.write_new(path, b"replaced")
+            self.assertEqual(path.read_bytes(), b"unchanged")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            with self.assertRaises((ValueError, OSError)):
+                launcher.admitted_root(directory)
+
+    def test_digest_has_explicit_distinct_app_and_cli_bounds(self):
+        self.assertGreater(launcher.APP_MAX_BYTES, 278750704)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bounded-bytes"
+            path.write_bytes(b"four")
+            with self.assertRaises(ValueError):
+                launcher.digest(path, maximum=3)
+            self.assertEqual(len(launcher.digest(path, maximum=4)), 64)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -731,7 +731,9 @@ struct ConfigPaneView: View {
         // Validate TOML syntax before writing. Shells to `commandem add
         // --dry-run` to catch structural errors (missing mode, unknown
         // keys) rather than just parse validity.
-        let tmpPath = NSTemporaryDirectory() + "commandem-validate-\(UUID().uuidString).toml"
+        let temporary = SeededDemoWorkspace.context?.temporaryDirectory
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        let tmpPath = temporary.appendingPathComponent("commandem-validate-\(UUID().uuidString).toml").path
         do {
             try editing.write(toFile: tmpPath, atomically: true, encoding: .utf8)
         } catch {
