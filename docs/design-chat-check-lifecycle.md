@@ -61,6 +61,25 @@ matching run passed all four cases and five actual CLI calls, with zero skips or
 unexpected failures and every recorded process/group identity absent. These
 synthetic mounted results do not prove a real provider or gate outcome.
 
+The orderly two-process witness now passed with one selected method in each
+independent XCTest process. Warm produced the checked SID and scope through the
+actual fake receiver and production session handling, then exited. Cold read the
+same retained private preference suite without injecting scope, SID or pick;
+its actual child received the exact scope and saved SID. A second child proved
+scoped reconnect with no resume argument, checked incognito continuation refused
+before a new child, and a third ordinary child received neither scope nor resume
+and emitted a distinct SID while the older checked archive remained intact.
+Both phases reused the same runtime-reported test bundle and executable bytes.
+Native exits were zero with no selected skips; all recorded process/group
+identities were absent. The first warm attempt remains an invalid fixture result:
+its live-child observer asserted an expected missing exit receipt. Separate
+wrapper/XCTest groups and absent verbose launch metadata were also measured and
+corrected in the caller. No product change followed from those instrument errors.
+This proves orderly restoration across two XCTest processes, not an App or OS
+relaunch, crash durability, live provider behavior or full qualification. The
+coordinator owns the combined review and full gates; this workbench is frozen
+after its separate source commit.
+
 Write pass/fail criteria before each bounded sample and retain invalid setup,
 original failures and source identities. Change only the mechanism demonstrated
 by those controls. Coordinate compiler turns with the other Codex lane, which

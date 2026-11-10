@@ -26550,6 +26550,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-d5b8dc47"
     title = "Verify true private-process restoration and remaining focused checks before final lifecycle qualification"
+    done = true
+
+  [[mission.task]]
+    id = "t-204b89e2"
+    title = "Complete separate combined integration qualification and live App restoration acceptance after authorized delivery"
 
   [[mission.comment]]
     text = "Measured control: exact saved provider SID survives actual registry reconstruction but instance-only checkScopeID is lost; one scope-loss assertion, healthy warm/ordinary controls pass, all owned children closed. First compile-invalid retained. Repair source binds opaque scope to exact project/tab/provider/account/SID and refuses unreadable hints; matching, real lifecycle edge and fresh-process proof remain pending."
@@ -26562,4 +26567,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Mounted outcome control reproduced exactly one false Verified assertion after actual exit7; three healthy exit/output opposites passed. With the seven-line outcome guard, the unchanged mounted method passes all four phase witnesses and five actual calls, preserving useful failedJSON/exit1. Native parent exits were natural, source stayed exact, recorded process/group identities were absent; original failure retained. True two-process restoration and final qualification remain pending; nothing installed."
     at = "2026-11-10T14:59:39Z"
+
+  [[mission.comment]]
+    text = "Orderly two-XCTest-process witness passed: exact one method in each phase, one warm and three cold actual fake receivers, exact saved scope/SID restore, scoped nil-resume reconnect, explicit private refusal with no new child, and ordinary fresh opposite with distinct SID and old checked archive retained. Native exits zero in18.706s and3.498s, outer24.363s; source/artifact continuity and recorded closure verified independently. First warm fixture failure remains invalid and retained. This is not App/OS relaunch, crash durability, provider/Go scope gate or installed proof. Coordinator owns the separate review and full qualification; no further implementation starts here."
+    at = "2026-11-10T19:44:31Z"
 # <<< commandem roadmap <<<
