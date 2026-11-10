@@ -292,3 +292,22 @@ Audit release preparation recovered the original 85-commit report and mapped
 its findings to tests, with 23 open/negative dispositions. Public-artifact
 hygiene and authority choices remain release work. Research is paused by owner
 priority, with its existing incomplete matrix preserved.
+
+## Credentials fresh-process lifecycle witness
+
+The explicit Check feature now has one real Cobra/main lifecycle witness:
+Add, persisted List, denied Check, Grant, resolved Check, Revoke, denied Check,
+Remove and confirmed-empty List each run in a fresh owned process. The exact
+Unicode workspace root survives; the fake `op` reader receives the required
+noninteractive argv/environment and closed stdin exactly once. Denied arms
+never invoke it. Three private reference-only access records match the returned
+IDs, scope and statuses, and fixed synthetic value/diagnostic canaries do not
+appear in CLI stdout/stderr or the inspected route/access files.
+
+The single focused method passed with nine natural child exits, one reader
+call and three records. This is a healthy/opposed lifecycle acceptance check,
+not a product fix or automatic provider-credential migration. Every backend is
+owned and fake; live vaults, Keychain, native pane clicks, all possible logs,
+transformed value leakage and installed-App lifecycle remain unverified. The
+source test is `credential_routes_lifecycle_process_test.go`; private evidence
+is `credential-lifecycle-prep-r1/ACTUAL_R1_GRADE.json` under the post-talk root.

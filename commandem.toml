@@ -26433,4 +26433,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner priority 2026-11-09: pause receipt research until the queued product work is complete. The private research commits and all original failures remain; task t-715930aa stays OPEN with 177/330 unrun. Main Codex owns exact tab @name discovery and release/lifecycle review; side Codex owns privacy-to-Inbox then Sites source discovery. Original audit report recovered under orchestration/evidence/claude-lanes-20261103/audit-fixes-report.md; full qualification and integration remain unverified and unauthorized in this private queue."
     at = "2026-11-10T01:40:03Z"
 
+  [[mission.task]]
+    id = "t-16e275e6"
+    title = "Verify scoped Credentials Check across fresh CLI processes with owned reader"
+    done = true
+
+  [[mission.comment]]
+    text = "Release-readiness source review showed existing Credentials tests did not prove a successful actual reader across CLI restarts. One focused real-main/Cobra lifecycle now passes:9 fresh commands, denied before grant/resolved after grant/denied after revoke, exactly1 owned fake-op call and3 matching reference-only receipts. Fixed synthetic value and diagnostic are absent from CLI output and known route/access records; private modes and exact Unicode workspace survive. No runtime-consumer migration is required by the original explicit Check scope. Live vaults, native clicks, other logs, transformed leakage and installed lifecycle remain unverified; no product treatment or provider call."
+    at = "2026-11-10T02:08:32Z"
+
 # <<< commandem roadmap <<<
