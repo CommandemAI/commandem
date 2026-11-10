@@ -673,7 +673,7 @@ func subcommands() []*cobra.Command {
 				fs.String("gate", "", "Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.")
 				fs.String("gate-revision", "", "Require --gate to still resolve to this exact reviewed revision before queueing.")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group).")
-				fs.Float64("max-budget-usd", 0, "Per-RUN cost cap in USD across every turn (plan, execute, resumes), replacing the $5 per-invocation backstop for this run. Can only lower spend: above the backstop, zero and negative are refused. Claude only (an agent whose cost is not tracked is refused); if a turn reports no cost the run stops. A capped run stops rather than failing over or waiting on quota. One project only.")
+				fs.Float64("max-budget-usd", 0, "Per-RUN cost cap in USD across every turn (plan, execute, resumes), replacing the $5 per-invocation backstop for this run. Can only lower spend: above the backstop, zero and negative are refused. Claude only (an agent whose cost is not tracked is refused); if a turn reports no cost the run stops. A capped run stops rather than failing over to another agent. One project only.")
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("launch [flags] <pattern>", "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
 			func(fs *pflag.FlagSet) {
