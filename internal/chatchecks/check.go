@@ -241,11 +241,23 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 		return a, err
 	}
 	p, _ := s.path(id)
+	// Serialize checks separately; successful chat turn binding uses only the
+	// short scope metadata lock and must not wait for a running gate.
+	finishCheck, err := store.Lock(filepath.Join(s.Root, id, "check-operation"))
+	if err != nil {
+		return a, err
+	}
+	defer finishCheck()
 	release, err := store.Lock(p)
 	if err != nil {
 		return a, err
 	}
-	defer release()
+	locked := true
+	defer func() {
+		if locked {
+			release()
+		}
+	}()
 	v, err = s.Load(id)
 	if err != nil {
 		return a, err
@@ -257,8 +269,17 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 	if err := s.save(v); err != nil {
 		return a, fmt.Errorf("cannot reserve durable chat-check order: %w", err)
 	}
+	release()
+	locked = false
 	a = Attempt{Sequence: v.CheckSequence, Project: v.Project, Provider: v.Provider, Account: v.Account, ID: nonce(), ScopeID: id, SubjectKind: "chat", SessionID: v.SessionID, MissionRef: v.MissionRef, Base: v.Base, GateRevision: v.GateRevision, Status: "inconclusive", Files: []string{}, StartedAt: time.Now().UTC()}
 	defer func() {
+		finishWrite, lockErr := store.Lock(p)
+		if lockErr != nil {
+			err = fmt.Errorf("cannot finalize chat-check evidence: %w", lockErr)
+			a.Status = "inconclusive"
+			return
+		}
+		defer finishWrite()
 		if err != nil {
 			a.Reason = "Chat check could not establish a bound verdict: " + err.Error()
 		}

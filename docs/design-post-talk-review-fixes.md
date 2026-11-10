@@ -4,25 +4,18 @@ mission_id: m-2917d597
 
 # Post-talk independent review fixes
 
-The owner-authorized independent review found gaps beyond the earlier focused
-happy-path controls. The scope is the required findings in the five November 10
-reports: current-candidate Chat counts, safe slot recovery, short scope locks,
-crash-gap recovery, demo process guards, terminal reference recovery, truthful
-Credentials scope, watermark consent/configuration/data recovery, and two test
-safety fixes. No credential enforcement or research study is added.
+The independent review found gaps beyond the earlier focused controls. The
+coordinator narrowed this workbench to current-candidate Chat counts, safe
+fresh-session recovery, short scope locks, crash-gap recovery, demo execution
+blocks and opt-in prototype exports. Terminal, Credentials, watermark and fake
+Claude research guards are assigned to separate Sonnet worktrees; their tasks
+remain open here for integration tracking, not implementation ownership.
 
-Each unit starts with a failing regression on the untreated source, followed by
-the smallest convicted treatment, focused matching checks and its own normal
-commit. Preserve every negative result and distinguish fixture failure from a
-product failure. Swift runs and Swift commit hooks use the shared queue with
-display sleep prevented and actual display-state receipts. No paid turn, App
-relaunch, full suite, install, land or push is part of this authoring round.
-
-Chat recovery must preserve checked routing evidence: an unknown latest session
-cannot silently enter a checked workspace. Terminal cleanup cannot discard an
-uncertain live holder. Watermark activation needs a human step, and Clean needs
-a recoverable original; no filesystem-boundary claim follows from name checks.
-Credentials copy must distinguish recorded grants from consumer enforcement.
+Per fix: a regression seen red, the smallest supported treatment, focused
+matching tests, and a normal commit recording trigger, evidence and mechanism.
+Swift uses the shared queue with display sleep prevented. No paid turns, App
+relaunch, full suite, install, land or push are part of this authoring round.
+Unknown latest sessions cannot silently enter a checked workspace.
 
 ## Measured units
 

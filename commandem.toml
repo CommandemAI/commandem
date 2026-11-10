@@ -26576,7 +26576,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   design = "docs/design-post-talk-review-fixes.md"
   title = "Close the required post-talk independent review findings"
   status = "now"
-  note = "Owner-authorized five-report review: reproduce each required defect before treatment, one normal private commit per fix; no enforcement build, paid turn, delivery or research scaling."
+  note = "Narrowed owner-authorized review: this lane owns chat-checks, demo execution blocks and opt-in prototype exports; Sonnet lanes own terminal, Credentials, watermark and fake-Claude guards. Red, focused green and one normal private commit per fix; no delivery or paid turns."
   issue = 0
 
   [[mission.task]]
@@ -26591,6 +26591,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-9ce0cfc7"
     title = "Release the scope metadata lock during gate execution"
+    done = true
 
   [[mission.task]]
     id = "t-0cd9425d"
