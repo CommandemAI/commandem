@@ -19,6 +19,11 @@ import time
 import tempfile
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_pin import assert_pinned_fake
+
+_FAKE_SOURCES = {}
+
 os.umask(0o077)
 MATCHER = 'Read|Edit|Write|MultiEdit|NotebookEdit|Bash'
 SUFFIX = ' __chat-permission-hook --tier-only'
@@ -344,6 +349,8 @@ def provider(config_path):
 
 
 def invoke(binary, argv, project, env, owner_root, call_seconds=CALL_SECONDS):
+    if env.get('COMMANDEM_CLAUDE_BIN') is not None:
+        assert_pinned_fake(env, _FAKE_SOURCES.get(env['COMMANDEM_CLAUDE_BIN'], ''))
     proc = None
     outcome = {'argv': argv, 'exit': None}
     try:
@@ -400,9 +407,11 @@ def run_case(args, name, policy):
     config = root / 'provider-config.json'
     write_json(config, cfg)
     fake = fakebin / 'claude'
-    fake.write_text('#!' + sys.executable + '\nimport runpy\nns = runpy.run_path(' +
+    fake_source = ('#!' + sys.executable + '\nimport runpy\nns = runpy.run_path(' +
                     repr(str(Path(__file__).resolve())) + ')\nraise SystemExit(ns["provider"](' +
                     repr(str(config)) + '))\n')
+    fake.write_text(fake_source)
+    _FAKE_SOURCES[str(fake)] = fake_source
     fake.chmod(0o700)
     env = {'PATH': str(fakebin) + ':/usr/bin:/bin', 'HOME': str(home),
            'COMMANDEM_HOME': str(support), 'POLARIS_HOME': str(support),

@@ -59,7 +59,7 @@ final class WatermarkHookSettingsTests: XCTestCase {
         await value.bind(bundle: "/fixture/reviewed checkout", python: "/fixture/python3")
         let calls = await probe.calls
         XCTAssertEqual(calls.map(\.args), [statusArgs,
-            ["plugins", "hook", "bind", "fixture-project-é", "/fixture/reviewed checkout", "/fixture/python3", "--json"], statusArgs])
+            ["plugins", "hook", "bind", "fixture-project-é", "/fixture/reviewed checkout", "/fixture/python3", "--app-confirmed", "--json"], statusArgs])
         XCTAssertEqual(value.status?.mode, .off)
         XCTAssertEqual(value.desiredMode, .check)
         XCTAssertTrue(value.canApply)
@@ -98,7 +98,7 @@ final class WatermarkHookSettingsTests: XCTestCase {
         XCTAssertNil(value.confirmClean())
         let calls = await probe.calls
         XCTAssertEqual(calls.map(\.args), [statusArgs,
-            ["plugins", "hook", "mode", "fixture-project-é", "clean", "--json"], statusArgs])
+            ["plugins", "hook", "mode", "fixture-project-é", "clean", "--app-confirmed", "--json"], statusArgs])
         XCTAssertEqual(value.status?.mode, .clean)
     }
     func testInvalidOrFailedReadsStayUnavailable() async {

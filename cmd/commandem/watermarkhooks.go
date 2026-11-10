@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
@@ -10,9 +11,58 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/watermarkhook"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
+
+// Test seams for the live-human factor.
+var (
+	watermarkStdinIsTerminal           = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+	watermarkConfirmInput    io.Reader = os.Stdin
+)
+
+// watermarkHumanConfirmed is the human factor for arming. It passes for the
+// app's own confirmed dialog (--app-confirmed) or a typed "yes" on an
+// interactive terminal. --yes never substitutes, and a non-terminal stdin is
+// refused. BEST EFFORT: a same-user process can pass --app-confirmed or
+// allocate a pty, exactly like the other env-marker guards.
+func watermarkHumanConfirmed(cmd *cobra.Command, what string) bool {
+	if app, _ := cmd.Flags().GetBool("app-confirmed"); app {
+		return true
+	}
+	if !watermarkStdinIsTerminal() {
+		fmt.Fprintln(os.Stderr, "commandem: arming the watermark hook needs a live human: run it from an interactive terminal or the app's confirmed dialog (--yes does not bypass this)")
+		return false
+	}
+	fmt.Fprintf(os.Stderr, "This will %s and run pinned local code on files agents write. Type yes to continue: ", what)
+	line, _ := bufio.NewReader(watermarkConfirmInput).ReadString('\n')
+	if strings.TrimSpace(line) != "yes" {
+		fmt.Fprintln(os.Stderr, "commandem: not confirmed; no state changed")
+		return false
+	}
+	return true
+}
+
+// watermarkInsideRegisteredProject reports whether path lies within any
+// registered project's working dir (agent-writable by construction).
+func watermarkInsideRegisteredProject(path string) bool {
+	projects, _ := registry.Load()
+	for _, p := range projects {
+		if p.WorkingDir == "" {
+			continue
+		}
+		wd, err := watermarkPhysicalPath(p.WorkingDir)
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(wd, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
 
 // The named optional hook is configured by the owner, never by a plugin or
 // unattended run. It is distinct from marketplace executable invocation.
@@ -39,6 +89,12 @@ func pluginsWatermarkHook(cmd *cobra.Command, args []string) int {
 	if code != 0 {
 		return code
 	}
+	if action == "bind" && !watermarkHumanConfirmed(cmd, "bind a script bundle and interpreter") {
+		return 1
+	}
+	if action == "mode" && args[2] == "clean" && !watermarkHumanConfirmed(cmd, "enable Clean mode, which rewrites files in place") {
+		return 1
+	}
 	var status watermarkhook.Status
 	var err error
 	root, err := watermarkPhysicalPath(project.WorkingDir)
@@ -54,6 +110,10 @@ func pluginsWatermarkHook(cmd *cobra.Command, args []string) int {
 		python, pythonErr := watermarkPhysicalPath(args[3])
 		if bundleErr != nil || pythonErr != nil {
 			fmt.Fprintln(os.Stderr, "commandem: watermark hook requires an existing local checkout directory and Python executable")
+			return 1
+		}
+		if watermarkInsideRegisteredProject(bundle) || watermarkInsideRegisteredProject(python) {
+			fmt.Fprintln(os.Stderr, "commandem: watermark hook bundle and interpreter must not live inside a registered project folder (agents can write there)")
 			return 1
 		}
 		status, err = watermarkhook.Bind(root, bundle, python)

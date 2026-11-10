@@ -21,7 +21,7 @@ final class WatermarkHookSettingsMountedTests: XCTestCase {
         func capture(_ path: String, _ args: [String], _ timeout: TimeInterval) async -> WatermarkHookSettingsModel.Reply {
             calls.append(.init(path: path, args: args))
             let reply = replies.isEmpty ? WatermarkHookSettingsModel.Reply(ok: false, output: "") : replies.removeFirst()
-            if !released, args == ["plugins", "hook", "mode", "fixture-watermarks", "clean", "--json"] {
+            if !released, args == ["plugins", "hook", "mode", "fixture-watermarks", "clean", "--app-confirmed", "--json"] {
                 return await withCheckedContinuation { held = ($0, reply) }
             }
             return reply
@@ -394,9 +394,9 @@ final class WatermarkHookSettingsMountedTests: XCTestCase {
             let final = await probe.journal()
             XCTAssertEqual(final.map(\.args), [
                 ["plugins", "hook", "status", "fixture-watermarks", "--json"],
-                ["plugins", "hook", "bind", "fixture-watermarks", "/fixture/reviewed checkout", "/fixture/python3", "--json"],
+                ["plugins", "hook", "bind", "fixture-watermarks", "/fixture/reviewed checkout", "/fixture/python3", "--app-confirmed", "--json"],
                 ["plugins", "hook", "status", "fixture-watermarks", "--json"],
-                ["plugins", "hook", "mode", "fixture-watermarks", "clean", "--json"],
+                ["plugins", "hook", "mode", "fixture-watermarks", "clean", "--app-confirmed", "--json"],
                 ["plugins", "hook", "status", "fixture-watermarks", "--json"]])
             print("WATERMARK_MOUNTED_JOURNAL " + String(decoding: try JSONEncoder().encode(final), as: UTF8.self))
             try press(XCTUnwrap(find(window, title: "Done")))

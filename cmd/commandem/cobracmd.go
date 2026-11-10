@@ -124,6 +124,7 @@ func newRootCmd() *cobra.Command {
 			fs.String("registry", "", "Registry base URL (or COMMANDEM_RECIPE_REGISTRY).")
 			fs.String("submitter", "", "With publish: your name/handle for provenance.")
 			fs.Bool("yes", false, "With install: skip the confirmation prompt (refused when capabilities expand).")
+			fs.Bool("app-confirmed", false, "With hook bind/mode clean: the caller is the app after its own confirmation. Best effort; a same-user process could pass it.")
 			fs.Bool("accept-capabilities", false, "With install/update: explicitly accept a capability EXPANSION.")
 			fs.String("version", "", "With install: pin the version to install (refuse anything else).")
 			fs.String("expect-sha", "", "With install: pin the reviewed sha256 (refuse a different build).")

@@ -2,6 +2,8 @@
 """No-model-spend real CLI audit, with private roots and a pinned fake."""
 import argparse, hashlib, json, os, subprocess, sys, tempfile
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fake_pin import assert_pinned_fake
 os.umask(0o077)
 
 
@@ -33,7 +35,7 @@ def main():
         events=[{'type':'system','subtype':'init','session_id':'synthetic-receipt-session'}]
         if case not in ['lost-result','provider-death']: events.append(event)
         fake=fakebin/'claude'
-        fake.write_text('#!'+sys.executable+'\n'+
+        fake_source=('#!'+sys.executable+'\n'+
             'import json,sys\nfrom pathlib import Path\n'+
             'base=Path('+repr(str(base))+')\n'+
             '(base/"invoked.json").write_text(json.dumps({"argv":sys.argv,"cwd":str(Path.cwd())}))\n'+
@@ -42,11 +44,13 @@ def main():
             '(base/"emitted.json").write_text(json.dumps(events))\n'+
             'for e in events: print(json.dumps(e),flush=True)\n'+
             'sys.exit('+('7' if case=='provider-death' else '0')+')\n')
+        fake.write_text(fake_source)
         fake.chmod(0o700)
         env={'PATH':str(fakebin)+':/usr/bin:/bin','HOME':str(home),'COMMANDEM_HOME':str(support),'POLARIS_HOME':str(support),
              'COMMANDEM_CLAUDE_BIN':str(fake),'COMMANDEM_AGENT_MEM_MB':'0','COMMANDEM_EGRESS_SANDBOX':'0',
              'GIT_CONFIG_GLOBAL':'/dev/null','GIT_CONFIG_NOSYSTEM':'1','TMPDIR':str(base),'NO_COLOR':'1','TERM':'dumb'}
         def run(args):
+            assert_pinned_fake(env, fake_source)
             try:
                 p=subprocess.run([str(a.binary.resolve()),*args],cwd=project,env=env,text=True,capture_output=True,timeout=50)
                 return {'argv':args,'exit':p.returncode,'stdout':p.stdout,'stderr':p.stderr}
