@@ -10,6 +10,12 @@ import SwiftUI
 @MainActor
 enum CommandemEntry {
     static func main() {
+        do { try SeededDemoWorkspace.admitIfRequested() }
+        catch {
+            let reason = (error as? SeededDemoWorkspace.Refusal)?.reason ?? "admission failed"
+            FileHandle.standardError.write(Data("commandem: seeded demo workspace refused: \(reason)\n".utf8))
+            exit(78)
+        }
         do { try OperationLiveFixture.admitBeforeNormalApplication() }
         catch {
             let reason = (error as? OperationLiveFixture.Refusal)?.reason ?? "fixture admission failed"

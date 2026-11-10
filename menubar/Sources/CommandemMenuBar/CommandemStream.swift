@@ -174,7 +174,7 @@ final class CommandemStream {
         // Pair-once mobile access: the process is still app-supervised and is
         // torn down on quit, but an explicit keep-available choice restores it
         // once the CLI path is known on the next launch.
-        if !LiveSoak.enabled {
+        if !LiveSoak.enabled && !SeededDemoWorkspace.active {
             WebServerSupervisor.shared.restoreIfEnabled(
                 commandemPath: commandem.path, boundURL: WebBoundURL.fallback())
         }
@@ -183,7 +183,7 @@ final class CommandemStream {
         // user chose that mode; guarded to fire once per process launch.
         // Never under the soak harness: a soak run must spawn no sessions
         // (zero cloud spend, deterministic) -- start() also self-gates.
-        if !LiveSoak.enabled {
+        if !LiveSoak.enabled && !SeededDemoWorkspace.active {
             await MainActor.run { ChatRegistry.shared.resumeArmedFullAutoOnLaunch(model: model) }
         }
 
@@ -201,7 +201,7 @@ final class CommandemStream {
         // model.projects and show none until the on-demand lane fetch lands
         // (lane claude-swift-flakefetch). The chip's COUNT still comes from
         // each base project's Go-side workbench_count, unaffected.
-        process.arguments = Self.streamArguments
+        process.arguments = SeededDemoWorkspace.active ? ["stream", "--interval", "3s"] : Self.streamArguments
 
         let outPipe = Pipe()
         process.standardOutput = outPipe

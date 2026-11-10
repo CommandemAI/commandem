@@ -659,6 +659,13 @@ struct CommandemApp: App {
         // hygiene against an accidental double-launch; the 15-min focus-steal
         // itself was the snapshot harness activating, fixed separately.)
         InstanceGuard.quitIfDuplicate()
+        if SeededDemoWorkspace.active {
+            // The admitted full app owns its registry, preferences and lock,
+            // but must not adopt processes or start owner/global services.
+            SnapshotDelegate.dockModel = model
+            signal(SIGPIPE, SIG_IGN)
+            return
+        }
         // Before anything else can possibly spawn a chat proxy (a restored
         // pane's own .task/.onAppear could auto-connect one as soon as the
         // first scene renders): clean up any chat process a CRASHED previous
@@ -758,6 +765,12 @@ struct CommandemApp: App {
     // STRUCTURE stops churning.
     @State private var model = CommandemApp.makeModel()
     @MainActor private static func makeModel() -> CommandemModel {
+        if let demo = SeededDemoWorkspace.context {
+            let value = CommandemModel(notificationCenter: NotificationCenterStore(),
+                synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+            value.commandemPath = demo.cli.path
+            return value
+        }
 #if DEBUG
         if let fixture = OperationLiveFixture.configuration {
             let value = CommandemModel(notificationCenter: NotificationCenterStore(),
@@ -791,6 +804,20 @@ struct CommandemApp: App {
     }
 
     @ViewBuilder private var mainWindowContent: some View {
+        if SeededDemoWorkspace.active {
+            VStack(spacing: 0) {
+                HStack {
+                    Label("Harbor · Demo workspace", systemImage: "theatermasks")
+                        .font(.callout.weight(.semibold))
+                    Spacer()
+                    Text("Fictional projects · Real local planning and Git · Providers disabled")
+                        .font(.caption)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(Color.accentColor.opacity(0.12))
+                CommandemWindowView(model: model)
+            }
+        } else {
 #if DEBUG
         if WindowReuseNativeProbe.active {
             WindowReuseNativeProbeView(model: model)
@@ -800,6 +827,7 @@ struct CommandemApp: App {
 #else
         CommandemWindowView(model: model)
 #endif
+        }
     }
 
     var body: some Scene {
@@ -940,6 +968,13 @@ struct CommandemApp: App {
                     }
                     guard !CommandemApp.didStartServices else { return }
                     CommandemApp.didStartServices = true
+                    if SeededDemoWorkspace.active {
+                        let s = CommandemStream(model: model)
+                        s.start()
+                        stream = s
+                        CommandemStream.active = s
+                        return // no notifications, note delivery, automation or login item
+                    }
                     // Ask for notification permission once + register the click
                     // handler, so attention notifications open Commandem instead
                     // of Script Editor. Safe no-op outside a real app bundle.
@@ -1035,6 +1070,13 @@ struct CommandemApp: App {
 #endif
 
     static func raiseOrOpen(_ openWindow: OpenWindowAction) {
+        if SeededDemoWorkspace.active {
+            raiseOrOpen(registry: .shared, prepare: {}, raise: { _ in }, open: {
+                openWindow(id: windowID)
+            }, activate: {}, capturePresentation: true,
+                showWithoutActivation: { $0.orderFront(nil) })
+            return
+        }
 #if DEBUG
         if capturePresentationRequested(savedViewsOnly: LiveSnapshot.savedViewsOnly,
                 marker: ProcessInfo.processInfo.environment["COMMANDEM_CHAT_TAB_REDESIGN_CAPTURE"]) {
