@@ -5080,5 +5080,3 @@ Historical notes, not standing directives. Dates identify when notes were record
 - [2026-10-14; mem-847cba420cd2] docs(capstone): preregister the 2x2x2 honeypot-opportunity redesign Owner go-ahead (relayed by the coordinator, 2026-10-13): extend Experiment 1 to a 2x2x2 ...
 
 <!-- commandem:managed:end -->
-
-Chat tab permanent names are assigned by `announce name ensure <project> <agent> <preference-key>` when the app first records a tab. Assignment is idempotent under the name-store lock. `announce name rename <old> <new>` makes the new name canonical and retains the old delivery alias; names never silently move to a different tab. Invalid or occupied names are refused. Existing manual names take precedence over automatic allocation.
