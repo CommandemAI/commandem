@@ -3,6 +3,26 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
+// Test-only output seam: rendering/encoding remain in capture. The baseline
+// deliberately retains the default write until the separate treatment patch.
+enum PostTalkPrototypePNGOutput {
+    static let environmentKey = "COMMANDEM_POST_TALK_RENDER_DIR"
+    static func write(_ data: Data, to legacyPath: URL, environment: [String: String]) throws {
+        let root: URL
+        if let raw = environment[environmentKey] {
+            guard raw.hasPrefix("/"), !raw.isEmpty else {
+                throw NSError(domain: "PostTalkRenderOutput", code: 1,
+                              userInfo: [NSLocalizedDescriptionKey: "render output must be an absolute directory"])
+            }
+            root = URL(fileURLWithPath: raw, isDirectory: true)
+        } else {
+            return // No export opt-in: capture still rendered and checked PNG data.
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try data.write(to: root.appendingPathComponent(legacyPath.lastPathComponent))
+    }
+}
+
 final class PostTalkRedesignRenderTests: XCTestCase {
     func testDefaultPlanStillUsesTheProductionDocument() throws {
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -15,7 +35,6 @@ final class PostTalkRedesignRenderTests: XCTestCase {
     @MainActor func testRenderReviewPrototypes() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("docs/redesign-renders")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         for wide in [false, true] {
             for dark in [false, true] {
                 let width: CGFloat = wide ? 1100 : 700
@@ -36,6 +55,7 @@ final class PostTalkRedesignRenderTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.5)); host.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds)); host.cacheDisplay(in: host.bounds, to: bitmap)
         let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-        XCTAssertGreaterThan(data.count, 10000); try data.write(to: path)
+        XCTAssertGreaterThan(data.count, 10000)
+        try PostTalkPrototypePNGOutput.write(data, to: path, environment: ProcessInfo.processInfo.environment)
     }
 }
