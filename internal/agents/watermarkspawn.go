@@ -26,7 +26,9 @@ func watermarkChatArgs(opts ChatOpts, args []string) ([]string, error) {
 		root, err = filepath.Abs(root)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("chat: watermark working folder is unavailable")
+		// No resolvable folder means no binding can apply; never fail chat.
+		fmt.Fprintln(os.Stderr, "commandem: watermark hook skipped; working folder is unavailable")
+		return args, nil
 	}
 	self, err := os.Executable()
 	if err != nil {
