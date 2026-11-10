@@ -687,7 +687,7 @@ enum ChatInterruptedPrefs {
 // (true cold start). Cleared when that session proves unresumable twice (the
 // retry in the hello handler), so a deleted session can't be retried forever.
 enum ChatLiveSessionPrefs {
-    private static func key(_ p: String, agent: String, preferenceKey: String?) -> String {
+    static func key(_ p: String, agent: String, preferenceKey: String?) -> String {
         let owner = (preferenceKey?.isEmpty == false) ? preferenceKey! : p
         if owner != p {
             return "commandem.chatLiveSessionByPane.\(agent).\(owner)"

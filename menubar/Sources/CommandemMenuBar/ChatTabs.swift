@@ -638,6 +638,11 @@ enum ChatTabStore {
     /// Capture and sweep only its conversation identity, never inherited
     /// model/account defaults, pane selection or another tab's preferences.
     private nonisolated static func rootConversationKey(_ key: String, belongsTo namespace: String) -> Bool {
+        // Checked-conversation metadata shares the exact live-session slot's
+        // retirement and undo lifetime, including the original root tab.
+        for prefix in ["commandem.chatCheckScopes.", "commandem.chatCheckScopesRefused."] where key.hasPrefix(prefix) {
+            return rootConversationKey(String(key.dropFirst(prefix.count)), belongsTo: namespace)
+        }
         let agents = ChatAgentPrefs.all
         func isSlot(_ slot: String) -> Bool {
             if slot == namespace { return true }

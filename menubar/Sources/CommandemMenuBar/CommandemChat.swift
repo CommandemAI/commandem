@@ -1998,7 +1998,114 @@ final class CommandemChat {
     // Provider is part of the registry identity. Keeping it explicit lets a
     // pane switch between live provider runtimes without relaunching either.
     @ObservationIgnored var registryAgent = "claude"
-    @ObservationIgnored var checkScopeID: String? = nil
+    // Explicit adoption is pending until an actual provider session binds it.
+    // Restarts restore a scope by exact conversation identity, never by latest.
+    @ObservationIgnored private var routedCheckScopeID: String? = nil
+    @ObservationIgnored private var routedCheckScopeContext: ChatCheckScopePrefs.Context? = nil
+    @ObservationIgnored private var routedCheckScopeSession: String? = nil
+    @ObservationIgnored private var pendingCheckScopeID: String? = nil
+    @ObservationIgnored private var pendingCheckScopeContext: ChatCheckScopePrefs.Context? = nil
+    @ObservationIgnored private var pendingCheckScopeResume: String? = nil
+    var checkScopeID: String? {
+        get { routedCheckScopeID ?? pendingCheckScopeID }
+        set {
+            routedCheckScopeID = nil
+            routedCheckScopeContext = nil
+            routedCheckScopeSession = nil
+            pendingCheckScopeID = newValue
+            pendingCheckScopeContext = nil
+            pendingCheckScopeResume = nil
+        }
+    }
+
+    private func checkScopeContext(project: String, agent: String, account: String) -> ChatCheckScopePrefs.Context {
+        ChatCheckScopePrefs.Context(project: project,
+            namespace: registryPreferenceKey.isEmpty ? project : registryPreferenceKey,
+            agent: agent.isEmpty ? "claude" : agent, account: account.isEmpty ? "default" : account)
+    }
+
+    /// A present but unreadable binding stops before any proxy or transport
+    /// launch; it never permits a resume outside the checked workspace.
+    private func prepareCheckScope(project: String, agent: String, account: String,
+                                   resume: String?, fork: Bool, privacyMode: PrivacyMode) -> Bool {
+        let context = checkScopeContext(project: project, agent: agent, account: account)
+        if fork {
+            let previous = ChatCheckScopePrefs.resolve(context: context, sessionID: resume)
+            let attached = routedCheckScopeContext == context && routedCheckScopeID != nil
+            guard case .ordinary = previous, !attached, pendingCheckScopeID == nil else {
+                lastError = "Forking a checked conversation into another workspace is not supported. Choose a new conversation instead; the checked workspace is retained."
+                return false
+            }
+        }
+        if privacyMode.usesEphemeralRetention {
+            let previous = ChatCheckScopePrefs.resolve(context: context, sessionID: resume)
+            checkScopeID = nil
+            guard case .ordinary = previous else {
+                lastError = "A checked conversation cannot resume outside its workspace in a private chat. Choose a new conversation instead."
+                return false
+            }
+            return true
+        }
+        if let pending = pendingCheckScopeID, !fork {
+            if pendingCheckScopeContext == nil {
+                pendingCheckScopeContext = context
+                pendingCheckScopeResume = resume
+            }
+            if pendingCheckScopeContext == context, pendingCheckScopeResume == resume {
+                routedCheckScopeID = pending
+                routedCheckScopeContext = context
+                return true
+            }
+        }
+        // Existing checked reconnect callers intentionally omit --resume so Go
+        // can select the scope's authoritative SID. Keep only this live exact
+        // binding; New/History selection clears it through checkScopeID's setter.
+        if routedCheckScopeID != nil, routedCheckScopeContext == context, !fork,
+           routedCheckScopeSession != nil,
+           resume == nil || resume == routedCheckScopeSession {
+            return true
+        }
+        pendingCheckScopeID = nil
+        pendingCheckScopeContext = nil
+        pendingCheckScopeResume = nil
+        switch ChatCheckScopePrefs.resolve(context: context, sessionID: resume) {
+        case .ordinary:
+            routedCheckScopeID = nil
+            routedCheckScopeContext = nil
+            routedCheckScopeSession = nil
+            return true
+        case .scope(let id):
+            routedCheckScopeID = id
+            routedCheckScopeContext = context
+            routedCheckScopeSession = resume
+            return true
+        case .refused:
+            routedCheckScopeID = nil
+            routedCheckScopeContext = nil
+            routedCheckScopeSession = nil
+            lastError = "This conversation's checked workspace binding cannot be read safely. Resume was stopped; choose a new conversation or repair its saved binding."
+            return false
+        }
+    }
+
+    /// Persist before publishing a resumable SID. The actual accepted session
+    /// event, not an inferred latest conversation, joins the two identities.
+    private func recordCheckScope(sessionID: String, provider: String) -> Bool {
+        guard lastStartArgs?.privacyMode.usesEphemeralRetention != true,
+              !isMentionTurn, let scope = routedCheckScopeID,
+              let args = lastStartArgs else { return true }
+        let context = checkScopeContext(project: startedProject, agent: provider, account: args.account)
+        guard ChatCheckScopePrefs.record(scopeID: scope, sessionID: sessionID, context: context) else {
+            notice = "The checked workspace is active, but its conversation binding could not be saved. Automatic resume has not been updated."
+            return false
+        }
+        pendingCheckScopeID = nil
+        pendingCheckScopeContext = nil
+        pendingCheckScopeResume = nil
+        routedCheckScopeContext = context
+        routedCheckScopeSession = sessionID
+        return true
+    }
     // App-instance routing only: survives provider-process restarts, expires
     // when this chat is replaced. Never a provider session or permission ID.
     @ObservationIgnored let announceLaneID = UUID().uuidString.lowercased()
@@ -2189,6 +2296,8 @@ final class CommandemChat {
             notice = "Project privacy overrides require a supported local stdio chat. Attached and background chats cannot enable them."
             return
         }
+        guard prepareCheckScope(project: project, agent: agent, account: account,
+                                resume: resume, fork: fork, privacyMode: privacyMode) else { return }
         retireSavedHistory()
         generation &+= 1
         privacyOwnerClientGeneration = nil
@@ -5527,7 +5636,8 @@ final class CommandemChat {
                 // UNSUPPORTED_CLIENT turn the app's "last Gemini session" even
                 // though Gemini never wrote a transcript. Commit Gemini
                 // ownership only at its successful result boundary below.
-                if provider == "claude" || provider == "codex" || provider == "antigravity" || provider == "local" {
+                if (provider == "claude" || provider == "codex" || provider == "antigravity" || provider == "local"),
+                   recordCheckScope(sessionID: s, provider: provider) {
                     ChatLiveSessionPrefs.set(s, for: startedProject, agent: provider,
                                              preferenceKey: sessionPreferenceKey)
                 }
@@ -5883,7 +5993,8 @@ final class CommandemChat {
             // result event. At this point the turn completed and its local
             // transcript is durable, so it is safe to make the ID resumable.
             if lastStartArgs?.agent == "gemini",
-               let sid = ev.sessionID ?? sessionID, !sid.isEmpty {
+               let sid = ev.sessionID ?? sessionID, !sid.isEmpty,
+               recordCheckScope(sessionID: sid, provider: "gemini") {
                 ChatLiveSessionPrefs.set(sid, for: startedProject, agent: "gemini",
                                          preferenceKey: sessionPreferenceKey)
             }

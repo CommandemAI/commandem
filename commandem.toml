@@ -26528,4 +26528,33 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "The real Harbor seed now has five remote-free repositories, five Campaigns, twenty Missions, sixty tasks, fifteen synthetic commits and three Week commitments. All ten real local checks pass; normal CLI task and Week edits persist through new processes and were restored. Seed6, launcher6 and current native admission11 pass, with earlier failures retained. The separate normal app constructed successfully, but computer control refused Commandem Demo, so visual inspection, live clicks and UI quit/reopen remain unverified; the identity-checked demo process was stopped without relaunching the owner App. No full suite, install or publication. Mission remains NOW; screenshot/live-demo acceptance is pending."
     at = "2026-11-10T09:07:09Z"
+
+[[mission]]
+  id = "m-aa0ce60d"
+  design = "docs/design-chat-check-lifecycle.md"
+  title = "Preserve isolated Chat check routing and honest check outcomes across lifecycle changes"
+  status = "now"
+  note = "Owner requested progress through the post-talk product queue. Source audit found checkScopeID is memory-only while saved session preferences survive registry reconstruction, and the Check pane can display decoded verified JSON even after a nonzero process exit. Prepare actual native routing and mounted outcome opposites before any treatment. Preserve useful failed nonzero JSON. True fresh-process restoration and live owner App behavior require separate proof; no full suite, provider turn or delivery."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-3f54b7bd"
+    title = "Prove warm-to-reconstructed native scope routing with an ordinary unscoped opposite, then fix only the reproduced mechanism"
+    done = true
+
+  [[mission.task]]
+    id = "t-0178a826"
+    title = "Prove mounted Check outcome handling for verified and failed JSON across actual process exits"
+
+  [[mission.task]]
+    id = "t-d5b8dc47"
+    title = "Verify true private-process restoration and remaining focused checks before final lifecycle qualification"
+
+  [[mission.comment]]
+    text = "Measured control: exact saved provider SID survives actual registry reconstruction but instance-only checkScopeID is lost; one scope-loss assertion, healthy warm/ordinary controls pass, all owned children closed. First compile-invalid retained. Repair source binds opaque scope to exact project/tab/provider/account/SID and refuses unreadable hints; matching, real lifecycle edge and fresh-process proof remain pending."
+    at = "2026-11-10T14:16:05Z"
+
+  [[mission.comment]]
+    text = "Focused repair matching passed all16 methods: original cold scope control unchanged and green,9 exact binding/retirement opposites,6 nil-binary start-policy controls. Actual warm/cold children share the scope and exact saved resume; ordinary child has neither. The native parent exited naturally; all recorded process/group identities were observed absent and owned fake children recorded exit zero after the fixture stopped them. Prior semantic and compile-invalid results retained. True fresh-process restoration, accepted live reconnect/private-mode transitions, mounted exit-contract proof, full qualification and installation remain open."
+    at = "2026-11-10T14:26:18Z"
 # <<< commandem roadmap <<<
