@@ -53,6 +53,11 @@ struct HistoryPageStore {
         let hasMore: Bool
         let nextCursor: String?
         let limitation: String?
+        let continuableLimit: Bool
+        init(hasMore: Bool, nextCursor: String?, limitation: String?, continuableLimit: Bool = false) {
+            self.hasMore = hasMore; self.nextCursor = nextCursor
+            self.limitation = limitation; self.continuableLimit = continuableLimit
+        }
     }
 
     struct Page: Equatable {
@@ -289,7 +294,9 @@ struct HistoryPageStore {
         }
         if !newIDs.isEmpty { candidatePages.insert(ResidentPage(sourceIDs: newIDs), at: 0) }
         let hasMutation = !inserted.isEmpty || !replaced.isEmpty || !latestReplacements.isEmpty
-        if hasMutation && anchorID == nil {
+        // With no retained/latest rows there is no old reading anchor to
+        // preserve. The caller still must qualify a first explicit publication.
+        if hasMutation && anchorID == nil && (!resident.isEmpty || !latestIdentity.isEmpty) {
             lastFailure = "The current reading position is not measurable."
             return .rejected(.anchorRequired)
         }
@@ -344,7 +351,7 @@ struct HistoryPageStore {
     private static func canonicalMetadata(_ metadata: Metadata) -> Metadata {
         Metadata(hasMore: metadata.hasMore,
                  nextCursor: metadata.nextCursor?.isEmpty == true ? nil : metadata.nextCursor,
-                 limitation: metadata.limitation)
+                 limitation: metadata.limitation, continuableLimit: metadata.continuableLimit)
     }
 
     private static func metadataRejection(_ metadata: Metadata,
@@ -366,7 +373,14 @@ struct HistoryPageStore {
         if let limitation = metadata.limitation {
             // Limit status is separate from EOF and passive body truncation.
             nextCursor = metadata.nextCursor
-            availability = .limited(limitation)
+            if metadata.continuableLimit && !metadata.hasMore {
+                nextCursor = nil
+                availability = .end // source EOF, with the omission still disclosed
+            } else if metadata.continuableLimit, let cursor = metadata.nextCursor, !cursor.isEmpty {
+                availability = .ready
+            } else {
+                availability = .limited(limitation)
+            }
         } else if !metadata.hasMore {
             nextCursor = nil
             availability = .end

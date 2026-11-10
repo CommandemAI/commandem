@@ -45,7 +45,7 @@ enum ChatHistoryRows {
         message.historyReportedError = row.toolError ?? false
         // Never populate live toolResult/toolError from a partial historic activity.
         // Its typed kind and independent correlation are preserved for display.
-        return message
+        return row.event == "message" ? HistorySourceDisplayClipping.applying(to: message) : message
     }
 
     /// Initial replay and fetched pages use the same source identity. Revisions
@@ -276,13 +276,19 @@ enum ChatHistoryRows {
             let count = max(1, message.stepCount)
             let title = count == 1 ? "Reasoning step" : "\(count) reasoning steps"
             return isEmptyThinking(message) ? "\(title) (Reasoning text unavailable)"
-                : "Thinking (partial history)"
+                : "Saved reasoning"
         case "tool_call":
-            return message.toolName.isEmpty ? "Tool call (partial history)"
-                : "Tool call: \(message.toolName) (partial history)"
-        case "tool_output": return "Tool output (partial history)"
-        default: return "Partial history activity"
+            return message.toolName.isEmpty ? "Saved tool call"
+                : "Saved tool call: \(message.toolName)"
+        case "tool_output": return "Saved tool output"
+        default: return "Saved activity"
         }
+    }
+
+    nonisolated static let previewLimitNote = "The saved source preview is truncated. Display limits keep restored history responsive."
+    nonisolated static func activitySourceNote(_ message: CommandemChat.ChatMessage) -> String? {
+        guard message.historyPartial, ["tool_call", "tool_output"].contains(message.historyActivityKind) else { return nil }
+        return "This is a saved call or output record, not a complete tool run."
     }
 
     /// The body shown WITHOUT expanding. For `thinking` with real text, the

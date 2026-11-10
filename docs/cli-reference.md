@@ -413,7 +413,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--ledger` | Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session. |
 | `-n, --limit` | Limit: sessions listed, or turns shown with --view (0 = sensible default). |
 | `--model` | With --analyze: LLM provider (claude|gemini|openai|local|auto). |
-| `--page` | With --view --json --agent codex and an exact --session: load one local display-history page without a model turn. |
+| `--page` | With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn. |
 | `--rollback-learning` | Deactivate the learned Matrix scorer; deterministic edges remain intact. |
 | `--same-model` | With --label: pair records the same historical model. |
 | `--score` | With --label: deterministic similarity shown when judged (0..1). |

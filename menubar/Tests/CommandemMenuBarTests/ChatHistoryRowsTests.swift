@@ -96,7 +96,8 @@ final class ChatHistoryRowsTests: XCTestCase {
             let source = try row(sourceID: "record-title-" + kind, event: "history_activity", text: "",
                                  kind: kind, partial: true)
             let mapped = try ChatHistoryRows.message(source)
-            XCTAssertTrue(ChatHistoryRows.activityTitle(mapped).contains("partial history"))
+            XCTAssertTrue(ChatHistoryRows.activityTitle(mapped).contains("Saved"))
+            XCTAssertTrue(mapped.historyPartial)
         }
     }
 
