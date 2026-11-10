@@ -9,9 +9,11 @@ struct ChatPrivacyIssueBanner: View, Equatable {
     let onDismiss: () -> Void
     var onStartOwnerSession: (() -> Void)? = nil
     var canStartOwnerSession = true
+    var ownerSessionUnavailableReason: String? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.issue == rhs.issue && lhs.canStartOwnerSession == rhs.canStartOwnerSession &&
+            lhs.ownerSessionUnavailableReason == rhs.ownerSessionUnavailableReason &&
             (lhs.onStartOwnerSession != nil) == (rhs.onStartOwnerSession != nil)
     }
 
@@ -45,6 +47,10 @@ struct ChatPrivacyIssueBanner: View, Equatable {
                     .fontWeight(.medium)
                     .accessibilityIdentifier("chat.privacy.title")
                 Text(context).foregroundStyle(.secondary)
+                if onStartOwnerSession != nil && !canStartOwnerSession {
+                    Text(ownerSessionUnavailableReason ?? "This chat cannot start a project privacy override session.")
+                        .accessibilityIdentifier("chat.privacy.overrideUnavailableReason")
+                }
                 if issue.auditFailed {
                     Text("The privacy audit could not complete.")
                         .foregroundStyle(.secondary)

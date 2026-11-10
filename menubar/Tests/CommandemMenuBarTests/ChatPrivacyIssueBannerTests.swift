@@ -363,4 +363,42 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
         XCTAssertEqual(fixture.chat.messages.first(where: { $0.id == refused.id })?.text, refused.text)
         XCTAssertTrue(buttons("Reconnect", in: fixture.host).isEmpty)
     }
+    func testMountedBusyPrivacyFailureExplainsOverridePrerequisite() throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        guard ready(fixture) else { return }
+        fixture.chat.busy = true
+        fixture.chat.handle(Data(#"{"event":"error","message":"SYNTHETIC_PRIVATE_DIAGNOSTIC","privacy":{"kind":"review_required","phase":"steer","audit_failed":false}}"#.utf8))
+        guard require("existing busy privacy banner before explanation", fixture: fixture,
+                      openingDetails: "Privacy needs your attention", {
+            self.hasText("Privacy review is required", in: fixture.host) &&
+                self.buttons("Start with project privacy override", in: fixture.host).count == 1
+        }) else { return }
+        XCTAssertTrue(hasText("Wait for the current reply to finish, or use Stop. Then start with the project privacy override and resend your correction.", in: fixture.host),
+                      "PRIVACY_BUSY_RECOVERY_MISSING: a disabled action must visibly name its prerequisite")
+        XCTAssertTrue(fixture.chat.busy, "showing recovery must not stop the original reply")
+        XCTAssertTrue(hasText(Fixture.draft, in: fixture.host))
+        XCTAssertNil(fixture.chat.processIdentifierForTesting)
+        XCTAssertNil(fixture.chat.pendingResend)
+    }
+
+    func testMountedIdlePrivacyFailureExplainsUnavailableConnection() throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        guard ready(fixture) else { return }
+        fixture.chat.handle(Data(#"{"event":"error","message":"SYNTHETIC_PRIVATE_DIAGNOSTIC","privacy":{"kind":"review_required","phase":"startup","audit_failed":false}}"#.utf8))
+        guard require("existing idle privacy banner before explanation", fixture: fixture,
+                      openingDetails: "Privacy needs your attention", {
+            self.hasText("Privacy review is required", in: fixture.host) &&
+                self.buttons("Start with project privacy override", in: fixture.host).count == 1
+        }) else { return }
+        XCTAssertTrue(hasText("The local Commandem connection is unavailable. A project privacy override session cannot start here yet.", in: fixture.host),
+                      "PRIVACY_CONNECTION_RECOVERY_MISSING: unavailable connection must not look like a busy reply")
+        XCTAssertFalse(hasText("Wait for the current reply to finish, or use Stop. Then start with the project privacy override and resend your correction.", in: fixture.host))
+        XCTAssertFalse(fixture.chat.busy)
+        XCTAssertTrue(hasText(Fixture.draft, in: fixture.host))
+        XCTAssertNil(fixture.chat.processIdentifierForTesting)
+        XCTAssertNil(fixture.chat.pendingResend)
+    }
+
 }
