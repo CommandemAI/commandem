@@ -25,3 +25,5 @@ type Result struct {
 	Stdout   string
 	Stderr   string
 }
+
+const maxBackups = 20
