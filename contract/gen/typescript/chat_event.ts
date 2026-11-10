@@ -18,6 +18,34 @@ export interface CommandemChatProxyNDJSONEventV1 {
   earlierSteps?: number;
   elevated?: boolean;
   elevated_note?: string;
+  elicitation?: {
+    elicitation_id?: string;
+    fields?: {
+      default_bool?: boolean;
+      default_text?: string;
+      description?: string;
+      format?: string;
+      max_items?: number;
+      max_length?: number;
+      maximum?: number;
+      min_items?: number;
+      min_length?: number;
+      minimum?: number;
+      name: string;
+      option_labels?: string[];
+      options?: string[];
+      required: boolean;
+      title?: string;
+      type: string;
+      [k: string]: unknown;
+    }[];
+    message: string;
+    mode: string;
+    server_name: string;
+    unsupported_reason?: string;
+    url?: string;
+    [k: string]: unknown;
+  };
   event: string;
   failure_kind?: string;
   file_path?: string;
