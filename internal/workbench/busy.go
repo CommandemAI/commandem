@@ -3,6 +3,7 @@ package workbench
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -29,12 +30,13 @@ func RunningCwds(ctx context.Context) []string {
 // RunningCwdsChecked distinguishes a known empty inventory from failure.
 // Automatic removal must use this form; unavailable is never evidence of idle.
 func RunningCwdsChecked(ctx context.Context) ([]string, error) {
-	if _, err := exec.LookPath("lsof"); err != nil {
+	lsof, err := lsofPath()
+	if err != nil {
 		return nil, fmt.Errorf("process cwd inventory requires lsof: %w", err)
 	}
 	cctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(cctx, "lsof", "-d", "cwd").Output()
+	out, err := exec.CommandContext(cctx, lsof, "-d", "cwd").Output()
 	if err != nil {
 		return nil, fmt.Errorf("read process cwd inventory: %w", err)
 	}
@@ -67,4 +69,23 @@ func IsBusy(dir string, cwds []string) bool {
 		}
 	}
 	return false
+}
+
+// lsofFallbacks are the platform locations checked when lsof is not on PATH.
+// macOS ships lsof in /usr/sbin, which a minimal PATH (a git hook, a test
+// harness, some launchd jobs) omits; a name-only lookup then reported the
+// inventory unavailable and refused every automatic prune.
+var lsofFallbacks = []string{"/usr/sbin/lsof", "/usr/bin/lsof", "/sbin/lsof"}
+
+func lsofPath() (string, error) {
+	p, err := exec.LookPath("lsof")
+	if err == nil {
+		return p, nil
+	}
+	for _, c := range lsofFallbacks {
+		if st, serr := os.Stat(c); serr == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o111 != 0 {
+			return c, nil
+		}
+	}
+	return "", err
 }
