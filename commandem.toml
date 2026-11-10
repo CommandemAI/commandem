@@ -26587,6 +26587,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-12f75cc7"
     title = "Provide safe fresh-conversation recovery for refused checked slots"
+    done = true
 
   [[mission.task]]
     id = "t-9ce0cfc7"

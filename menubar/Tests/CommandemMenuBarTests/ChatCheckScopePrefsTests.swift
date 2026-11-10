@@ -211,4 +211,41 @@ final class ChatCheckScopePrefsTests: XCTestCase {
             XCTAssertEqual(Prefs.resolve(context: other, sessionID: "sibling"), .scope(otherScope))
         }
     }
+    func testFreshOrdinaryRecoveryIsContextExactAndSharesRootCloseUndoLifetime() throws {
+        try withDefaults { defaults in
+            ChatTabStore.resetForTesting()
+            defer { ChatTabStore.resetForTesting() }
+            let project = "fresh-recovery-root-" + UUID().uuidString
+            _ = ChatTabStore.addTab(to: project)
+            let original = Prefs.Context(project: project, namespace: project, agent: "codex", account: "default")
+            XCTAssertTrue(Prefs.record(scopeID: scope, sessionID: "checked", context: original))
+            XCTAssertFalse(Prefs.record(scopeID: otherScope, sessionID: "checked", context: original))
+            XCTAssertTrue(Prefs.recordFreshOrdinary(sessionID: "accepted-fresh", context: original))
+            XCTAssertEqual(Prefs.resolve(context: original, sessionID: "accepted-fresh"), .ordinary)
+            assertRefused(Prefs.resolve(context: original, sessionID: "checked"))
+            assertRefused(Prefs.resolve(context: original, sessionID: "@latest"))
+            let recovery = try XCTUnwrap(defaults.data(forKey: Prefs.ordinaryKey(original)))
+            let refusal = try XCTUnwrap(defaults.data(forKey: Prefs.refusedKey(original)))
+            let alternatives = [
+                Prefs.Context(project: "Other", namespace: "Other", agent: "codex", account: "default"),
+                Prefs.Context(project: project, namespace: project + "#chat-tab:1", agent: "codex", account: "default"),
+                Prefs.Context(project: project, namespace: project, agent: "claude", account: "default"),
+                Prefs.Context(project: project, namespace: project, agent: "codex", account: "work")
+            ]
+            for alternate in alternatives {
+                defaults.set(recovery, forKey: Prefs.ordinaryKey(alternate))
+                defaults.set(refusal, forKey: Prefs.refusedKey(alternate))
+                assertRefused(Prefs.resolve(context: alternate, sessionID: "accepted-fresh"))
+            }
+            ChatTabStore.closeTab(0, in: project)
+            XCTAssertNil(defaults.object(forKey: Prefs.ordinaryKey(original)))
+            XCTAssertNil(defaults.object(forKey: Prefs.storageKey(original)))
+            XCTAssertNil(defaults.object(forKey: Prefs.refusedKey(original)))
+            XCTAssertNotNil(ChatTabStore.undoClose(in: project))
+            XCTAssertEqual(defaults.data(forKey: Prefs.ordinaryKey(original)), recovery)
+            XCTAssertEqual(Prefs.resolve(context: original, sessionID: "accepted-fresh"), .ordinary)
+            assertRefused(Prefs.resolve(context: original, sessionID: "checked"))
+        }
+    }
+
 }

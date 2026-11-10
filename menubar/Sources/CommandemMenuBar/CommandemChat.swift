@@ -2003,6 +2003,7 @@ final class CommandemChat {
     @ObservationIgnored private var routedCheckScopeID: String? = nil
     @ObservationIgnored private var routedCheckScopeContext: ChatCheckScopePrefs.Context? = nil
     @ObservationIgnored private var routedCheckScopeSession: String? = nil
+    @ObservationIgnored private var freshOrdinaryCheckRecovery = false
     @ObservationIgnored private var pendingCheckScopeID: String? = nil
     @ObservationIgnored private var pendingCheckScopeContext: ChatCheckScopePrefs.Context? = nil
     @ObservationIgnored private var pendingCheckScopeResume: String? = nil
@@ -2029,6 +2030,7 @@ final class CommandemChat {
     private func prepareCheckScope(project: String, agent: String, account: String,
                                    resume: String?, fork: Bool, privacyMode: PrivacyMode) -> Bool {
         let context = checkScopeContext(project: project, agent: agent, account: account)
+        freshOrdinaryCheckRecovery = false
         if fork {
             let previous = ChatCheckScopePrefs.resolve(context: context, sessionID: resume)
             let attached = routedCheckScopeContext == context && routedCheckScopeID != nil
@@ -2070,6 +2072,7 @@ final class CommandemChat {
         pendingCheckScopeResume = nil
         switch ChatCheckScopePrefs.resolve(context: context, sessionID: resume) {
         case .ordinary:
+            freshOrdinaryCheckRecovery = resume == nil && !fork
             routedCheckScopeID = nil
             routedCheckScopeContext = nil
             routedCheckScopeSession = nil
@@ -2083,7 +2086,7 @@ final class CommandemChat {
             routedCheckScopeID = nil
             routedCheckScopeContext = nil
             routedCheckScopeSession = nil
-            lastError = "This conversation's checked workspace binding cannot be read safely. Resume was stopped; choose a new conversation or repair its saved binding."
+            lastError = "This conversation's checked workspace binding cannot be read safely. Resume was stopped. Choose New conversation in the session menu to start fresh; the checked workspace and its records are retained."
             return false
         }
     }
@@ -2092,9 +2095,16 @@ final class CommandemChat {
     /// event, not an inferred latest conversation, joins the two identities.
     private func recordCheckScope(sessionID: String, provider: String) -> Bool {
         guard lastStartArgs?.privacyMode.usesEphemeralRetention != true,
-              !isMentionTurn, let scope = routedCheckScopeID,
-              let args = lastStartArgs else { return true }
+              !isMentionTurn, let args = lastStartArgs else { return true }
         let context = checkScopeContext(project: startedProject, agent: provider, account: args.account)
+        guard let scope = routedCheckScopeID else {
+            guard freshOrdinaryCheckRecovery else { return true }
+            guard ChatCheckScopePrefs.recordFreshOrdinary(sessionID: sessionID, context: context) else {
+                notice = "The fresh conversation is active, but its safe resume identity could not be saved. Existing checked records are retained; automatic resume was not updated."
+                return false
+            }
+            return true
+        }
         guard ChatCheckScopePrefs.record(scopeID: scope, sessionID: sessionID, context: context) else {
             notice = "The checked workspace is active, but its conversation binding could not be saved. Automatic resume has not been updated."
             return false

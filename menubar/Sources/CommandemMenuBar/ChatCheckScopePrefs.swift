@@ -4,6 +4,7 @@ import Foundation
 /// Callers serialize access; UserDefaults is neither a transaction nor a durable receipt.
 enum ChatCheckScopePrefs {
     static let prefix = "commandem.chatCheckScopes."
+    static let ordinaryPrefix = "commandem.chatCheckOrdinary."
     static let refusedPrefix = "commandem.chatCheckScopesRefused."
     static let maximumBytes = 65_536
     static let maximumRecords = 256
@@ -18,6 +19,11 @@ enum ChatCheckScopePrefs {
         case ordinary
         case scope(String)
         case refused(String)
+    }
+    private struct OrdinaryRecovery: Codable {
+        let version: Int
+        let context: Context
+        var sessions: [String]
     }
     private struct Binding: Codable {
         let context: Context
@@ -41,6 +47,9 @@ enum ChatCheckScopePrefs {
     static func refusedKey(_ context: Context) -> String {
         refusedPrefix + liveKey(context)
     }
+    static func ordinaryKey(_ context: Context) -> String {
+        ordinaryPrefix + liveKey(context)
+    }
     private static func liveKey(_ context: Context) -> String {
         let preference = AgentAccountPrefs.sessionPreferenceKey(
             context.namespace, agent: context.agent, account: context.account)
@@ -63,14 +72,53 @@ enum ChatCheckScopePrefs {
         let defaults = TestPrefsOverride.defaults
         guard defaults.object(forKey: refusedKey(context)) == nil else { return .refused }
         guard let object = defaults.object(forKey: storageKey(context)) else { return .absent }
+        guard let archive = decodeArchive(object, context: context) else { return .refused }
+        return .archive(archive)
+    }
+    private static func decodeArchive(_ object: Any?, context: Context) -> Archive? {
         guard let bytes = object as? Data, bytes.count <= maximumBytes,
               let archive = try? JSONDecoder().decode(Archive.self, from: bytes),
               archive.version == 1, !archive.sessions.isEmpty,
               archive.sessions.count <= maximumRecords,
               archive.sessions.allSatisfy({ session, binding in
                   validSession(session) && validScope(binding.scopeID) && binding.context == context
-              }) else { return .refused }
-        return .archive(archive)
+              }) else { return nil }
+        return archive
+    }
+    private static func ordinaryRecovery(_ context: Context) -> OrdinaryRecovery? {
+        guard let bytes = TestPrefsOverride.defaults.object(forKey: ordinaryKey(context)) as? Data,
+              bytes.count <= maximumBytes,
+              let value = try? JSONDecoder().decode(OrdinaryRecovery.self, from: bytes),
+              value.version == 1, value.context == context, !value.sessions.isEmpty,
+              value.sessions.count <= maximumRecords,
+              Set(value.sessions).count == value.sessions.count,
+              value.sessions.allSatisfy(validSession) else { return nil }
+        return value
+    }
+
+    /// Only an actually accepted fresh ordinary session may recover its exact
+    /// SID. Unknown/latest continuations and prior quarantine are preserved.
+    @discardableResult
+    static func recordFreshOrdinary(sessionID: String, context: Context) -> Bool {
+        guard valid(context), validSession(sessionID) else { return false }
+        let defaults = TestPrefsOverride.defaults
+        if decodeArchive(defaults.object(forKey: storageKey(context)), context: context)?.sessions[sessionID] != nil {
+            return false // A provider event cannot reclassify a known checked SID.
+        }
+        guard case .refused = read(context) else { return true }
+        var value: OrdinaryRecovery
+        if defaults.object(forKey: ordinaryKey(context)) == nil {
+            value = OrdinaryRecovery(version: 1, context: context, sessions: [])
+        } else {
+            guard let previous = ordinaryRecovery(context) else { return false }
+            value = previous
+        }
+        if !value.sessions.contains(sessionID) { value.sessions.append(sessionID) }
+        guard value.sessions.count <= maximumRecords else { return false }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        guard let bytes = try? encoder.encode(value), bytes.count <= maximumBytes else { return false }
+        defaults.set(bytes, forKey: ordinaryKey(context))
+        return defaults.object(forKey: ordinaryKey(context)) as? Data == bytes
     }
 
     static func resolve(context: Context, sessionID: String?) -> Resolution {
@@ -81,7 +129,12 @@ enum ChatCheckScopePrefs {
         }
         switch read(context) {
         case .absent: return .ordinary
-        case .refused: return .refused("Checked-chat routing record is unavailable; continuation refused.")
+        case .refused:
+            if sessionID != "@latest", ordinaryRecovery(context)?.sessions.contains(sessionID) == true,
+               decodeArchive(TestPrefsOverride.defaults.object(forKey: storageKey(context)), context: context)?.sessions[sessionID] == nil {
+                return .ordinary
+            }
+            return .refused("Checked-chat routing record is unavailable; choose New conversation to start fresh. Existing checked records are retained.")
         case .archive(let archive):
             guard sessionID != "@latest" else {
                 return .refused("Checked-chat routing requires the exact recorded session, not latest.")
