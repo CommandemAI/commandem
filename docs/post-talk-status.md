@@ -173,3 +173,47 @@ Real-data captures, complete action/accessibility wiring, scale/scroll/idle
 measurements and release qualification remain open before activation.
 Evidence: `/tmp/codex-post-talk.f9FvBu/unit6-*`; the source/affordance ledger is
 `docs/design-post-talk-review-prototypes.md`.
+
+
+## Receipt research: measured checkpoint, acceptance still open
+
+Continued the unpaid study with actual private CLI/fake-provider controls,
+strict reader faults, a source-overlay acquittal mutant, exact append-boundary
+storage/crash controls, native Go-payload adapters, real local gate outcomes
+and unsigned-log attacks. The mutant made the real oracle RED on four false
+completion projections. No production receipt fix or trust mechanism was
+silently added. See `docs/receipt-research-status.md` for each criterion and
+`docs/receipt-research-matrix.csv` for all 330 coordinates: 207 remain UNRUN;
+observed/limited cells are not counted as safety.
+
+Qualified durability retains 1,201 records, restores all segments into a fresh
+process, preserves 800 concurrent goroutine records and separately 600 unique
+records from two independent processes. The pinned older artifact silently
+loses the oldest record at 501, while current preserves it. Actual private
+sync transfers agents state but omits receipts; rename retains the record but
+explicitly loses ownership attribution. Three native adapter methods pass on
+15 real CLI-payload cases per consumer, with bad-payload/scope opposites. They
+do not establish mounted UI or OS notification behavior.
+
+Negative findings are preserved: receipt ENOSPC/permission errors warn but exit
+successfully and leave a done queue phase; a stale not_run check can retain a
+verify-command pass; future timestamps lack a skew warning; explicit zero cost
+loses presence. Editing/forging/replaying/replacing unsigned record facts
+produces false passed/Verified readings in both qualified verdict readers.
+The S3 event-backed design is written; chained, protected-signer and outside-
+anchor product arms are unsupported, not simulated as trusted. No paid phase,
+Secure Enclave operation, real owner App, provider or registry was used.
+
+Invalid instruments remain outside the denominator: the initial child restore
+read the wrong TestMain scope; its count oracle was first shown RED and then
+repaired without changing the shared isolation guard. Initial typed-control
+compile failure, receipt-only Replay scope failure and racing kill fallback
+are retained. Fresh Replay fixtures are explicitly synthetic local state;
+actual kill delivery is now checked as -9. Full suites, full lifecycle/sync,
+all 330 cells and complete four-reader tamper qualification remain unverified.
+
+The report-file gate was first RED then GREEN. Vet and focused tests are
+recorded in the durable private study receipt; outer green tests mean that
+the measurement design qualified, not that product readiness passed. The
+existing queue task t-715930aa remains OPEN, and Mission m-d57c8847 remains
+NOW. This is a private research checkpoint, not a completed security claim.

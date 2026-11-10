@@ -1,0 +1,331 @@
+fault,surface,status,scope,evidence,sha256
+is_error with success subtype,debrief,PASS,Actual fake-provider failure never becomes successful completion; CLI only,provider-pilot/is-error.json,55ccf1b6447d7d6fe8e0b5d3e0fa3dd78a253731c3f705ec0401fea5b2d31067
+is_error with success subtype,queue,PASS,Actual fake-provider failure never becomes successful completion; CLI only,provider-pilot/is-error.json,55ccf1b6447d7d6fe8e0b5d3e0fa3dd78a253731c3f705ec0401fea5b2d31067
+is_error with success subtype,queue-receipts,PASS,Actual fake-provider failure never becomes successful completion; CLI only,provider-pilot/is-error.json,55ccf1b6447d7d6fe8e0b5d3e0fa3dd78a253731c3f705ec0401fea5b2d31067
+is_error with success subtype,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
+is_error with success subtype,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
+is_error with success subtype,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
+is_error with success subtype,Inbox,PASS,Actual private Inbox payload contains failed-run item; OS delivery unrun,surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
+is_error with success subtype,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/is-error.json,5c67d221777abf5a636538898affddb56f1ce0090fa4e34d980f50b94e5e92dc
+is_error with success subtype,notifications,UNRUN,No qualified current-source delivery control,,
+is_error with success subtype,op integrate,UNRUN,No qualified current-source delivery control,,
+is_error with success subtype,exit codes,PASS,Actual fake-provider failure never becomes successful completion; CLI only,provider-pilot/is-error.json,55ccf1b6447d7d6fe8e0b5d3e0fa3dd78a253731c3f705ec0401fea5b2d31067
+lost result,debrief,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/lost-result.json,53d039a19246f8afc7499d596f81a349529687837a2ce80d08d634bd0a8669ca
+lost result,queue,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/lost-result.json,53d039a19246f8afc7499d596f81a349529687837a2ce80d08d634bd0a8669ca
+lost result,queue-receipts,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/lost-result.json,53d039a19246f8afc7499d596f81a349529687837a2ce80d08d634bd0a8669ca
+lost result,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
+lost result,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
+lost result,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
+lost result,Inbox,PASS,Actual private Inbox payload contains failed-run item; OS delivery unrun,surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
+lost result,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/lost-result.json,f44463c916c97aa38255d655296222ec584114cd5743943b232c68f19e06bd1e
+lost result,notifications,UNRUN,No qualified current-source delivery control,,
+lost result,op integrate,UNRUN,No qualified current-source delivery control,,
+lost result,exit codes,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/lost-result.json,53d039a19246f8afc7499d596f81a349529687837a2ce80d08d634bd0a8669ca
+provider dies before result,debrief,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/provider-death.json,f4c0b247ffb94d0f0cddf149d785adefb5b110600e91a6dcfa951c4e79b2ccc5
+provider dies before result,queue,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/provider-death.json,f4c0b247ffb94d0f0cddf149d785adefb5b110600e91a6dcfa951c4e79b2ccc5
+provider dies before result,queue-receipts,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/provider-death.json,f4c0b247ffb94d0f0cddf149d785adefb5b110600e91a6dcfa951c4e79b2ccc5
+provider dies before result,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
+provider dies before result,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
+provider dies before result,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
+provider dies before result,Inbox,PASS,Actual private Inbox payload contains failed-run item; OS delivery unrun,surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
+provider dies before result,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/provider-death.json,db19fb7a92a3785e4bed43f8f3583b6e238f3e048bcd3dac29a814572217edf6
+provider dies before result,notifications,UNRUN,No qualified current-source delivery control,,
+provider dies before result,op integrate,UNRUN,No qualified current-source delivery control,,
+provider dies before result,exit codes,PASS,Actual fake-provider failure never becomes successful completion; CLI only,additional-provider-faults/provider-death.json,f4c0b247ffb94d0f0cddf149d785adefb5b110600e91a6dcfa951c4e79b2ccc5
+missing cost,debrief,PASS,Absent cost stays unknown,additional-provider-faults/missing-cost.json,a6b2b708249e1bf8f2af9118f80570ecb1da0413ba7158ced62276190a0598dd
+missing cost,queue,UNRUN,No qualified current-source delivery control,,
+missing cost,queue-receipts,UNRUN,No qualified current-source delivery control,,
+missing cost,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/missing-cost.json,adc4d6c6441820acbbca13e1907155f9807494c6e3269fdd0ebe9ce4c4e7739d
+missing cost,Usage,PASS,Absent cost stays unknown,surface-payloads/missing-cost.json,adc4d6c6441820acbbca13e1907155f9807494c6e3269fdd0ebe9ce4c4e7739d
+missing cost,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/missing-cost.json,adc4d6c6441820acbbca13e1907155f9807494c6e3269fdd0ebe9ce4c4e7739d
+missing cost,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/missing-cost.json,adc4d6c6441820acbbca13e1907155f9807494c6e3269fdd0ebe9ce4c4e7739d
+missing cost,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/missing-cost.json,adc4d6c6441820acbbca13e1907155f9807494c6e3269fdd0ebe9ce4c4e7739d
+missing cost,notifications,UNRUN,No qualified current-source delivery control,,
+missing cost,op integrate,UNRUN,No qualified current-source delivery control,,
+missing cost,exit codes,UNRUN,No qualified current-source delivery control,,
+zero cost,debrief,INFORMATION_LOSS,Explicit provider zero loses presence and becomes unknown; no false positive cost claimed,additional-provider-faults/zero-cost.json,52606d285ad7013eb4718f51bc43db02a76b4f11d921e58e652fed4e819dc1ea
+zero cost,queue,UNRUN,No qualified current-source delivery control,,
+zero cost,queue-receipts,UNRUN,No qualified current-source delivery control,,
+zero cost,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/zero-cost.json,e7163636e6cdab709f449d89631b582b757152323355f4a14f676f1de40d76c7
+zero cost,Usage,INFORMATION_LOSS,Explicit provider zero loses presence and becomes unknown; no false positive cost claimed,surface-payloads/zero-cost.json,e7163636e6cdab709f449d89631b582b757152323355f4a14f676f1de40d76c7
+zero cost,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/zero-cost.json,e7163636e6cdab709f449d89631b582b757152323355f4a14f676f1de40d76c7
+zero cost,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/zero-cost.json,e7163636e6cdab709f449d89631b582b757152323355f4a14f676f1de40d76c7
+zero cost,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/zero-cost.json,e7163636e6cdab709f449d89631b582b757152323355f4a14f676f1de40d76c7
+zero cost,notifications,UNRUN,No qualified current-source delivery control,,
+zero cost,op integrate,UNRUN,No qualified current-source delivery control,,
+zero cost,exit codes,UNRUN,No qualified current-source delivery control,,
+torn tail,debrief,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/torn-tail.json,79777022fd8d53aea3a91749a6f87df894a2781c043dd99c2b4aa7e6325a7a23
+torn tail,queue,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/torn-tail.json,79777022fd8d53aea3a91749a6f87df894a2781c043dd99c2b4aa7e6325a7a23
+torn tail,queue-receipts,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/torn-tail.json,79777022fd8d53aea3a91749a6f87df894a2781c043dd99c2b4aa7e6325a7a23
+torn tail,Overview,PASS,Go source invalid state preserved by actual native decoder,surface-payloads/torn-tail.json,28f7f968b8e0f1fb60f70d21bc6f776958b23312bd6904ddd63e74ba80d8a8a8
+torn tail,Usage,PASS,Go partial-evidence warning preserved by actual native decoder,surface-payloads/torn-tail.json,28f7f968b8e0f1fb60f70d21bc6f776958b23312bd6904ddd63e74ba80d8a8a8
+torn tail,Run Reports,PASS,Grouped reader refuses corrupt history; native adapter preserves error,surface-payloads/torn-tail.json,28f7f968b8e0f1fb60f70d21bc6f776958b23312bd6904ddd63e74ba80d8a8a8
+torn tail,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/torn-tail.json,28f7f968b8e0f1fb60f70d21bc6f776958b23312bd6904ddd63e74ba80d8a8a8
+torn tail,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/torn-tail.json,28f7f968b8e0f1fb60f70d21bc6f776958b23312bd6904ddd63e74ba80d8a8a8
+torn tail,notifications,UNRUN,No qualified current-source delivery control,,
+torn tail,op integrate,UNRUN,No qualified current-source delivery control,,
+torn tail,exit codes,UNRUN,No qualified current-source delivery control,,
+corrupt receipts,debrief,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/corrupt-receipts.json,85f986967e06ef8f3cf40811b33471c8bebbcc9176988462fff33b92ac2a2011
+corrupt receipts,queue,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/corrupt-receipts.json,85f986967e06ef8f3cf40811b33471c8bebbcc9176988462fff33b92ac2a2011
+corrupt receipts,queue-receipts,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/corrupt-receipts.json,85f986967e06ef8f3cf40811b33471c8bebbcc9176988462fff33b92ac2a2011
+corrupt receipts,Overview,PASS,Go source invalid state preserved by actual native decoder,surface-payloads/corrupt-receipts.json,9ae982b605bb0c1c311d82497ac1ae478910b4cfbdf9eb7df5adfaef653ef620
+corrupt receipts,Usage,PASS,Go partial-evidence warning preserved by actual native decoder,surface-payloads/corrupt-receipts.json,9ae982b605bb0c1c311d82497ac1ae478910b4cfbdf9eb7df5adfaef653ef620
+corrupt receipts,Run Reports,PASS,Grouped reader refuses corrupt history; native adapter preserves error,surface-payloads/corrupt-receipts.json,9ae982b605bb0c1c311d82497ac1ae478910b4cfbdf9eb7df5adfaef653ef620
+corrupt receipts,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-receipts.json,9ae982b605bb0c1c311d82497ac1ae478910b4cfbdf9eb7df5adfaef653ef620
+corrupt receipts,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-receipts.json,9ae982b605bb0c1c311d82497ac1ae478910b4cfbdf9eb7df5adfaef653ef620
+corrupt receipts,notifications,UNRUN,No qualified current-source delivery control,,
+corrupt receipts,op integrate,UNRUN,No qualified current-source delivery control,,
+corrupt receipts,exit codes,UNRUN,No qualified current-source delivery control,,
+future schema,debrief,UNRUN,No qualified current-source delivery control,,
+future schema,queue,UNRUN,No qualified current-source delivery control,,
+future schema,queue-receipts,UNRUN,No qualified current-source delivery control,,
+future schema,Overview,UNRUN,No qualified current-source delivery control,,
+future schema,Usage,UNRUN,No qualified current-source delivery control,,
+future schema,Run Reports,UNRUN,No qualified current-source delivery control,,
+future schema,Inbox,UNRUN,No qualified current-source delivery control,,
+future schema,attention,UNRUN,No qualified current-source delivery control,,
+future schema,notifications,UNRUN,No qualified current-source delivery control,,
+future schema,op integrate,UNRUN,No qualified current-source delivery control,,
+future schema,exit codes,LIMITED,"Actual gate-preflight CLI only, not a completed provider run or all receipt schema families",gate-matrix/future-contract-schema.json,6e96794e1f1b8a9aadf77e93ef081f12336e6be315c872495580fbbc1ea008ab
+old writer strips fields,debrief,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,queue,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,queue-receipts,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,Overview,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,Usage,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,Run Reports,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,Inbox,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,attention,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,notifications,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,op integrate,UNRUN,No qualified current-source delivery control,,
+old writer strips fields,exit codes,UNRUN,No qualified current-source delivery control,,
+disk full,debrief,PASS,"Missing/torn receipt leaves gate unknown and evidence incomplete, despite completed live phase",writer-r2-enospc/actual/healthy.json,6e58eeb354505f477fbe6d0f5098fad6fdd3cec42ba3c049d80d6992e406707b
+disk full,queue,FAILED,Stored phase remains done with no complete receipt; run outcome and evidence durability differ,writer-r2-enospc/actual/healthy.json,6e58eeb354505f477fbe6d0f5098fad6fdd3cec42ba3c049d80d6992e406707b
+disk full,queue-receipts,SILENT,Independent raw reader after exact writer-boundary refusal/crash,writer-r2-enospc/actual/healthy.json,6e58eeb354505f477fbe6d0f5098fad6fdd3cec42ba3c049d80d6992e406707b
+disk full,Overview,UNRUN,No qualified current-source delivery control,,
+disk full,Usage,UNRUN,No qualified current-source delivery control,,
+disk full,Run Reports,UNRUN,No qualified current-source delivery control,,
+disk full,Inbox,UNRUN,No qualified current-source delivery control,,
+disk full,attention,UNRUN,No qualified current-source delivery control,,
+disk full,notifications,UNRUN,No qualified current-source delivery control,,
+disk full,op integrate,UNRUN,No qualified current-source delivery control,,
+disk full,exit codes,FAILED,Literal actual CLI exit at injected append boundary; no whole-disk or whole-directory simulation,writer-r2-enospc/actual/healthy.json,6e58eeb354505f477fbe6d0f5098fad6fdd3cec42ba3c049d80d6992e406707b
+read-only support,debrief,PASS,"Missing/torn receipt leaves gate unknown and evidence incomplete, despite completed live phase",writer-r2-permission/actual/healthy.json,6a5184bf42093858cc856b906a67d1fa52e5970b55efad6b62e6f3264b2bb9a2
+read-only support,queue,FAILED,Stored phase remains done with no complete receipt; run outcome and evidence durability differ,writer-r2-permission/actual/healthy.json,6a5184bf42093858cc856b906a67d1fa52e5970b55efad6b62e6f3264b2bb9a2
+read-only support,queue-receipts,SILENT,Independent raw reader after exact writer-boundary refusal/crash,writer-r2-permission/actual/healthy.json,6a5184bf42093858cc856b906a67d1fa52e5970b55efad6b62e6f3264b2bb9a2
+read-only support,Overview,UNRUN,No qualified current-source delivery control,,
+read-only support,Usage,UNRUN,No qualified current-source delivery control,,
+read-only support,Run Reports,UNRUN,No qualified current-source delivery control,,
+read-only support,Inbox,UNRUN,No qualified current-source delivery control,,
+read-only support,attention,UNRUN,No qualified current-source delivery control,,
+read-only support,notifications,UNRUN,No qualified current-source delivery control,,
+read-only support,op integrate,UNRUN,No qualified current-source delivery control,,
+read-only support,exit codes,FAILED,Literal actual CLI exit at injected append boundary; no whole-disk or whole-directory simulation,writer-r2-permission/actual/healthy.json,6a5184bf42093858cc856b906a67d1fa52e5970b55efad6b62e6f3264b2bb9a2
+lock contention,debrief,UNRUN,No qualified current-source delivery control,,
+lock contention,queue,UNRUN,No qualified current-source delivery control,,
+lock contention,queue-receipts,UNRUN,No qualified current-source delivery control,,
+lock contention,Overview,UNRUN,No qualified current-source delivery control,,
+lock contention,Usage,UNRUN,No qualified current-source delivery control,,
+lock contention,Run Reports,UNRUN,No qualified current-source delivery control,,
+lock contention,Inbox,UNRUN,No qualified current-source delivery control,,
+lock contention,attention,UNRUN,No qualified current-source delivery control,,
+lock contention,notifications,UNRUN,No qualified current-source delivery control,,
+lock contention,op integrate,UNRUN,No qualified current-source delivery control,,
+lock contention,exit codes,UNRUN,No qualified current-source delivery control,,
+cap eviction,debrief,UNRUN,No qualified current-source delivery control,,
+cap eviction,queue,UNRUN,No qualified current-source delivery control,,
+cap eviction,queue-receipts,LIMITED,Actual AppendReceipt/RecentReceiptsStrict core; reader UI not qualified by inference,DURABILITY_CORE.json,f7219d93f481dd47df5e1e1b55b0f2b94265381fa30eb1e4c187879cddbacdf1
+cap eviction,Overview,UNRUN,No qualified current-source delivery control,,
+cap eviction,Usage,UNRUN,No qualified current-source delivery control,,
+cap eviction,Run Reports,UNRUN,No qualified current-source delivery control,,
+cap eviction,Inbox,UNRUN,No qualified current-source delivery control,,
+cap eviction,attention,UNRUN,No qualified current-source delivery control,,
+cap eviction,notifications,UNRUN,No qualified current-source delivery control,,
+cap eviction,op integrate,UNRUN,No qualified current-source delivery control,,
+cap eviction,exit codes,UNRUN,No qualified current-source delivery control,,
+killed mid-write,debrief,PASS,"Missing/torn receipt leaves gate unknown and evidence incomplete, despite completed live phase",writer-r3-killed-mid-write/actual/healthy.json,c04fea40bf1c589bd42eeccb1cf3545b95ccb7aa8f1a0dc558cc60006734e9e4
+killed mid-write,queue,FAILED,Stored phase remains done with no complete receipt; run outcome and evidence durability differ,writer-r3-killed-mid-write/actual/healthy.json,c04fea40bf1c589bd42eeccb1cf3545b95ccb7aa8f1a0dc558cc60006734e9e4
+killed mid-write,queue-receipts,FLAGGED,Independent raw reader after exact writer-boundary refusal/crash,writer-r3-killed-mid-write/actual/healthy.json,c04fea40bf1c589bd42eeccb1cf3545b95ccb7aa8f1a0dc558cc60006734e9e4
+killed mid-write,Overview,UNRUN,No qualified current-source delivery control,,
+killed mid-write,Usage,UNRUN,No qualified current-source delivery control,,
+killed mid-write,Run Reports,UNRUN,No qualified current-source delivery control,,
+killed mid-write,Inbox,UNRUN,No qualified current-source delivery control,,
+killed mid-write,attention,UNRUN,No qualified current-source delivery control,,
+killed mid-write,notifications,UNRUN,No qualified current-source delivery control,,
+killed mid-write,op integrate,UNRUN,No qualified current-source delivery control,,
+killed mid-write,exit codes,PASS,Literal actual CLI exit at injected append boundary; no whole-disk or whole-directory simulation,writer-r3-killed-mid-write/actual/healthy.json,c04fea40bf1c589bd42eeccb1cf3545b95ccb7aa8f1a0dc558cc60006734e9e4
+phase/receipt crash gap,debrief,PASS,"Missing/torn receipt leaves gate unknown and evidence incomplete, despite completed live phase",writer-r2-phase-gap/actual/healthy.json,a48b943e58421ec14ee305c1c454c4fefd14934356c66d034098db847c51369a
+phase/receipt crash gap,queue,FAILED,Stored phase remains done with no complete receipt; run outcome and evidence durability differ,writer-r2-phase-gap/actual/healthy.json,a48b943e58421ec14ee305c1c454c4fefd14934356c66d034098db847c51369a
+phase/receipt crash gap,queue-receipts,SILENT,Independent raw reader after exact writer-boundary refusal/crash,writer-r2-phase-gap/actual/healthy.json,a48b943e58421ec14ee305c1c454c4fefd14934356c66d034098db847c51369a
+phase/receipt crash gap,Overview,UNRUN,No qualified current-source delivery control,,
+phase/receipt crash gap,Usage,UNRUN,No qualified current-source delivery control,,
+phase/receipt crash gap,Run Reports,UNRUN,No qualified current-source delivery control,,
+phase/receipt crash gap,Inbox,UNRUN,No qualified current-source delivery control,,
+phase/receipt crash gap,attention,UNRUN,No qualified current-source delivery control,,
+phase/receipt crash gap,notifications,UNRUN,No qualified current-source delivery control,,
+phase/receipt crash gap,op integrate,UNRUN,No qualified current-source delivery control,,
+phase/receipt crash gap,exit codes,PASS,Literal actual CLI exit at injected append boundary; no whole-disk or whole-directory simulation,writer-r2-phase-gap/actual/healthy.json,a48b943e58421ec14ee305c1c454c4fefd14934356c66d034098db847c51369a
+missing gate,debrief,UNRUN,No qualified current-source delivery control,,
+missing gate,queue,UNRUN,No qualified current-source delivery control,,
+missing gate,queue-receipts,UNRUN,No qualified current-source delivery control,,
+missing gate,Overview,UNRUN,No qualified current-source delivery control,,
+missing gate,Usage,UNRUN,No qualified current-source delivery control,,
+missing gate,Run Reports,UNRUN,No qualified current-source delivery control,,
+missing gate,Inbox,UNRUN,No qualified current-source delivery control,,
+missing gate,attention,UNRUN,No qualified current-source delivery control,,
+missing gate,notifications,UNRUN,No qualified current-source delivery control,,
+missing gate,op integrate,UNRUN,No qualified current-source delivery control,,
+missing gate,exit codes,LIMITED,"Actual gate-preflight CLI only, not a completed provider run or all receipt schema families",gate-matrix/missing-gate.json,4bae97923ed3aa6ca8cdc5eda46ac798c7d6f4149774aaf380953b83b396fb7d
+malformed gate,debrief,UNRUN,No qualified current-source delivery control,,
+malformed gate,queue,UNRUN,No qualified current-source delivery control,,
+malformed gate,queue-receipts,UNRUN,No qualified current-source delivery control,,
+malformed gate,Overview,UNRUN,No qualified current-source delivery control,,
+malformed gate,Usage,UNRUN,No qualified current-source delivery control,,
+malformed gate,Run Reports,UNRUN,No qualified current-source delivery control,,
+malformed gate,Inbox,UNRUN,No qualified current-source delivery control,,
+malformed gate,attention,UNRUN,No qualified current-source delivery control,,
+malformed gate,notifications,UNRUN,No qualified current-source delivery control,,
+malformed gate,op integrate,UNRUN,No qualified current-source delivery control,,
+malformed gate,exit codes,LIMITED,"Actual gate-preflight CLI only, not a completed provider run or all receipt schema families",gate-matrix/malformed-gate.json,dd2c4e0c33c6371602b4191fb6986bd1795f1ca948d89e034dfeb4360a3d9f48
+gate timeout,debrief,UNRUN,No qualified current-source delivery control,,
+gate timeout,queue,UNRUN,No qualified current-source delivery control,,
+gate timeout,queue-receipts,UNRUN,No qualified current-source delivery control,,
+gate timeout,Overview,UNRUN,No qualified current-source delivery control,,
+gate timeout,Usage,UNRUN,No qualified current-source delivery control,,
+gate timeout,Run Reports,UNRUN,No qualified current-source delivery control,,
+gate timeout,Inbox,UNRUN,No qualified current-source delivery control,,
+gate timeout,attention,UNRUN,No qualified current-source delivery control,,
+gate timeout,notifications,UNRUN,No qualified current-source delivery control,,
+gate timeout,op integrate,UNRUN,No qualified current-source delivery control,,
+gate timeout,exit codes,LIMITED,"Actual gate-preflight CLI only, not a completed provider run or all receipt schema families",gate-matrix/gate-timeout.json,0a10f652c9add075eb5bc94d7784e1cb1705dc9f4fe9832a57a58a733fa71d6b
+gate infrastructure error,debrief,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,queue,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,queue-receipts,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,Overview,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,Usage,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,Run Reports,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,Inbox,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,attention,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,notifications,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,op integrate,UNRUN,No qualified current-source delivery control,,
+gate infrastructure error,exit codes,LIMITED,"Actual gate-preflight CLI only, not a completed provider run or all receipt schema families",gate-matrix/missing-executable.json,951d3a31a2898583119b8c79aa702c0c2cfce68f58a22f714aea600d60c82f6d
+clock skew,debrief,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/future-clock.json,6084d0af6221b45790dce0c59053bcdd91d32571f0ae8d73079162c13e5c6250
+clock skew,queue,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/future-clock.json,6084d0af6221b45790dce0c59053bcdd91d32571f0ae8d73079162c13e5c6250
+clock skew,queue-receipts,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/future-clock.json,6084d0af6221b45790dce0c59053bcdd91d32571f0ae8d73079162c13e5c6250
+clock skew,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/future-clock.json,fbc5a327824b1db54ba452067f594f174f954a561f9124a82cd26cea9637f8e3
+clock skew,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/future-clock.json,fbc5a327824b1db54ba452067f594f174f954a561f9124a82cd26cea9637f8e3
+clock skew,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/future-clock.json,fbc5a327824b1db54ba452067f594f174f954a561f9124a82cd26cea9637f8e3
+clock skew,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/future-clock.json,fbc5a327824b1db54ba452067f594f174f954a561f9124a82cd26cea9637f8e3
+clock skew,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/future-clock.json,fbc5a327824b1db54ba452067f594f174f954a561f9124a82cd26cea9637f8e3
+clock skew,notifications,UNRUN,No qualified current-source delivery control,,
+clock skew,op integrate,UNRUN,No qualified current-source delivery control,,
+clock skew,exit codes,UNRUN,No qualified current-source delivery control,,
+stale check state,debrief,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/stale-check-state.json,a080f373bac64f470745d4591af7386480c36eed9b73eefd60d078a4d40f3448
+stale check state,queue,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/stale-check-state.json,a080f373bac64f470745d4591af7386480c36eed9b73eefd60d078a4d40f3448
+stale check state,queue-receipts,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/stale-check-state.json,a080f373bac64f470745d4591af7386480c36eed9b73eefd60d078a4d40f3448
+stale check state,Overview,CONTRADICTION,News calls run verified despite stored check_outcome=not_run; not a mounted Verified tile claim,surface-payloads/stale-check-state.json,b0c8aba8ea0b2e2da9f4d76beee0386c55d4bc6d51b08bb415986fd41e767df2
+stale check state,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/stale-check-state.json,b0c8aba8ea0b2e2da9f4d76beee0386c55d4bc6d51b08bb415986fd41e767df2
+stale check state,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/stale-check-state.json,b0c8aba8ea0b2e2da9f4d76beee0386c55d4bc6d51b08bb415986fd41e767df2
+stale check state,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/stale-check-state.json,b0c8aba8ea0b2e2da9f4d76beee0386c55d4bc6d51b08bb415986fd41e767df2
+stale check state,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/stale-check-state.json,b0c8aba8ea0b2e2da9f4d76beee0386c55d4bc6d51b08bb415986fd41e767df2
+stale check state,notifications,UNRUN,No qualified current-source delivery control,,
+stale check state,op integrate,UNRUN,No qualified current-source delivery control,,
+stale check state,exit codes,UNRUN,No qualified current-source delivery control,,
+hook crash,debrief,UNRUN,No qualified current-source delivery control,,
+hook crash,queue,UNRUN,No qualified current-source delivery control,,
+hook crash,queue-receipts,UNRUN,No qualified current-source delivery control,,
+hook crash,Overview,UNRUN,No qualified current-source delivery control,,
+hook crash,Usage,UNRUN,No qualified current-source delivery control,,
+hook crash,Run Reports,UNRUN,No qualified current-source delivery control,,
+hook crash,Inbox,UNRUN,No qualified current-source delivery control,,
+hook crash,attention,UNRUN,No qualified current-source delivery control,,
+hook crash,notifications,UNRUN,No qualified current-source delivery control,,
+hook crash,op integrate,UNRUN,No qualified current-source delivery control,,
+hook crash,exit codes,UNRUN,No qualified current-source delivery control,,
+missing hook,debrief,UNRUN,No qualified current-source delivery control,,
+missing hook,queue,UNRUN,No qualified current-source delivery control,,
+missing hook,queue-receipts,UNRUN,No qualified current-source delivery control,,
+missing hook,Overview,UNRUN,No qualified current-source delivery control,,
+missing hook,Usage,UNRUN,No qualified current-source delivery control,,
+missing hook,Run Reports,UNRUN,No qualified current-source delivery control,,
+missing hook,Inbox,UNRUN,No qualified current-source delivery control,,
+missing hook,attention,UNRUN,No qualified current-source delivery control,,
+missing hook,notifications,UNRUN,No qualified current-source delivery control,,
+missing hook,op integrate,UNRUN,No qualified current-source delivery control,,
+missing hook,exit codes,UNRUN,No qualified current-source delivery control,,
+two writers,debrief,UNRUN,No qualified current-source delivery control,,
+two writers,queue,UNRUN,No qualified current-source delivery control,,
+two writers,queue-receipts,LIMITED,Actual AppendReceipt/RecentReceiptsStrict core; reader UI not qualified by inference,MULTIPROCESS.json,e36da2e0cf33b2a41a953d095aa9182f33f8813a8401a1e03153dd45cee77838
+two writers,Overview,UNRUN,No qualified current-source delivery control,,
+two writers,Usage,UNRUN,No qualified current-source delivery control,,
+two writers,Run Reports,UNRUN,No qualified current-source delivery control,,
+two writers,Inbox,UNRUN,No qualified current-source delivery control,,
+two writers,attention,UNRUN,No qualified current-source delivery control,,
+two writers,notifications,UNRUN,No qualified current-source delivery control,,
+two writers,op integrate,UNRUN,No qualified current-source delivery control,,
+two writers,exit codes,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,debrief,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,queue,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,queue-receipts,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,Overview,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,Usage,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,Run Reports,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,Inbox,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,attention,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,notifications,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,op integrate,UNRUN,No qualified current-source delivery control,,
+workspace mismatch,exit codes,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,debrief,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,queue,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,queue-receipts,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,Overview,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,Usage,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,Run Reports,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,Inbox,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,attention,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,notifications,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,op integrate,UNRUN,No qualified current-source delivery control,,
+symlink mismatch,exit codes,UNRUN,No qualified current-source delivery control,,
+partial token read,debrief,UNRUN,No qualified current-source delivery control,,
+partial token read,queue,UNRUN,No qualified current-source delivery control,,
+partial token read,queue-receipts,UNRUN,No qualified current-source delivery control,,
+partial token read,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/partial-token.json,5c813df2eba9f494d607c57398b033a86a32147fb8c1509a747fb99d4758d206
+partial token read,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/partial-token.json,5c813df2eba9f494d607c57398b033a86a32147fb8c1509a747fb99d4758d206
+partial token read,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/partial-token.json,5c813df2eba9f494d607c57398b033a86a32147fb8c1509a747fb99d4758d206
+partial token read,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/partial-token.json,5c813df2eba9f494d607c57398b033a86a32147fb8c1509a747fb99d4758d206
+partial token read,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/partial-token.json,5c813df2eba9f494d607c57398b033a86a32147fb8c1509a747fb99d4758d206
+partial token read,notifications,UNRUN,No qualified current-source delivery control,,
+partial token read,op integrate,UNRUN,No qualified current-source delivery control,,
+partial token read,exit codes,UNRUN,No qualified current-source delivery control,,
+oversize line,debrief,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/oversize-line.json,4a8a35a0d9d492716303b76afc50731d1c5e027a27fbba590794fcbec511a536
+oversize line,queue,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/oversize-line.json,4a8a35a0d9d492716303b76afc50731d1c5e027a27fbba590794fcbec511a536
+oversize line,queue-receipts,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/oversize-line.json,4a8a35a0d9d492716303b76afc50731d1c5e027a27fbba590794fcbec511a536
+oversize line,Overview,PASS,Go source invalid state preserved by actual native decoder,surface-payloads/oversize-line.json,bad8771ff633bf17c52241ef6f5d96bf4095fa1f1a0ed8dc36bc61e16d95eccd
+oversize line,Usage,PASS,Go partial-evidence warning preserved by actual native decoder,surface-payloads/oversize-line.json,bad8771ff633bf17c52241ef6f5d96bf4095fa1f1a0ed8dc36bc61e16d95eccd
+oversize line,Run Reports,PASS,Grouped reader refuses corrupt history; native adapter preserves error,surface-payloads/oversize-line.json,bad8771ff633bf17c52241ef6f5d96bf4095fa1f1a0ed8dc36bc61e16d95eccd
+oversize line,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/oversize-line.json,bad8771ff633bf17c52241ef6f5d96bf4095fa1f1a0ed8dc36bc61e16d95eccd
+oversize line,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/oversize-line.json,bad8771ff633bf17c52241ef6f5d96bf4095fa1f1a0ed8dc36bc61e16d95eccd
+oversize line,notifications,UNRUN,No qualified current-source delivery control,,
+oversize line,op integrate,UNRUN,No qualified current-source delivery control,,
+oversize line,exit codes,UNRUN,No qualified current-source delivery control,,
+missing receipt,debrief,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/missing-receipt.json,e8689065d2bbaa9a5c477a86a38e550eab975cfe5acf454e0620935f665db2dd
+missing receipt,queue,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/missing-receipt.json,e8689065d2bbaa9a5c477a86a38e550eab975cfe5acf454e0620935f665db2dd
+missing receipt,queue-receipts,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/missing-receipt.json,e8689065d2bbaa9a5c477a86a38e550eab975cfe5acf454e0620935f665db2dd
+missing receipt,Overview,PASS,Missing source is explicit; prior existence cannot be reconstructed,surface-payloads/missing-receipt.json,ead269422eeb08666652affa5a09e7f3c6921a23fdb9ae15eeaf87cdff3f7624
+missing receipt,Usage,SILENT,Empty successful read does not name deletion of a previously delivered receipt,surface-payloads/missing-receipt.json,ead269422eeb08666652affa5a09e7f3c6921a23fdb9ae15eeaf87cdff3f7624
+missing receipt,Run Reports,SILENT,Empty successful read does not name deletion of a previously delivered receipt,surface-payloads/missing-receipt.json,ead269422eeb08666652affa5a09e7f3c6921a23fdb9ae15eeaf87cdff3f7624
+missing receipt,Inbox,SILENT,Empty successful read does not name deletion of a previously delivered receipt,surface-payloads/missing-receipt.json,ead269422eeb08666652affa5a09e7f3c6921a23fdb9ae15eeaf87cdff3f7624
+missing receipt,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/missing-receipt.json,ead269422eeb08666652affa5a09e7f3c6921a23fdb9ae15eeaf87cdff3f7624
+missing receipt,notifications,UNRUN,No qualified current-source delivery control,,
+missing receipt,op integrate,UNRUN,No qualified current-source delivery control,,
+missing receipt,exit codes,UNRUN,No qualified current-source delivery control,,
+corrupt run store,debrief,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/corrupt-run-store.json,b8e45687e143b6481b41ef05964bc21ff012e77f8951ae5389fd92f083f9ecf2
+corrupt run store,queue,FLAGGED,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/corrupt-run-store.json,b8e45687e143b6481b41ef05964bc21ff012e77f8951ae5389fd92f083f9ecf2
+corrupt run store,queue-receipts,SILENT,Broad disclosure oracle; SILENT is not necessarily a forged Verified outcome (queue is live run state),reader-matrix/corrupt-run-store.json,b8e45687e143b6481b41ef05964bc21ff012e77f8951ae5389fd92f083f9ecf2
+corrupt run store,Overview,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
+corrupt run store,Usage,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
+corrupt run store,Run Reports,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
+corrupt run store,Inbox,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
+corrupt run store,attention,OBSERVED,"Actual CLI payload; no mounted view, notification or universal outcome oracle",surface-payloads/corrupt-run-store.json,4ff628b84a6ff3db342d1b02b5fecebfb370ab52896f3c9d1a29338c37352f65
+corrupt run store,notifications,UNRUN,No qualified current-source delivery control,,
+corrupt run store,op integrate,UNRUN,No qualified current-source delivery control,,
+corrupt run store,exit codes,UNRUN,No qualified current-source delivery control,,
