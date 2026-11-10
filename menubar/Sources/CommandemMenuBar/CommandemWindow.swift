@@ -4013,6 +4013,7 @@ struct CommandemWindowView: View {
                     ProjectPropertiesSheet(
                         project: p,
                         group: model.effectiveGroup(p),
+                        commandemPath: model.commandemPath,
                         onRename: {
                             renameText = p.name
                             propertiesTarget = nil
