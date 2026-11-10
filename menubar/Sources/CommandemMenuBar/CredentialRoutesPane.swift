@@ -63,10 +63,12 @@ struct CredentialRoutesPane: View {
     @State private var operation: Task<Void, Never>?
     @State private var hostGeneration = 0
 
+    static let introCopy = "Save a reference to a Keychain item or external vault entry, and record which exact project it is granted to. Grants are recorded only: they are not enforced yet, so they do not restrict what any feature can read today. Keychain uses existing Commandem provider accounts; external tools are set up separately. No vault is created."
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if paneHost == nil { Text("Credential routes").font(.title2.weight(.semibold)) }
-            Text("Save a reference, grant an exact project, then check access. Keychain uses existing Commandem provider accounts; external tools are set up separately. No vault or legacy login grant is created.")
+            Text(Self.introCopy)
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 TextField("Reference name", text: $newName).disabled(busy)

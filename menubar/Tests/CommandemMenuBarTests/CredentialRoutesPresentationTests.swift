@@ -52,4 +52,10 @@ final class CredentialRoutesPresentationTests: XCTestCase {
         XCTAssertTrue(CredentialRoutesDocument.text(routes: [], available: false).hasPrefix("Credential inventory unavailable"))
         XCTAssertFalse(CredentialRoutesDocument.text(routes: [], available: false).contains("No credential references saved"))
     }
+
+    func testIntroCopyDoesNotClaimGrantsEnforceAccess() {
+        let copy = CredentialRoutesPane.introCopy
+        XCTAssertTrue(copy.contains("not enforced yet"))
+        XCTAssertFalse(copy.contains("grant an exact project, then check"))
+    }
 }
