@@ -35,7 +35,7 @@ The compact 50-point floor applies only to an all-chat icons-only strip. Mixed o
 The owner's requested menu is:
 
 - Rename… and Reset Name.
-- Copy @name and Copy Session ID.
+- Copy Session ID. Copy @name is implemented in the private discoverability unit below.
 - Duplicate Tab with the same agent/model/settings and a new chat; New Tab With Same Agent.
 - Change Model using the existing picker data.
 - Pin Tab only if a real pin capability exists; otherwise disclose its absence.
@@ -75,3 +75,33 @@ Raw negatives and matching evidence remain under `codex-chat-tab-redesign-202611
 The ordinary hook rejection exposed a canonical-label integration error that the earlier focused samples did not include. The six known icon display names duplicated provider labels, and the repository-wide `AgentCopyGuardTests/testNoHardcodedAgentCopy` correctly rejected the literal selected-agent name. The proposed narrow correction routes those six finite enum cases through the existing pure `ChatAgentPrefs.label(rawValue)` formatter; ACP and unknown labels, image geometry, permissions, settings and test assertions remain unchanged. That formatter only handles the fixed raw-value string and capitalizes its first character; it performs no preference, filesystem, network or provider read. The correction is source-prepared and its passing hook result is not yet claimed. The original Git exit 1, 738 method outcomes and unchanged-source facts remain preserved. The outer foreground supervisor result was lost during a tool interruption and remains unknown; the later original-group absence does not invent that exit.
 
 Create the normal source commit, adopt the current released base and perform the reviewed mechanical documentation repin before final clean-source qualification. Run fresh full Go/docs/native/Release gates under the approved FIFO and process runner; reuse no Overview result. Static captures must cover normal/compact marks, duplicate agents and mixed file/chat overflow. The app's own reviewed private live route must capture the assembled window, including Overview, and record actual observations without owner relaunch. Disclose a native-menu capture gap if no supported route exists. Normal install, canonical verify-install and a separate ordinary immutable push are still required for delivery. Comparison mode needs its authorized exact-base disposition and retains every failed native result.
+
+## Permanent-name discoverability (private post-talk unit)
+
+The owner explicitly prioritized this on 2026-11-09: show the existing durable
+handle in the hover and offer Copy @name. The existing passive
+`announce name ls --json` directory is the only authority. Match the exact
+project/full retained tab namespace bytes, including moved/offline tabs; never
+infer a name from the visible title, provider, current selection or session.
+All aliases are shown in sorted order (first four in the hover with a disclosed
+remainder); Copy includes every alias on separate lines. Successful empty and
+failed lookup remain distinct. No primary alias, new binding, Rename or Reset
+policy is introduced.
+
+The hover collects immutable metadata after dwell; shared demand-only reads
+coalesce and cache for ten seconds. Explicit Copy refreshes after activation,
+not during native menu/AX construction. Construction-time exact target and CLI
+source bytes, current native owner, mount, capability generation and post-await
+identity must all still match. File tabs and missing owner identity omit Copy;
+unbound/unavailable results report why without changing clipboard content.
+Copy leaves selection, drafts, close policy, names and provider activity alone.
+
+Untreated controls found three missing capabilities with four healthy controls;
+55 matching reader/native-menu/AX/hover controls pass. The render guard first
+refused valid scratch paths because Foundation canonicalized `/private/tmp` to
+`/tmp` while reporting its own temporary directory. The corrected test compares
+consistently canonicalized roots with ownership/mode/descendant checks intact;
+six light/dark static cards and two flat controls pass and were inspected. This
+is private focused evidence, not installed-owner behavior or final qualification.
+The parent menu/Rename/Reset delivery tasks remain open. Private evidence:
+`name-ui-prep-r1/` under the post-talk work root.

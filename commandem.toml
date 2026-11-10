@@ -26264,6 +26264,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner authorized delivery after released batch 4 and its seven-button project bar, superseding the original cutoff. The prepared source is adopted over released 5d7bce1a; the seven-button bar and pane routes remain incoming. Prior tests and failed capture attempts remain historical; fresh qualification and actual captures are required before delivery. All slice tasks remain open at this checkpoint."
     at = "2026-11-05T09:48:49Z"
 
+  [[mission.task]]
+    id = "t-e94bcd4c"
+    title = "Show exact permanent tab @names in hover and Copy @name without changing bindings"
+    done = true
+
+  [[mission.comment]]
+    text = "Owner 2026-11-09 explicitly prioritized permanent @name discoverability before release. Source mechanism: tab hover lacked name metadata and context menus exposed only moves/close; names already belong to exact project/full preference keys in the passive Go directory. Implementing byte-exact aliases, explicit unassigned/unavailable states and identity-fenced Copy without Rename/Reset or provider activity. Focused RED/GREEN and offscreen rendering remain pending; parent slice tasks stay open. Research is paused behind product work while the orchestrator is offline."
+    at = "2026-11-10T01:40:03Z"
+
+  [[mission.comment]]
+    text = "Permanent-name discoverability is privately implemented: exact Go directory aliases in hover and Copy @name, no binding changes. Untreated7 convicted3 missing capabilities with4 healthy; matching55 reader/native/AX/hover methods pass. Initial render guard failures preserved; source diagnostic proved Foundation temp-root alias mismatch, consistently canonicalized guard passes1 render method with6 inspected light/dark cards+2 flat controls. Names, namespaces and CLI sources use byte identity with construction/activation/completion fences; unavailable and unassigned remain distinct, file tabs excluded. Parent delivery/Rename/Reset tasks remain OPEN; no full suites, install, land, push, owner App or provider action."
+    at = "2026-11-10T01:59:24Z"
+
 [[mission]]
   id = "m-085f5b34"
   title = "Integrate reviewed security, Usage, Overview and chat tabs in one qualified build"
@@ -26415,5 +26428,9 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-715930aa"
     title = "Complete unpaid receipt-research criteria"
     done = false
+
+  [[mission.comment]]
+    text = "Owner priority 2026-11-09: pause receipt research until the queued product work is complete. The private research commits and all original failures remain; task t-715930aa stays OPEN with 177/330 unrun. Main Codex owns exact tab @name discovery and release/lifecycle review; side Codex owns privacy-to-Inbox then Sites source discovery. Original audit report recovered under orchestration/evidence/claude-lanes-20261103/audit-fixes-report.md; full qualification and integration remain unverified and unauthorized in this private queue."
+    at = "2026-11-10T01:40:03Z"
 
 # <<< commandem roadmap <<<

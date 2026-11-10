@@ -19,8 +19,10 @@ classes before treatment. Clearing only supplied maps before decoding restores
 replacement semantics while preserving omitted fields. Both cases and adjacent
 manifest/control tests pass. No policy capability was widened.
 
-**Checked:** seven focused core packages passed selected receipt/archive,
+**Checked:** six exercised core packages passed selected receipt/archive,
 atomic-writer, policy-pin, cap/quota, pagination and operation-gate controls.
+The selected `internal/secrets` invocation reported no tests to run; it is not
+counted as an exercised package.
 `go vet ./cmd/commandem` passed, satisfying the unit's required gate.
 Receipt history's original 500-entry eviction is already fixed by archive
 rotation; it was not reintroduced here. Existing historical evictions cannot
@@ -258,3 +260,35 @@ Native provider hook semantics stay unverified. All original socket/admission
 and preparation-fixture invalid attempts remain separate from valid results.
 Current 330-cell index: 177 UNRUN, 14 failed, no full-study pass. Full suites,
 landing, push, install and actual owner App relaunch were not performed.
+
+## Permanent chat @name discoverability
+
+Owner prioritized finding the durable chat handle from its tab before release.
+The passive Go names directory already binds aliases to an exact project/full
+preference key; the hover model and context menu did not expose that data.
+
+The private candidate adds a name line to the hover and Copy @name to native
+and accessibility context menus. It uses existing bindings, including offline
+tabs, preserves all aliases, and distinguishes unassigned from unavailable.
+The Go name lifecycle and Rename/Reset behavior are unchanged. Reads are lazy,
+shared and cached briefly; explicit Copy refreshes, while constructing menus
+performs no read. Project, namespace and CLI-source byte identity are checked
+at menu construction, activation and completion. Mount/capability changes and
+detachment reject delayed results. Copy does not select, close, send or grant.
+
+Verification: the untreated seven-method sample failed exactly three missing-
+capability methods with four healthy controls. Matching runtime checks passed
+55 methods; the remaining render method first stopped at its scratch-directory
+guard. The diagnostic named Foundation path aliasing and its independent
+temporary root; canonicalizing both sides preserves ownership/mode/descendant
+checks. The same render method then passed with six inspected light/dark cards
+and two flat controls. All original failed runs remain retained. Normal commit
+hooks are recorded separately.
+Full qualification,
+installed/live owner behavior, Rename/Reset and integration remain unverified.
+No delivery, owner clipboard read, provider turn or name mutation is included.
+
+Audit release preparation recovered the original 85-commit report and mapped
+its findings to tests, with 23 open/negative dispositions. Public-artifact
+hygiene and authority choices remain release work. Research is paused by owner
+priority, with its existing incomplete matrix preserved.

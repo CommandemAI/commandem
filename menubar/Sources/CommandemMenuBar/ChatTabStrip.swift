@@ -163,6 +163,9 @@ struct ChatTabStrip: View {
     var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil
     /// Project/namespace ownership for panes reused without changing tab ids.
     var hoverScope: String = ""
+    var tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil
+    var tabNameIdentity: ((Int) -> [Data]?)? = nil
+    var nameCopyFeedback: ((String) -> Void)? = nil
 
     /// Every chip identifies its literal insertion position, regardless of
     /// the conversation's original namespace or current display position.
@@ -236,7 +239,9 @@ struct ChatTabStrip: View {
                        onSelect: onSelect, onClose: onClose, onAdd: onAdd,
                        closable: closable, onMove: onMove,
                        onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
-                       hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
+                       hoverSnapshot: hoverSnapshot, hoverScope: hoverScope,
+                       tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
+                                 nameCopyFeedback: nameCopyFeedback)
     }
 
     /// A chat tab titles itself by its OWN agent (owner, 2026-10-06: "change

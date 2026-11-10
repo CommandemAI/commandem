@@ -1,0 +1,175 @@
+import Foundation
+
+enum ChatTabNameLookup: Equatable, Sendable {
+    /// Raw validated Go names; every alias belongs to the exact durable tab.
+    case available([String])
+    case unavailable
+
+    var detailText: String {
+        switch self {
+        case .available(let names):
+            guard !names.isEmpty else { return "No permanent @name assigned" }
+            let sorted = names.sorted()
+            let shown = sorted.prefix(4).map { "@" + $0 }.joined(separator: ", ")
+            let prefix = names.count == 1 ? "Name: " : "Names: "
+            let remainder = names.count > 4
+                ? " and \(names.count - 4) more; Copy @name copies all" : ""
+            return prefix + shown + remainder
+        case .unavailable:
+            return "Permanent @name unavailable"
+        }
+    }
+
+    var copyText: String? {
+        guard case .available(let names) = self, !names.isEmpty else { return nil }
+        return names.sorted().map { "@" + $0 }.joined(separator: "\n")
+    }
+}
+
+/// Demand-only passive directory read. One directory serves every tab; no
+/// provider/session/title inference, defaults, filesystem fallback or polling.
+actor ChatTabNameReader {
+    struct CaptureResult: Sendable {
+        let ok: Bool
+        let output: String
+        let truncated: Bool
+
+        init(ok: Bool, output: String, truncated: Bool = false) {
+            self.ok = ok
+            self.output = output
+            self.truncated = truncated
+        }
+    }
+
+    typealias Capture = @Sendable (String, [String], TimeInterval) async -> CaptureResult
+    typealias Clock = @Sendable () -> Date
+    static let shared = ChatTabNameReader()
+    static let arguments = ["announce", "name", "ls", "--json"]
+    static let captureTimeout: TimeInterval = 8
+    static let cacheTTL: TimeInterval = 10
+
+    private struct Binding: Decodable, Sendable {
+        let name: String
+        let project: String
+        let preferenceKey: String
+        enum CodingKeys: String, CodingKey { case name, project, preferenceKey = "preference_key" }
+    }
+    private struct Envelope: Decodable {
+        let schemaVersion: Int
+        let bindings: [Binding]
+        let truncated: Bool?
+        enum CodingKeys: String, CodingKey { case schemaVersion = "schema_version", bindings, truncated }
+    }
+    private enum Directory: Sendable {
+        case available([Binding])
+        case unavailable
+
+        func lookup(project: String, preferenceKey: String) -> ChatTabNameLookup {
+            guard case .available(let bindings) = self else { return .unavailable }
+            // Go strings compare bytes. Swift String equality would silently
+            // equate composed/decomposed namespaces and select another tab.
+            let projectBytes = Data(project.utf8)
+            let keyBytes = Data(preferenceKey.utf8)
+            return .available(bindings.filter {
+                Data($0.project.utf8) == projectBytes && Data($0.preferenceKey.utf8) == keyBytes
+            }.map(\.name).sorted())
+        }
+    }
+    private struct Cached {
+        let directory: Directory
+        let completedAt: Date
+    }
+    private struct Flight {
+        let id: UUID
+        let task: Task<Directory, Never>
+    }
+
+    private let capture: Capture
+    private let clock: Clock
+    // CLI paths also retain byte identity; no Unicode/path canonicalization.
+    private var cache: [Data: Cached] = [:]
+    private var flights: [Data: Flight] = [:]
+
+    init(capture: Capture? = nil, clock: Clock? = nil) {
+        self.capture = capture ?? { path, arguments, timeout in
+            let result = await CommandemExec.capture(commandemPath: path, arguments, timeout: timeout)
+            // CommandemExec currently returns complete stdout, or ok=false on
+            // its deadline; it does not truncate successful captures.
+            return CaptureResult(ok: result.ok && result.exitCode == 0, output: result.output)
+        }
+        self.clock = clock ?? { Date() }
+    }
+
+    func lookup(commandemPath: String?, project: String, preferenceKey: String,
+                forceRefresh: Bool = false) async -> ChatTabNameLookup {
+        guard let path = commandemPath, !path.isEmpty, !project.isEmpty, !preferenceKey.isEmpty else {
+            return .unavailable
+        }
+        let key = Data(path.utf8)
+        let now = clock()
+        // Explicit Copy refresh bypasses a completed cache, while concurrent
+        // hover/copy demands share the same current passive read.
+        if let flight = flights[key] {
+            return await flight.task.value.lookup(project: project, preferenceKey: preferenceKey)
+        }
+        if !forceRefresh, let cached = cache[key] {
+            let age = now.timeIntervalSince(cached.completedAt)
+            if age >= 0, age < Self.cacheTTL {
+                return cached.directory.lookup(project: project, preferenceKey: preferenceKey)
+            }
+        }
+        let capture = self.capture
+        let task = Task.detached(priority: .utility) {
+            let result = await capture(path, Self.arguments, Self.captureTimeout)
+            return Self.decode(result)
+        }
+        let id = UUID()
+        flights[key] = Flight(id: id, task: task)
+        let directory = await task.value
+        if flights[key]?.id == id {
+            flights[key] = nil
+            // Failure replaces success. No stale names survive an unreadable
+            // or refused refresh, including an explicit Copy demand.
+            cache[key] = Cached(directory: directory, completedAt: clock())
+            if cache.count > 8, let oldest = cache.min(by: { $0.value.completedAt < $1.value.completedAt })?.key {
+                cache[oldest] = nil
+            }
+        }
+        return directory.lookup(project: project, preferenceKey: preferenceKey)
+    }
+
+    private nonisolated static func decode(_ result: CaptureResult) -> Directory {
+        // Go limits its source registry to 1 MiB and128 names. Allow room for
+        // the CLI's indented response envelope, while bounding native decode.
+        guard result.ok, !result.truncated, result.output.utf8.count <= 2_097_152,
+              let wire = try? JSONDecoder().decode(Envelope.self, from: Data(result.output.utf8)),
+              wire.schemaVersion == 1, wire.truncated != true, wire.bindings.count <= 128 else {
+            return .unavailable
+        }
+        var names = Set<String>()
+        for binding in wire.bindings {
+            let name = Array(binding.name.utf8)
+            guard (1...48).contains(name.count), let first = name.first,
+                  (97...122).contains(first),
+                  name.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }),
+                  names.insert(binding.name).inserted,
+                  validNamespace(binding) else { return .unavailable }
+        }
+        return .available(wire.bindings)
+    }
+
+    private nonisolated static func validNamespace(_ binding: Binding) -> Bool {
+        let project = binding.project
+        let key = binding.preferenceKey
+        guard !project.isEmpty, project.utf8.count <= 512,
+              project.unicodeScalars.contains(where: { !CharacterSet.whitespacesAndNewlines.contains($0) }),
+              !project.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }),
+              key.utf8.count <= 4096,
+              !key.unicodeScalars.contains(where: { ($0.value < 32 && $0.value != 1) || $0.value == 127 }) else {
+            return false
+        }
+        let projectBytes = Data(project.utf8)
+        let keyBytes = Data(key.utf8)
+        return keyBytes == projectBytes || keyBytes.starts(with: projectBytes + Data([1]))
+    }
+}

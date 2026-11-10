@@ -19,10 +19,13 @@ enum ChatTabHoverSnapshotProvider {
         let sessionID: String?
         let chatIdentity: ObjectIdentifier?
         let requestedMode: String?
+        private let projectBytes: Data
+        private let namespaceBytes: Data
+        private let commandemPathBytes: Data?
 
         init(project: String, namespace: String, agent: String, configuredModel: String,
              effort: String, account: String, sessionID: String?, chatIdentity: ObjectIdentifier?,
-             requestedMode: String? = nil) {
+             requestedMode: String? = nil, commandemPath: String? = nil) {
             self.project = project
             self.namespace = namespace
             self.agent = agent
@@ -32,12 +35,21 @@ enum ChatTabHoverSnapshotProvider {
             self.sessionID = sessionID
             self.chatIdentity = chatIdentity
             self.requestedMode = requestedMode
+            self.projectBytes = Data(project.utf8)
+            self.namespaceBytes = Data(namespace.utf8)
+            self.commandemPathBytes = commandemPath.map { Data($0.utf8) }
         }
     }
 
     static func load(project: String, agent: String, configuredModel: String,
                      effort: String, account: String, chat: CommandemChat?,
-                     commandemPath: String?, requestedMode: String? = nil) async -> ChatTabHoverSnapshot? {
+                     commandemPath: String?, requestedMode: String? = nil,
+                     namespace: String? = nil) async -> ChatTabHoverSnapshot? {
+        async let names: ChatTabNameLookup = {
+            guard let namespace else { return .unavailable }
+            return await ChatTabNameReader.shared.lookup(commandemPath: commandemPath,
+                project: project, preferenceKey: namespace)
+        }()
         var usage: CommandemUsage.Report?
         var quota: CodexQuotaReport?
         if commandemPath != nil {
@@ -47,17 +59,20 @@ enum ChatTabHoverSnapshotProvider {
                 quota = await CodexQuotaReader.shared.fetch(path: commandemPath, account: account)
             }
         }
+        let permanentNames = await names
         guard !Task.isCancelled else { return nil }
         return capture(project: project, agent: agent, configuredModel: configuredModel,
                        effort: effort, account: account, chat: chat,
-                       claudeUsage: usage, codexQuota: quota, requestedMode: requestedMode)
+                       claudeUsage: usage, codexQuota: quota, requestedMode: requestedMode,
+                       permanentNames: permanentNames)
     }
 
     static func capture(project: String, agent: String, configuredModel: String,
                         effort: String, account: String, chat: CommandemChat?,
                         claudeUsage: CommandemUsage.Report? = nil,
                         codexQuota: CodexQuotaReport? = nil, now: Date = Date(),
-                        requestedMode: String? = nil) -> ChatTabHoverSnapshot {
+                        requestedMode: String? = nil,
+                        permanentNames: ChatTabNameLookup? = nil) -> ChatTabHoverSnapshot {
         let reported = chat?.sessionModel.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let details = chat.map { ChatHeaderTelemetry.sessionDetails(for: $0) }
         let windows = agent == "claude"
@@ -82,6 +97,7 @@ enum ChatTabHoverSnapshotProvider {
             lastActivity: activity,
             contextDetail: details.flatMap { $0.meter.contextWindow > 0 ? $0.contextText : nil },
             turnCount: turns, turnCountIsLowerBound: limited,
-            pendingApprovals: approvals, weeklyQuota: weekly, requestedMode: requestedMode)
+            pendingApprovals: approvals, weeklyQuota: weekly, requestedMode: requestedMode,
+            permanentNames: permanentNames)
     }
 }

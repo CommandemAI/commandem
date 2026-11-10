@@ -37,6 +37,9 @@ struct ChatTabBarHost: View {
     let moveAction: (_ id: Int, _ offset: Int) -> (() -> Void)?
     var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil
     var hoverScope: String = ""
+    var tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil
+    var tabNameIdentity: ((Int) -> [Data]?)? = nil
+    var nameCopyFeedback: ((String) -> Void)? = nil
 
     // Theming (design doc's "Theming" section): resolved exactly the way
     // `TerminalPane` resolves its own AppKit-surface accent -- the one
@@ -72,7 +75,9 @@ struct ChatTabBarHost: View {
                                  onSelect: onSelect, onClose: onClose,
                                  onAdd: onAdd, closable: closable, onMove: onMove,
                                  onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
-                                 hoverSnapshot: hoverSnapshot, hoverScope: hoverScope)
+                                 hoverSnapshot: hoverSnapshot, hoverScope: hoverScope,
+                                 tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
+                                 nameCopyFeedback: nameCopyFeedback)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
     }
@@ -99,6 +104,9 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     let moveAction: (Int, Int) -> (() -> Void)?
     var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil
     var hoverScope: String = ""
+    var tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil
+    var tabNameIdentity: ((Int) -> [Data]?)? = nil
+    var nameCopyFeedback: ((String) -> Void)? = nil
 
     func makeNSView(context: Context) -> ChatTabBarContainerView { ChatTabBarContainerView() }
 
@@ -113,7 +121,9 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
                   dark: dark, canStartDrag: onMove != nil && !paneKey.isEmpty,
                   onSelect: onSelect, onClose: onClose, onAdd: onAdd, closable: closable,
                   onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
-                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly)
+                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly,
+                  tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
+                                 nameCopyFeedback: nameCopyFeedback)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
@@ -257,12 +267,17 @@ final class ChatTabBarContainerView: NSView {
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
                moveAction: @escaping (Int, Int) -> (() -> Void)?,
                hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
-               hoverScope: String = "", iconsOnly: Bool = false) {
+               hoverScope: String = "", iconsOnly: Bool = false,
+               tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil,
+               tabNameIdentity: ((Int) -> [Data]?)? = nil,
+               nameCopyFeedback: ((String) -> Void)? = nil) {
         onAddCallback = onAdd
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
                   closable: closable, onMove: onMove, onMoveToOtherPane: onMoveToOtherPane,
-                  moveAction: moveAction, hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly)
+                  moveAction: moveAction, hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly,
+                  tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
+                                 nameCopyFeedback: nameCopyFeedback)
         reflow()
     }
 
@@ -492,6 +507,14 @@ final class ChatTabBarView: NSStackView {
     private(set) var mountGeneration: UInt64 = 0
     private(set) var iconsOnly = false
     private(set) var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)?
+    private(set) var tabNameLookup: ((Int) async -> ChatTabNameLookup?)?
+    private(set) var tabNameIdentity: ((Int) -> [Data]?)?
+    private(set) var nameLookupGeneration: UInt64 = 0
+    private(set) var nameCopyFeedback: ((String) -> Void)?
+    var copyNameText: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
 
     private var onSelectCallback: ((Int) -> Void)?
     private var onCloseCallback: ((Int) -> Void)?
@@ -553,7 +576,7 @@ final class ChatTabBarView: NSStackView {
         let filePaths: [String?]
         let closableFlags: [Bool]
         let paneKey: String
-        let hoverScope: String
+        let hoverScope: Data
         let canStartDrag: Bool
         let accent: NSColor
         let dark: Bool
@@ -593,7 +616,10 @@ final class ChatTabBarView: NSStackView {
                onMove: ((String, Int, Int?) -> Void)?, onMoveToOtherPane: ((Int) -> Void)?,
                moveAction: @escaping (Int, Int) -> (() -> Void)?,
                hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)? = nil,
-               hoverScope: String = "", iconsOnly: Bool = false) {
+               hoverScope: String = "", iconsOnly: Bool = false,
+               tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil,
+               tabNameIdentity: ((Int) -> [Data]?)? = nil,
+               nameCopyFeedback: ((String) -> Void)? = nil) {
         onSelectCallback = onSelect
         onCloseCallback = onClose
         closableCheck = closable
@@ -602,13 +628,20 @@ final class ChatTabBarView: NSStackView {
         moveActionCheck = moveAction
         let hoverCapabilityChanged = (self.hoverSnapshot != nil) != (hoverSnapshot != nil)
         self.hoverSnapshot = hoverSnapshot
+        if (self.tabNameLookup != nil) != (tabNameLookup != nil)
+            || (self.tabNameIdentity != nil) != (tabNameIdentity != nil) {
+            nameLookupGeneration &+= 1
+        }
+        self.tabNameLookup = tabNameLookup
+        self.tabNameIdentity = tabNameIdentity
+        self.nameCopyFeedback = nameCopyFeedback
         if hoverCapabilityChanged { chipViews.forEach { $0.refreshHoverCapability() } }
 
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
             displayTitles: items.map(\.displayTitle), agents: items.map(\.agent), iconsOnly: iconsOnly,
             modelLabels: items.map(\.modelLabel), efforts: items.map(\.effort),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
-            closableFlags: items.map(closable), paneKey: paneKey, hoverScope: hoverScope,
+            closableFlags: items.map(closable), paneKey: paneKey, hoverScope: Data(hoverScope.utf8),
             canStartDrag: canStartDrag, accent: accent, dark: dark)
         let selectionChanged = selectedID != selected
         let structuralChanged = signature != lastSignature
@@ -874,6 +907,12 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private let hoverOwner = UUID()
     private var hoverGeneration: UInt64 = 0
     private var hoverTask: Task<Void, Never>?
+    private var nameCopyTask: Task<Void, Never>?
+    private var nameCopyGeneration: UInt64 = 0
+#if DEBUG
+    /// Lets focused tests join the exact selected Copy action without polling.
+    var pendingNameCopyForTesting: Task<Void, Never>? { nameCopyTask }
+#endif
     private var hoverTrackingArea: NSTrackingArea?
     /// True from `menu(for:)` opening a REAL context menu until that menu's
     /// `menuDidClose` fires. Checked by `admitsHover` so a dwell Task that
@@ -1102,7 +1141,11 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { cancelHover() }
+        if newWindow == nil {
+            cancelHover()
+            nameCopyGeneration &+= 1
+            nameCopyTask?.cancel(); nameCopyTask = nil
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -1248,7 +1291,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         }
         let actions = ChatTabContextMenu.actions(
             moveLeft: pendingMoveLeft, moveRight: pendingMoveRight,
-            moveToOtherPane: pendingMoveOther, close: contextCloseAction(in: bar))
+            moveToOtherPane: pendingMoveOther, close: contextCloseAction(in: bar),
+            copyName: contextCopyNameAction(in: bar))
         guard !actions.isEmpty else {
             menuOpen = false
             return nil
@@ -1264,7 +1308,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             case .moveLeft: selector = #selector(moveLeftTapped)
             case .moveRight: selector = #selector(moveRightTapped)
             case .moveToOtherPane: selector = #selector(moveOtherTapped)
-            case .close:
+            case .close, .copyName:
                 // append keeps this menu's native validation policy. Each
                 // retained item owns its captured callback; a second menu/AX
                 // refresh cannot replace it through a shared pending slot.
@@ -1275,6 +1319,36 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             item.target = self
         }
         return menu
+    }
+
+    private func contextCopyNameAction(in bar: ChatTabBarView) -> (() -> Void)? {
+        guard item.filePath == nil, let lookup = bar.tabNameLookup,
+              let identity = bar.tabNameIdentity?(item.id), let window else { return nil }
+        let id = item.id, mount = bar.mountGeneration, capability = bar.nameLookupGeneration
+        let write = bar.copyNameText, report = bar.nameCopyFeedback
+        func admitted(_ chip: ChatTabChipView, _ owner: ChatTabBarView, _ host: NSWindow) -> Bool {
+            chip.window === host && chip.bar === owner && owner.mountGeneration == mount
+                && owner.nameLookupGeneration == capability && owner.tabNameLookup != nil
+                && owner.tabNameIdentity?(id) == identity
+                && owner.chipView(for: id) === chip && chip.item.filePath == nil
+        }
+        return { [weak self, weak bar, weak window] in
+            guard let self, let bar, let window, admitted(self, bar, window) else { return }
+            self.nameCopyGeneration &+= 1
+            let generation = self.nameCopyGeneration
+            self.nameCopyTask?.cancel()
+            self.nameCopyTask = Task { @MainActor [weak self, weak bar, weak window] in
+                let result = await lookup(id)
+                guard !Task.isCancelled, let self, let bar, let window,
+                      self.nameCopyGeneration == generation, admitted(self, bar, window), let result else { return }
+                if let text = result.copyText {
+                    write(text)
+                    report?("Copied " + (text.contains("\n") ? "tab @names" : text))
+                } else {
+                    report?(result.detailText)
+                }
+            }
+        }
     }
 
     private func contextCloseAction(in bar: ChatTabBarView) -> (() -> Void)? {
@@ -1322,7 +1396,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         // callbacks captured when an already-open menu was constructed.
         let choices = ChatTabContextMenu.actions(
             moveLeft: left, moveRight: right,
-            moveToOtherPane: other, close: contextCloseAction(in: bar))
+            moveToOtherPane: other, close: contextCloseAction(in: bar),
+            copyName: contextCopyNameAction(in: bar))
         let actions = choices.map { choice in
             NSAccessibilityCustomAction(name: choice.title) {
                 choice.perform()

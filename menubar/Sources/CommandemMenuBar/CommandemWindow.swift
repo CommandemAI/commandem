@@ -6571,18 +6571,37 @@ struct ProjectDetailView: View {
             return (.init(project: project.name, namespace: ns, agent: agent,
                           configuredModel: configured, effort: effort, account: account,
                           sessionID: existing?.sessionID, chatIdentity: existing.map { ObjectIdentifier($0) },
-                          requestedMode: requestedMode), existing)
+                          requestedMode: requestedMode, commandemPath: model.commandemPath), existing)
         }
         guard let before = request() else { return nil }
         let identity = before.identity
         let snapshot = await ChatTabHoverSnapshotProvider.load(project: identity.project, agent: identity.agent,
             configuredModel: identity.configuredModel, effort: identity.effort, account: identity.account,
-            chat: before.chat, commandemPath: model.commandemPath, requestedMode: identity.requestedMode)
+            chat: before.chat, commandemPath: model.commandemPath, requestedMode: identity.requestedMode,
+            namespace: identity.namespace)
         // Re-read identity after the await: account-only or requested-mode-only
         // changes may leave every caption unchanged. Never admit old-account quota with the
         // newly selected account/session's live metadata.
         guard let after = request(), after.identity == identity else { return nil }
         return snapshot
+    }
+
+    /// Byte-exact durable target plus passive CLI source. Capture this when a
+    /// menu opens, then check it again before and after its selected read.
+    private func chatTabNameIdentity(_ id: Int) -> [Data]? {
+        guard chatTabs.ids.contains(id), chatTabs.fileTab(id) == nil else { return nil }
+        let source = model.commandemPath
+        return [Data(project.name.utf8), Data(chatNamespace(id).utf8),
+                Data([source == nil ? 0 : 1]), Data((source ?? "").utf8)]
+    }
+
+    /// Passive global name list; never guess from caption, provider or session.
+    private func chatTabNameLookup(_ id: Int) async -> ChatTabNameLookup? {
+        guard let before = chatTabNameIdentity(id) else { return nil }
+        let result = await ChatTabNameReader.shared.lookup(commandemPath: model.commandemPath,
+            project: project.name, preferenceKey: chatNamespace(id), forceRefresh: true)
+        guard chatTabNameIdentity(id) == before else { return nil }
+        return result
     }
 
     private var chatTabItems: [ChatTabStrip.Item] {
@@ -6873,7 +6892,10 @@ struct ProjectDetailView: View {
                                          onMove: handleTabMove,
                                          onMoveToOtherPane: moveTabToOtherPane,
                                          hoverSnapshot: { id in await chatTabHoverSnapshot(id) },
-                                         hoverScope: project.name + "\u{1}" + state.prefKey)
+                                         hoverScope: project.name + "\u{1}" + state.prefKey,
+                                         tabNameLookup: { id in await chatTabNameLookup(id) },
+                                         tabNameIdentity: { id in chatTabNameIdentity(id) },
+                                         nameCopyFeedback: { message in model.flash(message) })
                         }
                     }
                     if let file = tabs.fileTab(tabs.selected) {
