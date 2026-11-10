@@ -42,7 +42,27 @@ enum ProgressWatch {
         task = nil
     }
 
-    private static func tick(commandemPath: String?, model: CommandemModel?) async {
+#if DEBUG
+    enum ResearchRefusal: Error { case activeWatcherOrSink, periodicPingsOutsideSample }
+
+    // Serial research only: restore the process watcher state after one real
+    // tick, without starting its loop or consulting periodic-ping preferences.
+    @MainActor
+    static func researchCompletionTick(commandemPath: String, known: Set<String>,
+                                       cadenceMinutes: Int) async throws -> Set<String> {
+        guard task == nil, sink == nil else { throw ResearchRefusal.activeWatcherOrSink }
+        guard cadenceMinutes == 0 else { throw ResearchRefusal.periodicPingsOutsideSample }
+        let previousSeen = seenInFlight
+        let previousPing = lastPing
+        seenInFlight = known
+        defer { seenInFlight = previousSeen; lastPing = previousPing }
+        await tick(commandemPath: commandemPath, model: nil, cadenceMinutes: cadenceMinutes)
+        return seenInFlight
+    }
+#endif
+
+    private static func tick(commandemPath: String?, model: CommandemModel?,
+                             cadenceMinutes: Int? = nil) async {
         let r = await CommandemExec.capture(commandemPath: commandemPath, ["queue", "--json"])
         guard let runs = decodeRuns(r.output) else { return }
         let inFlight = runs.filter { $0.isInFlight }
@@ -73,7 +93,8 @@ enum ProgressWatch {
         seenInFlight = inFlightIDs
 
         // Periodic status ping (cadence in minutes; 0 = off).
-        let cadenceMin = UserDefaults.standard.object(forKey: AutoContinuePrefs.progressCadenceKey) as? Int ?? 30
+        let cadenceMin = cadenceMinutes
+            ?? (UserDefaults.standard.object(forKey: AutoContinuePrefs.progressCadenceKey) as? Int ?? 30)
         if cadenceMin > 0, !inFlight.isEmpty,
            Date().timeIntervalSince(lastPing) >= Double(cadenceMin) * 60 {
             lastPing = Date()
