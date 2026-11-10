@@ -26879,4 +26879,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "iOS UI tests: green suite and crash-free simulator runs"
   status = "next"
   issue = 0
+[[mission]]
+  id = "m-e9df65c8"
+  title = "Clarify privacy and tool-approval recovery"
+  status = "now"
+  note = "Owner: \"the privacy design is poor\" and \"and confusing\". Trigger: Ambulettes showed a disabled project override without explaining session eligibility, followed by a reported Drive MCP rejection without a confirmed prompt. Source-only design docs/design-privacy-approval-recovery.md separates content privacy, operation approval and session state; adds request-specific recovery, truthful decision provenance and acceptance fixtures. Default empty-prompt policy allowed and pending approvals were zero at inspection, neither diagnosing the failed request. Design prepared only; runtime reproduction, product changes and UI checks pending. No permission changes, live provider calls or document writes."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner further reports no Inbox notification when privacy prevents project work. Source trace confirms typed chat privacy events are not directly gathered by Inbox; no pending approval is required for this failure class. Design now prioritizes one request-scoped blocked-action Inbox episode, actionable badge and exact-chat recovery, with deduplication, explicit resolution, private retention and no automatic grant/resend. First end-to-end RED must deliver a typed refusal and fail on missing Inbox entry; implementation and runtime checks remain pending."
+    at = "2026-11-10T00:56:53Z"
 # <<< commandem roadmap <<<
