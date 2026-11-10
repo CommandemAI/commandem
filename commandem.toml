@@ -26461,7 +26461,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Make Watermarks Remover available as an optional Commandem file-write hook"
   design = "docs/design-watermarks-hook-plugin.md"
   status = "now"
-  note = "Owner 2026-11-09: 'can we support this as a plugin?' and 'we want the hook to be available within commandem'. Read-only upstream/local assessment finds a local PostToolUse check/clean hook, but current Commandem plugins have no hook contribution dispatcher. Build optional project-scoped Off/Check/Clean with check-only initial mode, explicit cleaning, preserved permission/tier hooks, pinned external runtime and truthful per-agent coverage. No automatic service/model call, install or owner enablement. Claude native composition first; other adapters require authoritative file-completion and feedback proof. Current release-critical Chat/privacy repairs retain priority; research remains paused."
+  note = "Owner 2026-11-09: 'can we support this as a plugin?' and 'we want the hook to be available within commandem'. Read-only upstream/local assessment finds a local PostToolUse check/clean hook, but current Commandem plugins have no hook contribution dispatcher. Build optional project-scoped Off/Check/Clean defaulting to Off with an unapplied Check draft, explicit cleaning, preserved permission/tier hooks, pinned external runtime and truthful per-agent coverage. No automatic service/model call, install or owner enablement. Claude native composition first; other adapters require authoritative file-completion and feedback proof. Current release-critical Chat/privacy repairs retain priority; research remains paused."
 
   [[mission.task]]
     id = "t-13d1e759"
@@ -26471,6 +26471,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-e37a615f"
     title = "Add optional project hook control and preserve live-approval semantics under addon-only settings"
+    done = true
 
   [[mission.task]]
     id = "t-67221cdb"
@@ -26493,5 +26494,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Private backend implementation now passes 28 focused Go methods and 58 subcases, with zero skips/failures. A reproduced last-wins JSON admission flaw had four expected RED cases and two healthy opposites; a narrow security-field parser makes the unchanged regression pass while ignored metadata remains admitted. Five actual receiver calls against pinned upstream scripts and local isolated Python prove ordinary/marked Check, explicit Clean exact-byte change, post-clean Check and unsupported input, with no provider/service/install. Native model8 and existing copy4 pass; mounted UI checks remain unresolved with all original failures retained, so native presentation, real provider delivery and installation are not claimed. Research stays paused."
     at = "2026-11-10T04:41:27.589205+00:00"
+
+
+  [[mission.comment]]
+    text = "The optional hook backend is privately committed as fbb950e2e with seven normal hooks passed and no install. The current native focused cohort closed with 13 of 14 methods passing: model8, copyguard4 and the complete Off/Check/Clean/unavailable light/dark render matrix. A validated public owned-host hit-test reader can observe ScrollView controls that child traversal omitted; original invalid calibrations remain retained and no product accessibility treatment was made. The action method reaches actual disabled Bind/Apply guards and its initial-status journal, but cannot select the bundle field before editing; zero versus ambiguous matches remains unknown and native Clean/Done dispatch remains unverified. Only that remaining method is under diagnosis, with the passed 13 preserved. Real provider feedback, full qualification and owner enablement remain open; research is paused."
+    at = "2026-11-10T05:44:41.157031+00:00"
+
+  [[mission.comment]]
+    text = "The optional native project hook control is privately implemented and final focused verification passed all15 methods with no failures, skips or unexpected errors:9 model,2 mounted and4 existing copy guards. Eight refreshed state/theme captures and2 flat negatives were inspected in their fixed viewport. The unchanged mounted action assertions prove actual native editing, Bind saved Off, Cancel no-write, explicit Clean busy/duplicate fences, exact5-command journal and Done dismissal through an injected CLI. Unbound Off first failed2 opposed assertions and now passes without blocking Off for an existing unavailable binding. Earlier failed tests and diagnostics remain retained; corrections were to fixture field identifiers, actual input delivery and button/cell selection, not product accessibility. Backend fbb950e2e has focused Go28/58 including5 offline upstream calls, scoped vet and7 normal hooks passed. Native normal commit hooks are next; real provider feedback, full qualification and installation remain open. Research stays paused."
+    at = "2026-11-10T06:32:01.284422+00:00"
 
 # <<< commandem roadmap <<<

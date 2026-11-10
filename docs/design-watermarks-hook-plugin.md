@@ -20,12 +20,14 @@ The owner commands are `plugins hook status PROJECT --json`,
 `plugins hook bind PROJECT BUNDLE_DIR PYTHON --json`, and
 `plugins hook mode PROJECT off|check|clean --json`. Bind uses existing local
 files, pins the script closure/interpreter and saves Off without executing or
-installing them. A native entry is prepared separately for **project Properties → Watermark
-hook…**; it is not part of this backend unit and its mounted verification is
-still open. Its proposed configuration surface shows availability, with Check
-as an unapplied draft and explicit Clean confirmation. Mode changes apply to new or restarted
-supported chats; no automatic chat restart occurs. Configuration status is not
-a file inspection result.
+installing them. The native owner-control source exposes **project Properties →
+Watermark hook…** in a separate UI unit. It shows saved mode and configuration
+availability, with Check as an unapplied draft and explicit Clean confirmation.
+Saving changes the configuration generation: subsequent hook calls from existing
+chats refuse the stale generation. Restart those chats to use Check or Clean;
+Off disables future checks. No automatic restart or cancellation of an already
+running external check is promised. Configuration status is not a file inspection
+result. Final native acceptance is stated separately below.
 
 The final focused Darwin Go sample passed 28 top-level methods and 58 children
 with zero skips or failures. It exercised metadata, bounded receiver/runner
@@ -35,17 +37,35 @@ Four opposed payload assertions first failed on the earlier decoder; the same
 controls now pass while ignored metadata remains compatible. Scoped vet passed
 for the hook, agents and command packages.
 
-The first native sample passed eight model and four existing copy-guard methods.
-The mounted control lookup and render settle checks remain failed: an isolated
-capture visibly contains the expected controls, but its accessibility receipt
-omits the scroll content. The isolated run refuted dependence on the previous
-sheet test; broader child traversal and offscreen visibility did not resolve the
-measurement. A neutral four-composition control then found the same omission in a plain
-SwiftUI ScrollView, with or without a native button; both VStack opposites
-exposed their controls. Its required healthy scroll control failed, so it
-refutes the mixed-only explanation without convicting product code. No mounted UI, dialog or full render-matrix acceptance is
-claimed. Original failures and temporary instrument source are retained outside
-git; they do not turn into a passing test through this disclosure.
+The final focused native cohort passed all 15 methods with no failures, skips or
+unexpected errors: nine model methods, two mounted methods and four existing
+copy guards. Eight Off/Check/Clean/unavailable light/dark captures passed the
+bounded accessibility, pixel and state checks against two flat negatives; all
+ten images were inspected. These are fixed 580×680 viewports. Lower scroll
+content may lie outside them; they do not qualify scrolling, native Picker
+input, dialog pixels, the full installed route or real provider delivery.
+
+The unchanged mounted action assertions passed actual native field editing,
+Bind saving Off with a Check draft, Clean Cancel without a write, explicit
+Clean confirmation with synchronous busy ownership blocking duplicate
+Apply/Bind, the exact five-call status/bind/status/clean/status journal, and
+Done sheet dismissal. The CLI capture is injected; this proves the controlled
+view-to-command boundary, not real CLI/backend or installed-App behavior.
+An opposing model test first reproduced two unbound-Off admission failures
+while disabling an existing unavailable binding passed. The same test now
+passes after requiring a binding for Off; that existing stop path remains
+available. No permission or runtime policy was widened.
+
+Earlier failed runs remain retained. A stock ScrollView control refuted the
+mixed-native-only explanation; a later owned-host hit-test route reached its
+virtual controls after rendering, without establishing universal accessibility
+completeness. Subsequent diagnostics identified absent field identifiers,
+a no-op accessibility field setter, and a native button/cell pair rejected as
+ambiguous. Only fixture lookup and native input routes were corrected; original
+actions and assertions remain intact. The unexpected transition wrappers,
+earlier publication warning and interleaved diagnostic record are preserved;
+no product accessibility defect, automatic cancellation or framework cause is
+claimed. The completed cohort is a fresh result, not the sum of partial passes.
 
 A separate opt-in test passed five actual receiver calls against unmodified
 upstream scripts: ordinary Check, marked Check without mutation, explicit Clean
@@ -91,7 +111,7 @@ explicit owner choice; never infer it from a downloaded plugin's environment.
 The control explains that files written by supported agent tools are checked;
 chat responses and arbitrary shell writes are outside a file-tool guarantee.
 
-The separately prepared sheet shows supported agents and local configuration availability;
+The native configuration sheet shows supported agents and local configuration availability;
 it does not show the last per-file result. A future result surface must keep
 unknown, skipped, failed and timed-out checks distinct from clean/no marks.
 A quiet exit 0 can also mean skipped input upstream; it is not sufficient proof
