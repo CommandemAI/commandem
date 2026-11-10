@@ -26602,6 +26602,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-432ccf9f"
     title = "Block Terminal and cloud process dispatch in seeded demo mode"
+    done = true
 
   [[mission.task]]
     id = "t-73d3e8dd"

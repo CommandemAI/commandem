@@ -29,7 +29,16 @@ enum SeededDemoWorkspace {
 
     static func admitIfRequested() throws { _ = try admission.get() }
     static var context: Context? { try? admission.get() }
-    static var active: Bool { context != nil }
+    #if DEBUG
+    // Restriction-only: tests can enable demo refusals, never bypass admission.
+    nonisolated(unsafe) static var forceActiveForTesting = false
+    #endif
+    static var active: Bool {
+        #if DEBUG
+        if forceActiveForTesting { return true }
+        #endif
+        return context != nil
+    }
 
     struct Context: Sendable {
         let root: URL
