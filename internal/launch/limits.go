@@ -231,7 +231,7 @@ func budgetLimit(agent string, in LimitInput) Limit {
 		l.Value = fmt.Sprintf("$%.2f per run", in.RunCapUSD)
 		if agent == "claude" {
 			l.EnforcedBy = RunCap
-			l.Note = "stops at this total; if a turn reports no cost (or dies before its result) the run stops, so the bound is the known spend plus at most one turn's remaining budget (claude's own per-turn cap). The run stops with reason budget and needs attention. Quota waiting may resume after a refusal that explicitly reports zero cost; absent cost remains unreported and stops the next turn. It counts agent turns only (plan, execute, ESCALATE and resumes); the runner and approve paths make no other model calls, and commands a gate or verify check runs are not counted. Cost is what claude reports, so one turn can overshoot; the $" + ClaudeInvocationBudgetUSD + " per-invocation backstop no longer applies to this run, since the cap is lower"
+			l.Note = "stops at this total; if a turn reports no cost (or dies before its result) the run stops, so the bound is the known spend plus at most one turn's remaining budget (claude's own per-turn cap). The run stops with reason budget and needs attention. A capped run stops rather than failing over to another agent. Quota waiting may resume after a refusal that explicitly reports zero cost; absent cost remains unreported and stops the next turn. It counts agent turns only (plan, execute, ESCALATE and resumes); the runner and approve paths make no other model calls, and commands a gate or verify check runs are not counted. Cost is what claude reports, so one turn can overshoot; the $" + ClaudeInvocationBudgetUSD + " per-invocation backstop no longer applies to this run, since the cap is lower"
 			return l
 		}
 		l.EnforcedBy = Unknown

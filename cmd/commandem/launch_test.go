@@ -9,12 +9,17 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/launch"
+	"github.com/Scarcrux/commandem/internal/policy"
 )
 
 const launchMissionID = "m-0000000a"
 
 func launchFixture(t *testing.T) (project, ref, root string) {
 	t.Helper()
+	// An earlier in-process autopilot/conduct run leaves the process-global
+	// policy pin set (production exits afterwards); a launch card reads live
+	// policy, so start from an unpinned process.
+	policy.UnpinGlobal()
 	opGateFixtureEnv(t)
 	body := "check_command = \"true\"\n\n[[mission]]\nid = \"" + launchMissionID + "\"\ntitle = \"Add the widget\"\nstatus = \"now\"\n" +
 		"note = \"Token sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 must not leak\"\n\n[[mission.task]]\ntitle = \"write tests\"\n"
@@ -580,7 +585,7 @@ func TestLaunchBlocksACapWithAFailoverToAnUntrackedAgent(t *testing.T) {
 	if l.Launchable || !strings.Contains(l.BlockedReason, "limits.failover can switch") {
 		t.Fatalf("launchable=%v reason=%q", l.Launchable, l.BlockedReason)
 	}
-	if !strings.Contains(launchLimit(l, "budget").Note, "stops rather than failing over or waiting on quota") {
+	if !strings.Contains(launchLimit(l, "budget").Note, "stops rather than failing over") {
 		t.Fatalf("budget note: %s", launchLimit(l, "budget").Note)
 	}
 }
