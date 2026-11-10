@@ -4815,5 +4815,3 @@ git push origin --tags
 ```
 
 After tagging, `commandem version` on a clean checkout reports the new tag, and `commandem version --check` on older installs reports it as available.
-
-Chat tab permanent names are assigned by `announce name ensure <project> <agent> <preference-key>` when the app first records a tab. Assignment is idempotent under the name-store lock. `announce name rename <old> <new>` makes the new name canonical and retains the old delivery alias; names never silently move to a different tab. Invalid or occupied names are refused. Existing manual names take precedence over automatic allocation.
