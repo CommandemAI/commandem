@@ -48,6 +48,11 @@ func TestAuditPruneNeedsKnownProcessInventory(t *testing.T) {
 				}
 			}
 			t.Setenv("PATH", binDir)
+			// PATH alone no longer hides lsof: the inventory falls back to
+			// /usr/sbin/lsof. Clear the fallbacks so "missing" stays missing.
+			saved := workbench.LsofFallbacks
+			workbench.LsofFallbacks = nil
+			t.Cleanup(func() { workbench.LsofFallbacks = saved })
 			_, out, diag := roleVerb(t, "workbench", "prune", "prune-fixture", "--older-than", "0s", "--json")
 			var data struct {
 				Workbenches []struct {

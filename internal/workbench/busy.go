@@ -71,18 +71,19 @@ func IsBusy(dir string, cwds []string) bool {
 	return false
 }
 
-// lsofFallbacks are the platform locations checked when lsof is not on PATH.
+// LsofFallbacks are the platform locations checked when lsof is not on PATH.
 // macOS ships lsof in /usr/sbin, which a minimal PATH (a git hook, a test
 // harness, some launchd jobs) omits; a name-only lookup then reported the
-// inventory unavailable and refused every automatic prune.
-var lsofFallbacks = []string{"/usr/sbin/lsof", "/usr/bin/lsof", "/sbin/lsof"}
+// inventory unavailable and refused every automatic prune. Tests that
+// simulate a missing lsof clear it (exported only for that).
+var LsofFallbacks = []string{"/usr/sbin/lsof", "/usr/bin/lsof", "/sbin/lsof"}
 
 func lsofPath() (string, error) {
 	p, err := exec.LookPath("lsof")
 	if err == nil {
 		return p, nil
 	}
-	for _, c := range lsofFallbacks {
+	for _, c := range LsofFallbacks {
 		if st, serr := os.Stat(c); serr == nil && st.Mode().IsRegular() && st.Mode().Perm()&0o111 != 0 {
 			return c, nil
 		}
