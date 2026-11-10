@@ -30,7 +30,7 @@ func TestAutopilotHarnessVerifierScheduling(t *testing.T) {
 			if tc.agent == "antigravity" {
 				script += `printf '%s\n' '{"event":"init","conversation_id":"fixture"}' "{\"event\":\"result\",\"result\":{\"conversation_id\":\"fixture\",\"status\":\"SUCCESS\",\"response\":\"$text\"}}"` + "\n"
 			} else {
-				script += `printf '%s\n' "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"$text\",\"session_id\":\"fixture\",\"total_cost_usd\":0}"` + "\n"
+				script += `printf '%s\n' "{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"$text\",\"session_id\":\"fixture\",\"total_cost_usd\":0.01}"` + "\n"
 			}
 			bin := filepath.Join(binDir, "provider")
 			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
