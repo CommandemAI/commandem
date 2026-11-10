@@ -198,22 +198,87 @@ accessibility expose the same reason/action. Capture narrow and wide cards
 through the existing synthetic app route after focused checks, without touching
 the owner's window. No full run or live provider turn is authorized by this doc.
 
-## Current claim
+## Development evidence and current claim
 
-The design and an eligibility-explanation patch are private. The first three-
-method run stopped at the existing private-Foundation-home guard and remains
-instrument-invalid. A bounded Foundation-only diagnostic reproduced a path
-alias; a caller-only home-location correction retained the guard and identical
-test bytes. The corrected untreated run reached the mounted UI: two expected
-missing-explanation assertions failed and the existing banner control passed.
-The matching patch run passed all three methods with the same command, home and
-test bytes (166.453 seconds including compilation); no signal or retry-to-green
-was used. The original invalid and semantic failures remain recorded separately.
+The design is private at `a00443ef7`. The eligibility explanation is committed
+privately at `0e942df35`: it renders the existing reason next to the unavailable
+project override, keeps all seven eligibility gates, and preserves the owner
+authorization method byte-for-byte. No privacy grant or installed App changed.
 
-The patch renders the existing eligibility reason and keeps the authorization
-method byte-identical. It changes no privacy policy, grant, provider setting,
-live chat, Google document or installed application. This is a three-method
-mounted development result, not full qualification, a real-window capture or
-proof of the Ambulettes runtime state. Inbox publication remains unimplemented.
-Normal commit hooks, later review and any authorized integration are still
-separate steps. Evidence: `codex-privacy-recovery-design-20261109-cp2bpz0e/eligibility-explanation-r1/`.
+The original three-method native attempt stopped at the private Foundation-home
+guard and remains instrument-invalid. A bounded Foundation-only diagnostic
+reproduced a path alias. A caller-only home correction retained that guard and
+identical test bytes; the corrected untreated run reached the UI and produced
+two expected missing-explanation failures plus one healthy pass. The matching
+patch passed all three in 166.453 seconds including compilation. Normal private
+commit hooks passed; the original invalid and semantic failures remain separate.
+This does not prove the exact Ambulettes runtime state or a real-window capture.
+
+The first Inbox controls reproduce the missing item through the actual
+authenticated chat handler and canonical Inbox reader. A typed startup privacy
+refusal did not start the pinned fake provider, then produced zero Inbox rows.
+The single run returned exit 1 in 16.489 seconds with only the preregistered
+`PRIVACY_INBOX_BLOCKER_MISSING` assertion. Ordinary Allow and saved override
+admission with its original RequireAck audit both passed as opposing controls.
+This convicts the missing final-refusal source, not the historical Drive error.
+The original three controls remain unchanged and their failure is not repaired.
+
+The separate pure `internal/privacyrecovery` model is prepared privately. Its
+eight controls plus 17 subcases passed in one count-one development run, exit 0
+in 0.762 seconds, with no failure, skip or signal. The reviewed configuration
+was copied byte-for-byte; source and HEAD stayed unchanged; the original process
+and group were absent at closure. The initial caller's assert-optimization issue
+was corrected before any invocation, with an explicit early refusal under
+optimized Python; both that unrun source and its review are retained. The pure
+result covers descriptor identity, captured retention, publication-state
+separation and exact-ID ephemeral Reviewed semantics. It does not cover a store,
+worker, final publisher, contract wire, native lifetime, UI action or Inbox fix.
+Independent terminal-result review remains separate from the author grade.
+
+## Reviewed implementation constraints still to build
+
+Source design review cleared these boundaries; no runtime integration follows
+from that verdict:
+
+- Keep the existing privacy classifier pure. Carry the complete typed failure
+  through Codex steering to its final emitter instead of dropping a new
+  top-level recovery field. Capture project/retention in every constructor,
+  including channel errors. One failed combined dispatch owns one immutable
+  recovery episode while existing per-origin turn/steer phases remain intact.
+- One app-held native owner manages private episodes with pre-start chat and
+  generation registrations. Proxy failure alone does not erase a notice;
+  explicit private-lifetime end, purge, close or app exit does. Finite memory
+  caps, conflict handling and late-callback fencing are required. Private IDs
+  never enter persisted notification history, seen keys or an OS alert request.
+- CLI review_total remains persistent-only. Every native actionable Inbox list
+  and badge must consume one merged persistent/transient projection, with
+  duplicate IDs counted once and incomplete reads disclosed. Bell counts remain
+  preference-filtered and must not be described as the actionable Inbox total.
+- Reviewed changes only that episode's acknowledgement. Standard review needs
+  confirmed store mutation; ephemeral review supplies the full descriptor to a
+  pure Go transition and checks its owning native lifetime before application.
+  Neither grants, retries, stops a reply nor marks external work successful.
+- Storage needs private descriptor-relative regular-file checks, one nonblocking
+  lock attempt, strict bounded schema parsing, no silent unresolved eviction and
+  finite worker waits. One process-wide active/unknown slot covers all recovery
+  operations. No new worker starts while it is unresolved; only actual terminal
+  wait releases it. Startup CLI exit ends handle ownership. A kernel-stalled
+  child may be reparented, so post-exit cleanup/reaping is unconfirmed; the bound
+  is per process, not global or cross-restart. No supervisor is introduced.
+- Preserve explicit exact-chat-unavailable wording and Open project fallback
+  until a real ID-to-chat join is reviewed. A queued message ID or caption is
+  not a provider session identity. Read/persistence failures are unavailable or
+  unknown, never successful emptiness, and cannot authorize an operation.
+
+The next coherent source slices still require their own review and opposing
+controls: finite store/receiver and slot ownership, final producer delivery,
+canonical reader health, native merged counts/lifetime and review actions.
+Passing the first three Inbox controls alone will not establish completion.
+No additional runtime is queued. Full qualification, synthetic UI captures,
+installed behavior, provider/vault calls, land, push and publication remain
+unperformed and unauthorized by this document.
+
+Evidence roots: `codex-privacy-recovery-design-20261109-cp2bpz0e/eligibility-explanation-r1/`
+and `codex-privacy-recovery-design-20261109-cp2bpz0e/inbox-refusal-controls-r1/`.
+The latter retains original controls/results, all three proposal revisions and
+reviews, and `pure-descriptor-controls-r1/caller-prep-r2/ROOT_GRADE.json`.
