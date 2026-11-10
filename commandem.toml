@@ -26460,7 +26460,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-32799f49"
   title = "Make Watermarks Remover available as an optional Commandem file-write hook"
   design = "docs/design-watermarks-hook-plugin.md"
-  status = "next"
+  status = "now"
   note = "Owner 2026-11-09: 'can we support this as a plugin?' and 'we want the hook to be available within commandem'. Read-only upstream/local assessment finds a local PostToolUse check/clean hook, but current Commandem plugins have no hook contribution dispatcher. Build optional project-scoped Off/Check/Clean with check-only initial mode, explicit cleaning, preserved permission/tier hooks, pinned external runtime and truthful per-agent coverage. No automatic service/model call, install or owner enablement. Claude native composition first; other adapters require authoritative file-completion and feedback proof. Current release-critical Chat/privacy repairs retain priority; research remains paused."
 
   [[mission.task]]
@@ -26475,6 +26475,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-67221cdb"
     title = "Validate pinned runner check/clean behavior, physical path scope, failure and cleanup with opposed fixtures"
+    done = true
 
   [[mission.task]]
     id = "t-c98820a9"
@@ -26483,5 +26484,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Assessment is source-only. Upstream hooks.json defaults to a post-file-write handler; the script has separate check/clean semantics and no guarantee over chat responses. Source audit found Commandem chatArgs treats any nonempty settings as live approval, so a hook-only addon must not use that capability seam. No upstream code executed or installed, no runtime/agent coverage PASS, and no existing policy widened."
     at = "2026-11-10T02:29:01Z"
+
+  [[mission.comment]]
+    text = "Owner asked when the in-app hook would happen; implementation now runs in parallel with Chat/privacy. Four composer controls ran once: disabled healthy PASS, three untreated feature methods FAIL on missing addon/composition/ambiguity handling. Original output and source are retained. Backend binding and native owner controls are being prepared; no runtime installation, provider coverage or working-hook claim yet."
+    at = "2026-11-10T02:57:36.294266Z"
+
+
+  [[mission.comment]]
+    text = "Private backend implementation now passes 28 focused Go methods and 58 subcases, with zero skips/failures. A reproduced last-wins JSON admission flaw had four expected RED cases and two healthy opposites; a narrow security-field parser makes the unchanged regression pass while ignored metadata remains admitted. Five actual receiver calls against pinned upstream scripts and local isolated Python prove ordinary/marked Check, explicit Clean exact-byte change, post-clean Check and unsupported input, with no provider/service/install. Native model8 and existing copy4 pass; mounted UI checks remain unresolved with all original failures retained, so native presentation, real provider delivery and installation are not claimed. Research stays paused."
+    at = "2026-11-10T04:41:27.589205+00:00"
 
 # <<< commandem roadmap <<<

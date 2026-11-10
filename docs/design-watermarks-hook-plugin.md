@@ -2,9 +2,62 @@
 
 Owner trigger, 2026-11-09: “can we support this as a plugin?” followed by
 “we want the hook to be available within commandem”. Upstream is
-https://github.com/guillaumemeyer/watermarks-remover. This is a source design,
-not an installed or enabled hook. The release-critical Chat/privacy fixes
+https://github.com/guillaumemeyer/watermarks-remover. A private development
+implementation now exists; it has not been installed or qualified against a
+real provider. A bounded offline text workflow passed against pinned upstream
+scripts and an existing local Python interpreter. The release-critical Chat/privacy fixes
 continue; this optional integration is part of the product queue, not research.
+
+## Implementation status
+
+The current adapter supports **macOS interactive Claude file tools only**.
+Its configuration is bound to the exact physical project folder; an isolated
+workspace needs a separate binding. Incognito/private and unattended sessions,
+other providers, shell/MCP writes and external editors are excluded. This is
+a dedicated optional adapter, not a generic marketplace hook contract.
+
+The owner commands are `plugins hook status PROJECT --json`,
+`plugins hook bind PROJECT BUNDLE_DIR PYTHON --json`, and
+`plugins hook mode PROJECT off|check|clean --json`. Bind uses existing local
+files, pins the script closure/interpreter and saves Off without executing or
+installing them. A native entry is prepared separately for **project Properties → Watermark
+hook…**; it is not part of this backend unit and its mounted verification is
+still open. Its proposed configuration surface shows availability, with Check
+as an unapplied draft and explicit Clean confirmation. Mode changes apply to new or restarted
+supported chats; no automatic chat restart occurs. Configuration status is not
+a file inspection result.
+
+The final focused Darwin Go sample passed 28 top-level methods and 58 children
+with zero skips or failures. It exercised metadata, bounded receiver/runner
+behavior, settings and approval preservation, actual argv delivery to an owned
+fake Claude process, owner guards, physical paths and ambiguous payload refusal.
+Four opposed payload assertions first failed on the earlier decoder; the same
+controls now pass while ignored metadata remains compatible. Scoped vet passed
+for the hook, agents and command packages.
+
+The first native sample passed eight model and four existing copy-guard methods.
+The mounted control lookup and render settle checks remain failed: an isolated
+capture visibly contains the expected controls, but its accessibility receipt
+omits the scroll content. The isolated run refuted dependence on the previous
+sheet test; broader child traversal and offscreen visibility did not resolve the
+measurement. A neutral four-composition control then found the same omission in a plain
+SwiftUI ScrollView, with or without a native button; both VStack opposites
+exposed their controls. Its required healthy scroll control failed, so it
+refutes the mixed-only explanation without convicting product code. No mounted UI, dialog or full render-matrix acceptance is
+claimed. Original failures and temporary instrument source are retained outside
+git; they do not turn into a passing test through this disclosure.
+
+A separate opt-in test passed five actual receiver calls against unmodified
+upstream scripts: ordinary Check, marked Check without mutation, explicit Clean
+with exact removal of a known invisible codepoint, post-clean Check, and an
+unsupported-file skip. These synthetic local files establish that narrow text
+workflow, not every format or watermark detector. The runtime used isolated
+Python with network denial; no service, provider, package install or owner file
+was used.
+
+This private implementation is not an installed release, a full-suite result,
+a public distribution or a guarantee of watermark removal. Broader format and
+dependency qualification and real provider delivery remain separate work. The phases below retain those remaining acceptance requirements.
 
 ## Observed contract and fit
 
@@ -26,22 +79,25 @@ the repository would not attach its hook across our agent adapters. Keep this
 as an optional pinned external bundle plus a thin Commandem adapter; do not
 copy a whole service into the core or launch an HTTP/model service by default.
 Retain upstream notices in any eventual installed bundle and review dependency
-provenance before redistribution. No installer or upstream code was executed.
+provenance before redistribution. No installer or service was executed. The bounded text validation described
+above executed the pinned upstream scripts against owned synthetic files.
 
 ## Owner-facing availability
 
 Expose a project-scoped optional hook in Commandem's extension/hook controls:
 Off, Check (report only), and Clean (changes written files). Default Off until
-owner enablement, with Check as the initial configured mode. Clean requires an
+owner enablement, with Check as the initial unapplied draft. Binding saves Off. Clean requires an
 explicit owner choice; never infer it from a downloaded plugin's environment.
 The control explains that files written by supported agent tools are checked;
 chat responses and arbitrary shell writes are outside a file-tool guarantee.
 
-Show supported agents, local runtime availability, and the last actual result.
-Unknown, skipped, failed and timed-out checks stay distinct from clean/no marks.
+The separately prepared sheet shows supported agents and local configuration availability;
+it does not show the last per-file result. A future result surface must keep
+unknown, skipped, failed and timed-out checks distinct from clean/no marks.
 A quiet exit 0 can also mean skipped input upstream; it is not sufficient proof
 that a supported file was inspected successfully.
-Reports show bounded file/count/reason details, not file contents or secrets.
+The current receiver returns fixed bounded verdict summaries rather than
+forwarding upstream output, original file contents or secrets.
 No implicit Inbox grant, resend, provider turn or permanent permission change.
 
 ## Integration invariants
@@ -82,8 +138,9 @@ No implicit Inbox grant, resend, provider turn or permanent permission change.
 ## Implementation phases and RED-first acceptance
 
 1. Add a narrow hook contribution/read model and optional owner control, with
-   inactive/install-missing/unsupported states. Prove no setting write or process
-   execution during status/render/menu construction.
+   inactive/install-missing/unsupported states. Prove no configuration mutation or upstream/runtime execution during
+   status/render/menu construction. The native status load invokes only the
+   metadata-reading Commandem CLI.
 2. Compose Claude's owned post-write addon without weakening live approval,
    token-tier or existing hook preservation. REDs: addon-only must not remove
    ask rules; malformed/duplicate/foreign settings preserved/refused honestly;
@@ -107,7 +164,16 @@ No implicit Inbox grant, resend, provider turn or permanent permission change.
 - Local authority: internal/recipehub/plugin.go, cmd/commandem/pluginmarket.go,
   internal/agents/chat.go and tiergate.go, cmd/commandem/tierhooks.go.
 
-The upstream main branch is mutable. Before any execution/install, select and
-review an immutable revision and its dependency closure; the observed 0.7.0
-manifest string alone does not pin source bytes. Current design leaves runtime
-support unverified and automatic cleaning disabled.
+The upstream main branch is mutable. The offline validation retained all 43
+`service/scripts` files plus the license from v0.7.0 commit
+`321d93d2efd6a8b26915c5eb5193d9d1701e2c4b`, checked their immutable Git
+blob identities, and pinned their bytes plus the local Python executable.
+Bind pins the local bytes it receives and does not certify their upstream
+revision. Python standard-library and dynamic-loader dependencies remain
+external trust inputs. Network denial is required on macOS; the adapter is not
+an operating-system filesystem boundary against malicious scripts or a hostile
+same-user writer. A surviving observed group, stalled child or open inherited stream leaves
+cleanup unknown; the receiver refuses success and retains private runtime state.
+An escaped descendant that closes inherited descriptors is not detectable by
+these process-group and stream checks; they do not prove universal cleanup.
+Default mode remains Off; cleaning requires the owner's explicit Clean choice.

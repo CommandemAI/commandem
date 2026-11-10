@@ -1703,7 +1703,11 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		if opts.Incognito {
 			argv = append(argv, "--no-session-persistence")
 		}
-		c := exec.CommandContext(ctx, claudeBin, TierHookArgs(argv, tierCommand)...)
+		argv, hookErr := watermarkChatArgs(opts, TierHookArgs(argv, tierCommand))
+		if hookErr != nil {
+			return nil, nil, nil, false, hookErr
+		}
+		c := exec.CommandContext(ctx, claudeBin, argv...)
 		c.Dir = opts.WorkingDir
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
 		reapProcessGroup(c)                                              // group-reap claude + MCP grandchildren on teardown
