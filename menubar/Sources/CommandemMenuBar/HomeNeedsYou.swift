@@ -46,6 +46,7 @@ struct NextItemWire: Decodable, Equatable {
     var tier: String? = nil
     /// For an approval this holds the command; never rendered.
     var detail: String? = nil
+    var privacy_recovery: PrivacyRecoveryEpisode? = nil
 }
 
 /// One input to the list (`sources.approvals`, `runs`, `snapshot`, `stalled`).
@@ -176,6 +177,8 @@ struct NeedsYouItem: Identifiable, Equatable {
     var sessionID: String? = nil
     /// nil = unknown. Only an owned session may be resumed.
     var owned: Bool? = nil
+    var isPrivacyRecovery = false
+    var primaryLabel: String { isPrivacyRecovery ? "Review in Inbox" : kind.primaryLabel }
 }
 
 /// A project that is in the attention bucket, reduced to what a row needs.
@@ -245,7 +248,7 @@ enum NeedsYouBuilder {
                             age: (w.age ?? "").isEmpty ? nil : w.age,
                             agent: (agent ?? "").isEmpty ? nil : agent,
                             ref: w.ref, url: w.url, node: w.node, sessionID: session,
-                            owned: w.owned)
+                            owned: w.owned, isPrivacyRecovery: w.privacy_recovery != nil)
     }
 
     /// Merge. ORDER-PRESERVING by default (the `--next` path): live approvals
@@ -325,6 +328,7 @@ enum NeedsYouRoute: Equatable {
     case url(String)
 
     static func route(for item: NeedsYouItem) -> NeedsYouRoute {
+        if item.isPrivacyRecovery { return .windowCommand("inbox") }
         switch item.kind {
         case .approval: return .windowCommand("approvals")
         case .plan, .reminder: return .windowCommand("inbox")
@@ -430,7 +434,7 @@ struct NeedsYouRow: View, Equatable {
                                 .opacity(hovering ? 1 : 0)
                                 .accessibilityLabel("More actions for \(item.project)")
                         }
-                        Button(item.kind.primaryLabel, action: onPrimary)
+                        Button(item.primaryLabel, action: onPrimary)
                             .buttonStyle(.borderedProminent).controlSize(.small)
                     }
                 })
@@ -475,11 +479,27 @@ struct NeedsYouPanel: View {
     }
 
     private var wire: [NextItemWire] {
+        var base: [NextItemWire]
         switch source {
-        case .loading: return []
-        case .ok(let w), .fallback(let w), .next(let w, _, _, _): return w
-        case .failed(let last, _, _): return last ?? []
+        case .loading: base = []
+        case .ok(let w), .fallback(let w), .next(let w, _, _, _): base = w
+        case .failed(let last, _, _): base = last ?? []
         }
+        guard preview == nil else { return base }
+        let ids = model.privacyRecoveryInbox.knownRecoveryIDs
+        base.removeAll { $0.ref.map(ids.contains) ?? false }
+        let recovery = model.effectiveReviewProjection.items.filter { $0.recovery != nil }.map { row in
+            NextItemWire(id: row.id, source: "inbox", kind: row.kind, project: row.project,
+                         urgency: row.urgency, reason: row.title, ref: row.ref, action: row.action,
+                         detail: row.detail, privacy_recovery: row.recovery)
+        }
+        // Preserve Go's order for the ordinary --next rows. Recovery uses the
+        // same Go urgency supplied to every other native Inbox consumer.
+        for row in recovery {
+            let index = base.firstIndex { ($0.urgency ?? 0) < (row.urgency ?? 0) } ?? base.endIndex
+            base.insert(row, at: index)
+        }
+        return base
     }
 
     private var items: [NeedsYouItem] {
@@ -544,13 +564,19 @@ struct NeedsYouPanel: View {
         let list = items
         let fail = failure
         VStack(alignment: .leading, spacing: Space.sm) {
+            if preview == nil, let status = model.effectiveReviewProjection.statusText {
+                Text(status).font(HomeType.secondary).foregroundStyle(HomeTone.failed.color)
+            }
             if list.isEmpty && fail == nil {
                 if case .loading = source {
                     HomeEmptyLine(title: "Checking what needs you", detail: "", systemImage: "ellipsis.circle",
                                   tone: .neutral)
+                } else if preview == nil && !model.effectiveReviewProjection.isComplete {
+                    HomeEmptyLine(title: "Review coverage is incomplete", detail: "Open Inbox to inspect known items.",
+                                  systemImage: "exclamationmark.triangle", tone: .failed)
                 } else {
                     HomeEmptyLine(title: Self.quietTitle(fallback: isFallback, repos: model.projects.count,
-                                                         reviewTotal: model.reviewTotal,
+                                                         reviewTotal: model.effectiveReviewTotal,
                                                          otherWorkspaces: otherWorkspaces),
                                   detail: [Self.otherWorkspacesLine(otherWorkspaces).map { $0 + "." },
                                            Self.mutedLine(mutedCount), Self.dueLine(due)]
@@ -670,6 +696,7 @@ struct NeedsYouPanel: View {
         guard preview == nil else { return }
         // No resolved binary yet: still loading, not failed.
         guard model.commandemPath != nil else { return }
+        await model.refreshEffectiveInbox()
         var next: NeedsYouSource
         if nextUnsupported {
             next = await fallbackRead()
@@ -704,13 +731,10 @@ struct NeedsYouPanel: View {
     }
 
     private func fallbackRead() async -> NeedsYouSource {
-        let i = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            ["inbox", "--json", "--no-prs"])
+        let inboxRead = await model.refreshEffectiveInbox()
         let s = await CommandemExec.capture(commandemPath: model.commandemPath,
                                             ["stalled", "--json"], timeout: 10)
-        let inbox = i.ok ? i.output.data(using: .utf8).flatMap {
-            try? JSONDecoder().decode(InboxWidgetEnvelope.self, from: $0)
-        } : nil
+        let inbox: [CommandemInbox.Item]? = inboxRead.isComplete ? model.effectiveReviewProjection.items : nil
         let stalled = s.ok ? s.output.data(using: .utf8).flatMap {
             try? JSONDecoder().decode(StalledWidgetEnvelope.self, from: $0)
         } : nil
@@ -719,7 +743,7 @@ struct NeedsYouPanel: View {
         guard let inbox, let stalled else {
             return failed(inbox == nil ? "the inbox could not be read" : "stalled sessions could not be read")
         }
-        return .fallback(NeedsYouBuilder.fallbackWire(inbox: inbox.items ?? [], stalled: stalled.stalled ?? []))
+        return .fallback(NeedsYouBuilder.fallbackWire(inbox: inbox, stalled: stalled.stalled ?? []))
     }
 
     private func firstLine(_ s: String, fallback: String) -> String {
