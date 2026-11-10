@@ -132,7 +132,7 @@ def main():
     assert len(matrix) == 330
     args.csv.parent.mkdir(parents=True, exist_ok=True)
     with args.csv.open('w', newline='') as stream:
-        writer = csv.DictWriter(stream, fieldnames=['fault', 'surface', 'status', 'scope', 'evidence', 'sha256'])
+        writer = csv.DictWriter(stream, fieldnames=['fault', 'surface', 'status', 'scope', 'evidence', 'sha256'], lineterminator='\n')
         writer.writeheader()
         writer.writerows(matrix.values())
     summary = {'cells': len(matrix), 'counts': dict(Counter(r['status'] for r in matrix.values())),
