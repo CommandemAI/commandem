@@ -95,3 +95,49 @@ func TestTerminalNamespaceAndReferenceRefusals(t *testing.T) {
 		t.Fatal("path-like session admitted")
 	}
 }
+
+func newTestManager(t *testing.T) (Manager, string) {
+	t.Helper()
+	base, err := os.MkdirTemp("/tmp", "cmterm-t-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(base) })
+	return Manager{Root: filepath.Join(base, "state"), Sockets: filepath.Join(base, "s"), Screen: "/not-a-terminal-holder"}, t.TempDir()
+}
+
+func TestFailedCreateLeavesNoReference(t *testing.T) {
+	m, work := newTestManager(t)
+	if _, err := m.Create(context.Background(), "P", work, "/bin/cat", nil); err == nil {
+		t.Fatal("create with missing holder succeeded")
+	}
+	entries, _ := os.ReadDir(m.Root)
+	if len(entries) != 0 {
+		t.Fatalf("failed create left %d reference(s)", len(entries))
+	}
+}
+
+func TestStuckStartingReferenceIsRemovable(t *testing.T) {
+	m, work := newTestManager(t)
+	if err := privateDir(m.Root); err != nil {
+		t.Fatal(err)
+	}
+	if err := privateDir(m.Sockets); err != nil {
+		t.Fatal(err)
+	}
+	canon, _ := canonical(work)
+	s := Session{ID: "aaaaaaaaaaaaaaaaaaaaaaaa", Project: "P", Root: canon, State: "starting", CreatedAt: time.Now().Add(-time.Hour).UTC()}
+	if err := m.save(s); err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.List("P", work)
+	if err != nil || len(list) != 1 || list[0].State != "gone" {
+		t.Fatalf("stale starting ref should read gone: %+v %v", list, err)
+	}
+	if err := m.Close(context.Background(), "P", work, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = m.List("P", work); len(list) != 0 {
+		t.Fatalf("stuck ref not removed: %+v", list)
+	}
+}
