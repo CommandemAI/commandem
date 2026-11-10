@@ -26109,6 +26109,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-03 preview units U1-U4 built (not landed): definition key, read-only resolver, pure Project, swarm run preview + execute refusal. Review fixes: empty definition slot refused, role/account shown, conditional wording, engine never guessed, quarantined-newer library refused, content-free load errors, codex effort claims narrowed to minimal..high (xhigh/max/ultra unverifiable without a model call). Execution (U5+), S0 spike and the paid canary remain unapproved."
     at = "2026-11-03T23:30:13Z"
 
+  [[mission.comment]]
+    text = "Source-only readiness review at 661f8cedb: existing preview U1-U4 and approved design already present; execution U5+ and paid canary remain unapproved. Found source-traced model/effort precedence mismatch: merged template defaults reach ProjectContext as worker-explicit overrides, contrary to design section4.1. No runtime reproduction or fix claimed. Added docs/review-swarm-agent-teams-readiness.md with exact sources, eight preregistered opposition/healthy cases and execution-boundary checklist. No test/build/provider/app/land/push; independent review and runtime confirmation pending."
+    at = "2026-11-10T00:46:13Z"
+
 [[mission]]
   id = "m-3e8cf49c"
   title = "Work loop: plan, launch, watch, debrief (units 1-13)"
