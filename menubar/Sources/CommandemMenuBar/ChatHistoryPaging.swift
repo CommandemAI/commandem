@@ -149,14 +149,14 @@ final class ChatHistoryPaging {
             guard pristineForNativeHandoff, token.publication == 0,
                   token == freshViewportToken(), freshScope() == scope else { throw Invalid.initialHandoff }
         } else if store.scope != nil && store.scope != scope { retire() }
-        guard freshScope() == scope, scope.provider == "codex",
+        guard freshScope() == scope, ["codex", "claude"].contains(scope.provider),
               !scope.commandemIdentity.isEmpty, !scope.project.isEmpty,
               !scope.account.isEmpty, !scope.session.isEmpty,
               executable.hasPrefix("/"), !executable.contains("\0"),
               ![scope.commandemIdentity, scope.project, scope.account, scope.session]
                 .contains(where: { $0.contains("\0") }) else { throw Invalid.scope }
         let normalized: Store.Metadata
-        do { normalized = try metadata.validated(account: scope.account, session: scope.session) }
+        do { normalized = try metadata.validated(account: scope.account, session: scope.session, provider: scope.provider) }
         catch { throw Invalid.metadata }
         guard canonicalWireRows.count <= Store.Limits().latestIdentities,
               exactSourceIDexistingMessages.count == canonicalWireRows.count,
@@ -219,7 +219,7 @@ final class ChatHistoryPaging {
     // text matching, initial-cache fabrication or automatic full40 admission.
     func beginBrowsing(currentIDs: [UUID]) throws {
         guard synchronizeScope(), !batch.browsing, task == nil,
-              validInitialWindow(currentIDs) else { throw Invalid.window }
+              (validInitialWindow(currentIDs) || (currentIDs.isEmpty && emptyBootstrapState)) else { throw Invalid.window }
         if let token = initialHandoffToken {
             // Root first activates SAME presentation,browsing:true, preserving
             // frameTrusted, then supplies the actual settled native IDs here.
@@ -254,6 +254,14 @@ final class ChatHistoryPaging {
         // A call may not release an already owned read/restore reservation.
         guard task == nil, expectedRestore == nil else { return }
         guard synchronizeScope(), !didFailRestore, batch.browsing else { finishIntent(); return }
+        if emptyBootstrapState {
+            guard let installed, let representation, let executable, let request = store.begin() else {
+                finishIntent(); publish(status: .ready); return
+            }
+            startRead(request, installed: installed, representation: representation,
+                      executable: executable, token: batch.token, emptyBootstrap: true)
+            return // one source page, never recurse through an empty reply
+        }
         guard let viewport = freshViewport(), qualified(viewport) else {
             finishIntent(); publish(status: .viewportRequired)
             return
@@ -312,7 +320,7 @@ final class ChatHistoryPaging {
     }
 
     private func startRead(_ request: Store.Request, installed: UUID, representation: String,
-                           executable: String, token: Window.Token) {
+                           executable: String, token: Window.Token, emptyBootstrap: Bool = false) {
         let input = HistoryPageFetch.Input(executable: executable, request: request,
                                           representation: representation, limit: Window.step)
         let intentRun = runEpoch
@@ -323,7 +331,7 @@ final class ChatHistoryPaging {
         let reader = read
         task = Task { [weak self] in
             let fetched = await reader(input)
-            self?.finish(fetched, binding: installed, token: token, intentRun: intentRun, taskID: id)
+            self?.finish(fetched, binding: installed, token: token, intentRun: intentRun, taskID: id, emptyBootstrap: emptyBootstrap)
         }
         // Loading changes no painted component/identity. Preserve the evidence
         // token so geometry remains valid until interaction/layout invalidates it.
@@ -434,7 +442,7 @@ final class ChatHistoryPaging {
     func waitForPendingRead() async { let pending = task; await pending?.value }
 
     private func finish(_ fetched: HistoryPageFetch.Fetched, binding: UUID,
-                        token: Window.Token, intentRun: UUID, taskID id: UUID) {
+                        token: Window.Token, intentRun: UUID, taskID id: UUID, emptyBootstrap: Bool = false) {
         guard taskID == id else { return }
         task = nil; taskID = nil
         defer { if expectedRestore == nil { finishIntent() } }
@@ -447,6 +455,10 @@ final class ChatHistoryPaging {
         // A real native style Oracle failure can occur while this read is
         // blocked. Its late success/cancellation cannot adopt or clear failure.
         guard !didFailRestore else { publish(status: .restoreFailed); return }
+        if emptyBootstrap {
+            finishEmptyBootstrap(fetched, binding: binding, token: token, intentRun: intentRun, currentScope: currentScope)
+            return
+        }
         #if DEBUG
         // Pass through each original predicate at its original short-circuit
         // position. No repeated scope/native measurement or extra layout.
@@ -629,6 +641,88 @@ final class ChatHistoryPaging {
                 publish(bodyLimited: bodyLimited, sourceLimited: sourceLimited,
                         status: .selectorRefused(rejection))
             }
+        }
+    }
+
+    // There is no old viewport/anchor when the entire source/local reading
+    // inventory is empty. Only explicit navigation can use this path, and it
+    // ends permanently when the first real rows are published.
+    private var emptyBootstrapState: Bool {
+        baseline.isEmpty && store.rows.isEmpty && overlays.isEmpty
+            && batch.windowIDs.isEmpty && batch.paintedRows.isEmpty
+            && recovery == nil && expectedRestore == nil && initialHandoffToken == nil
+    }
+
+    private func finishEmptyBootstrap(_ fetched: HistoryPageFetch.Fetched, binding: UUID,
+                                      token: Window.Token, intentRun: UUID, currentScope: Store.Scope) {
+        let request = fetched.input.request
+        let nativeToken = freshViewportToken()
+        guard emptyBootstrapState, !Task.isCancelled, !fetched.originCancelled,
+              installed == binding, runEpoch == intentRun, batch.browsing,
+              batch.token == token, store.inFlight == request,
+              currentScope == request.scope, fetched.input.executable == executable,
+              fetched.input.representation == representation,
+              nativeToken == nil || nativeToken == token else {
+            _ = store.fail(request, currentScope: currentScope, reason: "The empty history binding changed. Request older history again.")
+            publish(status: .viewportRequired); return
+        }
+        var candidate = store
+        let result = HistoryPageFetch.adopt(fetched, store: &candidate, currentScope: currentScope,
+            currentRepresentation: representation!, anchorID: nil, publish: { _ in })
+        switch result {
+        case .stale, .completed(.stale): publish(status: .cancelled)
+        case .failed: store = candidate; publish(status: .readerFailed)
+        case .completed(.rejected(let reason)):
+            store = candidate; publish(status: .storeRejected(reason))
+        case .completed(.adopted):
+            guard case .page(let page)? = fetched.decoded, fits(candidate.rows) else {
+                _ = store.fail(request, currentScope: currentScope, reason: "The source page exceeded the bounded reading cache.")
+                publish(status: .cacheLimit); return
+            }
+            let pageCosts = Dictionary(uniqueKeysWithValues: page.typedRows.map { ($0.sourceID, rowCost($0)) })
+            guard pageCosts.values.allSatisfy({ $0 >= 0 }) else {
+                _ = store.fail(request, currentScope: currentScope, reason: "History display cost was invalid.", disposition: .invalidResponse)
+                publish(status: .readerFailed); return
+            }
+            var ids: [UUID] = [], total = 0, nextCosts: [UUID: Int] = [:]
+            for row in candidate.rows {
+                guard let cost = pageCosts[row.source.sourceID] else {
+                    _ = store.fail(request, currentScope: currentScope, reason: "History display identity was invalid.", disposition: .invalidResponse)
+                    publish(status: .readerFailed); return
+                }
+                nextCosts[row.id] = cost
+            }
+            for row in candidate.rows {
+                let cost = nextCosts[row.id]!
+                if ids.count < Window.maximumPaintedRows, cost <= Window.maximumPaintedCost - total {
+                    ids.append(row.id); total += cost
+                } else { break }
+            }
+            if !candidate.rows.isEmpty && ids.isEmpty {
+                _ = store.fail(request, currentScope: currentScope, reason: "The source row exceeded the bounded display budget.")
+                publish(status: .cacheLimit); return
+            }
+            // No rowCost callback can swap the source/native binding and still
+            // commit the captured reply. No viewport/restore evidence is made up.
+            guard freshScope() == currentScope, installed == binding, runEpoch == intentRun,
+                  store.inFlight == request, batch.token == token, freshViewportToken() == nativeToken else {
+                if freshScope() != currentScope { retire() }
+                else {
+                    _ = store.fail(request, currentScope: currentScope, reason: "The empty history binding changed during display preparation.")
+                    publish(status: .viewportRequired)
+                }
+                return
+            }
+            store = candidate; costs = nextCosts; runEpoch = UUID()
+            let nextToken = ids.isEmpty ? token : Window.Token(presentation: UUID(), publication: 0, interaction: 0)
+            publicationSequence = 0
+            let paintedIDs = Set(ids)
+            batch = makeBatch(token: nextToken, browsing: true, ids: ids, anchor: nil,
+                bodyLimited: batch.bodyPreviewLimited || page.bodyPreviewLimited,
+                sourceLimited: batch.sourceLimited || page.storePage.metadata.limitation != nil,
+                painted: candidate.rows.filter { paintedIDs.contains($0.id) }, status: .ready)
+            // Deliberately no follow-up read. Another empty reply needs another
+            // explicit Older action; nonempty replies need real native admission.
         }
     }
 

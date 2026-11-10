@@ -26,7 +26,7 @@ Flags:
       --ledger                Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.
   -n, --limit string          Limit: sessions listed, or turns shown with --view (0 = sensible default). (default "0")
       --model string          With --analyze: LLM provider (claude|gemini|openai|local|auto). (default "auto")
-      --page                  With --view --json --agent codex and an exact --session: load one local display-history page without a model turn.
+      --page                  With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn.
       --rollback-learning     Deactivate the learned Matrix scorer; deterministic edges remain intact.
       --same-model            With --label: pair records the same historical model.
       --score float           With --label: deterministic similarity shown when judged (0..1).

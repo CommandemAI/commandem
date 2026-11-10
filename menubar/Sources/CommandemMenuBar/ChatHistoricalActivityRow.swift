@@ -17,6 +17,9 @@ struct ChatHistoricalActivityRow: View, Equatable {
         VStack(alignment: .leading, spacing: 4) {
             Text(ChatHistoryRows.activityTitle(message))
                 .font(.caption.weight(.semibold))
+            if let note = ChatHistoryRows.activitySourceNote(message) {
+                Text(note).font(.caption2)
+            }
             if !shown.isEmpty {
                 Text(shown)
                     .font(.system(size: 11, design: .monospaced))
@@ -33,7 +36,7 @@ struct ChatHistoricalActivityRow: View, Equatable {
                     .font(.caption2)
             }
             if message.messageBodyTruncated {
-                Text("The saved source preview is truncated.")
+                Text(ChatHistoryRows.previewLimitNote)
                     .font(.caption2)
             }
         }

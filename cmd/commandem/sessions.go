@@ -893,6 +893,10 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		return cmdLocalSessions(*cfg, view, sessionID, n, jsonOut)
 	}
 
+	if page && agent == "claude" {
+		before, _ := cmd.Flags().GetString("before")
+		return cmdClaudeHistoryPage(*cfg, sessionID, n, agentHome, resolvedAccount, before)
+	}
 	var refreshAttempt *matrixRefreshAttempt
 	if graph {
 		refreshAttempt = beginMatrixRefresh("project", "graph_project")

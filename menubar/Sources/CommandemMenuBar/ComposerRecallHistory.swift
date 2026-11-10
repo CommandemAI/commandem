@@ -36,8 +36,8 @@ final class ComposerRecallHistory {
     }
 
     func bind(scope: HistoryPageStore.Scope, metadata: ChatHistoryPageMetadata) {
-        guard scope.provider == "codex",
-              let validated = try? metadata.validated(account: scope.account, session: scope.session) else {
+        guard ["codex", "claude"].contains(scope.provider),
+              let validated = try? metadata.validated(account: scope.account, session: scope.session, provider: scope.provider) else {
             retire()
             status = "Saved input history is unavailable for this session."
             return

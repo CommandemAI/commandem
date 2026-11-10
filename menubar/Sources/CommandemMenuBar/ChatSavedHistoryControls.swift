@@ -61,7 +61,12 @@ struct ChatSavedHistoryControls: View {
             return "History cannot move while these rows are protected. Move within the document or jump to latest."
         default: break
         }
-        if batch.sourceLimited { return "The source limits this part of saved history." }
+        if batch.sourceLimited {
+            if batch.availability == .end && !batch.hasCachedBefore {
+                return "Start of available saved history. Some source records were omitted or limited."
+            }
+            return "The source limited or omitted some records. Older can continue when an advancing source cursor is available."
+        }
         if batch.hasUnloadedAfter { return "A newer part of saved history is not loaded. Jump to latest to leave this window." }
         if batch.bodyPreviewLimited { return "Some saved source previews are truncated." }
         if batch.availability == .end && !batch.hasCachedBefore { return "Start of available saved history." }

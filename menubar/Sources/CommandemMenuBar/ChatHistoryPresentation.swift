@@ -178,6 +178,10 @@ final class ChatHistoryPresentation {
     }
     func requestOlder() {
         guard state.isAvailable, admitReading(readingBinding) else { return }
+        if let controller, controller.batch.browsing,
+           controller.batch.windowIDs.isEmpty, controller.batch.cachedRows.isEmpty {
+            controller.older(); refresh(controller); return
+        }
         viewport.requestOlder()
     }
     func retryOlder() {
@@ -213,6 +217,7 @@ final class ChatHistoryPresentation {
             // premise. Its first subsequent owned intent promotes browsing:true.
             activate(presentation: value.batch.token.presentation, browsing: false)
             refresh(value, bindingID: value.batch.token.presentation)
+            if ids.isEmpty { value.older(); refresh(value) } // this explicit Browse admits one source page
         } catch { refuse("Saved history could not be opened in a bounded window.") }
     }
 
@@ -239,6 +244,7 @@ final class ChatHistoryPresentation {
             order: values.map(\.id))
     }
     private func explicitWindow(_ order: [UUID]) throws -> [UUID] {
+        if order.isEmpty { return [] } // empty source is not EOF; explicit bootstrap owns its cursor
         var ids: [UUID] = [], cost = 0
         for id in order.prefix(HistoryReadingWindow.maximumPaintedRows) {
             guard let message = parentPayloads[id] else { throw Invalid.payload }
@@ -527,6 +533,15 @@ final class ChatHistoryPresentation {
         }
         var published = state
         if let bindingID { published.bindingID = bindingID }
+        if state.isBrowsing, state.batch?.windowIDs.isEmpty == true,
+           !next.windowIDs.isEmpty, state.bindingID != next.token.presentation {
+            // First real rows replace an EMPTY explicit reading document. A
+            // fresh identity remounts initial native storage; no old anchor or
+            // successful preservation receipt is fabricated.
+            published.bindingID = next.token.presentation
+            published.readingReserve = nil
+            activate(presentation: next.token.presentation, browsing: false)
+        }
         published.batch = next
         // Semantic MainActor refresh only: no View getter polls owner/stat.
         published.canRetryOlder = value.canRetryOlder
