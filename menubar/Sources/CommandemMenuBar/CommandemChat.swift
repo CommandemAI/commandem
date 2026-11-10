@@ -592,6 +592,8 @@ final class CommandemChat {
         }
     }
 
+    var mcpSubmittingID: String? = nil
+
     struct PendingConfirm: Identifiable, Equatable {
         let id: String   // confirm_id (claude's tool_use_id)
         let tool: String
@@ -609,6 +611,7 @@ final class CommandemChat {
         // menu (audit C3: a floor decision is per-call by construction).
         var floor: Bool = false
         var floorNote: String = ""
+        var elicitation: MCPRequest? = nil
     }
 
     // A plan-mode turn just finished (ExitPlanMode): the markdown plan
@@ -4483,6 +4486,8 @@ final class CommandemChat {
     // just the UI returning to the composer. If the write fails the
     // proxy still fails closed (denies) on its own timeout.
     func decide(_ id: String, allow: Bool, scope: String? = nil, pattern: String? = nil) {
+        // Generic command grants cannot answer MCP forms, even through a stale caller.
+        guard pendingConfirm?.elicitation == nil else { return }
         pendingConfirm = nil
         guard let stdin else { return }
         var payload: [String: Any] = [
@@ -4507,6 +4512,50 @@ final class CommandemChat {
         // silent app-freeze).
         let fh = stdin
         stdinQueue.async { try? fh.write(contentsOf: data) }
+    }
+
+    // Keep MCP input visible until the backend confirms resolution. The backend
+    // validates content against its own parsed schema and refuses standing grants.
+    func decideMCP(_ id: String, action: MCPConfirmationAction,
+                   content: [String: MCPConfirmationValue]?) {
+        guard let pending = pendingConfirm, pending.id == id,
+              let request = pending.elicitation, mcpSubmittingID != id, let stdin else { return }
+        guard action != .allow || request.unavailableReason == nil else { return }
+        struct Answer: Encodable {
+            let confirm_id: String
+            let decision: MCPConfirmationAction
+            let elicitation_content: [String: MCPConfirmationValue]?
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: Keys.self)
+                try c.encode(confirm_id, forKey: .confirm_id)
+                try c.encode(decision, forKey: .decision)
+                if let elicitation_content { try c.encode(elicitation_content, forKey: .elicitation_content) }
+                else { try c.encodeNil(forKey: .elicitation_content) }
+            }
+            enum Keys: String, CodingKey { case confirm_id, decision, elicitation_content }
+        }
+        let answer = Answer(confirm_id: id, decision: action,
+                            elicitation_content: action == .allow && request.mode != "url" ? content : nil)
+        guard var data = try? JSONEncoder().encode(answer), data.count <= 40 * 1024 else {
+            lastError = "MCP response could not be encoded within the supported size."
+            return
+        }
+        data.append(0x0A)
+        mcpSubmittingID = id
+        let fh = stdin
+        let responseGeneration = generation
+        let responseBytes = data
+        stdinQueue.async { [weak self] in
+            do { try fh.write(contentsOf: responseBytes) }
+            catch {
+                Task { @MainActor [weak self] in
+                    guard let self, self.generation == responseGeneration,
+                          self.pendingConfirm?.id == id, self.mcpSubmittingID == id else { return }
+                    self.mcpSubmittingID = nil
+                    self.lastError = "MCP response could not be delivered. The request remains pending."
+                }
+            }
+        }
     }
 
     // interrupt cancels the in-flight turn IN-BAND: it writes a control line
@@ -6196,6 +6245,7 @@ final class CommandemChat {
             // Mirrors the same guard the `plan` case already applies.
             if ev.historical != true, let id = ev.confirmID, !id.isEmpty {
                 flushHistory()
+                mcpSubmittingID = nil
                 pendingConfirm = PendingConfirm(
                     id: id,
                     tool: ev.tool ?? "tool",
@@ -6205,10 +6255,11 @@ final class CommandemChat {
                     elevated: ev.elevated ?? false,
                     elevatedNote: ev.elevatedNote ?? "",
                     floor: ev.floor ?? false,
-                    floorNote: ev.floorNote ?? "")
+                    floorNote: ev.floorNote ?? "",
+                    elicitation: ev.elicitation)
             }
         case "confirm_resolved":
-            if pendingConfirm?.id == ev.confirmID { pendingConfirm = nil }
+            if ev.historical != true, pendingConfirm?.id == ev.confirmID { pendingConfirm = nil; mcpSubmittingID = nil }
         case "plan":
             // Only surface a LIVE plan card. A REPLAYED (historical) ExitPlanMode
             // -- e.g. when switching to "Full auto" restarts + resumes the session
@@ -7137,6 +7188,7 @@ struct ChatEvent: Decodable {
     let earlierSteps: Int?
     let historyPage: ChatHistoryPageMetadataEnvelope?
     let noticeCategory: String?
+    let elicitation: MCPRequest?
     let confirmID: String?   // confirm: gated-tool request id
     let toolInput: String?   // tool/confirm: input preview
     let filePath: String?    // tool: absolute path a file tool touched (click-to-open)
@@ -7218,6 +7270,7 @@ struct ChatEvent: Decodable {
         case capabilities, provider, account
         case schemaVersion = "schema_version"
         case continuityReason = "continuity_reason"
+        case elicitation
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
         case filePath = "file_path"

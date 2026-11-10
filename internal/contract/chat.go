@@ -2,6 +2,7 @@ package contract
 
 import (
 	"github.com/Scarcrux/commandem/internal/chathistorywire"
+	"github.com/Scarcrux/commandem/internal/mcpelicitation"
 	"github.com/Scarcrux/commandem/internal/privacyrecovery"
 )
 
@@ -62,6 +63,7 @@ type ChatEvent struct {
 	PrivacyOverride     *ChatPrivacyOverride    `json:"privacy_override,omitempty"`
 	ConfirmID           string                  `json:"confirm_id,omitempty"`
 	ToolInput           string                  `json:"tool_input,omitempty"`
+	Elicitation         *mcpelicitation.Request `json:"elicitation,omitempty"`
 	FilePath            string                  `json:"file_path,omitempty"`
 	Diff                string                  `json:"diff,omitempty"`
 	Elevated            bool                    `json:"elevated,omitempty"`

@@ -37,6 +37,7 @@ import (
 	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/mcpelicitation"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
@@ -192,8 +193,9 @@ type ChatEvent struct {
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
-	ConfirmID string `json:"confirm_id,omitempty"`
-	ToolInput string `json:"tool_input,omitempty"` // tool/confirm: input preview
+	ConfirmID   string                  `json:"confirm_id,omitempty"`
+	ToolInput   string                  `json:"tool_input,omitempty"` // tool/confirm: input preview
+	Elicitation *mcpelicitation.Request `json:"elicitation,omitempty"`
 	// FilePath is the absolute path a file tool (Read/Edit/Write/NotebookEdit/
 	// MultiEdit) touched, extracted structurally from the tool input so the
 	// window can make it click-to-open and collect a "files touched this
@@ -648,9 +650,11 @@ type userTurn struct {
 // from a userTurn purely by a non-empty confirm_id, so the protocol
 // stays one line type per direction.
 type decisionLine struct {
-	ConfirmID string `json:"confirm_id"`
-	Decision  string `json:"decision"` // "allow" | "deny"
-	Reason    string `json:"reason,omitempty"`
+	// ElicitationContent is used only for a schema-bound MCP response; never a grant.
+	ElicitationContent json.RawMessage `json:"elicitation_content,omitempty"`
+	ConfirmID          string          `json:"confirm_id"`
+	Decision           string          `json:"decision"` // "allow" | "deny"
+	Reason             string          `json:"reason,omitempty"`
 	// Source is a categorical decision surface. Paired HTTP clients set it to
 	// mobile; the desktop leaves it empty and is classified as desktop_chat.
 	// It changes telemetry attribution only and grants no authority.

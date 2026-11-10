@@ -26929,4 +26929,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Native source follow-up preserves private lifetime and unknown saved-review ownership, shares merged Inbox/NeedsYou/Home counts and fixed Go transitions, and wraps only typed recovery details. Original Inbox method passes after fixture-only scoped hit-test reader correction; no product accessibility treatment, full navigation or owner-App claim. Prior failed captures/AX/control runs retained. Backend normal hooks passed at 3e8e497; native normal hooks and delivery remain separate."
     at = "2026-11-10T05:42:00Z"
+
+[[mission]]
+  id = "m-0195dde5"
+  title = "Handle MCP input requests with explicit typed consent"
+  status = "now"
+  note = "Owner trigger: missing Accept/Deny prevented a tool action and isolated demo access. The real adapter control reproduced JSON-RPC method-not-found for four MCP cases while ordinary command approval passed. Add bounded schema-bound input, explicit Accept/Decline/Cancel, no standing or Full-autonomy consent, and lifecycle cleanup. Actual production requestedSchema was not retained; device verification remains unsupported rather than fabricating proof."
+  issue = 0
+
+  [[mission.comment]]
+    text = "The adapter reproduced unsupported MCP interactions before command approval. Typed consent now supports bounded flat forms and explicit URL acknowledgement with Accept/Decline/Cancel; scopes and Full autonomy cannot substitute for consent. Fifty selected Go methods and seventy-four subcases, generated-client parity and scoped vet passed. Native card renders were inspected; the original native failure remains recorded. An owned two-arm calibration proved its live-pipe reader withheld bytes until EOF; the four failed methods then passed with only the fixture reader and expectation bookkeeping corrected. Normal private hooks and release qualification remain separate. Open: integration/install and original tool recovery, device-authenticated proof requests, and remote typed-form interaction. No production request schema or live recovery is claimed."
+    at = "2026-11-10T14:55:40Z"
+
 # <<< commandem roadmap <<<

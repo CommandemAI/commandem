@@ -50,6 +50,7 @@ data class ChatEvent (
     @SerialName("elevated_note")
     val elevatedNote: String? = null,
 
+    val elicitation: Elicitation? = null,
     val event: String? = null,
 
     @SerialName("failure_kind")
@@ -195,6 +196,61 @@ data class ChatEvent (
 
     @SerialName("user_message_id")
     val userMessageID: String? = null
+)
+
+@Serializable
+data class Elicitation (
+    @SerialName("elicitation_id")
+    val elicitationID: String? = null,
+
+    val fields: List<Field>? = null,
+    val message: String? = null,
+    val mode: String? = null,
+
+    @SerialName("server_name")
+    val serverName: String? = null,
+
+    @SerialName("unsupported_reason")
+    val unsupportedReason: String? = null,
+
+    val url: String? = null
+)
+
+@Serializable
+data class Field (
+    @SerialName("default_bool")
+    val defaultBool: Boolean? = null,
+
+    @SerialName("default_text")
+    val defaultText: String? = null,
+
+    val description: String? = null,
+    val format: String? = null,
+
+    @SerialName("max_items")
+    val maxItems: Long? = null,
+
+    @SerialName("max_length")
+    val maxLength: Long? = null,
+
+    val maximum: Double? = null,
+
+    @SerialName("min_items")
+    val minItems: Long? = null,
+
+    @SerialName("min_length")
+    val minLength: Long? = null,
+
+    val minimum: Double? = null,
+    val name: String? = null,
+
+    @SerialName("option_labels")
+    val optionLabels: List<String>? = null,
+
+    val options: List<String>? = null,
+    val required: Boolean? = null,
+    val title: String? = null,
+    val type: String? = null
 )
 
 @Serializable
