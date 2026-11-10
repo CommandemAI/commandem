@@ -23,6 +23,8 @@ func withAnnounceNames(parent *cobra.Command) *cobra.Command {
 	}
 	flags := func(fs *pflag.FlagSet) { fs.Bool("json", false, "Emit a named JSON object.") }
 	names.AddCommand(
+		leafCobra("ensure <project> <agent> <preference-key>", "Assign a permanent name to an observed durable tab; preserve existing names.", flags, cmdAnnounceNameEnsure),
+		leafCobra("rename <old> <new>", "Rename a tab while retaining old aliases and queued-note routing.", flags, cmdAnnounceNameRename),
 		leafCobra("set <name> <provider@UUID>", "Bind a new name to one unique observed ledger tab; never silently rebind an existing name.", flags, cmdAnnounceNameSet),
 		leafCobra("ls", "Inspect permanent tab names, including offline tabs; read-only and not a liveness check.", flags, cmdAnnounceNameList),
 	)
@@ -355,4 +357,33 @@ func attachAnnounceLaneNames(snapshot *chatlanes.Snapshot) string {
 		sort.Strings(lane.Names)
 	}
 	return "available"
+}
+
+func cmdAnnounceNameEnsure(cmd *cobra.Command, args []string) int {
+	if len(args) != 3 || !announceNameFlagsOnlyJSON(cmd) {
+		fmt.Fprintln(os.Stderr, "commandem: announce name ensure requires project, agent and preference key; only --json is accepted")
+		return 2
+	}
+	b, err := announce.EnsureName(args[0], args[1], args[2])
+	return printAnnounceNameMutation(cmd, b, err)
+}
+func cmdAnnounceNameRename(cmd *cobra.Command, args []string) int {
+	if len(args) != 2 || !announceNameFlagsOnlyJSON(cmd) {
+		fmt.Fprintln(os.Stderr, "commandem: announce name rename requires old and new name; only --json is accepted")
+		return 2
+	}
+	b, err := announce.RenameName(strings.TrimPrefix(args[0], "@"), strings.TrimPrefix(args[1], "@"))
+	return printAnnounceNameMutation(cmd, b, err)
+}
+func printAnnounceNameMutation(cmd *cobra.Command, b announce.NameBinding, err error) int {
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if asJSON {
+		return emitJSON(map[string]any{"schema_version": 1, "binding": b})
+	}
+	fmt.Printf("@%s names this tab; old aliases remain reachable.\n", b.Name)
+	return 0
 }

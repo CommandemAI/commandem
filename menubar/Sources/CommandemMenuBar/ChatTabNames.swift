@@ -52,7 +52,8 @@ actor ChatTabNameReader {
         let name: String
         let project: String
         let preferenceKey: String
-        enum CodingKeys: String, CodingKey { case name, project, preferenceKey = "preference_key" }
+        let aliasFor: String?
+        enum CodingKeys: String, CodingKey { case name, project, preferenceKey = "preference_key", aliasFor = "alias_for" }
     }
     private struct Envelope: Decodable {
         let schemaVersion: Int
@@ -71,7 +72,7 @@ actor ChatTabNameReader {
             let projectBytes = Data(project.utf8)
             let keyBytes = Data(preferenceKey.utf8)
             return .available(bindings.filter {
-                Data($0.project.utf8) == projectBytes && Data($0.preferenceKey.utf8) == keyBytes
+                ($0.aliasFor == nil || $0.aliasFor == "") && Data($0.project.utf8) == projectBytes && Data($0.preferenceKey.utf8) == keyBytes
             }.map(\.name).sorted())
         }
     }
@@ -98,6 +99,13 @@ actor ChatTabNameReader {
             return CaptureResult(ok: result.ok && result.exitCode == 0, output: result.output)
         }
         self.clock = clock ?? { Date() }
+    }
+
+    func invalidate(commandemPath: String) {
+        let key = Data(commandemPath.utf8)
+        cache[key] = nil
+        flights[key]?.task.cancel()
+        flights[key] = nil
     }
 
     func lookup(commandemPath: String?, project: String, preferenceKey: String,

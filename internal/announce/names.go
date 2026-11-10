@@ -152,6 +152,7 @@ func namedTryLockRetrying(f *os.File) (bool, namedLockStats, error) {
 // Existing names cannot be silently moved to another tab by a later caller.
 type NameBinding struct {
 	Name          string    `json:"name"`
+	AliasFor      string    `json:"alias_for,omitempty"`
 	Project       string    `json:"project"`
 	PreferenceKey string    `json:"preference_key"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -275,6 +276,21 @@ func readNames(path string) ([]NameBinding, error) {
 			return nil, errors.New("announce: invalid or duplicate lane name binding")
 		}
 		seen[b.Name] = true
+	}
+	for _, b := range registry.Bindings {
+		if b.AliasFor == "" {
+			continue
+		}
+		found := false
+		for _, target := range registry.Bindings {
+			if target.Name == b.AliasFor && target.AliasFor == "" && target.Project == b.Project && target.PreferenceKey == b.PreferenceKey {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, errors.New("announce: invalid lane alias target")
+		}
 	}
 	sort.Slice(registry.Bindings, func(i, j int) bool { return registry.Bindings[i].Name < registry.Bindings[j].Name })
 	return registry.Bindings, nil

@@ -338,3 +338,13 @@ func TestAnnounceLanesNamesAreAdditiveAndExactTabScoped(t *testing.T) {
 	}
 	chatLanesTreeUnchanged(t, f.home, before)
 }
+
+func TestAnnounceNameEnsureRenameCLI(t *testing.T) {
+	chatLanesCLIIsolate(t)
+	namedCLIRequireSuccess(t, true, "announce", "name", "ensure", "Harbor", "codex", "Harbor", "--json")
+	namedCLIRequireSuccess(t, true, "announce", "name", "rename", "harbor-codex", "harbor-main", "--json")
+	r := chatLanesRun(t, true, "announce", "name", "rename", "harbor-main", "Bad Name", "--json")
+	if r.code == 0 || !strings.Contains(r.stderr, "lowercase") {
+		t.Fatalf("invalid rename: %+v", r)
+	}
+}
