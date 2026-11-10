@@ -20,26 +20,27 @@ import (
 )
 
 type Attempt struct {
-	Sequence     int                         `json:"sequence"`
-	Project      string                      `json:"project"`
-	Provider     string                      `json:"provider"`
-	Account      string                      `json:"account"`
-	ID           string                      `json:"id"`
-	ScopeID      string                      `json:"scope_id"`
-	SubjectKind  string                      `json:"subject_kind"`
-	SessionID    string                      `json:"session_id"`
-	MissionRef   string                      `json:"mission_ref"`
-	Base         string                      `json:"base"`
-	Candidate    string                      `json:"candidate"`
-	GateRevision string                      `json:"gate_revision"`
-	Status       string                      `json:"status"`
-	Reason       string                      `json:"reason"`
-	Files        []string                    `json:"files"`
-	Preflight    *gatecontract.GatePreflight `json:"preflight,omitempty"`
-	Baseline     *gatecontract.GateResult    `json:"baseline,omitempty"`
-	Result       *gatecontract.GateResult    `json:"result,omitempty"`
-	StartedAt    time.Time                   `json:"started_at"`
-	FinishedAt   time.Time                   `json:"finished_at"`
+	RecordUnavailable bool                        `json:"record_unavailable,omitempty"`
+	Sequence          int                         `json:"sequence"`
+	Project           string                      `json:"project"`
+	Provider          string                      `json:"provider"`
+	Account           string                      `json:"account"`
+	ID                string                      `json:"id"`
+	ScopeID           string                      `json:"scope_id"`
+	SubjectKind       string                      `json:"subject_kind"`
+	SessionID         string                      `json:"session_id"`
+	MissionRef        string                      `json:"mission_ref"`
+	Base              string                      `json:"base"`
+	Candidate         string                      `json:"candidate"`
+	GateRevision      string                      `json:"gate_revision"`
+	Status            string                      `json:"status"`
+	Reason            string                      `json:"reason"`
+	Files             []string                    `json:"files"`
+	Preflight         *gatecontract.GatePreflight `json:"preflight,omitempty"`
+	Baseline          *gatecontract.GateResult    `json:"baseline,omitempty"`
+	Result            *gatecontract.GateResult    `json:"result,omitempty"`
+	StartedAt         time.Time                   `json:"started_at"`
+	FinishedAt        time.Time                   `json:"finished_at"`
 }
 type capturedFile struct {
 	Name string
