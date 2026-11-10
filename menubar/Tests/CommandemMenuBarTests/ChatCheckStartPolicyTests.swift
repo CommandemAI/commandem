@@ -186,4 +186,53 @@ final class ChatCheckStartPolicyTests: XCTestCase {
             XCTAssertNil(TestPrefsOverride.defaults.object(forKey: ChatCheckScopePrefs.storageKey(context)))
         }
     }
+    func testFreshSessionEventRecoversExactOrdinaryResumeWithoutClearingQuarantine() throws {
+        try withFixture { context, make in
+            let prefs = TestPrefsOverride.defaults
+            XCTAssertTrue(ChatCheckScopePrefs.record(scopeID: scope, sessionID: sid, context: context))
+            XCTAssertFalse(ChatCheckScopePrefs.record(scopeID: "abcdef0123456789abcdef01", sessionID: sid, context: context))
+            let archive = prefs.data(forKey: ChatCheckScopePrefs.storageKey(context))
+            let quarantine = prefs.data(forKey: ChatCheckScopePrefs.refusedKey(context))
+            let checked = make(context)
+            start(checked, context, resume: sid)
+            XCTAssertFalse(checked.everStarted)
+            let fresh = make(context)
+            start(fresh, context)
+            admitted(fresh)
+            let ordinarySID = "synthetic-fresh-recovery-session"
+            // Existing real session-event parser/persistence boundary, with
+            // nil binary. No Process/provider or relaunch claim is made.
+            fresh.handle(Data("{\"event\":\"session\",\"session_id\":\"\(ordinarySID)\"}".utf8))
+            let preference = AgentAccountPrefs.sessionPreferenceKey(context.namespace, agent: context.agent, account: context.account)
+            let actual = ChatLiveSessionPrefs.id(for: context.project, agent: context.agent, preferenceKey: preference)
+            XCTAssertEqual(actual, ordinarySID, "healthy actual session event must save ordinary SID")
+            let resumed = make(context)
+            start(resumed, context, resume: actual)
+            admitted(resumed)
+            XCTAssertNil(resumed.checkScopeID)
+            for unknown in [sid, "unknown-possibly-checked-session", "@latest"] {
+                let refused = make(context)
+                start(refused, context, resume: unknown)
+                XCTAssertFalse(refused.everStarted, "fresh recovery must not bypass checked/unknown identity")
+            }
+            XCTAssertEqual(prefs.data(forKey: ChatCheckScopePrefs.storageKey(context)), archive)
+            XCTAssertEqual(prefs.data(forKey: ChatCheckScopePrefs.refusedKey(context)), quarantine)
+        }
+    }
+
+    func testFreshSessionEventCannotReclassifyKnownCheckedSIDAsOrdinary() throws {
+        try withFixture { context, make in
+            XCTAssertTrue(ChatCheckScopePrefs.record(scopeID: scope, sessionID: sid, context: context))
+            XCTAssertFalse(ChatCheckScopePrefs.record(scopeID: "abcdef0123456789abcdef01", sessionID: sid, context: context))
+            let fresh = make(context)
+            start(fresh, context)
+            admitted(fresh)
+            fresh.handle(Data("{\"event\":\"session\",\"session_id\":\"\(sid)\"}".utf8))
+            let resumed = make(context)
+            start(resumed, context, resume: sid)
+            XCTAssertFalse(resumed.everStarted)
+            XCTAssertNil(resumed.checkScopeID)
+        }
+    }
+
 }
