@@ -17,6 +17,8 @@ final class ChatHistoryNativeProjectionTests: XCTestCase {
         let viewport: ChatHistoryViewport
         let presentation: UUID
         let installed: () -> Void
+        var topInset: CGFloat = 0
+        var declaredInset: CGFloat = 0
         var body: some View {
             ScrollView {
                 TranscriptDocView(messages: messages, fontSizeName: "100",
@@ -24,8 +26,9 @@ final class ChatHistoryNativeProjectionTests: XCTestCase {
                     expandedRuns: expandedRuns, onToggleRun: nil,
                     historyViewport: viewport, historyPresentation: presentation,
                     onInstalledHistoryDocument: { _, _, _ in installed() },
-                    historyUnfoldToolRuns: false)
+                    historyUnfoldToolRuns: false, historyLeadingInset: declaredInset)
                     .frame(maxWidth: .infinity)
+                    .padding(.top, topInset)
             }
         }
     }
@@ -39,7 +42,7 @@ final class ChatHistoryNativeProjectionTests: XCTestCase {
         var admitted: [ChatHistoryViewport.Snapshot] = []
         var refused: [ChatHistoryViewport.Failure] = []
         init(messages: [CommandemChat.ChatMessage], expandedRuns: Set<UUID>, defaults: UserDefaults,
-             height: CGFloat = 96) {
+             height: CGFloat = 96, topInset: CGFloat = 0, declaredInset: CGFloat = 0) {
             self.messages = messages; self.expandedRuns = expandedRuns
             hosting = NSHostingView(rootView: AnyView(EmptyView()))
             hosting.frame = NSRect(x: 0, y: 0, width: 640, height: height)
@@ -55,7 +58,8 @@ final class ChatHistoryNativeProjectionTests: XCTestCase {
             viewport.activate(presentation: presentation, browsing: false,
                 isPresented: { true }, callbacks: callbacks)
             hosting.rootView = AnyView(Root(messages: messages, expandedRuns: expandedRuns,
-                viewport: viewport, presentation: presentation, installed: { [weak self] in self?.installs += 1 })
+                viewport: viewport, presentation: presentation, installed: { [weak self] in self?.installs += 1 },
+                topInset: topInset, declaredInset: declaredInset)
                 .defaultAppStorage(defaults))
             window.contentView = hosting
             window.setIsVisible(true)
@@ -164,6 +168,65 @@ final class ChatHistoryNativeProjectionTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(rows.map(\.maxY).max() ?? -.infinity, clip.maxY,
             "INSTRUMENT_INVALID: this short viewport must isolate aliases from the separate underfill defect")
         return rows
+    }
+
+    func testRendererOwnedLeadingInsetAdmitsActualZeroOriginButUnownedGapsRefuse() throws {
+        try withPrivateDefaults { defaults, source in
+            let baseline = Host(messages: source, expandedRuns: [], defaults: defaults)
+            defer { baseline.close() }
+            _ = try native(baseline)
+            XCTAssertNoThrow(try baseline.viewport.snapshotForAdoption(),
+                "INSTRUMENT_INVALID: the same installed source must admit without a top gap")
+
+            let owned = Host(messages: source, expandedRuns: [], defaults: defaults,
+                topInset: Space.md, declaredInset: Space.md)
+            defer { owned.close() }
+            let value = try native(owned)
+            let scroll = try XCTUnwrap(value.text.enclosingScrollView)
+            let document = try XCTUnwrap(scroll.documentView)
+            let frame = value.text.convert(value.text.bounds, to: document)
+            XCTAssertEqual(scroll.contentView.bounds.minY, 0, accuracy: 0.001)
+            XCTAssertEqual(frame.minY, document.bounds.minY + Space.md, accuracy: 0.001,
+                "INSTRUMENT_INVALID: measure the renderer's actual owned top padding")
+            XCTAssertGreaterThan(frame.maxY, scroll.contentView.bounds.maxY,
+                "INSTRUMENT_INVALID: this is a leading gap, not a wholly visible short document")
+            let installation = try XCTUnwrap(value.coordinator.sourceProjectionInstallation)
+            XCTAssertEqual(installation.readingGeometry(view: value.text, document: document)?.leadingStart,
+                Double(document.bounds.minY))
+            XCTAssertNoThrow(try owned.viewport.snapshotForAdoption(),
+                "OWNED_TOP_INSET: real clip zero must admit the renderer-owned 12-point padding")
+
+            // The same numeric gap without a renderer declaration is not owned.
+            let unowned = Host(messages: source, expandedRuns: [], defaults: defaults,
+                topInset: Space.md, declaredInset: 0)
+            defer { unowned.close() }
+            let other = try native(unowned)
+            let otherScroll = try XCTUnwrap(other.text.enclosingScrollView)
+            let otherDocument = try XCTUnwrap(otherScroll.documentView)
+            XCTAssertEqual(other.text.convert(other.text.bounds, to: otherDocument).minY,
+                otherDocument.bounds.minY + Space.md, accuracy: 0.001)
+            XCTAssertNil(other.coordinator.sourceProjectionInstallation?
+                .readingGeometry(view: other.text, document: otherDocument)?.leadingStart)
+            XCTAssertThrowsError(try unowned.viewport.snapshotForAdoption()) {
+                XCTAssertEqual($0 as? ChatHistoryViewport.Failure, .incompleteCoverage)
+            }
+
+            // Keep the genuine seal but move only this owned native frame.
+            // A declaration cannot authorize a different/middle-document hole.
+            let original = value.text.frame
+            let parent = try XCTUnwrap(value.text.superview)
+            let zero = parent.convert(NSPoint.zero, from: document)
+            let shifted = parent.convert(NSPoint(x: 0, y: Space.md), from: document)
+            value.text.setFrameOrigin(NSPoint(x: original.minX + shifted.x - zero.x,
+                y: original.minY + shifted.y - zero.y))
+            defer { value.text.setFrameOrigin(original.origin) }
+            XCTAssertEqual(value.text.convert(value.text.bounds, to: document).minY,
+                frame.minY + Space.md, accuracy: 0.001)
+            XCTAssertNil(installation.readingGeometry(view: value.text, document: document)?.leadingStart)
+            XCTAssertThrowsError(try owned.viewport.snapshotForAdoption()) {
+                XCTAssertEqual($0 as? ChatHistoryViewport.Failure, .incompleteCoverage)
+            }
+        }
     }
 
     func testActualFoldedRendererAliasesAdmitSnapshotAndOlderIntent() throws {

@@ -11,7 +11,7 @@ final class ChatHistoryReplayCohort {
         let project: String
         let provider: String
         let account: String
-        var isValid: Bool { !project.isEmpty && provider == "codex" && !account.isEmpty }
+        var isValid: Bool { !project.isEmpty && ["codex", "claude"].contains(provider) && !account.isEmpty }
     }
     /// The caller validates hello attribution and the resolved session event
     /// against its launch context before supplying this binding.
@@ -137,7 +137,7 @@ final class ChatHistoryReplayCohort {
               recordScope == nil || recordScope == scope else { return try reject(.scope) }
         guard metadataSeen, let metadata else { return try reject(.metadata) }
         guard metadata.provider == scope.context.provider else { return try reject(.scope) }
-        do { _ = try metadata.validated(account: scope.context.account, session: scope.session) }
+        do { _ = try metadata.validated(account: scope.context.account, session: scope.session, provider: scope.context.provider) }
         catch { return try reject(.metadata) }
         guard Set(staged.map(\.id)).count == staged.count else {
             return try reject(.identities)

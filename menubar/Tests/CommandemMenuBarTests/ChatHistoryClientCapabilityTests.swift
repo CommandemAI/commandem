@@ -29,7 +29,7 @@ final class ChatHistoryClientCapabilityTests: XCTestCase {
     }
 
     func testEveryOtherAgentRemovesInheritedCapability() {
-        for agent in ["", "claude", "gemini", "antigravity", "local", "unknown", "Codex", "codex "] {
+        for agent in ["", "gemini", "antigravity", "local", "unknown", "Codex", "codex "] {
             for ephemeral in [false, true] {
                 let result = ChatHistoryClientCapability.applying(to: [key: "pages-v1", "KEEP": "same"],
                                                                  agent: agent, usesEphemeralRetention: ephemeral)
@@ -57,7 +57,7 @@ final class ChatHistoryClientCapabilityTests: XCTestCase {
                                                              usesEphemeralRetention: false)
             XCTAssertEqual(input, snapshot)
             for (name, value) in input where name != key { XCTAssertEqual(result[name], value) }
-            XCTAssertEqual(result.count, input.count - (agent == "codex" ? 0 : 1))
+            XCTAssertEqual(result.count, input.count - (["codex", "claude"].contains(agent) ? 0 : 1))
         }
     }
 

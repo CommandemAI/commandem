@@ -347,7 +347,7 @@ struct ChatMessageRow: View, Equatable {
             bubbleRow
         }
         if ChatHistoryTranscriptPolicy.showsPreviewDisclosure(message) {
-            Text("The saved source preview is truncated.")
+            Text(ChatHistoryRows.previewLimitNote)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1719,7 +1719,8 @@ struct ChatTranscriptView: View, Equatable {
                                                   newMarker: marker, foldSteps: folds)
                                           },
                                           historyUnfoldToolRuns: browsing && !(history?.preservesFoldedRuns ?? false),
-                                          historyReadingReserve: browsing ? history?.readingReserve : nil)
+                                          historyReadingReserve: browsing ? history?.readingReserve : nil,
+                                          historyLeadingInset: hiddenCount == 0 ? Space.md : 0)
                             // This is the actual proxy-owning scope. Reuse the
                             // existing explicit Latest policy and bottom target.
                             .environment(\.chatHistoryContextMenuRoutes,

@@ -21,6 +21,11 @@ enum ChatHistoryDocument {
             .font: style.chrome, .foregroundColor: NSColor.secondaryLabelColor,
             .paragraphStyle: paragraph
         ]))
+        if let note = ChatHistoryRows.activitySourceNote(message) {
+            out.append(NSAttributedString(string: note + "\n", attributes: [
+                .font: style.chrome, .foregroundColor: NSColor.tertiaryLabelColor
+            ]))
+        }
         let shown = ChatHistoryRows.activityBody(message, expanded: expanded)
         if !shown.isEmpty {
             out.append(NSAttributedString(string: shown + "\n", attributes: [
@@ -39,7 +44,7 @@ enum ChatHistoryDocument {
             ]))
         }
         if message.messageBodyTruncated {
-            out.append(NSAttributedString(string: "The saved source preview is truncated.\n", attributes: [
+            out.append(NSAttributedString(string: ChatHistoryRows.previewLimitNote + "\n", attributes: [
                 .font: style.chrome, .foregroundColor: NSColor.tertiaryLabelColor
             ]))
         }

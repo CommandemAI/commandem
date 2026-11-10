@@ -1133,7 +1133,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
-				fs.Bool("page", false, "With --view --json --agent codex and an exact --session: load one local display-history page without a model turn.")
+				fs.Bool("page", false, "With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn.")
 				fs.String("before", "", "With --page: opaque continuation returned by the preceding page; omitted loads the recent page.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
 				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")

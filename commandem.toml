@@ -26681,5 +26681,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-71abd921"
     title = "Restore bounded older-history paging in the active renderer and Claude source"
+    done = true
+
+  [[mission.task]]
+    id = "t-71abd922"
+    title = "Complete coordinator-owned combined qualification and delivery"
 
 # <<< commandem roadmap <<<

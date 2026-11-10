@@ -1727,6 +1727,7 @@ final class CommandemChat {
     @ObservationIgnored private let historyReplay = ChatHistoryReplayCohort()
     @ObservationIgnored private var historyReuse: ChatHistoryReplayCohort.BoundMessages?
     @ObservationIgnored private var historyHelloMatches = false
+    @ObservationIgnored private var historyDisplaySession: String?
     private(set) var savedHistory: ChatHistoryReplayCohort.Projection?
     private(set) var savedHistoryFailure: String?
 
@@ -1785,7 +1786,8 @@ final class CommandemChat {
         var out = m
         if m.text.count > historicalTextCap {
             out.text = String(m.text.prefix(historicalTextCap)) +
-                "\n\n… (truncated; full text via `commandem sessions --view`)"
+                "\n\n… (truncated saved display preview)"
+            out.messageBodyTruncated = true
         }
         // toolResult was only ever bounded by the Go proxy's 8KB wire cap --
         // attached AFTER this bounding on the live path, and never enforced
@@ -1793,6 +1795,7 @@ final class CommandemChat {
         // here so a cached/historical row can't smuggle an unbounded dump.
         if let r = m.toolResult, r.count > 8_000 {
             out.toolResult = String(r.prefix(8_000)) + "…"
+            out.messageBodyTruncated = true
         }
         return out
     }
@@ -5449,7 +5452,7 @@ final class CommandemChat {
             // Non-JSON lines are genuinely unknown transport noise: skip
             // silently for forward-compat.
             if (try? JSONSerialization.jsonObject(with: data)) != nil {
-                if lastStartArgs?.agent == "codex", historyReplay.generation == generation {
+                if ["codex", "claude"].contains(lastStartArgs?.agent ?? ""), historyReplay.generation == generation {
                     rejectSavedHistoryReplay()
                 }
                 lastError = "chat event decode failed: \(error)"
@@ -5459,7 +5462,7 @@ final class CommandemChat {
         defer { mentionEvent?(ev.event) }
         // Observe replay ownership BEFORE existing privacy/steering early
         // returns. Their actual behavior/order remains unchanged.
-        if ev.historical == true, lastStartArgs?.agent == "codex",
+        if ev.historical == true, ["codex", "claude"].contains(lastStartArgs?.agent ?? ""),
            historyReplay.generation == generation,
            !(["message", "history_activity"].contains(ev.event) && ev.historySourceRow != nil) {
             rejectSavedHistoryReplay()
@@ -5494,10 +5497,17 @@ final class CommandemChat {
         switch ev.event {
         case "hello":
             historyHelloMatches = lastStartArgs.map { args in
-                args.agent == "codex" && ev.provider == args.agent
+                ["codex", "claude"].contains(args.agent) && ev.provider == args.agent
                     && ev.project == args.project && ev.account == args.account
                     && ev.incognito != true && !args.privacyMode.usesEphemeralRetention
             } ?? false
+            // Local display identity only. A Claude hello does not prove the
+            // provider accepted a SID and must not update live prefs/check scope.
+            historyDisplaySession = historyHelloMatches ? ev.resumed : nil
+            if let requestedResume, requestedResume != "@latest", !requestedResume.isEmpty,
+               lastStartArgs?.agent == "claude", historyDisplaySession != requestedResume {
+                historyHelloMatches = false; historyDisplaySession = nil
+            }
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
             limitResumeObservedAccount = ev.account.map(Self.limitResumeAccount)
@@ -6365,7 +6375,7 @@ final class CommandemChat {
             rebuildFilesTouched(from: bounded)  // keep the files list in sync with a restored transcript
             preloadedSID = resume
         }
-        if let args = lastStartArgs, args.agent == "codex",
+        if let args = lastStartArgs, ["codex", "claude"].contains(args.agent),
            !args.privacyMode.usesEphemeralRetention {
             historyReplay.begin(generation: generation,
                 context: .init(project: args.project, provider: args.agent, account: args.account),
@@ -6426,11 +6436,13 @@ final class CommandemChat {
 #endif
 
     private func savedHistorySourceScope() -> ChatHistoryReplayCohort.Scope? {
-        guard historyHelloMatches, let args = lastStartArgs, args.agent == "codex",
-              !args.privacyMode.usesEphemeralRetention, let sessionID,
-              !sessionID.isEmpty, sessionID != "@latest" else { return nil }
+        guard historyHelloMatches, let args = lastStartArgs, ["codex", "claude"].contains(args.agent),
+              !args.privacyMode.usesEphemeralRetention else { return nil }
+        let displaySession = args.agent == "claude" ? historyDisplaySession : sessionID
+        guard let displaySession, !displaySession.isEmpty, displaySession != "@latest",
+              args.agent != "claude" || sessionID == nil || sessionID == displaySession else { return nil }
         return .init(context: .init(project: args.project, provider: args.agent, account: args.account),
-                     session: sessionID)
+                     session: displaySession)
     }
 
     private func retireSavedHistory() {
@@ -6441,6 +6453,7 @@ final class CommandemChat {
         savedHistory = nil
         savedHistoryFailure = nil
         historyHelloMatches = false
+        historyDisplaySession = nil
         historyReplay.retire()
     }
 
@@ -6453,7 +6466,7 @@ final class CommandemChat {
     }
 
     private func consumeSavedHistoryEvent(_ event: ChatEvent) -> Bool {
-        guard lastStartArgs?.agent == "codex", historyReplay.generation == generation else { return false }
+        guard ["codex", "claude"].contains(lastStartArgs?.agent ?? ""), historyReplay.generation == generation else { return false }
         if event.event == "history_page" {
             historyReplay.recordMetadata(event.historyPage, generation: generation)
             return true

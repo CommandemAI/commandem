@@ -8,7 +8,7 @@ enum ChatHistoryClientCapability {
     static func applying(to environment: [String: String], agent: String,
                          usesEphemeralRetention: Bool) -> [String: String] {
         var result = environment
-        if agent == "codex", !usesEphemeralRetention {
+        if ["codex", "claude"].contains(agent), !usesEphemeralRetention {
             result[environmentKey] = supportedValue
         } else {
             // Never let an inherited display opt-in escape to another provider

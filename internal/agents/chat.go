@@ -476,7 +476,7 @@ type ChatOpts struct {
 	Mode                 string // claude permission mode; "" -> "default"
 	ResumeID             string // optional: resume a prior claude session id
 	// PagedHistoryDisplay declares that this caller can consume source-paged
-	// Codex replay. False keeps the shipped legacy message replay for old
+	// Claude/Codex replay. False keeps the shipped legacy message replay for old
 	// clients. Only the CLI entry translates the exact environment version;
 	// direct library callers never inherit this display capability implicitly.
 	PagedHistoryDisplay bool
@@ -1454,7 +1454,7 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 					txt, images := flattenToolResult(c.Content)
 					txt, truncated := capText(txt)
 					if truncated {
-						txt += "\n... (truncated; full output via commandem sessions --view)"
+						txt += "\n... (preview truncated; complete output remains in the local provider transcript)"
 					}
 					fk := ""
 					if c.IsError {
@@ -2272,12 +2272,19 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// uses) and emit them as historical messages before live events.
 	histCount := 0
 	if opts.ResumeID != "" {
-		for _, e := range replayHistory(opts.AgentHome, opts.WorkingDir, opts.ResumeID) {
+		events, page, replayErr := replayClaudeDisplay(opts)
+		if replayErr != nil {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Claude transcript could not be loaded locally. The saved session itself was not replaced."})
+		}
+		for _, e := range events {
 			emit(e)
 			if e.Event == "message" {
 				tail.add(e.Role, e.Text) // seed sidecar context from history
 			}
 			histCount++
+		}
+		if page != nil {
+			emit(ChatEvent{Event: "history_page", Ts: nowRFC(), HistoryPage: page})
 		}
 	}
 	tlog(fmt.Sprintf("replayed %d historical events", histCount))

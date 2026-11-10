@@ -507,7 +507,7 @@ extension TranscriptToolRunTests {
 /// resumed session's saved rollout replays dozens of empty `thinking`
 /// activity records (Codex stores reasoning as `encrypted_content` only for
 /// most turns), each of which used to print its own
-/// "Thinking (partial history) / This source record contains no display
+/// "Saved reasoning / This source record contains no display
 /// text." line and bury the real assistant messages. These records fold the
 /// same way a tool-call run folds, but unconditionally (even a single one).
 extension TranscriptToolRunTests {
@@ -607,7 +607,7 @@ extension TranscriptToolRunTests {
     // UPDATED (owner screenshot 2026-10-30, "why is a resumed Codex chat's
     // paged older history never condensing"): the tool_call/tool_output
     // pairs in this SAME fixture used to each render their own standalone
-    // "Tool call: ... (partial history)" / "Tool output (partial history)"
+    // "Tool call: ... (partial history)" / "Saved tool output"
     // row -- condensing never reached them (see `isToolRunMember`'s doc
     // comment). They now fold into one combined step group, same as the
     // live-tool-run fold; the per-call "Encrypted agent message to ..."
@@ -650,9 +650,9 @@ extension TranscriptToolRunTests {
         XCTAssertFalse(text.contains("1 reasoning step"),
                        "the interleaved record must not become a separate encrypted singleton")
         XCTAssertTrue(text.contains("2 steps"), "the two tool invocations fold into one condensed step group")
-        XCTAssertFalse(text.contains("Tool call: exec (partial history)"),
+        XCTAssertFalse(text.contains("Saved tool call: exec"),
                        "a folded tool_call no longer renders its own standalone title")
-        XCTAssertFalse(text.contains("Tool output (partial history)"),
+        XCTAssertFalse(text.contains("Saved tool output"),
                        "a folded tool_output no longer renders its own standalone title")
         XCTAssertFalse(text.contains("Encrypted agent message to queue_reconcile"),
                        "the per-call summary hides behind the fold, like any other tool run, until expanded")
@@ -697,15 +697,15 @@ extension TranscriptToolRunTests {
         XCTAssertTrue(doc.string.contains("2 steps"), "the two tool calls fold into one condensed group")
         XCTAssertTrue(doc.string.contains("exec"), "the folded label names the tools that ran")
         XCTAssertTrue(doc.string.contains("send_message"))
-        XCTAssertFalse(doc.string.contains("Tool call: exec (partial history)"))
-        XCTAssertFalse(doc.string.contains("Tool output (partial history)"))
+        XCTAssertFalse(doc.string.contains("Saved tool call: exec"))
+        XCTAssertFalse(doc.string.contains("Saved tool output"))
         XCTAssertTrue(doc.string.contains("Drafting the reply"),
                       "the sandwiched thinking row still displays inline, never absorbed")
         XCTAssertTrue(doc.string.contains("All done."), "the real final answer stays visible")
     }
 
     // Owner report 2026-10-30/31, exact shape: a condensed "⚙ 12 steps" tool
-    // run, THEN six consecutive "Thinking (partial history) / **...**" rows
+    // run, THEN six consecutive "Saved reasoning / **...**" rows
     // printed one per row (raw, unstripped markdown bold), THEN an assistant
     // message, then more such rows. CONVICTED mechanism: `thinkingRunHeads`
     // (then still `emptyThinkingRunHeads`) only ever folded EMPTY thinking
@@ -729,7 +729,7 @@ extension TranscriptToolRunTests {
                                       policy: .init(canRetry: false, expanded: [], expandedTools: []))
         let text = doc.string
         XCTAssertTrue(text.contains("6 reasoning steps"), "one combined summary line names the count")
-        XCTAssertEqual(text.components(separatedBy: "Thinking (partial history)").count - 1, 0,
+        XCTAssertEqual(text.components(separatedBy: "Saved reasoning").count - 1, 0,
                        "the per-row title is not repeated six times -- folded into the summary instead")
         XCTAssertFalse(text.contains("**"), "no literal, unstripped markdown bold markers survive the fold")
         XCTAssertTrue(text.contains("Deployed successfully; rollback plan is in place."),

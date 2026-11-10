@@ -11,7 +11,7 @@ enum HistoryPageFetch {
         let limit: Int
 
         var arguments: [String] {
-            var args = ["sessions", "--view", "--page", "--json", "--agent", "codex",
+            var args = ["sessions", "--view", "--page", "--json", "--agent", request.scope.provider,
                         "--account", request.scope.account, "--session", request.scope.session,
                         "--limit", String(limit), "--before", request.before]
             if request.scope.workbench { args.append("--workbench") }
@@ -20,10 +20,10 @@ enum HistoryPageFetch {
         }
         var valid: Bool {
             let scope = request.scope
-            return scope.provider == "codex" && !scope.account.isEmpty && !scope.session.isEmpty
+            return ["codex", "claude"].contains(scope.provider) && !scope.account.isEmpty && !scope.session.isEmpty
                 && !scope.project.isEmpty && !scope.commandemIdentity.isEmpty
                 && !request.before.isEmpty && request.before.utf8.count <= HistoryPageWire.cursorLimit
-                && ["response_item", "event_msg"].contains(representation)
+                && HistoryPageWire.supports(provider: scope.provider, representation: representation)
                 && (1...HistoryPageWire.rowLimit).contains(limit)
                 && ![scope.account, scope.session, scope.project, scope.commandemIdentity, request.before]
                     .contains(where: { $0.contains("\0") })
@@ -56,7 +56,7 @@ enum HistoryPageFetch {
         let decoded = await Task.detached(priority: .utility) {
             let expected = HistoryPageWire.Expected(account: input.request.scope.account,
                 session: input.request.scope.session, representation: input.representation,
-                before: input.request.before)
+                before: input.request.before, provider: input.request.scope.provider)
             do {
                 let page = try HistoryPageWire.decode(capture.output, exitCode: exitCode,
                                                       expected: expected, decodedRow: decodedRow)

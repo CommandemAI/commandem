@@ -49,12 +49,12 @@ struct ChatHistoryPageMetadata: Decodable {
     }
     enum Invalid: Error { case repeatedRows, binding, schema, representation, cursor, limits, accounting }
 
-    func validated(account expectedAccount: String, session expectedSession: String) throws
+    func validated(account expectedAccount: String, session expectedSession: String, provider expectedProvider: String = "codex") throws
         -> HistoryPageStore.Metadata {
         guard schemaVersion == 1, sourceCurrent else { throw Invalid.schema }
-        guard provider == "codex", !expectedAccount.isEmpty, !expectedSession.isEmpty,
+        guard provider == expectedProvider, ["codex", "claude"].contains(expectedProvider), !expectedAccount.isEmpty, !expectedSession.isEmpty,
               account == expectedAccount, session == expectedSession else { throw Invalid.binding }
-        guard ["response_item", "event_msg"].contains(representation) else { throw Invalid.representation }
+        guard HistoryPageWire.supports(provider: provider, representation: representation) else { throw Invalid.representation }
         let cursor = nextCursor?.isEmpty == true ? nil : nextCursor
         guard (cursor?.utf8.count ?? 0) <= HistoryPageWire.cursorLimit,
               hasMore || cursor == nil else { throw Invalid.cursor }
@@ -70,7 +70,8 @@ struct ChatHistoryPageMetadata: Decodable {
         let restricted = limits.contains { !provenanceOnly.contains($0.code) }
         guard !hasMore || cursor != nil || restricted else { throw Invalid.cursor }
         return .init(hasMore: hasMore, nextCursor: cursor,
-                     limitation: restricted ? "The source reported a history display limit." : nil)
+                     limitation: restricted ? "The source reported a history display limit." : nil,
+                     continuableLimit: HistorySourceContinuationPolicy.permits(provider: provider, limits: limits))
     }
 }
 

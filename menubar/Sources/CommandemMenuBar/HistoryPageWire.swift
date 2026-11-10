@@ -13,6 +13,15 @@ enum HistoryPageWire {
         let session: String
         let representation: String // pin from matching initial replay metadata
         let before: String
+        let provider: String
+        init(account: String, session: String, representation: String, before: String, provider: String = "codex") {
+            self.account = account; self.session = session; self.representation = representation
+            self.before = before; self.provider = provider
+        }
+    }
+    static func supports(provider: String, representation: String) -> Bool {
+        (provider == "codex" && ["response_item", "event_msg"].contains(representation))
+            || (provider == "claude" && representation == "claude_jsonl")
     }
 
     enum Rejection: Error {
@@ -179,9 +188,9 @@ enum HistoryPageWire {
         }
         guard exitCode == 0, let page = envelope.page else { throw Rejection.exit }
         guard page.schema == 1 else { throw Rejection.schema }
-        guard page.provider == "codex", !expected.account.isEmpty, !expected.session.isEmpty,
+        guard page.provider == expected.provider, ["codex", "claude"].contains(expected.provider), !expected.account.isEmpty, !expected.session.isEmpty,
               page.account == expected.account, page.session == expected.session else { throw Rejection.binding }
-        guard ["response_item", "event_msg"].contains(expected.representation),
+        guard supports(provider: expected.provider, representation: expected.representation),
               page.representation == expected.representation else { throw Rejection.representation }
         guard page.sourceCurrent else { throw Rejection.sourceChanged }
         let a = page.accounting
@@ -228,7 +237,8 @@ enum HistoryPageWire {
         guard page.bodyPreviewLimited || !page.rows.contains(where: { $0.messageBodyTruncated == true })
             else { throw Rejection.metadata }
         return .page(Page(storePage: .init(rows: rows, metadata: .init(hasMore: page.hasMore,
-            nextCursor: cursor, limitation: limitation)), representation: page.representation,
+            nextCursor: cursor, limitation: limitation,
+            continuableLimit: HistorySourceContinuationPolicy.permits(provider: page.provider, limits: page.limits))), representation: page.representation,
             bodyPreviewLimited: page.bodyPreviewLimited, limits: page.limits,
             accounting: page.accounting, typedRows: page.rows))
     }

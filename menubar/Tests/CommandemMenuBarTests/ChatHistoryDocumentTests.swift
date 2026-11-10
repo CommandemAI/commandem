@@ -42,7 +42,7 @@ final class ChatHistoryDocumentTests: XCTestCase {
         message.toolName = "ExampleTool"
         message.toolInput = "first line\nsecond line"
         let folded = ChatHistoryDocument.fragment(message, style: style, expanded: false)
-        XCTAssertTrue(folded.string.contains("Tool call: ExampleTool (partial history)"))
+        XCTAssertTrue(folded.string.contains("Saved tool call: ExampleTool"))
         XCTAssertTrue(folded.string.contains("first line"))
         XCTAssertFalse(folded.string.contains("second line"), "the collapsed view shows only the first line")
         XCTAssertTrue(folded.string.contains("Expand excerpt"))
@@ -64,7 +64,7 @@ final class ChatHistoryDocumentTests: XCTestCase {
         message.historyReportedError = true
         message.messageBodyTruncated = true
         let result = ChatHistoryDocument.fragment(message, style: style, expanded: false).string
-        XCTAssertTrue(result.contains("Tool output (partial history)"))
+        XCTAssertTrue(result.contains("Saved tool output"))
         XCTAssertTrue(result.contains("This source record reports a tool error."))
         XCTAssertTrue(result.contains("The saved source preview is truncated."))
         XCTAssertFalse(result.contains("✓"))
@@ -91,7 +91,7 @@ final class ChatHistoryDocumentTests: XCTestCase {
     func testActualTextKitFragmentRoutesPartialActivityToNeutralRenderer() {
         let message = activity("tool_output", body: "independent source output")
         let result = TranscriptDoc.fragment(message, style: style).string
-        XCTAssertTrue(result.contains("Tool output (partial history)"))
+        XCTAssertTrue(result.contains("Saved tool output"))
         XCTAssertTrue(result.contains(message.text))
         XCTAssertFalse(result.contains("Assistant"))
         XCTAssertFalse(result.contains("✓"))

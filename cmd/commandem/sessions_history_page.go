@@ -6,6 +6,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -24,8 +25,8 @@ func validateSessionsHistoryPageFlags(cmd *cobra.Command) error {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	agent, _ := cmd.Flags().GetString("agent")
 	session, _ := cmd.Flags().GetString("session")
-	if !view || !jsonOut || agent != "codex" || session == "" {
-		return fmt.Errorf("--page requires --view --json --agent codex and an exact --session")
+	if !view || !jsonOut || (agent != "codex" && agent != "claude") || session == "" {
+		return fmt.Errorf("--page requires --view --json --agent claude or codex and an exact --session")
 	}
 	allowed := map[string]bool{"page": true, "before": true, "view": true, "json": true, "agent": true, "account": true, "session": true, "limit": true, "workbench": true}
 	var unsupported string
@@ -56,4 +57,17 @@ func cmdCodexHistoryPage(cfg registry.ProjectConfig, session string, limit int, 
 func emitSessionsHistoryPageError(code, reason string) int {
 	_ = emitJSON(map[string]any{"schema_version": 1, "history_page_error": map[string]string{"code": code, "reason": reason}})
 	return 1
+}
+
+func cmdClaudeHistoryPage(cfg registry.ProjectConfig, session string, limit int, home, account, before string) int {
+	page, err := agents.ClaudeHistoryPageForDisplay(home, cfg.WorkingDir, session, account, before, limit)
+	if err != nil {
+		code, reason := "source_unavailable", "The exact local transcript could not be read."
+		var refusal *claude.HistoryPageError
+		if errors.As(err, &refusal) {
+			code, reason = refusal.Code, refusal.Reason
+		}
+		return emitSessionsHistoryPageError(code, reason)
+	}
+	return emitJSON(map[string]any{"schema_version": 1, "history_page": page})
 }

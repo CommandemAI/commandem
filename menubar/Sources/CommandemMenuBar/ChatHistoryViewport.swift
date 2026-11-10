@@ -897,14 +897,15 @@ final class ChatHistoryViewport {
               sourceProjectionNow == nil || (currentSourceProjection() === projection
                   && sourceProjectionNow?() === sourceInstallation
                   && sourceInstallation?.readingGeometry(view: tv, document: document)?.body == owned?.body
-                  && sourceInstallation?.readingGeometry(view: tv, document: document)?.reserveEnd == owned?.reserveEnd) else {
+                  && sourceInstallation?.readingGeometry(view: tv, document: document)?.reserveEnd == owned?.reserveEnd
+                  && sourceInstallation?.readingGeometry(view: tv, document: document)?.leadingStart == owned?.leadingStart) else {
             throw Failure.staleSnapshot
         }
         return try Self.projectedSnapshot(rows: measured, currentIDs: currentIDs, token: token,
             origin: clip.minY, height: clip.height,
             documentMinY: Double(owned?.body.minY ?? frame.minY), documentMaxY: Double(owned?.body.maxY ?? frame.maxY),
             protectedIDs: protectedIDs.union(protectedIDsNow()).union(selectionIDsNow?() ?? []),
-            sourceProjection: projection, ownedReserveEnd: owned?.reserveEnd)
+            sourceProjection: projection, ownedReserveEnd: owned?.reserveEnd, ownedLeadingStart: owned?.leadingStart)
     }
 
     private func currentSourceProjection() -> TranscriptDoc.SourceProjection? {
@@ -928,7 +929,7 @@ final class ChatHistoryViewport {
     private static func projectedSnapshot(rows: [TranscriptReaderOracle.Row], currentIDs: [UUID], token: Token,
                          origin: Double, height: Double, documentMinY: Double, documentMaxY: Double,
                          protectedIDs: Set<UUID>, sourceProjection: TranscriptDoc.SourceProjection?,
-                         ownedReserveEnd: Double? = nil) throws -> Snapshot {
+                         ownedReserveEnd: Double? = nil, ownedLeadingStart: Double? = nil) throws -> Snapshot {
         try TranscriptReaderOracle.validate(rows, origin: origin, height: height)
         let paintedIDs: [UUID]
         if let sourceProjection {
@@ -966,7 +967,12 @@ final class ChatHistoryViewport {
         let ownedTrailingSpaceCoversViewport = sourceProjection != nil
             && documentMinY <= origin && documentMaxY <= origin + height
             && ownedReserveEnd.map { $0.isFinite && $0 >= origin + height && $0 > documentMaxY } == true
-        guard coversViewport || completeNativeDocumentVisible || ownedTrailingSpaceCoversViewport else { throw Failure.incompleteCoverage }
+        let ownedLeadingSpaceCoversViewport = sourceProjection != nil
+            && ownedLeadingStart.map { $0.isFinite && $0 <= origin && origin < documentMinY
+                && documentMinY - $0 == Double(Space.md) } == true
+            && documentMaxY >= origin + height && ordered.last!.maxY >= origin + height
+        guard coversViewport || completeNativeDocumentVisible || ownedTrailingSpaceCoversViewport
+            || ownedLeadingSpaceCoversViewport else { throw Failure.incompleteCoverage }
         guard protectedIDs.isSubset(of: Set(currentIDs)) else { throw Failure.unknownProtectedID }
         let anchor = try TranscriptReaderOracle.capture(ordered, origin: origin, height: height)
         let visible = Set(ordered.filter { $0.maxY > origin && $0.minY < origin + height }.map(\.id))
@@ -1309,7 +1315,8 @@ final class ChatHistoryViewport {
             origin: clip.minY, height: clip.height,
             documentMinY: Double(owned?.body.minY ?? frame.minY), documentMaxY: Double(owned?.body.maxY ?? frame.maxY),
             protectedIDs: protectedIDsNow().union(selectionIDsNow?() ?? []),
-            sourceProjection: proof.sourceInstallation.projection, ownedReserveEnd: owned?.reserveEnd)) != nil else { return false }
+            sourceProjection: proof.sourceInstallation.projection, ownedReserveEnd: owned?.reserveEnd,
+            ownedLeadingStart: owned?.leadingStart)) != nil else { return false }
         // rowsNow may enter TextKit/layout. A reentrant navigation or owner
         // change cannot turn its now-stale measurement into a trusted frame.
         guard needsNativeReadoption, currentToken == token,
@@ -1321,6 +1328,7 @@ final class ChatHistoryViewport {
               scrollView === scroll, scroll.documentView === document, scroll.contentView.bounds == clip,
               proof.sourceInstallation.readingGeometry(view: view, document: document)?.body == owned?.body,
               proof.sourceInstallation.readingGeometry(view: view, document: document)?.reserveEnd == owned?.reserveEnd,
+              proof.sourceInstallation.readingGeometry(view: view, document: document)?.leadingStart == owned?.leadingStart,
               currentToken == token, proof.epoch == nativeInstallationEpoch else { return false }
         frameTrusted = true // only the complete opaque-install proof admits this frame
         return true

@@ -88,6 +88,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// by SwiftUI -- see maybeLoadMore.
     var windowBase: Int = 0
     var onShowAllHistory: (() -> Void)?
+    var onBrowseSavedHistory: (() -> Void)? = nil
     /// Find-in-chat: scroll this message into view. A document has no per-row
     /// view to target, so the assembly hands back character ranges instead.
     var findScrollTarget: UUID?
@@ -353,6 +354,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var actions: ChatRowActions?
         var messages: [CommandemChat.ChatMessage] = []
         var onShowAllHistory: (() -> Void)?
+        var onBrowseSavedHistory: (() -> Void)?
+        var sourceHistoryRequested = false
         /// Tapped a roadmap reference in prose (mission / task / campaign).
         /// INFINITE SCROLL, owned HERE rather than in SwiftUI state.
         ///
@@ -408,9 +411,17 @@ struct AppKitTranscriptView: NSViewRepresentable {
         func maybeLoadMore(_ scroll: NSScrollView) {
             guard !loadingMore, let doc = scroll.documentView, let tv = scroll.documentView as? NSTextView
             else { return }
-            guard windowCount(messages.count) < messages.count else { return }   // nothing older
-            guard doc.bounds.height > scroll.contentView.bounds.height else { return }
             guard scroll.documentVisibleRect.minY < Self.loadMoreThreshold else { return }
+            if windowCount(messages.count) >= messages.count {
+                guard userInput > 0 || liveScrolling, !sourceHistoryRequested,
+                      onBrowseSavedHistory != nil else { return }
+                sourceHistoryRequested = true
+                // Reading changes semantic pane state; deliver after the owned
+                // AppKit notification/layout turn, never inside a view update.
+                DispatchQueue.main.async { [weak self] in self?.onBrowseSavedHistory?() }
+                return
+            }
+            guard doc.bounds.height > scroll.contentView.bounds.height else { return }
 
             loadingMore = true
             defer { loadingMore = false }
@@ -803,6 +814,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 c?.liveScrolling = true
             },
             NotificationCenter.default.addObserver(
+                forName: NSScrollView.didLiveScrollNotification, object: scroll, queue: .main) { [weak c, weak scroll] _ in
+                guard let c, let scroll else { return }
+                c.maybeLoadMore(scroll)
+            },
+            NotificationCenter.default.addObserver(
                 forName: NSScrollView.didEndLiveScrollNotification, object: scroll, queue: .main) { [weak c, weak scroll] _ in
                 guard let c, let scroll else { return }
                 c.liveScrolling = false
@@ -820,6 +836,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             NotificationCenter.default.removeObserver(o)
             coordinator.scrollObserver = nil
         }
+        coordinator.onBrowseSavedHistory = nil
         coordinator.userScrollObservers.forEach { NotificationCenter.default.removeObserver($0) }
         coordinator.userScrollObservers = []
         (scroll.documentView as? TranscriptTextView)?.userScrollScope = nil
@@ -899,6 +916,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         if navigationChanged {
             c.presentationIdentity = presentationIdentity
             c.hasPainted = false
+            c.sourceHistoryRequested = false
             // A retained floor belongs to one explicit presentation. New
             // navigation still paints its ordinary tail and opens at latest.
             c.pinnedStart = nil
@@ -935,6 +953,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }
         (tv.layoutManager as? BubbleLayoutManager)?.bubbleRadius = ChatAppearancePrefs.bubbleRadius
         c.onShowAllHistory = onShowAllHistory
+        c.onBrowseSavedHistory = onBrowseSavedHistory
         c.windowBase = windowBase
         // A click toggles expansion and rebuilds IN PLACE -- no SwiftUI round
         // trip, so a disclosure never re-renders the pane (the pane holds ~69

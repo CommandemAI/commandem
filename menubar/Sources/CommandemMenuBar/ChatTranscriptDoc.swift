@@ -738,7 +738,7 @@ enum TranscriptDoc {
             }
         }
         if m.messageBodyTruncated, m.role != "history_activity" {
-            out.append(chrome("The saved source preview is truncated.\n", style: style,
+            out.append(chrome(ChatHistoryRows.previewLimitNote + "\n", style: style,
                               color: .tertiaryLabelColor))
         }
         return out
@@ -3571,6 +3571,8 @@ struct TranscriptDocView: NSViewRepresentable {
     // A fixed, admitted stability allowance, not a measured minimum. Its
     // private allocation receipt is separate from the installed text seal.
     var historyReadingReserve: ChatHistoryViewport.ReadingReserve? = nil
+    // Declared only by the renderer owning the first scroll-content inset.
+    var historyLeadingInset: CGFloat = 0
 
     static func renderDeliveryAllowed(viewport: ChatHistoryViewport?, presentation: UUID?) -> Bool {
         guard let viewport else { return presentation == nil } // exact absent-seam legacy behavior
@@ -3602,11 +3604,13 @@ struct TranscriptDocView: NSViewRepresentable {
         private let sealedBody: NSAttributedString
         let readingReserve: ChatHistoryViewport.ReadingReserve?
         let publication: UInt64
+        private let leadingInset: CGFloat
 
         fileprivate init?(owner: Coordinator, view: NSTextView,
                           built: TranscriptDoc.BuiltDocument,
                           inputs: TranscriptDoc.HistoryRenderInputs, key: Int,
-                          reserve: ChatHistoryViewport.ReadingReserve?, publication: UInt64) {
+                          reserve: ChatHistoryViewport.ReadingReserve?, publication: UInt64,
+                          leadingInset: CGFloat) {
             #if DEBUG
             owner.sourceProjectionBodyDifferenceForTesting = nil
             #endif
@@ -3621,6 +3625,7 @@ struct TranscriptDocView: NSViewRepresentable {
             record("storage")
             guard let storage = view.textStorage else { return nil }
             record("readingBudget")
+            guard (leadingInset == 0 || leadingInset == Space.md), leadingInset == owner.historyLeadingInset else { return nil }
             guard inputs.fitsNativeReadingBudget else { return nil }
             record("renderBinding")
             guard built.sourceProjection.matches(inputs) else { return nil }
@@ -3661,17 +3666,21 @@ struct TranscriptDocView: NSViewRepresentable {
             self.owner = owner; self.view = view; self.storage = storage
             projection = built.sourceProjection; self.inputs = inputs; self.key = key
             sealedBody = sealed
-            self.readingReserve = reserve; self.publication = publication
+            self.readingReserve = reserve; self.publication = publication; self.leadingInset = leadingInset
             record("issued")
         }
 
         /// The text seal authenticates content; this separate receipt credits
         /// only space actually allocated by this representable's layout pass.
-        func readingGeometry(view: NSTextView, document: NSView) -> (body: NSRect, reserveEnd: Double?)? {
+        func readingGeometry(view: NSTextView, document: NSView) -> (body: NSRect, reserveEnd: Double?, leadingStart: Double?)? {
             guard let owner, matches(view: view, owner: owner),
                   let scroll = view.enclosingScrollView, scroll.documentView === document else { return nil }
             let full = view.convert(view.bounds, to: document)
-            guard let reserve = readingReserve else { return (full, nil) }
+            // The declaration alone cannot credit a hole: require the exact
+            // current native origin to equal the owned outer-document inset.
+            let leadingStart = leadingInset == Space.md && full.minY == document.bounds.minY + leadingInset
+                ? Double(document.bounds.minY) : nil
+            guard let reserve = readingReserve else { return (full, nil, leadingStart) }
             guard owner.historyViewport?.authorizes(reserve, view: view, owner: owner, publication: publication) == true,
                   let allocation = owner.readingAllocation,
                   allocation.installation === self, allocation.reserve === reserve,
@@ -3684,7 +3693,7 @@ struct TranscriptDocView: NSViewRepresentable {
                 width: view.bounds.width, height: allocation.bodyHeight), to: document)
             guard body.minY == full.minY, body.maxY <= full.maxY,
                   full.maxY - body.maxY == reserve.height else { return nil }
-            return (body, full.maxY)
+            return (body, full.maxY, leadingStart)
         }
 
         func matches(view: NSTextView, owner: Coordinator) -> Bool {
@@ -3698,7 +3707,7 @@ struct TranscriptDocView: NSViewRepresentable {
                 guard owner.historyViewport?.authorizes(readingReserve, view: view, owner: owner,
                     publication: publication) == true else { return refuses("readingReserveBinding") }
             }
-            guard self.owner === owner else { return refuses("ownerIdentity") }
+            guard self.owner === owner, leadingInset == owner.historyLeadingInset else { return refuses("ownerIdentity") }
             guard self.view === view else { return refuses("viewIdentity") }
             guard storage === view.textStorage else { return refuses("storageIdentity") }
             guard view.delegate === owner else { return refuses("delegateIdentity") }
@@ -3776,13 +3785,14 @@ struct TranscriptDocView: NSViewRepresentable {
         #endif
         private(set) var nativeInstallation: ChatHistoryViewport.NativeInstallation?
         private(set) var sourceProjectionInstallation: SourceProjectionInstallation?
+        fileprivate var historyLeadingInset: CGFloat = 0
 
         fileprivate func installSourceProjection(_ built: TranscriptDoc.BuiltDocument,
                                                  view: NSTextView, inputs: TranscriptDoc.HistoryRenderInputs?,
                                                  reserve: ChatHistoryViewport.ReadingReserve?, publication: UInt64) {
             readingAllocation = nil
             sourceProjectionInstallation = inputs.flatMap {
-                SourceProjectionInstallation(owner: self, view: view, built: built, inputs: $0, key: key, reserve: reserve, publication: publication)
+                SourceProjectionInstallation(owner: self, view: view, built: built, inputs: $0, key: key, reserve: reserve, publication: publication, leadingInset: historyLeadingInset)
             }
         }
 
@@ -4070,6 +4080,7 @@ struct TranscriptDocView: NSViewRepresentable {
         (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = openChatAppearanceSettings
         (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
         context.coordinator.connectHistory(tv, to: historyViewport)
+        context.coordinator.historyLeadingInset = historyLeadingInset
         // The fold policy: expansion state only (no action lines -- style's
         // inlineActions stays false here). Built once and shared with the
         // copy-control rebuild so a mid-expansion copy doesn't collapse it.
@@ -4155,6 +4166,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // (and re-measure -- heights cleared) even though messages/style/marker
         // are unchanged.
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
+        if historyLeadingInset == Space.md { key ^= 0x612 }
         key = key &* 31 &+ expanded.hashValue
         key = key &* 31 &+ expandedRuns.hashValue
         if let historyViewport {
