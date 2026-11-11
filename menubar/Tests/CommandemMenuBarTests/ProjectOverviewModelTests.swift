@@ -424,4 +424,19 @@ final class ProjectOverviewModelTests: XCTestCase {
         XCTAssertEqual(OverviewDestination.monitor.windowCommand, "monitor:projects")
         for d in [OverviewDestination.diff, .chat, .missions, .news] { XCTAssertNil(d.windowCommand) }
     }
+    func testChangesPreservesOneReceiptFailureWithoutRepeatingItsSummary() {
+        for (reason, expected) in [
+            ("run receipts could not be read", "run receipts could not be read"),
+            ("Receipt storage is unavailable: permission denied", "Receipt storage is unavailable: permission denied"),
+            ("   ", "Run receipts could not be read.")
+        ] {
+            let inputs = ProjectOverviewInputs(project: "P", dashboard: .unavailable("not read"),
+                receipts: .unavailable(reason), missionCounts: .unavailable("not read"),
+                tokens: .unavailable("not read"), commitDates: .ok([]), checks: .ok([]))
+            let value = ProjectOverviewModel.make(inputs, now: now, calendar: cal)
+            XCTAssertEqual(value.changes.reason, expected)
+            XCTAssertNil(value.changes.value, "A read failure must never become a healthy-empty change list")
+        }
+    }
+
 }
