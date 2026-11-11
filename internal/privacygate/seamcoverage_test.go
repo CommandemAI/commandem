@@ -51,6 +51,8 @@ var spawnSeams = map[string]seamStatus{
 		reason: "fixed ps process census; free version/help and profile-status probes delegate to audited probe/setupstate seams without a project payload or model prompt"},
 	"cmd/commandem/clis_update_process_unix.go": {
 		reason: "guarded exact owning-package-manager install argv, not a Commandem model prompt; installer lifecycle scripts and inherited environment side effects are not a privacygate guarantee"},
+	"cmd/commandem/setup_agents.go": {
+		reason: "setup agents installs a missing agent CLI (owning-npm argv or a size/sha256-shown script run after a second confirm) and reads free status; no project payload or model prompt, and installer lifecycle side effects are not a privacygate guarantee"},
 	"cmd/commandem/doctor_attribution.go": {
 		reason: "fixed bounded --version only in a neutral temporary directory with a credential-free allowlisted environment; no project payload or model prompt; vendor startup side effects are not certified absent"},
 	"cmd/commandem/doctor.go": {
