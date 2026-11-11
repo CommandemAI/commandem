@@ -59,6 +59,52 @@ private struct ChatAgentSetupSheetPresenter: View {
     }
 }
 
+private struct ChatSavedActivityContext: Equatable {
+    let chat: ObjectIdentifier
+    let project: String
+    let namespace: String
+    let provider: String
+    let account: String
+    let generation: Int
+    let session: String?
+    let privacy: PrivacyMode
+    let checkScope: String?
+    let pick: SessionPick
+}
+private struct ChatSavedActivityTarget: Identifiable {
+    let id = UUID()
+    let context: ChatSavedActivityContext
+    let fragment: SavedToolDetails.Fragment
+}
+/// Same mounted-context/epoch pattern as Agent Setup above; no global window.
+private struct ChatSavedActivitySheetPresenter: View {
+    let context: ChatSavedActivityContext
+    @Binding var liveContext: ChatSavedActivityContext?
+    @Binding var epoch: UInt64
+    @Binding var target: ChatSavedActivityTarget?
+    @Binding var unavailable: Bool
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .onAppear { observe(context) }
+            .onChange(of: context) { next in observe(next) }
+            .onDisappear { epoch &+= 1; liveContext = nil; target = nil; unavailable = false }
+            .sheet(item: $target) { presented in
+                if presented.context == context {
+                    SavedToolDetailsView(fragment: presented.fragment).id(presented.id)
+                }
+            }
+            .alert("Saved details unavailable", isPresented: $unavailable) {
+                Button("OK") { unavailable = false }
+            } message: {
+                Text("These saved records exceed the bounded details limit or lack source identities. Move to another saved window.")
+            }
+    }
+    private func observe(_ next: ChatSavedActivityContext) {
+        guard liveContext != next else { return }
+        epoch &+= 1; liveContext = next; target = nil; unavailable = false
+    }
+}
+
 struct ChatPaneView: View {
     let project: String
     // Stable from the first default-transcript mount, including before the
@@ -66,6 +112,34 @@ struct ChatPaneView: View {
     @State private var savedHistoryOwner = ChatHistoryOwnerBox()
     @State private var showingMissionChecks = false
     @State private var savedHistoryPresentation: ChatHistoryPresentation? = nil
+    @State private var savedActivityTarget: ChatSavedActivityTarget?
+    @State private var savedActivityLiveContext: ChatSavedActivityContext?
+    @State private var savedActivityEpoch: UInt64 = 0
+    @State private var savedActivityUnavailable = false
+
+    private var savedActivityContext: ChatSavedActivityContext {
+        .init(chat: ObjectIdentifier(chat), project: project, namespace: chatNamespace,
+            provider: chatAgent, account: agentAccount, generation: chat.generation,
+            session: chat.sessionID ?? chat.savedHistory?.scope.session, privacy: privacyMode,
+            checkScope: chat.checkScopeID, pick: pick)
+    }
+    private var openAppKitSavedActivity: ([CommandemChat.ChatMessage], UUID) -> Void {
+        let expected = savedActivityContext, epoch = savedActivityEpoch
+        return { rows, initialID in
+            guard savedActivityLiveContext == expected, savedActivityContext == expected,
+                  savedActivityEpoch == epoch, savedActivityTarget == nil,
+                  privacyMode == .standard else { return }
+            guard let fragment = SavedToolDetails.Fragment(messages: rows, initialRecordID: initialID) else {
+                savedActivityUnavailable = true
+                return
+            }
+            savedActivityTarget = ChatSavedActivityTarget(context: expected, fragment: fragment)
+        }
+    }
+    private var savedActivityPresentation: some View {
+        ChatSavedActivitySheetPresenter(context: savedActivityContext,
+            liveContext: $savedActivityLiveContext, epoch: $savedActivityEpoch, target: $savedActivityTarget, unavailable: $savedActivityUnavailable)
+    }
 
     #if DEBUG
     @Environment(\.matrixSuggestionHostFixture) private var matrixHostFixture
@@ -1505,9 +1579,10 @@ struct ChatPaneView: View {
                     // than imply a true rewind that will not happen.
                     canRewind: canEditWithRewind,
                     windowBase: showAllHistory ? chat.messages.count
-                        : ChatTranscriptView.visibleCount(chat.messages),
+                        : ChatTranscriptView.visibleCount(chat.messages, compactSavedActivities: ChatAppearancePrefs.foldSteps),
                     onShowAllHistory: { showAllHistory = true },
                     onBrowseSavedHistory: savedHistoryPresentation?.isAvailable == true ? browseSavedHistoryFromOptionalRenderer : nil,
+                    onOpenSavedActivity: openAppKitSavedActivity,
                     findScrollTarget: findScrollTarget,
                     bubbleColorName: bubbleColorName,
                     // Jump-to-latest: the callback flips only at the bottom
@@ -2232,6 +2307,7 @@ struct ChatPaneView: View {
         // property, so it costs nothing until the sheet is opened.
         .background(agentSetupPresentation)
         .background(missionChecksPresentation)
+        .background(savedActivityPresentation)
         .background(ChatHistoryPaneBinding(
             chat: chat, project: project,
             enabled: true,

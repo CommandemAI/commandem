@@ -21,7 +21,9 @@ import (
 const (
 	HistoryPageRepresentation = "claude_jsonl"
 	historyPageDefaultRows    = 40
-	historyPageMaximumRows    = 120
+	historyPageMaximumRows    = 120 // conversational target, independent of the raw record safety cap
+	historyPageMaximumRawRows = 400
+	historyPageScanTime       = time.Second
 	historyPageDefaultBytes   = 1 << 20
 	historyPageMaximumBytes   = 8 << 20
 	historyPageMaximumRecords = 4096
@@ -31,7 +33,7 @@ const (
 type HistoryPageRequest struct {
 	Before         string
 	Account        string // exact resolved nonsecret Profile name, in addition to source path
-	Rows, MaxBytes int
+	Rows, MaxBytes int    // Rows counts user/assistant text blocks; activities use only raw safety budget
 	// Caller-owned display-only projection, applied BEFORE preview clipping.
 	// The canonical agent/endpoint supply the same leading-seed projection.
 	ProjectUserText func(string) string
@@ -108,6 +110,11 @@ func decodeClaudeHistoryCursor(raw string) (historyPageCursor, error) {
 // existing directory-scoped ownership contract is preserved; embedded historical
 // cwd is not reinterpreted as current authority (renamed project copies exist).
 func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) (HistoryPage, error) {
+	return readClaudeHistoryPageAt(home, workingDir, id, request, time.Now)
+}
+
+// The cooperative scan clock belongs to this request, never shared state.
+func readClaudeHistoryPageAt(home, workingDir, id string, request HistoryPageRequest, clock func() time.Time) (HistoryPage, error) {
 	account := request.Account
 	if account == "" {
 		account = "default"
@@ -188,6 +195,11 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 	if err != nil {
 		return page, err
 	}
+	// Cooperative selected-source budget; lookup above is timed separately.
+	// Synchronous filesystem IO and JSON decode are still bounded by bytes,
+	// not preempted by this deadline.
+	scanDeadline := clock().Add(historyPageScanTime)
+	conversations := 0
 	n := min(boundary, int64(budget))
 	position := boundary - n
 	data := make([]byte, int(n))
@@ -224,7 +236,11 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 			nextBoundary = position + int64(end)
 		}
 	}
-	for end > 0 && len(page.Rows) < rows && page.Accounting.DecodedRecords < historyPageMaximumRecords {
+	for end > 0 && conversations < rows && len(page.Rows) < historyPageMaximumRawRows && page.Accounting.DecodedRecords < historyPageMaximumRecords {
+		if !clock().Before(scanDeadline) {
+			historyPageLimit(&page, "scan_time_budget_exhausted", nextBoundary)
+			break
+		}
 		start := bytes.LastIndexByte(data[:end-1], '\n') + 1
 		if start == 0 && position > 0 {
 			if !progress {
@@ -260,12 +276,23 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 		already := nextSkip
 		partialRecord := false
 		for at := len(decoded) - 1 - already; at >= 0; at-- {
+			if !clock().Before(scanDeadline) {
+				historyPageLimit(&page, "scan_time_budget_exhausted", nextBoundary)
+				if already > 0 {
+					nextBoundary, nextSkip, nextRevision = recordEnd, already, historyPageDigest(raw)
+				}
+				partialRecord = true
+				break
+			}
 			row := decoded[at]
 			page.BodyPreviewLimited = page.BodyPreviewLimited || row.MessageBodyTruncated
 			page.Rows = append(page.Rows, row)
+			if row.Event == "message" && (row.Role == "user" || row.Role == "assistant") {
+				conversations++
+			}
 			already++
 			progress = true
-			if len(page.Rows) == rows && already < len(decoded) {
+			if (conversations == rows || len(page.Rows) == historyPageMaximumRawRows) && already < len(decoded) {
 				nextBoundary, nextSkip, nextRevision = recordEnd, already, historyPageDigest(raw)
 				partialRecord = true
 				break
@@ -279,6 +306,9 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 		end = start
 	}
 	page.HasMore = nextBoundary > 0
+	if page.HasMore && conversations < rows && len(page.Rows) == historyPageMaximumRawRows {
+		historyPageLimit(&page, "row_budget_exhausted", nextBoundary)
+	}
 	if page.HasMore && page.Accounting.DecodedRecords == historyPageMaximumRecords {
 		historyPageLimit(&page, "record_budget_exhausted", nextBoundary)
 	}

@@ -5,7 +5,7 @@ import Foundation
 enum HistoryPageWire {
     static let outputLimit = 8 * 1024 * 1024
     static let normalizedPayloadLimit = 4 * 1024 * 1024
-    static let rowLimit = 120 // internal/sources/codex/history.go: historyRows
+    static let rowLimit = 400 // bounded raw source rows; conversation target is separate
     static let cursorLimit = 8192
 
     struct Expected: Sendable {

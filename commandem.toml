@@ -26696,4 +26696,45 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Private fix prepared: assignment was in unused ledger record; current spawn uses bind. Register open/restored/moved chat targets without starting a provider; preserve manual names and allow unnamed Rename. Development: 39 focused passes, one optional render skipped then separately passed with light/dark captures. Fixture expectation and output-path failures retained and corrected. Full snapshots built but failed at 300s with 511 images; scoped tab captures separate. Six current running tabs repaired via normal ensure after exact process births and readback. Integration, full qualification and permanent-fix installed behaviour remain open."
   issue = 0
+
+[[mission]]
+  id = "m-48c7d921"
+  title = "Repair startup restoration and conversational saved-history reading"
+  status = "now"
+  note = "Owner regression on93181d804: restored tabs appeared blank until selection and a1.5GB Codex source paged mostly tool records. Isolated red-first controls identify lazy restoration, raw-row quotas and compact-window capacity as separate causes. Private history units now cover bounded startup, conversation-sized pages, collapsed saved activity, explicit Older navigation and bounded details. Focused checks and inspected light/dark renders pass; coordinator full qualification and delivery remain open. Cost, Plan and setup are assigned to other lanes; no owner App action or paid turn."
+
+  [[mission.task]]
+    id = "t-3e91b201"
+    title = "Simplify saved-reader header and trace history-page loads and failures"
+    done = true
+
+  [[mission.task]]
+    id = "t-3e91b202"
+    title = "Restore retained chat displays at startup including reconciled subprocesses"
+    done = true
+    note = "Six isolated controls pass, including owned orphan reconciliation, a real-start race and a400-row/40-conversation first page. For100 projects and202 retained tabs, the earlier baseline loaded none by5010ms; initial matching dispatch was2ms, visible pages63ms and all six budgeted pages176ms. Final matching measured1ms dispatch,36ms visible and98ms all six; the separate3.08MB heavy first page published in43ms. Both matching measurement windows recorded zero STALL/HANG detections. These are isolated bounded-cache harness measurements, not full cold-launch or owner App qualification."
+
+  [[mission.task]]
+    id = "t-3e91b203"
+    title = "Page tool-heavy large rollouts by conversational messages and fold saved tool groups"
+    done = true
+    note = "Source controls reach earlier messages with a40-conversation target,400-raw-row cap and independent byte/record/cooperative-time bounds; oversized Codex records are explicitly omitted while their cursors advance. Actual1.5GB copied-source samples validate bounded page reads, not a complete traversal. Native matching passed121 methods; the sole render-directory refusal was corrected in its caller and the exact one-method render passed. Go adapter and real CLI checks passed34 methods plus44 subcases after correcting two stale raw-row fixture assumptions. Light/dark groups and immutable40-record details pages inspected. Explicit Older window steps retain source identity without claiming old-anchor preservation; selections refuse that step. The first normal commit hook additionally caught a legacy-narration grouping regression; it is fixed and eleven focused corpus/parity/boundary methods pass, with source text verified in the actual bounded details document. The shared phone/browser corpus remains unchanged. Full suites, owner reproduction and delivery are not claimed."
+
+  [[mission.task]]
+    id = "t-3e91b205"
+    title = "Continue explicit Codex and Claude cursors past known source limits"
+    done = true
+    note = "Initial metadata and real page decoder controls reproduced known-limit hard stops; the copied large Codex source supplied an advancing cursor with the same warnings. Known source limits now retain explicit continuation and their warning; unknown limits, absent or unchanged cursors, source and representation mismatches remain refused. Three focused methods plus adjacent controls pass; no source omission is claimed recovered."
+
+  [[mission.task]]
+    id = "t-3e91b204"
+    title = "Complete combined qualification and coordinator delivery"
+    note = "Coordinator full Go passed; full native reproduced ten failed methods in four history classes. Local red matched all ten. Root cause for the eight mounted/AppKit failures was a shrink-only Older selection blocking native publication before source fetch; prior refill/noProgress behavior is restored with coverage/selection protections unchanged. Original mounted/AppKit tests pass unedited. Two stale checks now prove genuine compact aliases reject forged assistant membership and verify exact saved-record tooltip disclosure with clipping truth retained. Matching25 methods pass; the combined145-method history cohort has144 passes and one explicit render opt-in skip; previously inspected renders remain unchanged. Await coordinator repeated full qualification and delivery; nothing installed here."
+
+[[mission]]
+  id = "m-c0a05c8b"
+  title = "Resume previously live chats on their exact sessions after relaunch"
+  status = "now"
+  note = "Owner reports live chats require manual restart after relaunch. Existing startup resumes armed projects and can select latest; new recovery must capture actual live processes, wait for scoped visible history, resume exact session IDs and continue interrupted turns at most once with privacy, stop, account and quota gates. First pure selection controls reproduced nine expected assertions with both refusal methods passing; product startup is not yet changed. Private development only; no installed, live-provider or launch-stall claim."
+  issue = 0
 # <<< commandem roadmap <<<

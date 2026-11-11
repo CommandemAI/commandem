@@ -18,7 +18,7 @@ final class ChatHistoryOwnerBox {
     func present(chat: CommandemChat, project: String) -> Bool {
         let projection = chat.savedHistory
         let identity = projection.flatMap { _ in
-            chat.permissionCommandemPath.flatMap(ChatHistoryExecutableIdentity.inspect)
+            chat.historyCommandemPath.flatMap(ChatHistoryExecutableIdentity.inspect)
         }
         let scope = identity == nil ? nil : projection?.scope
         let changed = self.chat !== chat || self.project != project
@@ -42,7 +42,7 @@ final class ChatHistoryOwnerBox {
     /// project/workbench scope, which savedHistoryScope derives from its launch.
     func owner() -> ChatHistoryPresentation.Owner? {
         guard presented, let chat, generation == chat.generation,
-              let executable, chat.permissionCommandemPath == executable.path,
+              let executable, chat.historyCommandemPath == executable.path,
               let projection = chat.savedHistory, projection.scope == sourceScope,
               chat.savedHistoryScope(presentationGeneration: presentationGeneration,
                                      commandemIdentity: executable.identity) != nil else { return nil }

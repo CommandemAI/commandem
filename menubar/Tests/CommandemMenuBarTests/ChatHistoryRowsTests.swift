@@ -83,13 +83,13 @@ final class ChatHistoryRowsTests: XCTestCase {
                 "an empty record must never show the old per-record filler line")
             XCTAssertEqual(ChatHistoryRows.activityText(mapped), expectedText[kind])
         }
-        // thinking keeps its honesty marker in the TITLE now (the text body
-        // is empty, so there is nothing left to mark as partial there);
-        // tool_call/tool_output are unchanged.
+        // Missing reasoning text remains explicit in help, without repeating
+        // that limitation in the row title. Tool-call/output titles are unchanged.
         let thinking = try ChatHistoryRows.message(
             try row(sourceID: "record-thinking2", event: "history_activity", text: "",
                    kind: "thinking", partial: true))
-        XCTAssertTrue(ChatHistoryRows.activityTitle(thinking).contains("Reasoning text unavailable"))
+        XCTAssertFalse(ChatHistoryRows.activityTitle(thinking).contains("Reasoning text unavailable"))
+        XCTAssertTrue(ChatHistoryRows.activityHelp(thinking)?.contains("Reasoning text unavailable") == true)
         XCTAssertFalse(ChatHistoryRows.activityTitle(thinking).contains("encrypted"),
                        "Missing display text does not establish encryption provenance")
         for kind in ["tool_call", "tool_output"] {

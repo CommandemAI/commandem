@@ -41,8 +41,8 @@ func historyDisplayCompatRollout(t *testing.T, home, workingDir string) (string,
 			"type": "message", "role": role, "content": []map[string]string{{"type": "output_text", "text": texts[i]}},
 		}})
 	}
-	// These source records consume the new40-record page but never erase the
-	// legacy120 message rows. They are not previously visible tool bubbles.
+	// These source records occupy raw budget without consuming the40-message
+	// conversational quota or erasing legacy120 message rows.
 	for i := 0; i < 40; i++ {
 		appendJSON(map[string]any{"type": "response_item", "payload": map[string]string{
 			"type": "custom_tool_call", "call_id": fmt.Sprintf("synthetic-call-%03d", i),
@@ -77,12 +77,33 @@ func TestCodexHistoryDisplayCompatibilitySourceOpposites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(page.Rows) != 40 || !page.HasMore {
-		t.Fatalf("FIXTURE_INVALID_PAGED_TAIL: rows%d hasMore%v", len(page.Rows), page.HasMore)
+	if len(page.Rows) != 80 || !page.HasMore {
+		t.Fatalf("PAGED_CONVERSATION_QUOTA: rows%d hasMore%v", len(page.Rows), page.HasMore)
 	}
+	var conversation []string
+	tools := 0
 	for _, row := range page.Rows {
-		if row.Kind != "tool_call" {
-			t.Fatalf("FIXTURE_INVALID_ACTIVITY_TAIL: kind%q", row.Kind)
+		switch row.Kind {
+		case "message":
+			conversation = append(conversation, row.Text)
+		case "tool_call":
+			tools++
+		default:
+			t.Fatalf("unexpected saved source kind%q", row.Kind)
+		}
+	}
+	if tools != 40 || !reflect.DeepEqual(conversation, texts[80:]) {
+		t.Fatalf("CONVERSATIONAL_TAIL_COVERAGE: messages%d tools%d", len(conversation), tools)
+	}
+	// The actual display adapter must preserve all80 raw identities, rather
+	// than silently reapplying the old40-row cap after source pagination.
+	display := CodexHistoryPageForDisplay(page, "default", session)
+	if len(display.Rows) != len(page.Rows) {
+		t.Fatal("display adapter clipped the conversational page")
+	}
+	for i, row := range display.Rows {
+		if row.SourceID != page.Rows[i].SourceID || row.RecordRevision != page.Rows[i].RecordRevision {
+			t.Fatal("display adapter changed saved source identity")
 		}
 	}
 }

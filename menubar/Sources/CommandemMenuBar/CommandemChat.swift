@@ -1731,6 +1731,66 @@ final class CommandemChat {
     @ObservationIgnored private var historyDisplaySession: String?
     private(set) var savedHistory: ChatHistoryReplayCohort.Projection?
     private(set) var savedHistoryFailure: String?
+#if DEBUG
+    @ObservationIgnored var initialHistoryTraceForTesting: ((String) -> Void)?
+#endif
+    private func traceInitialHistory(_ detail: String) {
+        let provider = lastStartArgs.map { ["codex", "claude"].contains($0.agent) ? $0.agent : "other" } ?? "unknown"
+        let project = lastStartArgs?.project ?? registryProject
+        let line = "HISTORY-INITIAL-" + detail + " provider=" + provider
+            + " project=" + String(project.prefix(128)).debugDescription + " generation=\(generation)"
+#if DEBUG
+        initialHistoryTraceForTesting?(line)
+#endif
+        ChatTrace.note(line)
+    }
+    // Local saved display only: never a live session/permission authority.
+    @ObservationIgnored private var startupHistoryBinding: (candidate: ChatStartupHistory.Candidate, executable: ChatHistoryExecutableIdentity.Snapshot)?
+    var historyCommandemPath: String? { lastStartArgs?.commandemPath ?? startupHistoryBinding?.executable.path }
+
+    func restoreStartupHistory(_ candidate: ChatStartupHistory.Candidate,
+                               executable: ChatHistoryExecutableIdentity.Snapshot,
+                               stillCurrent: () -> Bool) async {
+        guard !everStarted, !isRunning, messages.isEmpty, savedHistory == nil,
+              ChatStartupHistory.isCurrent(candidate), stillCurrent() else { return }
+        let expectedGeneration = generation
+        let began = ProcessInfo.processInfo.systemUptime
+        let context = "project=\(String(candidate.project.prefix(128)).debugDescription) provider=\(candidate.provider)"
+        var result = "FAILED reason=local_page_unavailable"
+        ChatTrace.note("HISTORY-STARTUP-LOAD " + context + " conversation_target=40")
+        defer {
+            let elapsed = Int(max(0, ProcessInfo.processInfo.systemUptime - began) * 1000)
+            ChatTrace.note("HISTORY-STARTUP-" + result + " " + context + " elapsed_ms=\(elapsed)")
+        }
+        let prepared = await ChatStartupHistory.read(candidate, executable: executable.path)
+        guard !Task.isCancelled, generation == expectedGeneration, !everStarted, !isRunning,
+              messages.isEmpty, savedHistory == nil, stillCurrent(), ChatStartupHistory.isCurrent(candidate),
+              ChatHistoryExecutableIdentity.inspect(executable.path) == executable else {
+            result = "REFUSED reason=owner_changed"
+            return
+        }
+        guard let prepared else {
+            return
+        }
+        let scope = ChatHistoryReplayCohort.Scope(context: .init(project: candidate.project,
+            provider: candidate.provider, account: candidate.account), session: candidate.session)
+        historyReplay.begin(generation: generation, context: scope.context, priorMessages: [])
+        do {
+            for row in prepared.page.typedRows { _ = try historyReplay.record(row, generation: generation, scope: scope) }
+            historyReplay.recordMetadata(.init(metadata: prepared.metadata), generation: generation)
+            let projection = try historyReplay.finish(generation: generation, scope: scope)
+            startupHistoryBinding = (candidate, executable)
+            savedHistory = projection; savedHistoryFailure = nil
+            messages = projection.messages
+            preloadedSID = candidate.session
+            rebuildFilesTouched(from: projection.messages)
+            let conversations = projection.messages.filter { ["user", "assistant"].contains($0.role) }.count
+            result = "LOADED rows=\(projection.messages.count) conversations=\(conversations) has_more=\(projection.metadata.hasMore)"
+        } catch {
+            historyReplay.retire()
+            result = "FAILED reason=source_projection"
+        }
+    }
 
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
@@ -6330,6 +6390,15 @@ final class CommandemChat {
     //  - a FRESH start (resume nil/empty, the .fresh pick) or a FORK -> clear,
     //    as before: those genuinely begin a new conversation.
     private func prepareTranscriptForStart(resume: String?, fork: Bool, project: String, sameProvider: Bool = true) {
+        if let preload = startupHistoryBinding {
+            let value = preload.candidate
+            let exact = !fork && resume == value.session && lastStartArgs.map {
+                $0.project == value.project && $0.agent == value.provider && $0.account == value.account
+                    && $0.workbench == value.workbench && $0.privacyMode == .standard
+            } == true
+            startupHistoryBinding = nil
+            if !exact { messages.removeAll(); preloadedSID = nil }
+        }
         let priorSID = sessionID
         let resuming = !fork && (resume?.isEmpty == false)
         // The picked-a-different-conversation case: an explicit resume id that
@@ -6474,6 +6543,11 @@ final class CommandemChat {
 #endif
 
     private func savedHistorySourceScope() -> ChatHistoryReplayCohort.Scope? {
+        if let binding = startupHistoryBinding, !everStarted, !isRunning,
+           ChatStartupHistory.isCurrent(binding.candidate) {
+            let value = binding.candidate
+            return .init(context: .init(project: value.project, provider: value.provider, account: value.account), session: value.session)
+        }
         guard historyHelloMatches, let args = lastStartArgs, ["codex", "claude"].contains(args.agent),
               !args.privacyMode.usesEphemeralRetention else { return nil }
         let displaySession = args.agent == "claude" ? historyDisplaySession : sessionID
@@ -6504,9 +6578,15 @@ final class CommandemChat {
     }
 
     private func consumeSavedHistoryEvent(_ event: ChatEvent) -> Bool {
-        guard ["codex", "claude"].contains(lastStartArgs?.agent ?? ""), historyReplay.generation == generation else { return false }
+        guard ["codex", "claude"].contains(lastStartArgs?.agent ?? ""), historyReplay.generation == generation else {
+            if event.event == "history_page" { traceInitialHistory("REFUSED reason=inactive_generation_or_provider") }
+            return false
+        }
         if event.event == "history_page" {
             historyReplay.recordMetadata(event.historyPage, generation: generation)
+            let metadata = event.historyPage?.metadata
+            let hasMore = metadata.map { String($0.hasMore) } ?? "unknown"
+            traceInitialHistory("METADATA envelope_valid=\(metadata != nil) has_more=\(hasMore) admission=pending")
             return true
         }
         if ["message", "history_activity"].contains(event.event), let row = event.historySourceRow {
@@ -6529,13 +6609,32 @@ final class CommandemChat {
     }
 
     private func finishSavedHistoryReplay() {
-        guard savedHistory == nil, historyReplay.generation == generation,
-              let scope = savedHistorySourceScope() else { return }
+        guard savedHistory == nil, historyReplay.generation == generation else { return }
+        guard let scope = savedHistorySourceScope() else {
+            traceInitialHistory("FAILED reason=source_scope_unavailable")
+            return
+        }
         do {
-            savedHistory = try historyReplay.finish(generation: generation, scope: scope)
+            let projection = try historyReplay.finish(generation: generation, scope: scope)
+            savedHistory = projection
             historyReuse = nil
             savedHistoryFailure = nil
+            let conversations = projection.messages.filter { ["user", "assistant"].contains($0.role) }.count
+            traceInitialHistory("ADMITTED rows=\(projection.messages.count) conversations=\(conversations) has_more=\(projection.metadata.hasMore)")
         } catch {
+            let reason: String
+            switch error as? ChatHistoryReplayCohort.Rejection {
+            case .scope: reason = "scope"
+            case .metadata: reason = "metadata"
+            case .repeatedMetadata: reason = "repeated_metadata"
+            case .rows: reason = "rows"
+            case .identities: reason = "identities"
+            case .bytes: reason = "bytes"
+            case .retired: reason = "retired"
+            case .untypedHistory: reason = "untyped_history"
+            case nil: reason = "projection"
+            }
+            traceInitialHistory("FAILED reason=" + reason)
             if savedHistoryFailure == nil {
                 savedHistoryFailure = "Saved history is unavailable for this replay. The live transcript is unchanged."
             }
@@ -6556,12 +6655,17 @@ final class CommandemChat {
 
     func savedHistoryScope(presentationGeneration: Int, commandemIdentity: String) -> HistoryPageStore.Scope? {
         guard let savedHistory, historyReplay.isAdmitted(savedHistory),
-              savedHistory.generation == generation, let args = lastStartArgs,
+              savedHistory.generation == generation,
               savedHistorySourceScope() == savedHistory.scope,
               !commandemIdentity.isEmpty else { return nil }
+        let source = savedHistory.scope
+        let workbench: Bool
+        if let passive = startupHistoryBinding { workbench = passive.candidate.workbench }
+        else if let args = lastStartArgs { workbench = args.workbench }
+        else { return nil }
         return .init(chatObject: historyChatObject, commandemIdentity: commandemIdentity,
-            project: args.project, workbench: args.workbench, provider: args.agent,
-            account: args.account, session: savedHistory.scope.session,
+            project: source.context.project, workbench: workbench, provider: source.context.provider,
+            account: source.context.account, session: source.session,
             chatGeneration: generation, presentationGeneration: presentationGeneration)
     }
 
@@ -7083,6 +7187,46 @@ final class ChatRegistry: ObservableObject {
     private init() {}
 
     private var chats: [String: CommandemChat] = [:]
+    private var startupHistoryTask: Task<Void, Never>?
+    private var startupHistoryTaskID: UUID?
+    private var didRestoreStartupHistory = false
+#if DEBUG
+    var startupHistoryIsLoadingForTesting: Bool { startupHistoryTask != nil }
+    func resetStartupHistoryForTesting() {
+        precondition(chats.isEmpty && startupHistoryTask == nil)
+        didRestoreStartupHistory = false
+    }
+#endif
+
+    /// Bounded passive first pages; deliberately separate from armed continuation.
+    func restoreRetainedHistoryOnLaunch(model: CommandemModel) {
+        guard !didRestoreStartupHistory, !LiveSoak.enabled, !SeededDemoWorkspace.active,
+              let path = model.commandemPath, let executable = ChatHistoryExecutableIdentity.inspect(path) else { return }
+        let candidates = ChatStartupHistory.plan(projects: Set(model.projects.map(\.name)))
+        guard !candidates.isEmpty else { return }
+        didRestoreStartupHistory = true
+        let attempt = UUID()
+        startupHistoryTaskID = attempt
+        startupHistoryTask = Task { [weak self, weak model] in
+            defer {
+                if self?.startupHistoryTaskID == attempt {
+                    self?.startupHistoryTask = nil; self?.startupHistoryTaskID = nil
+                }
+            }
+            for candidate in candidates {
+                guard !Task.isCancelled, let self, let model,
+                      self.startupHistoryTaskID == attempt, model.commandemPath == path else { return }
+                guard model.projects.contains(where: { $0.name == candidate.project }),
+                      ChatStartupHistory.isCurrent(candidate) else { continue }
+                let chat = self.chat(project: candidate.project, key: candidate.namespace, agent: candidate.provider)
+                await chat.restoreStartupHistory(candidate, executable: executable) { [weak self, weak model, weak chat] in
+                    guard let self, let model, let chat else { return false }
+                    return self.startupHistoryTaskID == attempt && model.commandemPath == path && model.projects.contains(where: { $0.name == candidate.project })
+                        && self.existingChat(project: candidate.project, key: candidate.namespace, agent: candidate.provider) === chat
+                }
+            }
+        }
+    }
     /// Least-recently-requested first; drives the count bound in chat(for:).
     private var idleOrder: [String] = []
     /// How many chats stay resident. Generous enough that switching among a
@@ -7554,6 +7698,7 @@ final class ChatRegistry: ObservableObject {
     // Window/app teardown: stop every live chat so no orphan `commandem
     // chat` / claude processes survive. Idempotent.
     func stopAll() {
+        startupHistoryTaskID = nil; startupHistoryTask?.cancel(); startupHistoryTask = nil
         for c in chats.values { c.stop() }
         chats.removeAll()
     }
@@ -7582,6 +7727,7 @@ final class ChatRegistry: ObservableObject {
                         forRelaunch: Bool = false,
                         onWaiting: ((Int) -> Void)? = nil,
                         completion: @escaping () -> Void) {
+        startupHistoryTaskID = nil; startupHistoryTask?.cancel(); startupHistoryTask = nil
         let policy = ChatLifecyclePrefs.pauseOnQuit
         let live = Array(chats.values)
         chats.removeAll()

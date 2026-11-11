@@ -23,6 +23,8 @@ const (
 	pageDefaultBytes         = 1024 * 1024
 	pageWitnessBytes         = 256
 	pageMaxRecords           = 4096
+	pageMaxRawRows           = 400
+	pageScanDuration         = time.Second
 )
 
 // An empty representation discovers a bounded tail once and pins its choice in
@@ -31,7 +33,7 @@ const (
 type HistoryPageRequest struct {
 	Before         string `json:"before,omitempty"`
 	Representation string `json:"representation"`
-	Rows           int    `json:"rows,omitempty"`
+	Rows           int    `json:"rows,omitempty"` // target user/assistant message rows; activities do not consume it
 	MaxBytes       int    `json:"max_bytes,omitempty"`
 }
 
@@ -100,6 +102,7 @@ type historyPageCursor struct {
 	Boundary       int64            `json:"b"`
 	ObservedSize   int64            `json:"z"`
 	Witness        string           `json:"w"`
+	Discarding     bool             `json:"d,omitempty"` // explicitly omitted oversized-record prefix
 }
 
 func ReadHistoryPage(workingDir, id string, request HistoryPageRequest) (HistoryPage, error) {
@@ -109,6 +112,11 @@ func ReadHistoryPage(workingDir, id string, request HistoryPageRequest) (History
 // ReadHistoryPageAt re-resolves the exact session on every request. It creates no
 // index, transcript copy, cache, provider request or model-context change.
 func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) (HistoryPage, error) {
+	return readHistoryPageAt(home, workingDir, id, request, time.Now)
+}
+
+// The clock is request-owned for deterministic budget controls, never global.
+func readHistoryPageAt(home, workingDir, id string, request HistoryPageRequest, clock func() time.Time) (HistoryPage, error) {
 	page := HistoryPage{SchemaVersion: 1, Representation: request.Representation, SourceCurrent: true, Rows: []HistoryPageRow{}, Accounting: HistoryPageAccounting{LookupUnbounded: true}}
 	if request.Representation != "" && request.Representation != HistoryPageResponseItems && request.Representation != HistoryPageEvents {
 		return page, pageError("unsupported_representation", "choose response_item or event_msg explicitly")
@@ -206,7 +214,20 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 	completeEnd := request.Before != ""
 	consumedBoundary := boundary
 	limited := false
-	for position > 0 && len(page.Rows) < rows && page.Accounting.DecodedRecords < pageMaxRecords {
+	discarding := request.Before != "" && cursor.Discarding
+	if discarding {
+		appendPageLimit(&page, "oversized_record", boundary)
+	}
+	conversationRows := 0
+	// Cooperative selected-source scan budget; synchronous ReadAt/JSON cannot
+	// be preempted. Exact-session lookup was timed separately above.
+	scanDeadline := clock().Add(pageScanDuration)
+	timeLimited := false
+	for position > 0 && conversationRows < rows && len(page.Rows) < pageMaxRawRows && page.Accounting.DecodedRecords < pageMaxRecords {
+		if !clock().Before(scanDeadline) {
+			timeLimited = true
+			break
+		}
 		remaining := int64(budget) - page.Accounting.SourceBytes
 		if remaining <= 0 {
 			limited = true
@@ -220,6 +241,24 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 		}
 		page.Accounting.SourceBytes += n
 		data := append(chunk, carry...)
+		if discarding {
+			// A fragment cursor is inside an explicitly omitted record. Never
+			// decode its prefix as a new JSON record or retain it across pages.
+			last := bytes.LastIndexByte(data, '\n')
+			if last < 0 {
+				consumedBoundary = position
+				if position == 0 {
+					discarding = false
+				}
+				carry = nil
+				chunkSize = min(chunkSize*2, 1024*1024)
+				continue
+			}
+			data = data[:last+1]
+			consumedBoundary = position + int64(last+1)
+			discarding = false
+			completeEnd = true
+		}
 		end := len(data)
 		if !completeEnd {
 			last := bytes.LastIndexByte(data, '\n')
@@ -233,7 +272,11 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 			consumedBoundary = boundary
 			completeEnd = true
 		}
-		for end > 0 && len(page.Rows) < rows && page.Accounting.DecodedRecords < pageMaxRecords {
+		for end > 0 && conversationRows < rows && len(page.Rows) < pageMaxRawRows && page.Accounting.DecodedRecords < pageMaxRecords {
+			if !clock().Before(scanDeadline) {
+				timeLimited = true
+				break
+			}
 			start := bytes.LastIndexByte(data[:end-1], '\n') + 1
 			if start == 0 && position > 0 {
 				break
@@ -250,22 +293,41 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 			}
 			if row != nil {
 				page.Rows = append(page.Rows, *row)
+				if row.Kind == "message" && (row.Role == "user" || row.Role == "assistant") {
+					conversationRows++
+				}
 			}
 			consumedBoundary = offset
 			end = start
 		}
 		carry = append([]byte(nil), data[:end]...)
 		chunkSize = min(chunkSize*2, 1024*1024)
+		if timeLimited {
+			break
+		}
 	}
 	page.HasMore = consumedBoundary > 0
 	if page.Accounting.DecodedRecords == pageMaxRecords && page.HasMore {
 		appendPageLimit(&page, "record_budget_exhausted", consumedBoundary)
 	}
-	if limited {
-		appendPageLimit(&page, "scan_budget_exhausted", consumedBoundary)
-		// A complete consumed record can still provide a safe earlier cursor.
-		// A blocked oversized record never produces a mid-record retry cursor.
+	if len(page.Rows) == pageMaxRawRows && conversationRows < rows && page.HasMore {
+		appendPageLimit(&page, "row_budget_exhausted", consumedBoundary)
+	}
+	if timeLimited {
+		appendPageLimit(&page, "scan_time_budget_exhausted", consumedBoundary)
 		page.HasMore = true
+	}
+	if limited {
+		if consumedBoundary == boundary && position < boundary {
+			// No complete record fit. Make bounded omission progress, retaining
+			// the exact source witness and a fragment flag until the prior LF.
+			consumedBoundary = position
+			discarding = true
+			appendPageLimit(&page, "oversized_record", consumedBoundary)
+		} else {
+			appendPageLimit(&page, "scan_budget_exhausted", consumedBoundary)
+		}
+		page.HasMore = consumedBoundary > 0
 	}
 	// Replacement via rename must be checked at the path as well as the fd.
 	after, statErr := f.Stat()
@@ -283,7 +345,7 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 		if e != nil {
 			return HistoryPage{}, e
 		}
-		next := historyPageCursor{Version: 1, Parser: 1, Scope: scope, Identity: identity, Representation: request.Representation, Boundary: consumedBoundary, ObservedSize: info.Size(), Witness: witness}
+		next := historyPageCursor{Version: 1, Parser: 1, Scope: scope, Identity: identity, Representation: request.Representation, Boundary: consumedBoundary, ObservedSize: info.Size(), Witness: witness, Discarding: discarding}
 		encoded, _ := json.Marshal(next)
 		page.NextCursor = base64.RawURLEncoding.EncodeToString(encoded)
 	}
@@ -386,7 +448,7 @@ func checkPageWitness(f *os.File, c historyPageCursor, a *HistoryPageAccounting)
 	}
 	if c.Boundary > 0 {
 		var b [1]byte
-		if _, err = f.ReadAt(b[:], c.Boundary-1); err != nil || b[0] != '\n' {
+		if _, err = f.ReadAt(b[:], c.Boundary-1); err != nil || (!c.Discarding && b[0] != '\n') {
 			return pageError("invalid_cursor", "boundary is not a complete record")
 		}
 		a.WitnessBytes++

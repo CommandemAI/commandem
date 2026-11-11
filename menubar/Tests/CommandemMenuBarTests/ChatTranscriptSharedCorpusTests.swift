@@ -130,7 +130,8 @@ final class ChatTranscriptSharedCorpusTests: XCTestCase {
                     style: .init(bodySize: 13, designName: "System"), newMarker: nil,
                     policy: .init(canRetry: false, expanded: [], expandedTools: []))
                 for group in groups(toolHeads, projection: source, thinking: false) {
-                    XCTAssertTrue(folded.string.contains("\(group.steps!) steps"), scenario.id)
+                    let count = group.steps!
+                    XCTAssertTrue(folded.string.contains("\(count) saved step\(count == 1 ? "" : "s")"), scenario.id)
                 }
                 for group in groups(thinkingHeads, projection: source, thinking: true) {
                     let count = group.steps ?? group.members.count
@@ -141,8 +142,29 @@ final class ChatTranscriptSharedCorpusTests: XCTestCase {
                     style: .init(bodySize: 13, designName: "System"), newMarker: nil,
                     policy: .init(canRetry: false, expanded: [], expandedTools: [], expandedRuns: openHeads))
                 for detail in message.details where detail.kind == "thinking" && !detail.text.isEmpty {
-                    XCTAssertTrue(expanded.string.contains(ThinkingPresentation.text(detail.text)),
-                        "\(scenario.id): expanding must reveal readable reasoning")
+                    let index = try XCTUnwrap(source.rows.firstIndex(where: { $0.sourceID == detail.id }))
+                    if let head = thinkingHeads[index] {
+                        // Saved source groups no longer expand arbitrary bodies
+                        // into the main document. Their real group link must
+                        // retain the exact readable record in bounded details.
+                        let part = try XCTUnwrap(TranscriptDoc.savedRunDetailsMessages(head,
+                            messages: source.rows, newMarker: nil), scenario.id)
+                        let fragment = try XCTUnwrap(SavedToolDetails.Fragment(messages: part,
+                            initialRecordID: source.rows[index].id), scenario.id)
+                        let record = try XCTUnwrap(fragment.records.first(where: { $0.sourceID == detail.id }), scenario.id)
+                        var state = SavedToolDetails.State(fragment: fragment)
+                        if record.excerpt != nil { state.toggleExcerpt(record.id) }
+                        // Short text is already complete in its summary; longer
+                        // text is behind the local excerpt link. Inspect the
+                        // actual bounded document rather than requiring a
+                        // redundant optional excerpt for every short record.
+                        XCTAssertTrue(SavedToolDetails.document(state).string.contains(ThinkingPresentation.text(detail.text)),
+                            "\(scenario.id): the exact saved reasoning must remain readable")
+                        XCTAssertLessThanOrEqual(state.visibleBodyBytes, 12_000)
+                    } else {
+                        XCTAssertTrue(expanded.string.contains(ThinkingPresentation.text(detail.text)),
+                            "\(scenario.id): singleton readable reasoning remains inline")
+                    }
                 }
                 if !message.text.isEmpty {
                     // Main text is independently framed; its ordering against
@@ -159,7 +181,22 @@ final class ChatTranscriptSharedCorpusTests: XCTestCase {
                 }
                 XCTAssertEqual(source.rows, before, "\(scenario.id): projection must preserve source")
             }
-            XCTAssertEqual(tools, scenario.expected.tool_groups, scenario.id)
+            // Canonical resident clients have one tool detail per call, with
+            // output attached. Saved-source projection splits that pair into
+            // two records, so even one paired call now has a compact header.
+            // Preserve the canonical multi-call groups and assert this one
+            // intentional surface difference exactly, without editing the
+            // phone/browser fixture or accepting arbitrary extra groups.
+            var expectedTools = scenario.expected.tool_groups
+            for message in scenario.messages {
+                for detail in message.details where detail.kind == "tool" && detail.output != nil
+                    && !expectedTools.contains(where: { $0.members.contains(detail.id) }) {
+                    expectedTools.append(Group(head: detail.id, members: [detail.id], steps: 1, expandable: nil))
+                }
+            }
+            let sourceOrder = scenario.messages.flatMap(\.details).map(\.id)
+            expectedTools.sort { sourceOrder.firstIndex(of: $0.head)! < sourceOrder.firstIndex(of: $1.head)! }
+            XCTAssertEqual(tools, expectedTools, scenario.id)
             let expectedThinking = scenario.expected.thinking_groups.map {
                 Group(head: $0.head, members: $0.members, steps: $0.steps ?? $0.members.count,
                       expandable: $0.expandable)
