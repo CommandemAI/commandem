@@ -121,6 +121,12 @@ public sealed record ChatEvent
     [JsonPropertyName("output_tokens")]
     public int? OutputTokens { get; init; }
 
+    [JsonPropertyName("cached_tokens")]
+    public int? CachedTokens { get; init; }
+
+    [JsonPropertyName("actual_model")]
+    public string? ActualModel { get; init; }
+
     [JsonPropertyName("context_window")]
     public int? ContextWindow { get; init; }
 
