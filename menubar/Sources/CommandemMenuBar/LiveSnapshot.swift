@@ -898,7 +898,7 @@ enum LiveSnapshot {
         if before != after { seededHistoryTrace("stage=unregister removed=\(before - after) remaining=\(after)") }
     }
     @MainActor private static func mountedSeededHistory(chat: CommandemChat,
-                                                       project: String) -> ChatHistoryPresentation? {
+                                                       project: String, window: NSWindow) -> ChatHistoryPresentation? {
         guard SeededDemoWorkspace.context != nil,
               ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1", enabled else { return nil }
         let entries = seededHistoryRegistrations[ObjectIdentifier(chat)] ?? []
@@ -916,7 +916,35 @@ enum LiveSnapshot {
             guard actualOwner.project == project else { return refuse("ownerDifferentProject") }
             guard let presentation = entry.presentation else { return refuse("presentationReleased") }
             guard presentation.isAvailable else { return refuse("presentationUnavailable-failure=\(presentation.failure != nil)") }
-            reasons.append("accepted-browsing=\(presentation.isBrowsing)")
+            var nativeWindows: [Int] = []
+            for ownedWindow in NSApp.windows.prefix(16) where ownedWindow.isVisible {
+                guard let root = ownedWindow.contentView else { continue }
+                var pending = [root], scanned = 0
+                while let view = pending.popLast() {
+                    scanned += 1
+                    guard scanned <= 4096 else { return refuse("nativeTreeExceededBound") }
+                    pending.append(contentsOf: view.subviews)
+                    guard let text = view as? NSTextView, text.window === ownedWindow,
+                          let native = text.delegate as? TranscriptDocView.Coordinator,
+                          native.historyViewport === presentation.viewport, !native.dismantled,
+                          text.visibleRect.width > 2, text.visibleRect.height > 2 else { continue }
+                    var ancestor: NSView? = text
+                    var visible = true
+                    while let item = ancestor {
+                        if item.isHidden || item.alphaValue <= 0 || (item.layer?.opacity ?? 1) <= 0 { visible = false; break }
+                        if item === root { break }
+                        ancestor = item.superview
+                    }
+                    let rect = root.convert(text.visibleRect, from: text).intersection(root.bounds)
+                    if visible && !rect.isNull && rect.width > 2 && rect.height > 2 {
+                        nativeWindows.append(ownedWindow.windowNumber)
+                    }
+                }
+            }
+            guard nativeWindows.filter({ $0 == window.windowNumber }).count == 1 else {
+                return refuse("nativeWindows=\(nativeWindows)-target=\(window.windowNumber)")
+            }
+            reasons.append("accepted-browsing=\(presentation.isBrowsing)-nativeWindows=\(nativeWindows)-target=\(window.windowNumber)")
             return presentation
         }
         let diagnostic = "stage=lookup chatObject=\(ObjectIdentifier(chat)) keys=\(seededHistoryRegistrations.count) totalEntries=\(seededHistoryRegistrations.values.reduce(0) { $0 + $1.count }) entries=\(entries.count) matches=\(matches.count) targetGeneration=\(chat.generation)"
@@ -1242,14 +1270,14 @@ enum LiveSnapshot {
             }
             var mounted: ChatHistoryPresentation?
             try await wait("actual pane history presentation registered") {
-                mounted = mountedSeededHistory(chat: chat, project: project)
+                mounted = mountedSeededHistory(chat: chat, project: project, window: window)
                 return mounted != nil
             }
             guard let mounted else { throw setupCaptureFailure("actual pane history presentation disappeared") }
             chat.lastError = nil // the unchanged demo provider-start refusal remains active
             mounted.browseSavedHistory() // ordinary production semantic action, not a click claim
             try await wait("actual saved state and collapsed native document") {
-                guard mountedSeededHistory(chat: chat, project: project) === mounted, mounted.isBrowsing else { return false }
+                guard mountedSeededHistory(chat: chat, project: project, window: window) === mounted, mounted.isBrowsing else { return false }
                 return try documents().filter { text in
                     guard let owner = text.delegate as? TranscriptDocView.Coordinator,
                           !owner.dismantled, owner.historyViewport === mounted.viewport,
