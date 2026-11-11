@@ -71,10 +71,10 @@ Commandem's own PreToolUse gate in every path (watched, unwatched, unattended):
 agy's native `--mode plan` is inert while slash-command expansion is disabled
 (live retest 2026-11-10), so Commandem no longer passes it and never treats it as
 the enforcement. The plan gate denies every mapped file write and edit, every
-shell command not classified read-only (git status, cd, command -v), and every
+shell command not classified read-only (a literal `git status` with plain output flags, or `command -v`; env prefixes, wrappers, redirects and git config overrides such as `-c`/`GIT_CONFIG_*` are denied), and every
 unrecognized or state-changing tool, without a card; reads pass. `--sandbox`
 stays on so a native hook failure leaves headless auto-deny in place. Limits:
-best effort by tool name, not an OS boundary; the hook installs
+best effort and lexical, not an OS boundary (repository config already on disk, e.g. core.fsmonitor, could still run code under `git status`); writes to `.agents/hooks.json` are denied in every mode; the hook installs
 `.agents/hooks.json` in the workspace (git-excluded); native hook reload/crash
 behavior and any tool agy does not send to the hook are unverified.
 Commandem passes `--disable-slash-commands` so a prompt beginning with `/`
