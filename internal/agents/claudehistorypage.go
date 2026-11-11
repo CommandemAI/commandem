@@ -12,7 +12,7 @@ func ClaudeHistoryPageForDisplay(home, workingDir, session, account, before stri
 	if account == "" {
 		account = "default"
 	}
-	page, err := claude.ReadHistoryPageAt(home, workingDir, session, claude.HistoryPageRequest{Before: before, Rows: limit, Account: account, ProjectUserText: reseed.StripLeadingGeneratedSeed})
+	page, err := claude.ReadDisplayHistoryPageAt(home, workingDir, session, claude.HistoryPageRequest{Before: before, Rows: limit, Account: account, ProjectUserText: reseed.StripLeadingGeneratedSeed})
 	if err != nil {
 		return page, err
 	}

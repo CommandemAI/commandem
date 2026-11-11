@@ -76,6 +76,7 @@ export interface CommandemChatProxyNDJSONEventV1 {
     [k: string]: unknown;
   };
   history_partial?: boolean;
+  history_session?: string;
   id?: string;
   images?: {
     id: string;
