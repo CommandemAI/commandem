@@ -239,6 +239,33 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				agentName)
 			return 2
 		}
+		// Grok Build has exactly one qualified posture (default mode, standard
+		// autonomy, no elevation/override). chat's own fallbacks (bypass mode,
+		// guarded autonomy) and the desktop's COMMANDEM_CHAT_* env are not an
+		// explicit request, so select the qualified posture for them and say
+		// so; an explicit command-line flag is left alone and still refused.
+		grokEnvElevation := true
+		if agentName == "grok" {
+			var adjusted []string
+			if !cmd.Flags().Changed("mode") && mode != "default" {
+				mode = "default"
+				adjusted = append(adjusted, "default mode")
+			}
+			if !cmd.Flags().Changed("autonomy") && agents.ParseAutonomyTier(autonomy) != agents.AutonomyStandard {
+				autonomy = "standard"
+				adjusted = append(adjusted, "standard autonomy")
+			}
+			if !cmd.Flags().Changed("allow-elevated") && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1" {
+				adjusted = append(adjusted, "no elevation")
+			}
+			if !cmd.Flags().Changed("allow-override") && os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1" {
+				adjusted = append(adjusted, "no override")
+			}
+			grokEnvElevation = false
+			if len(adjusted) > 0 {
+				fmt.Fprintf(os.Stderr, "commandem: grok: using %s (the only qualified Grok Build posture; pass an explicit flag to be refused instead).\n", strings.Join(adjusted, ", "))
+			}
+		}
 		// Disclose the safety posture honestly: codex/gemini run under their OWN
 		// sandbox model (NOT commandem's claude-specific denylist), but commandem maps
 		// the permission mode to a real floor. Logged to stderr every run (the app
@@ -267,6 +294,16 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		if agentName == "gemini" && agents.GeminiApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 			posture = "Gemini sandbox with ACP approval prompts and shared permission scopes"
+		}
+		if agentName == "grok" {
+			// EXPERIMENTAL; Grok's real posture, not the generic sandbox text:
+			// every tool call is gated by a live approval card (Commandem
+			// refuses file writes outside the project root before asking), and
+			// Grok runs under its own --sandbox workspace profile (writes
+			// confined to the project, GROK_HOME and temp dirs). Per the vendor,
+			// network blocking under that profile is Linux-only, so on macOS the
+			// approval gate is what stops a network-capable call.
+			posture = "Grok Build with a live approval gate on every tool call plus Grok's own workspace sandbox (file writes confined to the project, Grok state and temp dirs; network blocking under it is Linux-only per the vendor, so on macOS only the approval gate stops network calls)"
 		}
 		if agentName == "local" {
 			if mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {
@@ -357,8 +394,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Effort:                effort,
 			MemLimitMB:            resolveMemLimit(cfg),
 			InteractiveApproval:   approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
-			AllowElevated:         allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
-			AllowOverride:         allowOverride || os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1",
+			AllowElevated:         allowElevated || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1"),
+			AllowOverride:         allowOverride || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1"),
 			Autonomy:              agents.ParseAutonomyTier(autonomy),
 			HandoffFromSession:    handoffFromSession,
 			HandoffFromAgent:      handoffFromAgent,
