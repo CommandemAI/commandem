@@ -1,3 +1,4 @@
+import CoreGraphics
 import CryptoKit
 import Darwin
 import Foundation
@@ -77,6 +78,45 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         XCTAssertThrowsError(try fixture.validate(), file: file, line: line) { error in
             XCTAssertTrue(error is SeededDemoWorkspace.Refusal, "Expected explicit admission refusal", file: file, line: line)
         }
+    }
+
+    func testCaptureWindowRecordRequiresExactOwnerAndFullOnscreenBounds() {
+        let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let window = 177862
+        let pid = 6262
+        let base: [String: Any] = [kCGWindowNumber as String: window,
+            kCGWindowOwnerPID as String: pid, kCGWindowIsOnscreen as String: true,
+            kCGWindowAlpha as String: 1.0,
+            kCGWindowBounds as String: ["X": 100.0, "Y": 100.0, "Width": 900.0, "Height": 600.0]]
+        func accepts(_ row: [String: Any], display bounds: CGRect? = nil) -> Bool {
+            LiveSnapshot.seededWindowIsCapturable(row, processID: pid, windowID: window,
+                displayBounds: bounds ?? display)
+        }
+        XCTAssertTrue(accepts(base), "Exact visible owned window must qualify")
+        var row = base; row[kCGWindowAlpha as String] = 0.5
+        XCTAssertTrue(accepts(row), "Visible means positive alpha, not necessarily opaque")
+        row = base; row[kCGWindowBounds as String] = ["X": -0.5, "Y": 100.0, "Width": 900.0, "Height": 600.0]
+        XCTAssertTrue(accepts(row), "Subpoint rounding stays within the one-point tolerance")
+        for (key, value) in [(kCGWindowNumber as String, (window + 1) as Any),
+                             (kCGWindowOwnerPID as String, (pid + 1) as Any),
+                             (kCGWindowIsOnscreen as String, false as Any),
+                             (kCGWindowAlpha as String, 0.0 as Any),
+                             (kCGWindowAlpha as String, Double.infinity as Any)] {
+            row = base; row[key] = value; XCTAssertFalse(accepts(row), key)
+        }
+        for bounds in [
+            ["X": 100.0, "Y": 100.0, "Width": 0.0, "Height": 600.0],
+            ["X": 100.0, "Y": 100.0, "Width": 900.0, "Height": -1.0],
+            ["X": Double.infinity, "Y": 100.0, "Width": 900.0, "Height": 600.0],
+            ["X": 100.0, "Y": 100.0, "Width": Double.nan, "Height": 600.0],
+            ["X": 700.0, "Y": 100.0, "Width": 900.0, "Height": 600.0]
+        ] {
+            row = base; row[kCGWindowBounds as String] = bounds; XCTAssertFalse(accepts(row), "Invalid or off-display bounds")
+        }
+        row = base; row.removeValue(forKey: kCGWindowIsOnscreen as String)
+        XCTAssertFalse(accepts(row), "Missing visibility is unknown, not visible")
+        XCTAssertFalse(accepts(base, display: CGRect(x: 0, y: 0, width: 0, height: 900)))
+        XCTAssertFalse(accepts(base, display: CGRect(x: CGFloat.infinity, y: 0, width: 1440, height: 900)))
     }
 
     func testCaptureRequiresItsExactPairedOptInAndEmptyOwnedOutput() throws {

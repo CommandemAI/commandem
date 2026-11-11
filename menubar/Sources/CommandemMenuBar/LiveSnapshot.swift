@@ -807,6 +807,36 @@ enum LiveSnapshot {
     }
 
 #if DEBUG
+    /// Pure admission for one exact CGWindowList .optionIncludingWindow row.
+    /// Desktop/display capture and foreign-window discovery are not fallbacks.
+    static func seededWindowIsCapturable(_ row: [String: Any], processID: Int,
+                                             windowID: Int, displayBounds: CGRect) -> Bool {
+        func number(_ value: Any?) -> Double? {
+            guard let value = value as? NSNumber,
+                  CFGetTypeID(value) != CFBooleanGetTypeID(), value.doubleValue.isFinite else { return nil }
+            return value.doubleValue
+        }
+        func finitePositive(_ rect: CGRect) -> Bool {
+            [rect.origin.x, rect.origin.y, rect.width, rect.height, rect.maxX, rect.maxY].allSatisfy { $0.isFinite }
+                && rect.width > 0 && rect.height > 0
+        }
+        guard windowID > 0, UInt32(exactly: windowID) != nil,
+              processID > 0, Int32(exactly: processID) != nil,
+              number(row[kCGWindowNumber as String]) == Double(windowID),
+              number(row[kCGWindowOwnerPID as String]) == Double(processID),
+              row[kCGWindowIsOnscreen as String] as? Bool == true,
+              let alpha = number(row[kCGWindowAlpha as String]), alpha > 0,
+              let bounds = row[kCGWindowBounds as String] as? [String: Any],
+              let x = number(bounds["X"]), let y = number(bounds["Y"]),
+              let width = number(bounds["Width"]), let height = number(bounds["Height"]),
+              width > 0, height > 0, finitePositive(displayBounds) else { return false }
+        let frame = CGRect(x: x, y: y, width: width, height: height)
+        guard finitePositive(frame) else { return false }
+        // CGDisplayBounds and CGWindowBounds use the same global CG space.
+        // Permit only rounding at the edge, never a partly off-display window.
+        return displayBounds.insetBy(dx: -1, dy: -1).contains(frame)
+    }
+
     /// Weak observation of the actual pane-owned presentation, capture only.
     /// This neither creates a history controller nor changes product authority.
     @MainActor private final class SeededHistoryRegistration {
@@ -964,6 +994,40 @@ enum LiveSnapshot {
             guard target.isVisible, target.windowNumber > 0, target.contentView != nil else {
                 throw setupCaptureFailure("external capture requires own visible window")
             }
+            guard let screen = target.screen ?? NSScreen.main,
+                  let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
+                throw setupCaptureFailure("capture display unavailable")
+            }
+            let available = screen.visibleFrame
+            guard available.width >= target.frame.width, available.height >= target.frame.height else {
+                throw setupCaptureFailure("requested capture window does not fit the display")
+            }
+            let before = (CGWindowListCopyWindowInfo(.optionIncludingWindow,
+                CGWindowID(target.windowNumber)) as? [[String: Any]])?.first
+            log("external before-order state=\(name) window=\(target.windowNumber) visible=\(target.isVisible) activeSpace=\(target.isOnActiveSpace) frame=\(target.frame) serverOnscreen=\(String(describing: before?[kCGWindowIsOnscreen as String]))")
+            // Only this isolated app's window is unhidden and ordered; never
+            // activate an app, select another Space, or make a window key.
+            NSApp.unhideWithoutActivation()
+            if target.isMiniaturized { target.deminiaturize(nil) }
+            target.alphaValue = 1
+            target.collectionBehavior.remove(.canJoinAllSpaces)
+            target.collectionBehavior.insert(.moveToActiveSpace)
+            target.setFrameOrigin(NSPoint(x: available.midX - target.frame.width / 2,
+                                          y: available.midY - target.frame.height / 2))
+            target.orderFrontRegardless()
+            let display = CGDisplayBounds(CGDirectDisplayID(number.uint32Value))
+            do { try await wait("owned window server on-screen: " + name) {
+                guard target.isVisible, !target.isMiniaturized, target.isOnActiveSpace,
+                      let entries = CGWindowListCopyWindowInfo(.optionIncludingWindow,
+                          CGWindowID(target.windowNumber)) as? [[String: Any]] else { return false }
+                return entries.contains { seededWindowIsCapturable($0,
+                    processID: Int(ProcessInfo.processInfo.processIdentifier),
+                    windowID: target.windowNumber, displayBounds: display) }
+            } } catch {
+                log("external window refused state=\(name) window=\(target.windowNumber) visible=\(target.isVisible) miniaturized=\(target.isMiniaturized) activeSpace=\(target.isOnActiveSpace) frame=\(target.frame) alpha=\(target.alphaValue) display=\(display)")
+                throw error
+            }
+            log("external ready state=\(name) pid=\(ProcessInfo.processInfo.processIdentifier) window=\(target.windowNumber) frame=\(target.frame) onscreen=true alpha=\(target.alphaValue) key=\(target.isKeyWindow)")
             let ordinal = outcomes.count - captureStart + 1
             let request: [String: Any] = ["schema_version": 1, "name": name,
                 "ordinal": ordinal, "process_id": Int(ProcessInfo.processInfo.processIdentifier),

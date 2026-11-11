@@ -79,7 +79,7 @@ def validate_request(value, process_id, ordinal):
     return value
 
 
-def request_image(output, child, last_request, ordinal, deadline):
+def request_image(output, child, last_request, ordinal, deadline, diagnostics):
     path = output / "CAPTURE_REQUEST.json"
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -101,10 +101,19 @@ def request_image(output, child, last_request, ordinal, deadline):
     pending, final = output / (name + ".pending.png"), output / (name + ".png")
     if pending.exists() or pending.is_symlink() or final.exists() or final.is_symlink():
         raise ValueError("capture destination already exists")
-    with (output / (name + ".capture.log")).open("xb") as log:
-        subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l",
-                        str(value["window_id"]), str(pending)], check=True, timeout=max(0.001, min(15, deadline - time.monotonic())),
-                       stdout=log, stderr=subprocess.STDOUT)
+    log_path = output / (name + ".capture.log")
+    try:
+        with log_path.open("xb") as log:
+            subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l",
+                            str(value["window_id"]), str(pending)], check=True,
+                           timeout=max(0.001, min(15, deadline - time.monotonic())),
+                           stdout=log, stderr=subprocess.STDOUT)
+    except subprocess.SubprocessError as error:
+        detail = log_path.read_bytes()[:4096].decode("utf-8", errors="replace")
+        message = f"external window capture failed for {name}: {error}; stderr: {detail}"
+        diagnostics.write((message + "\n").encode())
+        diagnostics.flush()
+        raise ValueError(message) from error
     if pending.is_symlink() or not pending.is_file() or not 8 < pending.stat().st_size <= 32 * 1024 * 1024:
         raise ValueError("bounded captured PNG required")
     with pending.open("rb") as source:
@@ -232,7 +241,7 @@ def main():
             while child.poll() is None:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("capture protocol exceeded 300 seconds")
-                request = request_image(output, child, last_request, ordinal, deadline)
+                request = request_image(output, child, last_request, ordinal, deadline, log)
                 if request is not None:
                     last_request, ordinal = request, ordinal + 1
                 time.sleep(0.05)
