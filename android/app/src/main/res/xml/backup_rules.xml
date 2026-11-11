@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  P0 persists no app state (the status screen reads a bundled fixture, not
-  a database or SharedPreferences token yet), so there is nothing to
-  include or exclude. Revisit when Keychain-equivalent credential storage
-  lands (the iOS app's Keychain.swift is the precedent - a paired Mac's
-  bearer token must NEVER ride auto backup).
+  Android <= 11 auto-backup rules. An EMPTY <full-backup-content> means
+  "include everything", so the credential store is excluded explicitly: the
+  paired server URL + bearer token ciphertext live in the private
+  SharedPreferences file commandem_secure_prefs (data/SecureCredentialStore.kt).
+  The Keystore key never leaves the device, so a restored blob would be
+  undecryptable anyway; a paired token must NEVER ride backup (the iOS
+  Keychain precedent). Guarded by BackupRulesTest. Any new credential store
+  must be added here AND in data_extraction_rules.xml.
 -->
 <full-backup-content>
+    <exclude domain="sharedpref" path="commandem_secure_prefs.xml" />
 </full-backup-content>
