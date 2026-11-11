@@ -47,6 +47,13 @@ struct ChatHistoryPageMetadata: Decodable {
         limits = decodedLimits
         accounting = try c.decode(HistoryPageWire.Accounting.self, forKey: .accounting)
     }
+    /// Only after the strict bounded endpoint decoder accepted the whole page.
+    init(page: HistoryPageWire.Page, provider: String, account: String, session: String) {
+        schemaVersion = 1; self.provider = provider; self.account = account; self.session = session
+        representation = page.representation; sourceCurrent = true; rows = []
+        nextCursor = page.storePage.metadata.nextCursor; hasMore = page.storePage.metadata.hasMore
+        bodyPreviewLimited = page.bodyPreviewLimited; limits = page.limits; accounting = page.accounting
+    }
     enum Invalid: Error { case repeatedRows, binding, schema, representation, cursor, limits, accounting }
 
     func validated(account expectedAccount: String, session expectedSession: String, provider expectedProvider: String = "codex") throws
@@ -80,6 +87,7 @@ struct ChatHistoryPageMetadata: Decodable {
 /// inline; it never interprets rejection as EOF or fabricates a new cursor.
 struct ChatHistoryPageMetadataEnvelope: Decodable {
     let metadata: ChatHistoryPageMetadata?
+    init(metadata: ChatHistoryPageMetadata) { self.metadata = metadata }
     init(from decoder: Decoder) throws {
         metadata = try? ChatHistoryPageMetadata(from: decoder)
     }

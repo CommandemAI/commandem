@@ -17,9 +17,7 @@ struct ChatHistoricalActivityRow: View, Equatable {
         VStack(alignment: .leading, spacing: 4) {
             Text(ChatHistoryRows.activityTitle(message))
                 .font(.caption.weight(.semibold))
-            if let note = ChatHistoryRows.activitySourceNote(message) {
-                Text(note).font(.caption2)
-            }
+                .help(ChatHistoryRows.activityHelp(message) ?? "")
             if !shown.isEmpty {
                 Text(shown)
                     .font(.system(size: 11, design: .monospaced))

@@ -164,7 +164,7 @@ final class ChatHistoryProjectionPrependRegressionTests: XCTestCase {
         }
     }
 
-    func testMountedExpandedReadableRunSurvivesPrependChangingItsHead() throws {
+    func testMountedSavedDetailsRetainSourceAcrossPrependChangingItsHead() throws {
         try withPrivateFixture { defaults, source in
             // Remove the earlier assistant boundary so newly prepended members
             // join the central actual saved-history run. Keep its final boundary.
@@ -176,23 +176,34 @@ final class ChatHistoryProjectionPrependRegressionTests: XCTestCase {
             defer { host.close() }
             let before = try native(host)
             XCTAssertNotNil(before.owner.nativeInstallation,
-                "INSTRUMENT_INVALID: a healthy actual expanded native owner is required")
+                "INSTRUMENT_INVALID: a healthy actual saved native owner is required")
             let initialBody = try XCTUnwrap(before.text.textStorage).string
-            for part in readableParts(source) { XCTAssertEqual(occurrences(part, in: initialBody), 1) }
+            for part in readableParts(source) { XCTAssertFalse(initialBody.contains(part)) }
+            let initialDetails = try XCTUnwrap(TranscriptDoc.savedRunDetailsMessages(oldHead, messages: initial, newMarker: nil))
+            let snapshot = try XCTUnwrap(SavedToolDetails.Fragment(messages: initialDetails, initialRecordID: oldHead))
+            XCTAssertEqual(snapshot.allSourceIDs, initialDetails.map(\.id))
             let installed = host.installs
             host.replace(next, publication: 0)
             let after = try native(host, after: installed)
             XCTAssertTrue(after.text === before.text, "The update must use the existing native renderer")
             let body = try XCTUnwrap(after.text.textStorage).string
-            XCTAssertEqual(occurrences(prependedSummary, in: body), 1)
-            for part in readableParts(source) { XCTAssertEqual(occurrences(part, in: body), 1) }
-            XCTAssertFalse(body.contains("8 reasoning steps"), "The retained expansion must remain readable")
-            XCTAssertFalse(body.contains("Tool call:"), "Reasoning expansion must not expand the tool run")
+            XCTAssertFalse(body.contains(prependedSummary))
+            for part in readableParts(source) { XCTAssertFalse(body.contains(part)) }
+            XCTAssertEqual(occurrences("8 reasoning steps", in: body), 1)
+            XCTAssertFalse(body.contains("Tool call:"), "Saved details must not expand tool noise in the main document")
+            XCTAssertEqual(snapshot.allSourceIDs, initialDetails.map(\.id), "An open snapshot is immutable across prepend")
+            XCTAssertFalse(snapshot.allSourceIDs.contains(older[0].id))
+            let newRows = try XCTUnwrap(TranscriptDoc.savedRunDetailsMessages(older[0].id, messages: next, newMarker: nil))
+            let updated = try XCTUnwrap(SavedToolDetails.Fragment(messages: newRows, initialRecordID: older[0].id))
+            XCTAssertEqual(updated.allSourceIDs, older.map(\.id) + initialDetails.map(\.id))
+            let readable = updated.records.map { $0.excerpt ?? $0.summary }.joined(separator: "\n")
+            XCTAssertEqual(occurrences(prependedSummary, in: readable), 1)
+            for part in readableParts(source) { XCTAssertEqual(occurrences(part, in: readable), 1) }
             XCTAssertTrue(next.contains { $0.id == oldHead })
             XCTAssertEqual(next.first?.id, older[0].id)
 
-            // Healthy opposite: same input remains condensed when no member
-            // carries expansion. This rejects an always-expanded treatment.
+            // Opposite: clearing every retained inline key leaves the same
+            // compact saved body. Live inline expansion has separate controls.
             let collapsed = Host(messages: next, expandedRuns: [], defaults: defaults)
             defer { collapsed.close() }
             let closed = try native(collapsed)

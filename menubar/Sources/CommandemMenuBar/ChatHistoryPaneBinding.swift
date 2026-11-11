@@ -28,7 +28,7 @@ struct ChatHistoryPaneBinding: View {
             sourceProject: projection?.scope.context.project,
             provider: projection?.scope.context.provider,
             account: projection?.scope.context.account, session: projection?.scope.session,
-            executable: chat.permissionCommandemPath, enabled: enabled)
+            executable: chat.historyCommandemPath, enabled: enabled)
     }
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
