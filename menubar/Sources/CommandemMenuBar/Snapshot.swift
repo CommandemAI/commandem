@@ -1689,6 +1689,7 @@ enum Snapshot {
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
         renderNextWaitingLine(into: dir)
+        renderAgentInstallSamples(into: dir)
         renderProjectOverviewSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
@@ -9016,5 +9017,53 @@ private struct ChatTabRedesignSnapshot: NSViewRepresentable {
         let barFitting = nsView.bar.fittingSize
         let width = proposal.width ?? (barFitting.width + ChatTabBarContainerView.addButtonReservedWidth)
         return CGSize(width: width, height: max(ChatTabBarContainerView.barHeight, barFitting.height))
+    }
+}
+
+
+extension Snapshot {
+    /// Settings > Agents install wizard: the row list and the confirm sheet
+    /// body, from fixture rows (no CLI, no network).
+    static func renderAgentInstallSamples(into dir: String) {
+        func row(_ id: String, _ label: String, _ support: String, _ note: String, _ method: String,
+                 installed: Bool, version: String? = nil, onPath: Bool = true, account: String = "not_applicable",
+                 signIn: Bool = false) -> AgentInstallWire.Row {
+            AgentInstallWire.Row(id: id, label: label, support: support, supportNote: note, docsURL: "https://example.test",
+                installMethod: method, installed: installed, binary: installed ? "/usr/local/bin/\(id)" : nil, onPath: onPath,
+                version: version, versionState: installed ? "ok" : "missing", accountState: account, accountDetail: nil,
+                expectedLocation: nil, installSource: nil, signInCommand: signIn ? "commandem model --agent \(id) --sign-in" : nil)
+        }
+        let rows = [
+            row("alpha", "Alpha Agent", "full", "Chat, autopilot, approvals and the guardrail floor all work through Commandem.", "npm",
+                installed: true, version: "2.0.0", account: "ok", signIn: true),
+            row("beta", "Beta Agent", "full", "Chat and approvals work; account status is local configuration only.", "npm",
+                installed: true, version: "0.59.1", account: "unknown", signIn: true),
+            row("gamma", "Gamma Build", "experimental", "Experimental: interactive chat with approvals only; no autopilot, resume or steering.", "npm",
+                installed: false),
+            row("delta", "Delta", "open-only", "Commandem opens it in a terminal; it does not drive it.", "script", installed: true,
+                version: "1.2.3", onPath: false),
+            row("epsilon", "Epsilon", "full", "Chat works with native headless permissions; it updates itself.", "manual", installed: false),
+        ]
+        let plan = AgentInstallPlan(agentID: "gamma", label: "Gamma Build", install: AgentInstallWire.Install(
+            agent: "gamma", method: "script", source: "https://example.test/install.sh", version: nil,
+            sha256: "9f2c4b1ad03e77c5a1b6e8d0f3a49c7255b0e1d8c6a34f9172ae5d0b8c31f4e6", sizeBytes: 18342,
+            command: ["/bin/sh", "<downloaded https://example.test/install.sh>"], rollback: ["rm", "/Users/you/.local/bin/gamma"],
+            publisherNote: nil, result: "planned", pathNote: "Installs to ~/.local/bin/gamma; no shell profile is edited.",
+            receipt: nil, signInCommand: nil))
+        shot("00z-agent-install-rows", into: dir, size: CGSize(width: 640, height: 460)) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { r in
+                    AgentInstallRow(row: r, busy: false, notice: r.id == "delta" ? "Installed. Note: not on PATH." : nil,
+                                    install: {}, signIn: {}, recheck: {})
+                    Divider()
+                }
+            }
+            .padding(16)
+            .background(Color(nsColor: .windowBackgroundColor))
+        }
+        shot("00z-agent-install-plan", into: dir, size: CGSize(width: 520, height: 400)) {
+            AgentInstallPlanSheet(plan: plan, confirming: false, cancel: {}, confirm: {})
+                .background(Color(nsColor: .windowBackgroundColor))
+        }
     }
 }

@@ -1,0 +1,121 @@
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+final class AgentInstallWizardTests: XCTestCase {
+    private static let statusJSON = """
+    {"schema_version":1,"agents":[
+     {"id":"claude","label":"Claude Code","support":"full","support_note":"Works.","docs_url":"https://example.test/d","install_method":"npm","installed":true,"binary":"/x/claude","on_path":true,"version":"2.0.0","version_state":"ok","account_state":"ok","sign_in_command":"commandem model --agent claude --sign-in"},
+     {"id":"muse","label":"Muse","support":"experimental","support_note":"Open only.","install_method":"script","installed":false,"on_path":false,"version_state":"missing","account_state":"not_applicable","expected_location":"~/.local/bin/muse"}]}
+    """
+    private static let planJSON = """
+    {"schema_version":1,"agents":[],"install":{"agent":"muse","method":"script","source":"https://example.test/install.sh","sha256":"abc123","size_bytes":42,"command":["/bin/sh","<downloaded https://example.test/install.sh>"],"result":"planned","path_note":"Installs to ~/.local/bin/muse; no shell profile is edited."}}
+    """
+    private static let doneJSON = """
+    {"schema_version":1,"agents":[],"install":{"agent":"muse","method":"script","source":"https://example.test/install.sh","sha256":"abc123","result":"installed","path_note":"Note: not on PATH."}}
+    """
+
+    private final class FakeCLI: @unchecked Sendable {
+        private let lock = NSLock()
+        private(set) var calls: [[String]] = []
+        var planExit: Int32 = 0
+        func run(_ args: [String]) -> CommandemExec.Result {
+            lock.lock(); calls.append(args); lock.unlock()
+            func ok(_ s: String, _ code: Int32 = 0) -> CommandemExec.Result {
+                CommandemExec.Result(ok: code == 0, output: s, stderr: "", exitCode: code)
+            }
+            if args.contains("--plan") {
+                return planExit == 0 ? ok(AgentInstallWizardTests.planJSON)
+                    : CommandemExec.Result(ok: false, output: "", stderr: "commandem: muse is already installed", exitCode: 2)
+            }
+            if args.contains("--yes") { return ok(AgentInstallWizardTests.doneJSON) }
+            if args.first == "model" { return ok("") }
+            return ok(AgentInstallWizardTests.statusJSON)
+        }
+        var all: [[String]] { lock.lock(); defer { lock.unlock() }; return calls }
+    }
+
+    private func model(_ cli: FakeCLI) -> AgentInstallModel {
+        AgentInstallModel(run: { args, _ in cli.run(args) })
+    }
+
+    func testDecodesStatusRows() async {
+        let cli = FakeCLI(); let m = model(cli)
+        await m.refresh()
+        XCTAssertEqual(m.rows.map(\.id), ["claude", "muse"])
+        XCTAssertEqual(m.rows[0].signInCommand, "commandem model --agent claude --sign-in")
+        XCTAssertEqual(m.rows[0].versionState, "ok")
+        XCTAssertFalse(m.rows[1].installed)
+        XCTAssertEqual(m.rows[1].expectedLocation, "~/.local/bin/muse")
+        XCTAssertEqual(AgentInstallRow.statusLine(m.rows[0]), "Installed 2.0.0, signed in.")
+        XCTAssertEqual(AgentInstallRow.statusLine(m.rows[1]), "Not installed.")
+    }
+
+    func testBadJSONSurfacesError() async {
+        let m = AgentInstallModel(run: { _, _ in CommandemExec.Result(ok: false, output: "nope", stderr: "", exitCode: 1) })
+        await m.refresh()
+        XCTAssertTrue(m.rows.isEmpty)
+        XCTAssertNotNil(m.lastError)
+    }
+
+    /// The plan is fetched without installing; --yes is never sent before confirm.
+    func testPlanThenConfirmPinsSHAAndRefreshes() async {
+        let cli = FakeCLI(); let m = model(cli)
+        await m.refresh()
+        await m.requestInstall("muse")
+        XCTAssertEqual(m.plan?.agentID, "muse")
+        XCTAssertEqual(m.plan?.install.sha256, "abc123")
+        XCTAssertFalse(cli.all.contains { $0.contains("--yes") }, "installed before the owner confirmed")
+        XCTAssertEqual(cli.all.last, ["setup", "agents", "--agent", "muse", "--install", "--plan", "--json"])
+        await m.confirmInstall()
+        XCTAssertNil(m.plan)
+        let install = cli.all.first { $0.contains("--yes") }
+        XCTAssertEqual(install, ["setup", "agents", "--agent", "muse", "--install", "--yes", "--json", "--sha256", "abc123"])
+        XCTAssertEqual(m.notices["muse"], "Installed. Note: not on PATH.")
+        XCTAssertEqual(cli.all.last, ["setup", "agents", "--json"], "status was not re-run after install")
+    }
+
+    func testCancelRunsNothing() async {
+        let cli = FakeCLI(); let m = model(cli)
+        await m.requestInstall("muse")
+        m.cancelPlan()
+        XCTAssertNil(m.plan)
+        XCTAssertEqual(m.notices["muse"], "Cancelled. Nothing was installed.")
+        XCTAssertFalse(cli.all.contains { $0.contains("--yes") })
+    }
+
+    func testRefusedPlanShowsNoSheet() async {
+        let cli = FakeCLI(); cli.planExit = 2; let m = model(cli)
+        await m.requestInstall("muse")
+        XCTAssertNil(m.plan)
+        XCTAssertTrue(m.notices["muse"]?.contains("already installed") == true)
+    }
+
+    func testSignInThenRecheck() async {
+        let cli = FakeCLI(); let m = model(cli)
+        await m.signIn("claude")
+        XCTAssertEqual(cli.all.first, ["model", "--agent", "claude", "--sign-in"])
+        XCTAssertEqual(cli.all.last, ["setup", "agents", "--json"])
+    }
+
+    func testPublisherWarningFlagged() {
+        let i = AgentInstallWire.Install(agent: "x", method: "npm", source: "s", version: "1", sha256: nil, sizeBytes: nil,
+            command: ["npm"], rollback: nil, publisherNote: "WARNING: registry reports publisher a", result: "planned",
+            pathNote: nil, receipt: nil, signInCommand: nil)
+        XCTAssertTrue(AgentInstallPlan(agentID: "x", label: "X", install: i).publisherWarning)
+    }
+
+    /// Real subprocess path: a fake CLI script is the "commandem" binary.
+    func testRealSubprocessAgainstFakeScript() async throws {
+        let dir = NSTemporaryDirectory() + "agentwiz-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let path = dir + "/commandem"
+        let script = "#!/bin/sh\ncat <<'EOF'\n\(Self.statusJSON)\nEOF\n"
+        try script.write(toFile: path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let m = AgentInstallModel(commandemPath: path)
+        await m.refresh()
+        XCTAssertEqual(m.rows.count, 2)
+    }
+}
