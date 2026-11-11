@@ -556,7 +556,7 @@ enum TranscriptDoc {
             let isLongUser = isUser && displayText.count > 500
             let align: NSTextAlignment =
                 (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
-                : (isUser ? .right : .natural)
+                : (isUser && Self.isSingleLineShort(displayText) ? .right : .natural)
             // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
             // how it says who sent the message repeatedly"). Three rules:
             //   - GROUPED turns (same speaker, inside the window) carry NO
@@ -1887,6 +1887,15 @@ enum TranscriptDoc {
               ChatAutomaticReason.presentation(role: prev.role, known: prev.automaticReason, historical: prev.historical, text: prev.text).caption == nil,
               ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason, historical: m.historical, text: m.text).caption == nil else { return false }
         return m.timestamp.timeIntervalSince(prev.timestamp) < 300
+    }
+
+    /// Design review 2026-11-11 (macOS #1): right-aligned multi-paragraph prose
+    /// in a user bubble is ragged on the wrong edge and strands bullets away
+    /// from their text. The bubble stays on the trailing side (head indent);
+    /// only a single short line keeps the iMessage-style right alignment.
+    static func isSingleLineShort(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.count <= 80 && !t.contains("\n")
     }
 
     /// How much of a thinking row shows WITHOUT expanding -- enough to read
