@@ -31,8 +31,9 @@ func (a *noticeEquivalenceNoTurnAgent) Command(context.Context, string, string, 
 
 func TestAntigravityNoticeExistingAPIEquivalence(t *testing.T) {
 	// Independent literals for the reviewed per-mode disclosure, shared by both APIs.
-	const native = "Antigravity uses native permissions with the terminal sandbox enabled. Headless calls needing approval are denied; native Accept edits can apply edits automatically. Commandem approval cards and shared grants are unavailable. Plan has no effect here because Commandem disables the slash-command expansion Antigravity needs for Plan; it is not a read-only boundary."
-	const hook = "Antigravity approvals use a PreToolUse hook in .agents/hooks.json with native permissions delegated to Commandem. Known read tools pass automatically. Default asks about writes, commands and other tools unless an eligible shared grant applies. Accept edits auto-approves only resolved mapped edits inside the workspace; outside, missing or unresolvable targets ask once without grants. Full access ordinary calls auto-approve, including unknown non-floor tools. Protected gate controls and unclassifiable shell execution require a one-call decision, without reusable or saved grants, in every hooked mode. Recognized hard-floor commands are denied before grants with no override: this is best effort by name, not an OS boundary. Plan has no effect under the headless flags and never arms this hook. Native hook failure, reload behavior, scripts and path races remain outside that guarantee."
+	const native = "Antigravity uses native permissions with the terminal sandbox enabled. Headless calls needing approval are denied; native Accept edits can apply edits automatically. Commandem approval cards and shared grants are unavailable. Plan is separate: Commandem's own gate enforces it."
+	const hook = "Antigravity approvals use a PreToolUse hook in .agents/hooks.json with native permissions delegated to Commandem. Known read tools pass automatically. Default asks about writes, commands and other tools unless an eligible shared grant applies. Accept edits auto-approves only resolved mapped edits inside the workspace; outside, missing or unresolvable targets ask once without grants. Full access ordinary calls auto-approve, including unknown non-floor tools. Protected gate controls and unclassifiable shell execution require a one-call decision, without reusable or saved grants, in every hooked mode. Recognized hard-floor commands are denied before grants with no override: this is best effort by name, not an OS boundary. Plan uses a separate card-less read-only gate that denies every write and unclassified command. Native hook failure, reload behavior, scripts and path races remain outside that guarantee."
+	const plan = "Antigravity Plan is read-only, enforced by Commandem's own PreToolUse gate, not by Antigravity's native plan flag (inert while slash commands are disabled). The gate denies every file write, edit and notebook edit, every shell command not recognized as read-only (git status, cd, command -v) and every unrecognized or state-changing tool; read-only tools pass with no card. The native terminal sandbox stays on as a second layer. Best effort by tool name, not an OS boundary: native hook failure or reload behavior, and anything the hook is not sent, remain outside that guarantee."
 	const full = "Antigravity Full access is active: its native --dangerously-skip-permissions mode auto-approves every tool and disables the terminal sandbox. Live approval cards and shared project grants are unavailable."
 	cases := []struct {
 		name     string
@@ -48,10 +49,10 @@ func TestAntigravityNoticeExistingAPIEquivalence(t *testing.T) {
 		{"default-watched-hook", "default", true, "", "antigravity", hook},
 		{"accept-edits-watched-hook", "acceptEdits", true, "", "antigravity", hook},
 		{"hook-priority-over-bypass", "bypassPermissions", true, "", "antigravity", hook},
-		{"plan-watched-native", "plan", true, "", "antigravity", native},
+		{"plan-watched-gate", "plan", true, "", "antigravity", plan},
 		{"agent-run-default-native", "default", true, "1", "antigravity", native},
 		{"agent-run-bypass-full", "bypassPermissions", true, "1", "antigravity", full},
-		{"agent-run-plan-native", "plan", true, "1", "antigravity", native},
+		{"agent-run-plan-gate", "plan", true, "1", "antigravity", plan},
 		{"unrelated-agent-no-notice", "default", false, "", "owned-unrelated-fixture", ""},
 	}
 	for _, tc := range cases {

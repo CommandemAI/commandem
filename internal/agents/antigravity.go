@@ -21,7 +21,11 @@ func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model
 	case "", "default":
 		args = append(args, "--sandbox")
 	case "plan":
-		args = append(args, "--sandbox", "--mode", "plan")
+		// agy's own --mode plan is inert while slash commands are disabled
+		// (live retest 2026-11-10), so it is NOT passed and never counts as
+		// the enforcement: Commandem's PreToolUse gate (runAntigravityPlanTurn)
+		// denies every mutation. --sandbox stays as a second layer.
+		args = append(args, "--sandbox")
 	case "acceptEdits":
 		args = append(args, "--sandbox", "--mode", "accept-edits")
 	case "bypassPermissions":
