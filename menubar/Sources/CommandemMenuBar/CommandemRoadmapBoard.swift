@@ -270,6 +270,9 @@ enum CommandemRoadmapBoard {
         let resourceCapacity: [ResourceCapacityRow]
         let sourceMS: [String: Int]
         let sourceErrors: [String: String]
+        /// Additive `plan --json` fields; absent from an older CLI.
+        var activeNow: [ActiveNowItem] = []
+        var missionLastRun: [String: String] = [:]
     }
 
     struct CapacityRow: Decodable, Identifiable, Equatable {
@@ -492,8 +495,11 @@ enum CommandemRoadmapBoard {
         let resourceCapacity: [ResourceCapacityRow]
         let sourceMS: [String: Int]
         let sourceErrors: [String: String]?
+        let activeNow: [ActiveNowItem]
+        let missionLastRun: [String: String]
 
         enum CodingKeys: String, CodingKey {
+            case activeNow = "active_now", missionLastRun = "mission_last_run"
             case missions, campaigns, committed, usage
             case resourceCapacity = "resource_capacity"
             case legacyMissions = "phases", legacyCampaigns = "milestones"
@@ -515,6 +521,9 @@ enum CommandemRoadmapBoard {
                 [ResourceCapacityRow].self, forKey: .resourceCapacity) ?? []
             sourceMS = try c.decode([String: Int].self, forKey: .sourceMS)
             sourceErrors = try c.decodeIfPresent([String: String].self, forKey: .sourceErrors)
+            // Tolerant: a malformed or missing block must not blank Plan.
+            activeNow = (try? c.decodeIfPresent([ActiveNowItem].self, forKey: .activeNow)) ?? []
+            missionLastRun = (try? c.decodeIfPresent([String: String].self, forKey: .missionLastRun)) ?? [:]
         }
     }
 
@@ -768,7 +777,8 @@ enum CommandemRoadmapBoard {
                             capacity: env.usage?.rows ?? [],
                             resourceCapacity: env.resourceCapacity,
                             sourceMS: env.sourceMS,
-                            sourceErrors: env.sourceErrors ?? [:])
+                            sourceErrors: env.sourceErrors ?? [:],
+                            activeNow: env.activeNow, missionLastRun: env.missionLastRun)
     }
 
     static func load(commandemPath: String?) async -> [Mission] {

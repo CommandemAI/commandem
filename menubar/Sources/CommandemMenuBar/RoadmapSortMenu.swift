@@ -13,7 +13,7 @@ import SwiftUI
 /// toolbar. `.workflow` is the default and reproduces today's fixed order
 /// byte-for-byte (a pure tiebreak, see RoadmapSortMenu.orderedIndices).
 enum RoadmapSortMode: String, CaseIterable, Identifiable {
-    case workflow, priority, due, step, updated, manual
+    case workflow, priority, due, step, updated, activity, manual
 
     var id: String { rawValue }
 
@@ -24,6 +24,7 @@ enum RoadmapSortMode: String, CaseIterable, Identifiable {
         case .due: return "Due date"
         case .step: return "Step"
         case .updated: return "Recently updated"
+        case .activity: return "Activity"
         case .manual: return "Manual (authored order)"
         }
     }
@@ -35,6 +36,7 @@ enum RoadmapSortMode: String, CaseIterable, Identifiable {
         case .due: return "calendar"
         case .step: return "stairs"
         case .updated: return "clock.arrow.circlepath"
+        case .activity: return "bolt"
         case .manual: return "hand.draw"
         }
     }
@@ -58,6 +60,11 @@ enum RoadmapSortMenu {
         /// RFC3339-ish timestamp (the mission/campaign thread's newest
         /// comment); lexicographic compare is correct for that format.
         var updatedAt: String? = nil
+        /// In-flight rank from Active now: 0 approval waiting, 1 running,
+        /// 2 queued, 3 stopped on a failed check. nil = nothing in flight.
+        var activityRank: Int? = nil
+        /// RFC3339 time of the Mission's most recent run or receipt.
+        var lastRunAt: String? = nil
     }
 
     /// Reorders `base` (the caller's own already-workflow-ordered index
@@ -94,6 +101,13 @@ enum RoadmapSortMenu {
                 if (ka.updatedAt == nil) != (kb.updatedAt == nil) { return ka.updatedAt != nil }
                 guard let ua = ka.updatedAt, let ub = kb.updatedAt, ua != ub else { return nil }
                 return ua > ub // most-recent first
+            case .activity:
+                // In-flight first (by rank), then most recent run, then base order.
+                let ra = ka.activityRank ?? Int.max, rb = kb.activityRank ?? Int.max
+                if ra != rb { return ra < rb }
+                if (ka.lastRunAt == nil) != (kb.lastRunAt == nil) { return ka.lastRunAt != nil }
+                guard let la = ka.lastRunAt, let lb = kb.lastRunAt, la != lb else { return nil }
+                return la > lb
             }
         }
         return base.sorted { a, b in
@@ -141,6 +155,10 @@ struct RoadmapSortMenuView: View {
     /// `plan --json` fallback or an older CLI): Step is shown disabled with
     /// its reason instead of silently sorting by input order.
     var stepUnavailable: Bool = false
+    /// The per-project Roadmap pane reads `roadmap --json`, which carries no
+    /// run data; Activity is shown disabled with its reason there rather
+    /// than silently behaving as Workflow.
+    var activityUnavailable: Bool = false
 
     private var modes: [RoadmapSortMode] {
         showsManual ? RoadmapSortMode.allCases : RoadmapSortMode.allCases.filter { $0 != .manual }
@@ -156,10 +174,12 @@ struct RoadmapSortMenuView: View {
                 Button {
                     mode = m
                 } label: {
-                    menuCheck(m == .step && stepUnavailable ? "Step (unavailable: no step data)" : m.label,
+                    menuCheck(m == .step && stepUnavailable ? "Step (unavailable: no step data)"
+                              : m == .activity && activityUnavailable ? "Activity (unavailable here: use Plan)"
+                              : m.label,
                               selected: m == mode)
                 }
-                .disabled(m == .step && stepUnavailable)
+                .disabled((m == .step && stepUnavailable) || (m == .activity && activityUnavailable))
             }
         } label: {
             // Two concrete label types (icon-only vs title+icon), so this

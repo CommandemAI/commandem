@@ -4688,6 +4688,28 @@ enum Snapshot {
                              previewGateEntries: ["commandem\tm-12345678": planGate])
         }
 
+        // Active now band (fixture rows over the same fixture Missions): the
+        // four in-flight states, ordered approval > running > queued > failed.
+        shot("23-plan-active-now", into: dir, size: CGSize(width: 1160, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewCapacity: planCapacity,
+                             previewActiveNow: [
+                                .init(project: "commandem", missionID: "m-12345678", index: 3,
+                                      title: "Roadmap PM board", state: "awaiting_approval", agent: "claude",
+                                      runID: "run-a1", sinceSeconds: 540, action: "approve"),
+                                .init(project: "web", missionID: nil, index: 2, title: "Fuzzy search",
+                                      state: "running", agent: "codex", runID: "run-b2",
+                                      sinceSeconds: 1320, action: "watch"),
+                                .init(project: "api", missionID: "m-23456789", index: 4, title: "Retry race",
+                                      state: "queued", agent: "claude", runID: "run-c3",
+                                      sinceSeconds: 95, action: "watch"),
+                                .init(project: "web", missionID: nil, index: 5, title: "i18n pass",
+                                      state: "failed_check", agent: "codex", runID: "run-d4",
+                                      sinceSeconds: 7260, action: "debrief")],
+                             previewTasks: boardTasks)
+                .preferredColorScheme(.dark)
+        }
+
         // Plan as a main-window SUPER-PANE (WorkPane.plan). The detail area is
         // ~650pt wide at the main window's 900pt minimum beside the sidebar, so
         // each mode renders at that minimum (scrolls horizontally, never clips)

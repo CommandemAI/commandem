@@ -3414,7 +3414,7 @@ struct RoadmapView: View {
                     HStack {
                         Spacer()
                         RoadmapSortMenuView(mode: Binding(get: { sortMode }, set: setSortMode),
-                                            showsManual: false)
+                                            showsManual: false, activityUnavailable: true)
                     }
                 }
                 if missions.contains(where: { ($0.issue ?? 0) > 0 }) {
