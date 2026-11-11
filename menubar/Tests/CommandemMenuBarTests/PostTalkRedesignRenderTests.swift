@@ -40,7 +40,7 @@ final class PostTalkRedesignRenderTests: XCTestCase {
                 let width: CGFloat = wide ? 1100 : 700
                 let height: CGFloat = wide ? 760 : 900
                 let suffix = (wide ? "wide" : "narrow") + (dark ? "-dark" : "-light")
-                try capture(AnyView(PlanReviewPrototype(missions: RedesignMissionFixture.sample)), width, height, dark, root.appendingPathComponent("plan-" + suffix + ".png"))
+                try capture(AnyView(PlanReviewPrototype(missions: RedesignMissionFixture.sample, activeNow: RedesignMissionFixture.activeNow)), width, height, dark, root.appendingPathComponent("plan-" + suffix + ".png"))
                 try capture(AnyView(HomeReviewPrototype()), width, height, dark, root.appendingPathComponent("home-" + suffix + ".png"))
             }
         }
