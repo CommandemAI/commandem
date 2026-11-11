@@ -623,6 +623,12 @@ private func overviewNearestDay(_ proxy: ChartProxy, x: CGFloat, days: [Date]) -
 }
 
 struct OverviewCommitsCard: View {
+    nonisolated static func plotMaximum(_ peak: Int) -> Int {
+        // Leave at least 20% of the plot above the highest bar so its top
+        // annotation cannot paint into the separate card header.
+        OverviewBins.niceMax(Int(ceil(Double(max(0, peak)) * 1.25)))
+    }
+
     let source: OverviewSource<[OverviewCommitBin]>
     var previewHoverDay: Date?
     @State private var hover: Date?
@@ -650,7 +656,7 @@ struct OverviewCommitsCard: View {
                         .foregroundStyle(HomeType.secondaryColor)
                         .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                 } else {
-                    OverviewYAxisFrame(top: OverviewBins.niceMax(bins.map(\.count).max() ?? 1)) {
+                    OverviewYAxisFrame(top: Self.plotMaximum(bins.map(\.count).max() ?? 1)) {
                         chart(bins, shown: shown)
                     }
                 }
@@ -660,7 +666,7 @@ struct OverviewCommitsCard: View {
 
     private func chart(_ bins: [OverviewCommitBin], shown: OverviewCommitBin?) -> some View {
         let peak = bins.map(\.count).max() ?? 1
-        let top = OverviewBins.niceMax(peak)
+        let top = Self.plotMaximum(peak)
         let peakBin = bins.first { $0.count == peak }
         return Chart {
             ForEach(bins) { b in
