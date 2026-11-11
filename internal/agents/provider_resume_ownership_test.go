@@ -29,6 +29,10 @@ func TestProviderResumeOwnershipDispatch(t *testing.T) {
 				ambient, selected := filepath.Join(root, "ambient"), ""
 				t.Setenv("CODEX_HOME", ambient)
 				t.Setenv("GEMINI_CLI_HOME", ambient)
+				// A configured key reroutes Gemini through a throwaway home
+				// (geminikeyhome.go); this test pins the selected-home route.
+				t.Setenv("GEMINI_API_KEY", "")
+				t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
 				if strings.HasPrefix(state, "profile-") {
 					selected = filepath.Join(root, "selected")
 				}
