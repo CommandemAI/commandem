@@ -45,7 +45,7 @@ const (
 )
 
 // reconnectPolicyFromEnv honors the same named, opt-in escape-hatch doctrine
-// as COMMANDEM_CHAT_RESUME_MAX_MB: a power user with a flaky link (or a CI
+// as the other chat tunables: a power user with a flaky link (or a CI
 // harness that wants a fast bounded test) can tune it; a bad/garbage value
 // keeps the default rather than disabling the bound.
 func reconnectPolicyFromEnv() reconnectPolicy {
