@@ -2,6 +2,7 @@ package codexprice
 
 import (
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -54,5 +55,36 @@ func TestLabel(t *testing.T) {
 	}
 	if got := Estimate("codex", "gpt-6-sol", 0, 0).Label(); got != "no estimate (no tokens reported)" {
 		t.Fatal(got)
+	}
+}
+
+// The archive parser already stores fresh input as input minus cached; the
+// estimate must not subtract cached a second time.
+func TestEstimateUsageDoesNotSubtractCachedAgain(t *testing.T) {
+	e := EstimateUsage("gpt-6.1-sol", 800_000, 200_000, 0, 0)
+	want := 0.8*2.00 + 0.2*0.10
+	if e.USD == nil || math.Abs(*e.USD-want) > 1e-9 {
+		t.Fatalf("want %.4f got %+v", want, e)
+	}
+}
+
+// Reasoning tokens are a subset of output_tokens: output is charged once.
+func TestReasoningNotChargedTwice(t *testing.T) {
+	e := EstimateUsage("gpt-6.1-sol", 0, 0, 0, 100_000) // 100k output incl. any reasoning
+	if e.USD == nil || math.Abs(*e.USD-1.0) > 1e-9 {
+		t.Fatalf("%+v", e)
+	}
+	r := Estimate("codex", "gpt-6.1-sol", 0, 100_000)
+	if r.USD == nil || math.Abs(*r.USD-1.0) > 1e-9 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestBasisNamesRequestedModelAndUpperBound(t *testing.T) {
+	b := Estimate("codex", "gpt-6-sol", 10, 10).Basis
+	for _, w := range []string{"REQUESTED model", "upper bound", "not charged twice"} {
+		if !strings.Contains(b, w) {
+			t.Fatalf("basis lacks %q: %s", w, b)
+		}
 	}
 }
