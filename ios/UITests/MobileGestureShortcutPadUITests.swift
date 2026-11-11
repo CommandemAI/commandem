@@ -761,7 +761,13 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
     }
 
     private func element(_ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any)[identifier]
+        // On iOS 18 a toolbar Button is exposed as an Other wrapper AND the
+        // Button, both carrying the identifier, so an any-type query for it is
+        // ambiguous and never reports hittable (observed 2026-11-11: the sheet
+        // was up and Close at {324,75,53,44} while every any-type probe read
+        // false). Query the actual Button type for that one control.
+        if identifier == "shortcuts.close" { return app.buttons[identifier] }
+        return app.descendants(matching: .any)[identifier]
     }
 
     private func tap(_ identifier: String) {
