@@ -39,6 +39,11 @@ type statsQuantity struct {
 	ReportedRuns int           `json:"reported_runs"`
 	UnknownRuns  int           `json:"unknown_runs"`
 	Partial      bool          `json:"partial,omitempty"`
+	// List-price estimate (Codex, tokens but no reported cost). Additive.
+	EstUSD         *float64 `json:"est_usd,omitempty"`
+	EstRuns        int      `json:"est_runs,omitempty"`
+	EstUnknownRuns int      `json:"est_unknown_runs,omitempty"`
+	EstBasis       string   `json:"est_basis,omitempty"`
 }
 
 type statsArchive struct {
@@ -165,7 +170,7 @@ func printTokenStats(q statsQuantity) {
 
 func printCostStats(q statsQuantity) {
 	if q.Evidence == statsUnknown || q.USD == nil {
-		fmt.Println("    cost                not reported")
+		fmt.Println("    cost                not reported" + estSuffix(q))
 		return
 	}
 	partial := ""
@@ -331,4 +336,19 @@ func commifyInt64(n int64) string {
 		}
 	}
 	return b.String()
+}
+
+// estSuffix names the Codex list-price estimate next to a "not reported" cost.
+func estSuffix(q statsQuantity) string {
+	if q.EstUSD != nil {
+		s := fmt.Sprintf("; about $%.2f at list price (estimate)", *q.EstUSD)
+		if q.EstUnknownRuns > 0 {
+			s += fmt.Sprintf(", %d run(s) with no price", q.EstUnknownRuns)
+		}
+		return s
+	}
+	if q.EstUnknownRuns > 0 {
+		return "; no estimate (model price unknown)"
+	}
+	return ""
 }

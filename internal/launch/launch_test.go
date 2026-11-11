@@ -447,3 +447,18 @@ func TestRunCapBudgetLabels(t *testing.T) {
 		t.Fatalf("turns: %+v", turns)
 	}
 }
+
+func TestHistoryCodexEstimateRange(t *testing.T) {
+	rs := []ReceiptFact{
+		{Project: "p", MissionRef: "p@m-1", Reason: "sentinel", Agent: "codex", Model: "gpt-6-sol", InTokens: 1_000_000},
+		{Project: "p", MissionRef: "p@m-1", Reason: "sentinel", Agent: "codex", Model: "gpt-6-sol", InTokens: 2_000_000},
+		{Project: "p", MissionRef: "p@m-1", Reason: "sentinel", Agent: "codex", Model: "gpt-unknown", InTokens: 5},
+	}
+	h := BuildHistory("p", "p@m-1", rs)
+	if h.CostRangeUSD != nil || h.CostReportedRuns != 0 {
+		t.Fatalf("estimate leaked into reported cost: %+v", h)
+	}
+	if len(h.EstCostRangeUSD) != 2 || h.EstCostRangeUSD[0] != 2 || h.EstCostRangeUSD[1] != 4 || h.EstCostRuns != 2 {
+		t.Fatalf("est range: %+v", h)
+	}
+}
