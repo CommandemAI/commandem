@@ -86,27 +86,22 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 	}
 	var authOverrideDir string
 	env := geminiEnvAt(opts.AgentHome)
+	writable := []string{opts.WorkingDir, geminiDir}
 	if GeminiKeyReady() {
-		// System settings have documented highest precedence in Gemini CLI.
-		// Point this process at a private, key-free override so an explicitly
-		// configured API key works even when the user's interactive CLI remains
-		// set to the now-unsupported oauth-personal method. HOME and the real
-		// transcript archive stay unchanged, and the user settings file is never
-		// rewritten or raced.
-		authOverrideDir, err = os.MkdirTemp("", "commandem-gemini-settings")
+		// Select the API-key route through a throwaway GEMINI_CLI_HOME holding
+		// a settings copy with only the auth type forced (geminikeyhome.go).
+		// The previous system-settings override is rejected by Gemini CLI 0.66
+		// unless root-owned. The user's settings are only read; sessions still
+		// land in the real archive through symlinks.
+		authOverrideDir, _, err = geminiKeyAuthHome(opts.AgentHome)
 		if err != nil {
 			_ = proxy.Close()
-			return nil, func() {}, fmt.Errorf("Gemini ACP auth override: %w", err)
+			return nil, func() {}, err
 		}
-		authSettings := filepath.Join(authOverrideDir, "settings.json")
-		if err = os.WriteFile(authSettings, []byte(`{"security":{"auth":{"selectedType":"gemini-api-key"}}}`), 0600); err != nil {
-			_ = proxy.Close()
-			_ = os.RemoveAll(authOverrideDir)
-			return nil, func() {}, fmt.Errorf("Gemini ACP auth override: %w", err)
-		}
-		env = append(env, "GEMINI_CLI_SYSTEM_SETTINGS_PATH="+authSettings)
+		env = withEnvVar(env, "GEMINI_CLI_HOME", authOverrideDir)
+		writable = append(writable, authOverrideDir)
 	}
-	name, args, ok := sandbox.WrapConfined(bin, geminiACPArgs(opts), []string{opts.WorkingDir, geminiDir})
+	name, args, ok := sandbox.WrapConfined(bin, geminiACPArgs(opts), writable)
 	if !ok {
 		_ = proxy.Close()
 		_ = os.RemoveAll(authOverrideDir)
