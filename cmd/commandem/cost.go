@@ -335,7 +335,7 @@ func renderProviderCosts(rows []providerRunAccounting, scope, period string) {
 		shown++
 		owner := row.Identity.Provider + "@" + row.Identity.Profile
 		if row.Cost.USD == nil {
-			fmt.Printf("  %-28s cost not reported · %d run(s)\n", owner, row.Runs)
+			fmt.Printf("  %-28s cost not reported%s · %d run(s)\n", owner, estSuffix(row.Cost), row.Runs)
 			continue
 		}
 		suffix := "reported"

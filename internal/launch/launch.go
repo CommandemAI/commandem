@@ -177,7 +177,11 @@ type History struct {
 	Unchecked        int       `json:"unchecked"`
 	CostRangeUSD     []float64 `json:"cost_range_usd"`
 	CostReportedRuns int       `json:"cost_reported_runs"`
-	Label            string    `json:"label"`
+	// EstCostRangeUSD is a Codex list-price estimate over runs that reported
+	// tokens but no cost (additive; display only, never a cap input).
+	EstCostRangeUSD []float64 `json:"est_cost_range_usd,omitempty"`
+	EstCostRuns     int       `json:"est_cost_runs,omitempty"`
+	Label           string    `json:"label"`
 }
 
 // Clean redacts likely secrets, drops control characters other than newline
