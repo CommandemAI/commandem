@@ -96,7 +96,15 @@ struct RoadmapBoardView: View {
     @State private var editorDirty = false
     /// The pane generation this view mounted under (WorkPaneHost.generation).
     @State private var hostGeneration = 0
-    @AppStorage("commandem.plan.view") private var modeRaw = Mode.table.rawValue
+    @AppStorage("commandem.plan.view") private var modeRaw = PlanViewMode.missions.rawValue
+    // Missions list: Done stays out of the calm list until asked for. A display
+    // preference like modeRaw, written only on an explicit click.
+    @AppStorage("commandem.plan.showDone") private var showDone = false
+    @State private var launchTarget: CommandemRoadmapBoard.Mission?
+    @State private var pendingDelete: CommandemRoadmapBoard.Mission?
+    @State private var pendingTracker: CommandemRoadmapBoard.Mission?
+    @State private var renameDraft: String?
+    @State private var renameFor: String?
     @AppStorage("commandem.plan.scope") private var scopeKey = "active"
     // Theater filter (owner decision 5, docs/design-operation-runner.md;
     // shipped `op plan --theater`, commit 020821481): an ADDITIONAL, narrower
@@ -144,16 +152,7 @@ struct RoadmapBoardView: View {
     @State private var scenarioStoreError: String?
     @State private var localCommentTarget: LocalCommentTarget?
     @State private var localCommentCounts: [String: LocalCommentCountIndex] = [:]
-    private enum Mode: String, CaseIterable {
-        case table = "Table"
-        case board = "Board"
-        case timeline = "Timeline"
-        case dependencies = "Dependencies"
-
-        /// Display only: "Board" stays the persisted raw value
-        /// (commandem.plan.view) so a saved mode keeps working.
-        var label: String { self == .board ? "Kanban" : rawValue }
-    }
+    private typealias Mode = PlanViewMode
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
     // becomes a plan-only `commandem enqueue <project> "<mission title>"`.
     @State private var pendingQueue: QueueScope?
@@ -184,10 +183,18 @@ struct RoadmapBoardView: View {
         if stepsAvailable != steps { stepsAvailable = steps }
     }
 
-    private var scopedCards: [CommandemRoadmapBoard.Mission] {
+    private var scopedCards: [CommandemRoadmapBoard.Mission] { scopedCards(includingDone: false) }
+
+    /// `includingDone` is the Missions list's "Show Done" only: it widens the
+    /// default Active scope by the Done Missions and changes nothing else, so
+    /// Table, Kanban, Timeline and Dependencies keep their exact scope.
+    private func scopedCards(includingDone: Bool) -> [CommandemRoadmapBoard.Mission] {
         var scoped: [CommandemRoadmapBoard.Mission]
         switch scopeKey {
-        case "active": scoped = cards.filter { $0.status == "now" || $0.status == "next" }
+        case "active":
+            scoped = cards.filter {
+                $0.status == "now" || $0.status == "next" || (includingDone && $0.status == "done")
+            }
         case "week":
             scoped = planContextState == .available
                 ? cards.filter { committedRefs.contains("\($0.project)#\($0.index)") } : cards
@@ -449,6 +456,39 @@ struct RoadmapBoardView: View {
                 onUndo: { Task { await undoScenario() } },
                 onDiscard: { discardScenario() })
         }
+        .sheet(item: $launchTarget) { card in
+            MissionLaunchHost(project: card.project, missionID: card.missionID,
+                              commandemPath: model.commandemPath, missionTitle: card.title,
+                              onClose: { launchTarget = nil })
+        }
+        .confirmationDialog(pendingDelete.map { "Delete \($0.title)?" } ?? "",
+                            isPresented: Binding(get: { pendingDelete != nil },
+                                                 set: { if !$0 { pendingDelete = nil } }),
+                            titleVisibility: .visible) {
+            if let card = pendingDelete {
+                Button("Delete Mission", role: .destructive) {
+                    pendingDelete = nil
+                    Task { await delete(card) }
+                }
+                Button("Cancel", role: .cancel) { pendingDelete = nil }
+            }
+        } message: {
+            Text("This removes the Mission from its project's roadmap. It cannot be undone from here.")
+        }
+        .confirmationDialog(pendingTracker.map { "Create a tracker issue for \($0.title)?" } ?? "",
+                            isPresented: Binding(get: { pendingTracker != nil },
+                                                 set: { if !$0 { pendingTracker = nil } }),
+                            titleVisibility: .visible) {
+            if let card = pendingTracker {
+                Button("Create issue") {
+                    pendingTracker = nil
+                    Task { await promote(card) }
+                }
+                Button("Cancel", role: .cancel) { pendingTracker = nil }
+            }
+        } message: {
+            Text("This creates a GitHub issue from the Mission and links it. Nothing runs.")
+        }
         .sheet(item: $localCommentTarget) { target in
             LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
                 var index = localCommentCounts[target.project] ?? LocalCommentCountIndex()
@@ -468,7 +508,10 @@ struct RoadmapBoardView: View {
                 operationPlan.invalidate()
             }
             updateOperationCatalogIssue()
+            reconcileMissionSelection()
         }
+        .onChange(of: loading) { _ in reconcileMissionSelection() }
+        .onChange(of: showDone) { _ in reconcileMissionSelection() }
         .onChange(of: model.commandemPath) { _ in operationPlan.invalidate() }
         .onDisappear {
             paneHost?.reset(generation: hostGeneration)
@@ -486,10 +529,12 @@ struct RoadmapBoardView: View {
                 self.selectedCardID = nil
             }
             recomputeColumns()
+            reconcileMissionSelection()
         }
         .onChange(of: planSortRaw) { _ in recomputeColumns() }
         .onChange(of: modeRaw) { _ in
             recomputeColumns()
+            reconcileMissionSelection()
             if refreshFixture == nil && modeRaw == Mode.board.rawValue { Task { await refresh() } }
         }
         .background(RoadmapSearchKeyHandler(
@@ -527,7 +572,7 @@ struct RoadmapBoardView: View {
                 canonicalCards = previewCards
                 campaigns = previewCampaigns ?? []
                 searchText = previewSearchText ?? ""
-                modeRaw = previewPlanMode ?? Mode.table.rawValue
+                modeRaw = previewPlanMode ?? Mode.missions.rawValue
                 scopeKey = "all"
                 selectedCardID = previewSearchText == nil ? previewCards.first?.id : nil
                 recomputeColumns()
@@ -909,10 +954,11 @@ struct RoadmapBoardView: View {
             Divider()
             Group {
                 switch modeRaw {
+                case Mode.table.rawValue: tableView
                 case Mode.board.rawValue: boardView
                 case Mode.timeline.rawValue: timelineView
                 case Mode.dependencies.rawValue: dependenciesView
-                default: tableView
+                default: missionsView
                 }
             }
             if !embedded, let card = selectedCard {
@@ -920,6 +966,91 @@ struct RoadmapBoardView: View {
                 inspector(card)
             }
         }
+    }
+
+    // MARK: Missions list (default view)
+
+    private var showsDoneInList: Bool { showDone || scopeKey == "done" }
+
+    private func missionsRows() -> [CommandemRoadmapBoard.Mission] {
+        PlanMissionsDoc.visible(scopedCards(includingDone: true), showDone: showsDoneInList)
+    }
+
+    private func moveMissionSelection(_ delta: Int) {
+        let ids = missionsRows().map(\.id)
+        if let next = PlanMissionNavigation.moved(from: selectedCardID, by: delta, in: ids),
+           next != selectedCardID { selectedCardID = next }
+    }
+
+    /// Keeps the details panel populated: a still-visible selection stays, else
+    /// the first line. Search results own the pane while a query is typed.
+    private func reconcileMissionSelection() {
+        guard PlanViewMode.resolve(modeRaw) == .missions, !loading,
+              searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let next = PlanMissionNavigation.reconciled(selectedCardID, in: missionsRows().map(\.id))
+        if next != selectedCardID { selectedCardID = next }
+    }
+
+    private func missionsMenuItems(_ id: String) -> [(title: String, action: () -> Void)] {
+        guard let card = cards.first(where: { $0.id == id }) else { return [] }
+        var items: [(title: String, action: () -> Void)] = [
+            ("Work in Chat", { workInChat(card) }),
+            ("Launch\u{2026}", { launch(card) }),
+            (ConversationLanguage.comments, { if let t = commentTarget(card) { localCommentTarget = t } }),
+            ((card.pinned ?? false) ? "Unpin" : "Pin", { Task { await togglePin(card) } }),
+        ]
+        items.append(("Open Mission", { open(card) }))
+        return items
+    }
+
+    private func missionsCountStat(_ label: String, _ n: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text("\(n)").font(.title3.weight(.semibold)).monospacedDigit()
+            Text(label).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var missionsView: some View {
+        let all = scopedCards(includingDone: true)
+        let counts = PlanMissionsDoc.counts(all)
+        let rows = PlanMissionsDoc.visible(all, showDone: showsDoneInList)
+        let built = PlanMissionsMemo.built(
+            key: PlanMissionsDoc.key(rows, selectedID: selectedCardID, showDone: showsDoneInList, counts: counts)) {
+            PlanMissionsDoc.build(rows, selectedID: selectedCardID, counts: counts)
+        }
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(spacing: Space.md) {
+                missionsCountStat("Now", counts["now"] ?? 0)
+                missionsCountStat("Next", counts["next"] ?? 0)
+                if (counts["later"] ?? 0) > 0 { missionsCountStat("Later", counts["later"] ?? 0) }
+                missionsCountStat("Done", counts["done"] ?? 0)
+                Spacer()
+                Button(showsDoneInList ? "Hide Done" : "Show Done") { showDone.toggle() }
+                    .buttonStyle(.borderless)
+                    .disabled(scopeKey == "done")
+                    .help(scopeKey == "done" ? "The Done scope already shows Done Missions"
+                          : "Done Missions stay out of the list until asked for")
+                    .accessibilityIdentifier("plan.missions.showDone")
+            }
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.07)))
+            if rows.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No Missions here",
+                    systemImage: "map",
+                    description: "Nothing matches this scope. Pick another scope, or Show Done.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                PlanMissionsDocView(
+                    built: built, selectedID: selectedCardID,
+                    onSelect: { selectedCardID = $0 },
+                    onOpen: { id in if let c = cards.first(where: { $0.id == id }) { open(c) } },
+                    onMove: { moveMissionSelection($0) },
+                    menuItems: { missionsMenuItems($0) })
+                    .accessibilityIdentifier("plan.missions.list")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var boardView: some View {
@@ -1503,17 +1634,62 @@ struct RoadmapBoardView: View {
         .help("Group the Table view's rows under a theater header (only affects the Table view)")
     }
 
+    /// The selected Mission's details panel. Everything that used to sit on every
+    /// row lives here once (affordance ledger: docs/design-plan-missions-list.md);
+    /// what is offered, and why anything is disabled, comes from
+    /// `PlanMissionActions.offered` so the panel and its tests cannot drift.
     private func inspector(_ card: CommandemRoadmapBoard.Mission) -> some View {
-        ScrollView {
+        let offered = PlanMissionActions.offered(for: card, isWorking: working)
+        func action(_ kind: PlanMissionActions.Kind) -> PlanMissionActions.Action? {
+            (offered.primary + offered.secondary).first { $0.kind == kind }
+        }
+        return ScrollView {
             VStack(alignment: .leading, spacing: Space.md) {
                 HStack {
                     Text("\(card.project)#\(card.index)")
                         .font(.caption.monospaced()).foregroundStyle(.secondary)
                     Spacer()
                     Button { selectedCardID = nil } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.plain).help("Close inspector")
+                        .buttonStyle(.plain).help("Close details")
                 }
-                Text(card.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                if renameFor == card.id, renameDraft != nil {
+                    HStack(spacing: Space.xs) {
+                        TextField("Title", text: Binding(
+                            get: { renameDraft ?? "" }, set: { renameDraft = $0 }))
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { submitRename(card) }
+                            .accessibilityIdentifier("plan.details.renameField")
+                        Button("Save") { submitRename(card) }
+                            .disabled((renameDraft ?? "").trimmingCharacters(in: .whitespaces).isEmpty)
+                        Button("Cancel") { renameDraft = nil; renameFor = nil }
+                    }
+                } else {
+                    Text(card.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                }
+                if let fraction = PlanMissionActions.progress(card) {
+                    ProgressView(value: fraction)
+                    Text("\(card.tasksDone ?? 0) of \(card.tasksTotal ?? 0) tasks complete")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let note = card.note, !note.isEmpty {
+                    Text(note).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: Space.sm) {
+                    if let a = action(.workInChat) {
+                        Button { workInChat(card) } label: { Label(a.title, systemImage: a.systemImage) }
+                            .buttonStyle(.borderedProminent).disabled(!a.enabled)
+                            .help("Drafts this Mission in \(card.project)'s chat for you to review and send. "
+                                  + MissionChatDraft.note)
+                            .accessibilityIdentifier("plan.details.workInChat")
+                    }
+                    if let a = action(.launch) {
+                        Button { launch(card) } label: { Label(a.title, systemImage: a.systemImage) }
+                            .buttonStyle(.bordered).disabled(!a.enabled)
+                            .help(a.disabledReason ?? "Review what this Mission would be bound by before anything runs")
+                            .accessibilityIdentifier("plan.details.launch")
+                    }
+                }
+                Divider()
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text("STATUS").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
                     Picker("Status", selection: Binding(
@@ -1545,14 +1721,6 @@ struct RoadmapBoardView: View {
                 // re-keying rebuilt every field, wiping unrelated typed text.
                 // The editor reconciles saved changes field by field instead.
                 .id(card.id)
-                if let total = card.tasksTotal, total > 0 {
-                    Label("\(card.tasksDone ?? 0) of \(total) tasks complete", systemImage: "checklist")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                if let note = card.note, !note.isEmpty {
-                    Divider()
-                    Text(note).font(.callout).fixedSize(horizontal: false, vertical: true)
-                }
                 Divider()
                 GateComposerCard(model: model, mission: card,
                                  previewEntry: previewGateEntries?[card.id])
@@ -1573,7 +1741,7 @@ struct RoadmapBoardView: View {
                 } label: {
                     Label("Open mission", systemImage: "arrow.up.forward.app")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
                 Button {
                     Task { await toggleWeek(card) }
                 } label: {
@@ -1583,10 +1751,117 @@ struct RoadmapBoardView: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(working)
+                if let a = action(.operation) {
+                    HStack(spacing: Space.xs) {
+                        OperationMissionToggle(card: card, selected: isOperationSelected(card)) {
+                            setOperationSelection(card, selected: $0)
+                        }
+                        Text("Include in Operation preview").font(.callout)
+                    }
+                    .help(a.disabledReason ?? "Nothing is queued or started")
+                }
+                Divider()
+                HStack(spacing: Space.sm) {
+                    if let a = action(.rename) {
+                        Button { renameFor = card.id; renameDraft = card.title } label: { Label(a.title, systemImage: a.systemImage) }
+                            .disabled(!a.enabled).help(a.disabledReason ?? "Rename this Mission")
+                            .accessibilityIdentifier("plan.details.rename")
+                    }
+                    if let a = action(.pin) {
+                        Button { Task { await togglePin(card) } } label: { Label(a.title, systemImage: a.systemImage) }
+                            .disabled(!a.enabled).help(a.disabledReason ?? "Owner view state; never edits the roadmap")
+                            .accessibilityIdentifier("plan.details.pin")
+                    }
+                }
+                .buttonStyle(.bordered)
+                HStack(spacing: Space.sm) {
+                    if let a = action(.tracker) {
+                        Button { pendingTracker = card } label: { Label(a.title, systemImage: a.systemImage) }
+                            .disabled(!a.enabled)
+                            .help(a.disabledReason ?? "Create a GitHub issue from this Mission (asks first)")
+                            .accessibilityIdentifier("plan.details.tracker")
+                    }
+                    if let a = action(.delete) {
+                        Button(role: .destructive) { pendingDelete = card } label: { Label(a.title, systemImage: a.systemImage) }
+                            .disabled(!a.enabled)
+                            .help(a.disabledReason ?? "Remove this Mission from its roadmap (asks first)")
+                            .accessibilityIdentifier("plan.details.delete")
+                    }
+                }
+                .buttonStyle(.bordered)
             }
             .padding(Space.md)
         }
         .frame(width: 278, alignment: .topLeading)
+    }
+
+    private func submitRename(_ card: CommandemRoadmapBoard.Mission) {
+        let title = (renameDraft ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        renameDraft = nil; renameFor = nil
+        guard !title.isEmpty, title != card.title else { return }
+        Task { await editPlanning(.title(title), card) }
+    }
+
+    /// Drafts the Mission into its project's chat composer for the owner to review
+    /// and send (never an auto-sent turn). Same "roadmap mission <ref>:" shape the
+    /// project Roadmap row uses, so the Send-time anchor (CommandemWeek.workRef)
+    /// recognizes it. Remaining tasks are attached only when this pane has them.
+    private func workInChat(_ card: CommandemRoadmapBoard.Mission) {
+        let text = Self.workPrompt(card, tasks: tasks[card.id])
+        ChatRegistry.shared.viewState(for: card.project).tab = .chat
+        MissionChatDraft.stage(text, project: card.project, commandemPath: model.commandemPath)
+        model.navigate(to: card.project, reason: "drafted \(card.project)#\(card.index) from Plan")
+        model.flash("Drafted in \(card.project) chat \u{2014} review and send")
+        if !embedded { closeBoard() }
+    }
+
+    static func workPrompt(_ card: CommandemRoadmapBoard.Mission, tasks: [RoadmapTask]?) -> String {
+        let ref = CommandemWeek.ref(project: card.project, stableID: card.missionID, ordinal: card.index)
+        var s = "Let's work on roadmap mission \(ref): \(card.title)."
+        if let n = card.note, !n.isEmpty { s += " (\(n.prefix(600)))" }
+        if let all = tasks {
+            let open = all.filter { $0.effectiveState == "pending" }.map(\.title)
+            if !open.isEmpty { s += " Remaining: " + open.joined(separator: "; ") + "." }
+            let ask = all.filter { $0.effectiveState == "ask" }.map(\.title)
+            if !ask.isEmpty { s += " STOP and ask me before doing: " + ask.joined(separator: "; ") + "." }
+            let skip = all.filter { $0.effectiveState == "skip" }.map(\.title)
+            if !skip.isEmpty { s += " Do NOT do (skip): " + skip.joined(separator: "; ") + "." }
+        } else if let total = card.tasksTotal, total > 0 {
+            s += " It records \(card.tasksDone ?? 0) of \(total) tasks done; open its checklist in the Roadmap for the list."
+        }
+        return s
+    }
+
+    private func launch(_ card: CommandemRoadmapBoard.Mission) {
+        guard card.missionID != nil else {
+            model.flash("This Mission has no durable id yet, so it cannot be launched")
+            return
+        }
+        launchTarget = card
+    }
+
+    /// Removes a Mission by resolving its CURRENT manifest index from the durable
+    /// id first: a card's index can be stale after another edit.
+    private func delete(_ card: CommandemRoadmapBoard.Mission) async {
+        guard !working, let id = card.missionID else { return }
+        working = true
+        defer { working = false }
+        let path = model.commandemPath
+        guard let index = await PlanMutator.liveResolver(commandemPath: path)(card.project, id) else {
+            model.flash("Couldn't find \(card.ref) in its roadmap, so nothing was deleted")
+            return
+        }
+        let r = await CommandemExec.capture(commandemPath: path,
+                                            ["roadmap", card.project, "--rm", String(index)])
+        if r.ok {
+            if selectedCardID == card.id { selectedCardID = nil }
+            actionOutcome = PlanActionOutcome(succeeded: true, message: "Deleted \(card.ref).")
+            await refresh()
+            reconcileMissionSelection()
+        } else {
+            actionOutcome = PlanActionOutcome(succeeded: false, message: "Couldn't delete \(card.ref).")
+            model.flash("Couldn't delete \(card.ref)")
+        }
     }
 
     private func moveTableSelection(_ direction: MoveCommandDirection) {

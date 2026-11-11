@@ -4786,6 +4786,50 @@ enum Snapshot {
             }
         }
 
+        // The Plan Missions list (the DEFAULT view, Mission m-8ec6871c): the calm
+        // Now/Next/Later document with the selected Mission's details panel beside
+        // it, as the production pane (no previewPlanMode, so the real default). A
+        // richer fixture than boardCards so sections, gate wording, a pinned line
+        // and a long truncating title all show. Narrow = the pane's 650pt minimum
+        // (scrolls horizontally, never clips); wide = a large window. Light + dark.
+        var missionsListCards = boardCards
+        let listExtras: [(String, String, String, Int?, Int?, String?, Bool)] = [
+            ("docs", "Publish the quick-start walkthrough", "next", 1, 4, nil, false),
+            ("tools", "Bind account capacity to agent lanes and report an honest Unknown when no current observation exists", "next", 0, 3, "draft", false),
+            ("web", "Keep shell sessions across app relaunch", "now", 3, 5, "needs_review", true),
+            ("api", "Close the loop on chat work", "now", 4, 6, "failed", false),
+            ("docs", "Rewrite the install page", "later", 0, nil, "stale", false),
+        ]
+        for (i, e) in listExtras.enumerated() {
+            var c = CommandemRoadmapBoard.Mission(
+                project: e.0, workingDir: "", missionID: String(format: "m-%08x", 0x3000 + i), index: 20 + i,
+                title: e.1, status: e.2, note: "Fixture note for \(e.1.prefix(24)).", issue: nil,
+                tasksDone: e.3, tasksTotal: e.4, due: nil)
+            c.gateReadiness = e.5
+            c.pinned = e.6 ? true : nil
+            missionsListCards.append(c)
+        }
+        for (tag, width, height) in [("narrow", 650.0, 640.0), ("wide", 1500.0, 760.0)] {
+            for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+                shot("23-plan-missions-\(tag)-\(suffix)", into: dir, size: CGSize(width: width, height: height)) {
+                    SuperPaneChrome(title: WorkPane.plan.title, icon: WorkPane.plan.icon, host: planPaneHost) {
+                        RoadmapBoardView(model: m, paneHost: planPaneHost, previewCards: missionsListCards,
+                                         previewCapacity: planCapacity,
+                                         previewActiveNow: [
+                                            .init(project: "commandem", missionID: "m-12345678", index: 3,
+                                                  title: "Roadmap PM board", state: "awaiting_approval", agent: "claude",
+                                                  runID: "run-a1", sinceSeconds: 540, action: "approve"),
+                                            .init(project: "web", missionID: nil, index: 2, title: "Fuzzy search",
+                                                  state: "running", agent: "codex", runID: "run-b2",
+                                                  sinceSeconds: 1320, action: "watch")],
+                                         previewTasks: boardTasks,
+                                         previewGateEntries: ["commandem\tm-12345678": planGate])
+                    }
+                    .preferredColorScheme(scheme)
+                }
+            }
+        }
+
         // Board card width regression (Mission m-3e8cf49c): the Now column's
         // card used to grow wider than its column at the 980pt minimum and
         // clip its title, #142 chip and task rows. Light at 980pt, plus the

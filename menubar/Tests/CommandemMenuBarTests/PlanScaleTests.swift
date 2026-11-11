@@ -29,7 +29,7 @@ final class PlanScaleTests: XCTestCase {
         let gate = CommandemGate.Entry(path: "", readiness: "missing", contract: nil,
                                        issues: [], written: false)
         let hosting = NSHostingView(rootView:
-            RoadmapBoardView(model: model, previewCards: cards,
+            RoadmapBoardView(model: model, previewCards: cards, previewPlanMode: "Table",
                              previewGateEntries: [cards[0].id: gate])
                 .frame(width: 980, height: 620))
         hosting.frame = NSRect(x: 0, y: 0, width: 980, height: 620)
@@ -61,5 +61,37 @@ final class PlanScaleTests: XCTestCase {
         XCTAssertGreaterThan(editorEvaluations, 0, "the selected Mission inspector must mount")
         XCTAssertLessThan(editorEvaluations, 10,
                           "planning editors belong only to the selected inspector, never table rows")
+    }
+
+    /// The default Missions list is one document: 2,000 Missions evaluate zero
+    /// composed Table rows, and the planning editor still mounts once (the
+    /// selected Mission's details panel).
+    func testTwoThousandMissionsListComposesNoRowsAndMountsOneEditor() {
+        let rowsBefore = RenderWatch.evaluationCount(for: "PlanTableRow")
+        let editorsBefore = RenderWatch.evaluationCount(for: "PlanPlanningEditor")
+        let model = CommandemModel()
+        let cards = fixture()
+        let gate = CommandemGate.Entry(path: "", readiness: "missing", contract: nil,
+                                       issues: [], written: false)
+        let hosting = NSHostingView(rootView:
+            RoadmapBoardView(model: model, previewCards: cards,
+                             previewGateEntries: [cards[0].id: gate])
+                .frame(width: 980, height: 620))
+        hosting.frame = NSRect(x: 0, y: 0, width: 980, height: 620)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.contentView = hosting
+        defer { window.contentView = nil }
+        for _ in 0..<20 {
+            hosting.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.025))
+            if RenderWatch.evaluationCount(for: "PlanPlanningEditor") > editorsBefore { break }
+        }
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertEqual(RenderWatch.evaluationCount(for: "PlanTableRow") - rowsBefore, 0,
+                       "the Missions list is a document, never composed Table rows")
+        let editors = RenderWatch.evaluationCount(for: "PlanPlanningEditor") - editorsBefore
+        XCTAssertGreaterThan(editors, 0, "the selected Mission's details panel must mount")
+        XCTAssertLessThan(editors, 10)
     }
 }
