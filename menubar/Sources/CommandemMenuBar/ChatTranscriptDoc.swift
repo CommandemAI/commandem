@@ -2338,6 +2338,38 @@ enum TranscriptDoc {
         }
     }
 
+    /// Design review 2026-11-11 (macOS #2): consecutive LIVE Thinking rows
+    /// printed one "Thinking" header each, stacking as noise between the
+    /// messages the user reads. Two or more adjacent live (non-historical)
+    /// thinking rows now share one expandable "N thinking steps" line, the
+    /// same disclosure idiom as the "N steps" tool group; expansion rides the
+    /// existing expandedRuns set keyed by the run's head. Saved-history
+    /// reasoning keeps its own fold (`thinkingRunHeads`); a lone row is
+    /// unchanged. Rows are strictly adjacent: a tool or message between them
+    /// ends the group.
+    static func liveThinkingRunHeads(_ messages: [CommandemChat.ChatMessage],
+                                     boundary: Int = -1) -> [Int: UUID] {
+        func isLive(_ m: CommandemChat.ChatMessage) -> Bool { m.role == "thinking" && !m.historical }
+        var out: [Int: UUID] = [:]
+        var i = 0
+        while i < messages.count {
+            guard isLive(messages[i]) else { i += 1; continue }
+            var j = i + 1
+            while j < messages.count, j != boundary, isLive(messages[j]) { j += 1 }
+            if j - i >= 2 { for k in i..<j { out[k] = messages[i].id } }
+            i = j
+        }
+        return out
+    }
+
+    private static func liveThinkingSummary(count: Int, head: UUID) -> NSAttributedString {
+        toolRunLine("\u{2733} \(count) thinking steps", arrow: "\u{25BE}", head: head, failed: false)
+    }
+
+    private static func liveThinkingHeader(_ head: UUID) -> NSAttributedString {
+        toolRunLine("\u{2733} thinking", arrow: "\u{25B4}", head: head, failed: false)
+    }
+
     private static func thinkingRunSummary(_ run: [CommandemChat.ChatMessage],
                                            head: UUID, allEmpty: Bool) -> NSAttributedString {
         let n = reasoningStepCount(run)
@@ -2457,8 +2489,10 @@ enum TranscriptDoc {
                                    boundary: Int, foldSteps: Bool) -> [UUID: Set<UUID>] {
         let tools = foldSteps ? toolRunHeads(messages, boundary: boundary) : [:]
         let thinking = thinkingRunHeads(messages, boundary: boundary)
+        let liveThinking = liveThinkingRunHeads(messages, boundary: boundary)
         var groups: [UUID: Set<UUID>] = [:]
         for (index, message) in messages.enumerated() {
+            if let head = liveThinking[index] { groups[head, default: []].insert(message.id) }
             if let head = thinking[index] { groups[head, default: []].insert(message.id) }
             if let head = tools[index], isToolRunMember(message) {
                 groups[head, default: []].insert(message.id)
@@ -2515,6 +2549,11 @@ enum TranscriptDoc {
         for (i, message) in messages.enumerated() {
             if let head = thinkingHeadOf[i] { thinkingRuns[head, default: []].append(message) }
         }
+        let liveThinkHeadOf = liveThinkingRunHeads(messages, boundary: boundary ?? -1)
+        var liveThinkRuns: [UUID: [CommandemChat.ChatMessage]] = [:]
+        for (i, message) in messages.enumerated() {
+            if let head = liveThinkHeadOf[i] { liveThinkRuns[head, default: []].append(message) }
+        }
         let savedDetailReasoning = Set(thinkingRuns.compactMap { head, run in savedReasoningNeedsDetails(run) ? head : nil })
         // Populated the moment each run's HEAD is visited (always before any
         // of its later members, since iteration is sequential); a non-head
@@ -2529,6 +2568,25 @@ enum TranscriptDoc {
                     .foregroundColor: NSColor.controlAccentColor,
                     .paragraphStyle: para(before: 10, spacing: 6),
                 ]))
+            }
+            if let head = liveThinkHeadOf[i] {
+                let open = expandedRunHeads.contains(head)
+                if m.id == head {
+                    if !open {
+                        let run = liveThinkRuns[head] ?? [m]
+                        let start = out.length
+                        out.append(liveThinkingSummary(count: run.count, head: head))
+                        representatives.append(head)
+                        for r in run {
+                            ranges[r.id] = NSRange(location: start, length: out.length - start)
+                            sourceMembership[r.id] = head
+                        }
+                        continue
+                    }
+                    out.append(liveThinkingHeader(head))
+                } else if !open {
+                    continue // non-head member of a collapsed live thinking group
+                }
             }
             if let head = thinkingHeadOf[i] {
                 let expanded = expandedRunHeads.contains(head) && !savedDetailReasoning.contains(head)
