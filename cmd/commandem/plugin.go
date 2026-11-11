@@ -230,7 +230,7 @@ func agentSelfGate(args []string) (bool, int) {
 	triggerArming := verb == "triggers" && (argsHaveFlag(args, "watch") || argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall"))
 	// Installing/upgrading software from inside an unattended run is outward
 	// and hard to reverse; `clis --update` stays a human action.
-	cliUpdate := verb == "clis" && argsHaveFlag(args, "update")
+	cliUpdate := (verb == "clis" && argsHaveFlag(args, "update")) || (verb == "setup" && argsHaveFlag(args, "install"))
 	// Registering a Managed Agents surface (M3) mints a NEW spend-capable
 	// execution surface + credential reference; an unattended run must not
 	// grant itself one, the same self-escalation class policy/prefs/persona/
