@@ -430,3 +430,23 @@ test("formatRunAgent / formatRunMission / formatRunTime: plain words, empty when
   assert.equal(formatRunTime(makeRunRow({ enqueued_at: new Date().toISOString() })), "Queued just now");
   assert.equal(formatRunTime(makeRunRow({ started_at: new Date().toISOString() })), "Started just now");
 });
+
+import { readFileSync } from "node:fs";
+
+// Trigger: design review. INBOX_KIND_LABELS lacked blocked, reminder and
+// conflict, so those rows fell back to the generic "Needs you" badge. The
+// wire vocabulary has one source of truth, contract/vocab.json; every kind in
+// it must have its own plain-language label (never the fallback).
+test("formatInboxKind: every inbox kind in contract/vocab.json has its own label", () => {
+  const vocab = JSON.parse(readFileSync("../contract/vocab.json", "utf8")) as { inbox_kinds: string[] };
+  assert.ok(vocab.inbox_kinds.length >= 8);
+  const seen = new Set<string>();
+  for (const kind of vocab.inbox_kinds) {
+    const label = formatInboxKind(kind);
+    assert.notEqual(label, "Needs you", `${kind} fell back to the generic label`);
+    assert.doesNotMatch(label, /_|[a-z]+-[a-z]+-/, kind);
+    seen.add(label);
+  }
+  assert.equal(seen.size, vocab.inbox_kinds.length, "two kinds share one label");
+  assert.equal(formatInboxKind("something-new"), "Needs you");
+});
