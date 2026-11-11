@@ -279,10 +279,28 @@ func TestGeminiACPAuthAndQuotaErrorsExplainRecovery(t *testing.T) {
 		{"UNSUPPORTED_CLIENT", "Use Antigravity"},
 		{"Authentication required.", "GEMINI_API_KEY"},
 		{"Rate limit exceeded", "provider limit resets"},
+		// Live 2026-11-05 wording: a server-side rejection of the consumer
+		// sign-in, not a protocol or client-info problem on our side.
+		{"This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products", "not a Commandem or CLI-version problem"},
 	} {
+		t.Setenv("GEMINI_API_KEY", "")
+		t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
 		if got := geminiACPRequestError("session/new", tc.message).Error(); !strings.Contains(got, tc.want) {
 			t.Errorf("%q missing %q", got, tc.want)
 		}
+	}
+}
+
+func TestGeminiACPIneligibleErrorNamesTheFixForKeyAndNoKey(t *testing.T) {
+	msg := "This client is no longer supported for Gemini Code Assist for individuals."
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
+	if got := geminiACPRequestError("session/new", msg).Error(); !strings.Contains(got, "set GEMINI_API_KEY") || !strings.Contains(got, "Antigravity") {
+		t.Errorf("no-key guidance: %s", got)
+	}
+	t.Setenv("GEMINI_API_KEY", "fixture-key")
+	if got := geminiACPRequestError("session/new", msg).Error(); !strings.Contains(got, "key route") || strings.Contains(got, "fixture-key") {
+		t.Errorf("key-configured guidance: %s", got)
 	}
 }
 
