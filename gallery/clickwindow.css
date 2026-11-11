@@ -1,0 +1,21 @@
+/* Clickable window: a real window capture with transparent buttons over its own
+ * toolbar. The page draws no window chrome. Uses the site's theme variables. */
+.cw{max-width:1180px;margin:0 auto}
+.cw-stage,.cw-static{position:relative;width:100%;aspect-ratio:1701/836;border-radius:12px;overflow:hidden;background:var(--bg);box-shadow:0 36px 80px -34px var(--shadow)}
+.cw-pane{position:absolute;inset:0}.cw-pane[hidden]{display:none}
+.cw-shot{position:relative;width:100%}
+.cw-shot picture,.cw-shot img,.cw-static picture,.cw-static img{display:block;width:100%;height:auto}
+.cw-hot{position:absolute;appearance:none;margin:0;padding:0;border:0;border-radius:7px;background:transparent;cursor:pointer}
+.cw-hot:hover{outline:2px solid color-mix(in srgb,var(--accent) 80%,transparent);outline-offset:0}
+.cw-hot:focus-visible{outline:3px solid var(--accent);outline-offset:1px;background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.cw-picker{display:none}
+.cw-caption{margin-top:12px}
+.cw-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){.cw-pane:not([hidden]){animation:cw-in .18s ease-out}@keyframes cw-in{from{opacity:0}to{opacity:1}}}
+@media(max-width:780px){
+  .cw-hot{display:none}
+  .cw-picker{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .cw-pick{appearance:none;font:inherit;font-size:15px;font-weight:650;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--fg);cursor:pointer}
+  .cw-pick[aria-pressed=true]{background:var(--chip);border-color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+  .cw-pick:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+}
