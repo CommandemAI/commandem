@@ -26883,7 +26883,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-2b6b315d"
   title = "Refresh family-site media with isolated Harbor captures and current feature limits"
   status = "now"
-  note = "Owner-approved review-only family-site draft at main 7c875876b. Terminal internal capture and the first external-window run both failed; no PNG is accepted. Coordinator separately confirmed Terminal capture permission. The revised harness centres/orders only its own window and requires an exact on-screen WindowServer record, positive finite alpha and full display containment before signalling capture; command stderr is forwarded to the main log/result. New positive controls were seen red, then all sixteen native admission/fixture tests and fourteen Python controls passed. External run, pixel review and final three-site acceptance remain pending. No provider, install, deploy or publication."
+  note = "Owner-approved review-only family-site draft at main 7c875876b. External capture works, but six images were rejected on appearance/demo errors and history registration stopped. A mounted red test proved automatic demo connection stops/invalidates history and raises the disabled-provider error; automatic starts now skip demo while explicit-start refusal stays intact. Each appearance uses a fresh preconfigured private app; demo-only usage/jobs captions stay honest, and summaries include measured dimensions/opacity/completeness. All 55 focused native checks and 16 Python controls pass. New Terminal images, pixel review and final site gates remain pending; no provider, install, deploy or publication."
   issue = 0
 
 # <<< commandem roadmap <<<

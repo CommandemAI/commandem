@@ -12,13 +12,17 @@ import importlib.util
 import json
 import math
 import os
+import plistlib
 from pathlib import Path
+import shutil
 import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 BASE = "7c875876b5cd4b09d29d5801fd1c90f68d3aa650"
 EXPECTED = tuple(f"harbor-{screen}-{theme}" for screen in (
@@ -28,7 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 APPROVED_SWIFT = {"menubar/Sources/CommandemMenuBar/LiveSnapshot.swift",
                   "menubar/Sources/CommandemMenuBar/SeededDemoWorkspace.swift",
                   "menubar/Sources/CommandemMenuBar/CommandemWindow.swift",
-                  "menubar/Sources/CommandemMenuBar/ChatHistoryPaneBinding.swift"}
+                  "menubar/Sources/CommandemMenuBar/ChatHistoryPaneBinding.swift",
+                  "menubar/Sources/CommandemMenuBar/CommandemChatPane.swift",
+                  "menubar/Sources/CommandemMenuBar/ProjectOverviewView.swift"}
 
 
 def read_module(name):
@@ -38,8 +44,27 @@ def read_module(name):
     return module
 
 
-def validate_summary(output):
+def expected_for_theme(theme):
+    if theme not in ("light", "dark"):
+        raise ValueError("fixed light or dark capture theme required")
+    return tuple(name for name in EXPECTED if name.endswith("-" + theme))
+
+
+def png_dimensions(path):
+    with path.open("rb") as source:
+        header = source.read(33)
+    if len(header) != 33 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR" \
+            or zlib.crc32(header[12:29]) != struct.unpack(">I", header[29:33])[0]:
+        raise ValueError("valid PNG IHDR required")
+    width, height = struct.unpack(">II", header[16:24])
+    if not 1 <= width <= 16384 or not 1 <= height <= 16384:
+        raise ValueError("bounded positive PNG dimensions required")
+    return width, height
+
+
+def validate_summary(output, theme=None):
     """Opaque pixels are necessary, not visual acceptance or a provider result."""
+    expected = EXPECTED if theme is None else expected_for_theme(theme)
     path = output / "CAPTURE_SUMMARY.json"
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
         raise ValueError("bounded regular capture summary required")
@@ -49,37 +74,40 @@ def validate_summary(output):
     images = summary["images"]
     if any(not isinstance(row, dict) for row in images):
         raise ValueError("capture image rows must be objects")
-    if len(images) != len(EXPECTED) or [row.get("name") for row in images] != list(EXPECTED):
-        raise ValueError("exact ordered ten-image capture summary required")
-    if {p.name for p in output.glob("*.png")} != {name + ".png" for name in EXPECTED}:
-        raise ValueError("exact ten PNG files required")
+    if len(images) != len(expected) or [row.get("name") for row in images] != list(expected):
+        raise ValueError("exact ordered capture summary required")
+    if {p.name for p in output.glob("*.png")} != {name + ".png" for name in expected}:
+        raise ValueError("exact expected PNG files required")
     for row in images:
         fraction = row.get("opaque_fraction")
         png = output / (row["name"] + ".png")
         if row.get("source") != "external-window-composited" or type(fraction) not in (float, int) \
-                or not math.isfinite(fraction) or not 0.80 <= fraction <= 1.0:
+                or not math.isfinite(fraction) or not 0.80 <= fraction <= 1.0 \
+                or type(row.get("opaque")) not in (float, int) or row["opaque"] != fraction \
+                or row.get("complete") is not True:
             raise ValueError("incomplete or noncomposited image: " + row["name"])
         if png.is_symlink() or not png.is_file() or not 8 < png.stat().st_size <= 32 * 1024 * 1024:
             raise ValueError("bounded regular PNG required")
-        with png.open("rb") as source:
-            if source.read(8) != b"\x89PNG\r\n\x1a\n":
-                raise ValueError("PNG signature required")
+        if type(row.get("width")) is not int or type(row.get("height")) is not int \
+                or (row["width"], row["height"]) != png_dimensions(png):
+            raise ValueError("capture dimensions differ from PNG IHDR")
     return summary
 
 
-def validate_request(value, process_id, ordinal):
+def validate_request(value, process_id, ordinal, theme):
+    expected = expected_for_theme(theme)
     if not isinstance(value, dict) or set(value) != {"schema_version", "name", "window_id", "process_id", "ordinal"}:
         raise ValueError("capture request schema refused")
     if type(value["schema_version"]) is not int or value["schema_version"] != 1 \
             or type(value["process_id"]) is not int or value["process_id"] != process_id \
             or type(value["ordinal"]) is not int or value["ordinal"] != ordinal \
-            or not 1 <= ordinal <= len(EXPECTED) or value["name"] != EXPECTED[ordinal - 1] \
+            or not 1 <= ordinal <= len(expected) or value["name"] != expected[ordinal - 1] \
             or type(value["window_id"]) is not int or not 1 <= value["window_id"] <= 0xffffffff:
         raise ValueError("capture request identity, order or window refused")
     return value
 
 
-def request_image(output, child, last_request, ordinal, deadline, diagnostics):
+def request_image(output, child, last_request, ordinal, deadline, diagnostics, theme):
     path = output / "CAPTURE_REQUEST.json"
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -96,7 +124,7 @@ def request_image(output, child, last_request, ordinal, deadline, diagnostics):
     value = json.loads(raw)
     if last_request is not None and value == last_request:
         return None  # The app has not advanced after the last acknowledgement.
-    value = validate_request(value, child.pid, ordinal)
+    value = validate_request(value, child.pid, ordinal, theme)
     name = value["name"]
     pending, final = output / (name + ".pending.png"), output / (name + ".png")
     if pending.exists() or pending.is_symlink() or final.exists() or final.is_symlink():
@@ -210,76 +238,99 @@ def main():
     command("cli-build", ["/usr/bin/nice", "-n", "15", "go", "build", "-buildvcs=false",
                           "-o", str(cli), "./cmd/commandem"], ROOT, 900)
     seed, launcher = read_module("demo_workspace"), read_module("demo_workspace_launch")
-    harbor = run / "harbor"
-    marker = seed.seed_workspace(harbor, dt.date(2026, 11, 11), environment={})
-    binding = launcher.prepare(harbor, ROOT / "menubar/.build/debug/CommandemMenuBar", cli)
-    desk = next(project for project in marker["projects"] if project["name"] == "Harbor Desk")
-    queued = {"agent": "codex", "run_id": "harbor-fixture-queued", "project": "Harbor Desk",
-              "task": "Synthetic fixture: plan reservation expiry checks", "mode": "plan", "phase": "queued",
-              "enqueued_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
-              "started_at": "0001-01-01T00:00:00Z", "ended_at": "0001-01-01T00:00:00Z",
-              "mission_ref": "Harbor Desk@" + desk["mission_ids"][1]}
-    (harbor / "state/agents.json").write_text(json.dumps({"schema_version": 2, "agents": {}, "runs": [queued]}))
-    (harbor / "CAPTURE_FIXTURE.json").write_text(json.dumps({"purpose": "Synthetic capture fixture; no provider or passed gate",
-                                                            "queued_run": queued, "verified_outcomes": []}, indent=2))
-    output = harbor / "captures"
-    output.mkdir(mode=0o700)  # Never reuses an output directory.
-    capture_env = launcher.environment(harbor, binding)
-    capture_env.update(COMMANDEM_SEEDED_DEMO_CAPTURE="1", COMMANDEM_LIVE_SNAPSHOT=str(output))
-    app = harbor / "application/Commandem Demo.app/Contents/MacOS/CommandemDemo"
-    if launcher.digest(app, launcher.APP_MAX_BYTES) != binding["app_sha256"]:
-        raise ValueError("prepared app fingerprint changed")
-    protocol_error = None
-    with (run / "capture.log").open("xb") as log:
-        # nice execs the app, so this PID remains the request's exact process.
-        child = subprocess.Popen(["/usr/bin/nice", "-n", "15", str(app)], cwd=harbor, env=capture_env,
-                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        awake = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-w", str(child.pid)],
-                                 stdout=log, stderr=subprocess.STDOUT)
-        deadline, ordinal, last_request = time.monotonic() + 300, 1, None
-        try:
-            while child.poll() is None:
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("capture protocol exceeded 300 seconds")
-                request = request_image(output, child, last_request, ordinal, deadline, log)
-                if request is not None:
-                    last_request, ordinal = request, ordinal + 1
-                time.sleep(0.05)
-            code = child.wait(timeout=1)
-        except (ValueError, OSError, subprocess.SubprocessError, TimeoutError) as error:
-            protocol_error = str(error)
-            if child.poll() is None:
-                os.killpg(child.pid, signal.SIGTERM)
-                try:
-                    child.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    os.killpg(child.pid, signal.SIGKILL)
-                    child.wait(timeout=15)
-            code = child.returncode if child.returncode else 1
-        finally:
-            if awake.poll() is None:
-                awake.terminate()
-            try:
-                awake.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                awake.kill()
-                awake.wait(timeout=15)
-    result = {"schema_version": 1, "app_exit": code, "production_base": BASE,
+    aggregate = run / "captures"
+    aggregate.mkdir(mode=0o700)
+    result = {"schema_version": 1, "app_exit": None, "production_base": BASE,
               "harness_source": git("rev-parse", "HEAD"), "provider_turns": 0,
-              "visual_acceptance": "pending manual inspection", "images": []}
-    try:
-        if protocol_error:
-            raise ValueError(protocol_error)
-        summary = validate_summary(output)
-        result["images"] = summary["images"]
-        if code:
-            raise ValueError("capture application exited nonzero")
-    except (ValueError, OSError, json.JSONDecodeError) as error:
-        result["error"] = str(error)
-        (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
-        raise
+              "visual_acceptance": "pending manual inspection", "themes": {}, "images": []}
+    for theme in ("light", "dark"):
+        theme_run = run / theme
+        theme_run.mkdir(mode=0o700)
+        harbor = theme_run / "harbor"
+        marker = seed.seed_workspace(harbor, dt.date(2026, 11, 11), environment={})
+        binding = launcher.prepare(harbor, ROOT / "menubar/.build/debug/CommandemMenuBar", cli)
+        # Establish the app's own preference domain before its first SwiftUI mount.
+        preferences = harbor / "home/Library/Preferences"
+        preferences.mkdir(mode=0o700, parents=True)
+        (harbor / "home/Library").chmod(0o700)
+        with (preferences / (binding["bundle_id"] + ".plist")).open("xb") as stream:
+            plistlib.dump({"commandem.appearanceMode": theme}, stream)
+        desk = next(project for project in marker["projects"] if project["name"] == "Harbor Desk")
+        queued = {"agent": "codex", "run_id": "harbor-fixture-queued", "project": "Harbor Desk",
+                  "task": "Synthetic fixture: plan reservation expiry checks", "mode": "plan", "phase": "queued",
+                  "enqueued_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
+                  "started_at": "0001-01-01T00:00:00Z", "ended_at": "0001-01-01T00:00:00Z",
+                  "mission_ref": "Harbor Desk@" + desk["mission_ids"][1]}
+        (harbor / "state/agents.json").write_text(json.dumps({"schema_version": 2, "agents": {}, "runs": [queued]}))
+        (harbor / "CAPTURE_FIXTURE.json").write_text(json.dumps({"purpose": "Synthetic capture fixture; no provider or passed gate",
+                                                                "queued_run": queued, "verified_outcomes": []}, indent=2))
+        output = harbor / "captures"
+        output.mkdir(mode=0o700)  # Never reuses an output directory.
+        capture_env = launcher.environment(harbor, binding)
+        capture_env.update(COMMANDEM_SEEDED_DEMO_CAPTURE="1", COMMANDEM_LIVE_SNAPSHOT=str(output),
+                           COMMANDEM_SEEDED_DEMO_CAPTURE_THEME=theme)
+        app = harbor / "application/Commandem Demo.app/Contents/MacOS/CommandemDemo"
+        if launcher.digest(app, launcher.APP_MAX_BYTES) != binding["app_sha256"]:
+            raise ValueError("prepared app fingerprint changed")
+        protocol_error = None
+        with (theme_run / "capture.log").open("xb") as log:
+            # nice execs the app, so this PID remains the request's exact process.
+            child = subprocess.Popen(["/usr/bin/nice", "-n", "15", str(app)], cwd=harbor, env=capture_env,
+                                     stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            awake = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-w", str(child.pid)],
+                                     stdout=log, stderr=subprocess.STDOUT)
+            deadline, ordinal, last_request = time.monotonic() + 300, 1, None
+            try:
+                while child.poll() is None:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("capture protocol exceeded 300 seconds")
+                    request = request_image(output, child, last_request, ordinal, deadline, log, theme)
+                    if request is not None:
+                        last_request, ordinal = request, ordinal + 1
+                    time.sleep(0.05)
+                code = child.wait(timeout=1)
+            except (ValueError, OSError, subprocess.SubprocessError, TimeoutError) as error:
+                protocol_error = str(error)
+                if child.poll() is None:
+                    os.killpg(child.pid, signal.SIGTERM)
+                    try:
+                        child.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(child.pid, signal.SIGKILL)
+                        child.wait(timeout=15)
+                code = child.returncode if child.returncode else 1
+            finally:
+                if awake.poll() is None:
+                    awake.terminate()
+                try:
+                    awake.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    awake.kill()
+                    awake.wait(timeout=15)
+        result["themes"][theme] = {"app_exit": code, "output": str(output)}
+        try:
+            if protocol_error:
+                raise ValueError(protocol_error)
+            summary = validate_summary(output, theme)
+            if code:
+                raise ValueError("capture application exited nonzero")
+            for row in summary["images"]:
+                with (output / (row["name"] + ".png")).open("rb") as source, \
+                        (aggregate / (row["name"] + ".png")).open("xb") as destination:
+                    shutil.copyfileobj(source, destination)
+            result["images"].extend(summary["images"])
+            (theme_run / "RESULT.json").write_text(json.dumps(result["themes"][theme], indent=2) + "\n")
+        except (ValueError, OSError, json.JSONDecodeError) as error:
+            result["error"] = str(error)
+            (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
+            raise
+    result["images"].sort(key=lambda row: EXPECTED.index(row["name"]))
+    with (aggregate / "CAPTURE_SUMMARY.json").open("x") as stream:
+        json.dump({"schema_version": 1, "images": result["images"]}, stream, indent=2)
+    validate_summary(aggregate)
+    result["app_exit"] = 0
     (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
-    print("Ten complete composited images; visual review still required:", output, flush=True)
+    print("Ten complete composited images from fresh fixed-theme apps; visual review required:", aggregate, flush=True)
 
 
 if __name__ == "__main__":

@@ -4418,6 +4418,8 @@ struct CommandemWindowView: View {
             // Existing live-snapshot driver: these commands affect only its
             // isolated seeded window, never an ordinary app or owner state.
             case "seededCapture:split" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
+                homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
+                closeWorkPane()
                 if let sel = selection { pinSecondPane(sel) }
             case "seededCapture:single" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
                 hideSecondPane()

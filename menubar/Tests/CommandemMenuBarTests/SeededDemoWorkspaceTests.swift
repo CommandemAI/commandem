@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import CoreGraphics
 import CryptoKit
 import Darwin
@@ -6,6 +8,46 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class SeededDemoWorkspaceTests: XCTestCase {
+    @MainActor
+    func testMountedDemoDoesNotRetireItsTranscriptForAnAutomaticProviderStart() async throws {
+        let previous = SeededDemoWorkspace.forceActiveForTesting
+        let previousDefaults = TestPrefsOverride.active
+        let suite = "seeded-demo-autostart-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        SeededDemoWorkspace.forceActiveForTesting = true
+        TestPrefsOverride.active = defaults
+        defer {
+            SeededDemoWorkspace.forceActiveForTesting = previous
+            TestPrefsOverride.active = previousDefaults
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let model = CommandemModel()
+        model.commandemPath = "/usr/bin/false"
+        let chat = CommandemChat()
+        chat.messages = [.init(role: "user", text: "A fictional saved message")]
+        let initialGeneration = chat.generation
+        var appeared = false
+        let pane = ChatPaneView(project: "Harbor isolated start control", model: model, chat: chat,
+            mode: .constant("default"), chatModel: .constant("default"),
+            chatEffort: .constant("high"), chatAgent: .constant("codex"),
+            chatWorkbench: .constant(false), pick: .constant(.fresh),
+            reloadNonce: .constant(0), findRequest: .constant(0))
+            .defaultAppStorage(defaults).onAppear { appeared = true }
+        let host = NSHostingView(rootView: pane)
+        host.frame = NSRect(x: 0, y: 0, width: 720, height: 700)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close(); chat.stop() }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertTrue(appeared, "The production pane must mount before testing its automatic task")
+        XCTAssertEqual(chat.generation, initialGeneration, "A disabled demo provider must not stop/retire saved-history ownership")
+        XCTAssertNil(chat.lastError, "A demo-disabled automatic connection is not an attention error")
+        XCTAssertFalse(chat.isRunning)
+        XCTAssertEqual(chat.messages.map(\.text), ["A fictional saved message"])
+    }
+
     private final class Fixture {
         let root: URL
         var environment: [String: String]
@@ -123,9 +165,27 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         let fixture = try Fixture()
         try fixture.directory("captures")
         fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = "dark"
         fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
         XCTAssertNoThrow(try fixture.validate())
         try fixture.write("captures/old.png", "not a fresh capture")
+        refuses(fixture)
+    }
+
+    func testCaptureThemeRequiresOneFixedPairedAppearance() throws {
+        let fixture = try Fixture()
+        try fixture.directory("captures")
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+        for theme in ["light", "dark"] {
+            fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = theme
+            XCTAssertNoThrow(try fixture.validate())
+        }
+        for theme in ["", "system", "auto", "dark:light"] {
+            fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = theme
+            refuses(fixture)
+        }
+        fixture.environment.removeValue(forKey: "COMMANDEM_SEEDED_DEMO_CAPTURE_THEME")
         refuses(fixture)
     }
 
@@ -141,6 +201,7 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         }
         fixture.environment = original
         fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = "dark"
         refuses(fixture)
         fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.root.path
         refuses(fixture)

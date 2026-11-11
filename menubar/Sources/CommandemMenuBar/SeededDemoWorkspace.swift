@@ -67,10 +67,11 @@ enum SeededDemoWorkspace {
         /// Capture is a separate paired opt-in. Normal demo launch stays unchanged.
         /// Never permit a general snapshot driver or an output outside this seed.
         static func captureDirectory(environment env: [String: String], root: URL) throws -> URL? {
-            guard env["COMMANDEM_SEEDED_DEMO_CAPTURE"] != nil || env["COMMANDEM_LIVE_SNAPSHOT"] != nil else { return nil }
+            guard env["COMMANDEM_SEEDED_DEMO_CAPTURE"] != nil || env["COMMANDEM_LIVE_SNAPSHOT"] != nil || env["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] != nil else { return nil }
             let destination = root.appendingPathComponent("captures", isDirectory: true)
             guard env["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1",
-                  env["COMMANDEM_LIVE_SNAPSHOT"] == destination.path else {
+                  env["COMMANDEM_LIVE_SNAPSHOT"] == destination.path,
+                  ["light", "dark"].contains(env["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] ?? "") else {
                 throw Refusal(reason: "seeded capture requires its exact paired opt-in and output directory")
             }
             return destination
@@ -92,7 +93,7 @@ enum SeededDemoWorkspace {
                 "COMMANDEM_SEEDED_DEMO_CLI_SHA256", "COMMANDEM_SEEDED_DEMO_BACKEND_SHA256"
             ]
             #if DEBUG
-            allowed.formUnion(["COMMANDEM_SEEDED_DEMO_CAPTURE", "COMMANDEM_LIVE_SNAPSHOT"])
+            allowed.formUnion(["COMMANDEM_SEEDED_DEMO_CAPTURE", "COMMANDEM_LIVE_SNAPSHOT", "COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"])
             #endif
             guard Set(env.keys).isSubset(of: allowed) else {
                 try refuse("seeded demo inherited environment keys refused: " + Set(env.keys).subtracting(allowed).sorted().joined(separator: ","))
