@@ -5,7 +5,9 @@
  */
 export interface CommandemChatProxyNDJSONEventV1 {
   account?: string;
+  actual_model?: string;
   attempt?: number;
+  cached_tokens?: number;
   capabilities?: string[];
   capacity?: boolean;
   confirm_id?: string;
