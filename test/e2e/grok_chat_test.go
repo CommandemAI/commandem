@@ -105,7 +105,8 @@ func TestGrokChatRealCLIApprovalRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrapper := filepath.Join(c.home, "grok-e2e-fixture")
-	effectPath := filepath.Join(c.home, "effect.txt")
+	// Inside the project: Commandem refuses Grok writes outside the project root.
+	effectPath := filepath.Join(c.home, "Code", "grok-e2e-project", "effect.txt")
 	body := "#!/bin/sh\nCOMMANDEM_E2E_GROK_FIXTURE=1 COMMANDEM_E2E_GROK_EFFECT_PATH=" +
 		shellQuoteE2E(effectPath) + " exec " + shellQuoteE2E(exe) + " -test.run=^TestGrokACPE2EFixture$\n"
 	writeF(t, wrapper, body)
