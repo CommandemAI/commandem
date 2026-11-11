@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Live test 2026-11-05 G1: with GEMINI_API_KEY configured the unwatched
@@ -84,5 +85,40 @@ func TestGeminiHeadlessNoKeyLeavesUserAuthAlone(t *testing.T) {
 	_, err := runAgentTurn(context.Background(), a, ChatOpts{WorkingDir: t.TempDir(), Project: "t", Mode: "default"}, "", "hi", func(ChatEvent) {})
 	if err == nil || !strings.Contains(err.Error(), "oauth-personal") || strings.Contains(err.Error(), "commandem-gemini-home") {
 		t.Fatalf("no-key turn must not be redirected: %v", err)
+	}
+}
+
+func TestGeminiHeadlessSilentTurnEndsWithBoundedError(t *testing.T) {
+	_, bin := keyRouteFixture(t)
+	script := "#!/bin/sh\necho '{\"type\":\"init\",\"session_id\":\"s1\"}'\necho 'retrying after 429' >&2\nsleep 60\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GEMINI_API_KEY", "fixture-key-value")
+	t.Setenv("COMMANDEM_GEMINI_FIRST_RESPONSE_TIMEOUT", "2")
+	a, _ := LookupTurnAgent("gemini")
+	var events []string
+	start := time.Now()
+	_, err := runAgentTurn(context.Background(), a, ChatOpts{WorkingDir: t.TempDir(), Project: "t", Mode: "default"}, "", "hi", func(e ChatEvent) { events = append(events, e.Event) })
+	if err == nil || time.Since(start) > 15*time.Second {
+		t.Fatalf("silent turn not bounded: err=%v elapsed=%v", err, time.Since(start))
+	}
+	if !strings.Contains(err.Error(), "no response") || !strings.Contains(err.Error(), "retrying after 429") || strings.Contains(err.Error(), "fixture-key-value") {
+		t.Fatalf("error lacks explanation/stderr: %v", err)
+	}
+}
+
+// Progress must disarm the watchdog: a slow tool or long generation after the
+// first model event is legitimate.
+func TestGeminiHeadlessWatchdogStopsAfterFirstEvent(t *testing.T) {
+	_, bin := keyRouteFixture(t)
+	script := "#!/bin/sh\necho '{\"type\":\"init\",\"session_id\":\"s1\"}'\necho '{\"type\":\"message\",\"role\":\"assistant\",\"content\":\"hi\"}'\nsleep 3\necho '{\"type\":\"result\",\"status\":\"success\"}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GEMINI_FIRST_RESPONSE_TIMEOUT", "1")
+	a, _ := LookupTurnAgent("gemini")
+	if _, err := runAgentTurn(context.Background(), a, ChatOpts{WorkingDir: t.TempDir(), Project: "t", Mode: "default"}, "", "hi", func(ChatEvent) {}); err != nil {
+		t.Fatalf("watchdog fired after progress: %v", err)
 	}
 }

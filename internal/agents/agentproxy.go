@@ -960,10 +960,28 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	sessionID := resumeID
 	announcedID := ""
 	var terminal *ChatEvent
+	// Bound the wait for the first model event (gemini only; geminiwatchdog.go).
+	var heard, stalled atomic.Bool
+	var stallWait time.Duration
+	if agent.Name() == "gemini" {
+		if stallWait = geminiFirstResponseTimeout(); stallWait > 0 {
+			dog := time.AfterFunc(stallWait, func() {
+				if !heard.Load() {
+					stalled.Store(true)
+					_ = cmd.Cancel()
+					_ = stdout.Close()
+				}
+			})
+			defer dog.Stop()
+		}
+	}
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for sc.Scan() {
 		evts, sid := agent.MapEvent(sc.Bytes(), time.Now())
+		if len(evts) > 0 {
+			heard.Store(true)
+		}
 		if sid != "" && sid != announcedID {
 			sessionID = sid
 			announcedID = sid
@@ -991,6 +1009,9 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		_ = stdout.Close()
 	}
 	werr := cmd.Wait()
+	if stalled.Load() && !heard.Load() {
+		return sessionID, nativeProviderFailure(fmt.Errorf("%w (stderr: %s)", geminiNoResponseError(stallWait, cmd.Dir), oneLineWordsTrunc(stderr.String(), 600)), "")
+	}
 	if err := sc.Err(); err != nil {
 		return sessionID, fmt.Errorf("%s: reading turn output: %w", agent.Name(), err)
 	}
@@ -1010,6 +1031,9 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		return sessionID, ctx.Err()
 	}
 	if terminal == nil {
+		if tail := strings.TrimSpace(stderr.String()); tail != "" {
+			return sessionID, fmt.Errorf("%s: process exited without a turn result (stderr: %s)", agent.Name(), oneLineWordsTrunc(tail, 600))
+		}
 		return sessionID, fmt.Errorf("%s: process exited without a turn result", agent.Name())
 	}
 	if agent.Name() == "antigravity" && strings.TrimSpace(stderr.String()) != "" {

@@ -57,6 +57,12 @@ func TestGeminiACPFixture(t *testing.T) {
 			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "DUPLICATE_HISTORY"}})
 			response(msg.ID, map[string]any{})
 		case "session/prompt":
+			if os.Getenv("COMMANDEM_GEMINI_ACP_SILENT") == "1" {
+				// A CLI retrying a failed model call silently: no update, no reply.
+				os.Stderr.WriteString("fixture retrying quota\n")
+				time.Sleep(60 * time.Second)
+				os.Exit(0)
+			}
 			promptID = append(json.RawMessage(nil), msg.ID...)
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
@@ -402,5 +408,35 @@ func TestLiveGeminiACP(t *testing.T) {
 	unchanged, err := os.ReadFile(filepath.Join(home, ".gemini", "settings.json"))
 	if err != nil || string(unchanged) != string(settings) {
 		t.Fatalf("live API-key override changed user auth: %q %v", unchanged, err)
+	}
+}
+
+// Live check 2026-11-11: both watched and unwatched turns printed session and
+// then went silent for 120-150s with no error. A turn that gets no response
+// from the CLI must end with a bounded, explicit error that carries stderr.
+func TestGeminiACPSilentTurnEndsWithBoundedError(t *testing.T) {
+	home := geminiACPFixture(t)
+	t.Setenv("COMMANDEM_GEMINI_FIRST_RESPONSE_TIMEOUT", "2")
+	exe, _ := os.Executable()
+	wrapper := filepath.Join(home, "gemini-silent")
+	body := "#!/bin/sh\nCOMMANDEM_GEMINI_ACP_SILENT=1 COMMANDEM_GEMINI_ACP_FIXTURE=1 COMMANDEM_GEMINI_ACP_ARGS=\"$*\" exec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestGeminiACPFixture$\n"
+	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_GEMINI_BIN", wrapper)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	start := time.Now()
+	opts := ChatOpts{Project: "fixture", WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true,
+		approvalConversation: "silent", approvalDecisions: make(chan decisionLine)}
+	_, err := runGeminiApprovalTurn(ctx, opts, "", "hi", func(ChatEvent) {})
+	if err == nil {
+		t.Fatal("a silent CLI must produce an error")
+	}
+	if time.Since(start) > 15*time.Second {
+		t.Fatalf("not bounded: %v", time.Since(start))
+	}
+	if !strings.Contains(err.Error(), "no response") || !strings.Contains(err.Error(), "fixture retrying quota") {
+		t.Fatalf("error lacks the explanation or stderr tail: %v", err)
 	}
 }
