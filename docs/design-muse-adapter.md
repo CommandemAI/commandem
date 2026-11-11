@@ -128,6 +128,11 @@ not echo; a host with the sandbox unavailable or an unknown schema version.
 `--model` is passed through only if it has a plain identifier shape; validity is
 Muse's to judge.
 
+Not built (no verified on-disk transcript format, so nothing is guessed):
+History/sessions listing, history replay on resume, `chatsearch` and token
+archive reads for Muse sessions. `tokens` reports Muse as "not read", never
+zero. A resume works only when the caller already holds a Muse session id.
+
 Autopilot is refused because the guardrails do not demonstrably hold: Muse can
 settle approvals itself (section 6) and nothing verified stands in for a live
 human.
