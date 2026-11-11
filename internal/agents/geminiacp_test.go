@@ -49,6 +49,11 @@ func TestGeminiACPFixture(t *testing.T) {
 			response(msg.ID, map[string]any{"protocolVersion": 1, "agentInfo": map[string]string{"name": "fixture", "version": "1"}, "agentCapabilities": map[string]any{"loadSession": true}})
 		case "session/new":
 			response(msg.ID, map[string]any{"sessionId": "gemini-owned"})
+			if os.Getenv("COMMANDEM_GEMINI_ACP_MODE") != "" {
+				// Real gemini 0.66 sends this right after session/new, before
+				// any model call (sendAvailableCommands in its ACP bundle).
+				update("gemini-owned", map[string]any{"sessionUpdate": "available_commands_update", "availableCommands": []any{}})
+			}
 		case "session/load":
 			var p struct{ SessionID string }
 			_ = json.Unmarshal(msg.Params, &p)
@@ -57,6 +62,25 @@ func TestGeminiACPFixture(t *testing.T) {
 			update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "DUPLICATE_HISTORY"}})
 			response(msg.ID, map[string]any{})
 		case "session/prompt":
+			switch os.Getenv("COMMANDEM_GEMINI_ACP_MODE") {
+			case "chatter":
+				// Model call failing in a silent retry loop; only stderr shows it.
+				os.Stderr.WriteString("Warning: 256-color support not detected. Using a terminal with at least 256-color support is recommended for a better visual experience.\nYOLO mode is enabled. All tool calls will be automatically approved.\nAttempt 1 failed. Retrying with backoff... Error: exception TypeError: fetch failed sending request\n    at file:///opt/homebrew/lib/node_modules/@google/gemini-cli/bundle/chunk.js:267760:13\n")
+				time.Sleep(60 * time.Second)
+				os.Exit(0)
+			case "retired":
+				send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": 404, "message": "[API Error: This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features and improvements.]"}})
+				continue
+			case "slow":
+				// Slow but working: first token after a delay, stderr stays quiet.
+				d, _ := time.ParseDuration(os.Getenv("COMMANDEM_GEMINI_ACP_DELAY"))
+				time.Sleep(d)
+				var sp struct{ SessionID string }
+				_ = json.Unmarshal(msg.Params, &sp)
+				update(sp.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "PONG"}})
+				response(msg.ID, map[string]any{"stopReason": "end_turn"})
+				continue
+			}
 			if os.Getenv("COMMANDEM_GEMINI_ACP_SILENT") == "1" {
 				// A CLI retrying a failed model call silently: no update, no reply.
 				os.Stderr.WriteString("fixture retrying quota\n")

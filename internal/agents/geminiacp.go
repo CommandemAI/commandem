@@ -128,6 +128,9 @@ func geminiACPRequestError(method, message string) (err error) {
 	defer func() { err = nativeProviderFailure(err, message) }()
 	detail := oneLineTrunc(message, 1000)
 	lower := strings.ToLower(detail)
+	if retired := geminiRetiredModelError(detail); retired != nil {
+		return retired
+	}
 	switch {
 	case GeminiMessageIsIneligible(detail):
 		// Server-side rejection of the consumer Google sign-in (same wording
@@ -160,6 +163,10 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 		buildCommand:         geminiACPCommand,
 		mapRequestError:      geminiACPRequestError,
 		firstResponseTimeout: geminiFirstResponseTimeout,
+		noResponse:           geminiNoResponseError,
+		cleanStderr:          geminiCleanStderr,
+		stderrFailing:        geminiStderrFailing,
+		promptError:          func(m string) error { return geminiRetiredModelError(m) },
 	}, opts, resume, prompt, emit)
 	if err == nil {
 		ClearGeminiIneligibleObservation()
