@@ -45,7 +45,7 @@
     hot[s.id] = [];
     (s.hotspots || []).forEach(function (h) {
       if (!byId[h.target]) return;
-      var b = el("button", "cw-hot", { type: "button", "aria-pressed": "false", "aria-controls": "cw-stage", "aria-label": h.label, "data-target": h.target });
+      var b = el("button", "cw-hot", { type: "button", "aria-controls": "cw-stage", "aria-label": h.label, "data-target": h.target });
       b.style.cssText = "left:" + h.x + "%;top:" + h.y + "%;width:" + h.w + "%;height:" + h.h + "%";
       b.addEventListener("click", function () { show(h.target, true); });
       wrap.appendChild(b);
@@ -54,22 +54,38 @@
     pane.appendChild(wrap);
     stage.appendChild(pane);
     panes[s.id] = pane;
-    var pb = el("button", "cw-pick", { type: "button", "aria-pressed": "false", "aria-controls": "cw-stage", "data-target": s.id });
+    var pb = el("button", "cw-pick", { type: "button", "aria-controls": "cw-stage", "data-target": s.id });
     pb.textContent = s.label;
     pb.addEventListener("click", function () { show(s.id, false); });
     picker.appendChild(pb);
     pick.push(pb);
   });
 
+  var current = "";
+  var narrow = window.matchMedia ? window.matchMedia("(max-width: 780px)") : { matches: false };
+  /* Only the controls actually on screen carry state: the picker on narrow
+   * screens, the active capture's hotspots otherwise. */
+  function sync() {
+    pick.forEach(function (b) {
+      if (narrow.matches) b.setAttribute("aria-pressed", b.getAttribute("data-target") === current ? "true" : "false");
+      else b.removeAttribute("aria-pressed");
+    });
+    Object.keys(hot).forEach(function (k) {
+      hot[k].forEach(function (b) {
+        if (!narrow.matches && k === current) b.setAttribute("aria-pressed", b.getAttribute("data-target") === current ? "true" : "false");
+        else b.removeAttribute("aria-pressed");
+      });
+    });
+  }
+  if (narrow.addEventListener) narrow.addEventListener("change", sync);
+
   function show(id, keepFocus) {
     var s = byId[id];
     if (!s) return;
     var hadFocus = stage.contains(document.activeElement);
     for (var k in panes) panes[k].hidden = k !== id;
-    pick.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-target") === id ? "true" : "false"); });
-    Object.keys(hot).forEach(function (k) {
-      hot[k].forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-target") === id ? "true" : "false"); });
-    });
+    current = id;
+    sync();
     if (hadFocus && keepFocus) {
       var t = hot[id].filter(function (b) { return b.getAttribute("data-target") === id; })[0];
       if (t) t.focus();
