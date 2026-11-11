@@ -91,3 +91,23 @@ func TestValidateAgentFlags(t *testing.T) {
 		}
 	}
 }
+
+// Unattended local turns send the model no tools (watched-only executor), so
+// an autopilot run could never edit anything. It must refuse before spending
+// turns, and point at the watched path.
+func TestAutopilotRefusesToollessLocalAgent(t *testing.T) {
+	for _, n := range []string{"local", " Local "} {
+		err := refuseToollessUnattended(n)
+		if err == nil {
+			t.Fatalf("%q: want refusal", n)
+		}
+		if !strings.Contains(err.Error(), "chat") || !strings.Contains(err.Error(), "--approve") {
+			t.Errorf("refusal should name the watched path: %v", err)
+		}
+	}
+	for _, n := range []string{"", "claude", "codex", "gemini", "goose"} {
+		if err := refuseToollessUnattended(n); err != nil {
+			t.Errorf("%q: unexpected refusal %v", n, err)
+		}
+	}
+}
