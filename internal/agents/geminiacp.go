@@ -155,10 +155,11 @@ func geminiACPRequestError(method, message string) (err error) {
 // string -- only the session/permission engine itself is now shared code.
 func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (string, error) {
 	sid, err := runACPApprovalTurn(ctx, acpConfig{
-		provider:        "gemini",
-		display:         "Gemini",
-		buildCommand:    geminiACPCommand,
-		mapRequestError: geminiACPRequestError,
+		provider:             "gemini",
+		display:              "Gemini",
+		buildCommand:         geminiACPCommand,
+		mapRequestError:      geminiACPRequestError,
+		firstResponseTimeout: geminiFirstResponseTimeout,
 	}, opts, resume, prompt, emit)
 	if err == nil {
 		ClearGeminiIneligibleObservation()
