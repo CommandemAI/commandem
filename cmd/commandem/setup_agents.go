@@ -80,6 +80,7 @@ func cmdSetupAgents(cmd *cobra.Command, only string) int {
 	install, _ := cmd.Flags().GetBool("install")
 	yes, _ := cmd.Flags().GetBool("yes")
 	pinned, _ := cmd.Flags().GetString("sha256")
+	plan, _ := cmd.Flags().GetBool("plan")
 	if only != "" {
 		if _, ok := agentinstall.Lookup(only); !ok {
 			fmt.Fprintf(os.Stderr, "commandem: unknown agent %q; known: %s\n", only, strings.Join(setupAgentIDs(), ", "))
@@ -91,8 +92,8 @@ func cmdSetupAgents(cmd *cobra.Command, only string) int {
 		ctx = context.Background()
 	}
 	if !install {
-		if yes || pinned != "" {
-			fmt.Fprintln(os.Stderr, "commandem: --yes and --sha256 apply only with --install.")
+		if yes || pinned != "" || plan {
+			fmt.Fprintln(os.Stderr, "commandem: --yes, --sha256 and --plan apply only with --install.")
 			return 2
 		}
 		report := setupAgentsReport{SchemaVersion: setupAgentsSchema, Agents: collectSetupAgentRows(ctx, only)}
@@ -112,11 +113,15 @@ func cmdSetupAgents(cmd *cobra.Command, only string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --install needs --agent <id>; it installs exactly one agent per call.")
 		return 2
 	}
-	if jsonOut && !yes {
+	if plan && (yes || pinned != "") {
+		fmt.Fprintln(os.Stderr, "commandem: --plan only previews; it cannot be combined with --yes or --sha256.")
+		return 2
+	}
+	if jsonOut && !yes && !plan {
 		fmt.Fprintln(os.Stderr, "commandem: --json with --install needs --yes: there is no prompt to confirm in machine mode, so nothing was installed.")
 		return 2
 	}
-	return runSetupAgentInstall(ctx, only, jsonOut, yes, strings.ToLower(strings.TrimSpace(pinned)))
+	return runSetupAgentInstall(ctx, only, jsonOut, yes, plan, strings.ToLower(strings.TrimSpace(pinned)))
 }
 
 func setupAgentIDs() []string {
@@ -276,7 +281,7 @@ func setupAgentsConfirm(yes bool, prompt string) bool {
 	return confirmYes()
 }
 
-func runSetupAgentInstall(ctx context.Context, id string, jsonOut, yes bool, pinnedSHA string) int {
+func runSetupAgentInstall(ctx context.Context, id string, jsonOut, yes, plan bool, pinnedSHA string) int {
 	e, _ := agentinstall.Lookup(id)
 	// Human narration goes to stderr in machine mode so stdout stays one object.
 	say := func(format string, a ...any) {
@@ -298,9 +303,9 @@ func runSetupAgentInstall(ctx context.Context, id string, jsonOut, yes bool, pin
 	var code int
 	switch e.Method {
 	case agentinstall.MethodNPM:
-		res, code = installAgentViaNPM(ctx, e, yes, say)
+		res, code = installAgentViaNPM(ctx, e, yes, plan, say)
 	case agentinstall.MethodScript:
-		res, code = installAgentViaScript(ctx, e, yes, pinnedSHA, say)
+		res, code = installAgentViaScript(ctx, e, yes, plan, pinnedSHA, say)
 	default:
 		fmt.Fprintf(os.Stderr, "commandem: Commandem has no vetted automated installer for %s. Vendor route: %s\n  Docs: %s\n", e.Label, e.ManualHint, e.DocsURL)
 		return 2
@@ -368,7 +373,7 @@ func pathContainsDir(dir string) bool {
 	return false
 }
 
-func installAgentViaNPM(ctx context.Context, e agentinstall.Entry, yes bool, say func(string, ...any)) (*setupAgentInstallResult, int) {
+func installAgentViaNPM(ctx context.Context, e agentinstall.Entry, yes, plan bool, say func(string, ...any)) (*setupAgentInstallResult, int) {
 	npm, prefix, err := agentinstall.OwningNPM(exec.LookPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v. Install Node.js/npm first, or follow the vendor docs: %s\n", err, e.DocsURL)
@@ -395,6 +400,10 @@ func installAgentViaNPM(ctx context.Context, e agentinstall.Entry, yes bool, say
 	say("  Prefix:    %s (the npm on PATH owns it); no shell profile is edited", prefix)
 	say("  Docs:      %s", e.DocsURL)
 	res := &setupAgentInstallResult{Agent: e.ID, Method: "npm", Source: rel.SourceURL, Version: rel.Version, Command: argv, Rollback: rollback, Publisher: note, Result: "cancelled"}
+	if plan {
+		res.Result = "planned"
+		return res, 0
+	}
 	if !setupAgentsConfirm(yes, "Run this command?") {
 		fmt.Fprintln(os.Stderr, "Cancelled. Nothing was installed.")
 		return res, 1
@@ -429,7 +438,7 @@ func finishInstall(e agentinstall.Entry, res *setupAgentInstallResult, expectedB
 	return res, 0
 }
 
-func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes bool, pinnedSHA string, say func(string, ...any)) (*setupAgentInstallResult, int) {
+func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes, plan bool, pinnedSHA string, say func(string, ...any)) (*setupAgentInstallResult, int) {
 	address := e.ScriptURL
 	override := strings.TrimSpace(os.Getenv(fmt.Sprintf(setupAgentsScriptEnvFmt, strings.ToUpper(e.ID))))
 	if override != "" {
@@ -441,7 +450,9 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes bool, 
 	say("  Step 2:  after you confirm, run it with /bin/sh; environment: %s", strings.Join(e.ScriptEnv, " "))
 	say("  Docs:    %s", e.DocsURL)
 	res := &setupAgentInstallResult{Agent: e.ID, Method: "script", Source: address, Result: "cancelled"}
-	if !setupAgentsConfirm(yes, "Download the installer to inspect it?") {
+	// A plan is the owner's explicit request to inspect, so it downloads
+	// without a second prompt; it still never runs the file.
+	if !plan && !setupAgentsConfirm(yes, "Download the installer to inspect it?") {
 		fmt.Fprintln(os.Stderr, "Cancelled. Nothing was downloaded or installed.")
 		return res, 1
 	}
@@ -458,6 +469,14 @@ func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes bool, 
 		res.Result = "refused"
 		fmt.Fprintf(os.Stderr, "commandem: sha256 mismatch: expected %s, downloaded %s. Nothing was run.\n", pinnedSHA, s.SHA256)
 		return res, 1
+	}
+	if plan {
+		res.Result = "planned"
+		res.Command = []string{"/bin/sh", "<downloaded " + address + ">"}
+		if e.ExpectedHomeBinary != "" {
+			res.PathNote = "Installs to ~/" + e.ExpectedHomeBinary + "; no shell profile is edited."
+		}
+		return res, 0
 	}
 	res.Command = []string{"/bin/sh", s.Path}
 	if !setupAgentsConfirm(yes, "Run the downloaded installer?") {
