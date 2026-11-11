@@ -5,6 +5,7 @@ enum NamedAnnounceWatch {
         let project: String
         let preferenceKey: String
         let address: String
+        var coldStart: MountedNamedAnnounceStart? = nil
     }
 
     // Pure resolver. The observational ledger is deliberately not an input:
@@ -31,9 +32,9 @@ enum NamedAnnounceWatch {
             + "\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"
     }
 
-    static func tick() async {
+    static func tick(mounts: OpenChatTabMounts? = nil) async {
         await worker.drain(directory: NamedAnnounceStore.dir, select: { record in
-            guard let candidate = await selectCurrent(record) else { return nil }
+            guard let candidate = await selectCurrent(record, mounts: mounts) else { return nil }
             if let binding = record.auto_resume {
                 // Usage reads/CLI transport occur off the main actor. After
                 // awaiting, recheck the exact live tab, episode and generation
@@ -51,6 +52,12 @@ enum NamedAnnounceWatch {
             }
             return candidate.lane
         }, dispatch: { record, lane, acknowledge in
+            if let coldStart = lane.coldStart {
+                // The same durable claim precedes both startup and transport.
+                // Readiness must not hold the shared notification tick.
+                await coldStart.launch(record, acknowledge: acknowledge)
+                return
+            }
             // A named note explicitly targets this current provider/model.
             // Never start a pane or use the generic tier-switch/reconnect path.
             // Recheck the same exact live identity after the disk claim.
@@ -82,7 +89,7 @@ enum NamedAnnounceWatch {
     }
 
     @MainActor
-    private static func selectCurrent(_ record: NamedAnnounceRecord)
+    private static func selectCurrent(_ record: NamedAnnounceRecord, mounts: OpenChatTabMounts? = nil)
         -> (lane: LiveLane, chat: CommandemChat)? {
         let chats = ChatRegistry.shared.runningChats(for: record.project)
         let snapshots = chats.map {
@@ -91,7 +98,11 @@ enum NamedAnnounceWatch {
         }
         guard let lane = recipient(record, live: snapshots, now: Date()),
               let chat = chats.first(where: { $0.announceAddress == lane.address }),
-              chat.canAcceptNamedAnnounce else { return nil }
+              chat.canAcceptNamedAnnounce else {
+            guard let start = MountedNamedAnnounceStart.capture(record, mounts: mounts ?? .shared, now: Date())
+            else { return nil }
+            return (start.lane, start.chat)
+        }
         return (lane, chat)
     }
 
