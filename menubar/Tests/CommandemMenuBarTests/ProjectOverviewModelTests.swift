@@ -439,4 +439,17 @@ final class ProjectOverviewModelTests: XCTestCase {
         }
     }
 
+    func testCommitChartReservesTopSpaceForItsPeakLabel() {
+        // At the shipped 96-point plot height, 20% reserves more than the
+        // 11-point value label plus its two-point annotation spacing.
+        for peak in [1, 2, 3, 4, 5, 10, 20, 50, 99, 100] {
+            let top = OverviewCommitsCard.plotMaximum(peak)
+            XCTAssertGreaterThan(top, peak, "The peak annotation must not sit at the plot boundary")
+            XCTAssertGreaterThanOrEqual(Double(top - peak) / Double(top), 0.20 - 0.000001,
+                "The real chart domain needs annotation clearance for peak \(peak)")
+        }
+        XCTAssertEqual(OverviewCommitsCard.plotMaximum(0), 1,
+            "The healthy empty-chart bound remains finite and nonzero")
+    }
+
 }
