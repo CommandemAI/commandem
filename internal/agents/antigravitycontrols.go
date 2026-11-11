@@ -16,22 +16,38 @@ func antigravityResolveControlPath(root, target string) (string, error) {
 }
 
 func antigravityProtectedControlPath(root, target string) bool {
+	return antigravityControlPathMatches(root, target, true)
+}
+
+// antigravityHooksConfigPath is the hooks.json-only variant.
+func antigravityHooksConfigPath(root, target string) bool {
+	return antigravityControlPathMatches(root, target, false)
+}
+
+func antigravityControlPathMatches(root, target string, includeExecutable bool) bool {
 	if strings.TrimSpace(target) == "" {
 		return false
 	}
+	// Unresolvable targets fail closed for the protected-control question
+	// (ask once) but are not asserted to be the hook config.
+	failed := includeExecutable
 	candidate, err := antigravityResolveControlPath(root, target)
 	if err != nil {
-		return true
+		return failed
 	}
 	hooks := antigravityHooksPath(antigravityGitRoot(root))
-	executable, err := os.Executable()
-	if err != nil {
-		return true
+	controls := []string{hooks}
+	if includeExecutable {
+		executable, err := os.Executable()
+		if err != nil {
+			return failed
+		}
+		controls = append(controls, executable)
 	}
-	for _, path := range []string{hooks, executable} {
+	for _, path := range controls {
 		control, err := antigravityResolveControlPath(root, path)
 		if err != nil {
-			return true
+			return failed
 		}
 		candidateInfo, candidateErr := os.Stat(candidate)
 		_, controlErr := os.Stat(control)
@@ -40,7 +56,7 @@ func antigravityProtectedControlPath(root, target string) bool {
 			for cur := control; ; cur = filepath.Dir(cur) {
 				info, statErr := os.Stat(cur)
 				if statErr != nil {
-					return true
+					return failed
 				}
 				if os.SameFile(candidateInfo, info) {
 					return true
@@ -52,7 +68,7 @@ func antigravityProtectedControlPath(root, target string) bool {
 			continue
 		}
 		if candidateErr != nil && !os.IsNotExist(candidateErr) || controlErr != nil && !os.IsNotExist(controlErr) {
-			return true
+			return failed
 		}
 		left, right := candidate, control
 		if runtime.GOOS == "darwin" {

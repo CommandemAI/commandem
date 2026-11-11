@@ -235,6 +235,11 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 
+	if antigravityTouchesHookConfig(g.workingDir, p) {
+		g.deny(conn, p.ToolName, "commandem: the Antigravity hook config (.agents/hooks.json) cannot be modified by an agent in any mode")
+		return
+	}
+
 	// Plan is read-only, enforced here and nowhere else: agy's native plan
 	// flag is inert. No card, no grant, no mode-dependent path.
 	if g.mode == "plan" {
@@ -484,20 +489,84 @@ func runAntigravityApprovalTurn(ctx context.Context, opts ChatOpts, resumeID, te
 // consult even when COMMANDEM_AGENT_RUN=1.
 const antigravityPlanGateEnv = "COMMANDEM_ANTIGRAVITY_PLAN_GATE"
 
-// antigravityPlanReadOnlyShell reports whether every command the bounded
-// classifier extracted is a recognized read shape (git status, cd, command
-// -v). Anything uncertain, empty or unrecognized is not read-only.
+// antigravityPlanStatusFlags are the only arguments accepted after
+// `git status` in plan mode: output-shaping flags with no path, config or
+// execution effect.
+var antigravityPlanStatusFlags = map[string]bool{
+	"-s": true, "-b": true, "-sb": true, "-z": true, "--short": true, "--branch": true,
+	"--long": true, "--porcelain": true, "--porcelain=v1": true, "--porcelain=v2": true,
+}
+
+// antigravityPlanReadOnlyShell is deliberately STRICTER than the shared
+// shell analysis, which strips env assignments and wrappers (env, command,
+// exec, nohup, sudo) to find the real command. Stripping is right for the
+// hard-floor name check but wrong for "is this read-only": an env prefix such
+// as GIT_CONFIG_COUNT/KEY/VALUE or GIT_CONFIG_PARAMETERS makes `git status`
+// execute an arbitrary fsmonitor command. So this inspects the RAW tokens:
+// every segment must literally begin with `git` (no path, assignment or
+// wrapper) followed by `status` and allowlisted flags only (no -c, -C,
+// --config-env, --git-dir, --exec-path), or be `command -v|-V <name>`.
+// Any redirect, uncertainty or other shape is not read-only. `cd` is not
+// accepted: it would let `git status` read another repository's config.
 func antigravityPlanReadOnlyShell(cmd string) bool {
-	a := antigravityAnalyzeShell(cmd)
-	if a.Uncertain || len(a.Commands) == 0 {
+	segments, uncertain := antigravityShellWords(cmd)
+	if uncertain || len(segments) == 0 {
 		return false
 	}
-	for _, words := range a.Commands {
-		if !antigravityReadShape(words) {
+	for _, words := range segments {
+		if len(words) == 0 {
+			return false
+		}
+		for _, w := range words {
+			if antigravityRedirect(w) {
+				return false
+			}
+		}
+		switch {
+		case words[0] == "git" && len(words) >= 2 && words[1] == "status":
+			for _, w := range words[2:] {
+				if !antigravityPlanStatusFlags[w] {
+					return false
+				}
+			}
+		case words[0] == "command" && len(words) == 3 && (words[1] == "-v" || words[1] == "-V") && antigravityPlainCommand(words[2]):
+		default:
 			return false
 		}
 	}
 	return true
+}
+
+// antigravityTouchesHookConfig reports a call aimed at the hook config that
+// arms this gate (.agents/hooks.json): an edit-shaped tool whose target
+// resolves to it, or any shell command naming it. It is denied in every mode
+// with no card: rewriting it would disarm the gate for later turns.
+func antigravityTouchesHookConfig(root string, p hookPayload) bool {
+	if isEditShapedAntigravityTool(p.ToolName) {
+		target := toolFilePath(p.ToolName, p.ToolInput)
+		if strings.TrimSpace(target) == "" {
+			return false
+		}
+		if antigravityHooksConfigPath(root, target) {
+			return true
+		}
+		return strings.HasSuffix(filepath.ToSlash(target), ".agents/hooks.json")
+	}
+	if p.ToolName == "Bash" {
+		cmd := bashCommand(p.ToolName, p.ToolInput)
+		if strings.Contains(cmd, "hooks.json") {
+			return true
+		}
+		// Tokenized view catches spellings split by line continuations.
+		for _, words := range antigravityAnalyzeShell(cmd).Commands {
+			for _, w := range words {
+				if strings.Contains(w, "hooks.json") {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // planDecide answers one hook request for a plan-mode turn: read-only tools

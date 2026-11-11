@@ -96,8 +96,12 @@ func TestAntigravityProtectedIdentityAndLiteralAliases(t *testing.T) {
 			f, p := targetDraftForward(t, g, "write_file", map[string]any{"Path": target})
 			d <- decisionLine{ConfirmID: p.ToolUseID, Decision: "deny", Scope: "project"}
 			got := fcCall(t, g, d, e, f, p.ToolUseID, "")
-			if got.reply.Decision != "deny" || len(got.confirms) != 1 {
-				t.Errorf("control alias: %s cards=%d", got.reply.Decision, len(got.confirms))
+			wantCards := 1
+			if !strings.HasPrefix(kind, "executable") {
+				wantCards = 0 // hook config aliases are denied outright
+			}
+			if got.reply.Decision != "deny" || len(got.confirms) != wantCards {
+				t.Errorf("control alias: %s cards=%d want %d", got.reply.Decision, len(got.confirms), wantCards)
 			}
 		})
 	}

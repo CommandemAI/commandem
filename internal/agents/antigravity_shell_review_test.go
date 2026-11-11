@@ -53,7 +53,7 @@ func TestAntigravityRedirectDestinationStaysProtected(t *testing.T) {
 	for _, cmd := range []string{`printf '%s' '{}' >| .agents/hooks.json`, `printf '%s' '{}' &> .agents/hooks.json`, `printf '%s' '{}' >> .agents/hooks.json`, `sh -c 'true' >| .agents/hooks.json`, `cd .agents && printf '{}' > hooks.json`} {
 		t.Run(cmd, func(t *testing.T) {
 			got := fcRun(t, "bypassPermissions", "run_command", map[string]any{"CommandLine": cmd}, "deny")
-			if got.reply.Decision != "deny" || len(got.confirms) != 1 {
+			if got.reply.Decision != "deny" || len(got.confirms) != 0 {
 				t.Errorf("protected redirection: %s cards=%d", got.reply.Decision, len(got.confirms))
 			}
 		})
