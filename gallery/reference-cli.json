@@ -941,7 +941,7 @@
     },
     {
       "name": "setup",
-      "short": "Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. Other kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.",
+      "short": "Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.",
       "group": "self",
       "group_title": "Self-management",
       "takes_project": false
