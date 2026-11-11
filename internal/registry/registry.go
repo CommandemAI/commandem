@@ -428,6 +428,10 @@ type MissionTask struct {
 	// "done" is NOT stored here -- it stays Done=true so existing readers and the
 	// tasks_done/total counts are unchanged. TaskState() collapses the two.
 	State string `toml:"state,omitempty" json:"state,omitempty"`
+	// Note is free-text evidence or context for the task, authored by hand or by
+	// an agent. Roadmap writes rebuild every task from this struct, so a key it
+	// does not declare is silently deleted (the 2026-11-11 task-note loss).
+	Note string `toml:"note,omitempty" json:"note,omitempty"`
 }
 
 // Task state tokens (State field values; "done" is Done=true, "pending" is the

@@ -26683,6 +26683,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Agent coverage: setup wizard, Gemini key route, local/Goose fixes, Copilot/Grok detection"
   status = "next"
   issue = 0
+
 [[mission]]
   id = "m-b811209a"
   title = "Deliver named notes to mounted tabs whose chat has not started"
@@ -26706,6 +26707,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Repair startup restoration and conversational saved-history reading"
   status = "now"
   note = "Owner regression on93181d804: restored tabs appeared blank until selection and a1.5GB Codex source paged mostly tool records. Isolated red-first controls identify lazy restoration, raw-row quotas and compact-window capacity as separate causes. Private history units now cover bounded startup, conversation-sized pages, collapsed saved activity, explicit Older navigation and bounded details. Focused checks and inspected light/dark renders pass; coordinator full qualification and delivery remain open. Cost, Plan and setup are assigned to other lanes; no owner App action or paid turn."
+  issue = 0
 
   [[mission.task]]
     id = "t-3e91b201"
@@ -26740,5 +26742,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Resume previously live chats on their exact sessions after relaunch"
   status = "now"
   note = "Owner reports live chats require manual restart after relaunch. Existing startup resumes armed projects and can select latest; new recovery must capture actual live processes, wait for scoped visible history, resume exact session IDs and continue interrupted turns at most once with privacy, stop, account and quota gates. First pure selection controls reproduced nine expected assertions with both refusal methods passing; product startup is not yet changed. Private development only; no installed, live-provider or launch-stall claim."
+  issue = 0
+
+[[mission]]
+  id = "m-125fcef3"
+  title = "Keep mission task notes across roadmap writes"
+  status = "next"
   issue = 0
 # <<< commandem roadmap <<<
