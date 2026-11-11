@@ -242,8 +242,9 @@ enum HistoryPageCapture {
     }
 
     // Exact argv supplied only by the typed history facade, never a shell.
-    fileprivate static func read(executable: String, arguments: [String],
-                                 configuration: Configuration) async -> Result {
+    // Shared by validated cursor reads and passive first-page restoration.
+    static func read(executable: String, arguments: [String],
+                     configuration: Configuration = .init()) async -> Result {
         guard executable.hasPrefix("/"), !executable.contains("\0"),
               arguments.allSatisfy({ !$0.contains("\0") }),
               configuration.duration.isFinite, configuration.duration > 0,
