@@ -26879,4 +26879,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "iOS UI tests: green suite and crash-free simulator runs"
   status = "next"
   issue = 0
+[[mission]]
+  id = "m-fd33d2a9"
+  title = "Retest live Antigravity approvals and conversation boundaries"
+  status = "done"
+  note = "Completed eight of twelve authorized real Antigravity turns. Default opposed deny/allow, exact-session history recall, inside/outside edit contrast and recognized SSH version-command denial passed. Plan write was auto-denied with no file, but vendor reports Plan flag inert: FAIL as a Plan-specific guarantee; native headless permission denial caused this result. All proxy exits zero/groups absent; no account or quota errors. CLI confirmation events only, no native App pixels or general security-readiness claim. Evidence: docs/antigravity-live-retest-20261110.md and codex-antigravity-live-retest-20261110-r1/RESULT.json."
+  issue = 0
 # <<< commandem roadmap <<<
