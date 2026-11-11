@@ -303,14 +303,24 @@ func TestGeminiACPAPIKeyOverrideDoesNotChangeUserAuth(t *testing.T) {
 	}
 	var override string
 	for _, item := range cmd.Env {
+		// Gemini CLI 0.66 ignores a system settings file that is not
+		// root-owned, so that channel must not be relied on.
 		if strings.HasPrefix(item, "GEMINI_CLI_SYSTEM_SETTINGS_PATH=") {
-			override = strings.TrimPrefix(item, "GEMINI_CLI_SYSTEM_SETTINGS_PATH=")
+			t.Fatalf("unsupported system-settings channel in use: %s", item)
+		}
+		if strings.HasPrefix(item, "GEMINI_CLI_HOME=") {
+			override = strings.TrimPrefix(item, "GEMINI_CLI_HOME=")
 		}
 	}
-	if override == "" || override == userSettings {
-		t.Fatalf("missing isolated auth override: %q", override)
+	if override == "" || override == home {
+		t.Fatalf("missing isolated auth home: %q", override)
 	}
-	if info, err := os.Stat(override); err != nil || info.Mode().Perm() != 0600 {
+	overlaySettings := filepath.Join(override, ".gemini", "settings.json")
+	b, err := os.ReadFile(overlaySettings)
+	if err != nil || !strings.Contains(string(b), `"gemini-api-key"`) || strings.Contains(string(b), "fixture-key") {
+		t.Fatalf("overlay settings: %q %v", b, err)
+	}
+	if info, err := os.Stat(overlaySettings); err != nil || info.Mode().Perm() != 0600 {
 		t.Fatalf("override permissions: %v %v", info, err)
 	}
 	cleanup()
