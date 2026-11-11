@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/Scarcrux/commandem/internal/support"
 	"path/filepath"
 )
 
@@ -244,6 +245,16 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// guarded autonomy) and the desktop's COMMANDEM_CHAT_* env are not an
 		// explicit request, so select the qualified posture for them and say
 		// so; an explicit command-line flag is left alone and still refused.
+		if agentName == "local" {
+			prefMode := ""
+			if prefs, perr := support.LoadPreferences(); perr == nil {
+				prefMode = prefs.DefaultMode
+			}
+			if m := localApproveMode(cmd.Flags().Changed("mode"), prefMode, approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", mode); m != mode {
+				mode = m
+				fmt.Fprintln(os.Stderr, "commandem: local: --approve without --mode uses default mode, so edits ask first (pass --mode acceptEdits or bypassPermissions to auto-allow them).")
+			}
+		}
 		grokEnvElevation := true
 		if agentName == "grok" {
 			var adjusted []string
@@ -504,4 +515,16 @@ func chatPrivacyCaptureFailure(err error) int {
 	fmt.Fprintln(os.Stderr, "commandem:", message)
 	_ = json.NewEncoder(os.Stdout).Encode(agents.ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339), Message: message, Privacy: &agents.ChatPrivacyIssue{Kind: "check_failed", Phase: "startup"}})
 	return 1
+}
+
+// localApproveMode keeps a watched local chat on the documented interactive
+// default (ask before edits). chat's shipped fallback is bypassPermissions,
+// which the local executor auto-allows edits under; that fallback must not
+// silently defeat --approve. An explicit --mode or a saved default_mode pref
+// is the user's choice and is left alone.
+func localApproveMode(modeFlagSet bool, prefMode string, approve bool, mode string) string {
+	if approve && !modeFlagSet && prefMode == "" && mode == "bypassPermissions" {
+		return "default"
+	}
+	return mode
 }
