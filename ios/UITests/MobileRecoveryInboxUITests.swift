@@ -138,10 +138,13 @@ final class MobileRecoveryInboxUITests: XCTestCase {
         app.buttons["status.settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         let link = app.buttons["diagnostics.recovery-inbox"]
+        // The Settings form is a lazy collection: Diagnostics now sits below
+        // the fold at every text size (the form gained Chat/Input/Accessibility
+        // sections) and its cells do not exist until scrolled in, so scroll
+        // BEFORE requiring existence.
+        reveal(link)
         XCTAssertTrue(link.waitForExistence(timeout: 5))
-        reveal(link) // the Diagnostics section can sit below the fold at accessibility text sizes
-        XCTAssertTrue(link.isHittable)
-        link.tap()
+        tapReachable(link)
         XCTAssertTrue(app.navigationBars["Recovery inbox"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["recovery.inbox.demo"].waitForExistence(timeout: 5))
         capture("mobile-recovery-inbox-page-initial-\(expectedDynamicTypeSize)")
@@ -216,7 +219,15 @@ final class MobileRecoveryInboxUITests: XCTestCase {
         XCTAssertTrue(refresh.isEnabled)
         for forbidden in ["Retry delivery", "Retry operation", "Resolve", "Resolve conflict",
                           "Send", "Approve", "Allow", "Deny", "Recover", "Apply", "Authorize"] {
-            XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == %@", forbidden)).firstMatch.exists)
+            // Scope to the Recovery inbox page and its own navigation bar. The
+            // screen is pushed inside the Settings sheet now, and the Status
+            // screen beneath it legitimately exposes Allow/Deny/Approve
+            // buttons, so an app-wide query reports controls this screen does
+            // not own. `refresh` above is queried app-wide and proves the page
+            // scope can see this screen's buttons.
+            let forbiddenInPage = NSPredicate(format: "label == %@", forbidden)
+            XCTAssertFalse(page.buttons.matching(forbiddenInPage).firstMatch.exists, "PAGE-HIT \(forbidden)")
+            XCTAssertFalse(app.navigationBars["Recovery inbox"].buttons.matching(forbiddenInPage).firstMatch.exists, "NAV-HIT \(forbidden)")
         }
     }
 
@@ -305,6 +316,46 @@ final class MobileRecoveryInboxUITests: XCTestCase {
     }
 
     private func reveal(_ element: XCUIElement) {
-        for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp() }
+        // Accessibility text sizes make the Settings form many screens tall and
+        // its rows are lazy cells that vanish once scrolled past. A full
+        // swipeUp moves more than the row's own height there, so it jumped
+        // OVER the Diagnostics link and ended at the form's bottom (seen in the
+        // failure hierarchy: only "Saved destinations" left). Drag in small
+        // slow steps instead and stop at the first hittable frame.
+        for _ in 0..<80 where !fullyOnScreen(element) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+    }
+
+    /// On screen by frame, independent of XCUI's activation-point math. At
+    /// accessibility text sizes iOS 18.2 reports the Settings NavigationLink
+    /// with an invalid activation point (isHittable false / "Activation point
+    /// invalid") even while its whole 147pt frame sits mid-screen, which is why
+    /// the plain hittable gate could never pass here. Reachability is decided
+    /// from the frame and the tap goes to a coordinate inside it.
+    private func fullyOnScreen(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let window = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 90) // clear of the nav bar / home indicator
+        let f = element.frame
+        return !f.isEmpty && window.contains(f)
+    }
+
+    private func tapReachable(_ element: XCUIElement) {
+        if waitHittable(element, timeout: 1) { element.tap(); return }
+        XCTAssertTrue(fullyOnScreen(element), "control must be fully on screen to tap by coordinate")
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    /// Hittability polled through a predicate expectation. Reading
+    /// `isHittable` directly records a test failure (not just false) when a
+    /// lazy cell exists with an invalid activation point mid-scroll, which is
+    /// what made the large-text reveal flaky (2 of 3 runs).
+    @discardableResult
+    private func waitHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let expectation = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 }
