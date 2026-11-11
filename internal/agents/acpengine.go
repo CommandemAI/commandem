@@ -50,6 +50,15 @@ type acpConfig struct {
 	// firstResponseTimeout, when positive, ends a turn whose CLI sends nothing
 	// at all after session/prompt (see geminiwatchdog.go).
 	firstResponseTimeout func() time.Duration
+	// noResponse builds the error for that timeout (or an early stderr-proven
+	// failure) from the stderr seen so far; cleanStderr tidies stderr for the
+	// error excerpt; stderrFailing reports stderr proving a failing call;
+	// promptError maps a prompt-level JSON-RPC error message to a better
+	// error (nil result keeps the generic one). All optional.
+	noResponse    func(wait time.Duration, workingDir, stderr string) error
+	cleanStderr   func(string) string
+	stderrFailing func(string) bool
+	promptError   func(message string) error
 	// buildCommand launches one ACP child for this turn: resolve the
 	// binary, apply sandbox/env/proxy, and return the *exec.Cmd plus a
 	// cleanup func (closed proxies/temp dirs), called exactly once when the
@@ -360,7 +369,13 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		_ = stdout.Close()
 		_ = cmd.Wait()
 		if retErr != nil && len(stderr.data) > 0 {
-			retErr = fmt.Errorf("%w (%s)", retErr, oneLineTrunc(string(stderr.data), 500))
+			text := string(stderr.snapshot())
+			if cfg.cleanStderr != nil {
+				text = cfg.cleanStderr(text)
+			}
+			if text = oneLineTrunc(text, 500); text != "" {
+				retErr = fmt.Errorf("%w (%s)", retErr, text)
+			}
 		}
 	}()
 
@@ -614,7 +629,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			case <-ticker.C:
 				if !heard && cfg.firstResponseTimeout != nil {
 					if wait := cfg.firstResponseTimeout(); wait > 0 && time.Since(promptSent) > wait {
-						return sid, geminiNoResponseError(wait, opts.WorkingDir)
+						return sid, geminiNoResponseError(wait, opts.WorkingDir, "")
 					}
 				}
 				if len(pending) > 0 && time.Now().After(pending[0].expires) {
@@ -632,7 +647,9 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					return sid, fmt.Errorf("%s ACP disconnected before turn completion: %w", cfg.display, <-readErr)
 				}
 				msg = m
-				heard = true
+				if acpModelProgress(m) {
+					heard = true
+				}
 			}
 		}
 
@@ -805,6 +822,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 		}
 		if msg.Method == "" && string(msg.ID) == string(promptJSONID) {
 			if msg.Error != nil {
+				if cfg.promptError != nil {
+					if err := cfg.promptError(msg.Error.Message); err != nil {
+						return sid, nativeProviderFailure(err, msg.Error.Message)
+					}
+				}
 				return sid, nativeProviderFailure(fmt.Errorf("%s ACP prompt: %s", cfg.display, msg.Error.Message), msg.Error.Message)
 			}
 			var response struct {
