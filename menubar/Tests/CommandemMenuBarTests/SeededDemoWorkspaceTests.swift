@@ -212,13 +212,12 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         XCTAssertNoThrow(try fixture.validate())
     }
 
-    @MainActor func testHeroHasExactlyFourAlternatingSyntheticTurnsWithoutRunClaims() {
+    @MainActor func testHeroHasSixShortAlternatingMessagesWithoutRunClaims() {
         let rows = LiveSnapshot.seededHeroMessages()
-        XCTAssertEqual(rows.map(\.role), ["user", "assistant", "user", "assistant", "user", "assistant", "user", "assistant"])
+        XCTAssertEqual(rows.map(\.role), ["user", "assistant", "user", "assistant", "user", "assistant"])
         XCTAssertTrue(rows[1].text.contains("```options"))
         XCTAssertTrue(rows[2].text.contains("15 minutes"))
-        XCTAssertTrue(rows[3].text.contains("No implementation yet."))
-        XCTAssertTrue(rows[7].text.contains("before any code changes"))
+        XCTAssertTrue(rows.last?.text.contains("No code or checks have run.") == true)
         XCTAssertTrue(rows.allSatisfy { $0.sourceID.isEmpty })
     }
 
