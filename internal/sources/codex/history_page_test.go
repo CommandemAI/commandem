@@ -215,8 +215,14 @@ func TestHistoryPageBodyLimitIndependentFromOlder(t *testing.T) {
 func TestHistoryPageAbsoluteScanLimit(t *testing.T) {
 	f := newPageFixture(t, pageMessage(strings.Repeat("x", historyBytes+1024)))
 	p := f.read(t, HistoryPageRequest{MaxBytes: historyBytes * 2, Representation: HistoryPageResponseItems})
-	if !p.HasMore || p.NextCursor != "" || len(p.Rows) != 0 || p.Accounting.SourceBytes != historyBytes || len(p.Limits) != 1 || p.Limits[0].Code != "scan_budget_exhausted" {
+	if !p.HasMore || p.NextCursor == "" || len(p.Rows) != 0 || p.Accounting.SourceBytes != historyBytes || len(p.Limits) != 1 || p.Limits[0].Code != "oversized_record" {
 		t.Fatalf("limit: %+v", p)
+	}
+	// The body remains omitted, but its bounded fragment must not trap all
+	// earlier source bytes behind a permanent no-progress cursor.
+	next := f.read(t, HistoryPageRequest{Before: p.NextCursor})
+	if next.HasMore || len(next.Rows) != 0 || len(next.Limits) != 1 || next.Limits[0].Code != "oversized_record" {
+		t.Fatal("omitted prefix did not reach the source beginning honestly")
 	}
 }
 
@@ -233,14 +239,21 @@ func TestHistoryPageLargeRecordsKeepSafeCursorProgress(t *testing.T) {
 }
 
 func TestHistoryPageActivityAcrossBoundary(t *testing.T) {
-	f := newPageFixture(t,
+	records := []string{
 		`{"type":"response_item","payload":{"type":"reasoning","summary":[{"text":"reason"}]}}`,
 		`{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"call-A","name":"shell","input":"synthetic"}}`,
 		`{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-A","output":"result-A"}}`,
-		pageMessage("assistant follows"))
+		pageMessage("assistant follows"),
+	}
+	// Activities no longer consume the conversational quota. Preserve the real
+	// call/output split at the independent raw-row safety boundary instead.
+	for i := 0; i < pageMaxRawRows-2; i++ {
+		records = append(records, `{"type":"response_item","payload":{"type":"reasoning","summary":[{"text":"recent filler"}]}}`)
+	}
+	f := newPageFixture(t, records...)
 	newer := f.read(t, HistoryPageRequest{Rows: 2, Representation: HistoryPageResponseItems})
 	older := f.read(t, HistoryPageRequest{Rows: 2, Before: newer.NextCursor})
-	if len(newer.Rows) != 2 || len(older.Rows) != 2 || newer.Rows[0].Kind != "tool_output" || older.Rows[1].Kind != "tool_call" || older.Rows[0].Kind != "thinking" {
+	if len(newer.Rows) != pageMaxRawRows || len(older.Rows) != 2 || newer.Rows[0].Kind != "tool_output" || older.Rows[1].Kind != "tool_call" || older.Rows[0].Kind != "thinking" {
 		t.Fatal("source parts lost")
 	}
 	if newer.Rows[0].Detail.CorrelationID != "call-A" || older.Rows[1].Detail.CorrelationID != "call-A" || !newer.Rows[0].Partial || !older.Rows[1].Partial || newer.Rows[0].Detail.Output != "result-A" {

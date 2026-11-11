@@ -15,6 +15,7 @@ final class ChatHistoryNativeFoldTests: XCTestCase {
 
     @MainActor private final class FoldState: ObservableObject {
         @Published var expandedRuns = Set<UUID>()
+        @Published var details: SavedToolDetails.Fragment?
         var runCalls: [UUID] = []
         var bodyFoldCalls: [UUID] = []
         func toggleRun(_ id: UUID) {
@@ -32,7 +33,12 @@ final class ChatHistoryNativeFoldTests: XCTestCase {
                 TranscriptDocView(messages: messages, fontSizeName: "100",
                     fontDesignName: "System", newMarker: nil,
                     expanded: [], onToggleFold: { state.bodyFoldCalls.append($0) },
-                    expandedRuns: state.expandedRuns, onToggleRun: state.toggleRun,
+                    expandedRuns: state.expandedRuns, onToggleRun: { id in
+                        state.runCalls.append(id)
+                        if let rows = TranscriptDoc.savedRunDetailsMessages(id, messages: messages, newMarker: nil) {
+                            state.details = SavedToolDetails.Fragment(messages: rows, initialRecordID: id)
+                        }
+                    },
                     historyUnfoldToolRuns: false)
                     .frame(maxWidth: .infinity)
             }
@@ -76,7 +82,7 @@ final class ChatHistoryNativeFoldTests: XCTestCase {
         text.components(separatedBy: needle).count - 1
     }
 
-    func testActualReasoningRunLinkExpandsAndCollapsesWithoutBodyFoldState() throws {
+    func testActualReasoningRunLinkDeliversBoundedDetailsWithoutBodyFoldState() throws {
         guard TestPrefsOverride.active == nil, !AutoScrollLiveProbe.enabled else {
             XCTFail("INSTRUMENT_INVALID: native fold control requires private test defaults")
             return
@@ -132,33 +138,29 @@ final class ChatHistoryNativeFoldTests: XCTestCase {
         let open = try XCTUnwrap(runLink(in: try XCTUnwrap(text.textStorage), head: source[4].id),
             "Use the URL actually emitted by the renderer, not a constructed test URL")
         XCTAssertTrue(coordinator.textView(text, clickedOnLink: open.0, at: open.1))
-        let expanded = pumpUntil {
-            guard let body = text.textStorage?.string else { return false }
-            return parts.allSatisfy { body.contains($0) }
+        XCTAssertTrue(pumpUntil { state.details != nil }, "Actual native run link must deliver a bounded snapshot")
+        let details = try XCTUnwrap(state.details)
+        XCTAssertEqual(details.allSourceIDs, Array(source[2..<23]).map(\.id))
+        XCTAssertTrue(SavedToolDetails.State(fragment: details).visibleRecords.contains { $0.id == source[4].id })
+        for index in readable {
+            let record = try XCTUnwrap(details.records.first { $0.id == source[index].id })
+            let body = record.excerpt ?? record.summary
+            for line in source[index].text.components(separatedBy: "\n") {
+                XCTAssertEqual(count(ThinkingPresentation.text(line), in: body), 1)
+            }
+            XCTAssertFalse(body.contains("**"))
         }
-        XCTAssertTrue(expanded,
-            "The actual toolrun delegate must publish dedicated run expansion and rebuild the visible document")
+        let compact = try XCTUnwrap(text.textStorage).string
+        XCTAssertTrue(compact.contains("7 reasoning steps"))
+        for part in parts { XCTAssertFalse(compact.contains(part)) }
         XCTAssertEqual(state.runCalls, [source[4].id])
-        XCTAssertTrue(state.bodyFoldCalls.isEmpty, "Run expansion and body expansion are independent")
-        guard expanded else { return }
-        let opened = try XCTUnwrap(text.textStorage).string
-        for part in parts { XCTAssertEqual(count(part, in: opened), 1) }
-        XCTAssertFalse(opened.contains("**"))
-        XCTAssertFalse(opened.contains("Tool call:"), "Opening reasoning must leave tool noise folded")
-        XCTAssertTrue(opened.contains(source[1].text))
-        XCTAssertTrue(opened.contains(source[23].text))
-        XCTAssertEqual(coordinator.historyMessageIDs, source.map(\.id))
-        let close = try XCTUnwrap(runLink(in: try XCTUnwrap(text.textStorage), head: source[4].id),
-            "The expanded header must expose the production fold-back URL")
-        XCTAssertTrue(coordinator.textView(text, clickedOnLink: close.0, at: close.1))
-        let collapsed = pumpUntil {
-            guard let body = text.textStorage?.string else { return false }
-            return body.contains("7 reasoning steps") && parts.allSatisfy { !body.contains($0) }
-        }
-        XCTAssertTrue(collapsed, "The same native run control must collapse the group again")
-        XCTAssertEqual(state.runCalls, [source[4].id, source[4].id])
         XCTAssertTrue(state.expandedRuns.isEmpty)
         XCTAssertTrue(state.bodyFoldCalls.isEmpty)
         XCTAssertEqual(coordinator.historyMessageIDs, source.map(\.id))
+        // This fixture deliberately records delivery instead of opening a real
+        // modal. Offscreen details rendering and paging are separate controls.
+        state.details = nil
+        XCTAssertEqual(try XCTUnwrap(text.textStorage).string, compact)
+
     }
 }

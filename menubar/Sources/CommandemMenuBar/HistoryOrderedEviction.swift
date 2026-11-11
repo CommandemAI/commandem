@@ -46,14 +46,25 @@ enum HistoryOrderedEviction {
         var provenBelowViewport: Set<UUID>
         var coverageComplete: Bool
         var placement: Placement
+        var sourceProjection: TranscriptDoc.SourceProjection?
         init(_ evidence: HistoryReadingWindow.Evidence, placement: Placement) {
             token = evidence.token; currentIDs = evidence.currentIDs; anchorID = evidence.anchorID
             visibleIDs = evidence.visibleIDs; requiredCoverageIDs = evidence.requiredCoverageIDs
             protectedIDs = evidence.protectedIDs; provenAboveViewport = evidence.provenAboveViewport
             provenBelowViewport = evidence.provenBelowViewport; coverageComplete = evidence.coverageComplete
             self.placement = placement
+            sourceProjection = evidence.sourceProjection
+        }
+        static func == (lhs: Frame, rhs: Frame) -> Bool {
+            lhs.token == rhs.token && lhs.currentIDs == rhs.currentIDs && lhs.anchorID == rhs.anchorID
+                && lhs.visibleIDs == rhs.visibleIDs && lhs.requiredCoverageIDs == rhs.requiredCoverageIDs
+                && lhs.protectedIDs == rhs.protectedIDs && lhs.provenAboveViewport == rhs.provenAboveViewport
+                && lhs.provenBelowViewport == rhs.provenBelowViewport && lhs.coverageComplete == rhs.coverageComplete
+                && lhs.placement == rhs.placement && lhs.sourceProjection === rhs.sourceProjection
         }
     }
+    // SourceProjection is a sealed reference; equality requires the exact
+    // installed projection, not equivalent-looking alias data.
     struct Snapshot: Equatable {
         var binding: Binding
         var run: Run
@@ -88,8 +99,8 @@ enum HistoryOrderedEviction {
         guard f.token == b.intentToken, f.token == s.nativeToken else { return .failure(.staleToken) }
         guard f.coverageComplete else { return .failure(.coverage) }
         guard f.placement == .sequentialSourceBlocks else { return .failure(.placement) }
-        guard !r.entries.isEmpty, r.entries.count <= 700,
-              r.entries.filter({ $0.resident }).count <= 200, r.baselineIDs.count <= 500,
+        guard !r.entries.isEmpty, r.entries.count <= HistoryReadingWindow.maximumInventoryRows,
+              r.entries.filter({ $0.resident }).count <= 800, r.baselineIDs.count <= 500,
               Set(r.entries.map(\.id)).count == r.entries.count,
               Set(r.entries.compactMap(\.sourceID)).count == r.entries.compactMap(\.sourceID).count,
               r.entries.allSatisfy({ !$0.resident || ($0.sourceID?.isEmpty == false && $0.revision?.isEmpty == false) })
@@ -106,10 +117,28 @@ enum HistoryOrderedEviction {
         }
         let ids = f.currentIDs, painted = Set(ids)
         let positions = Dictionary(uniqueKeysWithValues: r.entries.enumerated().map { ($0.element.id, $0.offset) })
-        guard ids == s.paintedIDs, !ids.isEmpty, ids.count <= 60, painted.count == ids.count,
+        guard ids == s.paintedIDs, !ids.isEmpty, ids.count <= HistoryReadingWindow.maximumPaintedSourceRows, painted.count == ids.count,
               let low = ids.first.flatMap({ positions[$0] }), let high = ids.last.flatMap({ positions[$0] }),
               high >= low, high - low + 1 == ids.count,
               Array(r.entries[low...high].map(\.id)) == ids else { return .failure(.order) }
+        let geometry: [UUID: Int]
+        if let projection = f.sourceProjection {
+            guard projection.allSourceIDs == ids, projection.isBoundedReadingDocument else { return .failure(.coverage) }
+            let representatives = projection.orderedPaintedRepresentativeIDs
+            let index = Dictionary(uniqueKeysWithValues: representatives.enumerated().map { ($0.element, $0.offset) })
+            var mapped: [UUID: Int] = [:]
+            for id in ids {
+                guard let representative = projection.representativeID(forSource: id), let position = index[representative] else {
+                    return .failure(.coverage)
+                }
+                mapped[id] = position
+            }
+            geometry = mapped
+        } else {
+            // Raw legacy evidence does not gain the larger folded allowance.
+            guard ids.count <= HistoryReadingWindow.maximumPaintedRows else { return .failure(.coverage) }
+            geometry = positions
+        }
         let protected = painted.union(f.visibleIDs).union(f.requiredCoverageIDs).union(f.protectedIDs).union([f.anchorID])
         guard !f.visibleIDs.isEmpty, f.visibleIDs.contains(f.anchorID),
               protected.isSubset(of: painted), f.provenAboveViewport.isSubset(of: painted),
@@ -117,10 +146,10 @@ enum HistoryOrderedEviction {
               f.provenAboveViewport.isDisjoint(with: f.provenBelowViewport),
               f.provenAboveViewport.isDisjoint(with: f.visibleIDs),
               f.provenBelowViewport.isDisjoint(with: f.visibleIDs),
-              let firstVisible = f.visibleIDs.compactMap({ positions[$0] }).min(),
-              let lastVisible = f.visibleIDs.compactMap({ positions[$0] }).max(),
-              f.provenAboveViewport.allSatisfy({ positions[$0]! < firstVisible }),
-              f.provenBelowViewport.allSatisfy({ positions[$0]! > lastVisible }) else { return .failure(.coverage) }
+              let firstVisible = f.visibleIDs.compactMap({ geometry[$0] }).min(),
+              let lastVisible = f.visibleIDs.compactMap({ geometry[$0] }).max(),
+              f.provenAboveViewport.allSatisfy({ geometry[$0]! < firstVisible }),
+              f.provenBelowViewport.allSatisfy({ geometry[$0]! > lastVisible }) else { return .failure(.coverage) }
         let displayedSources = r.entries[low...high].compactMap(\.sourceID)
         guard r.entries[low...high].allSatisfy({ entry in
             guard let source = entry.sourceID else { return true }
