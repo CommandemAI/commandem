@@ -32,4 +32,14 @@ final class ChatReplyRouteTests: XCTestCase {
         XCTAssertTrue(open.contains("commandem announce --to @lane-a"), "expanding shows the route")
     }
 
+
+    func testReplyRouteDisclosureSitsOnTheBubblesTrailingSide() {
+        let m = CommandemChat.ChatMessage(role: "user", text: "[operator from @lane-a] " + routeText)
+        let frag = TranscriptDoc.fragment(m, style: style)
+        let r = (frag.string as NSString).range(of: "Reply route")
+        XCTAssertNotEqual(r.location, NSNotFound)
+        let ps = frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertEqual(ps?.alignment, .right, "right-side bubble: disclosure aligns under it, like the You label")
+        XCTAssertLessThanOrEqual(ps?.tailIndent ?? 0, -12)
+    }
 }
