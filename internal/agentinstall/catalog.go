@@ -1,0 +1,107 @@
+// Package agentinstall is the ONE vetted install catalog behind `commandem
+// setup agents`: per agent, how it is installed (npm package, a vendor script,
+// or manual only), where its docs live, which binary it provides, and how far
+// Commandem supports it. It also holds the small, pure install primitives
+// (registry lookup, pinned npm argv, bounded script download with sha256,
+// install receipts). It never installs anything itself and never reads
+// credentials; the verb owns confirmation and execution.
+//
+// Nothing here is a trust anchor. A catalog entry names the source Commandem
+// will show the owner before running; it does not certify that source.
+package agentinstall
+
+import "strings"
+
+// Support is how far Commandem drives an agent. The strings are a wire
+// vocabulary (setup agents --json), so they are stable.
+type Support string
+
+const (
+	SupportFull         Support = "full"
+	SupportExperimental Support = "experimental"
+	SupportOpenOnly     Support = "open-only"
+	SupportNone         Support = "not-supported"
+)
+
+// Method is the installer family. Manual means Commandem has no vetted
+// automated route and only shows the vendor's documented one.
+type Method string
+
+const (
+	MethodNPM    Method = "npm"
+	MethodScript Method = "script"
+	MethodManual Method = "manual"
+)
+
+type Entry struct {
+	ID     string
+	Label  string
+	Binary string
+	Method Method
+
+	// npm: the package and the publisher the catalog expects. An empty
+	// NPMPublisher means "not pinned": the registry's reported publisher is
+	// shown but nothing is compared.
+	NPMPackage   string
+	NPMPublisher string
+
+	// script: the installer URL, environment that asks it not to edit shell
+	// profiles, and where it is expected to put the binary (relative to HOME).
+	ScriptURL          string
+	ScriptEnv          []string
+	ExpectedHomeBinary string
+
+	// manual: the vendor's documented route, shown, never run.
+	ManualHint string
+
+	DocsURL     string
+	Support     Support
+	SupportNote string
+}
+
+// Catalog returns independent values in stable display order.
+func Catalog() []Entry {
+	return []Entry{
+		{ID: "claude", Label: "Claude Code", Binary: "claude", Method: MethodNPM, NPMPackage: "@anthropic-ai/claude-code",
+			DocsURL: "https://docs.claude.com/en/docs/claude-code/setup", Support: SupportFull,
+			SupportNote: "Chat, autopilot, approvals and the guardrail floor all work through Commandem."},
+		{ID: "codex", Label: "OpenAI Codex", Binary: "codex", Method: MethodNPM, NPMPackage: "@openai/codex",
+			DocsURL: "https://github.com/openai/codex", Support: SupportFull,
+			SupportNote: "Chat, autopilot and approvals work under Codex's own sandbox."},
+		{ID: "gemini", Label: "Gemini CLI", Binary: "gemini", Method: MethodNPM, NPMPackage: "@google/gemini-cli",
+			DocsURL: "https://github.com/google-gemini/gemini-cli", Support: SupportFull,
+			SupportNote: "Chat and approvals work; account status is local configuration only."},
+		{ID: "antigravity", Label: "Antigravity", Binary: "agy", Method: MethodManual,
+			ManualHint: "Install from the vendor page; Commandem does not run its installer.",
+			DocsURL:    "https://antigravity.google/docs/cli/install/", Support: SupportFull,
+			SupportNote: "Chat works with Antigravity's native headless permissions; it updates itself."},
+		{ID: "grok", Label: "Grok Build", Binary: "grok", Method: MethodNPM, NPMPackage: "@xai-official/grok", NPMPublisher: "xai-security",
+			DocsURL: "https://x.ai/cli", Support: SupportExperimental,
+			SupportNote: "Experimental: interactive chat with approvals only; no autopilot, resume or steering."},
+		{ID: "copilot", Label: "GitHub Copilot CLI", Binary: "copilot", Method: MethodNPM, NPMPackage: "@github/copilot",
+			DocsURL: "https://github.com/github/copilot-cli", Support: SupportOpenOnly,
+			SupportNote: "Commandem can open a project in it; chat, autopilot and approvals are not wired."},
+		{ID: "goose", Label: "Block Goose", Binary: "goose", Method: MethodManual,
+			ManualHint: "brew install block-goose-cli (not pressly/goose, which shares the name).",
+			DocsURL:    "https://github.com/aaif-goose/goose", Support: SupportOpenOnly,
+			SupportNote: "Commandem can open a project in it; chat and autopilot are not wired."},
+		{ID: "aider", Label: "Aider", Binary: "aider", Method: MethodManual,
+			ManualHint: "pipx install aider-chat",
+			DocsURL:    "https://aider.chat/docs/install.html", Support: SupportOpenOnly,
+			SupportNote: "Commandem can open a project in it; chat and autopilot are not wired."},
+		{ID: "muse", Label: "Meta Muse", Binary: "muse", Method: MethodScript,
+			ScriptURL: "https://dev.meta.ai/install.sh", ScriptEnv: []string{"MUSE_NO_MODIFY_PATH=1"},
+			ExpectedHomeBinary: ".local/bin/muse",
+			DocsURL:            "https://dev.meta.ai", Support: SupportNone,
+			SupportNote: "Not supported yet: Commandem can install it, but cannot open, chat with or drive it."},
+	}
+}
+
+func Lookup(id string) (Entry, bool) {
+	for _, e := range Catalog() {
+		if strings.EqualFold(e.ID, id) {
+			return e, true
+		}
+	}
+	return Entry{}, false
+}
