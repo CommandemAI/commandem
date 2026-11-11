@@ -1933,9 +1933,8 @@ enum TranscriptDoc {
     /// `ChatMessage` (one step); paged Codex history splits them into TWO
     /// separate records (`internal/sources/codex/history_page.go`'s
     /// `tool_call`/`tool_output` rows), so counting both would double the
-    /// reported step count and could fold a single real call+output pair
-    /// (which should keep its own row, per the original "one line folded
-    /// into one line buys nothing" design) past the threshold. A
+    /// reported step count. Saved pairs deliberately fold even when they contain
+    /// only one call: two saved records are still one user-visible step. A
     /// `tool_output` record still folds (it is a run MEMBER, hidden the same
     /// as any other), it just never adds its own step to the count.
     private static func isToolRunStep(_ m: CommandemChat.ChatMessage) -> Bool {
@@ -1996,16 +1995,63 @@ enum TranscriptDoc {
     /// error becomes `role == "system"`, which already is not a run member
     /// and not a pass-through candidate -- both already break by
     /// construction, unchanged.
+    static let maximumSavedToolFragmentRows = SavedHistoryReadingUnits.maximumFragmentRows
+    static func isSavedToolGroupMember(_ message: CommandemChat.ChatMessage) -> Bool {
+        message.historical && message.role == "history_activity"
+            && ["tool_call", "tool_output"].contains(message.historyActivityKind)
+    }
+
+    static func isSavedActivityGroupMember(_ message: CommandemChat.ChatMessage) -> Bool {
+        isSavedToolGroupMember(message) || (message.historical && ChatHistoryRows.isHistoricalThinking(message))
+    }
+
+    /// Shared bounded activity parts for BOTH tool and reasoning folds. Counting
+    /// all source records prevents overlapping aliases from joining two400-row
+    /// parts into an unbounded reading unit. Real conversation always breaks a
+    /// saved part; short live narration keeps its existing separate policy.
+    /// Parts align from the newest end so prepending older records does not move
+    /// complete newer parts. A part is source coverage, never whole-run proof.
+    static func savedActivityGroupParts(_ messages: [CommandemChat.ChatMessage], boundary: Int = -1) -> [Range<Int>] {
+        var parts: [Range<Int>] = [], at = 0
+        while at < messages.count {
+            guard isSavedActivityGroupMember(messages[at]) else { at += 1; continue }
+            var end = at + 1
+            while end < messages.count, end != boundary, isSavedActivityGroupMember(messages[end]) { end += 1 }
+            var count = (end - at - 1) % maximumSavedToolFragmentRows + 1
+            while at < end {
+                let next = at + count
+                parts.append(at..<next); at = next; count = maximumSavedToolFragmentRows
+            }
+        }
+        return parts
+    }
+
+    /// Tool runs cross saved reasoning, which retains its own visible fold.
+    /// Leading/trailing reasoning is not assigned to the tool header.
+    static func savedToolGroupParts(_ messages: [CommandemChat.ChatMessage], boundary: Int = -1) -> [Range<Int>] {
+        savedActivityGroupParts(messages, boundary: boundary).compactMap { part in
+            guard let first = part.first(where: { isSavedToolGroupMember(messages[$0]) }),
+                  let last = part.last(where: { isSavedToolGroupMember(messages[$0]) }) else { return nil }
+            return first..<(last + 1)
+        }
+    }
+
     static func toolRunHeads(_ messages: [CommandemChat.ChatMessage],
                              boundary: Int = -1) -> [Int: UUID] {
         var out: [Int: UUID] = [:]
+        for part in savedToolGroupParts(messages, boundary: boundary)
+            where part.filter({ isSavedToolGroupMember(messages[$0]) }).count >= 2 {
+            let head = messages[part.lowerBound].id
+            for index in part { out[index] = head }
+        }
         var i = 0
         while i < messages.count {
-            guard isToolRunMember(messages[i]) else { i += 1; continue }
+            guard isToolRunMember(messages[i]), !isSavedActivityGroupMember(messages[i]) else { i += 1; continue }
             var j = i + 1
             var lastTool = i
             var toolCount = isToolRunStep(messages[i]) ? 1 : 0
             while j < messages.count, j != boundary {
+                if isSavedActivityGroupMember(messages[j]) { break }
                 if isToolRunMember(messages[j]) {
                     lastTool = j
                     if isToolRunStep(messages[j]) { toolCount += 1 }
@@ -2021,6 +2067,30 @@ enum TranscriptDoc {
             i = lastTool + 1
         }
         return out
+    }
+
+    /// A real saved run link names exactly one bounded source part. Resolve
+    /// from the immutable rendered messages, never from the mutable live model.
+    static func savedRunDetailsMessages(_ id: UUID, messages: [CommandemChat.ChatMessage],
+                                        newMarker: Date?) -> [CommandemChat.ChatMessage]? {
+        let boundary = ChatTranscriptView.firstNewBoundary(messages, marker: newMarker) ?? -1
+        guard let index = messages.firstIndex(where: { $0.id == id }),
+              let part = savedActivityGroupParts(messages, boundary: boundary).first(where: { $0.contains(index) }) else { return nil }
+        let toolHeads = toolRunHeads(messages, boundary: boundary)
+        if isSavedToolGroupMember(messages[index]), toolHeads[index] == id { return Array(messages[part]) }
+        let reasoningHeads = thinkingRunHeads(messages, boundary: boundary)
+        let run = messages.enumerated().compactMap { offset, message in reasoningHeads[offset] == id ? message : nil }
+        guard reasoningHeads[index] == id, savedReasoningNeedsDetails(run) else { return nil }
+        return Array(messages[part])
+    }
+
+    static func savedReasoningNeedsDetails(_ run: [CommandemChat.ChatMessage]) -> Bool {
+        // Every folded readable saved-reasoning group uses the same single
+        // bounded details resource. Many small inline expansions must not
+        // multiply past the main document budget. Live thinking and singleton
+        // readable saved rows retain their ordinary rendering.
+        !run.isEmpty && run.allSatisfy({ $0.historical && ChatHistoryRows.isHistoricalThinking($0) })
+            && run.contains(where: { !ChatHistoryRows.isEmptyThinking($0) })
     }
 
     private static func toolRunLine(_ label: String, arrow: String, head: UUID,
@@ -2042,6 +2112,30 @@ enum TranscriptDoc {
 
     private static func toolRunSummary(_ run: [CommandemChat.ChatMessage],
                                        head: UUID, style: Style) -> NSAttributedString {
+        if !run.isEmpty, run.allSatisfy(isSavedToolGroupMember) {
+            let calls = run.filter { $0.historyActivityKind == "tool_call" }.count
+            let outputs = run.count - calls
+            var label = calls > 0 ? "⚙ \(calls) saved step\(calls == 1 ? "" : "s")" : "⚙ \(outputs) saved output records"
+            var names: [String] = [], counts: [String: Int] = [:]
+            for record in run where record.historyActivityKind == "tool_call" && !record.toolName.isEmpty {
+                let name = String(record.toolName.prefix(32))
+                if counts[name] == nil { names.append(name) }
+                counts[name, default: 0] += 1
+            }
+            let tools = names.prefix(4).map { name in
+                let n = counts[name] ?? 0
+                return n > 1 ? "\(name) ×\(n)" : name
+            }
+            if !tools.isEmpty { label += " · " + tools.joined(separator: ", ") }
+            if run.count == maximumSavedToolFragmentRows { label += " · bounded part" }
+            let errors = run.filter(\.historyReportedError).count
+            if errors > 0 { label += " · \(errors) source error record\(errors == 1 ? "" : "s")" }
+            label += " · View saved steps"
+            let text = NSMutableAttributedString(attributedString: toolRunLine(label, arrow: "›", head: head, failed: errors > 0))
+            text.addAttribute(.link, value: linkURL(action: "toolrun", message: head), range: NSRange(location: 0, length: text.length - 1))
+            text.addAttribute(.toolTip, value: ChatHistoryRows.savedToolRecordNote, range: NSRange(location: 0, length: text.length))
+            return text
+        }
         var counts: [String: Int] = [:]
         var order: [String] = []
         for r in run where !r.toolName.isEmpty {
@@ -2131,6 +2225,10 @@ enum TranscriptDoc {
     static func thinkingRunHeads(_ messages: [CommandemChat.ChatMessage],
                                  boundary: Int = -1) -> [Int: UUID] {
         var out: [Int: UUID] = [:]
+        // The same source-part boundary used by tools must constrain reasoning
+        // aliases too; otherwise their overlapping intervals reconnect parts.
+        let savedPartEnds = Dictionary(uniqueKeysWithValues: savedActivityGroupParts(messages, boundary: boundary)
+            .flatMap { part in part.map { ($0, part.upperBound) } })
         var i = 0
         while i < messages.count {
             guard ChatHistoryRows.isHistoricalThinking(messages[i]) else { i += 1; continue }
@@ -2140,7 +2238,7 @@ enum TranscriptDoc {
             // Real messages, images and the New marker still end the group.
             var members = [i]
             var j = i + 1
-            while j < messages.count, j != boundary {
+            while j < messages.count, j != boundary, j < (savedPartEnds[i] ?? messages.count) {
                 if ChatHistoryRows.isHistoricalThinking(messages[j]) {
                     members.append(j)
                 } else if !isToolRunMember(messages[j]) || !messages[j].toolImages.isEmpty {
@@ -2172,8 +2270,14 @@ enum TranscriptDoc {
                                            head: UUID, allEmpty: Bool) -> NSAttributedString {
         let n = reasoningStepCount(run)
         let base = "\u{1F4AD} \(n) reasoning step\(n == 1 ? "" : "s")"
+        if !allEmpty, savedReasoningNeedsDetails(run) {
+            let text = NSMutableAttributedString(attributedString: toolRunLine(base + " · View saved activity", arrow: "›", head: head, failed: false))
+            text.addAttribute(.link, value: linkURL(action: "toolrun", message: head), range: NSRange(location: 0, length: text.length - 1))
+            return text
+        }
         guard !allEmpty else {
-            return NSAttributedString(string: base + " (Reasoning text unavailable)\n", attributes: [
+            return NSAttributedString(string: base + "\n", attributes: [
+                .toolTip: ChatHistoryRows.reasoningUnavailableNote,
                 .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
                 .foregroundColor: NSColor.tertiaryLabelColor,
                 .paragraphStyle: para(before: 8, spacing: 2),
@@ -2209,6 +2313,13 @@ enum TranscriptDoc {
             renderedString = body.string
             renderedLength = body.length
             self.binding = binding
+        }
+
+        var isBoundedReadingDocument: Bool {
+            binding.messages.count <= HistoryReadingWindow.maximumPaintedSourceRows
+                && SavedHistoryReadingUnits.make(binding.messages.map { .init(id: $0.id, cost: 0, activity: SavedHistoryReadingUnits.activity($0)) }).count <= HistoryReadingWindow.maximumPaintedRows
+                && renderedLength <= HistoryReadingWindow.maximumPaintedCost
+                && orderedPaintedRepresentativeIDs.count <= HistoryReadingWindow.maximumPaintedRows * 2
         }
 
         func representativeID(forSource id: UUID) -> UUID? { aliasMembershipBySource[id] }
@@ -2332,6 +2443,7 @@ enum TranscriptDoc {
         for (i, message) in messages.enumerated() {
             if let head = thinkingHeadOf[i] { thinkingRuns[head, default: []].append(message) }
         }
+        let savedDetailReasoning = Set(thinkingRuns.compactMap { head, run in savedReasoningNeedsDetails(run) ? head : nil })
         // Populated the moment each run's HEAD is visited (always before any
         // of its later members, since iteration is sequential); a non-head
         // member looks its run's verdict up here rather than re-scanning.
@@ -2347,7 +2459,7 @@ enum TranscriptDoc {
                 ]))
             }
             if let head = thinkingHeadOf[i] {
-                let expanded = expandedRunHeads.contains(head)
+                let expanded = expandedRunHeads.contains(head) && !savedDetailReasoning.contains(head)
                 if m.id == head {
                     let run = thinkingRuns[head] ?? [m]
                     let allEmpty = run.allSatisfy { ChatHistoryRows.isEmptyThinking($0) }
@@ -2382,7 +2494,7 @@ enum TranscriptDoc {
             // actual tool/history-activity-tool_call/tool_output row is ever
             // hidden or counted.
             if let head = headOf[i], isToolRunMember(m) {
-                if !expandedRunHeads.contains(head) {
+                if isSavedToolGroupMember(m) || !expandedRunHeads.contains(head) {
                     if m.id == head {
                         var run: [CommandemChat.ChatMessage] = []
                         var k = i
@@ -2476,18 +2588,22 @@ enum TranscriptDoc {
         }
 
         @MainActor var fitsNativeReadingBudget: Bool {
-            guard !messages.isEmpty, messages.count <= HistoryReadingWindow.maximumPaintedRows,
-                  Set(messages.map(\.id)).count == messages.count else { return false }
-            var total = 0
-            for message in messages {
-                let cost = ChatHistoryReadingCost.cost(message)
-                let sum = total.addingReportingOverflow(cost)
-                guard cost >= 0, !sum.overflow,
-                      sum.partialValue <= HistoryReadingWindow.maximumPaintedCost else { return false }
-                total = sum.partialValue
+            let entries = SavedHistoryReadingUnits.entries(messages)
+            if !style.foldSteps {
+                guard messages.count <= HistoryReadingWindow.maximumPaintedRows else { return false }
+                var cost = 0
+                for entry in entries {
+                    guard entry.cost >= 0, entry.cost <= HistoryReadingWindow.maximumPaintedCost - cost else { return false }
+                    cost += entry.cost
+                }
             }
+            guard SavedHistoryReadingUnits.bounded(entries) else { return false }
+            // Compact saved runs ignore retained inline expansion keys; their
+            // actual closed output is independently bounded on the ALREADY
+            // BUILT projection below. Never build attributed output here.
             return true
         }
+
     }
 
     /// One stable key for the whole settled slice; the representable rebuilds
@@ -3628,7 +3744,7 @@ struct TranscriptDocView: NSViewRepresentable {
             guard (leadingInset == 0 || leadingInset == Space.md), leadingInset == owner.historyLeadingInset else { return nil }
             guard inputs.fitsNativeReadingBudget else { return nil }
             record("renderBinding")
-            guard built.sourceProjection.matches(inputs) else { return nil }
+            guard built.sourceProjection.matches(inputs), built.sourceProjection.isBoundedReadingDocument else { return nil }
             record("canonicalRendererRanges")
             guard built.sourceProjection.canonicalRanges(matching: owner.ranges) != nil else { return nil }
             #if DEBUG
@@ -3899,6 +4015,7 @@ struct TranscriptDocView: NSViewRepresentable {
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
                hit.action == "toolrun" {
+                guard !dismantled else { return true }
                 onToggleRun?(hit.id)
                 return true
             }

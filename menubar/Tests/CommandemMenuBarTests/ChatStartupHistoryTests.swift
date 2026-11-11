@@ -419,4 +419,78 @@ final class ChatStartupHistoryTests: XCTestCase {
         }
     }
 
+    func testSingleSelectedHeavyFirstPagePublishes400Rows40ConversationsWithinSourceBound() async throws {
+        try await fixture { f in
+            guard HistoryPageWire.rowLimit >= 400 else {
+                XCTFail("INSTRUMENT_INVALID: this separate stage requires adopted 400-raw-row wire bounds"); return
+            }
+            let id = ChatTabStore.addTab(to: f.project).selected
+            let namespace = ChatTabStore.resolvedNamespace(forLocalID: id, inPane: f.project)
+            ChatAgentPrefs.setAgent("codex", for: namespace)
+            ChatLiveSessionPrefs.set("owned-first", for: f.project, agent: "codex", preferenceKey: namespace)
+            f.defaults.set(f.project, forKey: "commandem.lastSelection")
+            f.defaults.set("none", forKey: "commandem.defaultSecondPane")
+            var rows: [[String: Any]] = []
+            for index in 0..<40 {
+                rows.append(["event": "message", "role": index.isMultiple(of: 2) ? "user" : "assistant",
+                    "text": String(repeating: "Owned heavy conversation. ", count: 250), "historical": true,
+                    "source_id": "heavy-conversation-\(index)", "record_revision": "heavy-revision-\(index)"])
+                for detail in 0..<9 {
+                    rows.append(["event": "history_activity", "role": "assistant", "history_partial": true,
+                        "history_activity_kind": "thinking", "text": String(repeating: "Owned heavy detail. ", count: 380),
+                        "historical": true, "source_id": "heavy-detail-\(index)-\(detail)", "record_revision": "heavy-revision-\(index)-\(detail)"])
+                }
+            }
+            let payloadBytes = try rows.reduce(0) { try $0 + JSONSerialization.data(withJSONObject: $1).count }
+            XCTAssertEqual(rows.count, 400)
+            XCTAssertGreaterThan(payloadBytes, 2 * 1024 * 1024)
+            XCTAssertLessThan(payloadBytes, HistoryPageWire.normalizedPayloadLimit)
+            let path = f.root.appendingPathComponent("owned-first.json")
+            var envelope = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+            var page = try XCTUnwrap(envelope["history_page"] as? [String: Any])
+            page["rows"] = rows
+            page["accounting"] = ["lookup_unbounded": true, "lookup_microseconds": 0, "source_bytes": payloadBytes,
+                "metadata_bytes": 1, "witness_bytes": 1, "discovery_bytes": 1, "decoded_records": 400]
+            envelope["history_page"] = page
+            let wire = try JSONSerialization.data(withJSONObject: envelope)
+            XCTAssertLessThan(wire.count, HistoryPageCapture.stdoutLimit)
+            try wire.write(to: path)
+            guard RenderWatch.enabled,
+                  ProcessInfo.processInfo.environment["COMMANDEM_HANG_RECOVER_SECONDS"] == "0",
+                  ProcessInfo.processInfo.environment["COMMANDEM_HANG_NO_SAMPLE"] == "1",
+                  ProcessInfo.processInfo.environment["COMMANDEM_RENDER_NO_NOTIFY"] == "1" else {
+                XCTFail("INSTRUMENT_INVALID: existing private report-only RenderWatch must be enabled"); return
+            }
+            let watchPath = f.watchRoot.appendingPathComponent("render_storms.log")
+            let before = (try? String(contentsOf: watchPath, encoding: .utf8)) ?? ""
+            RenderWatch.start()
+            let began = ProcessInfo.processInfo.systemUptime
+            let stream = CommandemStream(model: f.model)
+            stream.handle(line: try JSONSerialization.data(withJSONObject: ["event": "snapshot", "stale": false,
+                "projects": [["name": f.project, "working_dir": f.root.path]]]))
+            let ready = await self.wait {
+                ChatRegistry.shared.existingChat(project: f.project, key: namespace, agent: "codex")?.savedHistory?.messages.count == 400
+                    && !ChatRegistry.shared.startupHistoryIsLoadingForTesting
+            }
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - began) * 1000)
+            try await Task.sleep(nanoseconds: 2_100_000_000)
+            let after = (try? String(contentsOf: watchPath, encoding: .utf8)) ?? ""
+            func count(_ text: String, _ marker: String) -> Int { text.components(separatedBy: "\n").filter { $0.contains(marker) }.count }
+            print("STARTUP_HEAVY_MEASURE raw_rows=400 conversations=40 payload_bytes=\(payloadBytes) wire_bytes=\(wire.count) ready=\(ready) publication_ms=\(elapsed) stall_detected_delta=\(count(after, " STALL detected ") - count(before, " STALL detected ")) hang_detected_delta=\(count(after, " HANG main unresponsive ") - count(before, " HANG main unresponsive "))")
+            XCTAssertTrue(ready, "HEAVY_FIRST_PAGE: all bounded raw rows must survive stage-zero publication")
+            if ready {
+                let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: namespace, agent: "codex"))
+                XCTAssertEqual(chat.messages.count, 400)
+                XCTAssertEqual(chat.messages.filter { ["user", "assistant"].contains($0.role) }.count, 40)
+                XCTAssertEqual(chat.messages.filter { $0.role == "history_activity" }.count, 360)
+                XCTAssertEqual(chat.savedHistory?.scope.session, "owned-first")
+                XCTAssertFalse(chat.everStarted); XCTAssertFalse(chat.connected); XCTAssertNil(chat.sessionID)
+                XCTAssertNil(chat.permissionCommandemPath)
+            }
+            let argv = try String(contentsOf: f.root.appendingPathComponent("argv"), encoding: .utf8)
+            XCTAssertEqual(argv.components(separatedBy: "BEGIN\n").count - 1, 1)
+            XCTAssertFalse(argv.contains("\nchat\n")); XCTAssertFalse(argv.contains("\n--before\n"))
+        }
+    }
+
 }

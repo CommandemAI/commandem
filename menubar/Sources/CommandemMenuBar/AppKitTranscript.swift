@@ -89,6 +89,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
     var windowBase: Int = 0
     var onShowAllHistory: (() -> Void)?
     var onBrowseSavedHistory: (() -> Void)? = nil
+    /// Bounded immutable painted saved source; never a live tool action.
+    var onOpenSavedActivity: (([CommandemChat.ChatMessage], UUID) -> Void)? = nil
     /// Find-in-chat: scroll this message into view. A document has no per-row
     /// view to target, so the assembly hands back character ranges instead.
     var findScrollTarget: UUID?
@@ -355,6 +357,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var messages: [CommandemChat.ChatMessage] = []
         var onShowAllHistory: (() -> Void)?
         var onBrowseSavedHistory: (() -> Void)?
+        var onOpenSavedActivity: (([CommandemChat.ChatMessage], UUID) -> Void)?
+        var paintedSavedActivityCallback: (([CommandemChat.ChatMessage], UUID) -> Void)?
+        var paintedMessages: [CommandemChat.ChatMessage] = []
+        var paintedMarker: Date?
         var sourceHistoryRequested = false
         /// Tapped a roadmap reference in prose (mission / task / campaign).
         /// INFINITE SCROLL, owned HERE rather than in SwiftUI state.
@@ -529,6 +535,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 rebuild?()
                 return true
             case "toolrun":
+                if let rows = TranscriptDoc.savedRunDetailsMessages(id, messages: paintedMessages, newMarker: paintedMarker) {
+                    paintedSavedActivityCallback?(rows, id)
+                    return true // no inline saved expansion or external URL fallback
+                }
+                // Stale/non-head saved links cannot fall through to live expansion.
+                guard let painted = paintedMessages.first(where: { $0.id == id }),
+                      !TranscriptDoc.isSavedActivityGroupMember(painted) else { return true }
                 if expandedRuns.contains(id) { expandedRuns.remove(id) }
                 else { expandedRuns.insert(id) }
                 rebuild?()
@@ -837,6 +850,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             coordinator.scrollObserver = nil
         }
         coordinator.onBrowseSavedHistory = nil
+        coordinator.onOpenSavedActivity = nil
+        coordinator.paintedSavedActivityCallback = nil
+        coordinator.paintedMessages = []; coordinator.paintedMarker = nil
         coordinator.userScrollObservers.forEach { NotificationCenter.default.removeObserver($0) }
         coordinator.userScrollObservers = []
         (scroll.documentView as? TranscriptTextView)?.userScrollScope = nil
@@ -862,6 +878,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
             c.pinnedStart = nil // the old floor may have been removed
         }
         let painted = Array(messages.dropFirst(start))
+        // Bind the callback to this actual document build, not a later view
+        // update whose context may differ while a native swap is deferred.
+        c.paintedSavedActivityCallback = c.onOpenSavedActivity
+        c.paintedMessages = painted
+        c.paintedMarker = newMarker
         c.paintedStart = painted.first?.id
         if c.pinnedStart != nil { c.pinnedStart = c.paintedStart }
         let hiddenHistory = start
@@ -936,6 +957,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }
         let previousMessages = c.messages
         c.actions = actions
+        c.onOpenSavedActivity = onOpenSavedActivity
         c.messages = messages
         c.canRetry = canRetry
         if let htv = tv as? HoverTextView {

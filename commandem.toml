@@ -26691,7 +26691,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-48c7d921"
   title = "Repair startup restoration and conversational saved-history reading"
   status = "now"
-  note = "Owner regression on93181d804: reconciled chats appeared only after tab selection; a1.5GB Codex rollout paged mostly tool records. Reproduce in isolated state before repair, count conversational messages while retaining bounded source reads, group saved tools and simplify reader chrome. No owner App action or paid turn; cost and Plan units follow separately."
+  note = "Owner regression on93181d804: restored tabs appeared blank until selection and a1.5GB Codex source paged mostly tool records. Isolated red-first controls identify lazy restoration, raw-row quotas and compact-window capacity as separate causes. Private history units now cover bounded startup, conversation-sized pages, collapsed saved activity, explicit Older navigation and bounded details. Focused checks and inspected light/dark renders pass; coordinator full qualification and delivery remain open. Cost, Plan and setup are assigned to other lanes; no owner App action or paid turn."
 
   [[mission.task]]
     id = "t-3e91b201"
@@ -26702,11 +26702,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-3e91b202"
     title = "Restore retained chat displays at startup including reconciled subprocesses"
     done = true
-    note = "Five isolated controls pass, including owned orphan reconciliation and a real-start race. For 100 projects and 202 retained tabs, snapshot dispatch stayed 2ms; the two visible first pages loaded in 63ms and four background pages completed by 176ms, with zero measured STALL/HANG detections. Baseline loaded none by its 5010ms deadline. This is a bounded startup cache and harness measurement, not full cold-launch or 400-heavy-row qualification."
+    note = "Six isolated controls pass, including owned orphan reconciliation, a real-start race and a400-row/40-conversation first page. For100 projects and202 retained tabs, the earlier baseline loaded none by5010ms; initial matching dispatch was2ms, visible pages63ms and all six budgeted pages176ms. Final matching measured1ms dispatch,36ms visible and98ms all six; the separate3.08MB heavy first page published in43ms. Both matching measurement windows recorded zero STALL/HANG detections. These are isolated bounded-cache harness measurements, not full cold-launch or owner App qualification."
 
   [[mission.task]]
     id = "t-3e91b203"
     title = "Page tool-heavy large rollouts by conversational messages and fold saved tool groups"
+    done = true
+    note = "Source controls reach earlier messages with a40-conversation target,400-raw-row cap and independent byte/record/cooperative-time bounds; oversized Codex records are explicitly omitted while their cursors advance. Actual1.5GB copied-source samples validate bounded page reads, not a complete traversal. Native matching passed121 methods; the sole render-directory refusal was corrected in its caller and the exact one-method render passed. Go adapter and real CLI checks passed34 methods plus44 subcases after correcting two stale raw-row fixture assumptions. Light/dark groups and immutable40-record details pages inspected. Explicit Older window steps retain source identity without claiming old-anchor preservation; selections refuse that step. The first normal commit hook additionally caught a legacy-narration grouping regression; it is fixed and eleven focused corpus/parity/boundary methods pass, with source text verified in the actual bounded details document. The shared phone/browser corpus remains unchanged. Full suites, owner reproduction and delivery are not claimed."
 
   [[mission.task]]
     id = "t-3e91b205"

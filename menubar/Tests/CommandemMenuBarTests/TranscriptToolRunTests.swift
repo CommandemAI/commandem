@@ -614,6 +614,7 @@ extension TranscriptToolRunTests {
     // summary moves behind that fold's expand arrow instead of always
     // showing, exactly like a live Bash command's input hides behind
     // "N steps" until expanded.
+    @MainActor
     func testRealisticMixedCodexHistoryDoesNotBuryRealMessages() {
         let token = "gAAAAABq42Nh" + String(repeating: "Q", count: 120)
         let heredoc = "text(await tools.exec_command({cmd:\"python3 - <<'EOF'\n"
@@ -649,7 +650,7 @@ extension TranscriptToolRunTests {
                       "the three leading and one interleaved reasoning records fold together")
         XCTAssertFalse(text.contains("1 reasoning step"),
                        "the interleaved record must not become a separate encrypted singleton")
-        XCTAssertTrue(text.contains("2 steps"), "the two tool invocations fold into one condensed step group")
+        XCTAssertTrue(text.contains("2 saved steps"), "the two tool invocations fold into one condensed step group")
         XCTAssertFalse(text.contains("Saved tool call: exec"),
                        "a folded tool_call no longer renders its own standalone title")
         XCTAssertFalse(text.contains("Saved tool output"),
@@ -657,12 +658,17 @@ extension TranscriptToolRunTests {
         XCTAssertFalse(text.contains("Encrypted agent message to queue_reconcile"),
                        "the per-call summary hides behind the fold, like any other tool run, until expanded")
 
-        // Expanding the run reveals the individual rows again, same as a live Bash run.
+        // Saved groups use bounded details; live tool groups retain inline expansion.
         let expanded = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                            policy: .init(canRetry: false, expanded: [], expandedTools: [],
                                                          expandedRuns: [firstToolCall.id]))
-        XCTAssertTrue(expanded.string.contains("Encrypted agent message to queue_reconcile"),
-                      "expanding the run reveals the individual tool_call summary")
+        XCTAssertFalse(expanded.string.contains("Encrypted agent message to queue_reconcile"),
+                       "A retained inline key cannot bypass saved details")
+        let detailRows = TranscriptDoc.savedRunDetailsMessages(firstToolCall.id, messages: messages, newMarker: nil)
+        XCTAssertEqual(detailRows?.map(\.id), Array(messages[1...8]).map(\.id))
+        let detail = detailRows.flatMap { SavedToolDetails.Fragment(messages: $0, initialRecordID: firstToolCall.id) }
+        XCTAssertTrue(detail?.records.contains { $0.summary.contains("Encrypted agent message") } == true)
+        XCTAssertFalse(detail?.records.contains { ($0.excerpt ?? "").contains(token) } == true)
     }
 
     // The literal owner trigger, isolated: a resumed Codex chat's PAGED
@@ -694,7 +700,7 @@ extension TranscriptToolRunTests {
                        "so each prints its own row forever")
         let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                       policy: .init(canRetry: false, expanded: [], expandedTools: []))
-        XCTAssertTrue(doc.string.contains("2 steps"), "the two tool calls fold into one condensed group")
+        XCTAssertTrue(doc.string.contains("2 saved steps"), "the two tool calls fold into one condensed group")
         XCTAssertTrue(doc.string.contains("exec"), "the folded label names the tools that ran")
         XCTAssertTrue(doc.string.contains("send_message"))
         XCTAssertFalse(doc.string.contains("Saved tool call: exec"))
@@ -736,9 +742,10 @@ extension TranscriptToolRunTests {
                       "the real narration/answer stays visible, never folded")
     }
 
-    // Expanding the group reveals each record's real text -- plain, not the
-    // literal "**asterisk**" markers the owner reported seeing.
-    func testExpandingTheReadableThinkingGroupShowsPlainTextNotLiteralAsterisks() {
+    // Saved reasoning uses the same bounded details resource, while its main
+    // document header remains compact and live thinking keeps inline expansion.
+    @MainActor
+    func testSavedReadableThinkingDetailsShowsPlainTextNotLiteralAsterisks() {
         let run = [historyActivity("thinking", text: "**Checking source documentation**"),
                    historyActivity("thinking", text: "**Checking SSH alias configuration**")]
         let messages = [msg("user", "go")] + run + [msg("assistant", "done")]
@@ -750,10 +757,13 @@ extension TranscriptToolRunTests {
         let expanded = TranscriptDoc.build(messages, style: style, newMarker: nil,
                                            policy: .init(canRetry: false, expanded: [], expandedTools: [],
                                                          expandedRuns: [head]))
-        XCTAssertTrue(expanded.string.contains("Checking source documentation"),
-                      "expanded: the real content is readable")
-        XCTAssertTrue(expanded.string.contains("Checking SSH alias configuration"))
-        XCTAssertFalse(expanded.string.contains("**"), "never literal asterisks, expanded or not")
+        XCTAssertFalse(expanded.string.contains("Checking source documentation"))
+        let detailRows = TranscriptDoc.savedRunDetailsMessages(head, messages: messages, newMarker: nil)
+        XCTAssertEqual(detailRows?.map(\.id), run.map(\.id))
+        let detail = detailRows.flatMap { SavedToolDetails.Fragment(messages: $0, initialRecordID: head) }
+        XCTAssertTrue(detail?.records.contains { $0.summary.contains("Checking source documentation") } == true)
+        XCTAssertTrue(detail?.records.contains { $0.summary.contains("Checking SSH alias configuration") } == true)
+        XCTAssertFalse(detail?.records.contains { $0.summary.contains("**") || ($0.excerpt ?? "").contains("**") } == true)
     }
 
     // A SINGLE readable thinking row does NOT fold -- unlike the all-empty

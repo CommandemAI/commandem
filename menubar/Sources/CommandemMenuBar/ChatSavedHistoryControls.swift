@@ -26,6 +26,8 @@ struct ChatSavedHistoryControls: View {
         if let failure = batch.failure { return failure }
         if batch.loading { return "Loading older saved rows…" }
         switch batch.status {
+        case .windowStepSelectionRefused:
+            return "Clear the selection or Find result to open an earlier saved window."
         case .viewportRequired:
             return "The view changed before the page could be shown. Move within the saved document, then try again."
         case .publicationRefused:

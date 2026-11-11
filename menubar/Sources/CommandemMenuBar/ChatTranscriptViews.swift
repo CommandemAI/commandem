@@ -1292,7 +1292,11 @@ struct ChatTranscriptView: View, Equatable {
     /// hits either the row ceiling or the layout budget. At least one row is
     /// always admitted, so a single enormous message still renders -- its own
     /// content fold is what bounds that case.
-    static func visibleCount(_ messages: [CommandemChat.ChatMessage]) -> Int {
+    static func visibleCount(_ messages: [CommandemChat.ChatMessage], compactSavedActivities: Bool = true) -> Int {
+        if compactSavedActivities, messages.contains(where: { SavedHistoryReadingUnits.activity($0) != nil }) {
+            let entries = messages.map { HistoryReadingWindow.Entry(id: $0.id, cost: rowCost($0), activity: SavedHistoryReadingUnits.activity($0)) }
+            if let range = SavedHistoryReadingUnits.window(entries, newest: true, unitLimit: maxVisibleCount, budget: layoutBudget) { return range.count }
+        }
         var budget = layoutBudget
         var n = 0
         for m in messages.reversed() {
@@ -1320,8 +1324,13 @@ struct ChatTranscriptView: View, Equatable {
     /// in. `extra` only ever grows, so a scroll-up can never repaint fewer
     /// messages than are already on screen (which would yank the view).
     static func windowCount(_ messages: [CommandemChat.ChatMessage],
-                            extra: Int) -> Int {
-        min(messages.count, visibleCount(messages) + max(0, extra))
+                            extra: Int, compactSavedActivities: Bool = true) -> Int {
+        if extra > 0, compactSavedActivities, messages.contains(where: { SavedHistoryReadingUnits.activity($0) != nil }) {
+            let entries = messages.map { HistoryReadingWindow.Entry(id: $0.id, cost: rowCost($0), activity: SavedHistoryReadingUnits.activity($0)) }
+            if let range = SavedHistoryReadingUnits.window(entries, newest: true,
+                unitLimit: maxVisibleCount + extra, budget: layoutBudget) { return range.count }
+        }
+        return min(messages.count, visibleCount(messages, compactSavedActivities: compactSavedActivities) + max(0, extra))
     }
 
     static func hiddenHistoryCount(messages: [CommandemChat.ChatMessage],
@@ -1473,6 +1482,8 @@ struct ChatTranscriptView: View, Equatable {
     /// expansion), owned here so toggling re-runs the doc's updateNSView.
     @State private var docExpanded: Set<UUID> = []
     @State private var docExpandedRuns: Set<UUID> = []
+    @State private var savedToolDetails: SavedToolDetails.Fragment?
+    @State private var savedToolDetailsUnavailable = false
 
     private func markRead() {
         if !markerCaptured {
@@ -1679,6 +1690,11 @@ struct ChatTranscriptView: View, Equatable {
                     let split = ChatHistoryTranscriptPolicy.settledCount(browsing: browsing,
                         count: displayed.count, latest: Self.settledSplit(displayed))
                     if split > 0 {
+                        let runMessages = Array(displayed.prefix(split))
+                        let runGeneration = chat.generation
+                        let runSession = chat.sessionID
+                        let runPresentation = history?.bindingID
+                        let runMarker = newMarkerTS
                         TranscriptDocView(messages: Array(displayed.prefix(split)),
                                           fontSizeName: fontSizeName,
                                           fontDesignName: fontDesignName,
@@ -1691,6 +1707,14 @@ struct ChatTranscriptView: View, Equatable {
                                           },
                                           expandedRuns: docExpandedRuns,
                                           onToggleRun: { id in
+                                              guard chat.generation == runGeneration, chat.sessionID == runSession,
+                                                    history?.bindingID == runPresentation else { return }
+                                              if let rows = TranscriptDoc.savedRunDetailsMessages(id, messages: runMessages, newMarker: runMarker) {
+                                                  if let fragment = SavedToolDetails.Fragment(messages: rows, initialRecordID: id) {
+                                                      savedToolDetails = fragment
+                                                  } else { savedToolDetailsUnavailable = true }
+                                                  return
+                                              }
                                               docExpandedRuns = TranscriptDoc.togglingRunExpansion(id,
                                                   messages: Array(displayed.prefix(split)),
                                                   newMarker: newMarkerTS, expandedRuns: docExpandedRuns)
@@ -1857,6 +1881,17 @@ struct ChatTranscriptView: View, Equatable {
                 }
                 .padding(Space.md)
             }
+            .sheet(item: $savedToolDetails) { SavedToolDetailsView(fragment: $0) }
+            .alert("Saved details unavailable", isPresented: $savedToolDetailsUnavailable) {
+                Button("OK") { savedToolDetailsUnavailable = false }
+            } message: {
+                Text("These saved records exceed the bounded details limit. Move to another saved window.")
+            }
+            .onChange(of: project) { _ in savedToolDetails = nil; savedToolDetailsUnavailable = false }
+            .onChange(of: ObjectIdentifier(chat)) { _ in savedToolDetails = nil; savedToolDetailsUnavailable = false }
+            .onChange(of: chat.generation) { _ in savedToolDetails = nil; savedToolDetailsUnavailable = false }
+            .onChange(of: chat.sessionID) { _ in savedToolDetails = nil; savedToolDetailsUnavailable = false }
+            .onChange(of: history?.bindingID) { _ in savedToolDetails = nil; savedToolDetailsUnavailable = false }
             .onChange(of: chat.messages.count) { _ in
                 let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
                 guard delivery.permitted else { return } // incoming output never exits reading
@@ -1892,6 +1927,7 @@ struct ChatTranscriptView: View, Equatable {
             // every switch gets the cheap 12-row frame, then the full clamp
             // 120ms later with the bottom anchor re-asserted.
             .onDisappear {
+                savedToolDetails = nil; savedToolDetailsUnavailable = false
                 // Vanish breadcrumb (see CommandemChat.start's): a transcript
                 // leaving the hierarchy OUTSIDE a project switch is the
                 // identity-churn signature -- this plus the clear logs

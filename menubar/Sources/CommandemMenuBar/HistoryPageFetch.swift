@@ -23,7 +23,7 @@ enum HistoryPageFetch {
                 && !scope.project.isEmpty && !scope.commandemIdentity.isEmpty
                 && !request.before.isEmpty && request.before.utf8.count <= HistoryPageWire.cursorLimit
                 && HistoryPageWire.supports(provider: scope.provider, representation: representation)
-                && (1...HistoryPageWire.rowLimit).contains(limit)
+                && (1...120).contains(limit) // conversation target, independent of the raw-row cap
                 && ![scope.account, scope.session, scope.project, scope.commandemIdentity, request.before]
                     .contains(where: { $0.contains("\0") })
         }
