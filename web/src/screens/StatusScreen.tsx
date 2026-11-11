@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
 import type { ProjectRow, StatusResponse } from "../api/types";
+import type { DispatchGate } from "../state/dispatchGate";
 import { ProjectCard } from "../components/ProjectCard";
 import { StalenessLabel } from "../components/StalenessLabel";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
@@ -20,9 +21,10 @@ const SECTIONS: Array<{ key: "attention" | "active" | "idle"; label: string }> =
  * strings/unlabeled icons with real labels (design doc section 5.2). */
 export function StatusScreen(props: {
   api: ApiClient;
+  gate: DispatchGate;
   resource: PolledResource<StatusResponse>;
 }): React.ReactElement {
-  const { api, resource } = props;
+  const { api, resource, gate } = props;
   useResourceLifecycle(resource);
   const state = useResource(resource);
   const [filter, setFilter] = useState("");
@@ -109,6 +111,8 @@ export function StatusScreen(props: {
                       showReason={key === "attention"}
                       onOpenDetail={(name) => navigate({ screen: "project", name })}
                       onDispatch={handleDispatch}
+                      onChat={(name) => navigate({ screen: "chat", project: name })}
+                      gate={gate}
                     />
                   ))
                 )}
