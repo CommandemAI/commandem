@@ -789,19 +789,24 @@ enum TranscriptDoc {
             ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
                                              historical: m.historical, text: m.text).body).route {
             let dim = NSColor.tertiaryLabelColor
+            // Sit under the bubble on its own side (matching the "You" label),
+            // not at the far left of the pane. Flat/document styles stay natural.
+            let doc = presentationIsDocument(m, style: style)
+            let routeAlign: NSTextAlignment = doc ? .natural : .right
+            let routeTail: CGFloat = doc ? 0 : -12
             out.append(NSAttributedString(
                 string: expandedTool ? "\u{21B3} Reply route \u{25B4}\n" : "\u{21B3} Reply route \u{25BE}\n",
                 attributes: [
                     .font: NSFont.systemFont(ofSize: 10),
                     .foregroundColor: dim,
                     .link: linkURL(action: "tool", message: m.id),
-                    .paragraphStyle: para(before: 2, spacing: 2),
+                    .paragraphStyle: para(before: 2, spacing: 2, tail: routeTail, align: routeAlign),
                 ]))
             if expandedTool {
                 out.append(NSAttributedString(string: route + "\n", attributes: [
                     .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
                     .foregroundColor: dim,
-                    .paragraphStyle: para(spacing: 6, indent: 10),
+                    .paragraphStyle: para(spacing: 6, indent: doc ? 10 : bubbleInset, tail: routeTail, align: routeAlign),
                 ]))
             }
         }
@@ -1914,6 +1919,14 @@ enum TranscriptDoc {
               ChatAutomaticReason.presentation(role: prev.role, known: prev.automaticReason, historical: prev.historical, text: prev.text).caption == nil,
               ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason, historical: m.historical, text: m.text).caption == nil else { return false }
         return m.timestamp.timeIntervalSince(prev.timestamp) < 300
+    }
+
+    /// Flat style, or a long user message rendered as a full-width document:
+    /// no trailing-side bubble to align under.
+    static func presentationIsDocument(_ m: CommandemChat.ChatMessage, style: Style) -> Bool {
+        let body = ReplyRoute.split(ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
+            historical: m.historical, text: m.text).body).body
+        return style.flat || (body.count > 500 && style.longUserStyle == .document)
     }
 
     /// Design review 2026-11-11 (macOS #1): right-aligned multi-paragraph prose
