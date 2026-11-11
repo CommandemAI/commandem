@@ -15,6 +15,7 @@ package main
 //     keeps the newest 500.
 
 import (
+	"github.com/Scarcrux/commandem/internal/codexprice"
 	"sort"
 	"strings"
 	"time"
@@ -63,6 +64,10 @@ type tokenReceiptRun struct {
 	Turns      *int       `json:"turns"`
 	DurationS  *int       `json:"duration_s"`
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	// Codex on a subscription reports tokens but no dollars; the list-price
+	// estimate is additive (est_cost_usd/est_basis/est_state) and never
+	// replaces cost_usd.
+	codexprice.Result
 }
 
 type tokenReceiptMission struct {
@@ -201,6 +206,9 @@ func receiptRunFrom(r agents.Receipt) tokenReceiptRun {
 	if r.DurationS > 0 {
 		v := r.DurationS
 		out.DurationS = &v
+	}
+	if out.CostUSD == nil {
+		out.Result = codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens)
 	}
 	return out
 }

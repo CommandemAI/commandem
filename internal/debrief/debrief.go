@@ -15,6 +15,7 @@ package debrief
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/codexprice"
 	"regexp"
 	"strconv"
 	"strings"
@@ -107,6 +108,11 @@ type Cost struct {
 	UnreportedTurns int `json:"unreported_turns"`
 	// Note explains partial reporting, e.g. "cost not fully reported" (additive).
 	Note string `json:"note"`
+	// Est* is a Codex list-price estimate from reported tokens. State stays
+	// not_reported; the estimate never counts as spend (additive).
+	EstUSD   *float64 `json:"est_usd,omitempty"`
+	EstBasis string   `json:"est_basis,omitempty"`
+	EstState string   `json:"est_state,omitempty"`
 }
 
 type Mission struct {
@@ -1063,6 +1069,10 @@ func costFrom(rc *agents.Receipt, rcX, runX any) Cost {
 	c.CapUSD = jsonNum(runX, "max_budget_usd")
 	if c.CapUSD == 0 {
 		c.CapUSD = jsonNum(rcX, "budget_cap_usd")
+	}
+	if c.State == "not_reported" && rc != nil {
+		est := codexprice.Estimate(rc.Agent, rc.Model, rc.ActualModel, rc.InTokens, rc.InCachedTokens, rc.OutTokens)
+		c.EstUSD, c.EstBasis, c.EstState = est.USD, est.Basis, est.State
 	}
 	c.UnreportedTurns = int(jsonNum(runX, "unreported_turns"))
 	if c.UnreportedTurns > 0 {

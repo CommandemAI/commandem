@@ -2,6 +2,7 @@ package debrief
 
 import (
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/codexprice"
 	"strings"
 )
 
@@ -70,6 +71,10 @@ func Render(d Debrief) string {
 		w("Cost:      $%.2f total%s over %s", d.Cost.USD, capNote, turnsText(d.Cost.Turns))
 	} else {
 		w("Cost:      not reported (%s)", turnsText(d.Cost.Turns))
+		if d.Cost.EstState != "" {
+			lbl := codexprice.Result{USD: d.Cost.EstUSD, State: d.Cost.EstState}.Label()
+			w("  Estimate: %s", lbl)
+		}
 	}
 	if d.Cost.Note != "" {
 		w("  (%s)", d.Cost.Note)

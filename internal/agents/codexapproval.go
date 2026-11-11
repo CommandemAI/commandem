@@ -269,6 +269,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		Thread struct {
 			ID string `json:"id"`
 		} `json:"thread"`
+		// Model is read when the server reports it; absent leaves the
+		// receipt's model as the requested one only.
+		Model string `json:"model"`
 	}
 	if json.Unmarshal(result, &thread) != nil || thread.Thread.ID == "" {
 		return sid, fmt.Errorf("Codex %s returned no thread ID", method)
@@ -277,6 +280,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		return sid, fmt.Errorf("Codex resumed an unexpected thread")
 	}
 	sid = thread.Thread.ID
+	actualModel := thread.Model
 	tlog(method + " ack") // thread/start or thread/resume -- the resume-latency analog
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
 	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandboxPolicy": turnSandbox, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
@@ -423,6 +427,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// Full-autonomy decisions remain in the per-request approval journal.
 	// The owner requested no informational count banner (2026-10-26).
 	inputTokens, outputTokens := 0, 0
+	var cachedTokens *int
 	usageReported := false
 	for {
 		var msg codexRPC
@@ -553,8 +558,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			} `json:"turn"`
 			TokenUsage struct {
 				Last struct {
-					Input  int `json:"inputTokens"`
-					Output int `json:"outputTokens"`
+					Input  int  `json:"inputTokens"`
+					Cached *int `json:"cachedInputTokens"`
+					Output int  `json:"outputTokens"`
 				} `json:"last"`
 			} `json:"tokenUsage"`
 		}
@@ -862,7 +868,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			usageReported = true
 			inputTokens = p.TokenUsage.Last.Input
 			outputTokens = p.TokenUsage.Last.Output
-			emit(ChatEvent{Event: "usage", Ts: nowRFC(), UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens})
+			cachedTokens = p.TokenUsage.Last.Cached
+			emit(ChatEvent{Event: "usage", Ts: nowRFC(), UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens, CachedTokens: cachedTokens})
 		case "turn/completed":
 			if p.Turn.ID != turnID {
 				continue
@@ -882,7 +889,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				return sid, failure
 			}
 			tlog("turn/completed")
-			emit(ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens})
+			emit(ChatEvent{Event: "result", Ts: nowRFC(), Session: sid, UsageReported: &usageReported, PromptTokens: inputTokens, OutputTokens: outputTokens, CachedTokens: cachedTokens, ActualModel: actualModel})
 			return sid, nil
 		}
 	}

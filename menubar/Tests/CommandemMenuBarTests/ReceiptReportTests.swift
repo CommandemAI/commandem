@@ -70,6 +70,21 @@ final class ReceiptReportTests: XCTestCase {
         XCTAssertEqual(group.shortLabel, "Legacy / unknown")
     }
 
+    func testCodexEstimateShownAndLabelledNeverZero() throws {
+        func decode(_ extra: String) throws -> ReceiptJSON {
+            try JSONDecoder().decode(ReceiptJSON.self, from: Data("""
+            {"project":"P","task":"t","kind":"autopilot","agent":"codex","model":"gpt-6-sol",
+             "reason":"done","finished_at":"2026-09-25T12:00:00Z","in_tokens":1000000 \(extra)}
+            """.utf8))
+        }
+        XCTAssertEqual(try decode(#","est_cost_usd":2.0,"est_state":"estimated""#).costLabel,
+                       "Cost not reported; about $2.00 at list price (estimate)")
+        XCTAssertEqual(try decode(#","est_state":"cache_split_unknown""#).costLabel,
+                       "Cost not reported (no estimate: cache split not recorded)")
+        XCTAssertEqual(try decode(#","est_state":"unknown_model""#).costLabel,
+                       "Cost not reported (no estimate: model price unknown)")
+    }
+
     // MARK: - timestamp zero-time guard
     //
     // AppendReceipt (internal/agents/receipt.go) always stamps a real

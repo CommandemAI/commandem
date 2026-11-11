@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/codexprice"
 	"math"
 	"os"
 	"os/exec"
@@ -1327,6 +1328,9 @@ type receiptRow struct {
 	agents.Receipt
 	Verdict debrief.Verdict     `json:"verdict"`
 	Owner   tokens.ReceiptOwner `json:"owner"`
+	// Additive list-price estimate for a Codex receipt with tokens but no
+	// reported cost. Display only; never used for budget caps.
+	codexprice.Result
 }
 
 func receiptRows(receipts []agents.Receipt, now time.Time) []receiptRow {
@@ -1344,7 +1348,11 @@ func receiptRows(receipts []agents.Receipt, now time.Time) []receiptRow {
 		} else if !known {
 			owner = tokens.ReceiptOwner{Reason: "receipt project is not registered; owner unknown"}
 		}
-		out = append(out, receiptRow{Receipt: r, Verdict: debrief.ReceiptVerdict(r, now), Owner: owner})
+		row := receiptRow{Receipt: r, Verdict: debrief.ReceiptVerdict(r, now), Owner: owner}
+		if r.CostUSD <= 0 {
+			row.Result = codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens)
+		}
+		out = append(out, row)
 	}
 	return out
 }
@@ -1431,7 +1439,7 @@ func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string)
 		for _, r := range receipts {
 			cost := fmt.Sprintf("~$%.2f", r.CostUSD)
 			if r.CostUSD == 0 {
-				cost = "Max plan"
+				cost = receiptNoCostText(r)
 			}
 			delivered := r.DiffStat
 			if r.Branch != "" && delivered != "" {
@@ -1461,7 +1469,7 @@ func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string)
 	for _, r := range receipts {
 		costStr := fmt.Sprintf("~$%.2f", r.CostUSD)
 		if r.CostUSD == 0 {
-			costStr = "Max plan"
+			costStr = receiptNoCostText(r)
 		}
 		line := fmt.Sprintf("  %s · %-14s · %-9s · %d turn(s) · %s · %ds",
 			r.FinishedAt.Local().Format("01-02 15:04"), shorten(r.Project, 14),
@@ -1512,6 +1520,11 @@ type econSummary struct {
 	Completed         int     `json:"completed"`
 	VerifyFails       int     `json:"verify_fails"`
 	QuotaExhausted    int     `json:"quota_exhausted"`
+	// List-price estimate over Codex runs that reported tokens but no cost.
+	// Separate from CostUSD, which stays reported-only.
+	EstCostUSD     *float64 `json:"est_cost_usd,omitempty"`
+	EstRuns        int      `json:"est_runs,omitempty"`
+	EstUnknownRuns int      `json:"est_unknown_runs,omitempty"`
 }
 
 func receiptEconomics(rs []agents.Receipt) econSummary {
@@ -1541,6 +1554,19 @@ func accumulateReceiptEconomics(e *econSummary, r agents.Receipt) {
 		e.TokenReportedRuns++
 	} else {
 		e.TokenUnknownRuns++
+	}
+	if r.CostUSD <= 0 {
+		switch est := codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens); {
+		case est.USD != nil:
+			v := *est.USD
+			if e.EstCostUSD != nil {
+				v += *e.EstCostUSD
+			}
+			e.EstCostUSD = &v
+			e.EstRuns++
+		case est.State == codexprice.StateUnknownModel || est.State == codexprice.StateNoSplit:
+			e.EstUnknownRuns++
+		}
 	}
 	e.DurationS += r.DurationS
 	e.VerifyFails += r.VerifyFails
@@ -1956,4 +1982,16 @@ func validateRunBudgetRoute(run *agents.AgentRun, agent string, failover []strin
 		return fmt.Errorf("%w: %s", agents.ErrRunBudget, why)
 	}
 	return nil
+}
+
+// receiptNoCostText is the cost cell for a receipt with no reported dollars:
+// a Codex list-price estimate when tokens and a priced model exist, else the
+// historical "Max plan" wording. Tokens stay visible on their own surfaces.
+func receiptNoCostText(r agents.Receipt) string {
+	if est := codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens); est.USD != nil {
+		return fmt.Sprintf("~$%.2f est.", *est.USD)
+	} else if est.State != "" {
+		return "cost not reported; " + est.Label()
+	}
+	return "Max plan"
 }

@@ -48,4 +48,14 @@ final class SpendWidgetTests: XCTestCase {
         XCTAssertTrue(text.contains("Gemini@default · cost not reported · 1 run(s)"))
         XCTAssertFalse(text.contains("Gemini@default · $0.00"))
     }
+
+    func testCodexEstimateAppearsBesideNotReported() throws {
+        let raw = #"""
+        {"providers":[{"identity":{"provider":"codex","profile":"default"},"runs":2,
+          "cost":{"evidence":"unknown","reported_runs":0,"unknown_runs":2,"est_usd":5.5}}],"by_model":[]}
+        """#
+        let rows = try JSONDecoder().decode(SpendWidgetEnvelope.self, from: Data(raw.utf8))
+        let text = String(SpendWidgetDocument.render(rows).characters)
+        XCTAssertTrue(text.contains("Codex@default · cost not reported (about $5.50 at list price (estimate)) · 2 run(s)"))
+    }
 }

@@ -57,6 +57,12 @@ final class DebriefTests: XCTestCase {
         XCTAssertTrue(t.contains("the turn cap"))
         let nr = try DebriefData.Cost(from: Self.decoder("{\"state\":\"not_reported\"}"))
         XCTAssertEqual(DebriefDoc.costReading(nr), "Cost not reported")
+        let est = try DebriefData.Cost(from: Self.decoder("{\"state\":\"not_reported\",\"est_usd\":3.0,\"est_state\":\"estimated\"}"))
+        XCTAssertEqual(DebriefDoc.costReading(est), "Cost not reported (about $3.00 at list price (estimate))")
+        let unk = try DebriefData.Cost(from: Self.decoder("{\"state\":\"not_reported\",\"est_state\":\"unknown_model\"}"))
+        XCTAssertEqual(DebriefDoc.costReading(unk), "Cost not reported (no estimate (model price unknown))")
+        let ns = try DebriefData.Cost(from: Self.decoder("{\"state\":\"not_reported\",\"est_state\":\"cache_split_unknown\"}"))
+        XCTAssertEqual(DebriefDoc.costReading(ns), "Cost not reported (no estimate (cache split not recorded))")
     }
 
     func testUnknownEnumsShowAsUnknownNeverBlank() throws {

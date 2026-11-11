@@ -967,6 +967,9 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let cost_usd: Double?
     var in_tokens: Int64? = nil
     var out_tokens: Int64? = nil
+    /// Codex list-price estimate (Go est_cost_usd/est_state); never reported spend.
+    var est_cost_usd: Double? = nil
+    var est_state: String? = nil
     let duration_s: Int?
     let verify_fails: Int?
     let run_id: String?
@@ -1058,7 +1061,12 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     }
 
     var costLabel: String {
-        guard let c = cost_usd, c > 0 else { return "Cost not reported" }
+        guard let c = cost_usd, c > 0 else {
+            if let e = est_cost_usd { return String(format: "Cost not reported; about $%.2f at list price (estimate)", e) }
+            if est_state == "unknown_model" { return "Cost not reported (no estimate: model price unknown)" }
+            if est_state == "cache_split_unknown" { return "Cost not reported (no estimate: cache split not recorded)" }
+            return "Cost not reported"
+        }
         return String(format: "~$%.2f", c)
     }
 

@@ -21,9 +21,14 @@ struct SpendProviderRow: Decodable, Equatable {
         let reportedRuns: Int
         let unknownRuns: Int
         let partial: Bool
+        /// Codex list-price estimate (Go est_usd); never a reported cost.
+        var estUSD: Double? = nil
+        var estUnknownRuns: Int = 0
 
         enum CodingKeys: String, CodingKey {
             case evidence, usd, partial
+            case estUSD = "est_usd"
+            case estUnknownRuns = "est_unknown_runs"
             case reportedRuns = "reported_runs"
             case unknownRuns = "unknown_runs"
         }
@@ -43,6 +48,8 @@ struct SpendProviderRow: Decodable, Equatable {
             reportedRuns = try values.decode(Int.self, forKey: .reportedRuns)
             unknownRuns = try values.decode(Int.self, forKey: .unknownRuns)
             partial = try values.decodeIfPresent(Bool.self, forKey: .partial) ?? false
+            estUSD = try values.decodeIfPresent(Double.self, forKey: .estUSD)
+            estUnknownRuns = try values.decodeIfPresent(Int.self, forKey: .estUnknownRuns) ?? 0
         }
     }
     let identity: Identity
@@ -68,7 +75,13 @@ enum SpendWidgetDocument {
                 let coverage = row.cost.partial ? " · \(row.cost.unknownRuns) run(s) unknown" : ""
                 doc.append(AttributedString(String(format: "%@ · $%.2f reported%@\n", owner, usd, coverage)))
             } else {
-                doc.append(AttributedString("\(owner) · cost not reported · \(row.runs) run(s)\n"))
+                var note = ""
+                if let est = row.cost.estUSD {
+                    note = String(format: " (about $%.2f at list price (estimate))", est)
+                } else if row.cost.estUnknownRuns > 0 {
+                    note = " (no estimate (model price unknown or cache split not recorded))"
+                }
+                doc.append(AttributedString("\(owner) · cost not reported\(note) · \(row.runs) run(s)\n"))
             }
         }
         if !(rows.by_model ?? []).isEmpty {

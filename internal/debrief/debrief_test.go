@@ -680,3 +680,42 @@ func TestStoppedByGateRuleIsRunnerOnly(t *testing.T) {
 		t.Fatalf("autopilot-kind done = %q, want unknown (rule is runner-only)", d.Result.StoppedBy)
 	}
 }
+
+func TestCostCodexEstimateIsSeparateFromReportedCost(t *testing.T) {
+	run, rc := baseRun(), baseReceipt()
+	run.Agent, run.Model = "codex", "gpt-6.1-sol"
+	zero := int64(0)
+	rc.Agent, rc.Model, rc.InTokens, rc.OutTokens, rc.InCachedTokens = "codex", "gpt-6.1-sol", 1_000_000, 100_000, &zero
+	d := Build(Inputs{Now: now, Run: run, Receipt: rc})
+	if d.Cost.State != "not_reported" || d.Cost.USD != 0 {
+		t.Fatalf("estimate must not become reported cost: %+v", d.Cost)
+	}
+	if d.Cost.EstUSD == nil || *d.Cost.EstUSD < 2.99 || *d.Cost.EstUSD > 3.01 || d.Cost.EstBasis == "" {
+		t.Fatalf("missing estimate: %+v", d.Cost)
+	}
+	rc.InCachedTokens = nil
+	d = Build(Inputs{Now: now, Run: run, Receipt: rc})
+	if d.Cost.EstUSD != nil || d.Cost.EstState != "cache_split_unknown" {
+		t.Fatalf("no recorded split must not price: %+v", d.Cost)
+	}
+	rc.InCachedTokens = &zero
+	rc.Model = "gpt-nope"
+	d = Build(Inputs{Now: now, Run: run, Receipt: rc})
+	if d.Cost.EstUSD != nil || d.Cost.EstState != "unknown_model" {
+		t.Fatalf("unknown model must not price: %+v", d.Cost)
+	}
+	rc.Agent, rc.Model = "claude", "sonnet"
+	if d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc}); d.Cost.EstUSD != nil || d.Cost.EstState != "" {
+		t.Fatalf("claude must carry no estimate: %+v", d.Cost)
+	}
+}
+
+func TestRenderShowsCodexEstimateLabel(t *testing.T) {
+	run, rc := baseRun(), baseReceipt()
+	zero := int64(0)
+	run.Agent, rc.Agent, rc.Model, rc.InTokens, rc.InCachedTokens = "codex", "codex", "gpt-6-sol", 1_000_000, &zero
+	out := Render(Build(Inputs{Now: now, Run: run, Receipt: rc}))
+	if !strings.Contains(out, "about $2.00 at list price (estimate)") {
+		t.Fatal(out)
+	}
+}
