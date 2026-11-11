@@ -171,14 +171,21 @@ final class LiveChatRelaunchRecovery {
                 return
             }
             if chat.canAcceptNamedAnnounce {
-                guard Data((chat.sessionID ?? "").utf8) == Data(target.resume.exactSessionID.utf8) else {
+                guard chat.exactResumedSessionReady(target.resume.exactSessionID) else {
                     chat.showRelaunchInterruption("The previous live session was not confirmed. No continuation was sent."); return
                 }
                 let mode = ChatAutoContinuePrefs.restartMode
                 let continuationAllowed = mode == "all" || (mode == "current" && ChatStartupHistory.visibleNamespaces(
                     projects: Set(model.projects.map(\.name))).contains { Data($0.utf8) == Data(config.key.utf8) })
-                let continued = target.resume.continueInterruptedTurn && continuationAllowed
-                    && chat.sendRelaunchContinuation(session: target.resume.exactSessionID, expectedGeneration: startedGeneration)
+                let wantsContinuation = target.resume.continueInterruptedTurn && continuationAllowed
+                    && ChatAutoContinuePrefs.isArmed(for: config.project)
+                let claimed = wantsContinuation ? await journal.claimContinuation(target.resume.observation) : false
+                guard isCurrent(target, model: model), chat.generation == startedGeneration else { return }
+                let continued = claimed && chat.sendRelaunchContinuation(
+                    session: target.resume.exactSessionID, expectedGeneration: startedGeneration)
+                if wantsContinuation && !continued {
+                    chat.notice = "Session reattached. An automatic continuation was already attempted or could not be recorded safely; no message was sent."
+                }
                 chat.controlKey = config.controlKey(checkScopeID: chat.checkScopeID)
                 note("CHAT-RELAUNCH project=\(config.project.debugDescription) namespace=\(config.key.debugDescription) reason=\(continued ? "mid_turn_continuation_attempted" : "exact_session_reattached")")
                 return
