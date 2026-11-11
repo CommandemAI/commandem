@@ -26747,6 +26747,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-125fcef3"
   title = "Keep mission task notes across roadmap writes"
-  status = "next"
+  status = "done"
+  note = "Trigger: a workbench agent saw roadmap --add drop four task notes. Mechanism: registry.MissionTask had no Note field, so every roadmap write dropped [[mission.task]] note keys. Fix aeaa50d25 adds the field plus a round-trip property test over the real manifest (red on old code). Verified: a write with the installed fix kept all 4 notes on main; no earlier loss found in main history."
   issue = 0
 # <<< commandem roadmap <<<
