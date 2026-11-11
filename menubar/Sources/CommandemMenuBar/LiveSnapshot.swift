@@ -806,6 +806,262 @@ enum LiveSnapshot {
         }
     }
 
+#if DEBUG
+    /// Fixed synthetic dialogue, never a provider result or a claim of completed work.
+    @MainActor static func seededHeroMessages() -> [CommandemChat.ChatMessage] {
+        let turns = [
+            ("user", "Can Harbor reservations expire after a missed pickup?"),
+            ("assistant", "Which grace period should we use?\n\n```options\n15 minutes\n30 minutes\nUntil closing time\n```"),
+            ("user", "15 minutes. Keep it simple for the desk team."),
+            ("assistant", "I would release the equipment 15 minutes after the pickup window. No implementation yet."),
+            ("user", "What cases should the plan cover?"),
+            ("assistant", "On-time pickup, the exact expiry instant, and a retry. Each needs a check."),
+            ("user", "Let’s start with Harbor API."),
+            ("assistant", "I can help draft the Mission and its check before any code changes.")
+        ]
+        return turns.map { .init(role: $0.0, text: $0.1) }
+    }
+
+    /// Source-native fictional archive: eight messages plus three partial saved
+    /// call/output pairs. The excerpts explicitly disclaim execution and checks.
+    @MainActor static func seededHeroSavedRecords(workingDirectory: String) -> [[String: Any]] {
+        let session = "harbor-capture-history"
+        var rows: [[String: Any]] = [["type": "session_meta", "payload": ["id": session, "cwd": workingDirectory]]]
+        func message(_ role: String, _ text: String) -> [String: Any] {
+            ["type": "response_item", "payload": ["type": "message", "role": role,
+                "content": [["type": role == "user" ? "input_text" : "output_text", "text": text]]]]
+        }
+        rows.append(message("user", "Could we sketch the reservation expiry rule? This is a fictional saved conversation."))
+        rows.append(message("assistant", "I would review the equipment policy and outline boundary cases before changing anything."))
+        for (index, name) in ["reservation policy", "pickup window", "expiry wording"].enumerated() {
+            let call = "harbor-fictional-call-" + String(index)
+            rows.append(["type": "response_item", "payload": ["type": "function_call", "name": "read_file",
+                "call_id": call, "arguments": "Fictional example: " + name]])
+            rows.append(["type": "response_item", "payload": ["type": "function_call_output", "call_id": call,
+                "output": "Illustrative saved excerpt: " + name + ". No tool or check was executed for this demo."]])
+        }
+        rows.append(message("user", "Which boundaries would need tests?"))
+        rows.append(message("assistant", "On-time pickup, the exact expiry instant, and a retry should be covered in the plan. Nothing has been run."))
+        rows.append(message("user", "Keep those as proposed cases until we choose to implement them."))
+        rows.append(message("assistant", "Agreed. Nothing has been implemented or checked in this fictional example."))
+        rows.append(message("user", "What comes next?"))
+        rows.append(message("assistant", "Choose a Mission and its check before implementation."))
+        return rows
+    }
+
+    /// Drives only this isolated demo's normal assembled window and product routes.
+    /// It never enables SOAK, starts a provider, supplies a receipt, or hides chrome.
+    @MainActor private static func captureSeededHero(model: CommandemModel,
+                                                    demo: SeededDemoWorkspace.Context) async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let output = try SeededDemoWorkspace.Context.captureDirectory(environment: env, root: demo.root),
+              dir == output.path, model.commandemPath == demo.cli.path else {
+            throw setupCaptureFailure("seeded capture binding")
+        }
+        let captureStart = outcomes.count
+        defer {
+            let summary: [String: Any] = ["schema_version": 1,
+                "images": outcomes.dropFirst(captureStart).map {
+                    ["name": $0.name, "source": $0.source, "opaque_fraction": $0.fraction] as [String: Any]
+                }]
+            do {
+                try JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys, .prettyPrinted])
+                    .write(to: output.appendingPathComponent("CAPTURE_SUMMARY.json"), options: [.atomic])
+            } catch { log("seeded capture summary failed: \(error)") }
+        }
+        let project = "Harbor Desk"
+        let expectedProjects = Set(SeededDemoWorkspace.Context.projects.map(\.name))
+        func wait(_ name: String, _ predicate: () throws -> Bool) async throws {
+            let deadline = ProcessInfo.processInfo.systemUptime + 20
+            while try !predicate() {
+                guard ProcessInfo.processInfo.systemUptime < deadline else { throw setupCaptureFailure(name) }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        try await wait("five seeded projects and own window") {
+            Set(model.projects.map(\.name)) == expectedProjects && mainWindow() != nil
+        }
+        guard let window = mainWindow() else { throw setupCaptureFailure("seeded main window") }
+        window.setContentSize(NSSize(width: 1500, height: 900))
+        UserDefaults.standard.set("light", forKey: ThemePrefs.modeKey)
+        let primaryState = ChatRegistry.shared.viewState(for: project)
+        primaryState.chatAgent = "codex"
+        primaryState.chatWorkbench = false
+        model.navigate(to: project, reason: "isolated fictional hero capture")
+        primaryState.tab = .chat
+        try await wait("owned primary Chat model mounted") {
+            ChatRegistry.shared.existingChat(for: project, agent: "codex") != nil
+        }
+        guard let chat = ChatRegistry.shared.existingChat(for: project, agent: "codex"),
+              !chat.isRunning, !chat.connected else { throw setupCaptureFailure("synthetic chat must not have a provider") }
+        chat.messages = seededHeroMessages()
+        // The unchanged demo start gate may have displayed its explanatory error.
+        // The visible demo banner already states providers are disabled. We do not
+        // invent a connected state, token counts, costs, session or successful run.
+        chat.lastError = nil
+        // The Terminal capture driver uses the assembled window's own command
+        // handler, not an accessibility tree that may omit SwiftUI identifiers.
+        // Rendered contents still require pixel review after complete capture.
+        func command(_ value: String) async throws {
+            model.pendingWindowCommand = value
+            try await wait("scripted route consumed: " + value) { model.pendingWindowCommand == nil }
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+        }
+        try await command("seededCapture:split")
+        ChatRegistry.shared.viewState(for: project, secondary: true).tab = .overview
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        guard chat.messages.count == 8, !chat.isRunning, !chat.connected else {
+            throw setupCaptureFailure("four-turn fixture changed or provider started")
+        }
+        let first = outcomes.count
+        var expected: [String] = []
+        for theme in ["light", "dark"] {
+            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 300_000_000)
+            let name = "harbor-01-chat-overview-" + theme
+            expected.append(name); capture(name, window: window)
+        }
+        // Settings uses its existing navigation and loader against isolated state.
+        UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
+        try await command("settings")
+        for theme in ["light", "dark"] {
+            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 300_000_000)
+            let name = "harbor-02-settings-agents-" + theme
+            expected.append(name); capture(name, window: window)
+        }
+        // Use the ordinary Plan refresh over the real private queue store. A
+        // source-seeded queued run is illustrative and has no worker or outcome.
+        UserDefaults.standard.set("activity", forKey: "commandem.planSort")
+        try await command(WorkPane.plan.command)
+        guard UserDefaults.standard.string(forKey: "commandem.planSort") == "activity" else {
+            throw setupCaptureFailure("Activity sort preference changed")
+        }
+        for theme in ["light", "dark"] {
+            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 300_000_000)
+            let name = "harbor-03-plan-active-now-" + theme
+            expected.append(name); capture(name, window: window)
+        }
+        try await command(WorkPane.closeCommand)
+        // Only after strict demo admission may this harness create a fictional
+        // local rollout. The real CLI derives source IDs/revisions and bounded
+        // metadata; no wire response, completed tool, receipt or gate is forged.
+        let session = "harbor-capture-history"
+        let source = demo.root.appendingPathComponent("providers/codex/sessions", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        let records = seededHeroSavedRecords(workingDirectory: demo.root.appendingPathComponent("projects/harbor-desk").path)
+        let lines = try records.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
+        var bytes = Data()
+        for line in lines { bytes.append(line); bytes.append(10) }
+        let rollout = source.appendingPathComponent("rollout-" + session + ".jsonl")
+        try bytes.write(to: rollout, options: [.withoutOverwriting])
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: rollout.path)
+        let pane = ChatRegistry.shared.viewState(for: project)
+        pane.chatAgent = "codex"; pane.chatWorkbench = false
+        pane.chatPick = .providerResume("codex", session)
+        let namespace = pane.prefKey
+        let candidate = ChatStartupHistory.Candidate(project: project, namespace: namespace,
+            provider: "codex", account: "default", session: session, workbench: false)
+        guard ChatStartupHistory.isCurrent(candidate), !chat.everStarted, !chat.isRunning,
+              let executable = ChatHistoryExecutableIdentity.inspect(demo.cli.path) else {
+            throw setupCaptureFailure("fictional saved session source binding")
+        }
+        chat.messages = []
+        await chat.restoreStartupHistory(candidate, executable: executable,
+            stillCurrent: { ChatStartupHistory.isCurrent(candidate) })
+        guard let projection = chat.savedHistory, projection.scope.session == session,
+              projection.rows.count == 14, !projection.metadata.hasMore,
+              projection.messages.allSatisfy({ !$0.sourceID.isEmpty && !$0.recordRevision.isEmpty }) else {
+            throw setupCaptureFailure("real CLI did not admit all fourteen fictional source rows")
+        }
+        chat.lastError = nil
+        UserDefaults.standard.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
+        // Use a shipped renderer setting only in this disposable demo. A
+        // normal Overview -> Chat route guarantees the optional AppKit view
+        // mounts after the setting, without adding a production test hook.
+        TestPrefsOverride.defaults.set(true, forKey: AppKitTranscriptView.defaultsKey)
+        try await command("tab:" + ProjectDetailView.Tab.overview.rawValue)
+        try await command("tab:" + ProjectDetailView.Tab.chat.rawValue)
+        let expectedSourceIDs = projection.messages.map(\.id)
+        func documents() throws -> [NSTextView] {
+            guard let root = window.contentView else { return [] }
+            var pending = [root], seen = Set<ObjectIdentifier>(), result: [NSTextView] = []
+            while let view = pending.popLast() {
+                guard seen.insert(ObjectIdentifier(view)).inserted else { continue }
+                guard seen.count <= 4096 else { throw setupCaptureFailure("owned native tree exceeded bound") }
+                if let text = view as? NSTextView, text.window === window,
+                   !text.isHiddenOrHasHiddenAncestor { result.append(text) }
+                pending.append(contentsOf: view.subviews)
+            }
+            return result
+        }
+        var browse: (() -> Void)?
+        try await wait("owned native saved-history route") {
+            let candidates = try documents().compactMap { $0.delegate as? AppKitTranscriptView.Coordinator }
+                .filter { $0.hasPainted && $0.paintedMessages.map(\.id) == expectedSourceIDs
+                    && $0.onBrowseSavedHistory != nil }
+            guard candidates.count == 1 else { return false }
+            browse = candidates[0].onBrowseSavedHistory; return true
+        }
+        guard let browse else { throw setupCaptureFailure("mounted history callback disappeared") }
+        chat.lastError = nil // provider start is still refused by the unchanged demo gate
+        // The exact pane-installed callback calls its actual mounted
+        // ChatHistoryPresentation.browseSavedHistory(), never another controller.
+        browse()
+        try await wait("collapsed bounded saved document installed") {
+            try documents().filter { text in
+                guard let owner = text.delegate as? TranscriptDocView.Coordinator,
+                      !owner.dismantled, owner.historyViewport?.currentToken != nil,
+                      owner.historyMessageIDs == expectedSourceIDs else { return false }
+                return text.string.contains("3 saved steps")
+            }.count == 1
+        }
+        // With AppKit selected, this default bounded document mounts only when
+        // the actual presentation isBrowsing is true. Its production header
+        // reads that same state. Header pixel acceptance remains visual review,
+        // not an accessibility-query or physical-click claim.
+        for theme in ["light", "dark"] {
+            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 300_000_000)
+            let name = "harbor-04-saved-history-" + theme
+            expected.append(name); capture(name, window: window)
+        }
+        // Standalone product Overview through the shipped tab route. Closing
+        // only this known demo companion preserves the hero's distinct split shot.
+        try await command("seededCapture:single")
+        try await command("tab:" + ProjectDetailView.Tab.overview.rawValue)
+        guard ChatRegistry.shared.viewState(for: project).tab == .overview else {
+            throw setupCaptureFailure("standalone Overview route changed")
+        }
+        for theme in ["light", "dark"] {
+            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(nanoseconds: 300_000_000)
+            let name = "harbor-05-overview-" + theme
+            expected.append(name); capture(name, window: window)
+        }
+        let shots = Array(outcomes.dropFirst(first))
+        guard shots.map(\.name) == expected,
+              shots.allSatisfy({ $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor }),
+              shots.allSatisfy({ FileManager.default.fileExists(atPath: output.appendingPathComponent($0.name + ".png").path) }) else {
+            throw setupCaptureFailure("exact complete composited seeded captures required")
+        }
+        log("seeded hero: fictional four-turn dialogue; real Harbor planning and Git; no provider, receipt or verified-outcome fixture")
+    }
+#endif
+
     // The main Commandem document window (the wide split-view window, not a
     // menu-bar popover / panel / dialog sheet).
     private static func mainWindow() -> NSWindow? {
@@ -1586,6 +1842,13 @@ enum LiveSnapshot {
         Task { @MainActor in
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
 #if DEBUG
+            if let demo = SeededDemoWorkspace.context,
+               ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1" {
+                do { try await captureSeededHero(model: model, demo: demo) }
+                catch { log("seeded hero capture failed: \(String(describing: error))"); exit(1) }
+                NSApp.terminate(nil)
+                return
+            }
             if GuidedAppTestDriverSlice.enabled {
                 await GuidedAppTestDriverSlice.run(model: model)
                 return

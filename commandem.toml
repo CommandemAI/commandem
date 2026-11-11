@@ -26879,4 +26879,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "iOS UI tests: green suite and crash-free simulator runs"
   status = "next"
   issue = 0
+[[mission]]
+  id = "m-2b6b315d"
+  title = "Refresh family-site media with isolated Harbor captures and current feature limits"
+  status = "now"
+  note = "Owner approved one review-only family-site draft at main 7c875876b. Fifteen native admission/fixture tests and thirteen pure launcher/summary controls pass. App-launched capture failed: own Chat exists but AX identifiers are unavailable, and compositor fallback measured only 26 percent opaque. Coordinator directs one committed no-argument Terminal capture, using the existing harness state machine and a fresh isolated Harbor seed, before image acceptance. PNG inspection and three-site checks remain pending; no provider, install, deploy or publication."
+  issue = 0
+
 # <<< commandem roadmap <<<

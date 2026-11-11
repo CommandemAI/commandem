@@ -79,6 +79,62 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         }
     }
 
+    func testCaptureRequiresItsExactPairedOptInAndEmptyOwnedOutput() throws {
+        let fixture = try Fixture()
+        try fixture.directory("captures")
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+        XCTAssertNoThrow(try fixture.validate())
+        try fixture.write("captures/old.png", "not a fresh capture")
+        refuses(fixture)
+    }
+
+    func testCaptureDoesNotRelaxNormalDemoEnvironmentOrOutputScope() throws {
+        let fixture = try Fixture()
+        try fixture.directory("captures")
+        let original = fixture.environment
+        for value in ["", "0", "true"] {
+            fixture.environment = original
+            fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = value
+            fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+            refuses(fixture)
+        }
+        fixture.environment = original
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        refuses(fixture)
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.root.path
+        refuses(fixture)
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+        for key in ["COMMANDEM_SOAK", "COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE", "POLARIS_LIVE_SNAPSHOT_ALLOW_INCOMPLETE"] {
+            fixture.environment[key] = "1"; refuses(fixture); fixture.environment.removeValue(forKey: key)
+        }
+        XCTAssertNoThrow(try fixture.validate())
+    }
+
+    @MainActor func testHeroHasExactlyFourAlternatingSyntheticTurnsWithoutRunClaims() {
+        let rows = LiveSnapshot.seededHeroMessages()
+        XCTAssertEqual(rows.map(\.role), ["user", "assistant", "user", "assistant", "user", "assistant", "user", "assistant"])
+        XCTAssertTrue(rows[1].text.contains("```options"))
+        XCTAssertTrue(rows[2].text.contains("15 minutes"))
+        XCTAssertTrue(rows[3].text.contains("No implementation yet."))
+        XCTAssertTrue(rows[7].text.contains("before any code changes"))
+        XCTAssertTrue(rows.allSatisfy { $0.sourceID.isEmpty })
+    }
+
+    @MainActor func testHeroSavedFixtureHasFourTurnsThreePartialCallOutputPairsAndNoOutcome() throws {
+        let records = LiveSnapshot.seededHeroSavedRecords(workingDirectory: "/fixture/harbor-desk")
+        XCTAssertEqual(records.count, 15)
+        XCTAssertEqual(records[0]["type"] as? String, "session_meta")
+        let payloads = records.dropFirst().compactMap { $0["payload"] as? [String: Any] }
+        XCTAssertEqual(payloads.filter { $0["type"] as? String == "message" }.count, 8)
+        XCTAssertEqual(payloads.filter { $0["type"] as? String == "function_call" }.count, 3)
+        XCTAssertEqual(payloads.filter { $0["type"] as? String == "function_call_output" }.count, 3)
+        for payload in payloads.filter({ $0["type"] as? String == "function_call_output" }) {
+            XCTAssertTrue((payload["output"] as? String)?.contains("No tool or check was executed") == true)
+        }
+        XCTAssertFalse(String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self).contains("gate_passed"))
+    }
+
     func testHealthyOwnedWorkspaceAndInjectableDigest() throws {
         let fixture = try Fixture()
         let context = try fixture.validate()

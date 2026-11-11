@@ -39,6 +39,16 @@ PROJECTS = {"Harbor Desk", "Harbor API", "Harbor Pocket", "Harbor Guide", "Harbo
 
 
 def permitted(args):
+    # Closed read-only routes needed by the current seeded Plan and Agents
+    # panes. These do not admit install, sign-in, smoke or execution verbs.
+    if args and args[0] == "plan":
+        return args == ["plan", "--json"]
+    if args and args[0] == "setup":
+        return args == ["setup", "agents", "--json"]
+    if args and args[0] == "sessions":
+        return args == ["sessions", "--view", "--page", "--json", "--agent", "codex",
+                        "--account", "default", "--session", "harbor-capture-history",
+                        "--limit", "40", "--", "Harbor Desk"]
     if not args or args[0] not in READ_FLAGS:
         return False
     verb, rest = args[0], list(args[1:])

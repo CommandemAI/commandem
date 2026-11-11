@@ -1,0 +1,185 @@
+#!/opt/homebrew/bin/python3.13
+"""One Terminal-launched Harbor media capture. No arguments, installs or providers.
+
+The Terminal launch preserves that application's existing Screen Recording
+permission. This script does not request or change permissions. Each invocation
+creates a new retained private seed, logs and output; no destination is reset.
+"""
+import ctypes
+import datetime as dt
+import importlib.util
+import json
+import math
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+
+BASE = "7c875876b5cd4b09d29d5801fd1c90f68d3aa650"
+EXPECTED = tuple(f"harbor-{screen}-{theme}" for screen in (
+    "01-chat-overview", "02-settings-agents", "03-plan-active-now",
+    "04-saved-history", "05-overview") for theme in ("light", "dark"))
+ROOT = Path(__file__).resolve().parent.parent
+APPROVED_SWIFT = {"menubar/Sources/CommandemMenuBar/LiveSnapshot.swift",
+                  "menubar/Sources/CommandemMenuBar/SeededDemoWorkspace.swift",
+                  "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"}
+
+
+def read_module(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def validate_summary(output):
+    """Opaque pixels are necessary, not visual acceptance or a provider result."""
+    path = output / "CAPTURE_SUMMARY.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+        raise ValueError("bounded regular capture summary required")
+    summary = json.loads(path.read_text())
+    if summary.get("schema_version") != 1 or not isinstance(summary.get("images"), list):
+        raise ValueError("capture summary schema refused")
+    images = summary["images"]
+    if any(not isinstance(row, dict) for row in images):
+        raise ValueError("capture image rows must be objects")
+    if len(images) != len(EXPECTED) or [row.get("name") for row in images] != list(EXPECTED):
+        raise ValueError("exact ordered ten-image capture summary required")
+    if {p.name for p in output.glob("*.png")} != {name + ".png" for name in EXPECTED}:
+        raise ValueError("exact ten PNG files required")
+    for row in images:
+        fraction = row.get("opaque_fraction")
+        png = output / (row["name"] + ".png")
+        if row.get("source") != "composited" or type(fraction) not in (float, int) \
+                or not math.isfinite(fraction) or not 0.80 <= fraction <= 1.0:
+            raise ValueError("incomplete or noncomposited image: " + row["name"])
+        if png.is_symlink() or not png.is_file() or not 8 < png.stat().st_size <= 32 * 1024 * 1024:
+            raise ValueError("bounded regular PNG required")
+        with png.open("rb") as source:
+            if source.read(8) != b"\x89PNG\r\n\x1a\n":
+                raise ValueError("PNG signature required")
+    return summary
+
+
+def main():
+    if len(sys.argv) != 1:
+        raise ValueError("this capture script accepts no arguments")
+    if sys.flags.optimize or sys.platform != "darwin":
+        raise ValueError("unoptimized macOS Python required")
+    os.umask(0o077)
+    home = Path.home().resolve(strict=True)
+    queue = home / "Library/Application Support/commandem/orchestration/swiftlock.sh"
+    if not queue.is_file():
+        raise ValueError("ordinary shared Swift queue required")
+    git = lambda *args: subprocess.check_output(["/usr/bin/git", *args], cwd=ROOT,
+                                                env={"PATH": "/usr/bin:/bin"}, text=True).strip()
+    subprocess.run(["/usr/bin/git", "merge-base", "--is-ancestor", BASE, "HEAD"],
+                   cwd=ROOT, env={"PATH": "/usr/bin:/bin"}, check=True)
+    # The Terminal run must use the committed capture implementation.
+    subprocess.run(["/usr/bin/git", "diff", "--quiet", "HEAD", "--", "menubar/Sources", "cmd", "internal", "go.mod", "go.sum", "scripts/demo_workspace.py", "scripts/demo_workspace_launch.py", "scripts/demo_workspace_cli.py", "scripts/capture_family_media.py"],
+                   cwd=ROOT, env={"PATH": "/usr/bin:/bin"}, check=True)
+    untracked = git("ls-files", "--others", "--exclude-standard", "--", "menubar/Sources", "cmd", "internal")
+    if untracked:
+        raise ValueError("untracked production source refused")
+    # Prevent a later branch adoption from silently capturing a different UI/CLI.
+    changed = set(git("diff", "--name-only", BASE, "--", "menubar/Sources", "cmd", "internal", "go.mod", "go.sum").splitlines())
+    if changed - APPROVED_SWIFT:
+        raise ValueError("production source differs from the approved installed base")
+    evidence = home / "Library/Application Support/commandem/orchestration/evidence/codex-family-media-20261111-r1"
+    evidence.mkdir(parents=True, exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix="terminal-", dir=evidence)).resolve(strict=True)
+    print("Retained capture run:", run, flush=True)
+    cg = ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    cg.CGMainDisplayID.restype = ctypes.c_uint32
+    cg.CGDisplayIsAsleep.argtypes = [ctypes.c_uint32]
+    cg.CGDisplayIsAsleep.restype = ctypes.c_uint32
+    (run / "DISPLAY_STATE.json").write_text(json.dumps({"display_asleep_at_start":
+        bool(cg.CGDisplayIsAsleep(cg.CGMainDisplayID())), "awake_wrapper": "caffeinate -d -i"}) + "\n")
+    build_home = run / "build-home"
+    for relative in ("", "tmp", "support"):
+        (build_home / relative).mkdir(mode=0o700, exist_ok=not relative)
+    developer = "/Applications/Xcode.app/Contents/Developer"
+    env = {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+           "HOME": str(build_home), "CFFIXED_USER_HOME": str(build_home),
+           "TMPDIR": str(build_home / "tmp"), "LANG": "en_US.UTF-8",
+           "COMMANDEM_HOME": str(build_home / "support"),
+           "COMMANDEM_SUPPORT_DIR": str(build_home / "support"),
+           "COMMANDEM_NO_DOTENV": "1", "COMMANDEM_NO_WEEK_BG": "1",
+           "GOMAXPROCS": "2", "GOFLAGS": "-p=2", "GOENV": "off", "GOWORK": "off",
+           "GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local",
+           "GOPATH": str(home / "go"), "GOCACHE": str(home / "Library/Caches/go-build"),
+           "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_ALLOW_PROTOCOL": "file:https",
+           "GIT_SSH_COMMAND": "/usr/bin/false", "DEVELOPER_DIR": developer}
+    env["SDKROOT"] = subprocess.check_output(["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"],
+                                            env=env, text=True, timeout=15).strip()
+    def command(name, argv, cwd, timeout, command_env=env):
+        with (run / (name + ".log")).open("xb") as log:
+            result = subprocess.run(argv, cwd=cwd, env=command_env, stdout=log,
+                                    stderr=subprocess.STDOUT, timeout=timeout)
+        if result.returncode:
+            raise ValueError(name + " failed; see its retained log")
+    # Queue gets the real HOME; only the inner build receives the private HOME.
+    build = ["/usr/bin/env", "-i", *[key + "=" + value for key, value in env.items()],
+             "/usr/bin/nice", "-n", "15", "./swiftpm.sh", "build", "--skip-update", "--jobs", "2"]
+    command("swift-build", ["/usr/bin/caffeinate", "-d", "-i", str(queue), *build],
+            ROOT / "menubar", 3600, {"HOME": str(home), "PATH": env["PATH"]})
+    cli = run / "commandem"
+    command("cli-build", ["/usr/bin/nice", "-n", "15", "go", "build", "-buildvcs=false",
+                          "-o", str(cli), "./cmd/commandem"], ROOT, 900)
+    seed, launcher = read_module("demo_workspace"), read_module("demo_workspace_launch")
+    harbor = run / "harbor"
+    marker = seed.seed_workspace(harbor, dt.date(2026, 11, 11), environment={})
+    binding = launcher.prepare(harbor, ROOT / "menubar/.build/debug/CommandemMenuBar", cli)
+    desk = next(project for project in marker["projects"] if project["name"] == "Harbor Desk")
+    queued = {"agent": "codex", "run_id": "harbor-fixture-queued", "project": "Harbor Desk",
+              "task": "Synthetic fixture: plan reservation expiry checks", "mode": "plan", "phase": "queued",
+              "enqueued_at": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z"),
+              "started_at": "0001-01-01T00:00:00Z", "ended_at": "0001-01-01T00:00:00Z",
+              "mission_ref": "Harbor Desk@" + desk["mission_ids"][1]}
+    (harbor / "state/agents.json").write_text(json.dumps({"schema_version": 2, "agents": {}, "runs": [queued]}))
+    (harbor / "CAPTURE_FIXTURE.json").write_text(json.dumps({"purpose": "Synthetic capture fixture; no provider or passed gate",
+                                                            "queued_run": queued, "verified_outcomes": []}, indent=2))
+    output = harbor / "captures"
+    output.mkdir(mode=0o700)  # Never reuses an output directory.
+    capture_env = launcher.environment(harbor, binding)
+    capture_env.update(COMMANDEM_SEEDED_DEMO_CAPTURE="1", COMMANDEM_LIVE_SNAPSHOT=str(output))
+    app = harbor / "application/Commandem Demo.app/Contents/MacOS/CommandemDemo"
+    if launcher.digest(app, launcher.APP_MAX_BYTES) != binding["app_sha256"]:
+        raise ValueError("prepared app fingerprint changed")
+    with (run / "capture.log").open("xb") as log:
+        child = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", str(app)], cwd=harbor,
+                                 env=capture_env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            code = child.wait(timeout=300)
+        except subprocess.TimeoutExpired:
+            os.killpg(child.pid, signal.SIGTERM)
+            try:
+                child.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                os.killpg(child.pid, signal.SIGKILL)
+                child.wait(timeout=15)
+            code = 124
+    result = {"schema_version": 1, "app_exit": code, "production_base": BASE,
+              "harness_source": git("rev-parse", "HEAD"), "provider_turns": 0,
+              "visual_acceptance": "pending manual inspection", "images": []}
+    try:
+        summary = validate_summary(output)
+        result["images"] = summary["images"]
+        if code:
+            raise ValueError("capture application exited nonzero")
+    except (ValueError, OSError, json.JSONDecodeError) as error:
+        result["error"] = str(error)
+        (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
+        raise
+    (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
+    print("Ten complete composited images; visual review still required:", output, flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        print("Capture failed:", error, file=sys.stderr)
+        raise SystemExit(1)

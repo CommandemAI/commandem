@@ -4414,6 +4414,14 @@ struct CommandemWindowView: View {
                 }
             case "add": showingAdd = true
             case "project:next": stepSelection(1)
+#if DEBUG
+            // Existing live-snapshot driver: these commands affect only its
+            // isolated seeded window, never an ordinary app or owner state.
+            case "seededCapture:split" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
+                if let sel = selection { pinSecondPane(sel) }
+            case "seededCapture:single" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
+                hideSecondPane()
+#endif
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
             case "chatTab:close": CloseTabShortcut.performCurrent()
