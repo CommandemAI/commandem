@@ -12,7 +12,6 @@ import importlib.util
 import json
 import math
 import os
-import plistlib
 from pathlib import Path
 import shutil
 import signal
@@ -249,12 +248,8 @@ def main():
         harbor = theme_run / "harbor"
         marker = seed.seed_workspace(harbor, dt.date(2026, 11, 11), environment={})
         binding = launcher.prepare(harbor, ROOT / "menubar/.build/debug/CommandemMenuBar", cli)
-        # Establish the app's own preference domain before its first SwiftUI mount.
-        preferences = harbor / "home/Library/Preferences"
-        preferences.mkdir(mode=0o700, parents=True)
-        (harbor / "home/Library").chmod(0o700)
-        with (preferences / (binding["bundle_id"] + ".plist")).open("xb") as stream:
-            plistlib.dump({"commandem.appearanceMode": theme}, stream)
+        # NSArgumentDomain is process-local and available before SwiftUI mounts.
+        # A manually written bundle-domain plist was not observed by this app.
         desk = next(project for project in marker["projects"] if project["name"] == "Harbor Desk")
         queued = {"agent": "codex", "run_id": "harbor-fixture-queued", "project": "Harbor Desk",
                   "task": "Synthetic fixture: plan reservation expiry checks", "mode": "plan", "phase": "queued",
@@ -275,7 +270,8 @@ def main():
         protocol_error = None
         with (theme_run / "capture.log").open("xb") as log:
             # nice execs the app, so this PID remains the request's exact process.
-            child = subprocess.Popen(["/usr/bin/nice", "-n", "15", str(app)], cwd=harbor, env=capture_env,
+            child = subprocess.Popen(["/usr/bin/nice", "-n", "15", str(app),
+                                      "-commandem.appearanceMode", theme], cwd=harbor, env=capture_env,
                                      stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             awake = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-w", str(child.pid)],
                                      stdout=log, stderr=subprocess.STDOUT)
