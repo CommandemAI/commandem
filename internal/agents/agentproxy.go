@@ -882,6 +882,20 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	if agent.Name() == "gemini" && opts.AgentHome != "" {
 		cmd.Env = geminibin.EnvAt(cmd.Path, opts.AgentHome)
 	}
+	if agent.Name() == "gemini" && GeminiKeyReady() {
+		// A configured API key must select the key route even when the user's
+		// own settings say oauth-personal (geminikeyhome.go).
+		keyHome, cleanup, err := geminiKeyAuthHome(opts.AgentHome)
+		if err != nil {
+			return "", err
+		}
+		defer cleanup()
+		base := cmd.Env
+		if base == nil {
+			base = os.Environ()
+		}
+		cmd.Env = withEnvVar(base, "GEMINI_CLI_HOME", keyHome)
+	}
 	if opts.Unattended {
 		// The child inherits the unattended marker exactly as a claude child
 		// spawned by RunTurn does (agentSelfGate, the plugin gate, and the
@@ -1458,6 +1472,7 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 			return []ChatEvent{{Event: "error", Message: message, Ts: ts}}, ""
 		}
 		RecordGeminiQuotaObservation("", true, now)
+		ClearGeminiIneligibleObservation()
 		return []ChatEvent{{Event: "result", Ts: ts, PromptTokens: e.Stats.InputTokens, OutputTokens: e.Stats.OutputTokens}}, ""
 	}
 	return nil, ""

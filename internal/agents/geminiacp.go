@@ -86,27 +86,22 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 	}
 	var authOverrideDir string
 	env := geminiEnvAt(opts.AgentHome)
+	writable := []string{opts.WorkingDir, geminiDir}
 	if GeminiKeyReady() {
-		// System settings have documented highest precedence in Gemini CLI.
-		// Point this process at a private, key-free override so an explicitly
-		// configured API key works even when the user's interactive CLI remains
-		// set to the now-unsupported oauth-personal method. HOME and the real
-		// transcript archive stay unchanged, and the user settings file is never
-		// rewritten or raced.
-		authOverrideDir, err = os.MkdirTemp("", "commandem-gemini-settings")
+		// Select the API-key route through a throwaway GEMINI_CLI_HOME holding
+		// a settings copy with only the auth type forced (geminikeyhome.go).
+		// The previous system-settings override is rejected by Gemini CLI 0.66
+		// unless root-owned. The user's settings are only read; sessions still
+		// land in the real archive through symlinks.
+		authOverrideDir, _, err = geminiKeyAuthHome(opts.AgentHome)
 		if err != nil {
 			_ = proxy.Close()
-			return nil, func() {}, fmt.Errorf("Gemini ACP auth override: %w", err)
+			return nil, func() {}, err
 		}
-		authSettings := filepath.Join(authOverrideDir, "settings.json")
-		if err = os.WriteFile(authSettings, []byte(`{"security":{"auth":{"selectedType":"gemini-api-key"}}}`), 0600); err != nil {
-			_ = proxy.Close()
-			_ = os.RemoveAll(authOverrideDir)
-			return nil, func() {}, fmt.Errorf("Gemini ACP auth override: %w", err)
-		}
-		env = append(env, "GEMINI_CLI_SYSTEM_SETTINGS_PATH="+authSettings)
+		env = withEnvVar(env, "GEMINI_CLI_HOME", authOverrideDir)
+		writable = append(writable, authOverrideDir)
 	}
-	name, args, ok := sandbox.WrapConfined(bin, geminiACPArgs(opts), []string{opts.WorkingDir, geminiDir})
+	name, args, ok := sandbox.WrapConfined(bin, geminiACPArgs(opts), writable)
 	if !ok {
 		_ = proxy.Close()
 		_ = os.RemoveAll(authOverrideDir)
@@ -134,6 +129,15 @@ func geminiACPRequestError(method, message string) (err error) {
 	detail := oneLineTrunc(message, 1000)
 	lower := strings.ToLower(detail)
 	switch {
+	case GeminiMessageIsIneligible(detail):
+		// Server-side rejection of the consumer Google sign-in (same wording
+		// as the headless path). Commandem sends protocolVersion 1 and a
+		// clientInfo that the CLI accepts at initialize; neither is the
+		// cause, and upgrading the CLI does not lift it.
+		if GeminiKeyReady() {
+			return fmt.Errorf("Gemini rejected the consumer Google sign-in even though an API key is set, so the key route was not used for this turn. This is not a Commandem or CLI-version problem; check that the key is valid and run `commandem model --agent gemini --check-account --json` (%s)", detail)
+		}
+		return fmt.Errorf("Gemini rejected the consumer Google sign-in: Google no longer supports it for Gemini CLI. This is not a Commandem or CLI-version problem; set GEMINI_API_KEY (Commandem then selects the key route), or use Antigravity for consumer access (%s)", detail)
 	case strings.Contains(lower, "unsupported_client") || strings.Contains(lower, "unsupported client"):
 		return fmt.Errorf("Gemini authentication failed: Google rejected the consumer OAuth client. Use Antigravity for consumer access, or configure GEMINI_API_KEY/Vertex credentials for Gemini CLI (%s)", detail)
 	case strings.Contains(lower, "authentication required") || strings.Contains(lower, "api key is missing"):
@@ -150,10 +154,14 @@ func geminiACPRequestError(method, message string) (err error) {
 // same launch, same error vocabulary, same "gemini" grant/evidence provider
 // string -- only the session/permission engine itself is now shared code.
 func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (string, error) {
-	return runACPApprovalTurn(ctx, acpConfig{
+	sid, err := runACPApprovalTurn(ctx, acpConfig{
 		provider:        "gemini",
 		display:         "Gemini",
 		buildCommand:    geminiACPCommand,
 		mapRequestError: geminiACPRequestError,
 	}, opts, resume, prompt, emit)
+	if err == nil {
+		ClearGeminiIneligibleObservation()
+	}
+	return sid, err
 }
