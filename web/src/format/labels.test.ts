@@ -16,7 +16,10 @@ import {
   formatMissionStatus,
   formatReceiptStats,
   formatRunPhase,
+  formatRunAgent,
+  formatRunMission,
   formatRunTask,
+  formatRunTime,
   formatSwarmStatus,
   formatSwarmSubtitle,
   formatSwarmVerdict,
@@ -414,4 +417,16 @@ test("formatSwarmWorkerStats: turns/cost/duration joined, omitting absent fields
 
 test("formatSwarmSubtitle: origin + worker counts in plain language", () => {
   assert.equal(formatSwarmSubtitle(makeSwarmRow({ origin: "orchestrate" })), "Orchestrate · No workers yet");
+});
+
+test("formatRunAgent / formatRunMission / formatRunTime: plain words, empty when unknown", () => {
+  assert.equal(formatRunAgent("codex"), "Codex");
+  assert.equal(formatRunAgent("acp:custom"), "acp:custom");
+  assert.equal(formatRunAgent(""), "");
+  assert.equal(formatRunMission("alpha@m-12345678"), "Mission m-12345678");
+  assert.equal(formatRunMission("alpha#3"), "Mission #3");
+  assert.equal(formatRunMission(undefined), "");
+  assert.equal(formatRunTime(makeRunRow({})), "");
+  assert.equal(formatRunTime(makeRunRow({ enqueued_at: new Date().toISOString() })), "Queued just now");
+  assert.equal(formatRunTime(makeRunRow({ started_at: new Date().toISOString() })), "Started just now");
 });

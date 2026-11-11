@@ -71,7 +71,7 @@ export function QueueScreen(props: {
   const shownTerminal = finished.length;
   const totalTerminal = Math.max(total - inFlight.length, shownTerminal);
   const killDisabledReason = !canDispatch
-    ? "This device is read-only (scope=read); re-pair with dispatch scope to stop a run."
+    ? "Read-only device."
     : (dispatchBlockedReason ?? undefined);
 
   return (
@@ -88,6 +88,12 @@ export function QueueScreen(props: {
       >
         Swarms &rarr;
       </button>
+      {!canDispatch && (
+        <div className="banner banner-info">
+          This device is read-only (scope=read), so runs cannot be stopped from here. Re-pair with dispatch scope
+          to enable Stop.
+        </div>
+      )}
       {dispatchBlockedReason && <div className="banner banner-info">{dispatchBlockedReason}</div>}
 
       <section className="section">
