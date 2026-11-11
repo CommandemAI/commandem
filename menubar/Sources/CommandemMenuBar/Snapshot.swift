@@ -4809,6 +4809,12 @@ enum Snapshot {
             c.pinned = e.6 ? true : nil
             missionsListCards.append(c)
         }
+        // The Plan filters live in the shared defaults domain; render from a clean one.
+        let priorMissionsTheater = UserDefaults.standard.object(forKey: "commandem.plan.theater") as? String
+        UserDefaults.standard.removeObject(forKey: "commandem.plan.theater")
+        defer {
+            if let priorMissionsTheater { UserDefaults.standard.set(priorMissionsTheater, forKey: "commandem.plan.theater") }
+        }
         for (tag, width, height) in [("narrow", 650.0, 640.0), ("wide", 1500.0, 760.0)] {
             for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
                 shot("23-plan-missions-\(tag)-\(suffix)", into: dir, size: CGSize(width: width, height: height)) {

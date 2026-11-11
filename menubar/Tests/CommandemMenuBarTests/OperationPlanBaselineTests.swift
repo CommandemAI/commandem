@@ -45,9 +45,10 @@ final class OperationPlanBaselineTests: XCTestCase {
         // The persisted mode value "Board" is displayed as "Kanban"; that slot
         // must show "Kanban" and the PERSISTED name is reported so callers
         // compare raw modes.
-        let choices = ["Table", "Board", "Timeline", "Dependencies"]
+        // Missions (the default list, Mission m-8ec6871c) leads the toggle.
+        let choices = ["Missions", "Table", "Board", "Timeline", "Dependencies"]
         func matchesSlot(_ label: String?, _ index: Int) -> Bool {
-            index == 1 ? label == "Kanban" : label == choices[index]
+            index == 2 ? label == "Kanban" : label == choices[index]
         }
         let matches = try nativeViews(fixture.host).compactMap { $0 as? NSSegmentedControl }.filter { control in
             control.segmentCount == choices.count && choices.indices.allSatisfy { matchesSlot(control.label(forSegment: $0), $0) }
