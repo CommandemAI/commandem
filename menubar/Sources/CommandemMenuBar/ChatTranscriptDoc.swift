@@ -574,7 +574,12 @@ enum TranscriptDoc {
             // accent-tinted label sits directly above the same-tinted bubble. 7pt
             // gives the label clear air above the box. Paint/paragraph attribute
             // only -- no layout-structure change.
-            let headerPara = para(before: grouped ? 8 : 16, spacing: 7, align: align)
+            // The label stays on the bubble's trailing side even when the text
+            // inside a multi-line bubble reads left-aligned.
+            let headerAlign: NSTextAlignment =
+                (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
+                : (isUser ? .right : .natural)
+            let headerPara = para(before: grouped ? 8 : 16, spacing: 7, align: headerAlign)
             let header = NSMutableAttributedString()
             if !grouped || (isUser && presentation.caption != nil) {
                 if style.showSender || (isUser && presentation.caption != nil) {
