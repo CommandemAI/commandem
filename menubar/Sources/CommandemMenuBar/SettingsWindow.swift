@@ -309,7 +309,7 @@ struct SettingsWindowView: View {
     private var sendAtReset = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
-    @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
+    @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "off"
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
@@ -644,15 +644,15 @@ struct SettingsWindowView: View {
                 // already spells out each mode in full, so the option text does
                 // not have to carry the explanation as well; it only has to
                 // distinguish the three, which it now does at any width.
-                Picker("Guarded auto after restart", selection: $fullAutoRestartMode) {
-                    Text("Continue interrupted chats").tag("all")
-                    Text("Continue visible chats").tag("current")
-                    Text("Resume, don't continue").tag("off")
+                Picker("Send a message after restart", selection: $fullAutoRestartMode) {
+                    Text("Armed chats").tag("all")
+                    Text("Visible armed chats").tag("current")
+                    Text("No message").tag("off")
                 }
                 Text(fullAutoRestartMode == "all"
-                    ? "Previously live, still-open tabs resume their exact saved sessions, at most two starts at a time. Chats cut off mid-turn receive one continuation, whether or not guarded auto was armed. Privacy, Stop, account and usage-limit gates still apply."
+                    ? "Previously live, still-open tabs resume their exact saved sessions, at most two starts at a time. Only explicitly armed chats interrupted mid-turn may send one continuation, at most once per conversation. Privacy, Stop, account and usage-limit gates still apply."
                     : (fullAutoRestartMode == "current"
-                        ? "Previously live, still-open tabs reattach to their exact sessions. Only interrupted chats visible at startup receive a continuation; background chats reattach without one."
+                        ? "Previously live, still-open tabs reattach to their exact sessions. Only explicitly armed, interrupted chats visible at startup may send a continuation, at most once per conversation; background chats reattach without one."
                         : "Previously live, still-open tabs reattach to their exact saved sessions without sending a continuation. Idle and closed tabs stay unstarted."))
                     .font(.caption)
                     .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
