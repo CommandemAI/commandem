@@ -238,7 +238,9 @@ func profileStatus777Refused(t *testing.T, code int, stdout, stderr string) {
 
 func profileStatus777Safe(t *testing.T, r map[string]any, output string) {
 	t.Helper()
-	allowed := map[string]bool{"agent": true, "account": true, "logged_in": true, "billing_kind": true, "method": true, "plan": true, "org_name": true, "configured": true, "evidence": true}
+	allowed := map[string]bool{"agent": true, "account": true, "logged_in": true, "billing_kind": true, "method": true, "plan": true, "org_name": true, "configured": true, "evidence": true,
+		// Gemini route report (75aa96e5f): key presence only, never the value.
+		"key_configured": true, "route": true, "last_auth_failure": true}
 	for key := range r {
 		if !allowed[key] {
 			t.Errorf("native field %q escaped public status projection", key)
