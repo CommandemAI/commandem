@@ -500,7 +500,9 @@ enum TranscriptDoc {
             let isUser = m.role == "user"
             let presentation = ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
                 historical: m.historical, text: m.text)
-            let displayText = presentation.body
+            // Reply-route plumbing is folded below the bubble (ReplyRoute).
+            let routeSplit = ReplyRoute.split(presentation.body)
+            let displayText = routeSplit.body
             // A carried CONTEXT SUMMARY is injected plumbing, not a real turn:
             // on resume, claude prepends a multi-thousand-char summary as a
             // role=user message. Rendered as an ordinary user bubble it filled
@@ -776,6 +778,26 @@ enum TranscriptDoc {
                         .underlineStyle: NSUnderlineStyle.single.rawValue,
                         .paragraphStyle: para(before: 2, align: align),
                     ]))
+            }
+        }
+        if m.role == "user", let route = ReplyRoute.split(
+            ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
+                                             historical: m.historical, text: m.text).body).route {
+            let dim = NSColor.tertiaryLabelColor
+            out.append(NSAttributedString(
+                string: expandedTool ? "\u{21B3} Reply route \u{25B4}\n" : "\u{21B3} Reply route \u{25BE}\n",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 10),
+                    .foregroundColor: dim,
+                    .link: linkURL(action: "tool", message: m.id),
+                    .paragraphStyle: para(before: 2, spacing: 2),
+                ]))
+            if expandedTool {
+                out.append(NSAttributedString(string: route + "\n", attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+                    .foregroundColor: dim,
+                    .paragraphStyle: para(spacing: 6, indent: 10),
+                ]))
             }
         }
         if m.messageBodyTruncated, m.role != "history_activity" {
