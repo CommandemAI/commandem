@@ -10,85 +10,113 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
-// An explicit pick of an oversized session is skipped ONCE: the fresh session
-// that continues it is recorded as the pick's redirect, so the next spawn
-// resumes that continuation instead of starting yet another fresh session and
-// repeating the oversize notice (owner, 2026-10-08: "commandem keeps saying
-// this"). Run 2 is the discriminating control -- before the redirect existed
-// it showed the notice again and passed no --resume.
-func TestOversizedPickResumesItsContinuationOnNextSpawn(t *testing.T) {
-	home := t.TempDir()
+// bigResumeFixture builds a synthetic session far larger than the old 150 MB
+// ceiling would allow at 1 MB, plus a fake claude that records its argv. The
+// transcript is sparse-extended so the test does not write hundreds of MB.
+func bigResumeFixture(t *testing.T, ceilingEnv string) (home, repo, sessDir, argsPath string) {
+	t.Helper()
+	home = t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
-	t.Setenv("COMMANDEM_CHAT_RESUME_MAX_MB", "1")
-	repo := t.TempDir()
-
-	sessDir := filepath.Join(home, ".claude", "projects", claude.EncodePath(repo))
+	t.Setenv("COMMANDEM_CHAT_RESUME_MAX_MB", ceilingEnv) // inert now; proves no gate reads it
+	repo = t.TempDir()
+	sessDir = filepath.Join(home, ".claude", "projects", claude.EncodePath(repo))
 	if err := os.MkdirAll(sessDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	const picked = "11111111-1111-4111-8111-111111111111"
-	const fresh = "22222222-2222-4222-8222-222222222222"
-	big := bytes.Repeat([]byte(`{"type":"user","message":{"role":"user","content":"x"}}`+"\n"), 40000) // ~2.2 MB
-	if err := os.WriteFile(filepath.Join(sessDir, picked+".jsonl"), big, 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	// Fake claude: records its args, writes its own (small) transcript the
-	// way the real CLI does, then answers one turn as session `fresh`.
-	argsPath := filepath.Join(t.TempDir(), "args")
+	argsPath = filepath.Join(t.TempDir(), "args")
 	bin := filepath.Join(t.TempDir(), "claude")
 	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsPath + "'\n" +
-		"printf '%s\\n' '{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}' >> '" +
-		filepath.Join(sessDir, fresh+".jsonl") + "'\n" +
 		"cat >/dev/null\n" +
-		"printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"" + fresh + "\"}'\n" +
-		"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"" + fresh + "\"}'\n"
+		"printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"22222222-2222-4222-8222-222222222222\"}'\n" +
+		"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"22222222-2222-4222-8222-222222222222\"}'\n"
 	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	return
+}
 
-	run := func() (args, out string) {
-		t.Helper()
-		var buf bytes.Buffer
-		err := Chat(t.Context(), ChatOpts{Project: "redirect-fixture", WorkingDir: repo, ResumeID: picked},
-			strings.NewReader("{\"text\":\"continue\"}\n"), &buf)
-		if err != nil {
-			t.Fatalf("chat: %v\n%s", err, buf.String())
-		}
-		a, rerr := os.ReadFile(argsPath)
-		if rerr != nil {
-			t.Fatal(rerr)
-		}
-		return string(a), buf.String()
+func writeBigTranscript(t *testing.T, dir, id string, extra int64) {
+	t.Helper()
+	path := filepath.Join(dir, id+".jsonl")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer f.Close()
+	// Filler head (a sparse hole reads as NULs, a junk line the reader skips),
+	// then real conversation lines at the TAIL where display reads from.
+	if err := f.Truncate(extra); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("\n"+`{"type":"user","message":{"role":"user","content":"first-tail-question"}}`+"\n"+
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"latest-tail-answer"}]}}`+"\n"), extra); err != nil {
+		t.Fatal(err)
+	}
+}
 
-	args1, out1 := run()
-	if !strings.Contains(out1, "too large to replay") {
-		t.Fatalf("first spawn must disclose the oversize skip:\n%s", out1)
+func runBigChat(t *testing.T, repo, resume, argsPath string) (args, out string) {
+	t.Helper()
+	var buf bytes.Buffer
+	err := Chat(t.Context(), ChatOpts{Project: "bigresume-fixture", WorkingDir: repo, ResumeID: resume, PagedHistoryDisplay: true},
+		strings.NewReader("{\"text\":\"continue\"}\n"), &buf)
+	if err != nil {
+		t.Fatalf("chat: %v\n%s", err, buf.String())
 	}
-	// The hello names the deliberate skip, so the app re-pins instead of
-	// retrying the doomed pick as if it were a transient resume failure.
-	if !strings.Contains(out1, `"skipped_resume":"`+picked+`"`) {
-		t.Fatalf("first spawn's hello must name the skipped pick:\n%s", out1)
+	a, rerr := os.ReadFile(argsPath)
+	if rerr != nil {
+		t.Fatal(rerr)
 	}
-	if strings.Contains(args1, picked) {
-		t.Fatalf("first spawn must not replay the oversized pick: %q", args1)
-	}
+	return string(a), buf.String()
+}
 
-	args2, out2 := run()
-	if strings.Contains(out2, "too large to replay") {
-		t.Fatalf("second spawn repeated the oversize notice instead of following the redirect:\n%s", out2)
+// An explicit pick of a very large transcript resumes THAT session: --resume
+// is passed, the hello reports it, no "too large" notice or skip appears, and
+// the newest rows plus a history_page event are shown. A stale oversize
+// redirect recorded by the removed size gate must not divert it.
+func TestExplicitPickOfHugeSessionResumesItself(t *testing.T) {
+	_, repo, sessDir, argsPath := bigResumeFixture(t, "1")
+	const picked = "11111111-1111-4111-8111-111111111111"
+	writeBigTranscript(t, sessDir, picked, 160<<20) // 160 MB sparse
+	store, err := LoadStore()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(out2, "skipped_resume") {
-		t.Fatalf("a followed redirect is a real resume, not a skip:\n%s", out2)
+	if err := store.SetOversizeRedirect(ChatSessionStoreKey("bigresume-fixture", "claude", ""), picked,
+		"33333333-3333-4333-8333-333333333333"); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(out2, `"resumed":"`+fresh+`"`) {
-		t.Fatalf("second spawn's hello must report the continuation it resumed:\n%s", out2)
+	args, out := runBigChat(t, repo, picked, argsPath)
+	if !strings.Contains(args, "--resume\n"+picked) {
+		t.Fatalf("picked session was not resumed, argv=%q", args)
 	}
-	if !strings.Contains(args2, "--resume\n"+fresh) {
-		t.Fatalf("second spawn must resume the continuation %s, got args %q", fresh, args2)
+	if !strings.Contains(out, `"resumed":"`+picked+`"`) || strings.Contains(out, "skipped_resume") {
+		t.Fatalf("hello must report the resume, not a skip:\n%s", out)
+	}
+	if strings.Contains(out, "too large") {
+		t.Fatalf("no size notice expected:\n%s", out)
+	}
+	if !strings.Contains(out, "latest-tail-answer") || !strings.Contains(out, `"event":"history_page"`) {
+		t.Fatalf("newest rows and history_page must be emitted:\n%s", out)
+	}
+}
+
+// @latest with a recorded last chat that is a huge file resumes it too.
+func TestLatestRecordedHugeSessionResumes(t *testing.T) {
+	_, repo, sessDir, argsPath := bigResumeFixture(t, "")
+	const last = "44444444-4444-4444-8444-444444444444"
+	writeBigTranscript(t, sessDir, last, 200<<20)
+	store, err := LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetLastChatSession("bigresume-fixture", last); err != nil {
+		t.Fatal(err)
+	}
+	args, out := runBigChat(t, repo, ResumeLatest, argsPath)
+	if !strings.Contains(args, "--resume\n"+last) || !strings.Contains(out, `"resumed":"`+last+`"`) {
+		t.Fatalf("recorded last chat not resumed: args=%q\n%s", args, out)
 	}
 }

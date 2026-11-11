@@ -89,5 +89,5 @@ audit and is excluded from the gap list.
 - `recipeRegistry` app pref == `COMMANDEM_RECIPE_REGISTRY` env: consistent.
 - Diagnostic env (RenderWatch thresholds incl. the new
   `COMMANDEM_STALL_THRESHOLD_SECONDS`, snapshot harnesses,
-  `COMMANDEM_CHAT_RESUME_MAX_MB`, POLARIS_CHAT_TIMING): dev-facing by
+  POLARIS_CHAT_TIMING): dev-facing by
   intent, documented in CLAUDE.md.
