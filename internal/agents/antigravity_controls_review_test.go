@@ -69,6 +69,14 @@ func TestAntigravityGateControlsAlwaysAskOnce(t *testing.T) {
 				}
 				d <- decisionLine{ConfirmID: p.ToolUseID, Decision: "deny", Scope: "project", Reason: "control-file-deny"}
 				got := fcCall(t, g, d, e, f, p.ToolUseID, "")
+				switch kind {
+				case "file", "alias", "redirect", "continued_redirect", "tee":
+					// Mission m-50e4a6ae: the hook config is denied outright, no card.
+					if got.reply.Decision != "deny" || len(got.confirms) != 0 {
+						t.Errorf("hook config write must be denied without a card: %s cards=%d", got.reply.Decision, len(got.confirms))
+					}
+					return
+				}
 				if got.reply.Decision != "deny" || len(got.confirms) != 1 || len(d) != 0 {
 					t.Errorf("protected call must consume a decision: %s cards=%d queued=%d", got.reply.Decision, len(got.confirms), len(d))
 				}
@@ -94,8 +102,8 @@ func TestAntigravityGateControlAllowDoesNotSaveGrant(t *testing.T) {
 			f, p := targetDraftForward(t, g, "write_file", map[string]any{"Path": ".agents/hooks.json"})
 			d <- decisionLine{ConfirmID: p.ToolUseID, Decision: "allow", Scope: "project"}
 			got := fcCall(t, g, d, e, f, p.ToolUseID, "")
-			if got.reply.Decision != "allow" || len(got.confirms) != 1 || len(d) != 0 {
-				t.Error("control Allow must consume a real card")
+			if got.reply.Decision != "deny" || len(got.confirms) != 0 {
+				t.Error("hook config write must be denied outright, even if a human Allow is queued")
 			}
 			grants, err := policy.ReadGrants()
 			if err != nil {
