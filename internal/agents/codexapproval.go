@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
@@ -90,9 +91,20 @@ type codexPendingApproval struct {
 	evidence          *interactionevents.ApprovalLifecycle
 	presented         bool
 }
-type codexStderr struct{ data []byte }
+type codexStderr struct {
+	mu   sync.Mutex
+	data []byte
+}
+
+func (w *codexStderr) snapshot() []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]byte(nil), w.data...)
+}
 
 func (w *codexStderr) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	n := len(p)
 	if left := 16384 - len(w.data); left > 0 {
 		if len(p) > left {
