@@ -3387,6 +3387,21 @@ final class HoverBarButton: NSView {
 /// card's header (the Copy control). Flipped coordinates (y grows downward,
 /// as in NSTextView). Testable without a text view.
 enum HoverBarPlacement {
+    /// Design review 2026-11-11 (macOS #1): the bar used to sit vertically
+    /// centered on the bubble's right edge, which put it on top of the last
+    /// words of the message it acts on. It now floats OUTSIDE the bubble --
+    /// right-aligned just above its top edge, or just below when there is no
+    /// room above (the first message) -- so no bubble text is ever covered.
+    /// `gap` clears the bubble fill, which extends ~5pt past the glyph rect.
+    /// Flipped coordinates (y grows downward).
+    static func outside(size: CGSize, bubble: NSRect, bounds: NSRect, gap: CGFloat = 6) -> NSRect {
+        let x = min(max(bounds.minX, bubble.maxX - size.width), max(bounds.minX, bounds.maxX - size.width))
+        var y = bubble.minY - gap - size.height
+        if y < bounds.minY { y = bubble.maxY + gap }
+        y = min(y, max(bounds.minY, bounds.maxY - size.height))
+        return NSRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
     /// Returns `bar` unchanged when it overlaps no header; otherwise the same
     /// rect moved to sit just BELOW the lowest overlapped header (the code body
     /// beneath has no controls), clamped to `bounds`. If that would leave the
@@ -3484,32 +3499,23 @@ final class HoverTextView: TranscriptTextView {
                          longestEffectiveRange: &full,
                          in: NSRange(location: 0, length: ts.length))
         if let bubble = bubbleTightRect(for: full) {
-            // RIGHT-ALIGNED, VERTICALLY CENTERED on the message it acts on
-            // (owner, 2026-08-29: "aligned horizontally right but vertically
-            // center on the text it's supposed to apply to"). The bar's right
-            // edge meets the bubble's right edge; its vertical center meets the
-            // bubble's. The stored offset stays a draggable global fine-tune.
-            let anchorX = bubble.maxX - size.width
-            let anchorY = bubble.midY - size.height / 2
-            var x = anchorX + off.x
-            var y = anchorY + off.y
-            x = min(max(0, x), max(0, bounds.width - size.width))
-            y = min(max(0, y), max(0, bounds.height - size.height))
-            // A code card's header carries its own control (the Copy chip) at
-            // the card's RIGHT edge -- exactly where this bar floats. When the
-            // bar would cover a header, drop it to just under that header
-            // (over the code body, which has no controls). Owner, 2026-09-17:
-            // "I couldn't click the copy button because the overlay covered it".
-            y = HoverBarPlacement.avoidingHeaders(
-                bar: NSRect(x: x, y: y, width: size.width, height: size.height),
-                headers: codeHeaderRects(in: full), bounds: bounds).origin.y
+            // OUTSIDE the bubble, right-aligned above its top edge (below for
+            // the first message): the bar must never cover message text
+            // (design review 2026-11-11). The stored offset is now a
+            // horizontal-only fine-tune: a vertical nudge could push the bar
+            // back over the text, so y always comes from the placement.
+            let anchor = HoverBarPlacement.outside(size: size, bubble: bubble, bounds: bounds)
+            let anchorX = anchor.origin.x
+            let anchorY = anchor.origin.y
+            let x = min(max(0, anchorX + off.x), max(0, bounds.width - size.width))
+            let y = anchorY
             b.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
             // A drag stores the DELTA FROM THE ANCHOR (the setter clamps it to
             // the fine-tune band) -- never a corner-relative distance, which is
             // what pinned the bar to the pane corner (see onMoved's doc).
             b.onMoved = { f in
                 ChatAppearancePrefs.setHoverBarOffset(
-                    CGPoint(x: f.origin.x - anchorX, y: f.origin.y - anchorY))
+                    CGPoint(x: f.origin.x - anchorX, y: 0))
             }
             addSubview(b)
         } else {
