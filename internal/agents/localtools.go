@@ -7,15 +7,18 @@ package agents
 // after the resulting decision.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/childenv"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -370,6 +373,9 @@ func localReadFile(path string, offset, limit int) localchat.ToolResult {
 }
 
 func localSearch(ctx context.Context, path, query, glob string) localchat.ToolResult {
+	if _, err := exec.LookPath("rg"); err != nil {
+		return localSearchFallback(ctx, path, query, glob)
+	}
 	args := []string{"--line-number", "--color", "never", "--max-count", "200"}
 	if glob != "" {
 		args = append(args, "--glob", glob)
@@ -477,4 +483,99 @@ func (w *cappedOutput) String() string {
 		return w.buf.String() + "\n... output truncated by Commandem\n"
 	}
 	return w.buf.String()
+}
+
+// localSearchFallback is the bounded pure-Go search used when ripgrep is not
+// installed. File selection is `git ls-files -co --exclude-standard` (so
+// .gitignore is honoured) inside a work tree, else a walk that skips VCS and
+// dependency directories. Files over 1 MiB or containing NUL are skipped, and
+// output stops at 200 matches or 128 KiB.
+func localSearchFallback(ctx context.Context, path, query, glob string) localchat.ToolResult {
+	re, err := regexp.Compile(query)
+	if err != nil {
+		re = regexp.MustCompile(regexp.QuoteMeta(query))
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return localToolError("Search failed: ", err)
+	}
+	base := path
+	var files []string
+	if !info.IsDir() {
+		base = filepath.Dir(path)
+		files = []string{path}
+	} else {
+		cmd := exec.CommandContext(ctx, "git", "-C", path, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+		if out, gerr := cmd.Output(); gerr == nil {
+			for _, rel := range strings.Split(string(out), "\x00") {
+				if rel != "" {
+					files = append(files, filepath.Join(path, rel))
+				}
+			}
+		} else {
+			_ = filepath.WalkDir(path, func(p string, d fs.DirEntry, werr error) error {
+				if werr != nil || ctx.Err() != nil {
+					return nil
+				}
+				if d.IsDir() {
+					switch d.Name() {
+					case ".git", "node_modules", ".build", "vendor":
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				files = append(files, p)
+				return nil
+			})
+		}
+	}
+	var out strings.Builder
+	matches := 0
+	for _, f := range files {
+		if ctx.Err() != nil || matches >= 200 || out.Len() > 128*1024 {
+			break
+		}
+		if glob != "" {
+			if ok, _ := filepath.Match(glob, filepath.Base(f)); !ok {
+				continue
+			}
+		}
+		fi, err := os.Lstat(f)
+		if err != nil || !fi.Mode().IsRegular() || fi.Size() > 1<<20 {
+			continue
+		}
+		fh, err := os.Open(f)
+		if err != nil {
+			continue
+		}
+		rel, rerr := filepath.Rel(base, f)
+		if rerr != nil {
+			rel = f
+		}
+		sc := bufio.NewScanner(fh)
+		sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+		perFile := 0
+		for n := 1; sc.Scan(); n++ {
+			line := sc.Text()
+			if strings.IndexByte(line, 0) >= 0 {
+				break // binary
+			}
+			if re.MatchString(line) {
+				fmt.Fprintf(&out, "%s:%d:%s\n", rel, n, line)
+				matches++
+				perFile++
+				if perFile >= 200 || matches >= 200 || out.Len() > 128*1024 {
+					break
+				}
+			}
+		}
+		fh.Close()
+	}
+	if matches == 0 {
+		return localchat.ToolResult{Text: "No matches found."}
+	}
+	if matches >= 200 || out.Len() > 128*1024 {
+		out.WriteString("... output truncated by Commandem\n")
+	}
+	return localchat.ToolResult{Text: out.String()}
 }
