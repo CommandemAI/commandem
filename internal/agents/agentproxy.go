@@ -941,6 +941,13 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	var terminal *ChatEvent
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	var lingerTimer *time.Timer
+	var lingerFired atomic.Bool
+	defer func() {
+		if lingerTimer != nil {
+			lingerTimer.Stop()
+		}
+	}()
 	for sc.Scan() {
 		evts, sid := agent.MapEvent(sc.Bytes(), time.Now())
 		if sid != "" && sid != announcedID {
@@ -958,10 +965,32 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 			if e.Event == "result" || e.Event == "error" {
 				copy := e
 				terminal = &copy
+				// goose's extension helpers can inherit stdout and outlive the
+				// process after the turn is complete, so EOF may never come.
+				// The terminal event is the completion signal: bound the wait.
+				if lingerTimer == nil {
+					if grace := turnLingerGrace(agent); grace > 0 {
+						lingerTimer = time.AfterFunc(grace, func() {
+							lingerFired.Store(true)
+							_ = cmd.Cancel()
+							_ = stdout.Close()
+						})
+					}
+				}
 			} else {
 				emit(e)
 			}
 		}
+	}
+	if lingerFired.Load() && terminal != nil {
+		// Leftover descendants were reaped after a completed turn; the closed
+		// pipe is expected, not a read failure.
+		_ = cmd.Wait()
+		if ctx.Err() != nil {
+			return sessionID, ctx.Err()
+		}
+		emit(*terminal)
+		return sessionID, nil
 	}
 	if sc.Err() != nil {
 		// A scanner limit/error must stop the producer before Wait, or a
@@ -996,6 +1025,17 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	}
 	emit(*terminal)
 	return sessionID, nil
+}
+
+// turnLingerGraceForGoose bounds how long a finished goose turn may keep the
+// stdout pipe open (extension subprocesses inheriting it).
+var turnLingerGraceForGoose = 3 * time.Second
+
+func turnLingerGrace(agent TurnAgent) time.Duration {
+	if agent.Name() == "goose" {
+		return turnLingerGraceForGoose
+	}
+	return 0
 }
 
 // acquireAgentTurnSlot absorbs the short provider-handoff race between the UI
