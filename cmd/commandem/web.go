@@ -1001,6 +1001,8 @@ func runToWebJSON(run *agents.AgentRun, node, live string) webRunJSON {
 		OutTokens: run.OutTokens, Node: node, Live: live,
 		StartedAt: rfc3339OrEmpty(run.StartedAt),
 		SwarmID:   run.SwarmID, SwarmWorker: run.SwarmWorker,
+		Agent: run.Agent, MissionRef: run.MissionRef,
+		EnqueuedAt: rfc3339OrEmpty(run.EnqueuedAt),
 	}
 }
 

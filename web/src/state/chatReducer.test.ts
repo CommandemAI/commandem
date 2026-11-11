@@ -145,3 +145,26 @@ test("active request: a tool result pairs across later narration within its own 
   assert.equal(messages[1].details?.[0]?.output, "Synthetic result");
   assert.equal(messages[2].text, "Second narration");
 });
+
+import { ensureMessageIds } from "./chatReducer";
+
+// Trigger: the transcript keyed rows by array index, so a bubble's identity
+// (fold state, expanded details) was tied to its position, not itself.
+test("ensureMessageIds: gives every message a unique id and never re-ids one that has it", () => {
+  const first = ensureMessageIds([{ role: "user", text: "a" }, { role: "assistant", text: "b" }]);
+  assert.equal(new Set(first.map((m) => m.id)).size, 2);
+  const again = ensureMessageIds(first);
+  assert.deepEqual(again.map((m) => m.id), first.map((m) => m.id));
+});
+
+test("ensureMessageIds: a streaming bubble keeps its id through deltas and finalize", () => {
+  const start = ensureMessageIds([{ role: "user", text: "hi", clientRequest: REQUEST }]);
+  const streaming = ensureMessageIds(appendStreamingDelta(start, "Hel", REQUEST));
+  const id = streaming[1].id;
+  assert.ok(id);
+  const more = ensureMessageIds(appendStreamingDelta(streaming, "Hello", REQUEST));
+  assert.equal(more[1].id, id);
+  const done = ensureMessageIds(finalizeAssistantMessage(more, "Hello!", REQUEST));
+  assert.equal(done[1].id, id);
+  assert.equal(done.length, 2);
+});

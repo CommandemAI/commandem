@@ -1,15 +1,18 @@
 import React from "react";
 import type { ProjectRow } from "../api/types";
 import { formatAttentionReason, formatGitState, formatSuggestion } from "../format/labels";
-import { ActionButton } from "./ActionButton";
+import type { DispatchGate } from "../state/dispatchGate";
+import { ProjectActions } from "./ProjectActions";
 
 export function ProjectCard(props: {
   project: ProjectRow;
   showReason?: boolean;
   onOpenDetail: (name: string) => void;
   onDispatch: (action: string, project: string, flags?: Record<string, string>) => void;
+  onChat: (name: string) => void;
+  gate: DispatchGate;
 }): React.ReactElement {
-  const { project, showReason, onOpenDetail, onDispatch } = props;
+  const { project, showReason, onOpenDetail, onDispatch, onChat, gate } = props;
   const gitState = formatGitState(project);
   const suggestion = formatSuggestion(project);
   const reason = showReason ? formatAttentionReason(project.attention_reason) : "";
@@ -31,15 +34,12 @@ export function ProjectCard(props: {
           {gitState && <div className="card-git">{gitState}</div>}
           {suggestion && <div className="card-suggest">{suggestion}</div>}
         </div>
-        <div className="card-actions">
-          <ActionButton label="Mute" onClick={() => onDispatch("ack", project.name)} />
-          <ActionButton label="Snooze" onClick={() => onDispatch("snooze", project.name)} />
-          <ActionButton
-            label="Open"
-            variant="primary"
-            onClick={() => onDispatch("open", project.name)}
-          />
-        </div>
+        <ProjectActions
+          project={project.name}
+          gate={gate}
+          onChat={() => onChat(project.name)}
+          onDispatch={(action) => onDispatch(action, project.name)}
+        />
       </div>
     </div>
   );
