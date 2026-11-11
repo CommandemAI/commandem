@@ -246,6 +246,8 @@ func cliProbeHelpContract(agent string) (flags, commands []string, qualified boo
 		return []string{"--output-format", "--disable-slash-commands"}, nil, true
 	case "aider": // https://aider.chat/docs/config/options
 		return []string{"--model", "--message"}, nil, true
+	case "muse": // verified against installed muse 1.4.15 `muse --help`
+		return nil, []string{"serve", "exec", "login"}, true
 	case "gh": // https://cli.github.com/manual/gh
 		return nil, []string{"auth", "repo", "release"}, true
 	case "goose":
@@ -277,6 +279,10 @@ func parseCLIProbeVersion(agent, output string) string {
 		prefix = `(?:(?:GitHub Copilot(?: CLI)?|copilot)\s+)?v?`
 	case "aider":
 		prefix = `aider\s+v?`
+	case "muse":
+		// `muse --version` prints "Muse Code 1.4.15 (1.4.15-R8339.1)".
+		prefix = `Muse Code\s+v?`
+		suffix = `(?:\s+\([0-9A-Za-z.+-]+\))?`
 	case "goose":
 		prefix = `(?:goose\s+)?v?`
 	case "gh":

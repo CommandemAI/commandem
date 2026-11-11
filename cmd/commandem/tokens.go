@@ -172,7 +172,7 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 // archiveNotReadAgents are agents commandem dispatches to that keep no local
 // token record it can read. They are reported "not_read" (unknown), never zero.
 var archiveNotReadAgents = []tokens.ArchiveNotRead{
-	{Name: "aider"}, {Name: "copilot"}, {Name: "goose"}, {Name: "grok"}, {Name: "local"},
+	{Name: "aider"}, {Name: "copilot"}, {Name: "goose"}, {Name: "grok"}, {Name: "muse"}, {Name: "local"},
 	{Name: "antigravity", Reason: "its per-conversation transcript.jsonl carries per-step tokens but no working directory, so usage cannot be attributed to a project (and per-step vs cumulative semantics are unverified)"},
 }
 

@@ -85,6 +85,10 @@ func RegistryForPlatform(goos, goarch string) []Target {
 			LatestSource: LatestSource{Kind: SourceGitHub, URL: "https://api.github.com/repos/aaif-goose/goose/releases/latest", Channel: "latest_stable"}},
 		{ID: "gh", Label: "GitHub CLI", Binary: "gh", LatestSource: LatestSource{Kind: SourceGitHub, URL: "https://api.github.com/repos/cli/cli/releases/latest", Channel: "latest_stable"}},
 		{ID: "antigravity", Label: "Antigravity", Binary: "agy", LatestSource: agy},
+		// Meta Muse is installed from a vendor script (dev.meta.ai/install.sh)
+		// with no public version feed Commandem has verified, so the latest
+		// version is an explicit unknown rather than an invented channel.
+		{ID: "muse", Label: "Meta Muse", Binary: "muse", LatestSource: LatestSource{Kind: SourceNone, Reason: "no_public_release_channel"}},
 		{ID: "local", Label: "Local", LatestSource: LatestSource{Kind: SourceNone, Reason: "no_standalone_cli"}},
 	}
 	for i := range targets {
