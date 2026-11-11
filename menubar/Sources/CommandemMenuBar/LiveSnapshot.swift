@@ -807,6 +807,52 @@ enum LiveSnapshot {
     }
 
 #if DEBUG
+    /// Weak observation of the actual pane-owned presentation, capture only.
+    /// This neither creates a history controller nor changes product authority.
+    @MainActor private final class SeededHistoryRegistration {
+        weak var chat: CommandemChat?
+        weak var owner: ChatHistoryOwnerBox?
+        weak var presentation: ChatHistoryPresentation?
+        let project: String
+        let generation: Int
+        init(chat: CommandemChat, project: String, owner: ChatHistoryOwnerBox,
+             presentation: ChatHistoryPresentation) {
+            self.chat = chat; self.project = project; self.owner = owner
+            self.presentation = presentation; generation = chat.generation
+        }
+    }
+    @MainActor private static var seededHistoryRegistrations: [ObjectIdentifier: [SeededHistoryRegistration]] = [:]
+
+    @MainActor static func registerSeededHistoryCapture(chat: CommandemChat, project: String,
+        owner: ChatHistoryOwnerBox, presentation: ChatHistoryPresentation) {
+        guard SeededDemoWorkspace.context != nil,
+              ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1", enabled else { return }
+        unregisterSeededHistoryCapture(owner: owner)
+        let key = ObjectIdentifier(chat)
+        seededHistoryRegistrations[key, default: []].append(.init(chat: chat, project: project,
+            owner: owner, presentation: presentation))
+    }
+    @MainActor static func unregisterSeededHistoryCapture(owner: ChatHistoryOwnerBox) {
+        for key in Array(seededHistoryRegistrations.keys) {
+            seededHistoryRegistrations[key]?.removeAll {
+                $0.owner === owner || $0.owner == nil || $0.chat == nil || $0.presentation == nil
+            }
+            if seededHistoryRegistrations[key]?.isEmpty == true { seededHistoryRegistrations.removeValue(forKey: key) }
+        }
+    }
+    @MainActor private static func mountedSeededHistory(chat: CommandemChat,
+                                                       project: String) -> ChatHistoryPresentation? {
+        guard SeededDemoWorkspace.context != nil,
+              ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1", enabled else { return nil }
+        let matches = (seededHistoryRegistrations[ObjectIdentifier(chat)] ?? []).compactMap { entry -> ChatHistoryPresentation? in
+            guard entry.chat === chat, entry.project == project, entry.generation == chat.generation,
+                  let actualOwner = entry.owner?.owner(), actualOwner.chat === chat, actualOwner.project == project,
+                  let presentation = entry.presentation, presentation.isAvailable else { return nil }
+            return presentation
+        }
+        return matches.count == 1 ? matches[0] : nil // ambiguous mounts are not an authority
+    }
+
     /// Fixed synthetic dialogue, never a provider result or a claim of completed work.
     @MainActor static func seededHeroMessages() -> [CommandemChat.ChatMessage] {
         let turns = [
@@ -914,6 +960,40 @@ enum LiveSnapshot {
         guard chat.messages.count == 8, !chat.isRunning, !chat.connected else {
             throw setupCaptureFailure("four-turn fixture changed or provider started")
         }
+        func photograph(_ name: String, window target: NSWindow) async throws {
+            guard target.isVisible, target.windowNumber > 0, target.contentView != nil else {
+                throw setupCaptureFailure("external capture requires own visible window")
+            }
+            let ordinal = outcomes.count - captureStart + 1
+            let request: [String: Any] = ["schema_version": 1, "name": name,
+                "ordinal": ordinal, "process_id": Int(ProcessInfo.processInfo.processIdentifier),
+                "window_id": target.windowNumber]
+            try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])
+                .write(to: output.appendingPathComponent("CAPTURE_REQUEST.json"), options: [.atomic])
+            try await wait("Terminal capture acknowledgement: " + name) {
+                let path = output.appendingPathComponent("CAPTURE_ACK.json")
+                guard let bytes = try? Data(contentsOf: path), bytes.count < 2048,
+                      let ack = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return false }
+                return ack["schema_version"] as? Int == 1 && ack["name"] as? String == name
+                    && ack["ordinal"] as? Int == ordinal
+            }
+            let image = output.appendingPathComponent(name + ".png")
+            let attributes = try FileManager.default.attributesOfItem(atPath: image.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular,
+                  let size = attributes[.size] as? NSNumber, size.intValue > 8,
+                  size.intValue <= 32 * 1024 * 1024 else { throw setupCaptureFailure("external PNG size refused") }
+            let bytes = try Data(contentsOf: image)
+            guard bytes.count == size.intValue, let bitmap = NSBitmapImageRep(data: bytes),
+                  bitmap.pixelsWide > 100, bitmap.pixelsHigh > 100 else {
+                throw setupCaptureFailure("external PNG refused")
+            }
+            let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
+            record(name, source: "external-window-composited", fraction: fraction)
+            log("external captured \(name).png (opaque=\(pct(fraction))%)")
+            guard fraction >= WindowSelfCapture.completenessFloor else {
+                throw setupCaptureFailure("external capture incomplete: " + name)
+            }
+        }
         let first = outcomes.count
         var expected: [String] = []
         for theme in ["light", "dark"] {
@@ -922,7 +1002,7 @@ enum LiveSnapshot {
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 300_000_000)
             let name = "harbor-01-chat-overview-" + theme
-            expected.append(name); capture(name, window: window)
+            expected.append(name); try await photograph(name, window: window)
         }
         // Settings uses its existing navigation and loader against isolated state.
         UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
@@ -933,7 +1013,7 @@ enum LiveSnapshot {
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 300_000_000)
             let name = "harbor-02-settings-agents-" + theme
-            expected.append(name); capture(name, window: window)
+            expected.append(name); try await photograph(name, window: window)
         }
         // Use the ordinary Plan refresh over the real private queue store. A
         // source-seeded queued run is illustrative and has no worker or outcome.
@@ -948,7 +1028,7 @@ enum LiveSnapshot {
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 300_000_000)
             let name = "harbor-03-plan-active-now-" + theme
-            expected.append(name); capture(name, window: window)
+            expected.append(name); try await photograph(name, window: window)
         }
         try await command(WorkPane.closeCommand)
         // Only after strict demo admission may this harness create a fictional
@@ -985,13 +1065,11 @@ enum LiveSnapshot {
         }
         chat.lastError = nil
         UserDefaults.standard.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
-        // Use a shipped renderer setting only in this disposable demo. A
-        // normal Overview -> Chat route guarantees the optional AppKit view
-        // mounts after the setting, without adding a production test hook.
-        TestPrefsOverride.defaults.set(true, forKey: AppKitTranscriptView.defaultsKey)
+        // Keep the default shipped document renderer. The binding leaf
+        // registers only its own already-configured presentation, weakly.
+        TestPrefsOverride.defaults.set(false, forKey: AppKitTranscriptView.defaultsKey)
         try await command("tab:" + ProjectDetailView.Tab.overview.rawValue)
         try await command("tab:" + ProjectDetailView.Tab.chat.rawValue)
-        let expectedSourceIDs = projection.messages.map(\.id)
         func documents() throws -> [NSTextView] {
             guard let root = window.contentView else { return [] }
             var pending = [root], seen = Set<ObjectIdentifier>(), result: [NSTextView] = []
@@ -1004,38 +1082,32 @@ enum LiveSnapshot {
             }
             return result
         }
-        var browse: (() -> Void)?
-        try await wait("owned native saved-history route") {
-            let candidates = try documents().compactMap { $0.delegate as? AppKitTranscriptView.Coordinator }
-                .filter { $0.hasPainted && $0.paintedMessages.map(\.id) == expectedSourceIDs
-                    && $0.onBrowseSavedHistory != nil }
-            guard candidates.count == 1 else { return false }
-            browse = candidates[0].onBrowseSavedHistory; return true
+        var mounted: ChatHistoryPresentation?
+        try await wait("actual pane history presentation registered") {
+            mounted = mountedSeededHistory(chat: chat, project: project)
+            return mounted != nil
         }
-        guard let browse else { throw setupCaptureFailure("mounted history callback disappeared") }
-        chat.lastError = nil // provider start is still refused by the unchanged demo gate
-        // The exact pane-installed callback calls its actual mounted
-        // ChatHistoryPresentation.browseSavedHistory(), never another controller.
-        browse()
-        try await wait("collapsed bounded saved document installed") {
-            try documents().filter { text in
+        guard let mounted else { throw setupCaptureFailure("actual pane history presentation disappeared") }
+        chat.lastError = nil // the unchanged demo provider-start refusal remains active
+        mounted.browseSavedHistory() // ordinary production semantic action, not a click claim
+        try await wait("actual saved state and collapsed native document") {
+            guard mountedSeededHistory(chat: chat, project: project) === mounted, mounted.isBrowsing else { return false }
+            return try documents().filter { text in
                 guard let owner = text.delegate as? TranscriptDocView.Coordinator,
-                      !owner.dismantled, owner.historyViewport?.currentToken != nil,
-                      owner.historyMessageIDs == expectedSourceIDs else { return false }
+                      !owner.dismantled, owner.historyViewport === mounted.viewport,
+                      owner.historyViewport?.currentToken != nil else { return false }
                 return text.string.contains("3 saved steps")
             }.count == 1
         }
-        // With AppKit selected, this default bounded document mounts only when
-        // the actual presentation isBrowsing is true. Its production header
-        // reads that same state. Header pixel acceptance remains visual review,
-        // not an accessibility-query or physical-click claim.
+        // The header reads this actual presentation's browsing state. Pixel
+        // acceptance still requires inspecting the final capture, never AX.
         for theme in ["light", "dark"] {
             UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 300_000_000)
             let name = "harbor-04-saved-history-" + theme
-            expected.append(name); capture(name, window: window)
+            expected.append(name); try await photograph(name, window: window)
         }
         // Standalone product Overview through the shipped tab route. Closing
         // only this known demo companion preserves the hero's distinct split shot.
@@ -1050,11 +1122,11 @@ enum LiveSnapshot {
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 300_000_000)
             let name = "harbor-05-overview-" + theme
-            expected.append(name); capture(name, window: window)
+            expected.append(name); try await photograph(name, window: window)
         }
         let shots = Array(outcomes.dropFirst(first))
         guard shots.map(\.name) == expected,
-              shots.allSatisfy({ $0.source == "composited" && $0.fraction >= WindowSelfCapture.completenessFloor }),
+              shots.allSatisfy({ $0.source == "external-window-composited" && $0.fraction >= WindowSelfCapture.completenessFloor }),
               shots.allSatisfy({ FileManager.default.fileExists(atPath: output.appendingPathComponent($0.name + ".png").path) }) else {
             throw setupCaptureFailure("exact complete composited seeded captures required")
         }
