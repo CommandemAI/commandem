@@ -92,11 +92,12 @@ type acpContent struct {
 }
 
 type acpToolCall struct {
-	ToolCallID string       `json:"toolCallId"`
-	Title      string       `json:"title"`
-	Kind       string       `json:"kind"`
-	Status     string       `json:"status"`
-	Content    []acpContent `json:"content"`
+	ToolCallID string          `json:"toolCallId"`
+	Title      string          `json:"title"`
+	Kind       string          `json:"kind"`
+	Status     string          `json:"status"`
+	Content    []acpContent    `json:"content"`
+	RawInput   json.RawMessage `json:"rawInput,omitempty"`
 	Locations  []struct {
 		Path string `json:"path"`
 		Line *int   `json:"line"`
@@ -181,17 +182,71 @@ func acpPreview(call acpToolCall) (preview, diff string, paths []string) {
 	return strings.TrimSpace(preview), strings.TrimSpace(diff), paths
 }
 
+// acpRawInputPaths pulls file paths out of a tool call's rawInput. Real Grok
+// Build (1.0.77) sends {"file_path": ...} (older shapes: path, target_file...).
+func acpRawInputPaths(raw json.RawMessage) []string {
+	var in map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &in) != nil {
+		return nil
+	}
+	var out []string
+	for _, key := range []string{"file_path", "path", "filePath", "target_file", "old_path", "new_path", "source_path", "destination_path"} {
+		if v, ok := in[key].(string); ok && strings.TrimSpace(v) != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// acpTitlePaths extracts backtick-quoted absolute paths from a title such as
+// "Write `/tmp/x/out.txt`", the only path-bearing field a real Grok permission
+// request is guaranteed to carry.
+func acpTitlePaths(title string) []string {
+	var out []string
+	parts := strings.Split(title, "`")
+	for i := 1; i < len(parts); i += 2 {
+		if p := strings.TrimSpace(parts[i]); filepath.IsAbs(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // acpOutsideWritePaths returns the mutated paths of an edit/delete/move call
 // that resolve (symlink-safe, via policy.ResolveLiteralPath, the same resolver
-// the grant and Antigravity control checks use) outside root. A path that
-// cannot be resolved is treated as outside: the gate fails closed.
-func acpOutsideWritePaths(root string, call acpToolCall) []string {
-	switch call.Kind {
+// the grant and Antigravity control checks use) outside root. Paths are
+// gathered from every field a provider may use (locations, diff content,
+// rawInput, title) on both the permission request and the earlier
+// tool_call/tool_call_update state for the same call, because the real
+// permission request can omit locations and content. A path that cannot be
+// resolved is treated as outside: the gate fails closed. A call that exposes
+// no path at all is left to the human card (unchanged behavior).
+func acpOutsideWritePaths(root string, call, prior acpToolCall) []string {
+	kind := call.Kind
+	if kind == "" {
+		kind = prior.Kind
+	}
+	switch kind {
 	case "edit", "delete", "move":
 	default:
 		return nil
 	}
-	_, _, paths := acpPreview(call)
+	seen := map[string]bool{}
+	var paths []string
+	add := func(list ...string) {
+		for _, p := range list {
+			if p = strings.TrimSpace(p); p != "" && !seen[p] {
+				seen[p] = true
+				paths = append(paths, p)
+			}
+		}
+	}
+	for _, c := range []acpToolCall{call, prior} {
+		_, _, got := acpPreview(c)
+		add(got...)
+		add(acpRawInputPaths(c.RawInput)...)
+	}
+	add(acpTitlePaths(call.Title)...)
 	resolvedRoot, rootErr := policy.ResolveLiteralPath("", root)
 	var outside []string
 	for _, p := range paths {
@@ -580,13 +635,14 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				return sid, fmt.Errorf("%s pending approval limit exceeded", cfg.display)
 			}
 			call := permission.ToolCall
+			prior := toolState[call.ToolCallID]
 			toolState[call.ToolCallID] = call
 			preview, diff, _ := acpPreview(call)
 			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: acpToolLabel(call), ToolID: call.ToolCallID, ToolInput: cappedToolText(preview), Diff: cappedToolText(diff)}
 			emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: card.Tool, ToolID: card.ToolID, ToolInput: card.ToolInput})
 			actions := acpActions(opts.WorkingDir, call)
 			if cfg.confineWrites {
-				if outside := acpOutsideWritePaths(opts.WorkingDir, call); len(outside) > 0 {
+				if outside := acpOutsideWritePaths(opts.WorkingDir, call, prior); len(outside) > 0 {
 					optionID := acpOption(permission, "reject_once", "reject_always")
 					p := acpPending{request: msg, options: permission}
 					if err := replyPermission(p, optionID, optionID == ""); err != nil {

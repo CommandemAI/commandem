@@ -18,6 +18,17 @@ import (
 // message (if any), whether a result arrived, and the confirm count.
 func grokTurn(t *testing.T, c *cli, effectPath, decision string, extraArgs, extraEnv []string) (stderr, errMsg string, gotResult bool, confirms int) {
 	t.Helper()
+	return grokTurnShape(t, c, effectPath, decision, extraArgs, extraEnv, false)
+}
+
+// grokTurnShape optionally makes the fake peer speak real Grok Build's
+// permission shape (kind + backticked title, no locations/content).
+func grokTurnShape(t *testing.T, c *cli, effectPath, decision string, extraArgs, extraEnv []string, realShape bool) (stderr, errMsg string, gotResult bool, confirms int) {
+	t.Helper()
+	shape := "0"
+	if realShape {
+		shape = "1"
+	}
 	c.gitRepo("grok-defaults")
 	exe, err := os.Executable()
 	if err != nil {
@@ -25,7 +36,7 @@ func grokTurn(t *testing.T, c *cli, effectPath, decision string, extraArgs, extr
 	}
 	wrapper := filepath.Join(c.home, "grok-e2e-fixture")
 	writeF(t, wrapper, "#!/bin/sh\nCOMMANDEM_E2E_GROK_FIXTURE=1 COMMANDEM_E2E_GROK_EFFECT_PATH="+
-		shellQuoteE2E(effectPath)+" exec "+shellQuoteE2E(exe)+" -test.run=^TestGrokACPE2EFixture$\n")
+		shellQuoteE2E(effectPath)+" COMMANDEM_E2E_GROK_REAL_SHAPE="+shape+" exec "+shellQuoteE2E(exe)+" -test.run=^TestGrokACPE2EFixture$\n")
 	if err := os.Chmod(wrapper, 0700); err != nil {
 		t.Fatal(err)
 	}
