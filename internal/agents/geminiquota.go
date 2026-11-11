@@ -78,3 +78,10 @@ func GeminiIneligibleObservation() (bool, time.Time) {
 	}
 	return true, time.Unix(unix, 0)
 }
+
+// ClearGeminiIneligibleObservation drops the recorded rejection after a turn
+// succeeds: the latest evidence is then a working route, and a stale failure
+// must not keep reporting an account as rejected.
+func ClearGeminiIneligibleObservation() {
+	_ = os.Remove(support.Path("gemini_ineligible_observation"))
+}

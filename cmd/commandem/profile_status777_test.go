@@ -10,6 +10,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 // The pinned fake is this test executable. Its receiver runs before TestMain,
@@ -286,7 +289,7 @@ func status777Refused(t *testing.T, code int, stdout, stderr string) {
 
 func status777Safe(t *testing.T, report map[string]any, output string) {
 	t.Helper()
-	allowed := map[string]bool{"agent": true, "account": true, "logged_in": true, "billing_kind": true, "method": true, "plan": true, "org_name": true, "configured": true, "evidence": true}
+	allowed := map[string]bool{"agent": true, "account": true, "logged_in": true, "billing_kind": true, "method": true, "plan": true, "org_name": true, "configured": true, "evidence": true, "key_configured": true, "route": true, "last_auth_failure": true}
 	for key := range report {
 		if !allowed[key] {
 			t.Errorf("native field %q escaped selected status projection", key)
@@ -298,3 +301,39 @@ func status777Safe(t *testing.T, report map[string]any, output string) {
 		}
 	}
 }
+
+// Live test 2026-11-05: check-account said configured:true while Google
+// rejected the account. It must distinguish a configured key from the OAuth
+// selection and surface the last recorded auth failure with its time.
+func TestGeminiStatusReportsKeyRouteAndLastAuthFailure(t *testing.T) {
+	profile, _ := status777Provider(t, "gemini", "unused", 0)
+	status777Write(t, filepath.Join(profile, ".gemini", "settings.json"), []byte(`{"security":{"auth":{"selectedType":"oauth-personal"}}}`))
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
+	at := time.Date(2026, 11, 5, 3, 0, 0, 0, time.UTC)
+	agents.RecordGeminiIneligibleObservation("IneligibleTierError: This client is no longer supported for Gemini Code Assist", at)
+	run := func() map[string]any {
+		code, stdout, stderr := status777Capture(t, func() int {
+			return cmdCheckProviderAccountAt(context.Background(), "gemini", profile, "")
+		})
+		return status777Report(t, code, stdout, stderr)
+	}
+	r := run()
+	if r["key_configured"] != false || r["route"] != "oauth-personal" {
+		t.Fatalf("OAuth route not distinguished: %v", r)
+	}
+	f, _ := r["last_auth_failure"].(map[string]any)
+	if f["kind"] != "ineligible_account" || f["at"] != at.Format(time.RFC3339) {
+		t.Fatalf("last auth failure not surfaced: %v", r)
+	}
+	t.Setenv("GEMINI_API_KEY", "fixture-key-value")
+	r = run()
+	if r["key_configured"] != true || r["route"] != "api_key" {
+		t.Fatalf("key route not reported: %v", r)
+	}
+	if strings.Contains(stdoutOf(r), "fixture-key-value") {
+		t.Fatal("key value leaked")
+	}
+}
+
+func stdoutOf(r map[string]any) string { b, _ := json.Marshal(r); return string(b) }

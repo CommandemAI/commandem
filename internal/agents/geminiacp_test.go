@@ -279,10 +279,28 @@ func TestGeminiACPAuthAndQuotaErrorsExplainRecovery(t *testing.T) {
 		{"UNSUPPORTED_CLIENT", "Use Antigravity"},
 		{"Authentication required.", "GEMINI_API_KEY"},
 		{"Rate limit exceeded", "provider limit resets"},
+		// Live 2026-11-05 wording: a server-side rejection of the consumer
+		// sign-in, not a protocol or client-info problem on our side.
+		{"This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products", "not a Commandem or CLI-version problem"},
 	} {
+		t.Setenv("GEMINI_API_KEY", "")
+		t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
 		if got := geminiACPRequestError("session/new", tc.message).Error(); !strings.Contains(got, tc.want) {
 			t.Errorf("%q missing %q", got, tc.want)
 		}
+	}
+}
+
+func TestGeminiACPIneligibleErrorNamesTheFixForKeyAndNoKey(t *testing.T) {
+	msg := "This client is no longer supported for Gemini Code Assist for individuals."
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
+	if got := geminiACPRequestError("session/new", msg).Error(); !strings.Contains(got, "set GEMINI_API_KEY") || !strings.Contains(got, "Antigravity") {
+		t.Errorf("no-key guidance: %s", got)
+	}
+	t.Setenv("GEMINI_API_KEY", "fixture-key")
+	if got := geminiACPRequestError("session/new", msg).Error(); !strings.Contains(got, "key route") || strings.Contains(got, "fixture-key") {
+		t.Errorf("key-configured guidance: %s", got)
 	}
 }
 
@@ -303,14 +321,24 @@ func TestGeminiACPAPIKeyOverrideDoesNotChangeUserAuth(t *testing.T) {
 	}
 	var override string
 	for _, item := range cmd.Env {
+		// Gemini CLI 0.66 ignores a system settings file that is not
+		// root-owned, so that channel must not be relied on.
 		if strings.HasPrefix(item, "GEMINI_CLI_SYSTEM_SETTINGS_PATH=") {
-			override = strings.TrimPrefix(item, "GEMINI_CLI_SYSTEM_SETTINGS_PATH=")
+			t.Fatalf("unsupported system-settings channel in use: %s", item)
+		}
+		if strings.HasPrefix(item, "GEMINI_CLI_HOME=") {
+			override = strings.TrimPrefix(item, "GEMINI_CLI_HOME=")
 		}
 	}
-	if override == "" || override == userSettings {
-		t.Fatalf("missing isolated auth override: %q", override)
+	if override == "" || override == home {
+		t.Fatalf("missing isolated auth home: %q", override)
 	}
-	if info, err := os.Stat(override); err != nil || info.Mode().Perm() != 0600 {
+	overlaySettings := filepath.Join(override, ".gemini", "settings.json")
+	b, err := os.ReadFile(overlaySettings)
+	if err != nil || !strings.Contains(string(b), `"gemini-api-key"`) || strings.Contains(string(b), "fixture-key") {
+		t.Fatalf("overlay settings: %q %v", b, err)
+	}
+	if info, err := os.Stat(overlaySettings); err != nil || info.Mode().Perm() != 0600 {
 		t.Fatalf("override permissions: %v %v", info, err)
 	}
 	cleanup()

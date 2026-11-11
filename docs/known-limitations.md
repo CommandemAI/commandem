@@ -74,14 +74,18 @@ miss.
   wait-it-out fix, because the account itself isn't eligible for that
   auth path. The workaround is to switch auth path, not retry: either
   `commandem model --agent antigravity --sign-in` (a different, currently
-  eligible Google sign-in route), or configure Gemini CLI itself for API-key
-  auth. Setting `GEMINI_API_KEY` / `GOOGLE_AI_STUDIO_API_KEY` alone does NOT
-  switch it: with the CLI's settings on `oauth-personal`, the 2026-11-05 live
-  test (gemini 0.66.0) still took the Google sign-in path and was rejected
-  even though the key variable was set. Commandem's attempt to select the
-  key through an ephemeral settings override is also ignored by that gemini
-  version on this machine (it refuses a non-root-owned system settings file),
-  so the API-key route through Commandem is unverified. Detection: `commandem clis`'s gemini canary
+  eligible Google sign-in route), or set `GEMINI_API_KEY` /
+  `GOOGLE_AI_STUDIO_API_KEY`. Before 2026-11 a key alone did NOT switch
+  Commandem's turns away from the CLI's `oauth-personal` setting (the 2026-11-05
+  live test, gemini 0.66.0) and the system-settings override was ignored (the
+  CLI refuses a non-root-owned system settings file). Commandem now selects
+  the key route for both unwatched and watched turns through a throwaway
+  `GEMINI_CLI_HOME` holding a copy of your settings with only the auth type
+  forced (your own settings are never written; sessions still land in the real
+  archive). That route is proven against a fake CLI only; a real verified turn
+  with a funded key is still outstanding.
+  `model --agent gemini --check-account --json` reports `key_configured`,
+  `route`, and `last_auth_failure` (kind + time; cleared by a later success). Detection: `commandem clis`'s gemini canary
   now surfaces a cached ineligibility observation cheaply (no live
   call, no quota spent) ahead of the quota-exhaustion signal, the same
   pattern `agents.GeminiQuotaObservation` already used for 429s
