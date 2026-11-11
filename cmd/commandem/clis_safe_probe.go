@@ -270,6 +270,7 @@ func parseCLIProbeVersion(agent, output string) string {
 		prefix = `(?:gemini(?:-cli)?\s+)?v?`
 	case "grok":
 		prefix = `(?:grok(?:-cli)?|Grok Build)\s+v?`
+		suffix = `(?:\s+\([0-9a-f]{7,40}\))?`
 	case "antigravity":
 		prefix = `(?:(?:Antigravity(?: CLI)?|agy)\s+)?v?`
 	case "copilot":
@@ -290,6 +291,18 @@ func parseCLIProbeVersion(agent, output string) string {
 		if first, rest, ok := strings.Cut(line, "\n"); ok {
 			line, releaseURL = strings.TrimSuffix(first, "\r"), strings.TrimSpace(rest)
 		}
+	}
+	if agent == "copilot" {
+		// Copilot 1.0.109 prints "GitHub Copilot CLI 1.0.109." followed by an
+		// update hint. Accept exactly that hint and the trailing period;
+		// any other extra line still reads as unknown.
+		if first, rest, ok := strings.Cut(line, "\n"); ok {
+			if strings.TrimSpace(rest) != "Run 'copilot update' to check for updates." {
+				return ""
+			}
+			line = strings.TrimSuffix(first, "\r")
+		}
+		line = strings.TrimSuffix(line, ".")
 	}
 	if strings.ContainsAny(line, "\r\n") {
 		return ""
