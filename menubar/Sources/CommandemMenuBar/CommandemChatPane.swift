@@ -626,6 +626,30 @@ struct ChatPaneView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// One overflow menu for the header actions (ChatHeaderMenu): browse saved
+    /// history and Mission checks stay reachable without two stacked links.
+    private var chatHeaderOverflowMenu: some View {
+        let items = ChatHeaderMenu.items(
+            browseAvailable: savedHistoryPresentation?.isAvailable == true,
+            browsing: savedHistoryPresentation?.isBrowsing == true,
+            hasCheckScope: chat.checkScopeID != nil,
+            checksDisabled: privacyMode.usesEphemeralRetention)
+        return Menu {
+            ForEach(items, id: \.id) { item in
+                Button(item.title) {
+                    if item.id == "browse" { browseSavedHistoryFromOptionalRenderer() }
+                    else { showingMissionChecks = true }
+                }.disabled(!item.enabled)
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .help("Chat options")
+        .accessibilityLabel("Chat options")
+        .accessibilityIdentifier("chat.check.open")
+    }
+
     private func browseSavedHistoryFromOptionalRenderer() {
         savedHistoryPresentation?.browseSavedHistory()
     }
@@ -1493,10 +1517,7 @@ struct ChatPaneView: View {
 
             HStack {
                 Spacer()
-                Button(chat.checkScopeID == nil ? "Mission checks…" : "Mission checks and Debrief…") { showingMissionChecks = true }
-                    .buttonStyle(.link).font(.caption)
-                    .disabled(privacyMode.usesEphemeralRetention)
-                    .accessibilityIdentifier("chat.check.open")
+                chatHeaderOverflowMenu
             }.padding(.horizontal, Space.md).padding(.vertical, 3)
 
             if showFind { findBar }

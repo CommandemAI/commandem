@@ -5894,7 +5894,45 @@ enum Snapshot {
                            u("keep cracking the 404", -20)],
                 fontSizeName: "100", fontDesignName: "System",
                 newMarker: nil, actions: noop,
-                canRetry: false, onShowAllHistory: {})
+                canRetry: false,
+                // windowBase 0 paints ZERO messages (the "Show N earlier" stub
+                // only): the design review found this case blank. Every chat
+                // fixture must pass the real window size.
+                windowBase: 3, onShowAllHistory: {})
+        }
+
+        // DESIGN REVIEW 2026-11-11 (macOS #1/#2) chat fixtures: a long
+        // multi-paragraph user message with bullets (left-aligned inside a
+        // trailing bubble), an operator note whose reply-route plumbing is
+        // folded, and consecutive Thinking rows grouped into one line.
+        func chatFixture(_ name: String, height: CGFloat,
+                         _ build: @escaping () -> [CommandemChat.ChatMessage]) {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 640, height: height)) {
+                let noop = ChatRowActions(
+                    copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+                    copyToComposer: { _ in }, resend: { _ in }, retry: {},
+                    toggleTool: { _ in }, openFile: { _ in })
+                return AppKitTranscriptView(
+                    messages: build(), fontSizeName: "100", fontDesignName: "System",
+                    newMarker: nil, actions: noop, canRetry: false,
+                    windowBase: build().count, onShowAllHistory: {})
+            }
+        }
+        chatFixture("34e-chat-user-multiparagraph", height: 460) {
+            [CommandemChat.ChatMessage(role: "user", text: "Please fix the chat transcript design issues:\n\n- user bubbles right-align multi-line text, so bullets sit away from their words\n- the hover action bar covers the last line of the message\n- operator notes show delivery plumbing as if it were conversation\n\nKeep the bubble on the right but read left to right inside it. Do not touch assistant messages, and write a failing test first for each change."),
+             CommandemChat.ChatMessage(role: "user", text: "ok thanks")]
+        }
+        chatFixture("34f-chat-operator-reply-route", height: 300) {
+            [CommandemChat.ChatMessage(role: "user", text: "[operator from @lane-a] Status check: are you blocked on the build?\n\n(To reply to @lane-a only: commandem announce --to @lane-a --yes -- 'Commandem' \"<your reply>\"; its current lane address is codex@1)\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"),
+             CommandemChat.ChatMessage(role: "assistant", text: "Not blocked; the build finished a minute ago.")]
+        }
+        chatFixture("34g-chat-consecutive-thinking", height: 260) {
+            [CommandemChat.ChatMessage(role: "user", text: "why is the build slow?"),
+             CommandemChat.ChatMessage(role: "thinking", text: "Checking the build graph for serial steps."),
+             CommandemChat.ChatMessage(role: "thinking", text: "Comparing timings against the last clean run."),
+             CommandemChat.ChatMessage(role: "thinking", text: "The module cache looks cold."),
+             CommandemChat.ChatMessage(role: "assistant", text: "The cache was cold after the toolchain update.")]
         }
 
         // THE WIDTH-BLOWOUT FIXTURE (field bug, 2026-08-21). A long Bash

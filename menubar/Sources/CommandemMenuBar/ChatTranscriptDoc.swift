@@ -500,7 +500,9 @@ enum TranscriptDoc {
             let isUser = m.role == "user"
             let presentation = ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
                 historical: m.historical, text: m.text)
-            let displayText = presentation.body
+            // Reply-route plumbing is folded below the bubble (ReplyRoute).
+            let routeSplit = ReplyRoute.split(presentation.body)
+            let displayText = routeSplit.body
             // A carried CONTEXT SUMMARY is injected plumbing, not a real turn:
             // on resume, claude prepends a multi-thousand-char summary as a
             // role=user message. Rendered as an ordinary user bubble it filled
@@ -556,7 +558,7 @@ enum TranscriptDoc {
             let isLongUser = isUser && displayText.count > 500
             let align: NSTextAlignment =
                 (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
-                : (isUser ? .right : .natural)
+                : (isUser && Self.isSingleLineShort(displayText) ? .right : .natural)
             // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
             // how it says who sent the message repeatedly"). Three rules:
             //   - GROUPED turns (same speaker, inside the window) carry NO
@@ -572,7 +574,12 @@ enum TranscriptDoc {
             // accent-tinted label sits directly above the same-tinted bubble. 7pt
             // gives the label clear air above the box. Paint/paragraph attribute
             // only -- no layout-structure change.
-            let headerPara = para(before: grouped ? 8 : 16, spacing: 7, align: align)
+            // The label stays on the bubble's trailing side even when the text
+            // inside a multi-line bubble reads left-aligned.
+            let headerAlign: NSTextAlignment =
+                (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
+                : (isUser ? .right : .natural)
+            let headerPara = para(before: grouped ? 8 : 16, spacing: 7, align: headerAlign)
             let header = NSMutableAttributedString()
             if !grouped || (isUser && presentation.caption != nil) {
                 if style.showSender || (isUser && presentation.caption != nil) {
@@ -776,6 +783,31 @@ enum TranscriptDoc {
                         .underlineStyle: NSUnderlineStyle.single.rawValue,
                         .paragraphStyle: para(before: 2, align: align),
                     ]))
+            }
+        }
+        if m.role == "user", let route = ReplyRoute.split(
+            ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
+                                             historical: m.historical, text: m.text).body).route {
+            let dim = NSColor.tertiaryLabelColor
+            // Sit under the bubble on its own side (matching the "You" label),
+            // not at the far left of the pane. Flat/document styles stay natural.
+            let doc = presentationIsDocument(m, style: style)
+            let routeAlign: NSTextAlignment = doc ? .natural : .right
+            let routeTail: CGFloat = doc ? 0 : -12
+            out.append(NSAttributedString(
+                string: expandedTool ? "\u{21B3} Reply route \u{25B4}\n" : "\u{21B3} Reply route \u{25BE}\n",
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 10),
+                    .foregroundColor: dim,
+                    .link: linkURL(action: "tool", message: m.id),
+                    .paragraphStyle: para(before: 2, spacing: 2, tail: routeTail, align: routeAlign),
+                ]))
+            if expandedTool {
+                out.append(NSAttributedString(string: route + "\n", attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+                    .foregroundColor: dim,
+                    .paragraphStyle: para(spacing: 6, indent: doc ? 10 : bubbleInset, tail: routeTail, align: routeAlign),
+                ]))
             }
         }
         if m.messageBodyTruncated, m.role != "history_activity" {
@@ -1889,6 +1921,23 @@ enum TranscriptDoc {
         return m.timestamp.timeIntervalSince(prev.timestamp) < 300
     }
 
+    /// Flat style, or a long user message rendered as a full-width document:
+    /// no trailing-side bubble to align under.
+    static func presentationIsDocument(_ m: CommandemChat.ChatMessage, style: Style) -> Bool {
+        let body = ReplyRoute.split(ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
+            historical: m.historical, text: m.text).body).body
+        return style.flat || (body.count > 500 && style.longUserStyle == .document)
+    }
+
+    /// Design review 2026-11-11 (macOS #1): right-aligned multi-paragraph prose
+    /// in a user bubble is ragged on the wrong edge and strands bullets away
+    /// from their text. The bubble stays on the trailing side (head indent);
+    /// only a single short line keeps the iMessage-style right alignment.
+    static func isSingleLineShort(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.count <= 80 && !t.contains("\n")
+    }
+
     /// How much of a thinking row shows WITHOUT expanding -- enough to read
     /// the thought, small enough that reasoning-heavy turns don't dominate
     /// the transcript. Short thoughts render whole (no arrow, nothing hidden);
@@ -2307,6 +2356,38 @@ enum TranscriptDoc {
         }
     }
 
+    /// Design review 2026-11-11 (macOS #2): consecutive LIVE Thinking rows
+    /// printed one "Thinking" header each, stacking as noise between the
+    /// messages the user reads. Two or more adjacent live (non-historical)
+    /// thinking rows now share one expandable "N thinking steps" line, the
+    /// same disclosure idiom as the "N steps" tool group; expansion rides the
+    /// existing expandedRuns set keyed by the run's head. Saved-history
+    /// reasoning keeps its own fold (`thinkingRunHeads`); a lone row is
+    /// unchanged. Rows are strictly adjacent: a tool or message between them
+    /// ends the group.
+    static func liveThinkingRunHeads(_ messages: [CommandemChat.ChatMessage],
+                                     boundary: Int = -1) -> [Int: UUID] {
+        func isLive(_ m: CommandemChat.ChatMessage) -> Bool { m.role == "thinking" && !m.historical }
+        var out: [Int: UUID] = [:]
+        var i = 0
+        while i < messages.count {
+            guard isLive(messages[i]) else { i += 1; continue }
+            var j = i + 1
+            while j < messages.count, j != boundary, isLive(messages[j]) { j += 1 }
+            if j - i >= 2 { for k in i..<j { out[k] = messages[i].id } }
+            i = j
+        }
+        return out
+    }
+
+    private static func liveThinkingSummary(count: Int, head: UUID) -> NSAttributedString {
+        toolRunLine("\u{2733} \(count) thinking steps", arrow: "\u{25BE}", head: head, failed: false)
+    }
+
+    private static func liveThinkingHeader(_ head: UUID) -> NSAttributedString {
+        toolRunLine("\u{2733} thinking", arrow: "\u{25B4}", head: head, failed: false)
+    }
+
     private static func thinkingRunSummary(_ run: [CommandemChat.ChatMessage],
                                            head: UUID, allEmpty: Bool) -> NSAttributedString {
         let n = reasoningStepCount(run)
@@ -2426,8 +2507,10 @@ enum TranscriptDoc {
                                    boundary: Int, foldSteps: Bool) -> [UUID: Set<UUID>] {
         let tools = foldSteps ? toolRunHeads(messages, boundary: boundary) : [:]
         let thinking = thinkingRunHeads(messages, boundary: boundary)
+        let liveThinking = liveThinkingRunHeads(messages, boundary: boundary)
         var groups: [UUID: Set<UUID>] = [:]
         for (index, message) in messages.enumerated() {
+            if let head = liveThinking[index] { groups[head, default: []].insert(message.id) }
             if let head = thinking[index] { groups[head, default: []].insert(message.id) }
             if let head = tools[index], isToolRunMember(message) {
                 groups[head, default: []].insert(message.id)
@@ -2484,6 +2567,11 @@ enum TranscriptDoc {
         for (i, message) in messages.enumerated() {
             if let head = thinkingHeadOf[i] { thinkingRuns[head, default: []].append(message) }
         }
+        let liveThinkHeadOf = liveThinkingRunHeads(messages, boundary: boundary ?? -1)
+        var liveThinkRuns: [UUID: [CommandemChat.ChatMessage]] = [:]
+        for (i, message) in messages.enumerated() {
+            if let head = liveThinkHeadOf[i] { liveThinkRuns[head, default: []].append(message) }
+        }
         let savedDetailReasoning = Set(thinkingRuns.compactMap { head, run in savedReasoningNeedsDetails(run) ? head : nil })
         // Populated the moment each run's HEAD is visited (always before any
         // of its later members, since iteration is sequential); a non-head
@@ -2498,6 +2586,25 @@ enum TranscriptDoc {
                     .foregroundColor: NSColor.controlAccentColor,
                     .paragraphStyle: para(before: 10, spacing: 6),
                 ]))
+            }
+            if let head = liveThinkHeadOf[i] {
+                let open = expandedRunHeads.contains(head)
+                if m.id == head {
+                    if !open {
+                        let run = liveThinkRuns[head] ?? [m]
+                        let start = out.length
+                        out.append(liveThinkingSummary(count: run.count, head: head))
+                        representatives.append(head)
+                        for r in run {
+                            ranges[r.id] = NSRange(location: start, length: out.length - start)
+                            sourceMembership[r.id] = head
+                        }
+                        continue
+                    }
+                    out.append(liveThinkingHeader(head))
+                } else if !open {
+                    continue // non-head member of a collapsed live thinking group
+                }
             }
             if let head = thinkingHeadOf[i] {
                 let expanded = expandedRunHeads.contains(head) && !savedDetailReasoning.contains(head)
@@ -3378,6 +3485,21 @@ final class HoverBarButton: NSView {
 /// card's header (the Copy control). Flipped coordinates (y grows downward,
 /// as in NSTextView). Testable without a text view.
 enum HoverBarPlacement {
+    /// Design review 2026-11-11 (macOS #1): the bar used to sit vertically
+    /// centered on the bubble's right edge, which put it on top of the last
+    /// words of the message it acts on. It now floats OUTSIDE the bubble --
+    /// right-aligned just above its top edge, or just below when there is no
+    /// room above (the first message) -- so no bubble text is ever covered.
+    /// `gap` clears the bubble fill, which extends ~5pt past the glyph rect.
+    /// Flipped coordinates (y grows downward).
+    static func outside(size: CGSize, bubble: NSRect, bounds: NSRect, gap: CGFloat = 6) -> NSRect {
+        let x = min(max(bounds.minX, bubble.maxX - size.width), max(bounds.minX, bounds.maxX - size.width))
+        var y = bubble.minY - gap - size.height
+        if y < bounds.minY { y = bubble.maxY + gap }
+        y = min(y, max(bounds.minY, bounds.maxY - size.height))
+        return NSRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
     /// Returns `bar` unchanged when it overlaps no header; otherwise the same
     /// rect moved to sit just BELOW the lowest overlapped header (the code body
     /// beneath has no controls), clamped to `bounds`. If that would leave the
@@ -3475,32 +3597,23 @@ final class HoverTextView: TranscriptTextView {
                          longestEffectiveRange: &full,
                          in: NSRange(location: 0, length: ts.length))
         if let bubble = bubbleTightRect(for: full) {
-            // RIGHT-ALIGNED, VERTICALLY CENTERED on the message it acts on
-            // (owner, 2026-08-29: "aligned horizontally right but vertically
-            // center on the text it's supposed to apply to"). The bar's right
-            // edge meets the bubble's right edge; its vertical center meets the
-            // bubble's. The stored offset stays a draggable global fine-tune.
-            let anchorX = bubble.maxX - size.width
-            let anchorY = bubble.midY - size.height / 2
-            var x = anchorX + off.x
-            var y = anchorY + off.y
-            x = min(max(0, x), max(0, bounds.width - size.width))
-            y = min(max(0, y), max(0, bounds.height - size.height))
-            // A code card's header carries its own control (the Copy chip) at
-            // the card's RIGHT edge -- exactly where this bar floats. When the
-            // bar would cover a header, drop it to just under that header
-            // (over the code body, which has no controls). Owner, 2026-09-17:
-            // "I couldn't click the copy button because the overlay covered it".
-            y = HoverBarPlacement.avoidingHeaders(
-                bar: NSRect(x: x, y: y, width: size.width, height: size.height),
-                headers: codeHeaderRects(in: full), bounds: bounds).origin.y
+            // OUTSIDE the bubble, right-aligned above its top edge (below for
+            // the first message): the bar must never cover message text
+            // (design review 2026-11-11). The stored offset is now a
+            // horizontal-only fine-tune: a vertical nudge could push the bar
+            // back over the text, so y always comes from the placement.
+            let anchor = HoverBarPlacement.outside(size: size, bubble: bubble, bounds: bounds)
+            let anchorX = anchor.origin.x
+            let anchorY = anchor.origin.y
+            let x = min(max(0, anchorX + off.x), max(0, bounds.width - size.width))
+            let y = anchorY
             b.frame = NSRect(x: x, y: y, width: size.width, height: size.height)
             // A drag stores the DELTA FROM THE ANCHOR (the setter clamps it to
             // the fine-tune band) -- never a corner-relative distance, which is
             // what pinned the bar to the pane corner (see onMoved's doc).
             b.onMoved = { f in
                 ChatAppearancePrefs.setHoverBarOffset(
-                    CGPoint(x: f.origin.x - anchorX, y: f.origin.y - anchorY))
+                    CGPoint(x: f.origin.x - anchorX, y: 0))
             }
             addSubview(b)
         } else {
