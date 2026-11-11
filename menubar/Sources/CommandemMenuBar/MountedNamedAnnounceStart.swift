@@ -38,7 +38,7 @@ final class MountedNamedAnnounceStart: Equatable {
         // preferences. Pin the owner's selection/settings, not that derived SID.
         var settings: [Data] {
             ([project, key, agent, path, mode, model, effort, account, privacy.rawValue,
-              autonomy, String(workbench), String(elevated), String(override), String(reload)] + pick)
+              autonomy, String(workbench), String(elevated), String(override), String(reload), resume ?? ""] + pick)
                 .map { Data($0.utf8) }
         }
         func controlKey(checkScopeID: String?) -> String {
@@ -121,14 +121,36 @@ final class MountedNamedAnnounceStart: Equatable {
               Data(chat.registryAgent.utf8) == Data(witness.tab.agent.utf8),
               NamedAnnounceRecord.validAddress(chat.announceAddress),
               AnnounceWatch.accepts(agent: chat.announceAddress, to: nil, from: record.from) else { return nil }
+        guard exactSession(configuration.resume) else {
+            let waiting = "This named note is waiting for an exact saved session. Select an existing conversation in this tab's session menu; the note remains stored."
+            if chat.notice != waiting {
+                chat.notice = waiting
+                ChatTrace.note("NAMED-NOTE-WAITING project=\(record.project.debugDescription) reason=exact_saved_session_required")
+            }
+            return nil
+        }
         return Self(chat: chat, mounts: mounts, witness: witness,
                     configuration: configuration, noteID: record.id)
+    }
+
+    private static func exactSession(_ value: String?) -> Bool {
+        guard let value, !value.isEmpty, value.utf8.count <= 4096,
+              value != "@latest", value != "latest" else { return false }
+        return !value.unicodeScalars.contains {
+            CharacterSet.controlCharacters.contains($0) || CharacterSet.whitespacesAndNewlines.contains($0)
+        }
+    }
+
+    private func refusedAfterClaim(_ reason: String) {
+        chat.notice = "Named note delivery stopped: \(reason). The note was already claimed; delivery is uncertain and will not be retried."
+        ChatTrace.note("NAMED-NOTE-UNCERTAIN project=\(configuration.project.debugDescription) reason=\(reason)")
     }
 
     private func current() -> Configuration? {
         guard !KillSentinel.active, !LiveSoak.enabled, !SeededDemoWorkspace.active, mounts.isCurrent(witness),
               ChatTabStore.isOpen(namespace: configuration.key),
-              let current = Configuration.read(witness.tab), current.settings == configuration.settings,
+              let current = Configuration.read(witness.tab), Self.exactSession(current.resume),
+              current.settings == configuration.settings,
               ChatRegistry.shared.existingChat(project: current.project, key: current.key,
                   agent: current.agent) === chat,
               ChatRegistry.shared.runningChats(for: current.project).allSatisfy({
@@ -164,7 +186,7 @@ final class MountedNamedAnnounceStart: Equatable {
         attempted = true
         guard Self.starting.count < 2, Data(record.id.utf8) == Data(noteID.utf8), record.auto_resume == nil,
               current() != nil, chat.generation == generation, chat.canStartMountedNamedAnnounce
-        else { return false }
+        else { refusedAfterClaim("startup conditions changed"); return false }
         Self.starting.insert(intentID)
         let config = configuration
         chat.controlKey = config.controlKey(checkScopeID: chat.checkScopeID)
@@ -188,15 +210,19 @@ final class MountedNamedAnnounceStart: Equatable {
         for _ in 0..<150 {
             guard !Task.isCancelled, chat.generation == startedGeneration,
                   chat.isRunning, let current = current(), let expiry = record.expiryDate, Date() < expiry
-            else { await acknowledge(false); return }
+            else { refusedAfterClaim("the claimed startup is no longer eligible"); await acknowledge(false); return }
             if chat.canAcceptNamedAnnounce {
-                if let resume = config.resume, resume != "@latest",
-                   Data((chat.sessionID ?? "").utf8) != Data(resume.utf8) {
+                if !Self.exactSession(config.resume)
+                    || Data((chat.sessionID ?? "").utf8) != Data((config.resume ?? "").utf8) {
+                    refusedAfterClaim("the exact saved session was not confirmed")
                     await acknowledge(false); return
                 }
                 chat.controlKey = current.controlKey(checkScopeID: chat.checkScopeID)
-                chat.sendNamedAnnounce(NamedAnnounceWatch.composed(record)) { delivered in
-                    Task { await acknowledge(delivered) }
+                chat.sendNamedAnnounce(NamedAnnounceWatch.composed(record)) { [weak self] delivered in
+                    Task { @MainActor in
+                        if !delivered { self?.refusedAfterClaim("the send was not confirmed") }
+                        await acknowledge(delivered)
+                    }
                 }
                 return
             }
@@ -204,7 +230,7 @@ final class MountedNamedAnnounceStart: Equatable {
             catch { await acknowledge(false); return }
         }
         if chat.generation == startedGeneration, current() != nil {
-            chat.notice = "The named note could not be delivered automatically because this tab did not become ready. Its attempt is uncertain; it will not be replayed."
+            refusedAfterClaim("the tab did not become ready")
         }
         await acknowledge(false)
     }

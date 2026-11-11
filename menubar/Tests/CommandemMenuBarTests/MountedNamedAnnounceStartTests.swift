@@ -50,7 +50,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                 state = states[0]
                 f.write(json.dumps({'pid':os.getpid(),'argv':sys.argv[1:],'claim':state['outcome'],
                                    'recipient':state.get('recipient_address')})+'\n')
-            print(json.dumps({'event':'hello','provider':'codex','resumed':'','incognito':False}),flush=True)
+            print(json.dumps({'event':'hello','provider':'codex','resumed':'owned-mounted-session','incognito':False}),flush=True)
             print(json.dumps({'event':'session','session_id':'owned-mounted-session'}),flush=True)
             print(json.dumps({'event':'ready'}),flush=True)
             if not select.select([sys.stdin],[],[],8)[0]: sys.exit(4)
@@ -88,7 +88,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
             AgentAccountPrefs.set("default", agent: "codex", for: project, preferenceKey: key)
             PrivacyModePrefs.set(.standard, project: project, paneKey: key)
             let state = ChatRegistry.shared.viewState(project: project, key: key)
-            state.chatAgent = "codex"; state.chatPick = .fresh; state.chatMode = "default"
+            state.chatAgent = "codex"; state.chatPick = .providerResume("codex", "owned-mounted-session"); state.chatMode = "default"
         }
 
         func mount(ephemeral: Bool = false, file: Bool = false) {
@@ -182,6 +182,66 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
         }
     }
 
+    func testMissingExactSavedSessionRefusesBeforeClaim() async throws {
+        for agent in ["claude", "codex"] {
+            let picks: [SessionPick] = [.auto, .fresh, .providerResume(agent, "@latest"),
+                .providerResume(agent, "latest"), .providerResume(agent, ""),
+                .providerResume(agent, "bad\nidentifier")]
+            for pick in picks {
+                let f = try Fixture()
+                f.scenario = "no-exact-session-" + agent
+                do {
+                    ChatAgentPrefs.setAgent(agent, for: f.key)
+                    let state = ChatRegistry.shared.viewState(project: f.project, key: f.key)
+                    state.chatAgent = agent; state.chatPick = pick
+                    AgentAccountPrefs.set("default", agent: agent, for: f.project, preferenceKey: f.key)
+                    f.mounts.update(f.lease, tabs: [.init(project: f.project, preferenceKey: f.key,
+                        agent: agent, chatStarted: false, ephemeral: false, fileTab: false,
+                        commandemPath: f.executable.path)])
+                    let note = f.record()
+                    try f.stage(note)
+                    let admission = MountedNamedAnnounceStart.capture(note, mounts: f.mounts, now: Date())
+                    XCTAssertNil(admission, "missing/latest/malformed session must refuse BEFORE the note claim: \(agent) \(pick)")
+                    // Never execute an admitted wrong-session start in this rejection control.
+                    if admission == nil { await NamedAnnounceWatch.tick(mounts: f.mounts) }
+                    XCTAssertEqual(try f.read(), note, "the original pending note must remain stored")
+                    XCTAssertTrue(f.calls().isEmpty)
+                    XCTAssertTrue(ChatRegistry.shared.existingChat(project: f.project, key: f.key,
+                        agent: agent)?.notice?.contains("exact saved session") == true,
+                        "the waiting tab must explain the missing exact saved session")
+                    state.chatPick = .providerResume(agent, "owned-mounted-session")
+                    XCTAssertNotNil(MountedNamedAnnounceStart.capture(note, mounts: f.mounts, now: Date()),
+                        "a healthy exact session must remain eligible")
+                } catch { await f.close(); throw error }
+                await f.close()
+            }
+        }
+    }
+
+    func testExactSessionChangingAfterClaimStaysUncertainAndExplainsWhy() async throws {
+        let f = try Fixture()
+        f.scenario = "postclaim-session-drift"
+        do {
+            let state = ChatRegistry.shared.viewState(project: f.project, key: f.key)
+            state.chatPick = .providerResume("codex", "owned-mounted-session")
+            f.mount()
+            let note = f.record()
+            try f.stage(note)
+            let start = try XCTUnwrap(MountedNamedAnnounceStart.capture(note, mounts: f.mounts, now: Date()))
+            _ = try NamedAnnounceStore.claim(note, recipient: start.chat.announceAddress,
+                now: Date(), directory: f.named)
+            state.chatPick = .providerResume("codex", "changed-saved-session")
+            let refused = expectation(description: "changed exact session refuses after claim")
+            await start.deliver(note) { ok in XCTAssertFalse(ok); refused.fulfill() }
+            await fulfillment(of: [refused], timeout: 1)
+            XCTAssertTrue(f.calls().isEmpty)
+            XCTAssertEqual(try f.read().outcome, .uncertain)
+            XCTAssertTrue(start.chat.notice?.contains("uncertain") == true)
+            XCTAssertTrue(start.chat.notice?.contains("will not be retried") == true)
+        } catch { await f.close(); throw error }
+        await f.close()
+    }
+
     func testActualTickStartsMountedIdleTabAndDeliversOneNoteOnce() async throws {
         let f = try Fixture()
         f.scenario = "actual-tick-once"
@@ -201,6 +261,10 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                 let argv = try XCTUnwrap(f.calls()[0]["argv"] as? [String])
                 XCTAssertTrue(argv.contains("codex"))
                 XCTAssertTrue(argv.contains(f.project))
+                let resumeIndex = try XCTUnwrap(argv.firstIndex(of: "--resume"))
+                XCTAssertLessThan(resumeIndex + 1, argv.count)
+                XCTAssertEqual(argv[resumeIndex + 1], "owned-mounted-session")
+                XCTAssertFalse(argv.contains("@latest"))
                 for _ in 0..<100 {
                     if FileManager.default.fileExists(atPath: f.root.appendingPathComponent("received.jsonl").path) { break }
                     try await Task.sleep(for: .milliseconds(20))
@@ -357,7 +421,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
         XCTAssertNotEqual(Data(nfc.utf8), Data(nfd.utf8))
         let registry = ChatRegistry.shared
         let state = registry.viewState(project: f.project, key: nfc)
-        state.chatAgent = "codex"; state.chatPick = .fresh
+        state.chatAgent = "codex"; state.chatPick = .providerResume("codex", "owned-mounted-session")
         _ = registry.chat(project: f.project, key: nfc, agent: "codex")
         // Foundation/Swift equality collapses these keys in the existing
         // registry. A mount witness must not turn that alias into routing.
@@ -427,7 +491,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
             for (index, key) in keys.enumerated() {
                 if index > 0 { ChatTabStore.addTab(to: f.project) }
                 let state = ChatRegistry.shared.viewState(project: f.project, key: key)
-                state.chatAgent = "codex"; state.chatPick = .fresh; state.chatMode = "default"
+                state.chatAgent = "codex"; state.chatPick = .providerResume("codex", "owned-mounted-session"); state.chatMode = "default"
                 try f.stage(f.record("note-\(index + 1)", preferenceKey: key, name: "harbor-codex-\(index + 1)"))
             }
             f.mounts.update(f.lease, tabs: keys.map {
@@ -475,7 +539,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
             // Cached settings and the old SwiftUI frame may outlive the close
             // action. Neither is allowed to reopen this retired conversation.
             let stale = ChatRegistry.shared.viewState(project: f.project, key: f.key)
-            stale.chatAgent = "codex"; stale.chatPick = .fresh; stale.chatMode = "default"
+            stale.chatAgent = "codex"; stale.chatPick = .providerResume("codex", "owned-mounted-session"); stale.chatMode = "default"
             XCTAssertFalse(ChatTabStore.isOpen(namespace: f.key))
             XCTAssertTrue(f.mounts.isMounted(project: f.project, preferenceKey: f.key))
             XCTAssertNil(MountedNamedAnnounceStart.capture(f.record(), mounts: f.mounts, now: Date()),

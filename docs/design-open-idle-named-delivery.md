@@ -177,3 +177,35 @@ relabeled a full-suite result on this successor tree. Full qualification and
 installed behavior remain unverified. Private/file rows are withheld from the
 passive report; an absent report alone cannot distinguish privacy, closure and
 unknown publication state.
+
+## Exact-session admission correction (review 2026-11-11)
+
+Independent review found that a Claude Auto pick without a saved session
+resolves to `@latest`. The prior requested-resume checks exempted that token,
+so a cold named note could start whichever conversation was newest. The new
+rejection controls reproduced all twelve missing, latest and malformed-session
+admissions for Claude and Codex, while their exact-session healthy opposites
+remained eligible. A separate post-claim drift control reproduced the missing
+uncertainty explanation. The two methods exited one with 26 assertions; no
+child ran. The original results are retained.
+
+Cold capture now requires a nonempty exact saved session, before returning a
+recipient to the durable claim. It refuses fresh/unresolved, `latest`,
+`@latest`, whitespace/control-bearing and oversized IDs. The controller
+explains that the note remains stored and asks for an existing conversation
+through the session menu. Resolved session bytes are part of the pinned
+configuration, and the ready child must report that exact ID; there is no
+latest exemption. Manually starting a fresh chat remains an ordinary explicit
+user action, separate from this automatic path.
+
+The positive fake receivers now report the actual exact fixture session and
+the real child argv must carry that exact `--resume`, without `@latest`.
+Their actions, receipt checks, topology/privacy/Stop refusals and capacity
+assertions are unchanged. Conditions that change after a claim are still an
+uncertain terminal attempt, with a visible explanation that they will not be
+retried. This correction does not turn a claim into a confirmed delivery.
+The matching sample passed all twelve affected methods without skips, alongside
+five pure relaunch-selection controls. The latter prove selection only. The
+configuration described eighteen methods by mistake; the filter actually
+selected seventeen, and that literal native count is retained. Full qualification
+and installed behavior remain open.
