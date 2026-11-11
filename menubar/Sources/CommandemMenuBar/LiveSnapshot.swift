@@ -855,6 +855,27 @@ enum LiveSnapshot {
     }
     @MainActor private static var seededHistoryRegistrations: [ObjectIdentifier: [SeededHistoryRegistration]] = [:]
 
+    @MainActor private static var seededHistoryTraceCount = 0
+    @MainActor private static var seededHistoryLastLookupTrace: String?
+    @MainActor private static func seededHistoryTrace(_ value: String) {
+        guard ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1",
+              seededHistoryTraceCount < 64 else { return }
+        seededHistoryTraceCount += 1
+        log("seeded history diagnostic " + value)
+    }
+    @MainActor static func traceSeededHistoryBinding(_ stage: String, chat: CommandemChat,
+        project: String, owner: ChatHistoryOwnerBox, presentation: ChatHistoryPresentation?) {
+        guard ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1" else { return }
+        let actual = owner.owner()
+        seededHistoryTrace("stage=\(stage) chatObject=\(ObjectIdentifier(chat)) ownerObject=\(ObjectIdentifier(owner)) cancelled=\(Task.isCancelled) generation=\(chat.generation)"
+            + " source=\(chat.savedHistory != nil) sourceGenerationEqual=\(chat.savedHistory?.generation == chat.generation)"
+            + " sourceProjectEqual=\(chat.savedHistory?.scope.context.project == project) rows=\(chat.savedHistory?.rows.count ?? -1)"
+            + " path=\(chat.historyCommandemPath != nil) ownerPresented=\(owner.isPresented(chat: chat, project: project))"
+            + " ownerAvailable=\(actual != nil) ownerChatEqual=\(actual?.chat === chat)"
+            + " presentation=\(presentation != nil) available=\(presentation?.isAvailable == true)"
+            + " hasFailure=\(presentation?.failure != nil)")
+    }
+
     @MainActor static func registerSeededHistoryCapture(chat: CommandemChat, project: String,
         owner: ChatHistoryOwnerBox, presentation: ChatHistoryPresentation) {
         guard SeededDemoWorkspace.context != nil,
@@ -863,24 +884,46 @@ enum LiveSnapshot {
         let key = ObjectIdentifier(chat)
         seededHistoryRegistrations[key, default: []].append(.init(chat: chat, project: project,
             owner: owner, presentation: presentation))
+        traceSeededHistoryBinding("registered", chat: chat, project: project, owner: owner, presentation: presentation)
     }
     @MainActor static func unregisterSeededHistoryCapture(owner: ChatHistoryOwnerBox) {
+        let before = seededHistoryRegistrations.values.reduce(0) { $0 + $1.count }
         for key in Array(seededHistoryRegistrations.keys) {
             seededHistoryRegistrations[key]?.removeAll {
                 $0.owner === owner || $0.owner == nil || $0.chat == nil || $0.presentation == nil
             }
             if seededHistoryRegistrations[key]?.isEmpty == true { seededHistoryRegistrations.removeValue(forKey: key) }
         }
+        let after = seededHistoryRegistrations.values.reduce(0) { $0 + $1.count }
+        if before != after { seededHistoryTrace("stage=unregister removed=\(before - after) remaining=\(after)") }
     }
     @MainActor private static func mountedSeededHistory(chat: CommandemChat,
                                                        project: String) -> ChatHistoryPresentation? {
         guard SeededDemoWorkspace.context != nil,
               ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1", enabled else { return nil }
-        let matches = (seededHistoryRegistrations[ObjectIdentifier(chat)] ?? []).compactMap { entry -> ChatHistoryPresentation? in
-            guard entry.chat === chat, entry.project == project, entry.generation == chat.generation,
-                  let actualOwner = entry.owner?.owner(), actualOwner.chat === chat, actualOwner.project == project,
-                  let presentation = entry.presentation, presentation.isAvailable else { return nil }
+        let entries = seededHistoryRegistrations[ObjectIdentifier(chat)] ?? []
+        var reasons: [String] = []
+        let matches = entries.compactMap { entry -> ChatHistoryPresentation? in
+            func refuse(_ reason: String) -> ChatHistoryPresentation? { reasons.append(reason); return nil }
+            guard entry.chat === chat else { return refuse("differentChat") }
+            guard entry.project == project else { return refuse("differentProject") }
+            guard entry.generation == chat.generation else { return refuse("differentGeneration") }
+            guard let owner = entry.owner else { return refuse("ownerReleased") }
+            guard let actualOwner = owner.owner() else {
+                return refuse("ownerBindingUnavailable-presented=\(owner.isPresented(chat: chat, project: project))")
+            }
+            guard actualOwner.chat === chat else { return refuse("ownerDifferentChat") }
+            guard actualOwner.project == project else { return refuse("ownerDifferentProject") }
+            guard let presentation = entry.presentation else { return refuse("presentationReleased") }
+            guard presentation.isAvailable else { return refuse("presentationUnavailable-failure=\(presentation.failure != nil)") }
+            reasons.append("accepted-browsing=\(presentation.isBrowsing)")
             return presentation
+        }
+        let diagnostic = "stage=lookup chatObject=\(ObjectIdentifier(chat)) keys=\(seededHistoryRegistrations.count) totalEntries=\(seededHistoryRegistrations.values.reduce(0) { $0 + $1.count }) entries=\(entries.count) matches=\(matches.count) targetGeneration=\(chat.generation)"
+            + " source=\(chat.savedHistory != nil) rows=\(chat.savedHistory?.rows.count ?? -1)"
+            + " reasons=" + reasons.prefix(8).joined(separator: ",")
+        if diagnostic != seededHistoryLastLookupTrace {
+            seededHistoryLastLookupTrace = diagnostic; seededHistoryTrace(diagnostic)
         }
         return matches.count == 1 ? matches[0] : nil // ambiguous mounts are not an authority
     }
@@ -936,14 +979,16 @@ enum LiveSnapshot {
               dir == output.path, model.commandemPath == demo.cli.path else {
             throw setupCaptureFailure("seeded capture binding")
         }
+        let readinessOnly = env["COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"] == "1"
         let captureStart = outcomes.count
+        var stateFailures: [[String: String]] = []
         defer {
             let summary: [String: Any] = ["schema_version": 1,
                 "images": outcomes.dropFirst(captureStart).map {
                     ["name": $0.name, "source": $0.source, "opaque_fraction": $0.fraction,
                      "opaque": $0.fraction, "width": $0.width ?? 0, "height": $0.height ?? 0,
                      "complete": $0.fraction >= WindowSelfCapture.completenessFloor] as [String: Any]
-                }]
+                }, "state_failures": stateFailures, "readiness_only": readinessOnly]
             do {
                 try JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys, .prettyPrinted])
                     .write(to: output.appendingPathComponent("CAPTURE_SUMMARY.json"), options: [.atomic])
@@ -1063,6 +1108,12 @@ enum LiveSnapshot {
                       let ack = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return false }
                 return ack["schema_version"] as? Int == 1 && ack["name"] as? String == name
                     && ack["ordinal"] as? Int == ordinal
+                    && (ack["readiness_only"] as? Bool == true) == readinessOnly
+            }
+            if readinessOnly {
+                record(name, source: "readiness-only", fraction: 0, width: 0, height: 0)
+                log("readiness only: " + name + "; no image requested or produced")
+                return
             }
             let image = output.appendingPathComponent(name + ".png")
             let attributes = try FileManager.default.attributesOfItem(atPath: image.path)
@@ -1119,84 +1170,6 @@ enum LiveSnapshot {
             expected.append(name); try await photograph(name, window: window)
         }
         try await command(WorkPane.closeCommand)
-        // Only after strict demo admission may this harness create a fictional
-        // local rollout. The real CLI derives source IDs/revisions and bounded
-        // metadata; no wire response, completed tool, receipt or gate is forged.
-        let session = "harbor-capture-history"
-        let source = demo.root.appendingPathComponent("providers/codex/sessions", isDirectory: true)
-        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false,
-            attributes: [.posixPermissions: 0o700])
-        let records = seededHeroSavedRecords(workingDirectory: demo.root.appendingPathComponent("projects/harbor-desk").path)
-        let lines = try records.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
-        var bytes = Data()
-        for line in lines { bytes.append(line); bytes.append(10) }
-        let rollout = source.appendingPathComponent("rollout-" + session + ".jsonl")
-        try bytes.write(to: rollout, options: [.withoutOverwriting])
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: rollout.path)
-        let pane = ChatRegistry.shared.viewState(for: project)
-        pane.chatAgent = "codex"; pane.chatWorkbench = false
-        pane.chatPick = .providerResume("codex", session)
-        let namespace = pane.prefKey
-        let candidate = ChatStartupHistory.Candidate(project: project, namespace: namespace,
-            provider: "codex", account: "default", session: session, workbench: false)
-        guard ChatStartupHistory.isCurrent(candidate), !chat.everStarted, !chat.isRunning,
-              let executable = ChatHistoryExecutableIdentity.inspect(demo.cli.path) else {
-            throw setupCaptureFailure("fictional saved session source binding")
-        }
-        chat.messages = []
-        await chat.restoreStartupHistory(candidate, executable: executable,
-            stillCurrent: { ChatStartupHistory.isCurrent(candidate) })
-        guard let projection = chat.savedHistory, projection.scope.session == session,
-              projection.rows.count == 14, !projection.metadata.hasMore,
-              projection.messages.allSatisfy({ !$0.sourceID.isEmpty && !$0.recordRevision.isEmpty }) else {
-            throw setupCaptureFailure("real CLI did not admit all fourteen fictional source rows")
-        }
-        chat.lastError = nil
-        UserDefaults.standard.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
-        // Keep the default shipped document renderer. The binding leaf
-        // registers only its own already-configured presentation, weakly.
-        TestPrefsOverride.defaults.set(false, forKey: AppKitTranscriptView.defaultsKey)
-        try await command("tab:" + ProjectDetailView.Tab.overview.rawValue)
-        try await command("tab:" + ProjectDetailView.Tab.chat.rawValue)
-        func documents() throws -> [NSTextView] {
-            guard let root = window.contentView else { return [] }
-            var pending = [root], seen = Set<ObjectIdentifier>(), result: [NSTextView] = []
-            while let view = pending.popLast() {
-                guard seen.insert(ObjectIdentifier(view)).inserted else { continue }
-                guard seen.count <= 4096 else { throw setupCaptureFailure("owned native tree exceeded bound") }
-                if let text = view as? NSTextView, text.window === window,
-                   !text.isHiddenOrHasHiddenAncestor { result.append(text) }
-                pending.append(contentsOf: view.subviews)
-            }
-            return result
-        }
-        var mounted: ChatHistoryPresentation?
-        try await wait("actual pane history presentation registered") {
-            mounted = mountedSeededHistory(chat: chat, project: project)
-            return mounted != nil
-        }
-        guard let mounted else { throw setupCaptureFailure("actual pane history presentation disappeared") }
-        chat.lastError = nil // the unchanged demo provider-start refusal remains active
-        mounted.browseSavedHistory() // ordinary production semantic action, not a click claim
-        try await wait("actual saved state and collapsed native document") {
-            guard mountedSeededHistory(chat: chat, project: project) === mounted, mounted.isBrowsing else { return false }
-            return try documents().filter { text in
-                guard let owner = text.delegate as? TranscriptDocView.Coordinator,
-                      !owner.dismantled, owner.historyViewport === mounted.viewport,
-                      owner.historyViewport?.currentToken != nil else { return false }
-                return text.string.contains("3 saved steps")
-            }.count == 1
-        }
-        // The header reads this actual presentation's browsing state. Pixel
-        // acceptance still requires inspecting the final capture, never AX.
-        for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
-            window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
-            window.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 1_000_000_000)
-            let name = "harbor-04-saved-history-" + theme
-            expected.append(name); try await photograph(name, window: window)
-        }
         // Standalone product Overview through the shipped tab route. Closing
         // only this known demo companion preserves the hero's distinct split shot.
         try await command("seededCapture:single")
@@ -1212,10 +1185,98 @@ enum LiveSnapshot {
             let name = "harbor-05-overview-" + theme
             expected.append(name); try await photograph(name, window: window)
         }
+        let historyOutcomeStart = outcomes.count
+        do {
+            // Restore the normal Chat route before creating the saved source.
+            try await command("tab:" + ProjectDetailView.Tab.chat.rawValue)
+            // Only after strict demo admission may this harness create a fictional
+            // local rollout. The real CLI derives source IDs/revisions and bounded
+            // metadata; no wire response, completed tool, receipt or gate is forged.
+            let session = "harbor-capture-history"
+            let source = demo.root.appendingPathComponent("providers/codex/sessions", isDirectory: true)
+            try FileManager.default.createDirectory(at: source, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700])
+            let records = seededHeroSavedRecords(workingDirectory: demo.root.appendingPathComponent("projects/harbor-desk").path)
+            let lines = try records.map { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys]) }
+            var bytes = Data()
+            for line in lines { bytes.append(line); bytes.append(10) }
+            let rollout = source.appendingPathComponent("rollout-" + session + ".jsonl")
+            try bytes.write(to: rollout, options: [.withoutOverwriting])
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: rollout.path)
+            let pane = ChatRegistry.shared.viewState(for: project)
+            pane.chatAgent = "codex"; pane.chatWorkbench = false
+            pane.chatPick = .providerResume("codex", session)
+            let namespace = pane.prefKey
+            let candidate = ChatStartupHistory.Candidate(project: project, namespace: namespace,
+                provider: "codex", account: "default", session: session, workbench: false)
+            guard ChatStartupHistory.isCurrent(candidate), !chat.everStarted, !chat.isRunning,
+                  let executable = ChatHistoryExecutableIdentity.inspect(demo.cli.path) else {
+                throw setupCaptureFailure("fictional saved session source binding")
+            }
+            chat.messages = []
+            await chat.restoreStartupHistory(candidate, executable: executable,
+                stillCurrent: { ChatStartupHistory.isCurrent(candidate) })
+            guard let projection = chat.savedHistory, projection.scope.session == session,
+                  projection.rows.count == 14, !projection.metadata.hasMore,
+                  projection.messages.allSatisfy({ !$0.sourceID.isEmpty && !$0.recordRevision.isEmpty }) else {
+                throw setupCaptureFailure("real CLI did not admit all fourteen fictional source rows")
+            }
+            chat.lastError = nil
+            UserDefaults.standard.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
+            // Keep the default shipped document renderer. The binding leaf
+            // registers only its own already-configured presentation, weakly.
+            TestPrefsOverride.defaults.set(false, forKey: AppKitTranscriptView.defaultsKey)
+            try await command("tab:" + ProjectDetailView.Tab.overview.rawValue)
+            try await command("tab:" + ProjectDetailView.Tab.chat.rawValue)
+            func documents() throws -> [NSTextView] {
+                guard let root = window.contentView else { return [] }
+                var pending = [root], seen = Set<ObjectIdentifier>(), result: [NSTextView] = []
+                while let view = pending.popLast() {
+                    guard seen.insert(ObjectIdentifier(view)).inserted else { continue }
+                    guard seen.count <= 4096 else { throw setupCaptureFailure("owned native tree exceeded bound") }
+                    if let text = view as? NSTextView, text.window === window,
+                       !text.isHiddenOrHasHiddenAncestor { result.append(text) }
+                    pending.append(contentsOf: view.subviews)
+                }
+                return result
+            }
+            var mounted: ChatHistoryPresentation?
+            try await wait("actual pane history presentation registered") {
+                mounted = mountedSeededHistory(chat: chat, project: project)
+                return mounted != nil
+            }
+            guard let mounted else { throw setupCaptureFailure("actual pane history presentation disappeared") }
+            chat.lastError = nil // the unchanged demo provider-start refusal remains active
+            mounted.browseSavedHistory() // ordinary production semantic action, not a click claim
+            try await wait("actual saved state and collapsed native document") {
+                guard mountedSeededHistory(chat: chat, project: project) === mounted, mounted.isBrowsing else { return false }
+                return try documents().filter { text in
+                    guard let owner = text.delegate as? TranscriptDocView.Coordinator,
+                          !owner.dismantled, owner.historyViewport === mounted.viewport,
+                          owner.historyViewport?.currentToken != nil else { return false }
+                    return text.string.contains("3 saved steps")
+                }.count == 1
+            }
+            // The header reads this actual presentation's browsing state. Pixel
+            // acceptance still requires inspecting the final capture, never AX.
+            for theme in themes {
+                UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+                window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(nanoseconds: 1_000_000_000)
+                let name = "harbor-04-saved-history-" + theme
+                expected.append(name); try await photograph(name, window: window)
+            }
+        } catch {
+            if outcomes.count > historyOutcomeStart { outcomes.removeSubrange(historyOutcomeStart...) }
+            stateFailures.append(["state": "saved-history", "error": String(describing: error)])
+            throw error // defer retains earlier images and records this refusal; it is not waived.
+        }
         let shots = Array(outcomes.dropFirst(first))
         guard shots.map(\.name) == expected,
-              shots.allSatisfy({ $0.source == "external-window-composited" && $0.fraction >= WindowSelfCapture.completenessFloor }),
-              shots.allSatisfy({ FileManager.default.fileExists(atPath: output.appendingPathComponent($0.name + ".png").path) }) else {
+              shots.allSatisfy({ readinessOnly ? $0.source == "readiness-only"
+                  : $0.source == "external-window-composited" && $0.fraction >= WindowSelfCapture.completenessFloor }),
+              readinessOnly || shots.allSatisfy({ FileManager.default.fileExists(atPath: output.appendingPathComponent($0.name + ".png").path) }) else {
             throw setupCaptureFailure("exact complete composited seeded captures required")
         }
         log("seeded hero: fictional four-turn dialogue; real Harbor planning and Git; no provider, receipt or verified-outcome fixture")
