@@ -26892,4 +26892,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     done = false
     note = "Open product question. Seeded terminal-sc2qa5kl shows the strip over both Chat and Overview headers in light and dark hero images and light saved history. Cause and ordinary-app reachability are unknown. Approved header omission is DEBUG capture-only; Same-build ordinary comparison attempted once after correcting a prelaunch packaging error: ordinary-live-0o8e9gf5 exited1 at the existing readiness predicate before capture, so ordinary-app presence remains unknown; no product rendering fix is claimed. Evidence and limits: docs/experiments/family-media-ghost-strip-question.md."
 
+  [[mission.task]]
+    id = "t-2b6b31a2"
+    title = "Restore options-choice parity in short and live-tail SwiftUI chat"
+    done = false
+    note = "Coordinator saw OPTIONS code card in terminal-ys340v52 hero. Source confirms assistant ChatMessageRow uses MarkdownText, whose code branch always uses CodeBlockView; the document renderer explicitly uses tappable optionChips. Four-message hero is entirely in the ordinary six-message SwiftUI tail. This is not an intentional non-latest policy or a special demo renderer. No treatment or new interaction check yet; owner site approval is pending. Evidence: codex-family-media-20261111-r1/OPTIONS_RENDERER_FINDING.md."
+
 # <<< commandem roadmap <<<
