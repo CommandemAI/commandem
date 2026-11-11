@@ -192,6 +192,7 @@ button { font: inherit; color: inherit; }
 .qphase { font-size: 0.68rem; text-transform: uppercase; background: rgba(58,134,255,0.15); color: var(--cmd-accent); padding: 1px 6px; border-radius: 4px; }
 .qproject { font-weight: 600; }
 .qtask { color: var(--cmd-fg-dim); }
+.qmeta { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.78rem; color: var(--cmd-fg-dim); }
 .qlive, .qerr { width: 100%; font-size: 0.78rem; color: var(--cmd-fg-dim); }
 .qerr { color: var(--cmd-status-bad); }
 .qreason, .qstats, .qbranch, .qage { color: var(--cmd-fg-dim); font-size: 0.78rem; }
@@ -415,3 +416,6 @@ button { font: inherit; color: inherit; }
   .roadmap-board { flex-direction: row; align-items: flex-start; }
   .roadmap-column { flex: 1; min-width: 0; }
 }
+
+.qconfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qkill-reason { display: block; font-size: 0.78rem; color: var(--cmd-fg-dim); }

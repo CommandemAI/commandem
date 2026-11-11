@@ -33,9 +33,12 @@ export interface CommandemApiQueueV1 {
   runs:
     | {
         account?: string;
+        agent?: string;
+        enqueued_at?: string;
         err?: string;
         kind?: string;
         live?: string;
+        mission_ref?: string;
         node?: string;
         out_tokens?: number;
         phase: string;
