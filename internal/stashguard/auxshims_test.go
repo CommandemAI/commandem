@@ -245,3 +245,21 @@ func TestPrependPATHIncludesWorkingTimeoutAndTac(t *testing.T) {
 		t.Fatalf("output = %q", out)
 	}
 }
+
+// A pipeline such as `printf msg | timeout 60 cmd` must hand its stdin to cmd,
+// exactly like GNU timeout. A POSIX shell redirects the stdin of a background
+// job to /dev/null, so the shim must rebind it explicitly.
+func TestTimeoutShimForwardsStdin(t *testing.T) {
+	dir := setupAux(t, t.TempDir())
+	cmd := exec.Command(filepath.Join(dir, "timeout"), "5", "cat")
+	cmd.Env = []string{"PATH=" + dir + string(os.PathListSeparator) + "/bin:/usr/bin"}
+	cmd.Stdin = strings.NewReader("piped message\n")
+	var out strings.Builder
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("timeout cat: %v", err)
+	}
+	if out.String() != "piped message\n" {
+		t.Fatalf("stdin was not forwarded through the timeout shim: got %q", out.String())
+	}
+}
