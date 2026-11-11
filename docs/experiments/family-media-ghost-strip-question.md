@@ -9,3 +9,11 @@ The underlying renderer or window-lifecycle cause is unknown. The evidence so fa
 The coordinator approved omission of the entire project title/toolbar row only in strict DEBUG seeded capture mode. The omission leaves no reserved gap, is disclosed in the capture log and summary, and changes neither the ordinary app nor ordinary demo presentation. It is a capture configuration, not a product fix.
 
 Required comparison: use the same built application in the existing ordinary live-snapshot harness with isolated support, fictional data, provider suppression and the complete header. Inspect an actual complete image once. A readiness, permission, completeness or capture refusal leaves ordinary-app presence unknown; it cannot prove absence. If reproduced there, keep the product bug open for a causal fix rather than considering the omission sufficient.
+
+## Same-build comparison result
+
+The existing ordinary live-snapshot narrow route was attempted on the same built executable after the revised seeded light/dark readiness pass (`terminal-c8zw5nsk`, source `91c3d0ccf`). Ordinary state was private and fictional, the complete project header was retained, and provider starts were suppressed.
+
+The first caller refused private bundle signing before launching an app because resource bundles were at the package root (`ordinary-live-8dy9wvnn`). The corrected conventional package preserved the same compiled code and its existing pinned build-resource fallback. The one actual ordinary app run (`ordinary-live-0o8e9gf5`) exited 1 after 14.266 seconds at the existing readiness check: `chat-tab-redesign fixture failed: unavailable`. It produced no images; its exact process group was absent. The failed predicate is not further attributed by that existing log. No readiness assertion or timeout was weakened and no unchanged app retry followed.
+
+Verdict: ordinary-app presence is **unknown**. This is neither a general live-snapshots pass nor evidence that the ghost is absent in the product. The roadmap question stays open. The approved seeded capture omission remains disclosed and does not close it.
