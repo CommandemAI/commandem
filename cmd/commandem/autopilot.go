@@ -194,6 +194,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
+	if err := refuseToollessUnattended(agentName); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
 	if err := validateAgentFlags(agentName, useSandbox, allowWeb, allowList, capPatterns, agentVerificationGate(verifyCmd, verifyURL, readOnly), force); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
