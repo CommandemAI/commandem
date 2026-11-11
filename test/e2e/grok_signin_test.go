@@ -118,7 +118,9 @@ func TestGrokSignInEmbeddedUnavailableBinary(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
 	cmd := exec.Command(binPath, "model", "--agent", "grok", "--sign-in", "--embedded")
-	cmd.Env = []string{"HOME=" + c.home, "PATH=" + c.home} // c.home holds no file named "grok"
+	// c.home holds no file named "grok"; the empty fallback list hides a real
+	// /opt/homebrew/bin/grok, which would otherwise start a live `grok login`.
+	cmd.Env = []string{"HOME=" + c.home, "PATH=" + c.home, "COMMANDEM_GROK_FALLBACK_DIRS="}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	err := cmd.Run()
