@@ -113,14 +113,22 @@ func TestClaudeHistoryEndpointReachesBeginningWithEveryBlock(t *testing.T) {
 	cursor := ""
 	seenCursors := map[string]bool{}
 	var rows []chathistorywire.HistoryRow
+	activityHeavyPageSeen := false
 	for count := 0; ; count++ {
 		if count > 32 {
 			t.Fatal("page chain failed to finish")
 		}
 		page := requireClaudeEndpoint(t, "PageA", "work", "claude-pages", cursor)
-		if len(page.Rows) > 40 || page.Accounting.SourceBytes > 1<<20 || page.Accounting.DecodedRecords > 4096 {
-			t.Fatal("per-page bound escaped")
+		conversations := 0
+		for _, row := range page.Rows {
+			if row.Event == "message" && (row.Role == "user" || row.Role == "assistant") {
+				conversations++
+			}
 		}
+		if conversations > 40 || len(page.Rows) > 400 || page.Accounting.SourceBytes > 1<<20 || page.Accounting.DecodedRecords > 4096 {
+			t.Fatal("conversational or raw per-page bound escaped")
+		}
+		activityHeavyPageSeen = activityHeavyPageSeen || len(page.Rows) > 40
 		rows = append(page.Rows, rows...)
 		if !page.HasMore {
 			if page.NextCursor != "" {
@@ -133,6 +141,9 @@ func TestClaudeHistoryEndpointReachesBeginningWithEveryBlock(t *testing.T) {
 		}
 		seenCursors[page.NextCursor] = true
 		cursor = page.NextCursor
+	}
+	if !activityHeavyPageSeen {
+		t.Fatal("FIXTURE_INVALID: endpoint never exercised a page larger than the conversational quota")
 	}
 	ids := map[string]bool{}
 	var labels []string

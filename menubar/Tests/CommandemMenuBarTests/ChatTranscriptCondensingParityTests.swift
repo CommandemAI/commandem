@@ -192,9 +192,8 @@ final class ChatTranscriptCondensingParityTests: XCTestCase {
         XCTAssertEqual(Set(heads.values).count, 1,
                        "paged history: one run spans both tool calls and the sandwiched thinking")
         let folded = foldedStepLine(messages)
-        XCTAssertTrue(folded.contains("2 steps"),
-                      "paged history: the two logical tool calls fold to one summary, matching every " +
-                      "live-shape provider's parity claim above")
+        XCTAssertTrue(folded.contains("2 saved steps"),
+                      "paged history: the same two logical calls fold once, with explicit saved-source provenance")
         XCTAssertTrue(folded.contains("Done."), "paged history: the final answer is never hidden")
     }
 

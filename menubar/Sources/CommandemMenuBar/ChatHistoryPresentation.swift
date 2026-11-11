@@ -113,7 +113,7 @@ final class ChatHistoryPresentation {
             return
         }
         guard owner.chat === chat, owner.project == project,
-              owner.executable == chat.permissionCommandemPath,
+              owner.executable == chat.historyCommandemPath,
               owner.executable.hasPrefix("/"), !owner.executable.contains("\0"),
               !owner.commandemIdentity.isEmpty,
               let next = chat.savedHistoryScope(presentationGeneration: owner.presentationGeneration,
@@ -217,6 +217,7 @@ final class ChatHistoryPresentation {
             // premise. Its first subsequent owned intent promotes browsing:true.
             activate(presentation: value.batch.token.presentation, browsing: false)
             refresh(value, bindingID: value.batch.token.presentation)
+            state.preservesFoldedRuns = true
             if ids.isEmpty { value.older(); refresh(value) } // this explicit Browse admits one source page
         } catch { refuse("Saved history could not be opened in a bounded window.") }
     }
@@ -244,29 +245,21 @@ final class ChatHistoryPresentation {
             order: values.map(\.id))
     }
     private func explicitWindow(_ order: [UUID]) throws -> [UUID] {
-        if order.isEmpty { return [] } // empty source is not EOF; explicit bootstrap owns its cursor
-        var ids: [UUID] = [], cost = 0
-        for id in order.prefix(HistoryReadingWindow.maximumPaintedRows) {
+        if order.isEmpty { return [] }
+        let messages = try order.map { id -> CommandemChat.ChatMessage in
             guard let message = parentPayloads[id] else { throw Invalid.payload }
-            let next = ChatHistoryReadingCost.cost(message)
-            guard next >= 0, next <= HistoryReadingWindow.maximumPaintedCost - cost else { break }
-            ids.append(id); cost += next
+            return message
         }
-        guard !ids.isEmpty else { throw Invalid.budget }
-        return ids
+        let entries = SavedHistoryReadingUnits.entries(messages)
+        guard let range = SavedHistoryReadingUnits.window(entries, newest: false) else { throw Invalid.budget }
+        return Array(order[range])
     }
     private func isExactWindow(_ ids: [UUID], in order: [UUID]) -> Bool {
         guard !ids.isEmpty, let first = ids.first, let low = order.firstIndex(of: first),
-              ids.count <= 60, low + ids.count <= order.count,
+              ids.count <= HistoryReadingWindow.maximumPaintedSourceRows, low + ids.count <= order.count,
               Array(order[low..<(low + ids.count)]) == ids else { return false }
-        var total = 0
-        for id in ids {
-            guard let message = parentPayloads[id] else { return false }
-            let cost = ChatHistoryReadingCost.cost(message)
-            guard cost >= 0, cost <= 12_000 - total else { return false }
-            total += cost
-        }
-        return true
+        let messages = ids.compactMap { parentPayloads[$0] }
+        return messages.count == ids.count && SavedHistoryReadingUnits.bounded(SavedHistoryReadingUnits.entries(messages))
     }
 
     private func freshScope(requireExecutable: Bool = false) -> HistoryPageStore.Scope? {
@@ -275,7 +268,7 @@ final class ChatHistoryPresentation {
               owner.project == presentedProject, owner.executable == executable,
               owner.commandemIdentity == scope.commandemIdentity,
               owner.presentationGeneration == scope.presentationGeneration,
-              chat.permissionCommandemPath == executable,
+              chat.historyCommandemPath == executable,
               chat.savedHistoryScope(presentationGeneration: owner.presentationGeneration,
                                      commandemIdentity: owner.commandemIdentity) == scope else { return nil }
         guard !requireExecutable || validateExecutable() else { return nil }
@@ -421,7 +414,7 @@ final class ChatHistoryPresentation {
                 // Set the effective renderer policy before browsing publishes.
                 // The exact projection permits retaining folds across handoff.
                 state.readingReserve = try viewport.readingReserve(for: snapshot)
-                state.preservesFoldedRuns = preservesFoldedRuns
+                state.preservesFoldedRuns = true
                 activate(presentation: snapshot.evidence.token.presentation, browsing: true)
                 #if DEBUG
                 admissionPhase = "beginBrowsing"
@@ -538,6 +531,16 @@ final class ChatHistoryPresentation {
             // First real rows replace an EMPTY explicit reading document. A
             // fresh identity remounts initial native storage; no old anchor or
             // successful preservation receipt is fabricated.
+            published.bindingID = next.token.presentation
+            published.readingReserve = nil
+            activate(presentation: next.token.presentation, browsing: false)
+        }
+        if state.isBrowsing, state.bindingID != next.token.presentation,
+           let receipt = value.explicitWindowStep,
+           receipt.scope == binding.scope, receipt.fromPublished == state.batch?.token,
+           receipt.toPublished == next.token, next.anchorID == nil, !next.restorePending {
+            // Intentional navigation: replace the bounded document without
+            // fabricating a successful restoration of the prior viewport.
             published.bindingID = next.token.presentation
             published.readingReserve = nil
             activate(presentation: next.token.presentation, browsing: false)

@@ -9,6 +9,7 @@ struct HistoryReadingWindow {
         // Same row-cost policy as the default renderer. Compute once per
         // immutable display revision, outside a hot parent-view/token path.
         let cost: Int
+        var activity: String? = nil
     }
 
     struct Token: Equatable {
@@ -55,8 +56,9 @@ struct HistoryReadingWindow {
 
     static let maximumPaintedRows = 60
     static let maximumPaintedCost = 12_000
+    static let maximumPaintedSourceRows = 800
     static let maximumCandidateRows = 120
-    static let maximumInventoryRows = 700 // existing500 tail + separate200 cache
+    static let maximumInventoryRows = 1_300 // existing500 tail + separate800 cache
     static let step = 40
 
     // `ordered` is ONE continuous loaded run, oldest first. If the page store
@@ -76,7 +78,7 @@ struct HistoryReadingWindow {
         }
         let index = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($0.element.id, $0.offset) })
         let current = evidence.currentIDs
-        guard !current.isEmpty, current.count <= maximumPaintedRows,
+        guard !current.isEmpty, current.count <= maximumPaintedSourceRows,
               Set(current).count == current.count,
               let currentLow = current.first.flatMap({ index[$0] }),
               let currentHigh = current.last.flatMap({ index[$0] }),
@@ -87,10 +89,10 @@ struct HistoryReadingWindow {
         }
         let currentSet = Set(current)
         let geometryIndex: [UUID: Int]
-        let visibleMembers: Set<UUID>
+        let measuredMembers: Set<UUID>
         if let projection = evidence.sourceProjection {
             let painted = projection.orderedPaintedRepresentativeIDs
-            guard projection.allSourceIDs == current,
+            guard projection.allSourceIDs == current, projection.isBoundedReadingDocument,
                   !painted.isEmpty, Set(painted).count == painted.count,
                   Set(painted).isSubset(of: currentSet),
                   evidence.visibleIDs.isSubset(of: Set(painted)) else {
@@ -106,13 +108,16 @@ struct HistoryReadingWindow {
                     return .failure(.invalidEvidence)
                 }
                 mapped[id] = position
-                if evidence.visibleIDs.contains(representative) { seen.insert(id) }
+                if evidence.visibleIDs.contains(representative)
+                    || evidence.provenAboveViewport.contains(representative)
+                    || evidence.provenBelowViewport.contains(representative) { seen.insert(id) }
             }
             geometryIndex = mapped
-            visibleMembers = seen
+            measuredMembers = seen
         } else {
+            guard current.count <= maximumPaintedRows else { return .failure(.invalidCurrent) }
             geometryIndex = index
-            visibleMembers = evidence.visibleIDs
+            measuredMembers = evidence.visibleIDs.union(evidence.provenAboveViewport).union(evidence.provenBelowViewport)
         }
         guard evidence.visibleIDs.contains(evidence.anchorID),
               currentSet.contains(evidence.anchorID) else { return .failure(.anchorMissing) }
@@ -136,58 +141,56 @@ struct HistoryReadingWindow {
         // bounded window; the exact anchor and explicit selection/find pins
         // remain. Reverse navigation reloads the evicted side under the same
         // rules. Unknown rows never become evictable merely to make progress.
-        let unknown = currentSet.subtracting(above.union(below).union(visibleMembers))
+        let unknown = currentSet.subtracting(measuredMembers)
         let required = evidence.protectedIDs.union(unknown).union([evidence.anchorID])
-        let requiredIndices = required.compactMap { index[$0] }
-        guard var low = requiredIndices.min(), var high = requiredIndices.max() else {
+        let units = SavedHistoryReadingUnits.make(ordered)
+        let unitForIndex = Dictionary(uniqueKeysWithValues: units.enumerated().flatMap { unit, value in
+            value.range.map { ($0, unit) }
+        })
+        let requiredIndices = required.compactMap { index[$0].flatMap { unitForIndex[$0] } }
+        guard var low = requiredIndices.min(), var high = requiredIndices.max(),
+              let currentUnitLow = unitForIndex[currentLow], let currentUnitHigh = unitForIndex[currentHigh] else {
             return .failure(.anchorMissing)
         }
-        guard high - low + 1 <= maximumPaintedRows else { return .failure(.protectedBudget) }
-        var cost = 0
-        for entry in ordered[low...high] {
-            guard entry.cost <= maximumPaintedCost,
-                  cost <= maximumPaintedCost - entry.cost else { return .failure(.protectedBudget) }
-            cost += entry.cost
+        func bounds(_ low: Int, _ high: Int) -> Range<Int> { units[low].range.lowerBound..<units[high].range.upperBound }
+        func totalCost(_ low: Int, _ high: Int) -> Int? {
+            guard high - low + 1 <= maximumPaintedRows, bounds(low, high).count <= maximumPaintedSourceRows else { return nil }
+            var sum = 0
+            for unit in units[low...high] {
+                guard unit.cost >= 0, unit.cost <= maximumPaintedCost - sum else { return nil }
+                sum += unit.cost
+            }
+            return sum
         }
-
-        let candidateLow: Int
-        let candidateHigh: Int
+        guard var cost = totalCost(low, high) else { return .failure(.protectedBudget) }
+        let candidateLow: Int, candidateHigh: Int
+        switch direction {
+        case .older: candidateLow = max(0, currentUnitLow - step); candidateHigh = currentUnitHigh
+        case .newer: candidateLow = currentUnitLow; candidateHigh = min(units.count - 1, currentUnitHigh + step)
+        }
+        guard candidateHigh - candidateLow + 1 <= maximumCandidateRows else { return .failure(.candidateLimit) }
         switch direction {
         case .older:
-            candidateLow = max(0, currentLow - step)
-            candidateHigh = currentHigh
+            while low > candidateLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }
+            // A positively measured newer unit may leave BEFORE the next page
+            // request, freeing the bounded cache. Unknown/selected units remain
+            // required above. One explicit action publishes one trim or one page.
+            if low < currentUnitLow {
+                while high < currentUnitHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
+            } else if !hasUnloadedBefore || high >= currentUnitHigh {
+                return .failure(.noProgress)
+            }
         case .newer:
-            candidateLow = currentLow
-            candidateHigh = min(ordered.count - 1, currentHigh + step)
+            while high < candidateHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
+            while low > currentUnitLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }
+            guard high > currentUnitHigh else { return .failure(.noProgress) }
         }
-        guard candidateHigh - candidateLow + 1 <= maximumCandidateRows else {
-            return .failure(.candidateLimit)
-        }
-        func canAdd(_ i: Int) -> Bool {
-            high - low + 1 < maximumPaintedRows
-                && ordered[i].cost <= maximumPaintedCost
-                && cost <= maximumPaintedCost - ordered[i].cost
-        }
-        switch direction {
-        case .older:
-            while low > candidateLow, canAdd(low - 1) { low -= 1; cost += ordered[low].cost }
-            // Retain as much current lower coverage as the fixed budget allows.
-            while high < currentHigh, canAdd(high + 1) { high += 1; cost += ordered[high].cost }
-            guard low < currentLow else { return .failure(.noProgress) }
-        case .newer:
-            while high < candidateHigh, canAdd(high + 1) { high += 1; cost += ordered[high].cost }
-            while low > currentLow, canAdd(low - 1) { low -= 1; cost += ordered[low].cost }
-            guard high > currentHigh else { return .failure(.noProgress) }
-        }
-        let ids = ordered[low...high].map(\.id)
-        // Self-contained invariant guard, not a substitute for native layout.
+        let ids = ordered[bounds(low, high)].map(\.id)
         guard required.isSubset(of: Set(ids)), ids.contains(evidence.anchorID),
-              ids.count <= maximumPaintedRows, cost <= maximumPaintedCost else {
-            return .failure(.protectedBudget)
-        }
+              SavedHistoryReadingUnits.bounded(Array(ordered[bounds(low, high)])) else { return .failure(.protectedBudget) }
         return .success(Selection(ids: ids, anchorID: evidence.anchorID, cost: cost,
                                   hasCachedBefore: low > 0,
-                                  hasCachedAfter: high < ordered.count - 1,
+                                  hasCachedAfter: high < units.count - 1,
                                   hasUnloadedBefore: hasUnloadedBefore,
                                   hasUnloadedAfter: hasUnloadedAfter))
     }
