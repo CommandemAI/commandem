@@ -113,7 +113,7 @@ final class ChatHistoryPresentation {
             return
         }
         guard owner.chat === chat, owner.project == project,
-              owner.executable == chat.permissionCommandemPath,
+              owner.executable == chat.historyCommandemPath,
               owner.executable.hasPrefix("/"), !owner.executable.contains("\0"),
               !owner.commandemIdentity.isEmpty,
               let next = chat.savedHistoryScope(presentationGeneration: owner.presentationGeneration,
@@ -275,7 +275,7 @@ final class ChatHistoryPresentation {
               owner.project == presentedProject, owner.executable == executable,
               owner.commandemIdentity == scope.commandemIdentity,
               owner.presentationGeneration == scope.presentationGeneration,
-              chat.permissionCommandemPath == executable,
+              chat.historyCommandemPath == executable,
               chat.savedHistoryScope(presentationGeneration: owner.presentationGeneration,
                                      commandemIdentity: owner.commandemIdentity) == scope else { return nil }
         guard !requireExecutable || validateExecutable() else { return nil }
