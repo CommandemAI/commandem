@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
@@ -511,6 +512,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex did not accept this correction into the active turn. It is queued once for the next turn."})
 		}
 	}
+	var eofSeen, confirmSeen atomic.Bool
 	turnSeq := contextmanifest.NextSequence(opts.approvalConversation) - 1
 	for lines != nil || cancelTurn != nil || len(pending) > 0 {
 		if cancelTurn == nil && len(pending) > 0 {
@@ -544,6 +546,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			sid := resumeID
 			turnOpts := privacyTurnOpts(opts, msg, "turn")
 			steerDeferred = false
+			confirmSeen.Store(false)
 			steerCount, steerBytes = 0, 0
 			if steering {
 				steers = make(chan codexSteerRequest, 1)
@@ -567,6 +570,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 					if e.Event == "result" || e.Event == "error" {
 						terminal = &e
 					} else {
+						if e.Event == "confirm" {
+							confirmSeen.Store(true)
+							if eofSeen.Load() {
+								cancel()
+							}
+						}
 						// observe only queues in-memory work. It never waits for the
 						// registry or socket, so the provider's native decision path
 						// stays independent while remote surfaces can race neither a
@@ -696,8 +705,13 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			}
 		case line, ok := <-lines:
 			if !ok {
+				// EOF after a message is the one-shot shape (/api/chat, piped
+				// callers): the queued/in-flight turn must still run to its
+				// result. Only a turn parked on an approval card nobody can
+				// answer any more (stdin carries the replies) fails closed.
 				lines = nil
-				if interactive && cancelTurn != nil {
+				eofSeen.Store(true)
+				if interactive && cancelTurn != nil && confirmSeen.Load() {
 					cancelTurn()
 				}
 				continue
