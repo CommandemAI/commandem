@@ -198,10 +198,10 @@ final class ChatOptionsMenuTests: XCTestCase {
                 .contains("PreToolUse hook") == true)
         XCTAssertEqual(
             ProviderPermissionDisclosure.menuNotice(agent: "antigravity", mode: "plan"),
-            "Plan has no effect in headless Antigravity")
+            "Plan is read-only, enforced by Commandem's gate")
         XCTAssertTrue(
             ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "plan")?
-                .contains("No Commandem approval hook runs in plan mode") == true)
+                .contains("enforced by Commandem's own PreToolUse gate") == true)
         XCTAssertNil(ProviderPermissionDisclosure.detail(agent: "codex", mode: "default"))
     }
 }
