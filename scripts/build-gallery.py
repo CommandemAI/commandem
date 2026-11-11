@@ -505,7 +505,7 @@ if fav.exists():
 # Static passthrough assets: PWA manifest + Apple touch icon (referenced from
 # the <head>), plus robots.txt / sitemap.xml for crawlers. Each is copied
 # verbatim if present so the built site is self-contained.
-for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "site.js", "site.css", "content.css", "content.js", "reference.js"):
+for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "site.js", "site.css", "content.css", "content.js", "reference.js", "clickwindow.css", "clickwindow.js", "clickwindow-manifest.js"):
     _src = root / "gallery" / _name
     if _src.is_file():
         shutil.copy2(_src, root / "dist" / _name)
