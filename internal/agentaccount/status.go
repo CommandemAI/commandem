@@ -25,6 +25,9 @@ type StatusEvidence struct {
 	Method      string
 	Configured  *bool
 	Evidence    string
+	// Fix is a one-line owner action; non-nil StatePrivate=false pairs with it.
+	Fix          string
+	StatePrivate *bool
 }
 
 func (s StatusEvidence) Report(agent, account string) map[string]any {
@@ -40,6 +43,12 @@ func (s StatusEvidence) Report(agent, account string) map[string]any {
 	}
 	if s.Evidence != "" {
 		report["evidence"] = s.Evidence
+	}
+	if s.StatePrivate != nil {
+		report["state_dir_private"] = *s.StatePrivate
+	}
+	if s.Fix != "" {
+		report["fix"] = s.Fix
 	}
 	return report
 }
@@ -147,6 +156,12 @@ func GrokStatus(profileHome string) StatusEvidence {
 	}
 	if !filepath.IsAbs(home) {
 		return status
+	}
+	if info, err := os.Lstat(home); err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 && info.Mode().Perm()&0077 != 0 {
+		// Chat refuses a group/world-accessible Grok state directory. Report it
+		// here so a signed-in install does not look healthy; never chmod.
+		notPrivate := false
+		status.StatePrivate, status.Fix = &notPrivate, "chmod 700 "+filepath.Clean(home)
 	}
 	root, err := os.OpenRoot(home)
 	if err != nil {

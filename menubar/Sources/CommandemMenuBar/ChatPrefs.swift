@@ -40,10 +40,13 @@ enum ChatModePrefs {
         switch agent {
         case "antigravity": return ["default", "acceptEdits", "plan", "bypassPermissions"]
         case "gemini", "local": return ["plan", "default", "acceptEdits", "bypassPermissions"]
+        case "grok": return ["default"]
         default: return all
         }
     }
     static func effective(_ mode: String, agent: String) -> String {
+        // Grok Build has one qualified posture; any stored mode maps to it.
+        if agent == "grok" { return "default" }
         if agent == "antigravity" || agent == "gemini" || agent == "local" {
             return modes(for: agent).contains(mode) ? mode : "default"
         }

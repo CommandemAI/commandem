@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -31,6 +32,10 @@ import (
 
 // acpConfig parameterizes the generic engine per ACP-speaking CLI.
 type acpConfig struct {
+	// confineWrites refuses (before any card) a file-mutating tool call whose
+	// resolved path lies outside the project root. Off for adapters whose
+	// outside-project one-time approval is an intended affordance.
+	confineWrites bool
 	// provider is the grant/evidence attribution string -- stored verbatim
 	// in policy grants (policy.AddGrant) and approval evidence
 	// (newApprovalEvidence), never validated against a closed vocabulary
@@ -174,6 +179,37 @@ func acpPreview(call acpToolCall) (preview, diff string, paths []string) {
 		}
 	}
 	return strings.TrimSpace(preview), strings.TrimSpace(diff), paths
+}
+
+// acpOutsideWritePaths returns the mutated paths of an edit/delete/move call
+// that resolve (symlink-safe, via policy.ResolveLiteralPath, the same resolver
+// the grant and Antigravity control checks use) outside root. A path that
+// cannot be resolved is treated as outside: the gate fails closed.
+func acpOutsideWritePaths(root string, call acpToolCall) []string {
+	switch call.Kind {
+	case "edit", "delete", "move":
+	default:
+		return nil
+	}
+	_, _, paths := acpPreview(call)
+	resolvedRoot, rootErr := policy.ResolveLiteralPath("", root)
+	var outside []string
+	for _, p := range paths {
+		if rootErr != nil {
+			outside = append(outside, p)
+			continue
+		}
+		resolved, err := policy.ResolveLiteralPath(resolvedRoot, p)
+		if err != nil {
+			outside = append(outside, p)
+			continue
+		}
+		rel, err := filepath.Rel(resolvedRoot, resolved)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			outside = append(outside, p)
+		}
+	}
+	return outside
 }
 
 func acpActions(root string, call acpToolCall) []policy.GrantAction {
@@ -549,6 +585,21 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: acpToolLabel(call), ToolID: call.ToolCallID, ToolInput: cappedToolText(preview), Diff: cappedToolText(diff)}
 			emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: card.Tool, ToolID: card.ToolID, ToolInput: card.ToolInput})
 			actions := acpActions(opts.WorkingDir, call)
+			if cfg.confineWrites {
+				if outside := acpOutsideWritePaths(opts.WorkingDir, call); len(outside) > 0 {
+					optionID := acpOption(permission, "reject_once", "reject_always")
+					p := acpPending{request: msg, options: permission}
+					if err := replyPermission(p, optionID, optionID == ""); err != nil {
+						return sid, err
+					}
+					evidence := newApprovalEvidence(cfg.provider+"-"+interactionevents.NewID(), opts.Project, sid, cfg.provider, opts.Account, card.Tool, opts.Incognito)
+					recordApproval(evidence, "requested", "", "provider", "", "provider")
+					recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " write outside the project root refused before asking: " + outside[0]})
+					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied: path is outside the project root", ToolError: true, FailureKind: classifyToolFailure("Permission denied", nil)})
+					continue
+				}
+			}
 			approvalID := cfg.provider + "-" + interactionevents.NewID()
 			evidence := newApprovalEvidence(approvalID, opts.Project, sid, cfg.provider, opts.Account, card.Tool, opts.Incognito)
 			recordApproval(evidence, "requested", "", "provider", "", "provider")
