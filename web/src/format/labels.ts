@@ -85,6 +85,9 @@ export function formatRunPhase(phase?: string): string {
 const INBOX_KIND_LABELS: Record<string, string> = {
   approval: "Approval needed",
   plan: "Plan ready for review",
+  blocked: "Blocked",
+  reminder: "Reminder",
+  conflict: "Sync conflict",
   killed: "Run stopped",
   review: "Pull request to review",
   run: "Run finished",
