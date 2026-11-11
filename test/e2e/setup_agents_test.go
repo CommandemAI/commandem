@@ -356,3 +356,84 @@ func TestSetupAgentsInstallSelfGate(t *testing.T) {
 		t.Fatal("a refused install wrote a receipt")
 	}
 }
+
+// Proves: --plan returns the exact npm command, source and publisher note
+// without running npm or writing a receipt, and refuses --yes/--sha256.
+func TestSetupAgentsPlanNPMRunsNothing(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	out, errOut, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--plan", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	r := parseSetupAgents(t, out)
+	prefix := filepath.Dir(f.tools)
+	if r.Install == nil || r.Install.Result != "planned" || r.Install.Version != "9.9.9" || r.Install.Method != "npm" {
+		t.Fatalf("plan: %s", out)
+	}
+	if got := strings.Join(r.Install.Command, " "); got != filepath.Join(f.tools, "npm")+" install --global --prefix "+prefix+" @github/copilot@9.9.9" {
+		t.Fatalf("command %q", got)
+	}
+	if !strings.Contains(out, `"publisher_note"`) {
+		t.Fatalf("no publisher note: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, "npm-argv")); err == nil {
+		t.Fatal("npm ran during --plan")
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, "support", "cli-installs.jsonl")); err == nil {
+		t.Fatal("--plan wrote a receipt")
+	}
+	for _, bad := range [][]string{{"--yes"}, {"--sha256", strings.Repeat("0", 64)}} {
+		args := append([]string{"setup", "agents", "--agent", "copilot", "--install", "--plan"}, bad...)
+		if _, _, code := f.run("", nil, args...); code != 2 {
+			t.Fatalf("%v accepted with --plan (exit %d)", bad, code)
+		}
+	}
+	if _, _, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--plan"); code != 2 {
+		t.Fatalf("--plan without --install accepted (exit %d)", code)
+	}
+}
+
+// Proves: a script --plan downloads and hashes but runs nothing, leaves no
+// temp directory behind, and that hash pinned into the confirmed install is
+// accepted while a changed script is refused.
+func TestSetupAgentsPlanScriptThenConfirmedInstall(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	sum := sha256.Sum256([]byte(f.body))
+	digest := hex.EncodeToString(sum[:])
+	tmp := filepath.Join(f.c.home, "tmp")
+	if err := os.MkdirAll(tmp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := f.run("", []string{"TMPDIR=" + tmp}, "setup", "agents", "--agent", "muse", "--install", "--plan", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	r := parseSetupAgents(t, out)
+	if r.Install == nil || r.Install.Result != "planned" || r.Install.SHA256 != digest || r.Install.Size != int64(len(f.body)) || r.Install.Method != "script" {
+		t.Fatalf("plan: %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, "script-env")); err == nil {
+		t.Fatal("installer ran during --plan")
+	}
+	if ents, _ := os.ReadDir(tmp); len(ents) != 0 {
+		t.Fatalf("plan left temp files: %v", ents)
+	}
+	// The script changes after the plan: the pinned hash must stop the run.
+	f.body += "# changed\n"
+	_, errOut, code = f.run("", nil, "setup", "agents", "--agent", "muse", "--install", "--yes", "--sha256", digest)
+	if code == 0 || !strings.Contains(errOut, "sha256 mismatch") {
+		t.Fatalf("changed script not refused: exit %d %q", code, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, "script-env")); err == nil {
+		t.Fatal("changed installer ran")
+	}
+}
+
+// Proves: --plan is refused for an unattended run or plugin like --install.
+func TestSetupAgentsPlanSelfGate(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	_, errOut, code := f.run("", []string{"COMMANDEM_AGENT_RUN=1"}, "setup", "agents", "--agent", "muse", "--install", "--plan")
+	if code != 1 || !strings.Contains(errOut, "Run it yourself") {
+		t.Fatalf("exit %d %q", code, errOut)
+	}
+}

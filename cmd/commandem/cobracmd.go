@@ -239,6 +239,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With setup agents: limit to one catalog agent (claude, codex, gemini, antigravity, grok, copilot, goose, aider, muse).")
 				fs.Bool("install", false, "With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once).")
 				fs.Bool("yes", false, "With --install: skip the confirmation (required with --json).")
+				fs.Bool("plan", false, "With --install: preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt.")
 				fs.String("sha256", "", "With --install of a script installer: refuse unless the downloaded file has this sha256.")
 			}, cmdSetup),
 		withProjectCompletion(leafCobra("status [pattern]", "Cross-project status (sources: registry + git + gh + claude). Optional pattern scopes the result; --since shows what changed.",
