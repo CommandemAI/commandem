@@ -40,6 +40,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/stashguard"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -294,7 +295,12 @@ type ChatEvent struct {
 	// instead. (Size is no longer a reason: there is no resume ceiling.)
 	// Additive + omitempty.
 	SkippedResume string `json:"skipped_resume,omitempty"`
-	Incognito     bool   `json:"incognito,omitempty"` // hello: no Commandem-owned conversational retention
+	// HistorySession (hello) names the session whose saved history follows as
+	// historical rows when it is not the live session: resuming failed and a
+	// fresh session took over, but the picked conversation stays on screen
+	// (and pageable). Additive + omitempty.
+	HistorySession string `json:"history_session,omitempty"`
+	Incognito      bool   `json:"incognito,omitempty"` // hello: no Commandem-owned conversational retention
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -2084,6 +2090,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
 	var stderr strings.Builder
+	requestedResume := opts.ResumeID
 	cmd, stdin, stdoutReader, resumeFellBack, serr := spawnClaudeAttempt(
 		ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
 	if serr != nil {
@@ -2093,6 +2100,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// Start the memory watchdog if a limit is configured.
 	if opts.MemLimitMB > 0 {
 		go WatchMemory(ctx, cmd.Process.Pid, opts.MemLimitMB, nil)
+	}
+
+	// Display is decoupled from resume: when claude could not resume the
+	// picked session and a fresh one took over, that conversation's history
+	// still shows (read from its own transcript; claude is not involved).
+	displayID := opts.ResumeID
+	if displayID == "" && resumeFellBack {
+		displayID = requestedResume
 	}
 
 	// Live model switch (chat_setmodel.go): advertised only when this spawn
@@ -2114,6 +2129,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		Capabilities: claudeChatCapabilities(switcher.available()),
 		Project:      opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
 		SkippedResume: oversizeRedirectFrom,
+		HistorySession: func() string {
+			if displayID != opts.ResumeID {
+				return displayID
+			}
+			return ""
+		}(),
 		// ContinuityReason names why THIS spawn does not carry forward the
 		// prior turn's cache-eligible prefix (mission m-b78d462e task 2).
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts)),
@@ -2133,8 +2154,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// the session's own JSONL (the same parser `commandem sessions`
 	// uses) and emit them as historical messages before live events.
 	histCount := 0
-	if opts.ResumeID != "" {
-		events, page, replayErr := replayClaudeDisplay(opts)
+	if displayID != "" {
+		shown := opts
+		shown.ResumeID = displayID
+		events, page, replayErr := replayClaudeDisplay(shown)
 		if replayErr != nil {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Claude transcript could not be loaded locally. The saved session itself was not replaced."})
 		}
@@ -2164,7 +2187,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	if resumeFellBack {
 		emit(ChatEvent{Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: "Couldn't resume the previous session (it may be open elsewhere); started a new chat."})
+			Text: "Continuing in a new session; earlier messages above."})
 	}
 
 	// Disclosure when a pick was deliberately not resumed (foreign project).
@@ -2243,6 +2266,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	rs := &reseedHolder{disabled: opts.Incognito}
 	if !opts.NoSeed {
 		rs.primeFromResume(opts.ResumeID, emit)
+		// Resume failed: carry where the picked conversation left off into the
+		// fresh session (its own summary + ledger, no model call) with the
+		// first turn.
+		if resumeFellBack && requestedResume != "" {
+			if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, requestedResume); ok {
+				if seed := reseed.ContinuationSeed(requestedResume, p); seed != "" {
+					rs.set(seed + rs.take())
+				}
+			}
+		}
 	}
 	var roadmap *sessionRoadmapRecorder
 	if !opts.Incognito {

@@ -75,6 +75,9 @@ data class ChatEvent (
     @SerialName("history_partial")
     val historyPartial: Boolean? = null,
 
+    @SerialName("history_session")
+    val historySession: String? = null,
+
     val id: String? = null,
     val images: List<Image>? = null,
     val incognito: Boolean? = null,

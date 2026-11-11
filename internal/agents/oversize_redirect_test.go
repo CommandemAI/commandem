@@ -120,3 +120,32 @@ func TestLatestRecordedHugeSessionResumes(t *testing.T) {
 		t.Fatalf("recorded last chat not resumed: args=%q\n%s", args, out)
 	}
 }
+
+// When claude itself refuses the resume, the picked conversation's history
+// stays on screen (display is decoupled from resume), the hello names it, and
+// one plain line says the chat continues in a new session.
+func TestFailedResumeKeepsPickedHistoryOnScreen(t *testing.T) {
+	_, repo, sessDir, argsPath := bigResumeFixture(t, "")
+	const picked = "55555555-5555-4555-8555-555555555555"
+	writeBigTranscript(t, sessDir, picked, 1<<20)
+	bin := filepath.Join(t.TempDir(), "claude")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsPath + "'\n" +
+		"for a in \"$@\"; do if [ \"$a\" = \"--resume\" ]; then echo 'No conversation found with session ID: x'; exit 1; fi; done\n" +
+		"cat >/dev/null\n" +
+		"printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"66666666-6666-4666-8666-666666666666\"}'\n" +
+		"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"66666666-6666-4666-8666-666666666666\"}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	_, out := runBigChat(t, repo, picked, argsPath)
+	if !strings.Contains(out, `"history_session":"`+picked+`"`) {
+		t.Fatalf("hello must name the history session:\n%s", out)
+	}
+	if !strings.Contains(out, "latest-tail-answer") || !strings.Contains(out, `"event":"history_page"`) {
+		t.Fatalf("picked history must still be emitted:\n%s", out)
+	}
+	if !strings.Contains(out, "Continuing in a new session; earlier messages above.") {
+		t.Fatalf("one-line notice missing:\n%s", out)
+	}
+}

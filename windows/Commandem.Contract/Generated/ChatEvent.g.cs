@@ -160,6 +160,9 @@ public sealed record ChatEvent
     [JsonPropertyName("skipped_resume")]
     public string? SkippedResume { get; init; }
 
+    [JsonPropertyName("history_session")]
+    public string? HistorySession { get; init; }
+
     [JsonPropertyName("incognito")]
     public bool? Incognito { get; init; }
 
