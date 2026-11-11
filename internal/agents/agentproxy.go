@@ -945,7 +945,7 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	if err != nil {
 		return "", err
 	}
-	var stderr strings.Builder
+	var stderr geminiStderrBuf
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return "", err
@@ -965,14 +965,29 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	var stallWait time.Duration
 	if agent.Name() == "gemini" {
 		if stallWait = geminiFirstResponseTimeout(); stallWait > 0 {
-			dog := time.AfterFunc(stallWait, func() {
-				if !heard.Load() {
-					stalled.Store(true)
-					_ = cmd.Cancel()
-					_ = stdout.Close()
+			began := time.Now()
+			done := make(chan struct{})
+			defer close(done)
+			go func() {
+				tick := time.NewTicker(250 * time.Millisecond)
+				defer tick.Stop()
+				for {
+					select {
+					case <-done:
+						return
+					case <-tick.C:
+						if heard.Load() {
+							return
+						}
+						if time.Since(began) > stallWait || geminiStderrFailing(stderr.String()) {
+							stalled.Store(true)
+							_ = cmd.Cancel()
+							_ = stdout.Close()
+							return
+						}
+					}
 				}
-			})
-			defer dog.Stop()
+			}()
 		}
 	}
 	sc := bufio.NewScanner(stdout)
@@ -1010,12 +1025,26 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 	}
 	werr := cmd.Wait()
 	if stalled.Load() && !heard.Load() {
-		return sessionID, nativeProviderFailure(fmt.Errorf("%w (stderr: %s)", geminiNoResponseError(stallWait, cmd.Dir), oneLineWordsTrunc(stderr.String(), 600)), "")
+		raw := stderr.String()
+		err := geminiNoResponseError(stallWait, cmd.Dir, raw)
+		if text := oneLineWordsTrunc(geminiCleanStderr(raw), 600); text != "" && geminiRetiredModelError(raw) == nil {
+			err = fmt.Errorf("%w (stderr: %s)", err, text)
+		}
+		return sessionID, nativeProviderFailure(err, "")
 	}
 	if err := sc.Err(); err != nil {
 		return sessionID, fmt.Errorf("%s: reading turn output: %w", agent.Name(), err)
 	}
 	if werr != nil {
+		if agent.Name() == "gemini" {
+			termMsg := ""
+			if terminal != nil {
+				termMsg = terminal.Message
+			}
+			if retired := geminiRetiredModelError(termMsg, stderr.String()); retired != nil {
+				return sessionID, nativeProviderFailure(retired, termMsg+" "+stderr.String())
+			}
+		}
 		if terminal != nil && terminal.Event == "error" && terminal.Message != "" {
 			return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineTrunc(terminal.Message, 1000)), terminal.Message)
 		}
@@ -1025,7 +1054,11 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 			// so the event-path recorders never saw it (live test 2026-11-05).
 			RecordGeminiIneligibleObservation(stderr.String(), time.Now())
 		}
-		return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineWordsTrunc(stderr.String(), 1200)), ChatFailureClassificationText(stderr.String()))
+		shown := stderr.String()
+		if agent.Name() == "gemini" {
+			shown = geminiCleanStderr(shown)
+		}
+		return sessionID, nativeProviderFailure(fmt.Errorf("%s: %v: %s", agent.Name(), werr, oneLineWordsTrunc(shown, 1200)), ChatFailureClassificationText(stderr.String()))
 	}
 	if ctx.Err() != nil {
 		return sessionID, ctx.Err()
