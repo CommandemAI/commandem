@@ -29,6 +29,12 @@ final class OperationBoardSelectionProbe {
 #endif
 
 struct RoadmapBoardView: View {
+    nonisolated static func partialSourceMessage(_ errors: [String: String]) -> String {
+        let details = errors.sorted { $0.key < $1.key }
+            .map { "\($0.key): \($0.value)" }.joined(separator: " · ")
+        return "Plan is partial: \(details)"
+    }
+
     // The Table tab's Project column width, shared by the header and every
     // row so they can never drift out of alignment. Was a bare 72 (trigger:
     // owner visual review of gallery/shots/23-plan-current.png, 2026-10-21):
@@ -814,11 +820,9 @@ struct RoadmapBoardView: View {
                             : "Plan context is unavailable; attention and capacity are not checked.",
                          color: StatusPalette.warn, dismiss: nil)
         } else if planContextState == .available && !sourceErrors.isEmpty {
-            let details = sourceErrors.sorted { $0.key < $1.key }
-                .map { "\($0.key): \($0.value)" }.joined(separator: " · ")
             statusBanner(
                 icon: "exclamationmark.triangle.fill",
-                message: "Plan is partial — \(details)", color: StatusPalette.warn,
+                message: Self.partialSourceMessage(sourceErrors), color: StatusPalette.warn,
                 dismiss: nil)
         }
     }
