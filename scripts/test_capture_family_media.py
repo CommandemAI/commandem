@@ -16,7 +16,7 @@ class SummaryTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.output = Path(self.temp.name)
         self.summary = {"schema_version": 1, "images": [
-            {"name": name, "source": "composited", "opaque_fraction": 0.99}
+            {"name": name, "source": "external-window-composited", "opaque_fraction": 0.99}
             for name in capture.EXPECTED]}
         # Structural test sentinels only, never screenshot evidence.
         for name in capture.EXPECTED:
@@ -30,8 +30,8 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(capture.validate_summary(self.output), self.summary)
 
     def test_incomplete_or_fallback_never_passes(self):
-        for source, fraction in [("cacheDisplay", 0.99), ("composited", 0.26),
-                                 ("composited", float("nan")), ("composited", True)]:
+        for source, fraction in [("cacheDisplay", 0.99), ("external-window-composited", 0.26),
+                                 ("external-window-composited", float("nan")), ("external-window-composited", True)]:
             with self.subTest(source=source, fraction=fraction):
                 self.summary["images"][0].update(source=source, opaque_fraction=fraction)
                 self.write()
@@ -52,6 +52,16 @@ class SummaryTests(unittest.TestCase):
         png.rename(self.output / "unexpected.png")
         with self.assertRaises(ValueError):
             capture.validate_summary(self.output)
+
+    def test_request_binds_actual_child_order_and_expected_name(self):
+        request = {"schema_version": 1, "name": capture.EXPECTED[0],
+                   "window_id": 123, "process_id": 456, "ordinal": 1}
+        self.assertEqual(capture.validate_request(request, 456, 1), request)
+        for key, bad in [("process_id", 999), ("window_id", 0), ("window_id", True),
+                         ("ordinal", 2), ("name", "other"), ("schema_version", True)]:
+            with self.subTest(key=key, bad=bad):
+                with self.assertRaises(ValueError):
+                    capture.validate_request({**request, key: bad}, 456, 1)
 
     def test_reused_output_is_never_overwritten(self):
         before = (self.output / "CAPTURE_SUMMARY.json").read_bytes()

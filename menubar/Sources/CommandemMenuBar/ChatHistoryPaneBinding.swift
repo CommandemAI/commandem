@@ -35,6 +35,9 @@ struct ChatHistoryPaneBinding: View {
             .task(id: identity) {
                 guard !Task.isCancelled else { return }
                 guard enabled else {
+                    #if DEBUG
+                    LiveSnapshot.unregisterSeededHistoryCapture(owner: owner)
+                    #endif
                     presentation?.deactivate(); owner.deactivate(); return
                 }
                 owner.present(chat: chat, project: project)
@@ -45,8 +48,17 @@ struct ChatHistoryPaneBinding: View {
                         validateExecutable: { [weak box] in box?.executableIsCurrent() == true })
                 }
                 presentation?.configure(chat: chat, project: project)
+                #if DEBUG
+                if let presentation {
+                    LiveSnapshot.registerSeededHistoryCapture(chat: chat, project: project,
+                        owner: owner, presentation: presentation)
+                }
+                #endif
             }
             .onDisappear {
+                #if DEBUG
+                LiveSnapshot.unregisterSeededHistoryCapture(owner: owner)
+                #endif
                 presentation?.deactivate(); owner.deactivate()
             }
     }

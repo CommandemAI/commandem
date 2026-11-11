@@ -1,8 +1,9 @@
 #!/opt/homebrew/bin/python3.13
 """One Terminal-launched Harbor media capture. No arguments, installs or providers.
 
-The Terminal launch preserves that application's existing Screen Recording
-permission. This script does not request or change permissions. Each invocation
+The external capture subprocess uses Terminal's existing Screen Recording
+authorization; the fresh demo app is not granted a new permission. This script
+does not request or change permissions. Each invocation
 creates a new retained private seed, logs and output; no destination is reset.
 """
 import ctypes
@@ -13,9 +14,11 @@ import math
 import os
 from pathlib import Path
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 BASE = "7c875876b5cd4b09d29d5801fd1c90f68d3aa650"
 EXPECTED = tuple(f"harbor-{screen}-{theme}" for screen in (
@@ -24,7 +27,8 @@ EXPECTED = tuple(f"harbor-{screen}-{theme}" for screen in (
 ROOT = Path(__file__).resolve().parent.parent
 APPROVED_SWIFT = {"menubar/Sources/CommandemMenuBar/LiveSnapshot.swift",
                   "menubar/Sources/CommandemMenuBar/SeededDemoWorkspace.swift",
-                  "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"}
+                  "menubar/Sources/CommandemMenuBar/CommandemWindow.swift",
+                  "menubar/Sources/CommandemMenuBar/ChatHistoryPaneBinding.swift"}
 
 
 def read_module(name):
@@ -52,7 +56,7 @@ def validate_summary(output):
     for row in images:
         fraction = row.get("opaque_fraction")
         png = output / (row["name"] + ".png")
-        if row.get("source") != "composited" or type(fraction) not in (float, int) \
+        if row.get("source") != "external-window-composited" or type(fraction) not in (float, int) \
                 or not math.isfinite(fraction) or not 0.80 <= fraction <= 1.0:
             raise ValueError("incomplete or noncomposited image: " + row["name"])
         if png.is_symlink() or not png.is_file() or not 8 < png.stat().st_size <= 32 * 1024 * 1024:
@@ -61,6 +65,60 @@ def validate_summary(output):
             if source.read(8) != b"\x89PNG\r\n\x1a\n":
                 raise ValueError("PNG signature required")
     return summary
+
+
+def validate_request(value, process_id, ordinal):
+    if not isinstance(value, dict) or set(value) != {"schema_version", "name", "window_id", "process_id", "ordinal"}:
+        raise ValueError("capture request schema refused")
+    if type(value["schema_version"]) is not int or value["schema_version"] != 1 \
+            or type(value["process_id"]) is not int or value["process_id"] != process_id \
+            or type(value["ordinal"]) is not int or value["ordinal"] != ordinal \
+            or not 1 <= ordinal <= len(EXPECTED) or value["name"] != EXPECTED[ordinal - 1] \
+            or type(value["window_id"]) is not int or not 1 <= value["window_id"] <= 0xffffffff:
+        raise ValueError("capture request identity, order or window refused")
+    return value
+
+
+def request_image(output, child, last_request, ordinal, deadline):
+    path = output / "CAPTURE_REQUEST.json"
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 \
+                or stat.S_IMODE(info.st_mode) != 0o600 or not 1 <= info.st_size <= 2048:
+            raise ValueError("bounded owned regular capture request required")
+        raw = source.read(2049)
+        if len(raw) != info.st_size:
+            raise ValueError("capture request changed or exceeded bound")
+    value = json.loads(raw)
+    if last_request is not None and value == last_request:
+        return None  # The app has not advanced after the last acknowledgement.
+    value = validate_request(value, child.pid, ordinal)
+    name = value["name"]
+    pending, final = output / (name + ".pending.png"), output / (name + ".png")
+    if pending.exists() or pending.is_symlink() or final.exists() or final.is_symlink():
+        raise ValueError("capture destination already exists")
+    with (output / (name + ".capture.log")).open("xb") as log:
+        subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l",
+                        str(value["window_id"]), str(pending)], check=True, timeout=max(0.001, min(15, deadline - time.monotonic())),
+                       stdout=log, stderr=subprocess.STDOUT)
+    if pending.is_symlink() or not pending.is_file() or not 8 < pending.stat().st_size <= 32 * 1024 * 1024:
+        raise ValueError("bounded captured PNG required")
+    with pending.open("rb") as source:
+        if source.read(8) != b"\x89PNG\r\n\x1a\n":
+            raise ValueError("external capture is not PNG")
+    # Atomic no-replace publication; unlike rename(), link refuses a preexisting
+    # destination. Both names are in this run's owned private output directory.
+    os.link(pending, final)
+    pending.unlink()
+    ack = output / "CAPTURE_ACK.pending.json"
+    with ack.open("x") as stream:
+        json.dump({"schema_version": 1, "name": name, "ordinal": ordinal}, stream)
+    ack.replace(output / "CAPTURE_ACK.json")
+    return value
 
 
 def main():
@@ -162,23 +220,47 @@ def main():
     app = harbor / "application/Commandem Demo.app/Contents/MacOS/CommandemDemo"
     if launcher.digest(app, launcher.APP_MAX_BYTES) != binding["app_sha256"]:
         raise ValueError("prepared app fingerprint changed")
+    protocol_error = None
     with (run / "capture.log").open("xb") as log:
-        child = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", str(app)], cwd=harbor,
-                                 env=capture_env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        # nice execs the app, so this PID remains the request's exact process.
+        child = subprocess.Popen(["/usr/bin/nice", "-n", "15", str(app)], cwd=harbor, env=capture_env,
+                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        awake = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-w", str(child.pid)],
+                                 stdout=log, stderr=subprocess.STDOUT)
+        deadline, ordinal, last_request = time.monotonic() + 300, 1, None
         try:
-            code = child.wait(timeout=300)
-        except subprocess.TimeoutExpired:
-            os.killpg(child.pid, signal.SIGTERM)
+            while child.poll() is None:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("capture protocol exceeded 300 seconds")
+                request = request_image(output, child, last_request, ordinal, deadline)
+                if request is not None:
+                    last_request, ordinal = request, ordinal + 1
+                time.sleep(0.05)
+            code = child.wait(timeout=1)
+        except (ValueError, OSError, subprocess.SubprocessError, TimeoutError) as error:
+            protocol_error = str(error)
+            if child.poll() is None:
+                os.killpg(child.pid, signal.SIGTERM)
+                try:
+                    child.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait(timeout=15)
+            code = child.returncode if child.returncode else 1
+        finally:
+            if awake.poll() is None:
+                awake.terminate()
             try:
-                child.wait(timeout=15)
+                awake.wait(timeout=15)
             except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                child.wait(timeout=15)
-            code = 124
+                awake.kill()
+                awake.wait(timeout=15)
     result = {"schema_version": 1, "app_exit": code, "production_base": BASE,
               "harness_source": git("rev-parse", "HEAD"), "provider_turns": 0,
               "visual_acceptance": "pending manual inspection", "images": []}
     try:
+        if protocol_error:
+            raise ValueError(protocol_error)
         summary = validate_summary(output)
         result["images"] = summary["images"]
         if code:

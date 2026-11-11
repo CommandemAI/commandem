@@ -26883,7 +26883,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-2b6b315d"
   title = "Refresh family-site media with isolated Harbor captures and current feature limits"
   status = "now"
-  note = "Owner approved one review-only family-site draft at main 7c875876b. Fifteen native admission/fixture tests and thirteen pure launcher/summary controls pass. App-launched capture failed: own Chat exists but AX identifiers are unavailable, and compositor fallback measured only 26 percent opaque. Coordinator directs one committed no-argument Terminal capture, using the existing harness state machine and a fresh isolated Harbor seed, before image acceptance. PNG inspection and three-site checks remain pending; no provider, install, deploy or publication."
+  note = "Owner-approved review-only family-site draft at main 7c875876b. First Terminal run proved source history loaded fourteen rows/eight messages but all internal compositors were unavailable and its native-route observer stopped; no PNG was accepted. Revised driver uses Terminal external capture of only the app-requested window, exact process/state validation, measured opacity and the actual weakly registered pane history presentation. Fifteen native admission/fixture tests and fourteen Python controls pass. External capture, PNG review and final three-site acceptance remain pending. No provider, install, deploy or publication."
   issue = 0
 
 # <<< commandem roadmap <<<
