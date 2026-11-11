@@ -295,6 +295,16 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		if agentName == "gemini" && agents.GeminiApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 			posture = "Gemini sandbox with ACP approval prompts and shared permission scopes"
 		}
+		if agentName == "grok" {
+			// EXPERIMENTAL; Grok's real posture, not the generic sandbox text:
+			// every tool call is gated by a live approval card (Commandem
+			// refuses file writes outside the project root before asking), and
+			// Grok runs under its own --sandbox workspace profile (writes
+			// confined to the project, GROK_HOME and temp dirs). Per the vendor,
+			// network blocking under that profile is Linux-only, so on macOS the
+			// approval gate is what stops a network-capable call.
+			posture = "Grok Build with a live approval gate on every tool call plus Grok's own workspace sandbox (file writes confined to the project, Grok state and temp dirs; network blocking under it is Linux-only per the vendor, so on macOS only the approval gate stops network calls)"
+		}
 		if agentName == "local" {
 			if mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {
 				fmt.Fprintln(os.Stderr, "commandem: Local agents support --mode plan|default|acceptEdits|bypassPermissions.")
