@@ -1350,7 +1350,7 @@ func receiptRows(receipts []agents.Receipt, now time.Time) []receiptRow {
 		}
 		row := receiptRow{Receipt: r, Verdict: debrief.ReceiptVerdict(r, now), Owner: owner}
 		if r.CostUSD <= 0 {
-			row.Result = codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens)
+			row.Result = codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens)
 		}
 		out = append(out, row)
 	}
@@ -1556,7 +1556,7 @@ func accumulateReceiptEconomics(e *econSummary, r agents.Receipt) {
 		e.TokenUnknownRuns++
 	}
 	if r.CostUSD <= 0 {
-		switch est := codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens); {
+		switch est := codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens); {
 		case est.USD != nil:
 			v := *est.USD
 			if e.EstCostUSD != nil {
@@ -1564,7 +1564,7 @@ func accumulateReceiptEconomics(e *econSummary, r agents.Receipt) {
 			}
 			e.EstCostUSD = &v
 			e.EstRuns++
-		case est.State == codexprice.StateUnknownModel:
+		case est.State == codexprice.StateUnknownModel || est.State == codexprice.StateNoSplit:
 			e.EstUnknownRuns++
 		}
 	}
@@ -1988,7 +1988,7 @@ func validateRunBudgetRoute(run *agents.AgentRun, agent string, failover []strin
 // a Codex list-price estimate when tokens and a priced model exist, else the
 // historical "Max plan" wording. Tokens stay visible on their own surfaces.
 func receiptNoCostText(r agents.Receipt) string {
-	if est := codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens); est.USD != nil {
+	if est := codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens); est.USD != nil {
 		return fmt.Sprintf("~$%.2f est.", *est.USD)
 	} else if est.State != "" {
 		return "cost not reported; " + est.Label()

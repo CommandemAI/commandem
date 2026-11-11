@@ -21,6 +21,8 @@ type ReceiptFact struct {
 	Agent               string
 	Model               string
 	InTokens, OutTokens int64
+	InCachedTokens      *int64
+	ActualModel         string
 }
 
 // Scope values for History.Scope.
@@ -69,7 +71,7 @@ func BuildHistory(project, missionRef string, receipts []ReceiptFact) History {
 			h.Unchecked++
 		}
 		if r.CostUSD <= 0 {
-			if est := codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens); est.USD != nil {
+			if est := codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens); est.USD != nil {
 				h.EstCostRuns++
 				elo, ehi = math.Min(elo, *est.USD), math.Max(ehi, *est.USD)
 			}

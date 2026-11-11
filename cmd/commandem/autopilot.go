@@ -929,6 +929,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 
 	tokensIn, tokensOut := tokenTally.Totals()
+	var tokensCached *int64
+	if v, ok := tokenTally.CachedTotal(); ok {
+		tokensCached = &v
+	}
+	actualModel := tokenTally.ActualModel()
 	if rec != nil {
 		rec.Agent, rec.Model = failover.Agent, failover.Model
 		rec.InTokens, rec.OutTokens = tokensIn, tokensOut
@@ -1022,6 +1027,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		AccountSource:   binding.AccountSource,
 		FallbackAccount: failover.FallbackAccount,
 		InTokens:        tokensIn,
+		InCachedTokens:  tokensCached,
+		ActualModel:     actualModel,
 		OutTokens:       tokensOut,
 		FailoverFrom:    failover.FailoverFrom,
 		LimitFailover:   append([]string(nil), limitRule.Failover...),

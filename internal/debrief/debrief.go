@@ -1071,7 +1071,7 @@ func costFrom(rc *agents.Receipt, rcX, runX any) Cost {
 		c.CapUSD = jsonNum(rcX, "budget_cap_usd")
 	}
 	if c.State == "not_reported" && rc != nil {
-		est := codexprice.Estimate(rc.Agent, rc.Model, rc.InTokens, rc.OutTokens)
+		est := codexprice.Estimate(rc.Agent, rc.Model, rc.ActualModel, rc.InTokens, rc.InCachedTokens, rc.OutTokens)
 		c.EstUSD, c.EstBasis, c.EstState = est.USD, est.Basis, est.State
 	}
 	c.UnreportedTurns = int(jsonNum(runX, "unreported_turns"))

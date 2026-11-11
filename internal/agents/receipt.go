@@ -112,6 +112,14 @@ type Receipt struct {
 	// provider reported no usage.
 	InTokens  int64 `json:"in_tokens,omitempty"`
 	OutTokens int64 `json:"out_tokens,omitempty"`
+	// InCachedTokens is the cached-input SUBSET of InTokens, recorded only
+	// when the provider reported it on every turn (nil = unknown, never
+	// zero). ActualModel is the model the provider reported running ("" =
+	// not reported; Model is then only the requested one). Both are
+	// additive/omitempty and feed the Codex list-price estimate ONLY: they
+	// are never part of CostUSD or any budget counter.
+	InCachedTokens *int64 `json:"in_cached_tokens,omitempty"`
+	ActualModel    string `json:"actual_model,omitempty"`
 	// Continuity is bounded, content-free evidence of cache-prefix resets
 	// observed during this session. Absence is UNKNOWN, not proof that the
 	// provider cache stayed warm.

@@ -133,7 +133,7 @@ func estimateReceipts(rs []agents.Receipt) (usd *float64, runs, unknown int) {
 		if r.CostUSD > 0 {
 			continue
 		}
-		est := codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens)
+		est := codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens)
 		switch {
 		case est.USD != nil:
 			v := *est.USD
@@ -142,7 +142,7 @@ func estimateReceipts(rs []agents.Receipt) (usd *float64, runs, unknown int) {
 			}
 			usd = &v
 			runs++
-		case est.State == codexprice.StateUnknownModel:
+		case est.State == codexprice.StateUnknownModel || est.State == codexprice.StateNoSplit:
 			unknown++
 		}
 	}

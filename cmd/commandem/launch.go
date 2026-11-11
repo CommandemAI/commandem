@@ -549,7 +549,8 @@ func launchReceiptFacts(rs []agents.Receipt) []launch.ReceiptFact {
 			cost = r.CumulativeUSD
 		}
 		f := launch.ReceiptFact{Project: r.Project, MissionRef: r.MissionRef, Reason: r.Reason, CostUSD: cost,
-			Agent: r.Agent, Model: r.Model, InTokens: r.InTokens, OutTokens: r.OutTokens}
+			Agent: r.Agent, Model: r.Model, InTokens: r.InTokens, OutTokens: r.OutTokens,
+			InCachedTokens: r.InCachedTokens, ActualModel: r.ActualModel}
 		if r.Gate != nil {
 			f.GateStatus = string(r.Gate.Status)
 		}
@@ -559,6 +560,12 @@ func launchReceiptFacts(rs []agents.Receipt) []launch.ReceiptFact {
 					f.CostUSD += recs[i].CostUSD
 					f.InTokens += recs[i].InTokens
 					f.OutTokens += recs[i].OutTokens
+					if f.InCachedTokens != nil && recs[i].InCachedTokens != nil {
+						v := *f.InCachedTokens + *recs[i].InCachedTokens
+						f.InCachedTokens = &v
+					} else {
+						f.InCachedTokens = nil // a stretch without a split makes the run's unknown
+					}
 				}
 				recs[i] = f
 				continue
