@@ -4,7 +4,9 @@ Usage:
   commandem announce name [command]
 
 Available Commands:
+  ensure      Assign a permanent name to an observed durable tab; preserve existing names.
   ls          Inspect permanent tab names, including offline tabs; read-only and not a liveness check.
+  rename      Rename a tab while retaining old aliases and queued-note routing.
   set         Bind a new name to one unique observed ledger tab; never silently rebind an existing name.
 
 Flags:
