@@ -190,4 +190,21 @@ final class PlanMissionsListTests: XCTestCase {
         XCTAssertNil(PlanMissionActions.progress(card(1, done: 0, total: 0)))
         XCTAssertEqual(try XCTUnwrap(PlanMissionActions.progress(card(1, done: 9, total: 3))), 1.0, accuracy: 0.0001, "clamped")
     }
+
+    // MARK: the list view's own keyboard contract
+
+    @MainActor func testListViewTurnsArrowAndPageKeysIntoSelectionMoves() throws {
+        let tv = PlanMissionsTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        var moves: [Int] = []
+        tv.onMove = { moves.append($0) }
+        func press(_ code: UInt16) throws {
+            let e = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code))
+            tv.keyDown(with: e)
+        }
+        try press(125); try press(126); try press(121); try press(116)
+        XCTAssertEqual(moves, [1, -1, 10, -10], "down, up, page down, page up")
+        XCTAssertTrue(tv.acceptsFirstResponder, "the list takes keyboard focus")
+    }
 }
