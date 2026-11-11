@@ -20,6 +20,9 @@ func TestCLIProbeVersionContracts(t *testing.T) {
 		{"gemini", "0.37.0\n", "0.37.0"},
 		{"grok", "grok 1.0.70\n", "1.0.70"},
 		{"grok", "Grok Build 1.0.70-alpha.1\n", "1.0.70-alpha.1"},
+		// grok 1.0.77 appends its build hash.
+		{"grok", "grok 1.0.77 (50ca579fa996)\n", "1.0.77"},
+		{"grok", "grok 1.0.77 (not a hash)\n", ""},
 		{"antigravity", "1.4.11\n", "1.4.11"},
 		{"copilot", "GitHub Copilot CLI 1.0.105\n", "1.0.105"},
 		// copilot 1.0.109 prints a trailing period and an update hint line.

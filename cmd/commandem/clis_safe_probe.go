@@ -270,6 +270,7 @@ func parseCLIProbeVersion(agent, output string) string {
 		prefix = `(?:gemini(?:-cli)?\s+)?v?`
 	case "grok":
 		prefix = `(?:grok(?:-cli)?|Grok Build)\s+v?`
+		suffix = `(?:\s+\([0-9a-f]{7,40}\))?`
 	case "antigravity":
 		prefix = `(?:(?:Antigravity(?: CLI)?|agy)\s+)?v?`
 	case "copilot":
