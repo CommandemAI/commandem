@@ -974,9 +974,7 @@ enum LiveSnapshot {
         let turns = [
             ("user", "Plan missed-pickup expiry in Harbor API."),
             ("assistant", "Which grace period should we use?\n\n```options\n15 minutes\n30 minutes\n```"),
-            ("user", "15 minutes."),
-            ("assistant", "Proposed: release overdue equipment after 15 minutes."),
-            ("user", "What checks would we need?"),
+            ("user", "15 minutes. What checks would we need?"),
             ("assistant", "On-time pickup, expiry, and retry. No code or checks have run.")
         ]
         return turns.map { .init(role: $0.0, text: $0.1) }
@@ -1083,8 +1081,8 @@ enum LiveSnapshot {
         try await command("seededCapture:split")
         ChatRegistry.shared.viewState(for: project, secondary: true).tab = .overview
         try await Task.sleep(nanoseconds: 2_000_000_000)
-        guard chat.messages.count == 6, !chat.isRunning, !chat.connected else {
-            throw setupCaptureFailure("six-message fixture changed or provider started")
+        guard chat.messages.count == 4, !chat.isRunning, !chat.connected else {
+            throw setupCaptureFailure("four-message fixture changed or provider started")
         }
         var acceptedCapturePixelSize: (width: Int, height: Int)?
         func photograph(_ name: String, window target: NSWindow) async throws {
@@ -1129,6 +1127,9 @@ enum LiveSnapshot {
                     try await Task.sleep(nanoseconds: 200_000_000)
                 }
                 let bottom = doc.isFlipped ? max(0, doc.bounds.height - scroll.contentView.bounds.height) : 0
+                guard doc.bounds.height <= scroll.contentView.bounds.height + 1 else {
+                    throw setupCaptureFailure("complete hero fixture exceeds transcript viewport")
+                }
                 guard abs(scroll.contentView.bounds.minY - bottom) <= 1 else {
                     throw setupCaptureFailure("hero transcript did not settle at bottom")
                 }
