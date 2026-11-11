@@ -5,6 +5,9 @@ import struct
 import zlib
 from pathlib import Path
 import tempfile
+import time
+from types import SimpleNamespace
+from unittest import mock
 import unittest
 
 spec = importlib.util.spec_from_file_location("capture_family_media", Path(__file__).with_name("capture_family_media.py"))
@@ -91,11 +94,66 @@ class SummaryTests(unittest.TestCase):
         for theme in ("light", "dark"):
             output = self.output / theme
             output.mkdir()
-            images = [row for row in self.summary["images"] if row["name"] in capture.expected_for_theme(theme)]
+            by_name = {row["name"]: row for row in self.summary["images"]}
+            images = [by_name[name] for name in capture.expected_for_theme(theme)]
             (output / "CAPTURE_SUMMARY.json").write_text(json.dumps({"schema_version": 1, "images": images}))
             for row in images:
                 (output / (row["name"] + ".png")).write_bytes(self.header)
             self.assertEqual(capture.validate_summary(output, theme)["images"], images)
+
+    def test_history_is_last_and_partial_requires_named_failure(self):
+        expected = capture.expected_for_theme("light")
+        self.assertEqual([name.split("-")[1] for name in expected], ["01", "02", "03", "05", "04"])
+        by_name = {row["name"]: row for row in self.summary["images"]}
+        output = self.output / "partial"
+        output.mkdir()
+        rows = [by_name[name] for name in expected[:-1]]
+        for row in rows:
+            (output / (row["name"] + ".png")).write_bytes(self.header)
+        summary = {"schema_version": 1, "images": rows,
+                   "state_failures": [{"state": "saved-history", "error": "registration absent"}]}
+        path = output / "CAPTURE_SUMMARY.json"
+        path.write_text(json.dumps(summary))
+        self.assertEqual(capture.validate_summary(output, "light", allow_history_failure=True), summary)
+        with self.assertRaises(ValueError):
+            capture.validate_summary(output, "light")
+        summary["state_failures"][0]["state"] = "settings"
+        path.write_text(json.dumps(summary))
+        with self.assertRaises(ValueError):
+            capture.validate_summary(output, "light", allow_history_failure=True)
+
+    def test_readiness_has_no_pixels_and_never_satisfies_image_acceptance(self):
+        output = self.output / "readiness"
+        output.mkdir()
+        rows = [{"name": name, "source": "readiness-only", "opaque_fraction": 0,
+                 "opaque": 0, "width": 0, "height": 0, "complete": False}
+                for name in capture.expected_for_theme("light")]
+        summary = {"schema_version": 1, "readiness_only": True, "images": rows, "state_failures": []}
+        path = output / "CAPTURE_SUMMARY.json"
+        path.write_text(json.dumps(summary))
+        self.assertEqual(capture.validate_readiness_summary(output, "light"), summary)
+        with self.assertRaises(ValueError):
+            capture.validate_summary(output, "light")
+        rows[0]["complete"] = True
+        path.write_text(json.dumps(summary))
+        with self.assertRaises(ValueError):
+            capture.validate_readiness_summary(output, "light")
+
+    def test_readiness_ack_does_not_call_capture_or_create_png(self):
+        output = self.output / "probe-ack"
+        output.mkdir(mode=0o700)
+        request = {"schema_version": 1, "name": capture.expected_for_theme("light")[0],
+                   "window_id": 123, "process_id": 456, "ordinal": 1}
+        path = output / "CAPTURE_REQUEST.json"
+        path.write_text(json.dumps(request))
+        path.chmod(0o600)
+        with mock.patch.object(capture.subprocess, "run", side_effect=AssertionError("probe must not capture")):
+            result = capture.request_image(output, SimpleNamespace(pid=456), None, 1,
+                time.monotonic() + 1, None, "light", readiness_only=True)
+        self.assertEqual(result, request)
+        self.assertEqual(json.loads((output / "CAPTURE_ACK.json").read_text()),
+                         {"schema_version": 1, "name": request["name"], "ordinal": 1, "readiness_only": True})
+        self.assertEqual(list(output.glob("*.png")), [])
 
     def test_reused_output_is_never_overwritten(self):
         before = (self.output / "CAPTURE_SUMMARY.json").read_bytes()

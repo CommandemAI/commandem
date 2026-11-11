@@ -46,7 +46,10 @@ def read_module(name):
 def expected_for_theme(theme):
     if theme not in ("light", "dark"):
         raise ValueError("fixed light or dark capture theme required")
-    return tuple(name for name in EXPECTED if name.endswith("-" + theme))
+    # Saved history is last: a failure there preserves the four other screens.
+    return tuple(f"harbor-{screen}-{theme}" for screen in (
+        "01-chat-overview", "02-settings-agents", "03-plan-active-now",
+        "05-overview", "04-saved-history"))
 
 
 def png_dimensions(path):
@@ -61,7 +64,7 @@ def png_dimensions(path):
     return width, height
 
 
-def validate_summary(output, theme=None):
+def validate_summary(output, theme=None, allow_history_failure=False):
     """Opaque pixels are necessary, not visual acceptance or a provider result."""
     expected = EXPECTED if theme is None else expected_for_theme(theme)
     path = output / "CAPTURE_SUMMARY.json"
@@ -70,6 +73,18 @@ def validate_summary(output, theme=None):
     summary = json.loads(path.read_text())
     if summary.get("schema_version") != 1 or not isinstance(summary.get("images"), list):
         raise ValueError("capture summary schema refused")
+    if summary.get("readiness_only", False) is not False:
+        raise ValueError("readiness is not image evidence")
+    failures = summary.get("state_failures", [])
+    if not isinstance(failures, list):
+        raise ValueError("capture failures must be a list")
+    if failures:
+        if not allow_history_failure or theme is None or not isinstance(failures, list) \
+                or len(failures) != 1 or not isinstance(failures[0], dict) \
+                or set(failures[0]) != {"state", "error"} or failures[0]["state"] != "saved-history" \
+                or not isinstance(failures[0]["error"], str) or not 1 <= len(failures[0]["error"]) <= 4096:
+            raise ValueError("unaccepted capture state failure")
+        expected = expected[:-1]
     images = summary["images"]
     if any(not isinstance(row, dict) for row in images):
         raise ValueError("capture image rows must be objects")
@@ -93,6 +108,27 @@ def validate_summary(output, theme=None):
     return summary
 
 
+def validate_readiness_summary(output, theme):
+    path = output / "CAPTURE_SUMMARY.json"
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+        raise ValueError("bounded regular readiness summary required")
+    summary = json.loads(path.read_text())
+    if summary.get("schema_version") != 1 or summary.get("readiness_only") is not True \
+            or summary.get("state_failures", []) != [] or list(output.glob("*.png")):
+        raise ValueError("readiness summary failed or contains image evidence")
+    rows = summary.get("images")
+    if not isinstance(rows, list) or len(rows) != 5 or any(not isinstance(row, dict) for row in rows) \
+            or [row.get("name") for row in rows] != list(expected_for_theme(theme)):
+        raise ValueError("exact five readiness states required")
+    for row in rows:
+        if row.get("source") != "readiness-only" or row.get("complete") is not False \
+                or any(type(row.get(key)) not in (int, float) or row[key] != 0
+                       for key in ("opaque_fraction", "opaque")) \
+                or any(type(row.get(key)) is not int or row[key] != 0 for key in ("width", "height")):
+            raise ValueError("readiness must not claim rendered pixels")
+    return summary
+
+
 def validate_request(value, process_id, ordinal, theme):
     expected = expected_for_theme(theme)
     if not isinstance(value, dict) or set(value) != {"schema_version", "name", "window_id", "process_id", "ordinal"}:
@@ -106,7 +142,7 @@ def validate_request(value, process_id, ordinal, theme):
     return value
 
 
-def request_image(output, child, last_request, ordinal, deadline, diagnostics, theme):
+def request_image(output, child, last_request, ordinal, deadline, diagnostics, theme, readiness_only=False):
     path = output / "CAPTURE_REQUEST.json"
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -128,31 +164,35 @@ def request_image(output, child, last_request, ordinal, deadline, diagnostics, t
     pending, final = output / (name + ".pending.png"), output / (name + ".png")
     if pending.exists() or pending.is_symlink() or final.exists() or final.is_symlink():
         raise ValueError("capture destination already exists")
-    log_path = output / (name + ".capture.log")
-    try:
-        with log_path.open("xb") as log:
-            subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l",
-                            str(value["window_id"]), str(pending)], check=True,
-                           timeout=max(0.001, min(15, deadline - time.monotonic())),
-                           stdout=log, stderr=subprocess.STDOUT)
-    except subprocess.SubprocessError as error:
-        detail = log_path.read_bytes()[:4096].decode("utf-8", errors="replace")
-        message = f"external window capture failed for {name}: {error}; stderr: {detail}"
-        diagnostics.write((message + "\n").encode())
-        diagnostics.flush()
-        raise ValueError(message) from error
-    if pending.is_symlink() or not pending.is_file() or not 8 < pending.stat().st_size <= 32 * 1024 * 1024:
-        raise ValueError("bounded captured PNG required")
-    with pending.open("rb") as source:
-        if source.read(8) != b"\x89PNG\r\n\x1a\n":
-            raise ValueError("external capture is not PNG")
-    # Atomic no-replace publication; unlike rename(), link refuses a preexisting
-    # destination. Both names are in this run's owned private output directory.
-    os.link(pending, final)
-    pending.unlink()
+    if not readiness_only:
+        log_path = output / (name + ".capture.log")
+        try:
+            with log_path.open("xb") as log:
+                subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l",
+                                str(value["window_id"]), str(pending)], check=True,
+                               timeout=max(0.001, min(15, deadline - time.monotonic())),
+                               stdout=log, stderr=subprocess.STDOUT)
+        except subprocess.SubprocessError as error:
+            detail = log_path.read_bytes()[:4096].decode("utf-8", errors="replace")
+            message = f"external window capture failed for {name}: {error}; stderr: {detail}"
+            diagnostics.write((message + "\n").encode())
+            diagnostics.flush()
+            raise ValueError(message) from error
+        if pending.is_symlink() or not pending.is_file() or not 8 < pending.stat().st_size <= 32 * 1024 * 1024:
+            raise ValueError("bounded captured PNG required")
+        with pending.open("rb") as source:
+            if source.read(8) != b"\x89PNG\r\n\x1a\n":
+                raise ValueError("external capture is not PNG")
+        # Atomic no-replace publication; unlike rename(), link refuses a preexisting
+        # destination. Both names are in this run's owned private output directory.
+        os.link(pending, final)
+        pending.unlink()
     ack = output / "CAPTURE_ACK.pending.json"
     with ack.open("x") as stream:
-        json.dump({"schema_version": 1, "name": name, "ordinal": ordinal}, stream)
+        response = {"schema_version": 1, "name": name, "ordinal": ordinal}
+        if readiness_only:
+            response["readiness_only"] = True
+        json.dump(response, stream)
     ack.replace(output / "CAPTURE_ACK.json")
     return value
 
@@ -162,6 +202,10 @@ def main():
         raise ValueError("this capture script accepts no arguments")
     if sys.flags.optimize or sys.platform != "darwin":
         raise ValueError("unoptimized macOS Python required")
+    mode = os.environ.get("COMMANDEM_CAPTURE_READINESS_ONLY")
+    if mode not in (None, "1"):
+        raise ValueError("readiness-only opt-in must be exactly 1 or absent")
+    readiness_only = mode == "1"
     os.umask(0o077)
     home = Path.home().resolve(strict=True)
     queue = home / "Library/Application Support/commandem/orchestration/swiftlock.sh"
@@ -241,7 +285,9 @@ def main():
     aggregate.mkdir(mode=0o700)
     result = {"schema_version": 1, "app_exit": None, "production_base": BASE,
               "harness_source": git("rev-parse", "HEAD"), "provider_turns": 0,
-              "visual_acceptance": "pending manual inspection", "themes": {}, "images": []}
+              "visual_acceptance": "not measured by readiness probe" if readiness_only else "pending manual inspection",
+              "readiness_only": readiness_only, "readiness_passed": False,
+              "themes": {}, "images": [], "state_failures": []}
     for theme in ("light", "dark"):
         theme_run = run / theme
         theme_run.mkdir(mode=0o700)
@@ -264,6 +310,8 @@ def main():
         capture_env = launcher.environment(harbor, binding)
         capture_env.update(COMMANDEM_SEEDED_DEMO_CAPTURE="1", COMMANDEM_LIVE_SNAPSHOT=str(output),
                            COMMANDEM_SEEDED_DEMO_CAPTURE_THEME=theme)
+        if readiness_only:
+            capture_env["COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"] = "1"
         app = harbor / "application/Commandem Demo.app/Contents/MacOS/CommandemDemo"
         if launcher.digest(app, launcher.APP_MAX_BYTES) != binding["app_sha256"]:
             raise ValueError("prepared app fingerprint changed")
@@ -280,7 +328,7 @@ def main():
                 while child.poll() is None:
                     if time.monotonic() >= deadline:
                         raise TimeoutError("capture protocol exceeded 300 seconds")
-                    request = request_image(output, child, last_request, ordinal, deadline, log, theme)
+                    request = request_image(output, child, last_request, ordinal, deadline, log, theme, readiness_only)
                     if request is not None:
                         last_request, ordinal = request, ordinal + 1
                     time.sleep(0.05)
@@ -303,30 +351,55 @@ def main():
                 except subprocess.TimeoutExpired:
                     awake.kill()
                     awake.wait(timeout=15)
-        result["themes"][theme] = {"app_exit": code, "output": str(output)}
+        result["themes"][theme] = {"app_exit": code, "output": str(output), "requests": ordinal - 1}
         try:
             if protocol_error:
                 raise ValueError(protocol_error)
-            summary = validate_summary(output, theme)
-            if code:
-                raise ValueError("capture application exited nonzero")
-            for row in summary["images"]:
-                with (output / (row["name"] + ".png")).open("rb") as source, \
-                        (aggregate / (row["name"] + ".png")).open("xb") as destination:
-                    shutil.copyfileobj(source, destination)
+            if readiness_only:
+                summary = validate_readiness_summary(output, theme)
+                if code or ordinal != 6:
+                    raise ValueError("all five readiness requests and natural success required")
+            else:
+                summary = validate_summary(output, theme, allow_history_failure=True)
+                failures = summary.get("state_failures", [])
+                if failures:
+                    if code == 0 or ordinal != 5:
+                        raise ValueError("history failure must retain failed exit and four completed captures")
+                    result["state_failures"].append({"theme": theme, **failures[0]})
+                elif code or ordinal != 6:
+                    raise ValueError("capture application did not complete all five images")
+                for row in summary["images"]:
+                    with (output / (row["name"] + ".png")).open("rb") as source, \
+                            (aggregate / (row["name"] + ".png")).open("xb") as destination:
+                        shutil.copyfileobj(source, destination)
             result["images"].extend(summary["images"])
             (theme_run / "RESULT.json").write_text(json.dumps(result["themes"][theme], indent=2) + "\n")
         except (ValueError, OSError, json.JSONDecodeError) as error:
             result["error"] = str(error)
+            result["themes"][theme]["error"] = str(error)
             (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
+            if readiness_only:
+                continue # Diagnose both isolated themes; neither is accepted early.
             raise
     result["images"].sort(key=lambda row: EXPECTED.index(row["name"]))
     with (aggregate / "CAPTURE_SUMMARY.json").open("x") as stream:
-        json.dump({"schema_version": 1, "images": result["images"]}, stream, indent=2)
-    validate_summary(aggregate)
-    result["app_exit"] = 0
+        json.dump({"schema_version": 1, "images": result["images"],
+                   "readiness_only": readiness_only, "state_failures": result["state_failures"]}, stream, indent=2)
+    if readiness_only:
+        result["readiness_passed"] = all(row["app_exit"] == 0 and row["requests"] == 5
+                                         for row in result["themes"].values()) and len(result["images"]) == 10
+        result["app_exit"] = 0 if result["readiness_passed"] else 1
+    else:
+        result["app_exit"] = 1 if result["state_failures"] else 0
+        if not result["state_failures"]:
+            validate_summary(aggregate)
     (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
-    print("Ten complete composited images from fresh fixed-theme apps; visual review required:", aggregate, flush=True)
+    if result["app_exit"]:
+        raise ValueError("saved-history state failed; other accepted images remain retained: " + str(aggregate))
+    if readiness_only:
+        print("Ten states ready; no screenshot was taken:", run, flush=True)
+    else:
+        print("Ten complete composited images from fresh fixed-theme apps; visual review required:", aggregate, flush=True)
 
 
 if __name__ == "__main__":
