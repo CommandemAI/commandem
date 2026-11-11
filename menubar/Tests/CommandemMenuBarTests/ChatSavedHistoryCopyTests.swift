@@ -8,14 +8,23 @@ final class ChatSavedHistoryCopyTests: XCTestCase {
         var row = CommandemChat.ChatMessage(role: "history_activity", text: "Complete saved output text", historical: true)
         row.historyActivityKind = "tool_output"; row.historyPartial = true
         let style = TranscriptDoc.Style(bodySize: 13, designName: "System")
-        let completeBody = TranscriptDoc.fragment(row, style: style).string
+        let completeFragment = TranscriptDoc.fragment(row, style: style)
+        let completeBody = completeFragment.string
         XCTAssertTrue(completeBody.contains("Saved tool output"))
-        XCTAssertTrue(completeBody.contains("saved call or output record"))
+        XCTAssertFalse(completeBody.contains("saved call or output record"),
+            "Saved-source qualification belongs in the tooltip, not repeated in the reading body")
+        XCTAssertEqual(completeFragment.attribute(.toolTip, at: 0, effectiveRange: nil) as? String,
+            ChatHistoryRows.savedToolRecordNote,
+            "The complete saved record still discloses its lifecycle qualification")
         XCTAssertFalse(completeBody.contains("partial history"))
         XCTAssertFalse(completeBody.contains("The saved source preview is truncated."))
         XCTAssertTrue(row.historyPartial, "Lifecycle qualification remains in metadata")
         row.messageBodyTruncated = true
-        let clipped = TranscriptDoc.fragment(row, style: style).string
+        let clippedFragment = TranscriptDoc.fragment(row, style: style)
+        let clipped = clippedFragment.string
+        XCTAssertEqual(clippedFragment.attribute(.toolTip, at: 0, effectiveRange: nil) as? String,
+            ChatHistoryRows.savedToolRecordNote,
+            "Actual clipping must not discard the independent saved-record qualification")
         XCTAssertEqual(clipped.components(separatedBy: "The saved source preview is truncated.").count - 1, 1)
         XCTAssertTrue(clipped.contains("Display limits keep restored history responsive."))
         XCTAssertTrue(row.messageBodyTruncated)
