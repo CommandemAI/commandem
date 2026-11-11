@@ -21,7 +21,7 @@ struct HistoryPageStore {
         let rows: Int
         let bytes: Int
         let latestIdentities: Int
-        init(pages: Int = 5, rows: Int = 200, bytes: Int = 4 * 1024 * 1024,
+        init(pages: Int = 5, rows: Int = 800, bytes: Int = 4 * 1024 * 1024,
              latestIdentities: Int = 500) {
             precondition(pages > 0 && rows > 0 && bytes > 0 && latestIdentities > 0)
             self.pages = pages

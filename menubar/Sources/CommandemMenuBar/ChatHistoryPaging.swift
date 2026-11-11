@@ -35,6 +35,7 @@ final class ChatHistoryPaging {
         case unavailable, ready, loading, retired, viewportRequired, cacheLimit
         case selectorRefused(Window.Rejection), storeRejected(Store.Rejection)
         case readerFailed, cancelled, publicationRefused, restoreFailed, interrupted
+        case windowStepSelectionRefused
     }
 
     // One observable assignment publishes cache, window, metadata and token.
@@ -73,6 +74,15 @@ final class ChatHistoryPaging {
         let failure: String?
     }
 
+    /// An explicit navigation receipt, never an old-anchor preservation proof.
+    struct ExplicitWindowStep {
+        let scope: Store.Scope
+        let fromPublished: Window.Token
+        let intent: Window.Token
+        let toPublished: Window.Token
+    }
+    @ObservationIgnored private(set) var explicitWindowStep: ExplicitWindowStep?
+
     private(set) var batch: Batch
     @ObservationIgnored private var store = Store()
     @ObservationIgnored private var baseline: [Descriptor] = []
@@ -105,11 +115,14 @@ final class ChatHistoryPaging {
     @ObservationIgnored private let finishIntent: @MainActor () -> Void
     @ObservationIgnored private let invalidateNavigation: @MainActor () -> Void
 
+    @ObservationIgnored private var activities: [UUID: String] = [:]
+
     private struct Descriptor {
         let id: UUID
         let sourceID: String?
         let revision: String?
         let cost: Int
+        var activity: String? = nil
     }
 
     init(currentScope: @escaping @MainActor () -> Store.Scope?,
@@ -173,7 +186,7 @@ final class ChatHistoryPaging {
             }
             let cost = rowCost(row)
             guard cost >= 0 else { throw Invalid.cost }
-            descriptors.append(.init(id: id, sourceID: row.sourceID, revision: row.recordRevision, cost: cost))
+            descriptors.append(.init(id: id, sourceID: row.sourceID, revision: row.recordRevision, cost: cost, activity: SavedHistoryReadingUnits.activity(row)))
             // Store.bind retains ONLY identity/revision, so avoid encoding or
             // retaining another copy of the parent's up-to500 canonical bodies.
             identities.append(.init(id: id, source: .init(sourceID: row.sourceID,
@@ -203,7 +216,8 @@ final class ChatHistoryPaging {
         }
         task?.cancel() // retain sole task slot until its completion acknowledges it
         if initialNativeToken == nil { invalidateNavigation() }
-        store = replacement; baseline = descriptors; overlays = [:]; costs = [:]
+        explicitWindowStep = nil
+        store = replacement; baseline = descriptors; overlays = [:]; costs = [:]; activities = [:]
         recovery = nil; expectedRestore = nil; didFailRestore = false
         publicationSequence = 0
         runEpoch = UUID(); runContinuous = true; lastEvictionForControls = nil
@@ -266,6 +280,7 @@ final class ChatHistoryPaging {
             finishIntent(); publish(status: .viewportRequired)
             return
         }
+        if stepShortCompactWindowOlder(viewport) { return }
         if case .success(let selection) = selection(.older, viewport: viewport) {
             publishWindow(selection, viewport: viewport)
             if expectedRestore == nil { finishIntent() }; return
@@ -274,6 +289,58 @@ final class ChatHistoryPaging {
               let request = store.begin() else { finishIntent(); publish(status: .ready); return }
         startRead(request, installed: installed, representation: representation,
                   executable: executable, token: viewport.window.token)
+    }
+
+    /// Two compact source parts can fill the 800-identity budget while their
+    /// headers all fit in a short viewport. An earlier part cannot be inserted
+    /// while claiming that every old visible alias remains painted. One actual
+    /// Older intent may instead open a new bounded window. Cache, cursor and
+    /// source identity remain unchanged; the next intent owns any source read.
+    private func stepShortCompactWindowOlder(_ viewport: Viewport) -> Bool {
+        let evidence = viewport.window
+        guard task == nil, taskID == nil, recovery == nil, expectedRestore == nil,
+              !didFailRestore, let scope = store.scope, freshScope() == scope,
+              let projection = evidence.sourceProjection, projection.isBoundedReadingDocument,
+              projection.allSourceIDs == batch.windowIDs,
+              batch.windowIDs.count > Window.maximumPaintedRows,
+              Set(projection.orderedPaintedRepresentativeIDs).isSubset(of: evidence.visibleIDs)
+            else { return false }
+        let ordered = inventory()
+        guard let first = batch.windowIDs.first, let low = ordered.firstIndex(where: { $0.id == first }) else { return false }
+        let target: [UUID]
+        if low > 0 {
+            // Already-cached earlier units can be opened without a source read.
+            let earlier = Array(ordered[..<low])
+            guard let range = SavedHistoryReadingUnits.window(earlier, newest: true) else { return false }
+            target = earlier[range].map(\.id)
+        } else {
+            guard store.availability == .ready, store.nextCursor != nil else { return false }
+            let current = Array(ordered.prefix(batch.windowIDs.count))
+            let units = SavedHistoryReadingUnits.make(current)
+            guard units.count > 1, let firstUnit = units.first,
+                  firstUnit.range.count < current.count else { return false }
+            target = current[firstUnit.range].map(\.id)
+        }
+        guard target != batch.windowIDs, !target.isEmpty else { return false }
+        guard evidence.protectedIDs.isEmpty else {
+            finishIntent(); publish(status: .windowStepSelectionRefused); return true
+        }
+        // Scope and native interaction must still be the qualified intent's.
+        guard freshScope() == scope, freshViewportToken() == evidence.token else {
+            finishIntent(); publish(status: .viewportRequired); return true
+        }
+        let before = batch.token
+        let after = Window.Token(presentation: UUID(), publication: 0, interaction: 0)
+        let selected = Set(target)
+        let painted = cacheRows.filter { selected.contains($0.id) }
+        finishIntent(); invalidateNavigation()
+        installed = UUID(); runEpoch = UUID(); publicationSequence = 0
+        initialHandoffToken = nil
+        explicitWindowStep = .init(scope: scope, fromPublished: before, intent: evidence.token, toPublished: after)
+        batch = makeBatch(token: after, browsing: true, ids: target, anchor: nil,
+            bodyLimited: batch.bodyPreviewLimited, sourceLimited: batch.sourceLimited,
+            painted: painted, status: .ready)
+        return true
     }
 
     // Semantic affordance only. This may consult the full current-scope closure
@@ -423,10 +490,11 @@ final class ChatHistoryPaging {
     }
 
     func retire() {
+        explicitWindowStep = nil
         task?.cancel() // actual Capture cleanup remains qualified F1's job
         invalidateNavigation()
         _ = store.jumpLatest(); store = Store()
-        baseline = []; overlays = [:]; costs = [:]
+        baseline = []; overlays = [:]; costs = [:]; activities = [:]
         recovery = nil; expectedRestore = nil; didFailRestore = false
         publicationSequence = 0
         runEpoch = UUID(); runContinuous = false; lastEvictionForControls = nil
@@ -592,7 +660,7 @@ final class ChatHistoryPaging {
             var nextOverlays = overlays
             for row in adopted.latestReplacements { nextOverlays[row.source.sourceID] = row }
             let retained = candidate.rows + Array(nextOverlays.values)
-            // Store's200/4MiB bound ALSO includes changed-latest overlays here.
+            // Store's800/4MiB bound ALSO includes changed-latest overlays here.
             // Refuse transactionally rather than leaking a second payload cache.
             guard fits(retained + batch.paintedRows + (recovery?.paintedRows ?? [])) else {
                 _ = store.fail(request, currentScope: currentScope,
@@ -600,6 +668,9 @@ final class ChatHistoryPaging {
                 publish(status: .cacheLimit); return
             }
             let pageCosts = Dictionary(uniqueKeysWithValues: page.typedRows.map { ($0.sourceID, rowCost($0)) })
+            let pageActivities = Dictionary(uniqueKeysWithValues: page.typedRows.compactMap { row in
+                SavedHistoryReadingUnits.activity(row).map { (row.sourceID, $0) }
+            })
             guard pageCosts.values.allSatisfy({ $0 >= 0 }) else {
                 _ = store.fail(request, currentScope: currentScope,
                     reason: "History display cost was invalid.", disposition: .invalidResponse)
@@ -617,12 +688,15 @@ final class ChatHistoryPaging {
                 return
             }
             var nextCosts = costs
+            var nextActivities = activities
             for row in adopted.inserted + adopted.replaced + adopted.latestReplacements {
                 nextCosts[row.id] = pageCosts[row.source.sourceID]
+                nextActivities[row.id] = pageActivities[row.source.sourceID]
             }
             let retainedIDs = Set(retained.map(\.id))
             nextCosts = nextCosts.filter { retainedIDs.contains($0.key) }
-            store = candidate; overlays = nextOverlays; costs = nextCosts
+            nextActivities = nextActivities.filter { retainedIDs.contains($0.key) }
+            store = candidate; overlays = nextOverlays; costs = nextCosts; activities = nextActivities
             runEpoch = UUID() // cursor/order/segment proof cannot be reused
             runContinuous = true
             lastEvictionForControls = EvictionAudit(token: token, run: oldRun.id,
@@ -680,23 +754,26 @@ final class ChatHistoryPaging {
                 publish(status: .cacheLimit); return
             }
             let pageCosts = Dictionary(uniqueKeysWithValues: page.typedRows.map { ($0.sourceID, rowCost($0)) })
+            let pageActivities = Dictionary(uniqueKeysWithValues: page.typedRows.compactMap { row in
+                SavedHistoryReadingUnits.activity(row).map { (row.sourceID, $0) }
+            })
             guard pageCosts.values.allSatisfy({ $0 >= 0 }) else {
                 _ = store.fail(request, currentScope: currentScope, reason: "History display cost was invalid.", disposition: .invalidResponse)
                 publish(status: .readerFailed); return
             }
-            var ids: [UUID] = [], total = 0, nextCosts: [UUID: Int] = [:]
+            var ids: [UUID] = [], nextCosts: [UUID: Int] = [:]
+            var nextActivities: [UUID: String] = [:]
             for row in candidate.rows {
                 guard let cost = pageCosts[row.source.sourceID] else {
                     _ = store.fail(request, currentScope: currentScope, reason: "History display identity was invalid.", disposition: .invalidResponse)
                     publish(status: .readerFailed); return
                 }
                 nextCosts[row.id] = cost
+                nextActivities[row.id] = pageActivities[row.source.sourceID]
             }
-            for row in candidate.rows {
-                let cost = nextCosts[row.id]!
-                if ids.count < Window.maximumPaintedRows, cost <= Window.maximumPaintedCost - total {
-                    ids.append(row.id); total += cost
-                } else { break }
+            let readingEntries = candidate.rows.map { Window.Entry(id: $0.id, cost: nextCosts[$0.id]!, activity: nextActivities[$0.id]) }
+            if let range = SavedHistoryReadingUnits.window(readingEntries, newest: false) {
+                ids = Array(readingEntries[range].map(\.id))
             }
             if !candidate.rows.isEmpty && ids.isEmpty {
                 _ = store.fail(request, currentScope: currentScope, reason: "The source row exceeded the bounded display budget.")
@@ -713,7 +790,7 @@ final class ChatHistoryPaging {
                 }
                 return
             }
-            store = candidate; costs = nextCosts; runEpoch = UUID()
+            store = candidate; costs = nextCosts; activities = nextActivities; runEpoch = UUID()
             let nextToken = ids.isEmpty ? token : Window.Token(presentation: UUID(), publication: 0, interaction: 0)
             publicationSequence = 0
             let paintedIDs = Set(ids)
@@ -746,10 +823,10 @@ final class ChatHistoryPaging {
     }
 
     private func inventory() -> [Window.Entry] {
-        let historical = store.rows.map { Window.Entry(id: $0.id, cost: costs[$0.id] ?? Int.max) }
+        let historical = store.rows.map { Window.Entry(id: $0.id, cost: costs[$0.id] ?? Int.max, activity: activities[$0.id]) }
         // An unloaded newer gap is NOT a continuous run into the baseline tail.
         if store.hasUnloadedNewerGap { return historical }
-        return historical + baseline.map { .init(id: $0.id, cost: costs[$0.id] ?? $0.cost) }
+        return historical + baseline.map { .init(id: $0.id, cost: costs[$0.id] ?? $0.cost, activity: activities[$0.id] ?? $0.activity) }
     }
 
     private func orderedRun() -> HistoryOrderedEviction.Run {
@@ -822,18 +899,14 @@ final class ChatHistoryPaging {
     }
 
     private func validInitialWindow(_ ids: [UUID]) -> Bool {
-        guard !ids.isEmpty, ids.count <= Window.maximumPaintedRows,
+        guard !ids.isEmpty, ids.count <= Window.maximumPaintedSourceRows,
               Set(ids).count == ids.count,
               let low = baseline.firstIndex(where: { $0.id == ids.first }),
               low + ids.count <= baseline.count,
               baseline[low..<(low + ids.count)].map(\.id) == ids else { return false }
-        var sum = 0
-        for row in baseline[low..<(low + ids.count)] {
-            guard row.cost <= Window.maximumPaintedCost,
-                  sum <= Window.maximumPaintedCost - row.cost else { return false }
-            sum += row.cost
-        }
-        return true
+        return SavedHistoryReadingUnits.bounded(baseline[low..<(low + ids.count)].map {
+            .init(id: $0.id, cost: $0.cost, activity: $0.activity)
+        })
     }
 
     private static func supported(_ row: HistoryPageWire.Row) -> Bool {
@@ -896,7 +969,7 @@ final class ChatHistoryPaging {
     }
     private func fits(_ rows: [Store.Row]) -> Bool {
         let unique = uniqueVersions(rows)
-        return unique.count <= 200 && unique.reduce(0, { $0 + $1.source.retainedBytes }) <= 4 * 1024 * 1024
+        return unique.count <= 800 && unique.reduce(0, { $0 + $1.source.retainedBytes }) <= 4 * 1024 * 1024
     }
 
     private func makeBatch(token: Window.Token, browsing: Bool, ids: [UUID], anchor: UUID?,

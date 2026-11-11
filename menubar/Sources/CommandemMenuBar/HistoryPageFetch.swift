@@ -1,8 +1,7 @@
 import Darwin
 import Foundation
 
-// EXTERNAL REVIEW PROPOSAL. Source-faithful capture extraction below.
-// No production integration, native execution, provider or preferences.
+// Bounded local source-page capture and adoption; never starts a model turn.
 enum HistoryPageFetch {
     struct Input: @unchecked Sendable {
         let executable: String // absolute CLI executable, distinct from captured CLI identity
@@ -24,7 +23,7 @@ enum HistoryPageFetch {
                 && !scope.project.isEmpty && !scope.commandemIdentity.isEmpty
                 && !request.before.isEmpty && request.before.utf8.count <= HistoryPageWire.cursorLimit
                 && HistoryPageWire.supports(provider: scope.provider, representation: representation)
-                && (1...HistoryPageWire.rowLimit).contains(limit)
+                && (1...120).contains(limit) // conversation target, independent of the raw-row cap
                 && ![scope.account, scope.session, scope.project, scope.commandemIdentity, request.before]
                     .contains(where: { $0.contains("\0") })
         }
@@ -40,12 +39,24 @@ enum HistoryPageFetch {
 
     static func read(_ input: Input,
                      configuration: HistoryPageCapture.Configuration = .init(),
-                     decodedRow: (@Sendable (Int) -> Void)? = nil) async -> Fetched {
+                     decodedRow: (@Sendable (Int) -> Void)? = nil,
+                     trace: @escaping @Sendable (String) -> Void = { ChatTrace.note($0) }) async -> Fetched {
+        let began = ProcessInfo.processInfo.systemUptime
+        let scope = input.request.scope
+        let context = "project=\(String(scope.project.prefix(128)).debugDescription) provider=\(scope.provider) session=\(String(scope.session.prefix(128)).debugDescription)"
+        var completion = "FAILED error=invalidRequest"
+        trace("HISTORY-PAGE-LOAD " + context + " conversation_target=\(input.limit)")
+        defer {
+            let milliseconds = Int(max(0, ProcessInfo.processInfo.systemUptime - began) * 1000)
+            trace("HISTORY-PAGE-" + completion + " " + context + " elapsed_ms=\(milliseconds)")
+        }
         guard input.valid else {
             return Fetched(input: input, capture: .refused(.invalidRequest), decoded: nil, decodeRejected: false, originCancelled: Task.isCancelled)
         }
+        completion = "FAILED error=capture_incomplete"
         let capture = await HistoryPageCapture.read(executable: input.executable,
             arguments: input.arguments, configuration: configuration)
+        if let failure = capture.failure { completion = "FAILED error=" + failure.rawValue }
         guard capture.closed, capture.failure == nil, let exitCode = capture.exitCode,
               !Task.isCancelled else {
             return Fetched(input: input, capture: capture, decoded: nil, decodeRejected: false, originCancelled: Task.isCancelled)
@@ -68,8 +79,20 @@ enum HistoryPageFetch {
             }
         }.value
         guard !Task.isCancelled else {
+            completion = "CANCELLED"
             return Fetched(input: input, capture: capture, decoded: nil,
                            decodeRejected: false, originCancelled: true)
+        }
+        if decoded.decodeRejected { completion = "FAILED error=unsupported_page exit=\(exitCode)" }
+        else if let outcome = decoded.decoded {
+            switch outcome {
+            case .serverError(let error):
+                let known: Set<String> = ["refresh_required", "invalid_cursor", "session_not_found", "source_unavailable", "unsupported_representation", "invalid_request"]
+                completion = "FAILED error=" + (known.contains(error.code) ? error.code : "server_error")
+            case .page(let page):
+                let conversations = page.typedRows.filter { $0.event == "message" && ["user", "assistant"].contains($0.role ?? "") }.count
+                completion = "LOADED rows=\(page.typedRows.count) conversations=\(conversations) has_more=\(page.storePage.metadata.hasMore) limits=\(page.limits.count)"
+            }
         }
         return decoded
     }
@@ -219,8 +242,9 @@ enum HistoryPageCapture {
     }
 
     // Exact argv supplied only by the typed history facade, never a shell.
-    fileprivate static func read(executable: String, arguments: [String],
-                                 configuration: Configuration) async -> Result {
+    // Shared by validated cursor reads and passive first-page restoration.
+    static func read(executable: String, arguments: [String],
+                     configuration: Configuration = .init()) async -> Result {
         guard executable.hasPrefix("/"), !executable.contains("\0"),
               arguments.allSatisfy({ !$0.contains("\0") }),
               configuration.duration.isFinite, configuration.duration > 0,
