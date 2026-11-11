@@ -111,3 +111,15 @@ func TestAutopilotRefusesToollessLocalAgent(t *testing.T) {
 		}
 	}
 }
+
+func TestGooseSandboxNoticeIsNotPinnedToAStaleVersion(t *testing.T) {
+	n := gooseSandboxNotice(7)
+	if strings.Contains(n, "1.51") {
+		t.Fatalf("notice still pins goose 1.51: %s", n)
+	}
+	for _, want := range []string{"NO native sandbox", "verifier gate", "--max-turns=7"} {
+		if !strings.Contains(n, want) {
+			t.Errorf("notice missing %q: %s", want, n)
+		}
+	}
+}
