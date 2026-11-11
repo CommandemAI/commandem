@@ -17,15 +17,11 @@ enum ChatHistoryDocument {
         let paragraph = NSMutableParagraphStyle()
         paragraph.paragraphSpacingBefore = 8
         paragraph.paragraphSpacing = 4
-        out.append(NSAttributedString(string: ChatHistoryRows.activityTitle(message) + "\n", attributes: [
-            .font: style.chrome, .foregroundColor: NSColor.secondaryLabelColor,
-            .paragraphStyle: paragraph
-        ]))
-        if let note = ChatHistoryRows.activitySourceNote(message) {
-            out.append(NSAttributedString(string: note + "\n", attributes: [
-                .font: style.chrome, .foregroundColor: NSColor.tertiaryLabelColor
-            ]))
-        }
+        var heading: [NSAttributedString.Key: Any] = [
+            .font: style.chrome, .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: paragraph
+        ]
+        if let help = ChatHistoryRows.activityHelp(message) { heading[.toolTip] = help }
+        out.append(NSAttributedString(string: ChatHistoryRows.activityTitle(message) + "\n", attributes: heading))
         let shown = ChatHistoryRows.activityBody(message, expanded: expanded)
         if !shown.isEmpty {
             out.append(NSAttributedString(string: shown + "\n", attributes: [

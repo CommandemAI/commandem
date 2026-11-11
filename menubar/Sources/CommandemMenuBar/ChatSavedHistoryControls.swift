@@ -7,37 +7,12 @@ struct ChatSavedHistoryControls: View {
     let onLatest: () -> Void
 
     var body: some View {
-        let batch = history.batch
-        let controls = ChatHistoryTranscriptPolicy.controls(batch)
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: Space.sm) {
-                Label(history.isBrowsing ? "Reading saved history" : "Saved history",
-                      systemImage: "clock.arrow.circlepath")
-                    .font(.caption.weight(.medium))
-                Spacer(minLength: 0)
-                if history.isBrowsing {
-                    Button("Older") { history.requestOlder() }.disabled(!history.isAvailable || !controls.older)
-                    Button("Newer") { history.requestNewer() }.disabled(!history.isAvailable || !controls.newer)
-                    if history.canRetryOlder { Button("Retry") { history.retryOlder() }.disabled(!history.isAvailable) }
-                    Button("Latest", action: onLatest)
-                } else {
-                    Button("Browse saved history") { history.browseSavedHistory() }
-                        .disabled(!history.isAvailable)
-                }
-            }
-            .buttonStyle(.borderless)
-            .font(.caption)
-            if let detail = detail {
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
-        }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.xs)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        let controls = ChatHistoryTranscriptPolicy.controls(history.batch)
+        ChatSavedHistoryHeader(state: .init(browsing: history.isBrowsing, available: history.isAvailable,
+            older: controls.older, newer: controls.newer, retry: history.canRetryOlder, detail: detail),
+            onOlder: { history.requestOlder() }, onNewer: { history.requestNewer() },
+            onRetry: { history.retryOlder() }, onLatest: onLatest,
+            onBrowse: { history.browseSavedHistory() })
     }
 
     private var detail: String? {
@@ -51,6 +26,8 @@ struct ChatSavedHistoryControls: View {
         if let failure = batch.failure { return failure }
         if batch.loading { return "Loading older saved rows…" }
         switch batch.status {
+        case .windowStepSelectionRefused:
+            return "Clear the selection or Find result to open an earlier saved window."
         case .viewportRequired:
             return "The view changed before the page could be shown. Move within the saved document, then try again."
         case .publicationRefused:
@@ -71,5 +48,66 @@ struct ChatSavedHistoryControls: View {
         if batch.bodyPreviewLimited { return "Some saved source previews are truncated." }
         if batch.availability == .end && !batch.hasCachedBefore { return "Start of available saved history." }
         return nil
+    }
+}
+
+/// Value-only reading chrome, shared by the mounted controller and snapshots.
+struct ChatSavedHistoryHeaderState {
+    let browsing: Bool
+    var available = true
+    var older = false
+    var newer = false
+    var retry = false
+    var detail: String? = nil
+    var title: String { browsing ? "Viewing saved messages" : "Saved messages" }
+    var latestTitle: String { "Back to latest" }
+    var collapsesDetails: Bool { true }
+}
+
+struct ChatSavedHistoryHeader: View {
+    let state: ChatSavedHistoryHeaderState
+    var onOlder: () -> Void = {}
+    var onNewer: () -> Void = {}
+    var onRetry: () -> Void = {}
+    var onLatest: () -> Void = {}
+    var onBrowse: () -> Void = {}
+    @State private var detailsExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: Space.sm) {
+                Label(state.title, systemImage: "clock.arrow.circlepath")
+                    .font(.caption.weight(.medium))
+                if state.browsing {
+                    Text("·").foregroundStyle(.secondary)
+                    Button(state.latestTitle, action: onLatest).foregroundStyle(Color.accentColor)
+                }
+                Spacer(minLength: 0)
+                if !state.browsing {
+                    Button("Browse saved history", action: onBrowse).disabled(!state.available)
+                }
+            }
+            if state.detail != nil || (state.browsing && (state.older || state.newer || state.retry)) {
+                DisclosureGroup("History details", isExpanded: $detailsExpanded) {
+                    if state.browsing { navigation }
+                    if let detail = state.detail {
+                        Text(detail).font(.caption2).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                }
+                .font(.caption2).foregroundStyle(.secondary)
+                .onAppear { detailsExpanded = !state.collapsesDetails }
+            }
+        }
+        .buttonStyle(.borderless).font(.caption)
+        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private var navigation: some View {
+        HStack {
+            Button("Older", action: onOlder).disabled(!state.available || !state.older)
+            Button("Newer", action: onNewer).disabled(!state.available || !state.newer)
+            if state.retry { Button("Retry", action: onRetry).disabled(!state.available) }
+        }
     }
 }

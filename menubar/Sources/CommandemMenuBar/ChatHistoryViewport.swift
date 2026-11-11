@@ -933,18 +933,19 @@ final class ChatHistoryViewport {
         try TranscriptReaderOracle.validate(rows, origin: origin, height: height)
         let paintedIDs: [UUID]
         if let sourceProjection {
-            guard sourceProjection.allSourceIDs == currentIDs else { throw Failure.geometry }
+            guard sourceProjection.allSourceIDs == currentIDs, sourceProjection.isBoundedReadingDocument else { throw Failure.geometry }
             paintedIDs = sourceProjection.orderedPaintedRepresentativeIDs
         } else {
             paintedIDs = currentIDs
         }
-        guard !currentIDs.isEmpty, currentIDs.count <= HistoryReadingWindow.maximumPaintedRows,
+        guard !currentIDs.isEmpty, currentIDs.count <= HistoryReadingWindow.maximumPaintedSourceRows,
               Set(currentIDs).count == currentIDs.count,
               !paintedIDs.isEmpty,
               Set(rows.map(\.id)) == Set(paintedIDs), rows.count == paintedIDs.count,
               documentMinY.isFinite, documentMaxY.isFinite, documentMaxY > documentMinY else {
             throw Failure.geometry
         }
+        guard sourceProjection != nil || currentIDs.count <= HistoryReadingWindow.maximumPaintedRows else { throw Failure.geometry }
         let byID = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
         let ordered = paintedIDs.compactMap { byID[$0] }
         // Every painted representative still owns one distinct measured block.
@@ -1005,7 +1006,7 @@ final class ChatHistoryViewport {
                   && snapshot.sourceProjection === currentSourceProjection()),
               pending == nil else { throw Failure.staleSnapshot }
         guard nextPublication > publication, !nextIDs.isEmpty,
-              nextIDs.count <= HistoryReadingWindow.maximumPaintedRows,
+              nextIDs.count <= HistoryReadingWindow.maximumPaintedSourceRows,
               Set(nextIDs).count == nextIDs.count else { throw Failure.invalidPublication }
         let protected = snapshot.evidence.visibleIDs.union(snapshot.evidence.requiredCoverageIDs)
             .union(snapshot.evidence.protectedIDs)

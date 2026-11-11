@@ -61,7 +61,7 @@ final class ChatHistoryRealSequenceTests: XCTestCase {
         let built = TranscriptDoc.buildWithRanges(source, style: style, newMarker: nil,
             policy: .init(canRetry: false, expanded: [], expandedTools: []))
         XCTAssertEqual(occurrences("7 reasoning steps", in: built.text.string), 1)
-        XCTAssertEqual(occurrences("7 steps", in: built.text.string), 1)
+        XCTAssertEqual(occurrences("7 saved steps", in: built.text.string), 1)
         XCTAssertFalse(built.text.string.contains("1 reasoning step"),
             "The encrypted member belongs to the same activity span, not a separate singleton")
         for index in reasoning {
@@ -78,18 +78,26 @@ final class ChatHistoryRealSequenceTests: XCTestCase {
         XCTAssertEqual(source, before, "Folding is a display projection and never rewrites source records")
     }
 
-    func testExpandingInterleavedGroupRevealsEachReadableSourceOnce() throws {
+    func testInterleavedGroupDetailsRetainEachReadableSourceOnce() throws {
         let source = try messages()
         let built = TranscriptDoc.buildWithRanges(source, style: style, newMarker: nil,
             policy: .init(canRetry: false, expanded: [], expandedTools: [], expandedRuns: [source[4].id]))
+        let detailRows = try XCTUnwrap(TranscriptDoc.savedRunDetailsMessages(source[4].id, messages: source, newMarker: nil))
+        let detail = try XCTUnwrap(SavedToolDetails.Fragment(messages: detailRows, initialRecordID: source[4].id))
+        XCTAssertEqual(detail.allSourceIDs, Array(source[2..<23]).map(\.id))
+        XCTAssertEqual(detail.sourceRecordIDs, Array(source[2..<23]).map(\.sourceID))
         for index in reasoning where !source[index].text.isEmpty {
+            let record = try XCTUnwrap(detail.records.first { $0.id == source[index].id })
+            let readable = record.excerpt ?? record.summary
             for line in source[index].text.components(separatedBy: "\n") {
-                XCTAssertEqual(occurrences(ThinkingPresentation.text(line), in: built.text.string), 1,
-                    "Every distinct source summary part appears once after expanding")
+                XCTAssertEqual(occurrences(ThinkingPresentation.text(line), in: readable), 1,
+                    "Every source summary part remains readable once in its own bounded record")
             }
+            XCTAssertFalse(built.text.string.contains(ChatHistoryRows.activityText(source[index])))
             XCTAssertNotNil(built.ranges[source[index].id])
         }
-        XCTAssertEqual(occurrences("Reasoning step (Reasoning text unavailable)", in: built.text.string), 1)
+        XCTAssertFalse(built.text.string.contains("Reasoning text unavailable"))
+        XCTAssertTrue(ChatHistoryRows.activityHelp(source[22])?.contains("Reasoning text unavailable") == true)
         XCTAssertFalse(built.text.string.contains("**"))
         XCTAssertFalse(built.text.string.contains("Tool call:"), "Reasoning expansion does not also expand tool noise")
         XCTAssertTrue(built.text.string.contains(source[1].text))
