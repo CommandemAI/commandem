@@ -13,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/grokbin"
+	"github.com/Scarcrux/commandem/internal/musebin"
 	"os/exec"
 	"strings"
 )
@@ -44,6 +45,10 @@ var registry = []Agent{
 	// applies, here satisfied by a live human sitting at the terminal
 	// instead of a live ACP approval card.
 	{Name: "grok", Bin: "grok", Label: "Grok Build (experimental)", Install: "curl -fsSL https://x.ai/cli/install.sh | bash"},
+	// EXPERIMENTAL: interactive terminal dispatch launches Muse's plain TUI,
+	// whose own defaults are approval ON and sandbox ON. Chat goes through
+	// `muse serve` (internal/agents/museengine.go).
+	{Name: "muse", Bin: "muse", Label: "Meta Muse (experimental)", Install: "curl -fsSL https://dev.meta.ai/install.sh | bash"},
 }
 
 // DefaultAgent is the fallback when nothing else resolves.
@@ -150,6 +155,9 @@ func (a Agent) Path() string {
 	}
 	if a.Name == "grok" {
 		return grokbin.Path()
+	}
+	if a.Name == "muse" {
+		return musebin.Path()
 	}
 	p, err := exec.LookPath(a.Bin)
 	if err != nil {

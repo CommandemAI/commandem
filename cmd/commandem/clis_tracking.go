@@ -15,6 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/grokbin"
+	"github.com/Scarcrux/commandem/internal/musebin"
 )
 
 // Selection precedes every probe, including rejected names. A health check or
@@ -56,6 +57,8 @@ func resolveCLITrackingBinary(t clitracking.Target) string {
 		return geminibin.Path()
 	case "grok":
 		return grokbin.Path()
+	case "muse":
+		return musebin.Path()
 	case "antigravity":
 		return antigravitybin.Path()
 	}
