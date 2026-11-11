@@ -34,21 +34,72 @@ actor ChatTabNameRegistrar {
 struct OpenChatTabNameRegistration: View {
     let targets: [OpenChatTabName]
     var register: ((OpenChatTabName) async -> ChatTabNameLookup)? = nil
+    // Owned fixtures can observe mount lifetime without touching the global
+    // registry, preferences, publisher or a provider process.
+    var mountStore: OpenChatTabMounts? = nil
+    var describeMount: ((OpenChatTabName) -> OpenChatTabMount)? = nil
+    @State private var mountLease: OpenChatTabMounts.Lease?
+
+    private var productionAllowed: Bool {
+        guard register == nil else { return false }
+        let env = ProcessInfo.processInfo.environment
+        return NSClassFromString("XCTestCase") == nil
+            && env["XCTestConfigurationFilePath"] == nil
+            && !["COMMANDEM_SNAPSHOT", "POLARIS_SNAPSHOT", "COMMANDEM_LIVE_SNAPSHOT",
+                 "POLARIS_LIVE_SNAPSHOT", "COMMANDEM_SOAK", "POLARIS_SOAK"].contains { env[$0] != nil }
+    }
+
+    private var mounts: OpenChatTabMounts? { mountStore ?? (productionAllowed ? .shared : nil) }
+
+    private func refreshMounts() {
+        guard let mounts else { return }
+        let lease = mountLease ?? OpenChatTabMounts.Lease()
+        mountLease = lease
+        let frame = targets.map { target in
+            if let describeMount { return describeMount(target) }
+            let existing = ChatRegistry.shared.existingChat(project: target.project,
+                key: target.preferenceKey, agent: target.agent)
+            return OpenChatTabMount(project: target.project, preferenceKey: target.preferenceKey,
+                agent: target.agent, chatStarted: existing?.everStarted ?? false,
+                ephemeral: PrivacyModePrefs.effective(project: target.project,
+                    paneKey: target.preferenceKey).usesEphemeralRetention, fileTab: false)
+        }
+        mounts.update(lease, tabs: frame)
+        if productionAllowed {
+            let report = mounts.reportedIdleTabs
+            Task { await OpenChatTabPresence.shared.submit(report) }
+        }
+    }
+
+    private func retireMounts() {
+        guard let mounts, let lease = mountLease else { return }
+        mounts.remove(lease)
+        mountLease = nil
+        if productionAllowed {
+            let report = mounts.reportedIdleTabs
+            Task { await OpenChatTabPresence.shared.submit(report) }
+        }
+    }
 
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
+            .onAppear { refreshMounts() }
+            .onDisappear { retireMounts() }
             .task(id: targets.map(\.identity)) {
-                if register == nil {
-                    let env = ProcessInfo.processInfo.environment
-                    guard NSClassFromString("XCTestCase") == nil,
-                          env["XCTestConfigurationFilePath"] == nil,
-                          !["COMMANDEM_SNAPSHOT", "POLARIS_SNAPSHOT", "COMMANDEM_LIVE_SNAPSHOT",
-                            "POLARIS_LIVE_SNAPSHOT", "COMMANDEM_SOAK", "POLARIS_SOAK"].contains(where: { env[$0] != nil }) else { return }
-                }
+                guard register != nil || productionAllowed else { return }
+                refreshMounts()
                 for target in targets {
                     guard !Task.isCancelled else { return }
                     if let register { _ = await register(target) }
                     else { _ = await ChatTabNameRegistrar.shared.ensure(target) }
+                }
+                // A small heartbeat refreshes current process/privacy state as
+                // well as report freshness. Cancellation belongs to this view.
+                guard productionAllowed else { return }
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                    guard !Task.isCancelled else { return }
+                    refreshMounts()
                 }
             }
     }

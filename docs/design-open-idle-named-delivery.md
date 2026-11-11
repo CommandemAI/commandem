@@ -54,3 +54,41 @@ The two history controls ran once and produced exactly the missing-waiting-expla
 The corrected reader fixture and all five targeted methods/seven subcases passed with exact source and natural process closure. The history explanation then passed seven focused methods, including the original regression, the name-only opposite, existing receipt/payload privacy, retained aliases, wrong namespace, unavailable source and terminal outcomes. These are inspection proofs over owned fixtures, not evidence of native publication or delivery. Earlier expected failures and the first invalid reader prerequisite remain in the evidence directory.
 
 This checkpoint intentionally contains only the passive Go reader, lane projection and history explanation plus their controls. Native mounted-tab publication, lifecycle cleanup/heartbeat/capacity, claim-before-single-start and provider-confirmed delivery remain unimplemented. Relaunch recovery stays queued after this feature and must use the exact history scope admission described above. Full qualification and installed behavior are not claimed.
+
+## Native mounted-status checkpoint
+
+The coordinator requested a normal merge of naming repair `7e4ebdf38` before
+the native wiring; merge `7ae244dc0` preserves that allocator and both Missions.
+The mount model first ran three methods: two failed with the six expected
+missing-behavior assertions and the unmounted opposite passed. Its treatment
+then passed six methods, including exact Unicode bytes, multi-host agreement,
+retirement and private/started/file exclusions. These are memory observations,
+not permission to launch a process.
+
+The publisher then reproduced the missing file with two assertions in its
+healthy writer method; both refusal methods passed. Sixteen matching methods
+now pass across the model, real private filesystem writer, naming and an owned
+offscreen SwiftUI host. The host proves registration observes the mount before
+asynchronous naming and retires it on disappearance. Its fixtures inject the
+mount store and descriptor; they never invoke the production publisher or a
+provider. Existing naming method bodies remain intact.
+
+Production registration refreshes the current mounted frame every ten seconds.
+Only standard never-started non-file descriptors reach a content-free report.
+One background writer holds its slot until its operation returns and keeps
+only the newest pending frame. Its opposed stalled-worker control confirms
+intermediate frames do not create more workers. Writes use an owner-private
+directory, exclusive private temporary files, rooted no-follow descriptor
+operations and atomic replacement. Empty frames retire only this process's
+randomly named publisher file. Unsafe directory/file modes, symlinks, invalid
+tokens and ineligible descriptors refuse without changing the fixture canary.
+
+Limits remain explicit: this status source does not verify publisher liveness,
+authorize routing or promise a filesystem deadline. A crash may leave a report
+until the reader's forty-five-second freshness bound expires. The reader's
+sixteen-entry directory limit can eventually refuse after unretired crashes;
+there is no foreign-publisher deletion or unlimited-relaunch guarantee. The
+writer refuses more than 128 rows or 128 KiB. Main-thread mount observation is
+independent of writer completion. Claim-before-start, exact configuration
+admission, readiness and provider-confirmed delivery remain a separate open
+unit; no installed behavior or full qualification is claimed here.

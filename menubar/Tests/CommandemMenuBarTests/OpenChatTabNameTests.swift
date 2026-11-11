@@ -61,6 +61,40 @@ final class OpenChatTabNameTests: XCTestCase {
         XCTAssertTrue(OpenChatTabName.targets(items: items, project: "Harbor", commandemPath: nil,
             namespace: { _ in "Harbor" }).isEmpty)
     }
+
+    func testRegistrationOwnsAndRetiresOnlyItsMountedTabs() async throws {
+        _ = NSApplication.shared
+        let mounts = OpenChatTabMounts()
+        let registered = expectation(description: "mount precedes name allocation")
+        let target = OpenChatTabName(project: "Harbor", preferenceKey: "Harbor\u{1}secondary\u{1}tab:2",
+                                    agent: "codex", commandemPath: "/fixture")
+        let view = OpenChatTabNameRegistration(targets: [target], register: { actual in
+            XCTAssertTrue(mounts.isMounted(project: actual.project, preferenceKey: actual.preferenceKey))
+            registered.fulfill()
+            return .available(["harbor-codex"])
+        }, mountStore: mounts, describeMount: { actual in
+            .init(project: actual.project, preferenceKey: actual.preferenceKey, agent: actual.agent,
+                  chatStarted: false, ephemeral: false, fileTab: false)
+        })
+        let host = NSHostingView(rootView: AnyView(view))
+        let window = NSWindow(contentRect: .init(x: -10000, y: -10000, width: 80, height: 40),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        await fulfillment(of: [registered], timeout: 2)
+        XCTAssertEqual(mounts.reportedIdleTabs.map(\.preferenceKey), [target.preferenceKey])
+        host.rootView = AnyView(EmptyView())
+        for _ in 0..<100 {
+            if mounts.reportedIdleTabs.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(mounts.reportedIdleTabs.isEmpty)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+        XCTAssertLessThan(window.frame.maxX, 0)
+    }
     func testAllocatorRejectsWrongTargetAndFailureWithoutDisplayingOrRenamingIt() async {
         let target = OpenChatTabName(project: "Harbor", preferenceKey: "Harbor", agent: "codex", commandemPath: "/fixture")
         for reply in [ChatTabNameReader.CaptureResult(ok: false, output: ""),
