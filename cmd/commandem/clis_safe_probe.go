@@ -291,6 +291,18 @@ func parseCLIProbeVersion(agent, output string) string {
 			line, releaseURL = strings.TrimSuffix(first, "\r"), strings.TrimSpace(rest)
 		}
 	}
+	if agent == "copilot" {
+		// Copilot 1.0.109 prints "GitHub Copilot CLI 1.0.109." followed by an
+		// update hint. Accept exactly that hint and the trailing period;
+		// any other extra line still reads as unknown.
+		if first, rest, ok := strings.Cut(line, "\n"); ok {
+			if strings.TrimSpace(rest) != "Run 'copilot update' to check for updates." {
+				return ""
+			}
+			line = strings.TrimSuffix(first, "\r")
+		}
+		line = strings.TrimSuffix(line, ".")
+	}
 	if strings.ContainsAny(line, "\r\n") {
 		return ""
 	}
