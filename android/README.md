@@ -138,7 +138,7 @@ a future contributor doesn't assume they're missing):
 
 ## Toolchain
 
-- JDK 17 or 21 (the Makefile defaults to installed `openjdk@21`)
+- JDK 17 or 21 (JDK 17 is verified; the Makefile defaults `ANDROID_JAVA_HOME` to `openjdk@21`, override it with `ANDROID_JAVA_HOME=$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home` or use `openjdk@17` directly as below)
 - Android SDK command-line tools, with `platform-tools`,
   `platforms;android-35`, `build-tools;35.0.0`, `emulator`, and
   `system-images;android-35;google_apis;arm64-v8a` installed
@@ -149,7 +149,7 @@ profile. Set them per-invocation (or via `local.properties`, gitignored,
 holding `sdk.dir=/path/to/sdk`):
 
 ```bash
-export JAVA_HOME="$(brew --prefix openjdk@21)/libexec/openjdk.jdk/Contents/Home"
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
 export ANDROID_SDK_ROOT=/opt/homebrew/share/android-commandlinetools
 export ANDROID_HOME="$ANDROID_SDK_ROOT"
 export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH"
