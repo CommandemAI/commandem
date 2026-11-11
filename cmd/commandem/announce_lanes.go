@@ -6,11 +6,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/Scarcrux/commandem/internal/announce"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -162,11 +164,28 @@ func showAnnounceLanes(jsonOut bool) int {
 		return 1
 	}
 	namesStatus := attachAnnounceLaneNames(&snapshot)
+	open := chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), time.Now())
+	if bindings, nameErr := announce.ListNames(); nameErr == nil {
+		for i := range open.Tabs {
+			for _, binding := range bindings {
+				if binding.AliasFor == "" && binding.Project == open.Tabs[i].Project && binding.PreferenceKey == open.Tabs[i].PreferenceKey {
+					open.Tabs[i].Names = append(open.Tabs[i].Names, binding.Name)
+				}
+			}
+			sort.Strings(open.Tabs[i].Names)
+		}
+	} else {
+		open.Warnings = append(open.Warnings, "presence_names_unavailable")
+	}
 	if jsonOut {
 		return emitJSON(struct {
 			chatlanes.Snapshot
-			NamesSourceStatus string `json:"names_source_status"`
-		}{Snapshot: snapshot, NamesSourceStatus: namesStatus})
+			NamesSourceStatus    string              `json:"names_source_status"`
+			OpenTabs             []chatlanes.OpenTab `json:"open_tabs"`
+			OpenTabsSourceStatus string              `json:"open_tabs_source_status"`
+			OpenTabsWarnings     []string            `json:"open_tabs_warnings"`
+		}{Snapshot: snapshot, NamesSourceStatus: namesStatus, OpenTabs: open.Tabs,
+			OpenTabsSourceStatus: open.SourceStatus, OpenTabsWarnings: open.Warnings})
 	}
 	fmt.Println("Chat lane ledger snapshot (not verified live).")
 	fmt.Printf("Source status: %s\n", snapshot.SourceStatus)
@@ -188,6 +207,18 @@ func showAnnounceLanes(jsonOut bool) int {
 		}
 		fmt.Printf("  preview=%s\n", announceLanePreview(lane.Preview))
 	}
+	fmt.Printf("Open-tab report source status: %s (reported mounts; publisher liveness not verified).\n", open.SourceStatus)
+	for _, tab := range open.Tabs {
+		fmt.Printf("Open tab: project=%s agent=%s state=\"open, chat not started\"\n", announceLaneText(tab.Project), announceLaneText(tab.Agent))
+		fmt.Printf("  preferenceKey=%s observed_at=%s\n", announceLaneText(tab.PreferenceKey), tab.ObservedAt)
+		if len(tab.Names) > 0 {
+			fmt.Printf("  names=@%s\n", strings.Join(tab.Names, ", @"))
+		}
+	}
+	for _, warning := range open.Warnings {
+		fmt.Printf("Open-tab warning: %s\n", warning)
+	}
+	fmt.Println("Limit: Open-tab reports are time-bounded observations, not running processes or startup/delivery authorization.")
 	if len(snapshot.Warnings) == 0 {
 		fmt.Println("Warnings: none.")
 	}

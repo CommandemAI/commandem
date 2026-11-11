@@ -26683,4 +26683,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Agent coverage: setup wizard, Gemini key route, local/Goose fixes, Copilot/Grok detection"
   status = "next"
   issue = 0
+[[mission]]
+  id = "m-b811209a"
+  title = "Deliver named notes to mounted tabs whose chat has not started"
+  status = "now"
+  note = "Private Go-only inspection checkpoint prepared. Original CLI omission and history waiting-explanation controls reproduced expected failures. Reader fixture prerequisite failure retained; explicit private child fixed only the instrument. Five reader/CLI methods with seven subcases and seven history methods now pass; prior legacy lane tests also pass. Passive reported-open metadata never invents a child PID or authorizes startup; waiting view preserves actual receipts and hides payload/options. Native mounted-tab publisher, heartbeat/cleanup/capacity and guarded claim-before-single-start/provider-confirmed delivery remain unimplemented. Full qualification and installed recovery unverified. Relaunch recovery queued afterward with exact savedHistoryScope admission."
+  issue = 0
 # <<< commandem roadmap <<<

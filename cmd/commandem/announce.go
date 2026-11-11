@@ -13,7 +13,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // cmdAnnounce broadcasts an OPERATOR NOTE into live chat sessions -- the
@@ -307,11 +309,19 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 	if deferred == nil {
 		deferred = []announce.DeferredStatus{}
 	}
+	// Auxiliary reports explain waiting without rewriting receipt evidence or
+	// granting delivery/startup authority. Missing/invalid reports remain unknown.
+	openTabs := chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), now)
+	bindings, _ := announce.ListNames() // Failure produces unavailable identity, not an inferred target.
+	waitingTabs := announceWaitingTabs(receipts, bindings, openTabs)
 	if jsonOut {
 		return emitJSON(map[string]any{
-			"schema_version": announce.ReceiptSchemaVersion,
-			"receipts":       receipts,
-			"deferred":       deferred,
+			"waiting_tabs":            waitingTabs,
+			"open_tabs_source_status": openTabs.SourceStatus,
+			"open_tabs_warnings":      openTabs.Warnings,
+			"schema_version":          announce.ReceiptSchemaVersion,
+			"receipts":                receipts,
+			"deferred":                deferred,
 		})
 	}
 	if len(receipts) == 0 && len(deferred) == 0 {
@@ -327,6 +337,11 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 			}
 			fmt.Printf("  %s  %-9s  %s%s  id=%s\n", r.ResolvedAt.Format(time.RFC3339), r.Outcome, r.Project, target, r.ID)
 			fmt.Printf("    %s\n", announce.ReceiptSummary(r))
+			for _, waiting := range waitingTabs {
+				if waiting.ID == r.ID && waiting.Project == r.Project && waiting.Name == r.LaneName {
+					fmt.Printf("    %s\n", waiting.Detail)
+				}
+			}
 		}
 	}
 	if len(deferred) > 0 {
