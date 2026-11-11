@@ -12,6 +12,18 @@ struct RedesignMissionFixture: Equatable, Identifiable {
     let total: Int
     let gate: String
     let note: String
+    /// Fixture rows for the Active now band; they name the fixture Missions
+    /// above and are hypothetical, not registry or queue evidence.
+    static let activeNow: [ActiveNowItem] = [
+        .init(project: "Workspace", missionID: nil, index: 2, title: "Close the loop on chat work",
+              state: "awaiting_approval", agent: "claude", runID: "fixture-run-1", sinceSeconds: 540, action: "approve"),
+        .init(project: "Workspace", missionID: nil, index: 1, title: "Make planning clear at a glance",
+              state: "running", agent: "codex", runID: "fixture-run-2", sinceSeconds: 1320, action: "watch"),
+        .init(project: "Docs", missionID: nil, index: 3, title: "Publish the quick-start walkthrough",
+              state: "queued", agent: "claude", runID: "fixture-run-3", sinceSeconds: 95, action: "watch"),
+        .init(project: "Tools", missionID: nil, index: 4, title: "Bind account capacity to agent lanes",
+              state: "failed_check", agent: "codex", runID: "fixture-run-4", sinceSeconds: 7260, action: "debrief")
+    ]
     static let sample: [Self] = [
         .init(id: "fixture-plan", title: "Make planning clear at a glance", project: "Workspace", stage: "NOW", completed: 3, total: 5, gate: "Preflighted check", note: "Keep the plan readable at 100 Missions. Move notes and secondary actions into this detail panel; preserve the document renderer."),
         .init(id: "fixture-checks", title: "Close the loop on chat work", project: "Workspace", stage: "NOW", completed: 4, total: 6, gate: "Check attached", note: "Link the isolated candidate and its actual outcome gate. A completed process alone is not Verified."),
@@ -41,6 +53,8 @@ private struct ProposalCard<Content: View>: View {
 
 struct PlanReviewPrototype: View {
     let missions: [RedesignMissionFixture]
+    /// Hidden entirely when empty. The fixture surface never dispatches.
+    var activeNow: [ActiveNowItem] = []
     @State private var selected = "fixture-plan"
     @State private var showDone = false
     @State private var project = "All projects"
@@ -94,6 +108,7 @@ struct PlanReviewPrototype: View {
                     Spacer()
                     Button(showDone ? "Hide Done" : "Show Done") { showDone.toggle() }.buttonStyle(.borderless)
                 }.padding(14).background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+                ActiveNowSection(items: activeNow, onAction: { _ in })
                 if geometry.size.width > 900 {
                     HStack(alignment: .top, spacing: 20) {
                         missionDocument.frame(maxWidth: .infinity, maxHeight: .infinity)
