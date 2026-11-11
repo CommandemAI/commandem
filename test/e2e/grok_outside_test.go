@@ -33,3 +33,26 @@ func TestGrokChatRefusesWritesOutsideProject(t *testing.T) {
 		t.Fatalf("inside-project allowed write lost: %v %q", err, data)
 	}
 }
+
+// Real Grok Build's permission request names the path only in its title (and
+// an earlier tool_call's rawInput); the refusal must still fire before a card.
+func TestGrokChatRefusesOutsideWriteInRealGrokShape(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	_, errMsg, ok, confirms := grokTurnShape(t, c, outside, "allow", nil, nil, true)
+	if confirms != 0 {
+		t.Fatalf("real-shape outside write reached the human: confirms=%d", confirms)
+	}
+	if _, err := os.Stat(outside); err == nil {
+		t.Fatal("outside-project write happened")
+	}
+	if errMsg != "" || !ok {
+		t.Fatalf("turn should finish: ok=%v err=%q", ok, errMsg)
+	}
+	c2 := newCLI(t)
+	inside := c2.home + "/Code/grok-defaults/inside.txt"
+	if _, _, _, n := grokTurnShape(t, c2, inside, "allow", nil, nil, true); n != 1 {
+		t.Fatalf("real-shape inside write must still prompt: confirms=%d", n)
+	}
+}
