@@ -75,9 +75,21 @@ struct ProjectOverviewContent: View, Equatable {
 
     // MARK: 1. Vitals
 
-    private var vitals: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
-            ForEach(model.tiles) { OverviewTileView(tile: $0, open: open) }
+    @ViewBuilder private var vitals: some View {
+        if SeededDemoWorkspace.active {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
+                    ForEach(model.tiles.filter { !["runs", "tokens"].contains($0.id) }) {
+                        OverviewTileView(tile: $0, open: open)
+                    }
+                }
+                Text("Agent jobs and tokens: Not available in the demo.")
+                    .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+            }
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 172), spacing: Space.sm)], spacing: Space.sm) {
+                ForEach(model.tiles) { OverviewTileView(tile: $0, open: open) }
+            }
         }
     }
 
@@ -175,10 +187,14 @@ struct ProjectOverviewContent: View, Equatable {
     // MARK: 5. Activity
 
     @ViewBuilder private var activity: some View {
-        OverviewActivityCard(source: model.agentActivity)
+        if !SeededDemoWorkspace.active { OverviewActivityCard(source: model.agentActivity) }
         let commitsCard = OverviewCommitsCard(source: model.commits, previewHoverDay: previewHoverDay)
         let runsCard = OverviewRunsCard(source: model.runs, previewHoverDay: previewHoverDay)
-        if wide, case .ok(let series) = model.runs, series.showsChart {
+        if SeededDemoWorkspace.active {
+            commitsCard
+            OverviewQuietLine(systemImage: "info.circle", title: "Provider activity",
+                detail: "Not available in the demo.", tone: .neutral)
+        } else if wide, case .ok(let series) = model.runs, series.showsChart {
             HStack(alignment: .top, spacing: Space.md) {
                 commitsCard.frame(maxWidth: .infinity, alignment: .topLeading).layoutPriority(1)
                 runsCard.frame(width: max(380, (width - 2 * Space.lg - Space.md) * 0.44), alignment: .topLeading)
@@ -187,11 +203,11 @@ struct ProjectOverviewContent: View, Equatable {
             commitsCard
             runsCard
         }
-        if let chats = model.chatChecks, chats.available {
+        if !SeededDemoWorkspace.active, let chats = model.chatChecks, chats.available {
             let detail = "\(chats.linked) linked chats: \(chats.verified) verified, \(chats.failed) failed, \(chats.unverified) unverified. " + chats.reason
             OverviewQuietLine(systemImage: "checkmark.bubble", title: "Recorded chat candidates", detail: detail, tone: .neutral)
                 .help(detail)
-        } else {
+        } else if !SeededDemoWorkspace.active {
             OverviewQuietLine(systemImage: "questionmark.bubble", title: "Chat checks",
                 detail: "Recorded chat-check counts unavailable. Shared and unchecked chat work remains Unverified.", tone: .neutral)
         }
