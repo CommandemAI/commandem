@@ -254,6 +254,8 @@ final class MissionLaunchTests: XCTestCase {
         h.costRange = []
         XCTAssertTrue(MissionLaunchText.history(h).contains("Cost was not reported"))
         XCTAssertFalse(MissionLaunchText.history(h).contains("$0"))
+        h.estCostRange = [2, 4]; h.estCostRuns = 2
+        XCTAssertTrue(MissionLaunchText.history(h).contains("Cost was not reported; about $2.00 to $4.00 at list price (estimate, 2 runs)"))
     }
 
     private func unitNine() -> MissionLaunchPreview {

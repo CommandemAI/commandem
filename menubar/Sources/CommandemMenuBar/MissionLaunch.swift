@@ -172,6 +172,9 @@ struct MissionLaunchPreview: Equatable, Decodable {
         var scope = ""
         var costRange: [Double] = []
         var costReportedRuns = 0
+        /// Codex list-price estimate range (Go est_cost_range_usd); display only.
+        var estCostRange: [Double] = []
+        var estCostRuns = 0
         var label = ""
     }
 
@@ -251,7 +254,9 @@ struct MissionLaunchPreview: Equatable, Decodable {
                               passed: h.passed ?? 0, failed: h.failed ?? 0,
                               unchecked: h.unchecked ?? 0, scope: h.scope ?? "",
                               costRange: h.cost_range_usd ?? [],
-                              costReportedRuns: h.cost_reported_runs ?? 0, label: h.label ?? "")
+                              costReportedRuns: h.cost_reported_runs ?? 0,
+                              estCostRange: h.est_cost_range_usd ?? [], estCostRuns: h.est_cost_runs ?? 0,
+                              label: h.label ?? "")
         }
     }
 
@@ -326,13 +331,15 @@ struct MissionLaunchPreview: Equatable, Decodable {
         var state: String?; var runs: Int?; var passed: Int?; var failed: Int?
         var cost_range_usd: [Double]?; var label: String?
         var unchecked: Int?; var scope: String?; var cost_reported_runs: Int?
-        enum CodingKeys: String, CodingKey { case state, runs, passed, failed, cost_range_usd, label, unchecked, scope, cost_reported_runs }
+        var est_cost_range_usd: [Double]?; var est_cost_runs: Int?
+        enum CodingKeys: String, CodingKey { case state, runs, passed, failed, cost_range_usd, label, unchecked, scope, cost_reported_runs, est_cost_range_usd, est_cost_runs }
         init(from d: Decoder) throws {
             let c = try d.container(keyedBy: CodingKeys.self)
             state = c.opt(String.self, .state); runs = c.opt(Int.self, .runs)
             passed = c.opt(Int.self, .passed); failed = c.opt(Int.self, .failed)
             unchecked = c.opt(Int.self, .unchecked); scope = c.opt(String.self, .scope)
             cost_reported_runs = c.opt(Int.self, .cost_reported_runs)
+            est_cost_range_usd = c.opt([Double].self, .est_cost_range_usd); est_cost_runs = c.opt(Int.self, .est_cost_runs)
             cost_range_usd = c.opt([Double].self, .cost_range_usd); label = c.opt(String.self, .label)
         }
     }
@@ -507,6 +514,9 @@ enum MissionLaunchText {
             if h.costRange.count == 2 {
                 s += String(format: ". Recorded cost $%.2f to $%.2f", h.costRange[0], h.costRange[1])
                 s += " (reported by \(h.costReportedRuns) of \(h.runs))"
+            } else if h.estCostRange.count == 2 {
+                s += String(format: ". Cost was not reported; about $%.2f to $%.2f at list price (estimate, %d run%@)",
+                            h.estCostRange[0], h.estCostRange[1], h.estCostRuns, h.estCostRuns == 1 ? "" : "s")
             } else {
                 s += ". Cost was not reported."
             }

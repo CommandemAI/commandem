@@ -117,12 +117,15 @@ struct DebriefData: Decodable, Equatable {
         var usd: Double?
         var turns: Int?
         var note: String?
+        var est_usd: Double?
+        var est_state: String?
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            est_usd = c.lossy(Double.self, .est_usd); est_state = c.lossy(String.self, .est_state)
             state = c.lossy(String.self, .state); usd = c.lossy(Double.self, .usd)
             turns = c.lossy(Int.self, .turns); note = c.lossy(String.self, .note)
         }
-        enum CodingKeys: String, CodingKey { case state, usd, turns, note }
+        enum CodingKeys: String, CodingKey { case state, usd, turns, note, est_usd, est_state }
     }
     struct Mission: Decodable, Equatable {
         var status: String?, changed_during_run: String?, changed_to: String?, backed_by_gate: String?
@@ -311,7 +314,13 @@ enum DebriefDoc {
             return parts.isEmpty ? "Reported, no figures" : parts.joined(separator: " · ")
         case "not_reported", nil:
             let turns = c?.turns.map { " · \($0) turn\($0 == 1 ? "" : "s")" } ?? ""
-            return "Cost not reported" + turns
+            var est = ""
+            if let usd = c?.est_usd {
+                est = String(format: " (about $%.2f at list price (estimate))", usd)
+            } else if c?.est_state == "unknown_model" {
+                est = " (no estimate (model price unknown))"
+            }
+            return "Cost not reported" + est + turns
         default: return unknownLabel(c?.state)
         }
     }
