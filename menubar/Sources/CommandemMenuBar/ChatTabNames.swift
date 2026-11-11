@@ -146,6 +146,33 @@ actor ChatTabNameReader {
         return directory.lookup(project: project, preferenceKey: preferenceKey)
     }
 
+    /// A bounded mutation for an explicitly registered open tab. Hover/list
+    /// remain passive. Reject a reply for a different exact namespace before
+    /// it can become a rename target or a displayed name.
+    func ensureName(_ target: OpenChatTabName) async -> ChatTabNameLookup {
+        guard !target.commandemPath.isEmpty, !target.agent.isEmpty,
+              Self.validNamespace(Binding(name: "fixture", project: target.project,
+                  preferenceKey: target.preferenceKey, aliasFor: nil)) else { return .unavailable }
+        let reply = await capture(target.commandemPath,
+            ["announce", "name", "ensure", target.project, target.agent, target.preferenceKey, "--json"], Self.captureTimeout)
+        struct Assigned: Decodable {
+            let schemaVersion: Int
+            let binding: Binding
+            enum CodingKeys: String, CodingKey { case schemaVersion = "schema_version", binding }
+        }
+        guard reply.ok, !reply.truncated, reply.output.utf8.count <= 2_097_152,
+              let assigned = try? JSONDecoder().decode(Assigned.self, from: Data(reply.output.utf8)),
+              assigned.schemaVersion == 1 else { return .unavailable }
+        let binding = assigned.binding
+        guard binding.aliasFor == nil || binding.aliasFor == "",
+              binding.name.range(of: "^[a-z][a-z0-9-]{0,47}$", options: .regularExpression) != nil,
+              Data(binding.project.utf8) == Data(target.project.utf8),
+              Data(binding.preferenceKey.utf8) == Data(target.preferenceKey.utf8),
+              Self.validNamespace(binding) else { return .unavailable }
+        invalidate(commandemPath: target.commandemPath)
+        return .available([binding.name])
+    }
+
     private nonisolated static func decode(_ result: CaptureResult) -> Directory {
         // Go limits its source registry to 1 MiB and128 names. Allow room for
         // the CLI's indented response envelope, while bounding native decode.
