@@ -26883,7 +26883,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-2b6b315d"
   title = "Refresh family-site media with isolated Harbor captures and current feature limits"
   status = "now"
-  note = "Owner-approved review-only family-site draft. Both local light/dark readiness runs now reach all five states in order and exit zero, with no images or provider turns (terminal-nlhf5phm). Bounded traces identify two owned app windows; the DEBUG harness now qualifies the actual pane attachment in the requested window instead of assuming global uniqueness. Production history uses pane-local presentation state and never calls this lookup. The script preserves saved-history failure separately and uses shipped Underline chrome for the draft. Normal Terminal capture, pixel acceptance, image integration and final three-site gates remain pending; no install, deploy or publication."
+  note = "Owner rejected all ten images from terminal-sc2qa5kl despite natural capture exit zero. Five separately committed product fixes address saved-reader overlap, duplicate receipt errors, chart peak clearance, Grok disclosure and Plan copy. Demo collector tripwire exposed physical host/account reads; demo collection and presentation are now isolated and focused92 native controls pass. The strict capture omits the project header only by explicit approval, records the unresolved ghost question, disables native tabbing before scene setup and fences each fixed-size window through capture. Both-theme readiness, one ordinary-harness comparison, new Terminal pixels, three-site integration and final site gates remain pending. No images accepted, installation, publication or deployment."
   issue = 0
+
+  [[mission.task]]
+    id = "t-2b6b31a1"
+    title = "Determine whether the project-header ghost strip affects the ordinary app"
+    done = false
+    note = "Open product question. Seeded terminal-sc2qa5kl shows the strip over both Chat and Overview headers in light and dark hero images and light saved history. Cause and ordinary-app reachability are unknown. Approved header omission is DEBUG capture-only; run one same-build ordinary live-snapshot comparison without omission and retain any refusal as unknown. Evidence and limits: docs/experiments/family-media-ghost-strip-question.md."
 
 # <<< commandem roadmap <<<

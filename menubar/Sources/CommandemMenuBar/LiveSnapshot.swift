@@ -1021,10 +1021,13 @@ enum LiveSnapshot {
             throw setupCaptureFailure("seeded capture binding")
         }
         let readinessOnly = env["COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"] == "1"
+        log("capture-only omission: whole project title/toolbar row; normal app UI unchanged; ghost-strip cause unknown")
         let captureStart = outcomes.count
         var stateFailures: [[String: String]] = []
         defer {
             let summary: [String: Any] = ["schema_version": 1,
+                "capture_omissions": ["project header: title and toolbar row"],
+                "omission_reason": "Approved harness-only omission; ghost-strip cause remains unknown.",
                 "images": outcomes.dropFirst(captureStart).map {
                     ["name": $0.name, "source": $0.source, "opaque_fraction": $0.fraction,
                      "opaque": $0.fraction, "width": $0.width ?? 0, "height": $0.height ?? 0,
@@ -1085,7 +1088,27 @@ enum LiveSnapshot {
         guard chat.messages.count == 8, !chat.isRunning, !chat.connected else {
             throw setupCaptureFailure("four-turn fixture changed or provider started")
         }
+        var acceptedCapturePixelSize: (width: Int, height: Int)?
         func photograph(_ name: String, window target: NSWindow) async throws {
+            // A capture is one independent fixed-size window, never the
+            // selected child of a native tab group or a restored default frame.
+            NSWindow.allowsAutomaticWindowTabbing = false
+            target.tabbingMode = .disallowed
+            func ungrouped() -> Bool {
+                (target.tabbedWindows?.count ?? 1) <= 1 && (target.tabGroup?.windows.count ?? 1) <= 1
+            }
+            guard ungrouped() else {
+                throw setupCaptureFailure("capture window joined native tabs: window=\(target.windowNumber) tabs=\(target.tabbedWindows?.map(\.windowNumber) ?? []) group=\(target.tabGroup?.windows.map(\.windowNumber) ?? []) selected=\(target.tabGroup?.selectedWindow?.windowNumber ?? -1)")
+            }
+            target.setContentSize(NSSize(width: 1500, height: 900))
+            target.contentView?.layoutSubtreeIfNeeded()
+            let requiredWindowID = target.windowNumber
+            let requiredFrameSize = target.frame.size
+            func unchangedCaptureFrame() -> Bool {
+                target.windowNumber == requiredWindowID && ungrouped()
+                    && abs(target.frame.width - requiredFrameSize.width) <= 1
+                    && abs(target.frame.height - requiredFrameSize.height) <= 1
+            }
             guard target.isVisible, target.windowNumber > 0, target.contentView != nil else {
                 throw setupCaptureFailure("external capture requires own visible window")
             }
@@ -1112,7 +1135,7 @@ enum LiveSnapshot {
             target.orderFrontRegardless()
             let display = CGDisplayBounds(CGDirectDisplayID(number.uint32Value))
             do { try await wait("owned window server on-screen: " + name) {
-                guard target.isVisible, !target.isMiniaturized, target.isOnActiveSpace,
+                guard unchangedCaptureFrame(), target.isVisible, !target.isMiniaturized, target.isOnActiveSpace,
                       let entries = CGWindowListCopyWindowInfo(.optionIncludingWindow,
                           CGWindowID(target.windowNumber)) as? [[String: Any]] else { return false }
                 return entries.contains { seededWindowIsCapturable($0,
@@ -1151,6 +1174,9 @@ enum LiveSnapshot {
                     && ack["ordinal"] as? Int == ordinal
                     && (ack["readiness_only"] as? Bool == true) == readinessOnly
             }
+            guard unchangedCaptureFrame() else {
+                throw setupCaptureFailure("capture window/frame/tab group changed during external capture: state=\(name) window=\(target.windowNumber) expectedWindow=\(requiredWindowID) frame=\(target.frame) expectedSize=\(requiredFrameSize) tabs=\(target.tabbedWindows?.map(\.windowNumber) ?? [])")
+            }
             if readinessOnly {
                 record(name, source: "readiness-only", fraction: 0, width: 0, height: 0)
                 log("readiness only: " + name + "; no image requested or produced")
@@ -1165,6 +1191,13 @@ enum LiveSnapshot {
             guard bytes.count == size.intValue, let bitmap = NSBitmapImageRep(data: bytes),
                   bitmap.pixelsWide > 100, bitmap.pixelsHigh > 100 else {
                 throw setupCaptureFailure("external PNG refused")
+            }
+            if let expectedPixels = acceptedCapturePixelSize {
+                guard bitmap.pixelsWide == expectedPixels.width, bitmap.pixelsHigh == expectedPixels.height else {
+                    throw setupCaptureFailure("capture PNG dimensions changed within this fixed-window run: state=\(name) actual=\(bitmap.pixelsWide)x\(bitmap.pixelsHigh) expected=\(expectedPixels.width)x\(expectedPixels.height)")
+                }
+            } else {
+                acceptedCapturePixelSize = (bitmap.pixelsWide, bitmap.pixelsHigh)
             }
             let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
             record(name, source: "external-window-composited", fraction: fraction,

@@ -28,12 +28,20 @@ EXPECTED = tuple(f"harbor-{screen}-{theme}" for screen in (
     "01-chat-overview", "02-settings-agents", "03-plan-active-now",
     "04-saved-history", "05-overview") for theme in ("light", "dark"))
 ROOT = Path(__file__).resolve().parent.parent
-APPROVED_SWIFT = {"menubar/Sources/CommandemMenuBar/LiveSnapshot.swift",
+APPROVED_CAPTURE_SOURCES = {"menubar/Sources/CommandemMenuBar/LiveSnapshot.swift",
                   "menubar/Sources/CommandemMenuBar/SeededDemoWorkspace.swift",
                   "menubar/Sources/CommandemMenuBar/CommandemWindow.swift",
                   "menubar/Sources/CommandemMenuBar/ChatHistoryPaneBinding.swift",
                   "menubar/Sources/CommandemMenuBar/CommandemChatPane.swift",
-                  "menubar/Sources/CommandemMenuBar/ProjectOverviewView.swift"}
+                  "menubar/Sources/CommandemMenuBar/ProjectOverviewView.swift",
+                  "menubar/Sources/CommandemMenuBar/ProjectOverviewModel.swift",
+                  "menubar/Sources/CommandemMenuBar/ChatTranscriptViews.swift",
+                  "menubar/Sources/CommandemMenuBar/RoadmapBoardView.swift",
+                  "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+                  "menubar/Sources/CommandemMenuBar/PrivateDemoLaunch.swift",
+                  "menubar/Sources/CommandemMenuBar/ProjectOverviewTab.swift",
+                  "cmd/commandem/plan_demo_test.go",
+                  "cmd/commandem/plan.go"}
 
 
 def read_module(name):
@@ -223,7 +231,7 @@ def main():
         raise ValueError("untracked production source refused")
     # Prevent a later branch adoption from silently capturing a different UI/CLI.
     changed = set(git("diff", "--name-only", BASE, "--", "menubar/Sources", "cmd", "internal", "go.mod", "go.sum").splitlines())
-    if changed - APPROVED_SWIFT:
+    if changed - APPROVED_CAPTURE_SOURCES:
         raise ValueError("production source differs from the approved installed base")
     evidence = home / "Library/Application Support/commandem/orchestration/evidence/codex-family-media-20261111-r1"
     evidence.mkdir(parents=True, exist_ok=True)
