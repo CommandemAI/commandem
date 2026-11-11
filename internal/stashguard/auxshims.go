@@ -104,7 +104,10 @@ secs=$(to_seconds "$duration")
 flag="${TMPDIR:-/tmp}/.commandem-timeout.$$.$(date +%s 2>/dev/null || echo 0)"
 rm -f "$flag" 2>/dev/null
 
-"$@" &
+# A background job of a non-interactive POSIX shell gets /dev/null as stdin;
+# rebind it so a piped producer reaches cmd like GNU timeout.
+exec 3<&0
+"$@" <&3 3<&- &
 cmd_pid=$!
 
 (
@@ -118,12 +121,16 @@ cmd_pid=$!
       kill -KILL "$cmd_pid" 2>/dev/null
     fi
   fi
-) &
+) >/dev/null 2>&1 </dev/null &
 watcher_pid=$!
 
 wait "$cmd_pid" 2>/dev/null
 status=$?
 
+# Killing the subshell would orphan its sleep; reap the sleep first. (The
+# watcher's own stdio is /dev/null, so an orphan could not hold the caller's
+# pipe open either way.)
+pkill -P "$watcher_pid" 2>/dev/null
 kill "$watcher_pid" 2>/dev/null
 wait "$watcher_pid" 2>/dev/null
 

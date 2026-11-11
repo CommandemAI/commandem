@@ -76,3 +76,22 @@ func validateAgentFlags(agent string, sandbox, allowWeb bool, allow, caps []stri
 	}
 	return nil
 }
+
+// refuseToollessUnattended stops autopilot for an agent whose unattended turn
+// offers the model no tools. The local adapter executes tools only in a watched
+// chat (LocalToolEnabled needs interactive approval); plan/unattended turns send
+// none, so every autopilot turn would be prose and nothing could be edited.
+func refuseToollessUnattended(name string) error {
+	if strings.ToLower(strings.TrimSpace(name)) != "local" {
+		return nil
+	}
+	return fmt.Errorf("--agent local: unattended local turns offer the model no tools (Commandem executes local tools only in a watched chat), so autopilot could never edit files and would only burn turns. Use `commandem chat <project> --agent local --approve`, or pick codex, gemini or goose for unattended work")
+}
+
+// gooseSandboxNotice is the spawn-time disclosure for autopilot --agent goose.
+// Goose's run/session options (checked against 1.57.0) offer no sandbox flag;
+// its goose_mode is a permission mode, not OS confinement. The wording names
+// no installed version so it cannot go stale again.
+func gooseSandboxNotice(maxTurns int) string {
+	return fmt.Sprintf("--agent goose: NO native sandbox (goose offers no sandbox option in `goose run`; it can write outside the working dir); the verifier gate is the only guardrail. Budget cap is advisory (goose reports tokens, not cost); --max-turns=%d is the operative cap.", maxTurns)
+}
