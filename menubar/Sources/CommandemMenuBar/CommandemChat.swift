@@ -2168,6 +2168,16 @@ final class CommandemChat {
             if AgentAccountPrefs.supports(agent), !account.isEmpty, account != "default" {
                 args += ["--account", account]
             }
+            if agent == "grok" {
+                // Grok Build refuses everything but a watched turn (no resume,
+                // model, effort, elevation or autonomy; the env autonomy is not
+                // sent for it, see launchAutonomy), so its one qualified posture
+                // is default mode plus the approval client.
+                args.append("--approve")
+                if workbench { args.append("--workbench") }
+                args.append(project)
+                return args
+            }
             if model != "" && model != "default" { args += ["--model", model] }
             if (agent == "codex" || agent == "antigravity"), effort != "default", ChatEffortPrefs.all(for: agent).contains(effort) {
                 args += ["--effort", effort]
