@@ -3,7 +3,7 @@ import { ApiError, type ApiClient } from "../api/client";
 import type { InboxItem, InboxResponse } from "../api/types";
 import { InboxRow } from "../components/InboxRow";
 import { StalenessLabel } from "../components/StalenessLabel";
-import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { PolledResource, useResource } from "../state/resource";
 import { showToast } from "../state/toast";
 
 /** The urgency-ranked "Inbox" surface (renamed 2026-10-29 from its prior
@@ -25,7 +25,7 @@ export function InboxScreen(props: {
   resource: PolledResource<InboxResponse>;
 }): React.ReactElement {
   const { api, resource } = props;
-  useResourceLifecycle(resource);
+  // Polling is owned by App (the Inbox tab badge needs it on every screen).
   const state = useResource(resource);
   const [dispatchBlockedReason, setDispatchBlockedReason] = useState<string | null>(null);
 
