@@ -26716,5 +26716,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-3e91b204"
     title = "Complete combined qualification and coordinator delivery"
+    note = "Coordinator full Go passed; full native reproduced ten failed methods in four history classes. Local red matched all ten. Root cause for the eight mounted/AppKit failures was a shrink-only Older selection blocking native publication before source fetch; prior refill/noProgress behavior is restored with coverage/selection protections unchanged. Original mounted/AppKit tests pass unedited. Two stale checks now prove genuine compact aliases reject forged assistant membership and verify exact saved-record tooltip disclosure with clipping truth retained. Matching25 methods pass; the combined145-method history cohort has144 passes and one explicit render opt-in skip; previously inspected renders remain unchanged. Await coordinator repeated full qualification and delivery; nothing installed here."
 
 # <<< commandem roadmap <<<
