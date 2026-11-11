@@ -1,0 +1,358 @@
+//go:build darwin || linux
+
+package e2e
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Hermetic harness for `setup agents`: a private tools dir on PATH holding a
+// FAKE npm (which only creates a fake binary, never touches the network or any
+// real package), a fake registry/installer server on loopback, and a fake
+// claude so the status path never reaches a real vendor. No real software is
+// installed and nothing here spends anything.
+type setupAgentsFixture struct {
+	c     *cli
+	tools string
+	env   []string
+	srv   *httptest.Server
+	body  string
+}
+
+func newSetupAgentsFixture(t *testing.T) *setupAgentsFixture {
+	t.Helper()
+	c := newCLI(t)
+	tools := filepath.Join(c.home, "tools", "bin")
+	if err := os.MkdirAll(tools, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := &setupAgentsFixture{c: c, tools: tools}
+	// Fake npm: records argv, then plays the part of `npm install --global
+	// --prefix P pkg@v` by creating P/bin/copilot.
+	writeF(t, filepath.Join(tools, "npm"), `#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/npm-argv"
+prefix=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--prefix" ]; then prefix="$2"; fi
+  shift
+done
+mkdir -p "$prefix/bin"
+printf '#!/bin/sh\necho "copilot 9.9.9"\n' > "$prefix/bin/copilot"
+chmod 755 "$prefix/bin/copilot"
+`)
+	// Fake claude: logs every invocation; answers --version only.
+	claude := filepath.Join(c.home, "fake-claude")
+	writeF(t, claude, `#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/claude-argv"
+case "$1" in --version) echo "2.0.0 (Claude Code)"; exit 0;; esac
+exit 1
+`)
+	for _, p := range []string{filepath.Join(tools, "npm"), claude} {
+		if err := os.Chmod(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.body = "#!/bin/sh\nmkdir -p \"$HOME/.local/bin\"\nprintf '#!/bin/sh\\necho muse\\n' > \"$HOME/.local/bin/muse\"\nchmod 755 \"$HOME/.local/bin/muse\"\nprintf '%s\\n' \"MUSE_NO_MODIFY_PATH=$MUSE_NO_MODIFY_PATH\" >> \"$HOME/script-env\"\n"
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest":
+			_, _ = w.Write([]byte(`{"version":"9.9.9","_npmUser":{"name":"github"}}`))
+		case "/install.sh":
+			_, _ = w.Write([]byte(f.body))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	f.env = []string{
+		"PATH=" + tools + ":/usr/bin:/bin",
+		"COMMANDEM_HOME=" + filepath.Join(c.home, "support"),
+		"COMMANDEM_CLAUDE_BIN=" + claude,
+		"COMMANDEM_CODEX_BIN=/nonexistent/codex",
+		"COMMANDEM_GEMINI_BIN=/nonexistent/gemini",
+		"COMMANDEM_GROK_BIN=/nonexistent/grok",
+		"COMMANDEM_ANTIGRAVITY_BIN=/nonexistent/agy",
+		"COMMANDEM_AGENT_INSTALL_REGISTRY_URL=" + f.srv.URL + "/latest",
+		"COMMANDEM_AGENT_INSTALL_SCRIPT_URL_MUSE=" + f.srv.URL + "/install.sh",
+	}
+	return f
+}
+
+func (c *cli) runEnvStdin(stdin string, env []string, args ...string) (string, string, int) {
+	c.t.Helper()
+	cmd := exec.Command(binPath, args...)
+	cmd.Env = append(baseEnv(c.home), env...)
+	cmd.Stdin = strings.NewReader(stdin)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	code := 0
+	if err := cmd.Run(); err != nil {
+		ee, ok := err.(*exec.ExitError)
+		if !ok {
+			c.t.Fatalf("run %v: %v", args, err)
+		}
+		code = ee.ExitCode()
+	}
+	return out.String(), errb.String(), code
+}
+
+func (f *setupAgentsFixture) run(stdin string, extra []string, args ...string) (string, string, int) {
+	f.c.t.Helper()
+	env := append(append([]string{}, f.env...), extra...)
+	if stdin == "" {
+		return f.c.runEnv(env, args...)
+	}
+	return f.c.runEnvStdin(stdin, env, args...)
+}
+
+type setupAgentsJSON struct {
+	SchemaVersion int `json:"schema_version"`
+	Agents        []struct {
+		ID           string `json:"id"`
+		Support      string `json:"support"`
+		Installed    bool   `json:"installed"`
+		Version      string `json:"version"`
+		Method       string `json:"install_method"`
+		SignIn       string `json:"sign_in_command"`
+		VersionState string `json:"version_state"`
+	} `json:"agents"`
+	Install *struct {
+		Agent    string   `json:"agent"`
+		Method   string   `json:"method"`
+		Version  string   `json:"version"`
+		SHA256   string   `json:"sha256"`
+		Size     int64    `json:"size_bytes"`
+		Command  []string `json:"command"`
+		Rollback []string `json:"rollback"`
+		Result   string   `json:"result"`
+		Receipt  string   `json:"receipt"`
+		SignIn   string   `json:"sign_in_command"`
+		Smoke    *struct {
+			Installed bool   `json:"installed"`
+			Version   string `json:"version"`
+		} `json:"smoke_check"`
+	} `json:"install"`
+}
+
+func parseSetupAgents(t *testing.T, out string) setupAgentsJSON {
+	t.Helper()
+	var r setupAgentsJSON
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.SchemaVersion != 1 {
+		t.Fatalf("bad setup agents JSON: %v\n%s", err, out)
+	}
+	return r
+}
+
+// Proves: status lists every catalog agent with the right support level, a
+// fake claude is read for its version through the free probe only, missing
+// agents are reported missing, and a status run writes nothing.
+func TestSetupAgentsStatus(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	out, errOut, code := f.run("", nil, "setup", "agents", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	r := parseSetupAgents(t, out)
+	by := map[string]int{}
+	for i, a := range r.Agents {
+		by[a.ID] = i
+	}
+	want := map[string]string{"claude": "full", "codex": "full", "gemini": "full", "antigravity": "full", "grok": "experimental",
+		"copilot": "open-only", "goose": "open-only", "aider": "open-only", "muse": "not-supported"}
+	if len(r.Agents) != len(want) {
+		t.Fatalf("agent count %d", len(r.Agents))
+	}
+	for id, level := range want {
+		i, ok := by[id]
+		if !ok || r.Agents[i].Support != level {
+			t.Fatalf("%s support = %v", id, r.Agents)
+		}
+	}
+	if cl := r.Agents[by["claude"]]; !cl.Installed || cl.Version != "2.0.0" || cl.SignIn != "commandem model --agent claude --sign-in" {
+		t.Fatalf("claude row: %+v", cl)
+	}
+	if cp := r.Agents[by["copilot"]]; cp.Installed || cp.VersionState != "missing" {
+		t.Fatalf("copilot should be missing: %+v", cp)
+	}
+	if r.Agents[by["muse"]].Installed {
+		t.Fatal("muse should be missing in the hermetic HOME")
+	}
+	argv, _ := os.ReadFile(filepath.Join(f.c.home, "claude-argv"))
+	for _, bad := range []string{" -p", "--print", "login", "chat"} {
+		if strings.Contains(" "+string(argv), bad) {
+			t.Fatalf("status invoked claude with a non-free command: %q", argv)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, "support", "cli-installs.jsonl")); err == nil {
+		t.Fatal("status wrote an install receipt")
+	}
+	one, _, code := f.run("", nil, "setup", "agents", "--agent", "grok")
+	if code != 0 || !strings.Contains(one, "experimental") || strings.Contains(one, "claude") {
+		t.Fatalf("single-agent text status: %q", one)
+	}
+	if _, _, code := f.run("", nil, "setup", "agents", "--agent", "nope"); code != 2 {
+		t.Fatalf("unknown agent exit %d", code)
+	}
+}
+
+// Proves: without --yes and without an affirmative answer, nothing is
+// installed (fake npm never invoked); --json without --yes refuses before any
+// lookup; the plan shown names the exact pinned command and source.
+func TestSetupAgentsInstallRefusedWithoutConfirm(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	npmLog := filepath.Join(f.c.home, "npm-argv")
+	_, errOut, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--json")
+	if code != 2 || !strings.Contains(errOut, "needs --yes") {
+		t.Fatalf("json without yes: exit %d %q", code, errOut)
+	}
+	out, errOut, code := f.run("n\n", nil, "setup", "agents", "--agent", "copilot", "--install")
+	if code == 0 || !strings.Contains(errOut, "Cancelled") {
+		t.Fatalf("declined install: exit %d %q", code, errOut)
+	}
+	for _, want := range []string{"@github/copilot@9.9.9", "--global", "--prefix", f.tools[:len(f.tools)-len("/bin")], "publisher"} {
+		if !strings.Contains(out, want) && !strings.Contains(strings.ToLower(out), want) {
+			t.Fatalf("plan missing %q:\n%s", want, out)
+		}
+	}
+	if _, err := os.Stat(npmLog); err == nil {
+		t.Fatal("npm ran without confirmation")
+	}
+	// EOF on stdin is not consent either.
+	if _, _, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install"); code == 0 {
+		t.Fatal("empty stdin installed")
+	}
+	if _, err := os.Stat(npmLog); err == nil {
+		t.Fatal("npm ran on EOF")
+	}
+	if _, _, code := f.run("", nil, "setup", "agents", "--install", "--yes"); code != 2 {
+		t.Fatalf("install without --agent exit %d", code)
+	}
+}
+
+// Proves: an npm install runs the exact pinned argv under the prefix of the
+// npm on PATH (fake), writes a receipt with the registry version, resolves the
+// new binary, and reports sign-in/smoke information.
+func TestSetupAgentsInstallWithFakeNPM(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	out, errOut, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--yes", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	r := parseSetupAgents(t, out)
+	prefix := filepath.Dir(f.tools)
+	if r.Install == nil || r.Install.Result != "installed" || r.Install.Version != "9.9.9" || r.Install.Method != "npm" {
+		t.Fatalf("install result: %s", out)
+	}
+	if got := strings.Join(r.Install.Command, " "); got != filepath.Join(f.tools, "npm")+" install --global --prefix "+prefix+" @github/copilot@9.9.9" {
+		t.Fatalf("command %q", got)
+	}
+	if !strings.Contains(strings.Join(r.Install.Rollback, " "), "uninstall") {
+		t.Fatal("no rollback command")
+	}
+	argv, err := os.ReadFile(filepath.Join(f.c.home, "npm-argv"))
+	if err != nil || strings.TrimSpace(string(argv)) != "install --global --prefix "+prefix+" @github/copilot@9.9.9" {
+		t.Fatalf("fake npm argv %q (%v)", argv, err)
+	}
+	if r.Install.Smoke == nil || !r.Install.Smoke.Installed || r.Install.Smoke.Version != "9.9.9" {
+		t.Fatalf("smoke check: %s", out)
+	}
+	receipts, err := os.ReadFile(filepath.Join(f.c.home, "support", "cli-installs.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct{ Agent, Method, Source, Version, Result, Time string }
+	if json.Unmarshal([]byte(strings.TrimSpace(string(receipts))), &rec) != nil || rec.Agent != "copilot" || rec.Method != "npm" ||
+		rec.Version != "9.9.9" || rec.Result != "installed" || rec.Time == "" || !strings.HasPrefix(rec.Source, f.srv.URL) {
+		t.Fatalf("receipt %q", receipts)
+	}
+	// A second install is refused: the agent is present now.
+	if _, errOut, code := f.run("", nil, "setup", "agents", "--agent", "copilot", "--install", "--yes"); code != 2 || !strings.Contains(errOut, "already installed") {
+		t.Fatalf("reinstall: exit %d %q", code, errOut)
+	}
+}
+
+// Proves: a script installer is downloaded first, its size and sha256 are
+// shown before anything runs, a wrong pinned sha256 runs nothing, the right
+// one runs it with the no-profile-edit switch set, and a receipt records the
+// hash. The "installer" is a local fake that writes a fake muse.
+func TestSetupAgentsScriptInstallShowsChecksum(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	sum := sha256.Sum256([]byte(f.body))
+	digest := hex.EncodeToString(sum[:])
+	scriptEnv := filepath.Join(f.c.home, "script-env")
+
+	// "n" answers the FIRST prompt (download), so nothing is fetched or run.
+	out, errOut, code := f.run("n\ny\n", nil, "setup", "agents", "--agent", "muse", "--install")
+	if code == 0 || strings.Contains(out, digest) || !strings.Contains(errOut, "Nothing was downloaded") {
+		t.Fatalf("declined download: exit %d\nout=%s\nerr=%s", code, out, errOut)
+	}
+	out, errOut, code = f.run("y\nn\n", nil, "setup", "agents", "--agent", "muse", "--install")
+	if code == 0 || !strings.Contains(out, digest) || !strings.Contains(errOut, "installer was not run") {
+		t.Fatalf("download-then-decline: exit %d\nout=%s\nerr=%s", code, out, errOut)
+	}
+	if _, err := os.Stat(scriptEnv); err == nil {
+		t.Fatal("installer ran without the second confirmation")
+	}
+	_, errOut, code = f.run("", nil, "setup", "agents", "--agent", "muse", "--install", "--yes", "--sha256", strings.Repeat("0", 64))
+	if code == 0 || !strings.Contains(errOut, "sha256 mismatch") {
+		t.Fatalf("pinned mismatch: exit %d %q", code, errOut)
+	}
+	if _, err := os.Stat(scriptEnv); err == nil {
+		t.Fatal("installer ran despite a sha256 mismatch")
+	}
+
+	out, errOut, code = f.run("", nil, "setup", "agents", "--agent", "muse", "--install", "--yes", "--sha256", digest, "--json")
+	if code != 0 {
+		t.Fatalf("install: exit %d %s", code, errOut)
+	}
+	r := parseSetupAgents(t, out)
+	if r.Install == nil || r.Install.Result != "installed" || r.Install.SHA256 != digest || r.Install.Size != int64(len(f.body)) || r.Install.Method != "script" {
+		t.Fatalf("install result: %s", out)
+	}
+	env, _ := os.ReadFile(scriptEnv)
+	if strings.TrimSpace(string(env)) != "MUSE_NO_MODIFY_PATH=1" {
+		t.Fatalf("installer environment %q", env)
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, ".local", "bin", "muse")); err != nil {
+		t.Fatal("fake muse missing:", err)
+	}
+	receipts, _ := os.ReadFile(filepath.Join(f.c.home, "support", "cli-installs.jsonl"))
+	if !strings.Contains(string(receipts), digest) || !strings.Contains(string(receipts), `"agent":"muse"`) {
+		t.Fatalf("receipt lacks the hash: %s", receipts)
+	}
+	// Not on PATH, and no profile edited.
+	if _, err := os.Stat(filepath.Join(f.c.home, ".zshrc")); err == nil {
+		t.Fatal("a shell profile was created")
+	}
+}
+
+// Proves: installing is refused inside an unattended agent run and for a
+// plugin-invoked commandem, before any lookup or write; status still works.
+func TestSetupAgentsInstallSelfGate(t *testing.T) {
+	f := newSetupAgentsFixture(t)
+	for _, marker := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
+		_, errOut, code := f.run("", []string{marker}, "setup", "agents", "--agent", "copilot", "--install", "--yes")
+		if code != 1 || !strings.Contains(errOut, "Run it yourself") {
+			t.Fatalf("%s: exit %d %q", marker, code, errOut)
+		}
+		if _, err := os.Stat(filepath.Join(f.c.home, "npm-argv")); err == nil {
+			t.Fatalf("%s: npm ran", marker)
+		}
+		if _, _, code := f.run("", []string{marker}, "setup", "agents", "--agent", "copilot", "--json"); code != 0 {
+			t.Fatalf("%s: status was refused (exit %d)", marker, code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(f.c.home, "support", "cli-installs.jsonl")); err == nil {
+		t.Fatal("a refused install wrote a receipt")
+	}
+}
