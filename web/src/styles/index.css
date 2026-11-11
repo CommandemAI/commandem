@@ -1,21 +1,62 @@
-/* Design tokens. Static defaults today (matching the prior page's dark
- * theme); the `--cmd-*` naming leaves room for GET /api/themes to override
- * these via setProperty() at runtime (design doc section 5.3) -- deferred
- * past P1 (see the final report), but the variable names are chosen now so
- * that wiring is additive later, not a rename. */
+/* Design tokens. Status hues come from the shared contract tokens
+ * (contract/gen/tokens.css, the same source the native apps use). Dark is
+ * the default; a light block follows the OS preference. EVERY text/background
+ * pair below was checked against WCAG AA (4.5:1 text, 3:1 large/UI):
+ *   - primary fills use --cmd-accent-solid (white on it is 5.17:1 dark,
+ *     6.70:1 light); --cmd-accent is the lighter TEXT blue (>= 5.5:1 on every
+ *     surface), because the token blue fails as text on dark surfaces (4.36:1)
+ *     and white on the token blue fails as a fill (3.65:1).
+ *   - the token light-mode status colours (#34C759 etc.) are far below 4.5:1
+ *     as text on white, so the light block darkens them and says so.
+ * The `--cmd-*` naming leaves room for GET /api/themes to override at runtime. */
+@import "../../../contract/gen/tokens.css";
+
 :root {
+  color-scheme: dark;
   --cmd-bg: #1a1a2e;
   --cmd-surface: #16213e;
   --cmd-input-bg: #0f3460;
-  --cmd-border: #1f3a5f;
+  --cmd-border: #2a4a75;
   --cmd-fg: #e0e0e0;
-  --cmd-fg-dim: #8892a4;
-  --cmd-accent: #3a86ff;
-  --cmd-status-warn: #e2703a;
-  --cmd-status-good: #06d6a0;
-  --cmd-status-bad: #ef476f;
+  --cmd-fg-dim: #a3acc0;
+  --cmd-placeholder: #aab3c5;
+  --cmd-accent: #6cb0ff;
+  --cmd-accent-solid: #2563eb;
+  --cmd-status-warn: var(--cm-status-standard-warn-dark);
+  --cmd-status-good: var(--cm-status-standard-good-dark);
+  --cmd-status-bad: #ff6b8a; /* token bad-dark (#FF453A) is 4.09:1 on its own tint */
+  --cmd-status-bad-solid: #b3234a;
+  --cmd-accent-tint: rgba(58, 134, 255, 0.15);
+  --cmd-good-tint: rgba(48, 209, 88, 0.15);
+  --cmd-warn-tint: rgba(255, 159, 10, 0.18);
+  --cmd-bad-tint: rgba(255, 69, 58, 0.14);
   --cmd-radius: 10px;
 }
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --cmd-bg: #f5f6fa;
+    --cmd-surface: #ffffff;
+    --cmd-input-bg: #eef0f6;
+    --cmd-border: #c9cedb;
+    --cmd-fg: #1c1c28;
+    --cmd-fg-dim: #5a6275;
+    --cmd-placeholder: #596074;
+    --cmd-accent: #1d4ed8;
+    --cmd-accent-solid: #1d4ed8;
+    --cmd-status-warn: #9a3a0c;
+    --cmd-status-good: #036a4a;
+    --cmd-status-bad: #c8102e;
+    --cmd-status-bad-solid: #b3234a;
+    --cmd-accent-tint: rgba(29, 78, 216, 0.1);
+    --cmd-good-tint: rgba(3, 106, 74, 0.12);
+    --cmd-warn-tint: rgba(154, 58, 12, 0.12);
+    --cmd-bad-tint: rgba(200, 16, 46, 0.1);
+  }
+}
+
+input::placeholder, textarea::placeholder { color: var(--cmd-placeholder); opacity: 1; }
 
 * , *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: 16px; }
@@ -65,7 +106,7 @@ button { font: inherit; color: inherit; }
   border-radius: var(--cmd-radius); border: 1px solid var(--cmd-border);
 }
 .auth-screen input { background: var(--cmd-input-bg); color: var(--cmd-fg); }
-.auth-submit-btn { background: var(--cmd-accent); color: #fff; border: none; cursor: pointer; min-height: 48px; }
+.auth-submit-btn { background: var(--cmd-accent-solid); color: #fff; border: none; cursor: pointer; min-height: 48px; }
 .auth-error { color: var(--cmd-status-bad); font-size: 0.85rem; min-height: 1.2em; }
 .auth-error-message { color: var(--cmd-status-bad); font-size: 0.9rem; text-align: center; width: 100%; max-width: 360px; }
 .auth-toggle { display: flex; gap: 8px; width: 100%; max-width: 360px; }
@@ -84,6 +125,9 @@ button { font: inherit; color: inherit; }
   position: sticky; top: 0; z-index: 100; background: var(--cmd-bg);
   border-bottom: 1px solid var(--cmd-border); padding: 14px 16px;
 }
+.app-header { display: flex; align-items: center; justify-content: space-between; }
+.header-settings { background: none; border: none; color: var(--cmd-fg-dim); cursor: pointer; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
+.header-settings-active { color: var(--cmd-accent); }
 .app-header .brand { background: none; border: none; font-size: 1.25rem; font-weight: 700; cursor: pointer; }
 .app-body { flex: 1; display: flex; min-height: 0; }
 .app-main { flex: 1; min-width: 0; padding-bottom: 72px; overflow-y: auto; }
@@ -108,8 +152,17 @@ button { font: inherit; color: inherit; }
   padding: 12px 16px; text-align: left; font-size: 0.9rem;
 }
 .nav-tabbar .nav-tab {
-  text-align: center; font-size: 0.68rem; padding: 10px 2px; line-height: 1.25;
+  text-align: center; font-size: 0.75rem; padding: 8px 2px; line-height: 1.2;
   white-space: normal; word-break: break-word;
+}
+.nav-tab { display: flex; }
+.nav-tabbar .nav-tab { flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.nav-sidebar .nav-tab { flex-direction: row; align-items: center; gap: 12px; }
+.nav-icon { position: relative; display: inline-flex; }
+.nav-badge {
+  position: absolute; top: -6px; right: -12px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--cmd-status-bad-solid); color: #fff;
+  font-size: 0.68rem; font-weight: 700; line-height: 18px; text-align: center;
 }
 .nav-tab-active { color: var(--cmd-accent); font-weight: 600; }
 
@@ -122,7 +175,7 @@ button { font: inherit; color: inherit; }
 .back-btn { background: none; border: none; color: var(--cmd-accent); cursor: pointer; font-size: 0.95rem; }
 .fleet-swarms-link { display: block; margin-bottom: 10px; }
 .banner { padding: 10px 12px; border-radius: 8px; font-size: 0.82rem; margin-bottom: 10px; }
-.banner-info { background: rgba(58,134,255,0.12); color: var(--cmd-accent); }
+.banner-info { background: var(--cmd-accent-tint); color: var(--cmd-accent); }
 
 /* ---- Filter ---- */
 .filter-input {
@@ -166,7 +219,7 @@ button { font: inherit; color: inherit; }
   background: transparent; color: var(--cmd-fg); font-size: 0.82rem; cursor: pointer;
 }
 .btn:active { background: var(--cmd-input-bg); }
-.btn-primary { background: var(--cmd-accent); border-color: var(--cmd-accent); color: #fff; }
+.btn-primary { background: var(--cmd-accent-solid); border-color: var(--cmd-accent-solid); color: #fff; }
 .btn-danger { border-color: var(--cmd-status-bad); color: var(--cmd-status-bad); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .load-more { width: 100%; margin-top: 8px; }
@@ -177,7 +230,7 @@ button { font: inherit; color: inherit; }
   border: 1px solid var(--cmd-border); margin-bottom: 8px;
 }
 .inbox-row-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.inbox-kind { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 2px 6px; border-radius: 4px; background: rgba(58,134,255,0.15); color: var(--cmd-accent); }
+.inbox-kind { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 2px 6px; border-radius: 4px; background: var(--cmd-accent-tint); color: var(--cmd-accent); }
 .inbox-age { font-size: 0.72rem; color: var(--cmd-fg-dim); }
 .inbox-project { font-weight: 600; font-size: 0.88rem; }
 .inbox-title { font-size: 0.85rem; margin-top: 2px; }
@@ -189,9 +242,10 @@ button { font: inherit; color: inherit; }
   padding: 8px 10px; border-bottom: 1px solid var(--cmd-border); font-size: 0.85rem;
   display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline;
 }
-.qphase { font-size: 0.68rem; text-transform: uppercase; background: rgba(58,134,255,0.15); color: var(--cmd-accent); padding: 1px 6px; border-radius: 4px; }
+.qphase { font-size: 0.68rem; text-transform: uppercase; background: var(--cmd-accent-tint); color: var(--cmd-accent); padding: 1px 6px; border-radius: 4px; }
 .qproject { font-weight: 600; }
 .qtask { color: var(--cmd-fg-dim); }
+.qmeta { width: 100%; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 0.78rem; color: var(--cmd-fg-dim); }
 .qlive, .qerr { width: 100%; font-size: 0.78rem; color: var(--cmd-fg-dim); }
 .qerr { color: var(--cmd-status-bad); }
 .qreason, .qstats, .qbranch, .qage { color: var(--cmd-fg-dim); font-size: 0.78rem; }
@@ -199,8 +253,8 @@ button { font: inherit; color: inherit; }
 /* ---- Checks ---- */
 .checks-row { display: flex; flex-wrap: wrap; gap: 4px; }
 .chk { font-size: 0.72rem; padding: 2px 8px; border-radius: 4px; }
-.chk-ok { background: rgba(6,214,160,0.15); color: var(--cmd-status-good); }
-.chk-fail { background: rgba(226,112,58,0.18); color: var(--cmd-status-warn); }
+.chk-ok { background: var(--cmd-good-tint); color: var(--cmd-status-good); }
+.chk-fail { background: var(--cmd-warn-tint); color: var(--cmd-status-warn); }
 
 /* ---- Toast ---- */
 .toast {
@@ -211,7 +265,7 @@ button { font: inherit; color: inherit; }
 }
 .muted { color: var(--cmd-fg-dim); font-size: 0.75rem; }
 .working-dir { margin-top: 16px; word-break: break-all; }
-.banner-error { background: rgba(239,71,111,0.14); color: var(--cmd-status-bad); }
+.banner-error { background: var(--cmd-bad-tint); color: var(--cmd-status-bad); }
 .view-toggle { display: flex; gap: 6px; margin-bottom: 12px; }
 .qactions { margin-top: 6px; }
 
@@ -229,7 +283,16 @@ button { font: inherit; color: inherit; }
  * nav bar, proven to work rather than re-derived per screen. The
  * transcript itself still gets its OWN bounded scroll region so a long
  * conversation doesn't grow the whole page unboundedly. */
-.chat-transcript { max-height: 55vh; overflow-y: auto; padding: 8px 0; }
+.chat-transcript { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0; }
+/* Chat thread: a full-height column (header, scrolling transcript, composer
+ * pinned at the bottom). The shell is locked to the viewport so only the
+ * transcript scrolls, and the bottom tab bar is not rendered on this route. */
+.app-shell-chat { height: 100dvh; min-height: 0; overflow: hidden; }
+.app-shell-chat .app-body, .app-shell-chat .app-main { min-height: 0; }
+.app-shell-chat .app-main { display: flex; flex-direction: column; padding-bottom: 0; overflow: hidden; }
+.screen-chat-transcript { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-bottom: 0; }
+.chat-compose { position: sticky; bottom: 0; background: var(--cmd-bg); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.chat-compose .btn { align-self: flex-end; min-height: 44px; }
 .chat-transcript-project { font-weight: 700; font-size: 1rem; }
 .chat-project-row, .chat-session-row {
   display: block; width: 100%; text-align: left; padding: 12px 14px; margin-bottom: 8px;
@@ -274,9 +337,9 @@ button { font: inherit; color: inherit; }
 .option-chips { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .option-chip {
   text-align: left; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--cmd-accent);
-  background: rgba(58,134,255,0.1); color: var(--cmd-fg); cursor: pointer; font-size: 0.85rem;
+  background: var(--cmd-accent-tint); color: var(--cmd-fg); cursor: pointer; font-size: 0.85rem;
 }
-.option-chip:active { background: rgba(58,134,255,0.25); }
+.option-chip:active { background: var(--cmd-accent-tint); }
 .option-checkbox { display: flex; align-items: center; gap: 8px; padding: 6px 2px; font-size: 0.85rem; }
 .option-use-selected { margin-top: 4px; }
 
@@ -355,7 +418,7 @@ button { font: inherit; color: inherit; }
 }
 .diff-file-staged {
   font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.03em;
-  padding: 1px 5px; border-radius: 4px; background: rgba(58,134,255,0.15); color: var(--cmd-accent);
+  padding: 1px 5px; border-radius: 4px; background: var(--cmd-accent-tint); color: var(--cmd-accent);
 }
 .diff-file-heading {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1rem; word-break: break-all;
@@ -374,8 +437,8 @@ button { font: inherit; color: inherit; }
   padding: 10px 12px; border: 1px solid var(--cmd-border);
 }
 .diff-patch span { display: block; }
-.diff-line-add { background: rgba(6,214,160,0.12); color: var(--cmd-status-good); }
-.diff-line-del { background: rgba(239,71,111,0.12); color: var(--cmd-status-bad); }
+.diff-line-add { background: var(--cmd-good-tint); color: var(--cmd-status-good); }
+.diff-line-del { background: var(--cmd-bad-tint); color: var(--cmd-status-bad); }
 .diff-line-hunk { color: var(--cmd-accent); font-weight: 600; }
 .diff-line-meta { color: var(--cmd-fg-dim); }
 
@@ -415,3 +478,24 @@ button { font: inherit; color: inherit; }
   .roadmap-board { flex-direction: row; align-items: flex-start; }
   .roadmap-column { flex: 1; min-width: 0; }
 }
+
+.qconfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qkill-reason { display: block; font-size: 0.78rem; color: var(--cmd-fg-dim); }
+
+/* ---- Project actions: Chat primary, mutating actions in an overflow ---- */
+.project-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex-shrink: 0; }
+.card-overflow summary {
+  list-style: none; cursor: pointer; min-height: 40px; display: flex; align-items: center; justify-content: center;
+  padding: 8px 12px; border: 1px solid var(--cmd-border); border-radius: 8px; font-size: 0.82rem; color: var(--cmd-fg);
+}
+.card-overflow summary::-webkit-details-marker { display: none; }
+.card-overflow[open] summary { background: var(--cmd-input-bg); }
+.card-overflow { position: relative; }
+.card-overflow-menu {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 190px;
+  display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  background: var(--cmd-surface); border: 1px solid var(--cmd-border); border-radius: var(--cmd-radius);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.card-overflow-reason { font-size: 0.75rem; color: var(--cmd-fg-dim); max-width: 220px; }
+.detail-actions .project-actions { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }

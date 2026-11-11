@@ -7,7 +7,16 @@ import type { ChatMessage } from "../api/types";
 /** Client-only ownership: streaming belongs to one message, while a
  * request remains active across completed narration messages until the
  * result/error/EOF. Neither marker changes the wire contract. */
-export type LiveChatMessage = ChatMessage & { streaming?: boolean; clientRequest?: string };
+export type LiveChatMessage = ChatMessage & { streaming?: boolean; clientRequest?: string; id?: string };
+
+let messageIdCounter = 0;
+
+/** Gives every message lacking one a unique, client-only id so a transcript
+ * row's identity follows the message, not its array position. Reducers
+ * spread the previous message, so an id survives delta -> finalize. */
+export function ensureMessageIds(messages: readonly LiveChatMessage[]): LiveChatMessage[] {
+  return messages.map((m) => (m.id ? m : { ...m, id: `m${++messageIdCounter}` }));
+}
 
 function ownsRequest(messages: readonly LiveChatMessage[], requestID: string): boolean {
   const last = messages[messages.length - 1];
