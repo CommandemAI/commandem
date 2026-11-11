@@ -26701,6 +26701,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-3e91b202"
     title = "Restore retained chat displays at startup including reconciled subprocesses"
+    done = true
+    note = "Five isolated controls pass, including owned orphan reconciliation and a real-start race. For 100 projects and 202 retained tabs, snapshot dispatch stayed 2ms; the two visible first pages loaded in 63ms and four background pages completed by 176ms, with zero measured STALL/HANG detections. Baseline loaded none by its 5010ms deadline. This is a bounded startup cache and harness measurement, not full cold-launch or 400-heavy-row qualification."
 
   [[mission.task]]
     id = "t-3e91b203"

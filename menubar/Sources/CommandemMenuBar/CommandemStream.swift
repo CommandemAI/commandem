@@ -425,6 +425,9 @@ final class CommandemStream {
                     model.projects = snap.projects
                     changed = true
                 }
+                if snap.stale == false, !LiveSoak.enabled, !SeededDemoWorkspace.active {
+                    ChatRegistry.shared.restoreRetainedHistoryOnLaunch(model: model)
+                }
                 // Fleet-node attention rides the same snapshot event (S4).
                 // Guarded assign under @Observable so an unchanged tick (the
                 // common no-nodes case: always []) publishes nothing.
