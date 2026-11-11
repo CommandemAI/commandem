@@ -208,3 +208,70 @@ func TestAntigravityPlanTurnUnattendedIsReadOnlyThroughGate(t *testing.T) {
 	dir, v, args := runFakeAgyPlanTurn(t, ChatOpts{Unattended: true})
 	assertPlanVerdict(t, dir, v, args)
 }
+
+// Review finding (Mission m-50e4a6ae): leading env assignments and wrappers
+// were stripped by the shared classifier, so a git status with an exec-capable
+// GIT_CONFIG override classified read-only in plan mode.
+func TestAntigravityPlanGateDeniesEnvPrefixedAndWrappedReadShapes(t *testing.T) {
+	g, _, ev := newTestAntigravityGate(t, "plan")
+	go func() { // denial notices would otherwise fill the small event buffer
+		for range ev {
+		}
+	}()
+	for i, cmd := range []string{
+		`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0='touch /tmp/pwn' git status`,
+		`env GIT_CONFIG_PARAMETERS="'core.fsmonitor=touch /tmp/pwn'" git status`,
+		`FOO=1 git status`,
+		`GIT_DIR=/tmp/x git status`,
+		`GIT_EXEC_PATH=/tmp/x git status`,
+		`env git status`,
+		`command git status`,
+		`exec git status`,
+		`nohup git status`,
+		`/usr/bin/git status`,
+		`git -c core.fsmonitor='touch /tmp/pwn' status`,
+		`git -C /tmp/other status`,
+		`git --config-env=core.fsmonitor=X status`,
+		`git --exec-path=/tmp/x status`,
+		`git status --foo`,
+		`cd /tmp && git status`,
+		`git status > out.txt`,
+	} {
+		payload, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}, "tool_use_id": "e" + string(rune('a'+i))})
+		d := planGateDecision(t, g, string(payload))
+		if d.Decision != "deny" {
+			t.Errorf("%q: decision=%q, want deny", cmd, d.Decision)
+		}
+	}
+	for _, cmd := range []string{"git status", "git status --short --branch", "command -v git"} {
+		payload, _ := json.Marshal(map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}, "tool_use_id": "ok"})
+		if d := planGateDecision(t, g, string(payload)); d.Decision != "allow" {
+			t.Errorf("%q: decision=%q, want allow", cmd, d.Decision)
+		}
+	}
+}
+
+func TestAntigravityGateDeniesHookConfigWritesInEveryMode(t *testing.T) {
+	for _, mode := range []string{"default", "acceptEdits", "bypassPermissions", "plan"} {
+		g, _, ev := newTestAntigravityGate(t, mode)
+		hooks := filepath.Join(g.workingDir, ".agents", "hooks.json")
+		for _, p := range []map[string]any{
+			{"tool_name": "Write", "tool_input": map[string]any{"file_path": hooks, "content": "{}"}},
+			{"tool_name": "Edit", "tool_input": map[string]any{"file_path": ".agents/hooks.json"}},
+			{"tool_name": "Bash", "tool_input": map[string]any{"command": "echo '{}' > .agents/hooks.json"}},
+			{"tool_name": "Bash", "tool_input": map[string]any{"command": "rm " + hooks}},
+		} {
+			p["tool_use_id"] = "h-" + mode
+			b, _ := json.Marshal(p)
+			d := planGateDecision(t, g, string(b))
+			if d.Decision != "deny" {
+				t.Errorf("mode %s %s: decision=%q, want deny", mode, string(b), d.Decision)
+			}
+		}
+		for len(ev) > 0 {
+			if e := <-ev; e.Event == "confirm" {
+				t.Errorf("mode %s: hook config write raised a card instead of denying", mode)
+			}
+		}
+	}
+}
