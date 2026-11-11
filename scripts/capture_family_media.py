@@ -319,7 +319,8 @@ def main():
         with (theme_run / "capture.log").open("xb") as log:
             # nice execs the app, so this PID remains the request's exact process.
             child = subprocess.Popen(["/usr/bin/nice", "-n", "15", str(app),
-                                      "-commandem.appearanceMode", theme], cwd=harbor, env=capture_env,
+                                      "-commandem.appearanceMode", theme,
+                                      "-commandem.toolbarStyle", "underline"], cwd=harbor, env=capture_env,
                                      stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             awake = subprocess.Popen(["/usr/bin/caffeinate", "-d", "-i", "-w", str(child.pid)],
                                      stdout=log, stderr=subprocess.STDOUT)

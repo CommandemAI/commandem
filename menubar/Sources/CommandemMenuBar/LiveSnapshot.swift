@@ -2,6 +2,13 @@ import AppKit
 import Darwin
 import SwiftUI
 
+#if DEBUG
+// Empty local marker covers every NSHostingView<Content> specialization and
+// subclasses, without relying on generic runtime class-name spellings.
+private protocol SeededCaptureHostingAncestor {}
+extension NSHostingView: SeededCaptureHostingAncestor {}
+#endif
+
 /// Shared `cacheDisplay` call site for every permission-free (no Screen
 /// Recording) capture path in this file (`WindowSelfCapture.
 /// captureViewHierarchy` and `LiveSnapshot.capture`). Three independent
@@ -845,12 +852,13 @@ enum LiveSnapshot {
         weak var chat: CommandemChat?
         weak var owner: ChatHistoryOwnerBox?
         weak var presentation: ChatHistoryPresentation?
+        weak var nativeAnchor: NSView?
         let project: String
         let generation: Int
         init(chat: CommandemChat, project: String, owner: ChatHistoryOwnerBox,
-             presentation: ChatHistoryPresentation) {
+             presentation: ChatHistoryPresentation, nativeAnchor: NSView) {
             self.chat = chat; self.project = project; self.owner = owner
-            self.presentation = presentation; generation = chat.generation
+            self.presentation = presentation; self.nativeAnchor = nativeAnchor; generation = chat.generation
         }
     }
     @MainActor private static var seededHistoryRegistrations: [ObjectIdentifier: [SeededHistoryRegistration]] = [:]
@@ -876,21 +884,51 @@ enum LiveSnapshot {
             + " hasFailure=\(presentation?.failure != nil)")
     }
 
+    @MainActor static var seededHistoryCaptureEnabled: Bool {
+        SeededDemoWorkspace.context != nil
+            && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1" && enabled
+    }
+
+    /// The zero-sized anchor is not the visibility oracle. Its nearest actual
+    /// hosting ancestor must be visibly attached inside this exact target window.
+    @MainActor private static func seededHistoryAnchorRefusal(_ anchor: NSView,
+                                                             target: NSWindow) -> String? {
+        guard anchor.window === target else { return "anchorWindow=\(anchor.window?.windowNumber ?? -1)-target=\(target.windowNumber)" }
+        guard target.isVisible, let root = target.contentView else { return "anchorWindowNotVisible" }
+        var cursor: NSView? = anchor
+        var host: NSView?
+        var reachedRoot = false
+        var scanned = 0
+        while let item = cursor {
+            scanned += 1
+            guard scanned <= 64 else { return "anchorAncestorBound" }
+            guard !item.isHidden, item.alphaValue > 0, (item.layer?.opacity ?? 1) > 0 else { return "anchorHiddenAncestor" }
+            if host == nil, item is any SeededCaptureHostingAncestor { host = item }
+            if item === root { reachedRoot = true; break }
+            cursor = item.superview
+        }
+        guard reachedRoot, let host, host.window === target else { return "anchorHostingAncestorMissing" }
+        let rect = root.convert(host.visibleRect, from: host).intersection(root.bounds)
+        guard [rect.minX, rect.minY, rect.width, rect.height].allSatisfy({ $0.isFinite }),
+              !rect.isNull, rect.width > 2, rect.height > 2 else { return "anchorHostingAncestorZeroOrClipped" }
+        return nil
+    }
+
     @MainActor static func registerSeededHistoryCapture(chat: CommandemChat, project: String,
-        owner: ChatHistoryOwnerBox, presentation: ChatHistoryPresentation) {
-        guard SeededDemoWorkspace.context != nil,
-              ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1", enabled else { return }
+        owner: ChatHistoryOwnerBox, presentation: ChatHistoryPresentation, nativeAnchor: NSView) {
+        guard seededHistoryCaptureEnabled else { return }
         unregisterSeededHistoryCapture(owner: owner)
         let key = ObjectIdentifier(chat)
         seededHistoryRegistrations[key, default: []].append(.init(chat: chat, project: project,
-            owner: owner, presentation: presentation))
+            owner: owner, presentation: presentation, nativeAnchor: nativeAnchor))
         traceSeededHistoryBinding("registered", chat: chat, project: project, owner: owner, presentation: presentation)
     }
-    @MainActor static func unregisterSeededHistoryCapture(owner: ChatHistoryOwnerBox) {
+    @MainActor static func unregisterSeededHistoryCapture(owner: ChatHistoryOwnerBox, nativeAnchor: NSView? = nil) {
         let before = seededHistoryRegistrations.values.reduce(0) { $0 + $1.count }
         for key in Array(seededHistoryRegistrations.keys) {
             seededHistoryRegistrations[key]?.removeAll {
-                $0.owner === owner || $0.owner == nil || $0.chat == nil || $0.presentation == nil
+                ($0.owner === owner && (nativeAnchor == nil || $0.nativeAnchor === nativeAnchor))
+                    || $0.owner == nil || $0.chat == nil || $0.presentation == nil || $0.nativeAnchor == nil
             }
             if seededHistoryRegistrations[key]?.isEmpty == true { seededHistoryRegistrations.removeValue(forKey: key) }
         }
@@ -916,38 +954,13 @@ enum LiveSnapshot {
             guard actualOwner.project == project else { return refuse("ownerDifferentProject") }
             guard let presentation = entry.presentation else { return refuse("presentationReleased") }
             guard presentation.isAvailable else { return refuse("presentationUnavailable-failure=\(presentation.failure != nil)") }
-            var nativeWindows: [Int] = []
-            for ownedWindow in NSApp.windows.prefix(16) where ownedWindow.isVisible {
-                guard let root = ownedWindow.contentView else { continue }
-                var pending = [root], scanned = 0
-                while let view = pending.popLast() {
-                    scanned += 1
-                    guard scanned <= 4096 else { return refuse("nativeTreeExceededBound") }
-                    pending.append(contentsOf: view.subviews)
-                    guard let text = view as? NSTextView, text.window === ownedWindow,
-                          let native = text.delegate as? TranscriptDocView.Coordinator,
-                          native.historyViewport === presentation.viewport, !native.dismantled,
-                          text.visibleRect.width > 2, text.visibleRect.height > 2 else { continue }
-                    var ancestor: NSView? = text
-                    var visible = true
-                    while let item = ancestor {
-                        if item.isHidden || item.alphaValue <= 0 || (item.layer?.opacity ?? 1) <= 0 { visible = false; break }
-                        if item === root { break }
-                        ancestor = item.superview
-                    }
-                    let rect = root.convert(text.visibleRect, from: text).intersection(root.bounds)
-                    if visible && !rect.isNull && rect.width > 2 && rect.height > 2 {
-                        nativeWindows.append(ownedWindow.windowNumber)
-                    }
-                }
-            }
-            guard nativeWindows.filter({ $0 == window.windowNumber }).count == 1 else {
-                return refuse("nativeWindows=\(nativeWindows)-target=\(window.windowNumber)")
-            }
-            reasons.append("accepted-browsing=\(presentation.isBrowsing)-nativeWindows=\(nativeWindows)-target=\(window.windowNumber)")
+            guard let anchor = entry.nativeAnchor else { return refuse("anchorReleased") }
+            if let failure = seededHistoryAnchorRefusal(anchor, target: window) { return refuse(failure) }
+            reasons.append("accepted-browsing=\(presentation.isBrowsing)-anchorWindow=\(anchor.window?.windowNumber ?? -1)-target=\(window.windowNumber)")
             return presentation
         }
-        let diagnostic = "stage=lookup chatObject=\(ObjectIdentifier(chat)) keys=\(seededHistoryRegistrations.count) totalEntries=\(seededHistoryRegistrations.values.reduce(0) { $0 + $1.count }) entries=\(entries.count) matches=\(matches.count) targetGeneration=\(chat.generation)"
+        let anchorWindows = entries.map { $0.nativeAnchor?.window?.windowNumber ?? -1 }
+        let diagnostic = "stage=lookup anchorWindows=\(anchorWindows) target=\(window.windowNumber) chatObject=\(ObjectIdentifier(chat)) keys=\(seededHistoryRegistrations.count) totalEntries=\(seededHistoryRegistrations.values.reduce(0) { $0 + $1.count }) entries=\(entries.count) matches=\(matches.count) targetGeneration=\(chat.generation)"
             + " source=\(chat.savedHistory != nil) rows=\(chat.savedHistory?.rows.count ?? -1)"
             + " reasons=" + reasons.prefix(8).joined(separator: ",")
         if diagnostic != seededHistoryLastLookupTrace {
