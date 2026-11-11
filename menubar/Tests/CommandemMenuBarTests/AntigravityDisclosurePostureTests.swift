@@ -2,10 +2,10 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class AntigravityDisclosurePostureTests: XCTestCase {
-    func testPlanNamesTheInertFlag() {
+    func testPlanNamesTheCommandemGate() {
         let text = ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "plan") ?? ""
-        XCTAssertTrue(text.contains("has no effect"))
-        XCTAssertTrue(text.contains("No Commandem approval hook runs"))
+        XCTAssertTrue(text.contains("enforced by Commandem's own PreToolUse gate"))
+        XCTAssertTrue(text.contains("inert"))
     }
     func testAcceptEditsNamesAutomaticInsideEditsAndOneCallExceptions() {
         let text = ProviderPermissionDisclosure.detail(agent: "antigravity", mode: "acceptEdits") ?? ""

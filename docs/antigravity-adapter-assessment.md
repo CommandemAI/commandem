@@ -66,13 +66,19 @@ credentials are not reused.
 The composer offers Default, Accept edits, Plan, and an explicit Full access
 choice, plus the provider default or a custom model ID and low/medium/high
 effort. Unsupported inherited modes resolve visibly to Default in the composer;
-an explicit unsupported CLI mode is rejected. Plan is a planning instruction,
-not a read-only security boundary.
-Plan is a planning instruction that currently has no effect in headless mode:
-agy ignores `--mode plan` while slash-command expansion is disabled, and
+an explicit unsupported CLI mode is rejected. Plan is read-only, enforced by
+Commandem's own PreToolUse gate in every path (watched, unwatched, unattended):
+agy's native `--mode plan` is inert while slash-command expansion is disabled
+(live retest 2026-11-10), so Commandem no longer passes it and never treats it as
+the enforcement. The plan gate denies every mapped file write and edit, every
+shell command not classified read-only (git status, cd, command -v), and every
+unrecognized or state-changing tool, without a card; reads pass. `--sandbox`
+stays on so a native hook failure leaves headless auto-deny in place. Limits:
+best effort by tool name, not an OS boundary; the hook installs
+`.agents/hooks.json` in the workspace (git-excluded); native hook reload/crash
+behavior and any tool agy does not send to the hook are unverified.
 Commandem passes `--disable-slash-commands` so a prompt beginning with `/`
-cannot expand a slash command or skill. Writes in Plan are blocked by the
-sandbox and headless auto-deny, not by Plan itself.
+cannot expand a slash command or skill.
 Native Antigravity settings still determine tool permissions in sandboxed modes.
 Commandem does not change those global settings, export shared grants to them,
 or send the unsupported control-request/response protocol. Successful-exit stderr is surfaced
