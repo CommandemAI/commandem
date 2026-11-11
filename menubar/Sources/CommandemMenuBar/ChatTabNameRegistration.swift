@@ -38,6 +38,8 @@ struct OpenChatTabNameRegistration: View {
     // registry, preferences, publisher or a provider process.
     var mountStore: OpenChatTabMounts? = nil
     var describeMount: ((OpenChatTabName) -> OpenChatTabMount)? = nil
+    // Explicit owned-fixture interval; production uses ten seconds.
+    var heartbeatInterval: Duration? = nil
     @State private var mountLease: OpenChatTabMounts.Lease?
 
     private var productionAllowed: Bool {
@@ -87,20 +89,28 @@ struct OpenChatTabNameRegistration: View {
             .onAppear { refreshMounts() }
             .onDisappear { retireMounts() }
             .task(id: targets.map(\.identity)) {
+                guard !Task.isCancelled else { return }
+                refreshMounts()
+                guard mounts != nil, productionAllowed || heartbeatInterval != nil else { return }
+                let interval = heartbeatInterval ?? .seconds(10)
+                guard interval >= .milliseconds(10) else { return }
+                // Separate from allocation: a blocked name command must not
+                // leave mount/process/privacy reports stale. Cancellation is
+                // still scoped to this view and this exact target image.
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: interval) } catch { return }
+                    guard !Task.isCancelled else { return }
+                    refreshMounts()
+                }
+            }
+            .task(id: targets.map(\.identity)) {
+                guard !Task.isCancelled else { return }
                 guard register != nil || productionAllowed else { return }
                 refreshMounts()
                 for target in targets {
                     guard !Task.isCancelled else { return }
                     if let register { _ = await register(target) }
                     else { _ = await ChatTabNameRegistrar.shared.ensure(target) }
-                }
-                // A small heartbeat refreshes current process/privacy state as
-                // well as report freshness. Cancellation belongs to this view.
-                guard productionAllowed else { return }
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                    guard !Task.isCancelled else { return }
-                    refreshMounts()
                 }
             }
     }

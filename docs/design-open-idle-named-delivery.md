@@ -149,3 +149,31 @@ there is no new approval grant or implicit consent. Full qualification,
 installation, device confirmation and the separately queued exact-session
 relaunch recovery remain open. The passive publisher's crash/freshness/capacity
 limits above remain unchanged.
+
+## Deferred mount refresh and close-action follow-up
+
+The first producer placed its heartbeat after awaited name allocation. An owned
+host control kept allocation suspended: the initial mount and offscreen/nonkey
+guards passed, but a changed process-state descriptor never refreshed. Naming
+and heartbeat now run as independent, cancellation-scoped tasks over the same
+target image. Production polls at ten seconds; the controlled fixture uses an
+explicit fifty-millisecond interval and never invokes the real publisher or
+name CLI. Cancelled tasks cannot recreate a retired mount before their first
+refresh.
+
+A second control reproduced selection of a retired tab while its old frame and
+cached settings remained. Capture and every subsequent admission now also
+check current tab topology, before claim and before startup/send. Persisted
+topology remains insufficient on its own: the real mounted witness is still
+required. Private fixture topology and its cache are restored before switching
+preference suites back.
+
+All 31 affected/adjacent methods pass without skips, including the original
+closed-frame refusal, blocked-allocation heartbeat, post-claim close, exact
+root/move identity and the existing cold-delivery controls. Twenty-two retained
+synthetic scenarios include six finite fake children. Both original failures
+remain recorded. The prior 119-method cold cohort is separate; it is not
+relabeled a full-suite result on this successor tree. Full qualification and
+installed behavior remain unverified. Private/file rows are withheld from the
+passive report; an absent report alone cannot distinguish privacy, closure and
+unknown publication state.

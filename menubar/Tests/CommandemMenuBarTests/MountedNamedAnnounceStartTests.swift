@@ -20,6 +20,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
         let oldJournal: URL?
         let environment: [String: String?]
         var scenario = "owned-fixture"
+        var oldTabStates: [String: ChatTabState] = [:]
 
         init() throws {
             let raw = FileManager.default.temporaryDirectory.appendingPathComponent("mounted-note-" + UUID().uuidString)
@@ -72,6 +73,10 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                 })
             for name in environment.keys { setenv(name, root.path, 1) }
             TestPrefsOverride.active = defaults
+            oldTabStates = ChatTabModel.shared.states
+            defaults.set("{}", forKey: ChatTabStore.defaultsKey)
+            ChatTabStore.reloadForTesting()
+            ChatTabStore.addTab(to: project)
             NamedAnnounceStore.dirOverride = named
             InteractionEventJournal.pathOverride = root.appendingPathComponent("interaction.jsonl")
             InteractionEventJournal.resetForTesting()
@@ -164,6 +169,10 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
             InteractionEventJournal.flushForTesting()
             InteractionEventJournal.pathOverride = oldJournal
             InteractionEventJournal.resetForTesting()
+            if let data = try? JSONEncoder().encode(oldTabStates) {
+                defaults.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
+                ChatTabStore.reloadForTesting()
+            } else { XCTFail("owned tab topology could not be restored") }
             TestPrefsOverride.active = oldDefaults
             defaults.removePersistentDomain(forName: suite)
             for (name, value) in environment {
@@ -232,7 +241,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
     }
 
     func testClaimedIntentRefusesUnmountConfigurationDriftAndStop() async throws {
-        for kind in ["unmount", "replace", "account", "provider", "mode", "stop", "kill"] {
+        for kind in ["unmount", "replace", "account", "provider", "mode", "topology", "stop", "kill"] {
             let f = try Fixture()
             f.scenario = "postclaim-" + kind
             do {
@@ -252,6 +261,9 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                 case "account": AgentAccountPrefs.set("other", agent: "codex", for: f.project, preferenceKey: f.key)
                 case "provider": ChatRegistry.shared.existingViewState(key: f.key)?.chatAgent = "claude"
                 case "mode": ChatRegistry.shared.existingViewState(key: f.key)?.chatMode = "plan"
+                case "topology":
+                    ChatTabStore.closeTab(1, in: f.project)
+                    XCTAssertFalse(ChatTabStore.isOpen(namespace: f.key))
                 case "stop": start.chat.stop()
                 default: XCTAssertTrue(FileManager.default.createFile(atPath: KillSentinel.path, contents: Data()))
                 }
@@ -413,6 +425,7 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                 with: "select.select([sys.stdin],[],[],2)\nsys.exit(7)")
                 .write(to: f.executable, atomically: false, encoding: .utf8)
             for (index, key) in keys.enumerated() {
+                if index > 0 { ChatTabStore.addTab(to: f.project) }
                 let state = ChatRegistry.shared.viewState(project: f.project, key: key)
                 state.chatAgent = "codex"; state.chatPick = .fresh; state.chatMode = "default"
                 try f.stage(f.record("note-\(index + 1)", preferenceKey: key, name: "harbor-codex-\(index + 1)"))
@@ -440,6 +453,36 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
             await f.close(); throw error
         }
         for key in keys { ChatRegistry.shared.closeChatTab(namespace: key) }
+        await f.close()
+    }
+
+    func testClosedTopologyRefusesAStaleMountedFrameAndCachedPreferences() async throws {
+        let f = try Fixture()
+        f.scenario = "closed-topology-before-view-retirement"
+        let previous = ChatTabModel.shared.states
+        func restoreTabs() {
+            if let data = try? JSONEncoder().encode(previous) {
+                f.defaults.set(String(decoding: data, as: UTF8.self), forKey: ChatTabStore.defaultsKey)
+                ChatTabStore.reloadForTesting()
+            } else { XCTFail("owned topology fixture could not restore its cache") }
+        }
+        do {
+            XCTAssertTrue(ChatTabStore.isOpen(namespace: f.key))
+            f.mount()
+            XCTAssertNotNil(MountedNamedAnnounceStart.capture(f.record(), mounts: f.mounts, now: Date()))
+            ChatTabStore.closeTab(1, in: f.project)
+            ChatRegistry.shared.closeChatTab(namespace: f.key)
+            // Cached settings and the old SwiftUI frame may outlive the close
+            // action. Neither is allowed to reopen this retired conversation.
+            let stale = ChatRegistry.shared.viewState(project: f.project, key: f.key)
+            stale.chatAgent = "codex"; stale.chatPick = .fresh; stale.chatMode = "default"
+            XCTAssertFalse(ChatTabStore.isOpen(namespace: f.key))
+            XCTAssertTrue(f.mounts.isMounted(project: f.project, preferenceKey: f.key))
+            XCTAssertNil(MountedNamedAnnounceStart.capture(f.record(), mounts: f.mounts, now: Date()),
+                         "a closed tab must refuse even before its old view lease retires")
+            XCTAssertTrue(f.calls().isEmpty)
+        } catch { restoreTabs(); await f.close(); throw error }
+        restoreTabs()
         await f.close()
     }
 }

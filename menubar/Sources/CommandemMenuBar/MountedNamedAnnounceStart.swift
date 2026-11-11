@@ -104,7 +104,8 @@ final class MountedNamedAnnounceStart: Equatable {
               let created = record.createdDate, let expiry = record.expiryDate,
               created <= now, now < expiry, !KillSentinel.active,
               !LiveSoak.enabled, !SeededDemoWorkspace.active,
-              let witness = mounts.captureIdle(project: record.project, preferenceKey: record.preference_key)
+              let witness = mounts.captureIdle(project: record.project, preferenceKey: record.preference_key),
+              ChatTabStore.isOpen(namespace: record.preference_key)
         else { return nil }
         let registry = ChatRegistry.shared
         guard !registry.runningChats(for: record.project).contains(where: {
@@ -126,6 +127,7 @@ final class MountedNamedAnnounceStart: Equatable {
 
     private func current() -> Configuration? {
         guard !KillSentinel.active, !LiveSoak.enabled, !SeededDemoWorkspace.active, mounts.isCurrent(witness),
+              ChatTabStore.isOpen(namespace: configuration.key),
               let current = Configuration.read(witness.tab), current.settings == configuration.settings,
               ChatRegistry.shared.existingChat(project: current.project, key: current.key,
                   agent: current.agent) === chat,
