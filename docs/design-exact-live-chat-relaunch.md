@@ -26,8 +26,9 @@ time was 0.0014 ms untreated and 0.084 ms treated, not a device launch benchmark
   draining updates mid-turn state; the quit teardown preserves that final fact,
   while an explicit Stop still removes it. Snapshot persistence has a finite
   two-second quit acknowledgment; failure or kernel-stalled I/O is unconfirmed,
-  not successful durability. One worker retains its slot and coalesces one
-  pending frame; no OS filesystem deadline is promised.
+  not successful durability. One snapshot worker retains its slot and coalesces
+  one pending frame; continuation claims use at most two additional workers,
+  bounded by the startup slots. No OS filesystem deadline is promised.
 - The private 0700 directory and 0600 regular file use rooted no-follow opens,
   bounded reads, exclusive temporaries, atomic replacement and fsync. Loading
   consumes the previous frame before any startup. Missing/unsafe/invalid state
@@ -48,12 +49,19 @@ time was 0.0014 ms untreated and 0.084 ms treated, not a device launch benchmark
   observed exact session and suppresses the old generic restart continuation.
   At most two starts wait for readiness, each bounded to thirty seconds. A
   failed exact hello cannot retry or fall back to a fresh conversation.
-- A recorded interrupted turn may send the existing continuation once after
-  exact readiness. Off reattaches only; Current limits continuation to visible
-  chats; All allows eligible interrupted background chats. Pending approval,
-  plan, review, quota, held work, Stop and privacy prevent that send. Consuming
-  the generation before send makes failed/uncertain writes non-retryable.
-  Existing explicit guarded-auto behavior after new turns remains separate.
+- A recorded interrupted turn may send the existing continuation only for an
+  explicitly armed project after exact readiness. Off is the default and
+  reattaches only; Current limits sending to visible armed chats; All allows
+  eligible armed background chats. The picker says "Send a message after
+  restart". Pending approval, plan, review, quota, held work, Stop and privacy
+  prevent that send. An exclusive private marker is fsynced before sending,
+  scoped by provider, account and exact session, independent of tab/project
+  aliases. A failed or uncertain claim refuses sending. This deliberately
+  permits at most one automatic restart continuation per scoped conversation,
+  even across fresh recovery objects and crashes during continuation. It is
+  not reset by subsequent human turns; manual sending remains available. The
+  generation guard still fences in-process replays. Existing explicit
+  guarded-auto behavior after new turns remains separate.
 - One content-free `chat_events` recovery reason is scheduled per resumed tab;
   a continuation attempt is not reported as provider-confirmed delivery.
 
@@ -71,7 +79,7 @@ caused by changing the fake executable after history captured its identity; the
 fixture now retires that old attempt and binds the final image. Visibility is
 computed independently of passive history provider eligibility, so Current mode
 does not omit a selected Gemini chat. Normal hooks and the separate history
-regressions are recorded in the final evidence. Real provider recovery, transport-host/device proof,
+regressions are recorded in the final evidence. Real interrupted-turn recovery, transport-host/device proof,
 full release qualification and installed behavior remain unverified. No land,
 push, install, owner App action or paid turn is part of this source unit.
 
@@ -93,3 +101,51 @@ regenerated on this base are byte-identical to their inspected predecessors.
 
 These are focused fake-provider checks and a private source checkpoint.
 Full qualification, real provider/device recovery and installation remain open.
+
+
+## Review corrections: consent, durable continuation and Claude readiness
+
+Independent review reproduced the default-on consent error, the fresh-launch
+continuation replay and the false Claude readiness refusal. The first red
+process ran two runtime methods with three expected assertion failures; the
+Claude named-delivery red method had two expected failures. A further red
+persistence control showed that including a tab/project in the marker identity
+would still permit replay through a different tab. That identity now contains
+only provider, account and exact session.
+
+The matching runtime cohort passed all twelve methods. Its strengthened
+fresh-launch test freezes the actual first continuation while busy, drains its
+journal, then creates fresh recovery and journal objects over the same directory:
+both launches reattach, and the actual receiver sees exactly one continuation.
+The matching delivery cohort passed fourteen methods, including the updated
+restart-default check. After the marker scope correction, five persistence and
+critical runtime methods passed together. The final Settings capture method
+passed and all six final light/dark images were inspected; the selected labels
+and explanatory text fit. These are separate pinned runs, not a claim that all
+methods ran together on one final tree.
+
+Claude may confirm an exact resumed session in hello and become ready before
+emitting init/session, which happens after input. The controller now remembers
+that exact, provider-matched, non-private hello for the current generation.
+Claude readiness can use it without inventing a session event; other providers
+still require the observed session, and any observed mismatch refuses. The same
+check protects cold named delivery. Picked-history metadata alone remains
+insufficient: the actual-pipe fresh-fallback opposite sends nothing.
+
+The coordinator-authorized real check used an inactive throwaway drag-test
+session, backed up first and protected against writes, in an isolated registry.
+It reached exact hello/ready with zero session events and confirmed readiness,
+then stopped only its own CLI. No turn was sent, no live user message appeared,
+and the original session hash was unchanged. This verifies real pre-input
+handshake ordering, not provider completion, billing, installed recovery or
+owner-window behavior. Full hello fields and process closure are retained only
+in private evidence, not in this document.
+
+Integration remains blocked on review item 4: the hermetic runtime cohort still
+requires an environment opt-in and must become a real merge-batch gate. The
+fresh-object two-launch portion is now covered, but image byte counts alone are
+not visual assertions. Review item 5 is also open: consume-before-start can lose
+unstarted records on another launch, last-window-close teardown and silent
+mismatch/read-failure paths need explicit disposition, and unchanged snapshots
+are still written. None is waived by the first-three-findings checkpoint.
+No land, push, installation, full suite or owner App action is claimed.

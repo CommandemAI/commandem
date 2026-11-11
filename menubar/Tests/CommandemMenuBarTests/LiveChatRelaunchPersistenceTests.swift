@@ -86,4 +86,21 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         XCTAssertEqual(firstTake, [])
         XCTAssertEqual(secondTake, [])
     }
+    func testContinuationMarkerFollowsSessionAcrossTabsAndProjects() throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("claims")
+        XCTAssertTrue(LiveChatRelaunchFile.claimContinuation(tab, directory: directory))
+        XCTAssertFalse(LiveChatRelaunchFile.claimContinuation(tab, directory: directory))
+        let alias = LiveChatRelaunchPlan.Observed(project: "Harbor Alias", namespace: "Harbor Alias",
+            agent: "codex", account: "default", sessionID: "owned-exact-session", live: true, midTurn: true, privacy: "standard")
+        XCTAssertFalse(LiveChatRelaunchFile.claimContinuation(alias, directory: directory), "a different tab/project alias must not replay the same provider/account session")
+        let next = LiveChatRelaunchPlan.Observed(project: "Harbor", namespace: "Harbor", agent: "codex",
+            account: "default", sessionID: "different-owned-session", live: true, midTurn: true, privacy: "standard")
+        XCTAssertTrue(LiveChatRelaunchFile.claimContinuation(next, directory: directory))
+        let account = LiveChatRelaunchPlan.Observed(project: "Harbor", namespace: "Harbor", agent: "codex",
+            account: "different-owned-account", sessionID: "owned-exact-session", live: true, midTurn: true, privacy: "standard")
+        XCTAssertTrue(LiveChatRelaunchFile.claimContinuation(account, directory: directory))
+    }
+
 }

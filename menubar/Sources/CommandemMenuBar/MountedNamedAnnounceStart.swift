@@ -136,7 +136,7 @@ final class MountedNamedAnnounceStart: Equatable {
             else { refusedAfterClaim("the claimed startup is no longer eligible"); await acknowledge(false); return }
             if chat.canAcceptNamedAnnounce {
                 if !Self.exactSession(config.resume)
-                    || Data((chat.sessionID ?? "").utf8) != Data((config.resume ?? "").utf8) {
+                    || !chat.exactResumedSessionReady(config.resume ?? "") {
                     refusedAfterClaim("the exact saved session was not confirmed")
                     await acknowledge(false); return
                 }

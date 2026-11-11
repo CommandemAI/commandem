@@ -1,7 +1,8 @@
 import Foundation
 
-/// One filesystem worker and one coalesced frame. Unknown/stalled work keeps
-/// its slot, while UI observation and quit's finite callback remain responsive.
+/// One snapshot worker and one coalesced frame; continuation claims are bounded
+/// by recovery's two startup slots. Stalled I/O has no filesystem deadline, while
+/// UI observation and quit's finite callback remain responsive.
 @MainActor
 final class LiveChatRelaunchJournal {
     typealias Tab = LiveChatRelaunchPlan.Observed
@@ -40,6 +41,13 @@ final class LiveChatRelaunchJournal {
         guard !taken else { return [] }
         taken = true
         return previous
+    }
+
+    func claimContinuation(_ tab: Tab) async -> Bool {
+        let directory = directory
+        return await Task.detached(priority: .utility) {
+            LiveChatRelaunchFile.claimContinuation(tab, directory: directory)
+        }.value
     }
 
     func submit(_ tabs: [Tab]) {

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import CryptoKit
 
 /// Private metadata only; all callers execute these filesystem operations off
 /// the main actor. A successful take durably consumes the old frame before any
@@ -41,6 +42,26 @@ enum LiveChatRelaunchFile {
         guard tabs.count <= 128, tabs.allSatisfy({ $0.privacy == "standard" }), let dir = openDirectory(directory) else { return false }
         defer { close(dir) }
         return replace(tabs, dir: dir, now: now)
+    }
+
+    /// Exclusive durable marker survives frame replacement and future launches.
+    /// Never remove it on an automatic result, crash, or reattach.
+    static func claimContinuation(_ tab: LiveChatRelaunchPlan.Observed, directory: URL) -> Bool {
+        guard tab.privacy == "standard", let session = tab.sessionID, !session.isEmpty,
+              session != "@latest", session != "latest", let dir = openDirectory(directory) else { return false }
+        defer { close(dir) }
+        var identity = Data()
+        for value in [tab.agent, tab.account, session] {
+            let bytes = Data(value.utf8)
+            guard bytes.count <= 4096 else { return false }
+            identity.append(Data(String(bytes.count).utf8)); identity.append(0); identity.append(bytes)
+        }
+        let name = "continued-" + SHA256.hash(data: identity).map { String(format: "%02x", $0) }.joined() + ".claim"
+        let file = openat(dir, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard file >= 0 else { return false }
+        defer { close(file) }
+        var attrs = stat()
+        return fstat(file, &attrs) == 0 && safe(attrs) && fsync(file) == 0 && fsync(dir) == 0
     }
 
     private static func openDirectory(_ directory: URL) -> Int32? {

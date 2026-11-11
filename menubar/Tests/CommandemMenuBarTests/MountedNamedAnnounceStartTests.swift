@@ -563,6 +563,10 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                 var receiver = original.replacingOccurrences(of: "'provider':'codex'", with: "'provider':'claude'")
                 receiver = receiver.replacingOccurrences(of: "'incognito':False",
                     with: "'incognito':False,'project':sys.argv[-1],'account':'default'")
+                if exact {
+                    // Real Claude emits init/session only after the first input.
+                    receiver = receiver.replacingOccurrences(of: "print(json.dumps({'event':'session','session_id':'owned-mounted-session'}),flush=True)", with: "# no init/session before input")
+                }
                 if !exact {
                     receiver = receiver.replacingOccurrences(of: "'resumed':'owned-mounted-session'",
                         with: "'resumed':'','history_session':'owned-mounted-session'")

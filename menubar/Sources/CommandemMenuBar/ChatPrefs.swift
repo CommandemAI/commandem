@@ -894,7 +894,7 @@ enum ChatAutoContinuePrefs {
     // idle, closed, private, stopped and quota-blocked tabs do not gain a start.
     static let restartModeKey = "commandem.fullAutoRestartMode"
     static var restartMode: String {
-        TestPrefsOverride.defaults.string(forKey: restartModeKey) ?? "all"
+        TestPrefsOverride.defaults.string(forKey: restartModeKey) ?? "off"
     }
     // Fire a continuation on resume unless the user chose resume-only.
     static var shouldContinueOnRestart: Bool { restartMode != "off" }

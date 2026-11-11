@@ -1502,6 +1502,7 @@ final class CommandemChat {
     // double-restart class, mission m-b8e348b0). Write stays internal to this
     // instance; only stop()/start() mutate it.
     private(set) var generation = 0
+    @ObservationIgnored private var confirmedResumeSession: String?
     @ObservationIgnored private var exactResumeGeneration: Int?
     // Serial queue for writes to the proxy's stdin. FileHandle.write is a
     // BLOCKING write: a small text turn fits the OS pipe buffer and returns
@@ -2404,6 +2405,7 @@ final class CommandemChat {
                                 resume: resume, fork: fork, privacyMode: privacyMode) else { return }
         retireSavedHistory()
         generation &+= 1
+        confirmedResumeSession = nil
         exactResumeGeneration = requireExactResume ? generation : nil
         privacyOwnerClientGeneration = nil
         privacyOverrideUse = nil
@@ -5505,6 +5507,9 @@ final class CommandemChat {
     // (revived) instead of reattaching to a dead pane.
     var isRunning: Bool { process?.isRunning == true }
 
+#if DEBUG
+    @ObservationIgnored var handshakeForTesting: ((Data) -> Void)?
+#endif
     // handle is internal (not private) so @testable can reach it
     // for the chat-state-machine unit tests. The pipe reader is the
     // Strip Claude Code internal XML tags that leak into chat text.
@@ -5549,6 +5554,9 @@ final class CommandemChat {
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data) {
+#if DEBUG
+        handshakeForTesting?(data)
+#endif
         // Mission m-60289f3a: the unix-v1 attach bridge (cmd/commandem/
         // chat_transport_attach.go) interleaves its OWN sideband lines on
         // the same stdout as ordinary ChatEvent NDJSON -- deliberately
@@ -5656,6 +5664,13 @@ final class CommandemChat {
             }
             connected = true
             lastError = nil
+            if let requestedResume, !requestedResume.isEmpty, requestedResume != "@latest",
+               ev.provider == lastStartArgs?.agent, ev.incognito != true,
+               lastStartArgs?.privacyMode.usesEphemeralRetention != true,
+               Data((ev.resumed ?? "").utf8) == Data(requestedResume.utf8) {
+                confirmedResumeSession = requestedResume
+                LiveChatRelaunchRecovery.active?.observed(self)
+            }
             if exactResumeGeneration == generation,
                ev.provider != lastStartArgs?.agent
                 || (requestedResume.map { !$0.isEmpty && $0 != "@latest" && ev.resumed != $0 } ?? false) {
@@ -7901,12 +7916,20 @@ extension CommandemChat {
               Data(args.project.utf8) == Data(registryProject.utf8),
               Data(args.agent.utf8) == Data(registryAgent.utf8) else { return nil }
         return .init(project: args.project, namespace: registryPreferenceKey, agent: args.agent,
-            account: args.account, sessionID: sessionID, live: true, midTurn: busy, privacy: "standard",
+            account: args.account, sessionID: sessionID ?? confirmedResumeSession, live: true, midTurn: busy, privacy: "standard",
             awaitingDecision: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
             quotaBlocked: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity))
     }
     func showRelaunchInterruption(_ detail: String) {
         interruptedNotice = true; notice = detail
+    }
+    /// Claude can confirm exact resume in hello and ready without init/session
+    /// until input. History-only fallback is deliberately not confirmation.
+    func exactResumedSessionReady(_ session: String) -> Bool {
+        guard exactResumeGeneration == generation, canAcceptNamedAnnounce,
+              Data((confirmedResumeSession ?? "").utf8) == Data(session.utf8) else { return false }
+        if let sessionID { return Data(sessionID.utf8) == Data(session.utf8) }
+        return lastStartArgs?.agent == "claude"
     }
     func admitsRelaunchHistory(_ candidate: ChatStartupHistory.Candidate, path: String) -> Bool {
         guard ChatStartupHistory.isCurrent(candidate), let executable = ChatHistoryExecutableIdentity.inspect(path),
@@ -7918,7 +7941,8 @@ extension CommandemChat {
     func sendRelaunchContinuation(session: String, expectedGeneration: Int) -> Bool {
         guard generation == expectedGeneration, exactResumeGeneration == generation,
               relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
-              Data((sessionID ?? "").utf8) == Data(session.utf8), !busy,
+              exactResumedSessionReady(session), !busy,
+              ChatAutoContinuePrefs.isArmed(for: registryProject),
               ["all", "current"].contains(ChatAutoContinuePrefs.restartMode),
               !KillSentinel.active, quotaHold == nil, !Self.autoContinueQuotaHalt(rateLimit?.severity),
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,

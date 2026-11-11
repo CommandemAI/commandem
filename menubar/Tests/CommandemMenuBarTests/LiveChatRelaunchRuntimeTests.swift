@@ -181,6 +181,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         for mode in ["all", "current", "off"] {
             try await fixture { f in
                 f.defaults.set(mode, forKey: ChatAutoContinuePrefs.restartModeKey)
+                ChatAutoContinuePrefs.setArmed(true, for: f.project)
                 // Tab 1 is open but not the selected visible tab.
                 f.seed([f.observed(1, midTurn: true)])
                 let recovery = f.recovery()
@@ -452,6 +453,46 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             ChatRegistry.shared.existingViewState(key: f.keys[0])?.chatAgent = "gemini"
             XCTAssertTrue(ChatStartupHistory.visibleNamespaces(projects: [f.project]).contains(f.keys[0]))
             XCTAssertFalse(ChatStartupHistory.visible(projects: [f.project]).contains { $0.provider == "gemini" })
+        }
+    }
+
+    func testUnarmedInterruptedChatsDoNotSendAfterRestart() async throws {
+        try await fixture { f in
+            f.defaults.removeObject(forKey: ChatAutoContinuePrefs.restartModeKey)
+            XCTAssertEqual(ChatAutoContinuePrefs.restartMode, "off")
+            f.defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
+            ChatAutoContinuePrefs.setArmed(false, for: f.project)
+            f.seed([f.observed(1, midTurn: true)])
+            let recovery = f.recovery()
+            recovery.resume(model: f.model); await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls().count, 1)
+            XCTAssertTrue(f.calls("turns").isEmpty, "old All must not grant unarmed spend")
+        }
+    }
+    func testTwoFreshLaunchesCannotRepeatAContinuationForTheSameSession() async throws {
+        try await fixture { f in
+            f.defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
+            ChatAutoContinuePrefs.setArmed(true, for: f.project)
+            XCTAssertTrue(FileManager.default.createFile(atPath: f.root.appendingPathComponent("hold-result").path, contents: Data()))
+            f.seed([f.observed(1, midTurn: true)])
+            for launch in 0..<2 {
+                let recovery = f.recovery() // fresh journal and recovery on the SAME directory
+                recovery.resume(model: f.model); await recovery.waitForCompletion()
+                let received = await wait { f.calls("turns").count >= launch + 1 }
+                if launch == 0 {
+                    XCTAssertTrue(received)
+                    let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
+                    XCTAssertTrue(chat.busy, "the real receiver has an unfinished continuation")
+                    recovery.freezeForQuit([chat])
+                    await withCheckedContinuation { continuation in
+                        recovery.finishQuit { continuation.resume() }
+                    }
+                }
+                XCTAssertEqual(f.calls("turns").count, 1, "continuation must remain consumed across launches")
+                ChatRegistry.shared.stopAll()
+                ChatRegistry.shared.resetStartupHistoryForTesting()
+            }
+            XCTAssertEqual(f.calls().count, 2, "both launches should reattach")
         }
     }
 

@@ -480,7 +480,7 @@ extension CommandemChatTests {
         XCTAssertFalse(ChatAutoContinuePrefs.armedProjects().contains(proj), "cleared -> not enumerated")
     }
 
-    // The restart-mode policy: default aggressive ("all"), and the derived flags.
+    // Restart defaults to reattach-only; explicit legacy modes retain their flags.
     func testFullAutoRestartMode() {
         // ISOLATION: ChatAutoContinuePrefs.restartModeKey is GLOBAL with no
         // injectable `defaults` parameter -- routed through
@@ -494,7 +494,10 @@ extension CommandemChatTests {
             TestPrefsOverride.active = nil
             defaults.removePersistentDomain(forName: suiteName)
         }
-        XCTAssertEqual(ChatAutoContinuePrefs.restartMode, "all", "default aggressive")
+        XCTAssertEqual(ChatAutoContinuePrefs.restartMode, "off", "default spends no turn")
+        XCTAssertFalse(ChatAutoContinuePrefs.shouldResumeAllOnLaunch)
+        XCTAssertFalse(ChatAutoContinuePrefs.shouldContinueOnRestart)
+        defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
         XCTAssertTrue(ChatAutoContinuePrefs.shouldResumeAllOnLaunch)
         XCTAssertTrue(ChatAutoContinuePrefs.shouldContinueOnRestart)
 
