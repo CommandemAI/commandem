@@ -1773,6 +1773,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Refresh the 2026-10-29 pre-public privacy assessment: redacted tree/history scan, owner decisions and private history rehearsal"
     done = true
 
+  [[mission.task]]
+    id = "t-9e072d50"
+    title = "Resolve the recorded CodeEditLanguages license exception before native redistribution; retain pinned-dependency provenance"
+
+  [[mission.task]]
+    id = "t-c61d8dde"
+    title = "Qualify the exact combined post-talk release/export candidate with current privacy, artifact and full local checks after authorization"
+
   [[mission.comment]]
     text = "SCREENSHOT ACCURACY PASS (task 66.3) done 2026-09-06. Compared all six README images against freshly rendered snapshot-harness output (same fixtures, and dimensions matched EXACTLY for the direct replacements, confirming they are the same harness cases). REPLACED 4: overview (attention rows became cards with Snooze/Dismiss/Open; the command inlet gained a 4th tab, was reordered and moved BELOW attention; new Quota worker section; 'dirty' stat dropped), project-detail (tab row gained Shell + Board; new composer), roadmap-board (the old shipped image contained a VISIBLE RENDERING BUG -- 'com-man-dem' wrapping vertically and a mangled date '202 6-0 8-0 1' -- since fixed, plus status stripes and a progress bar), guided-new (pixel drift only; content identical). TWO NAMING DEFECTS found, not just staleness: (1) the HERO image was 'Mission Control', a pane since RENAMED to Command Center, and it still carried OLD 'polaris' BRANDING in its body text and a polaris/agent-etl branch name -- shipping that in a v1.0 handoff would show users the previous product name; removed, replaced by the current Command Center render. (2) The file named command-center.png actually depicted the BROADCAST pane, so its caption said 'Command Center' while the app now uses that name for a different pane -- renamed to broadcast.png with a matching caption. Also fixed a CAPTION/IMAGE MISMATCH independent of staleness: project-detail's caption promised 'an agent plan awaiting approval' that the image never showed (it showed an empty, still-connecting chat). NAMED REMAINDER, deliberately not papered over: broadcast.png is still the Jul-25 capture and is UNVERIFIED, because the Broadcast pane has NO case in the snapshot harness -- a gap against this repo's own 'a new or restyled view gets a snapshot case' rule. Adding that case is the follow-up; until then that one image is unconfirmed."
     at = "2026-09-07T04:16:47Z"
@@ -1856,16 +1864,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-10-29 assessment t-168dd7c4: docs/prepublic-sweep-2026-10-29.md pins ab2d65ee; 6235 tracked/archive files,5309 HEAD-reachable commits and1351 in5e9e0b6b..HEAD (prior4933 --all baseline not directly comparable). Eight opposed scanner/staging controls passed. Raw checks retained17 redact/28 export/35 history findings, statically classified fixture/prose/hash provenance; credential validity and rotation unverified. Unchanged canonical gate RED identity9/secret_pattern1; nine file treatments proposed only. Known3 email refs are two content introductions plus one removal, not personal author/committer metadata. Synthetic fresh-history and three-commit rewrite mechanics passed privately with no remotes/tags; no actual strip/rewrite/stage/publication/native/provider/push. Owner decisions and fresh gate required; release stays after2026-11-05 presentation. Evidence codex-oss-sweep-20261029."
     at = "2026-10-29T23:19:50Z"
-
-  [[mission.task]]
-    id = "t-9e072d50"
-    title = "Resolve the recorded CodeEditLanguages license exception before native redistribution; retain pinned-dependency provenance"
-    done = false
-
-  [[mission.task]]
-    id = "t-c61d8dde"
-    title = "Qualify the exact combined post-talk release/export candidate with current privacy, artifact and full local checks after authorization"
-    done = false
 
   [[mission.comment]]
     text = "Owner 2026-11-09 prioritized open-source readiness. Source-only inventory recovered the85-audit finding ledger and23 retained open/negative dispositions; this is not full qualification. Corrected README's stale private-helper requirement and universal denial-recovery wording to the actual repo-owned package and supported recorded paths, preserving the old section anchor. THIRD_PARTY_LICENSES intro now discloses its own existing unresolved CodeEditLanguages entry instead of claiming blanket permissive compatibility; no upstream/legal or redistribution decision was made. Existing completed release tasks remain historical. Fresh combined-tree/privacy/export qualification and the license disposition stay OPEN; no public action, history rewrite, install or visibility change authorized."
@@ -26262,6 +26260,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-dff14632"
     title = "Slice 3: qualify and deliver Rename and Reset through the existing named-mailbox binding, collision controls and full identity preservation"
 
+  [[mission.task]]
+    id = "t-e94bcd4c"
+    title = "Show exact permanent tab @names in hover and Copy @name without changing bindings"
+    done = true
+
   [[mission.comment]]
     text = "Slice 1 development validation: the original nine-method baseline convicted title replacement, missing idle identity and stale agent-only chip invalidation. Matching 101 methods now pass after separately evidenced cleanup/notification guards and two test-fixture corrections; the failed 101-method run is retained. Six safe capture-policy controls then produced exactly six expected assertions in two methods while four healthy controls passed, supporting a narrow nonactivating capture treatment. Eleven cheap artifact-assembly controls passed at unit-function scope; actual assembled capture, full qualification and delivery remain unproven. Source remains private; all three slice tasks stay open. Evidence: codex-chat-tab-redesign-20261103/."
     at = "2026-11-03T20:42:12Z"
@@ -26277,11 +26280,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner authorized delivery after released batch 4 and its seven-button project bar, superseding the original cutoff. The prepared source is adopted over released 5d7bce1a; the seven-button bar and pane routes remain incoming. Prior tests and failed capture attempts remain historical; fresh qualification and actual captures are required before delivery. All slice tasks remain open at this checkpoint."
     at = "2026-11-05T09:48:49Z"
-
-  [[mission.task]]
-    id = "t-e94bcd4c"
-    title = "Show exact permanent tab @names in hover and Copy @name without changing bindings"
-    done = true
 
   [[mission.comment]]
     text = "Owner 2026-11-09 explicitly prioritized permanent @name discoverability before release. Source mechanism: tab hover lacked name metadata and context menus exposed only moves/close; names already belong to exact project/full preference keys in the passive Go directory. Implementing byte-exact aliases, explicit unassigned/unavailable states and identity-fenced Copy without Rename/Reset or provider activity. Focused RED/GREEN and offscreen rendering remain pending; parent slice tasks stay open. Research is paused behind product work while the orchestrator is offline."
@@ -26392,7 +26390,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Plan pane redesign: from a cluttered list to a polished view"
   status = "next"
   note = "Trigger: owner 2026-11-06, 'the roadmap in general looks extremely cluttered rather than polished'. Evidence: real captures show every Mission row with progress dots, id, edit and move icons, Comments, Work in Chat, Launch, Tracker and delete always visible, plus several lines of raw agent notes; Commandem has 100+ open Missions. Plan: one or two line rows with status, title, real task progress and whether a check is set; actions on hover or selection with Launch and Work in Chat prominent; notes in a detail panel; a compact summary strip; Now and Next sections, Done collapsed; Overview card style. Constraint: this pane became a document to stop freezes, so measure scroll cost and idle rate against the current pane before landing, and write the affordance ledger first. Show the owner a real-data render before building. Screenshots use Kanban until this lands."
-  # Post-talk review progress: DEBUG-only SwiftUI proposal and four Plan fixture renders are private under docs/redesign-renders; no default change. Live data, full affordances and performance gates remain open before activation.
   issue = 0
 
 [[mission]]
@@ -26407,6 +26404,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Deliver the owner-approved post-talk queue privately"
   status = "now"
   note = "Owner 2026-11-07: review audit regressions, fix Overview Mission counts, build isolated chat checks, persistent fleet terminal, routed credentials, review-only Plan/Home renders, then receipt research. Commit each unit privately with focused gates; no land/push/install/provider turn. Units 1 and 2 corrected explicit manifest map replacement and first-open Overview counts. Unit 3 builds isolated chat checks, actual session binding, on-request Debrief and separate recorded-candidate totals; bad/good and refusal controls plus 86 focused native tests pass. Unit 4 validates the system screen holder across separate PTY clients, builds fleet/project attach and explicit-close controls, and passes 52 focused native tests. Unit 5 adds reference-only credential routing and exact project grants, with 10 focused Go and 41 native controls plus inspected unavailable/reference renders. Unit 6 supplies DEBUG-only Plan/Home proposals, eight inspected fixture renders and a production-route guard; defaults are unchanged. Private commits only. Receipt research checkpoint qualifies actual fake-provider, strict reader, append/crash, restore and two-process controls, plus 3 native adapter methods. Unsigned-log false passes and durability/disclosure failures are recorded in docs/receipt-research-status.md; all 330 matrix coordinates are indexed, 177 remain unrun. Follow-up lock, physical scope, exact historical field rewrite, rename/prune, fresh-process recovery and 6 native notification-decision plus 4 progress-transition tests qualify limited observations; valid-JSON/nonzero-exit retention fails. Real generated-hook pilot3 qualifies; six declared fake hook-failure policies reveal disclosure failures; native provider semantics stay unverified. Research task stays OPEN; no product security or full-study pass claimed."
+  issue = 0
 
   [[mission.task]]
     id = "t-9c5fc885"
@@ -26441,32 +26439,31 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-715930aa"
     title = "Complete unpaid receipt-research criteria"
-    done = false
-
-  [[mission.comment]]
-    text = "Owner priority 2026-11-09: pause receipt research until the queued product work is complete. The private research commits and all original failures remain; task t-715930aa stays OPEN with 177/330 unrun. Main Codex owns exact tab @name discovery and release/lifecycle review; side Codex owns privacy-to-Inbox then Sites source discovery. Original audit report recovered under orchestration/evidence/claude-lanes-20261103/audit-fixes-report.md; full qualification and integration remain unverified and unauthorized in this private queue."
-    at = "2026-11-10T01:40:03Z"
 
   [[mission.task]]
     id = "t-16e275e6"
     title = "Verify scoped Credentials Check across fresh CLI processes with owned reader"
     done = true
 
+  [[mission.task]]
+    id = "t-5e3c7a91"
+    title = "Wire credential grant enforcement into the provider path (grants are recorded but nothing consults them yet)"
+
+  [[mission.comment]]
+    text = "Owner priority 2026-11-09: pause receipt research until the queued product work is complete. The private research commits and all original failures remain; task t-715930aa stays OPEN with 177/330 unrun. Main Codex owns exact tab @name discovery and release/lifecycle review; side Codex owns privacy-to-Inbox then Sites source discovery. Original audit report recovered under orchestration/evidence/claude-lanes-20261103/audit-fixes-report.md; full qualification and integration remain unverified and unauthorized in this private queue."
+    at = "2026-11-10T01:40:03Z"
+
   [[mission.comment]]
     text = "Release-readiness source review showed existing Credentials tests did not prove a successful actual reader across CLI restarts. One focused real-main/Cobra lifecycle now passes:9 fresh commands, denied before grant/resolved after grant/denied after revoke, exactly1 owned fake-op call and3 matching reference-only receipts. Fixed synthetic value and diagnostic are absent from CLI output and known route/access records; private modes and exact Unicode workspace survive. No runtime-consumer migration is required by the original explicit Check scope. Live vaults, native clicks, other logs, transformed leakage and installed lifecycle remain unverified; no product treatment or provider call."
     at = "2026-11-10T02:08:32Z"
 
-  [[mission.task]]
-    id = "t-5e3c7a91"
-    title = "Wire credential grant enforcement into the provider path (grants are recorded but nothing consults them yet)"
-    done = false
-
 [[mission]]
   id = "m-32799f49"
-  title = "Make Watermarks Remover available as an optional Commandem file-write hook"
   design = "docs/design-watermarks-hook-plugin.md"
+  title = "Make Watermarks Remover available as an optional Commandem file-write hook"
   status = "now"
   note = "Owner 2026-11-09: 'can we support this as a plugin?' and 'we want the hook to be available within commandem'. Read-only upstream/local assessment finds a local PostToolUse check/clean hook, but current Commandem plugins have no hook contribution dispatcher. Build optional project-scoped Off/Check/Clean defaulting to Off with an unapplied Check draft, explicit cleaning, preserved permission/tier hooks, pinned external runtime and truthful per-agent coverage. No automatic service/model call, install or owner enablement. Claude native composition first; other adapters require authoritative file-completion and feedback proof. Current release-critical Chat/privacy repairs retain priority; research remains paused."
+  issue = 0
 
   [[mission.task]]
     id = "t-13d1e759"
@@ -26495,11 +26492,9 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner asked when the in-app hook would happen; implementation now runs in parallel with Chat/privacy. Four composer controls ran once: disabled healthy PASS, three untreated feature methods FAIL on missing addon/composition/ambiguity handling. Original output and source are retained. Backend binding and native owner controls are being prepared; no runtime installation, provider coverage or working-hook claim yet."
     at = "2026-11-10T02:57:36.294266Z"
 
-
   [[mission.comment]]
     text = "Private backend implementation now passes 28 focused Go methods and 58 subcases, with zero skips/failures. A reproduced last-wins JSON admission flaw had four expected RED cases and two healthy opposites; a narrow security-field parser makes the unchanged regression pass while ignored metadata remains admitted. Five actual receiver calls against pinned upstream scripts and local isolated Python prove ordinary/marked Check, explicit Clean exact-byte change, post-clean Check and unsupported input, with no provider/service/install. Native model8 and existing copy4 pass; mounted UI checks remain unresolved with all original failures retained, so native presentation, real provider delivery and installation are not claimed. Research stays paused."
     at = "2026-11-10T04:41:27.589205+00:00"
-
 
   [[mission.comment]]
     text = "The optional hook backend is privately committed as fbb950e2e with seven normal hooks passed and no install. The current native focused cohort closed with 13 of 14 methods passing: model8, copyguard4 and the complete Off/Check/Clean/unavailable light/dark render matrix. A validated public owned-host hit-test reader can observe ScrollView controls that child traversal omitted; original invalid calibrations remain retained and no product accessibility treatment was made. The action method reaches actual disabled Bind/Apply guards and its initial-status journal, but cannot select the bundle field before editing; zero versus ambiguous matches remains unknown and native Clean/Done dispatch remains unverified. Only that remaining method is under diagnosis, with the passed 13 preserved. Real provider feedback, full qualification and owner enablement remain open; research is paused."
@@ -26576,6 +26571,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Orderly two-XCTest-process witness passed: exact one method in each phase, one warm and three cold actual fake receivers, exact saved scope/SID restore, scoped nil-resume reconnect, explicit private refusal with no new child, and ordinary fresh opposite with distinct SID and old checked archive retained. Native exits zero in18.706s and3.498s, outer24.363s; source/artifact continuity and recorded closure verified independently. First warm fixture failure remains invalid and retained. This is not App/OS relaunch, crash durability, provider/Go scope gate or installed proof. Coordinator owns the separate review and full qualification; no further implementation starts here."
     at = "2026-11-10T19:44:31Z"
+
 [[mission]]
   id = "m-2917d597"
   design = "docs/design-post-talk-review-fixes.md"
@@ -26653,25 +26649,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Summary regression reproduced stale Verified count after a real workspace edit while Debrief said Unverified. With current-candidate recapture, the exact regression and two adjacent real-gate controls pass; original failure retained. All other review fixes and combined qualification remain pending."
     at = "2026-11-10T20:07:52Z"
+
 [[mission]]
   id = "m-88221897"
   title = "Automatic permanent chat names, explicit rename and always-visible session access"
   status = "now"
   note = "Owner requested automatic customizable tab names and reversed the hide-on-default session icon. Preserve all existing bindings; retain rename aliases for queued notes. Private focused implementation; no delivery."
   issue = 0
-  [[mission.comments]]
-    text = "Naming unit: three untreated backend controls failed, then automatic allocation/concurrency and retained rename aliases passed. Full announce package, CLI naming controls and 20 focused native naming/menu controls pass. Existing bindings and queued-note identities are preserved; private source only. Session-icon unit remains in progress."
-    at = "2026-11-10T23:18:29Z"
-
-  [[mission.comments]]
-    text = "Session icon: mounted untreated control failed only the six default-provider picks; explicit picks were healthy. Removing the hide-on-default condition makes all provider/pick checks pass; 37 session/composer checks pass and the Codex-default image was inspected. Existing Codex session-ID/restoration/list assertions passed, but its first-reply transcript assertion failed identically on the icon candidate and the old icon code (line106); retained as a baseline failure, not waived. Both units remain private with no install or owner App action."
-    at = "2026-11-10T23:24:35Z"
 
 [[mission]]
   id = "m-9cc08e31"
   title = "Restore truthful model labels and complete scrollable saved chats"
   status = "now"
   note = "Owner reported stale Claude alias labels and restored history stopping early. Read the local catalog through CLI without changing defaults; reproduce renderer and source paging limits before repair. Private focused red/green and normal commits only."
+  issue = 0
 
   [[mission.task]]
     id = "t-71abd920"
@@ -26687,4 +26678,9 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-71abd922"
     title = "Complete coordinator-owned combined qualification and delivery"
 
+[[mission]]
+  id = "m-50e4a6ae"
+  title = "Agent coverage: setup wizard, Gemini key route, local/Goose fixes, Copilot/Grok detection"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
