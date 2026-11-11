@@ -184,12 +184,11 @@ struct SettingsWindowView: View {
     @State private var showAgentModelManager = false
     @State private var agentSetupTarget: SettingsAgentSetupTarget?
     @State private var showLoadouts = false
-    // Grok Build is EXPERIMENTAL and intentionally outside ChatAgentPrefs.all
-    // (it is not a chat provider -- interactive terminal dispatch only), so
-    // it gets its own sign-in entry point rather than joining the agent rail
-    // "Set up agent…"/"Manage Profiles…" drives. ProviderAccountView is
-    // already generic over any provider string (owner request 2026-10-30).
+    // Grok Build remains experimental. Chat uses the watched Default mode
+    // with --approve; this section keeps its separate native sign-in route.
+    // Named account profiles and a discovered model catalog remain unavailable.
     @State private var showGrokSetup = false
+    static let grokSupportSummary = "Experimental chat with Default mode and approval cards. Sign in natively, then check status. No model catalog or named account profiles."
     // A plain (non-observed) reference: Settings only needs the resolved
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
@@ -513,7 +512,7 @@ struct SettingsWindowView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Grok Build (experimental)")
-                        Text("Interactive terminal dispatch only -- not a chat provider. Sign in natively, then check the connection; no model catalog or account profiles yet.")
+                        Text(Self.grokSupportSummary)
                             .font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
