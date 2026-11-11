@@ -36,11 +36,14 @@ type planSnapshot struct {
 	Campaigns     []roadmap.CampaignCard `json:"campaigns"`
 	Committed     []weekCommitment       `json:"committed"`
 	NeedsYou      []inboxItem            `json:"needs_you"`
-	Usage         fleetUsageReport       `json:"usage"`
-	Resources     []planResourceCapacity `json:"resource_capacity"`
-	SourceMS      map[string]int64       `json:"source_ms"`
-	SourceErrors  map[string]string      `json:"source_errors,omitempty"`
-	InboxCoverage *planInboxCoverage     `json:"inbox_coverage,omitempty"`
+	ActiveNow     []planActiveWork       `json:"active_now"`
+	// MissionLastRun maps "Project@m-id" to the newest run/receipt time.
+	MissionLastRun map[string]string      `json:"mission_last_run"`
+	Usage          fleetUsageReport       `json:"usage"`
+	Resources      []planResourceCapacity `json:"resource_capacity"`
+	SourceMS       map[string]int64       `json:"source_ms"`
+	SourceErrors   map[string]string      `json:"source_errors,omitempty"`
+	InboxCoverage  *planInboxCoverage     `json:"inbox_coverage,omitempty"`
 }
 
 type planCollectors struct {
@@ -50,6 +53,9 @@ type planCollectors struct {
 	usage         func(time.Time) (fleetUsageReport, error)
 	resources     func(context.Context) ([]planResourceCapacity, error)
 	inboxCoverage *planInboxCoverage
+	// activity derives Active now and last-run times from the loaded
+	// Missions; nil in collectors that do not supply it.
+	activity func([]roadmap.MissionCard, time.Time) ([]planActiveWork, map[string]string, error)
 }
 
 func defaultPlanCollectors(now time.Time) planCollectors {
@@ -74,22 +80,25 @@ func defaultPlanCollectors(now time.Time) planCollectors {
 			return readFleetUsage(at), nil
 		},
 		resources: readPlanResourceCapacity,
+		activity:  readPlanActivity,
 	}
 }
 
 func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) planSnapshot {
 	snapshot := planSnapshot{
-		SchemaVersion: planSchemaVersion,
-		GeneratedAt:   now.UTC(),
-		Week:          isoWeekID(now),
-		Missions:      []roadmap.MissionCard{},
-		Campaigns:     []roadmap.CampaignCard{},
-		Committed:     []weekCommitment{},
-		NeedsYou:      []inboxItem{},
-		Resources:     []planResourceCapacity{},
-		SourceMS:      map[string]int64{},
-		SourceErrors:  map[string]string{},
-		InboxCoverage: collectors.inboxCoverage,
+		SchemaVersion:  planSchemaVersion,
+		GeneratedAt:    now.UTC(),
+		Week:           isoWeekID(now),
+		Missions:       []roadmap.MissionCard{},
+		Campaigns:      []roadmap.CampaignCard{},
+		Committed:      []weekCommitment{},
+		NeedsYou:       []inboxItem{},
+		ActiveNow:      []planActiveWork{},
+		MissionLastRun: map[string]string{},
+		Resources:      []planResourceCapacity{},
+		SourceMS:       map[string]int64{},
+		SourceErrors:   map[string]string{},
+		InboxCoverage:  collectors.inboxCoverage,
 	}
 
 	var mu sync.Mutex
@@ -152,6 +161,19 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 		return err
 	})
 	wg.Wait()
+
+	if collectors.activity != nil {
+		active, last, err := collectors.activity(snapshot.Missions, now)
+		if active != nil {
+			snapshot.ActiveNow = active
+		}
+		if last != nil {
+			snapshot.MissionLastRun = last
+		}
+		if err != nil {
+			snapshot.SourceErrors["activity"] = err.Error()
+		}
+	}
 
 	sort.Slice(snapshot.Missions, func(i, j int) bool {
 		if snapshot.Missions[i].Project != snapshot.Missions[j].Project {

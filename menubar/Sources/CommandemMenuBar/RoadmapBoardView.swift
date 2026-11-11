@@ -64,6 +64,7 @@ struct RoadmapBoardView: View {
     var previewSourceErrors: [String: String]? = nil
     var previewPlanMode: String? = nil
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
+    var previewActiveNow: [ActiveNowItem]? = nil
     var previewResourceCapacity: [CommandemRoadmapBoard.ResourceCapacityRow]? = nil
     var previewScenario: PlanScenarioDocument? = nil
     var previewLocalCommentCounts: [String: Int]? = nil
@@ -127,6 +128,10 @@ struct RoadmapBoardView: View {
     @State private var needsYouCount = 0
     @State private var sourceErrors: [String: String] = [:]
     @State private var capacityRows: [CommandemRoadmapBoard.CapacityRow] = []
+    // Active now + last-run times from `plan --json` (the refresh Plan already
+    // performs). Assigned only on change; the Activity sort reads them.
+    @State private var activeNow: [ActiveNowItem] = []
+    @State private var missionLastRun: [String: String] = [:]
     @State private var resourceCapacityRows: [CommandemRoadmapBoard.ResourceCapacityRow] = []
     @State private var loadError: String?
     @State private var actionOutcome: PlanActionOutcome?
@@ -206,15 +211,37 @@ struct RoadmapBoardView: View {
         // planSort. `.workflow` reproduces the scope filter's own order
         // (today's behavior) exactly.
         guard planSort != .workflow else { return scoped }
-        return RoadmapSortMenu.sorted(scoped, keys: Self.cardSortKey, mode: planSort)
+        let ranks = planSort == .activity ? ActiveNow.ranks(activeNow) : [:]
+        let lastRun = planSort == .activity ? missionLastRun : [:]
+        return RoadmapSortMenu.sorted(scoped, keys: {
+            Self.cardSortKey($0, activityRanks: ranks, lastRun: lastRun)
+        }, mode: planSort)
     }
 
     /// One Mission card's RoadmapSortMenu.SortKey. `stepIndex` is the
     /// derived `step.step_index` that `roadmap --board --json` attaches; nil
     /// (no `step` on the card) sorts LAST in Step mode, never as step 0.
     static func cardSortKey(_ c: CommandemRoadmapBoard.Mission) -> RoadmapSortMenu.SortKey {
+        cardSortKey(c, activityRanks: [:], lastRun: [:])
+    }
+
+    static func cardSortKey(_ c: CommandemRoadmapBoard.Mission,
+                            activityRanks: [String: Int],
+                            lastRun: [String: String]) -> RoadmapSortMenu.SortKey {
         RoadmapSortMenu.SortKey(pinned: c.pinned ?? false, priority: c.priority, due: c.due,
-                                 stepIndex: c.step?.step_index, updatedAt: c.lastCommentAt)
+                                 stepIndex: c.step?.step_index, updatedAt: c.lastCommentAt,
+                                 activityRank: activityRanks[c.ref], lastRunAt: lastRun[c.ref])
+    }
+
+    /// Active now's one action per row, over existing routes only: Approve
+    /// opens the approvals inbox, Debrief the run's Debrief, Watch the Agents
+    /// pane. Nothing here starts, approves or dispatches work by itself.
+    private func openActive(_ item: ActiveNowItem) {
+        switch item.action {
+        case "approve": model.pendingWindowCommand = "approvals"
+        case "debrief": model.openDebrief(runID: item.runID)
+        default: model.pendingWindowCommand = WorkPane.agents.command
+        }
     }
 
     private var selectedCard: CommandemRoadmapBoard.Mission? {
@@ -372,6 +399,9 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
+            if planContextState == .available && !activeNow.isEmpty {
+                ActiveNowSection(items: activeNow, onAction: openActive)
+            }
             if planContextState == .available && (!capacityRows.isEmpty || !resourceCapacityRows.isEmpty) { capacityStrip }
 
             if loading {
@@ -457,6 +487,7 @@ struct RoadmapBoardView: View {
             }
             recomputeColumns()
         }
+        .onChange(of: planSortRaw) { _ in recomputeColumns() }
         .onChange(of: modeRaw) { _ in
             recomputeColumns()
             if refreshFixture == nil && modeRaw == Mode.board.rawValue { Task { await refresh() } }
@@ -504,6 +535,7 @@ struct RoadmapBoardView: View {
                 sourceErrors = previewSourceErrors ?? [:]
                 planContextState = .available
                 capacityRows = previewCapacity ?? []
+                activeNow = previewActiveNow ?? []
                 resourceCapacityRows = previewResourceCapacity ?? []
                 scenario = previewScenario ?? PlanScenarioDocument()
                 if let previewLocalCommentCounts {
@@ -1909,6 +1941,9 @@ struct RoadmapBoardView: View {
             if needsYouCount != plan.needsYouCount { needsYouCount = plan.needsYouCount }
             if sourceErrors != plan.sourceErrors { sourceErrors = plan.sourceErrors }
             if capacityRows != plan.capacity { capacityRows = plan.capacity }
+            if activeNow != plan.activeNow { activeNow = plan.activeNow }
+            if missionLastRun != plan.missionLastRun { missionLastRun = plan.missionLastRun }
+            if planSort == .activity { recomputeColumns() }
             if resourceCapacityRows != plan.resourceCapacity { resourceCapacityRows = plan.resourceCapacity }
             setPlanContextState(.available)
             let message: String? = board == nil ? "Direct roadmap read is unavailable. Showing roadmap data from Plan." : nil
