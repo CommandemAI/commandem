@@ -62,6 +62,9 @@ struct ChatSavedHistoryHeaderState {
     var title: String { browsing ? "Viewing saved messages" : "Saved messages" }
     var latestTitle: String { "Back to latest" }
     var collapsesDetails: Bool { true }
+    /// Idle (not browsing, nothing to report): the header draws nothing.
+    /// "Browse saved history" lives in the pane's overflow menu (ChatHeaderMenu).
+    var hasVisibleContent: Bool { browsing || detail != nil }
 }
 
 struct ChatSavedHistoryHeader: View {
@@ -74,6 +77,10 @@ struct ChatSavedHistoryHeader: View {
     @State private var detailsExpanded = false
 
     var body: some View {
+        if state.hasVisibleContent { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: Space.sm) {
                 Label(state.title, systemImage: "clock.arrow.circlepath")
@@ -83,9 +90,6 @@ struct ChatSavedHistoryHeader: View {
                     Button(state.latestTitle, action: onLatest).foregroundStyle(Color.accentColor)
                 }
                 Spacer(minLength: 0)
-                if !state.browsing {
-                    Button("Browse saved history", action: onBrowse).disabled(!state.available)
-                }
             }
             if state.detail != nil || (state.browsing && (state.older || state.newer || state.retry)) {
                 DisclosureGroup("History details", isExpanded: $detailsExpanded) {

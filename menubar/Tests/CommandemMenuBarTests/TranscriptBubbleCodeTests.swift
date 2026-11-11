@@ -63,10 +63,31 @@ final class TranscriptBubbleCodeTests: XCTestCase {
         }
     }
 
-    func testUserProseStaysRightAligned() {
+    func testMultiParagraphUserProseIsLeftAlignedInsideBubble() {
         let m = CommandemChat.ChatMessage(role: "user", text: body)
         let frag = TranscriptDoc.fragment(m, style: style)
         let r = (frag.string as NSString).range(of: "then")
+        let ps = frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertEqual(ps?.alignment, .natural, "multi-line text in a bubble reads left-aligned")
+        XCTAssertGreaterThanOrEqual(ps?.firstLineHeadIndent ?? 0, TranscriptDoc.bubbleInset,
+                                    "the bubble itself stays on the trailing side")
+    }
+
+    func testBulletedUserMessageKeepsBulletsWithTheirText() {
+        let m = CommandemChat.ChatMessage(role: "user",
+            text: "Please do these:\n\n- first thing to fix\n- second thing to fix\n- third")
+        let frag = TranscriptDoc.fragment(m, style: style)
+        for needle in ["first thing", "second thing", "Please do"] {
+            let r = (frag.string as NSString).range(of: needle)
+            let ps = frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle
+            XCTAssertEqual(ps?.alignment, .natural, needle)
+        }
+    }
+
+    func testSingleLineShortUserMessageStaysRightAligned() {
+        let m = CommandemChat.ChatMessage(role: "user", text: "keep cracking the 404")
+        let frag = TranscriptDoc.fragment(m, style: style)
+        let r = (frag.string as NSString).range(of: "keep")
         let ps = frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle
         XCTAssertEqual(ps?.alignment, .right)
     }
