@@ -239,6 +239,33 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				agentName)
 			return 2
 		}
+		// Grok Build has exactly one qualified posture (default mode, standard
+		// autonomy, no elevation/override). chat's own fallbacks (bypass mode,
+		// guarded autonomy) and the desktop's COMMANDEM_CHAT_* env are not an
+		// explicit request, so select the qualified posture for them and say
+		// so; an explicit command-line flag is left alone and still refused.
+		grokEnvElevation := true
+		if agentName == "grok" {
+			var adjusted []string
+			if !cmd.Flags().Changed("mode") && mode != "default" {
+				mode = "default"
+				adjusted = append(adjusted, "default mode")
+			}
+			if !cmd.Flags().Changed("autonomy") && agents.ParseAutonomyTier(autonomy) != agents.AutonomyStandard {
+				autonomy = "standard"
+				adjusted = append(adjusted, "standard autonomy")
+			}
+			if !cmd.Flags().Changed("allow-elevated") && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1" {
+				adjusted = append(adjusted, "no elevation")
+			}
+			if !cmd.Flags().Changed("allow-override") && os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1" {
+				adjusted = append(adjusted, "no override")
+			}
+			grokEnvElevation = false
+			if len(adjusted) > 0 {
+				fmt.Fprintf(os.Stderr, "commandem: grok: using %s (the only qualified Grok Build posture; pass an explicit flag to be refused instead).\n", strings.Join(adjusted, ", "))
+			}
+		}
 		// Disclose the safety posture honestly: codex/gemini run under their OWN
 		// sandbox model (NOT commandem's claude-specific denylist), but commandem maps
 		// the permission mode to a real floor. Logged to stderr every run (the app
@@ -357,8 +384,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			Effort:                effort,
 			MemLimitMB:            resolveMemLimit(cfg),
 			InteractiveApproval:   approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
-			AllowElevated:         allowElevated || os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1",
-			AllowOverride:         allowOverride || os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1",
+			AllowElevated:         allowElevated || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1"),
+			AllowOverride:         allowOverride || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1"),
 			Autonomy:              agents.ParseAutonomyTier(autonomy),
 			HandoffFromSession:    handoffFromSession,
 			HandoffFromAgent:      handoffFromAgent,
