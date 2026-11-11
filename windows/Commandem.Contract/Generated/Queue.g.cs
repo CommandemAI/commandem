@@ -75,6 +75,15 @@ public sealed record RunRow
 
     [JsonPropertyName("swarm_worker")]
     public string? SwarmWorker { get; init; }
+
+    [JsonPropertyName("agent")]
+    public string? Agent { get; init; }
+
+    [JsonPropertyName("mission_ref")]
+    public string? MissionRef { get; init; }
+
+    [JsonPropertyName("enqueued_at")]
+    public string? EnqueuedAt { get; init; }
 }
 
 public sealed record ReceiptSummary

@@ -7,11 +7,14 @@ import { formatAge } from "../format/labels";
 import {
   appendStreamingDelta as reduceAppendDelta,
   applyStreamingActivity,
+  ensureMessageIds,
   finishStreamingRequest,
   finalizeAssistantMessage as reduceFinalize,
   type LiveChatMessage,
 } from "../state/chatReducer";
+import { classifyChatFailure, describeChatFailure, dispatchGate, DISPATCH_GATE_MESSAGES } from "../state/dispatchGate";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { shouldLoadHistory } from "../state/chatSession";
 import { NEW_CHAT_SESSION, navigate, type Route } from "../state/router";
 
 type ChatRoute = Extract<Route, { screen: "chat" }>;
@@ -24,8 +27,9 @@ export function ChatScreen(props: {
   route: ChatRoute;
   projects: ProjectRow[];
   deviceScope: string;
+  allowDispatch?: boolean;
 }): React.ReactElement {
-  const { api, route, projects, deviceScope } = props;
+  const { api, route, projects, deviceScope, allowDispatch = true } = props;
   if (!("project" in route)) {
     return <ChatProjectPicker projects={projects} />;
   }
@@ -39,6 +43,7 @@ export function ChatScreen(props: {
       project={route.project}
       initialSession={route.session}
       deviceScope={deviceScope}
+      allowDispatch={allowDispatch}
     />
   );
 }
@@ -154,24 +159,42 @@ function ChatTranscript(props: {
   project: string;
   initialSession: string;
   deviceScope: string;
+  allowDispatch: boolean;
 }): React.ReactElement {
-  const { api, project, initialSession, deviceScope } = props;
+  const { api, project, initialSession, deviceScope, allowDispatch } = props;
   const isNew = initialSession === NEW_CHAT_SESSION;
   const [resumeId, setResumeId] = useState(isNew ? "" : initialSession);
-  const [messages, setMessages] = useState<LiveChatMessage[]>([]);
+  const [messages, setMessagesRaw] = useState<LiveChatMessage[]>([]);
+  // Every write goes through ensureMessageIds so a row's React key follows
+  // the message itself (stable across streaming -> final), never its index.
+  const setMessages = (u: LiveChatMessage[] | ((prev: LiveChatMessage[]) => LiveChatMessage[])) =>
+    setMessagesRaw((prev) => ensureMessageIds(typeof u === "function" ? u(prev) : u));
+  const bottomRef = useRef<HTMLDivElement | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(!isNew);
   const [error, setError] = useState<string | null>(null);
   const [lastSendKey, setLastSendKey] = useState<string | null>(null);
   const streamingTextRef = useRef("");
+  // Session id this view created itself (from a `session` event); its URL
+  // update must not trigger a history fetch.
+  const ownSessionRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   const requestCounterRef = useRef(0);
   const activeRequestRef = useRef<string | null>(null);
-  const canDispatch = deviceScope === "dispatch";
+  const gate = dispatchGate(allowDispatch, deviceScope);
+  const canDispatch = gate === "ok";
+
+  // Keep the newest message in view as the transcript grows or streams.
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView?.({ block: "end" });
+  }, [messages, sending]);
 
   useEffect(() => {
-    if (isNew) return;
+    if (!shouldLoadHistory(initialSession, ownSessionRef.current)) {
+      setLoadingHistory(false);
+      return;
+    }
     let cancelled = false;
     setLoadingHistory(true);
     api
@@ -212,22 +235,35 @@ function ChatTranscript(props: {
     setMessages((prev) => finishStreamingRequest(prev, requestID));
   }
 
+  function stop() {
+    abortRef.current?.abort();
+  }
+
   async function send(text: string, key?: string) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
-    if (!canDispatch) {
-      setError("This device is read-only (scope=read). Send from your Mac or iPhone, or re-pair with dispatch scope.");
+    if (gate !== "ok") {
+      setError(DISPATCH_GATE_MESSAGES[gate]);
       return;
     }
+    const isRetry = key !== undefined;
     const idempotencyKey = key ?? newIdempotencyKey();
     setLastSendKey(idempotencyKey);
     setError(null);
     setSending(true);
-    setDraft("");
+    if (!isRetry) setDraft("");
     const requestID = String(++requestCounterRef.current);
     activeRequestRef.current = requestID;
     streamingTextRef.current = "";
-    setMessages((prev) => [...prev, { role: "user", text: trimmed, clientRequest: requestID }]);
+    // A retry re-sends the bubble already on screen: re-tag it for this
+    // request instead of appending a second copy of the same message.
+    setMessages((prev) => {
+      const last = prev[prev.length - 1];
+      if (isRetry && last?.role === "user" && last.text === trimmed) {
+        return [...prev.slice(0, -1), { ...last, clientRequest: requestID }];
+      }
+      return [...prev, { role: "user", text: trimmed, clientRequest: requestID }];
+    });
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -264,6 +300,7 @@ function ChatTranscript(props: {
               break;
             case "session":
               if (typeof event.session_id === "string" && event.session_id) {
+                ownSessionRef.current = event.session_id;
                 setResumeId(event.session_id);
                 // Silent URL reconciliation for shareability -- does not
                 // remount ChatTranscript (its parent keys it by PROJECT
@@ -286,11 +323,18 @@ function ChatTranscript(props: {
         controller.signal,
       );
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        // duplicate idempotency key -- a retry of a turn already in flight
-        // elsewhere; not a user-facing error.
+      if (controller.signal.aborted) {
+        // The user pressed Stop: not an error. The server cancels the agent
+        // when the request closes.
+        setError(null);
       } else {
-        setError(err instanceof ApiError ? err.message : "Lost the connection mid-turn.");
+        const status = err instanceof ApiError ? err.status : undefined;
+        const kind = classifyChatFailure(status, err instanceof ApiError ? err.message : "");
+        setError(describeChatFailure(kind, err instanceof ApiError ? err.message : ""));
+        if (kind === "duplicate" && resumeId) {
+          // The server already ran this attempt: show what it produced.
+          api.getSessionMessages(project, resumeId).then((resp) => setMessages(resp.messages ?? [])).catch(() => {});
+        }
       }
     } finally {
       const ownsLatestRequest = activeRequestRef.current === requestID || activeRequestRef.current === null;
@@ -315,12 +359,7 @@ function ChatTranscript(props: {
         </button>
         <span className="chat-transcript-project">{project}</span>
       </div>
-      {!canDispatch && (
-        <div className="banner banner-info">
-          This device is read-only (scope=read). Approve/send from your Mac or iPhone, or re-pair this device
-          with dispatch scope.
-        </div>
-      )}
+      {gate !== "ok" && <div className="banner banner-info">{DISPATCH_GATE_MESSAGES[gate]}</div>}
       {error && (
         <div className="banner banner-error">
           {error}
@@ -329,7 +368,8 @@ function ChatTranscript(props: {
               type="button"
               className="btn btn-secondary chat-retry"
               onClick={() => {
-                const text = messages[messages.length - 1]?.role === "user" ? messages[messages.length - 1].text : "";
+                const lastUser = [...messages].reverse().find((m) => m.role === "user");
+                const text = lastUser?.text ?? "";
                 if (text) void send(text, lastSendKey);
               }}
             >
@@ -348,7 +388,7 @@ function ChatTranscript(props: {
         ) : (
           messages.map((m, i) => (
             <ChatMessageBubble
-              key={i}
+              key={m.id ?? i}
               message={m}
               onSendOption={canDispatch ? (text) => void send(text) : undefined}
               optionsDisabled={sending}
@@ -360,6 +400,7 @@ function ChatTranscript(props: {
             &hellip;
           </div>
         )}
+        <div ref={bottomRef} />
       </div>
       <form
         className="chat-compose"
@@ -374,8 +415,8 @@ function ChatTranscript(props: {
         <textarea
           id="chat-compose-input"
           value={draft}
-          disabled={!canDispatch || sending}
-          placeholder={canDispatch ? "Message..." : "Read-only device"}
+          disabled={!canDispatch}
+          placeholder={canDispatch ? "Message..." : gate === "server_off" ? "Dispatch is off" : "Read-only device"}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -384,9 +425,15 @@ function ChatTranscript(props: {
             }
           }}
         />
-        <button type="submit" className="btn btn-primary" disabled={!canDispatch || sending || !draft.trim()}>
-          Send
-        </button>
+        {sending ? (
+          <button type="button" className="btn btn-danger chat-stop" aria-label="Stop the agent" onClick={stop}>
+            Stop
+          </button>
+        ) : (
+          <button type="submit" className="btn btn-primary" disabled={!canDispatch || !draft.trim()}>
+            Send
+          </button>
+        )}
       </form>
     </div>
   );

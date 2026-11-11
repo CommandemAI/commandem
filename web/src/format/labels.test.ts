@@ -16,7 +16,10 @@ import {
   formatMissionStatus,
   formatReceiptStats,
   formatRunPhase,
+  formatRunAgent,
+  formatRunMission,
   formatRunTask,
+  formatRunTime,
   formatSwarmStatus,
   formatSwarmSubtitle,
   formatSwarmVerdict,
@@ -414,4 +417,36 @@ test("formatSwarmWorkerStats: turns/cost/duration joined, omitting absent fields
 
 test("formatSwarmSubtitle: origin + worker counts in plain language", () => {
   assert.equal(formatSwarmSubtitle(makeSwarmRow({ origin: "orchestrate" })), "Orchestrate · No workers yet");
+});
+
+test("formatRunAgent / formatRunMission / formatRunTime: plain words, empty when unknown", () => {
+  assert.equal(formatRunAgent("codex"), "Codex");
+  assert.equal(formatRunAgent("acp:custom"), "acp:custom");
+  assert.equal(formatRunAgent(""), "");
+  assert.equal(formatRunMission("alpha@m-12345678"), "Mission m-12345678");
+  assert.equal(formatRunMission("alpha#3"), "Mission #3");
+  assert.equal(formatRunMission(undefined), "");
+  assert.equal(formatRunTime(makeRunRow({})), "");
+  assert.equal(formatRunTime(makeRunRow({ enqueued_at: new Date().toISOString() })), "Queued just now");
+  assert.equal(formatRunTime(makeRunRow({ started_at: new Date().toISOString() })), "Started just now");
+});
+
+import { readFileSync } from "node:fs";
+
+// Trigger: design review. INBOX_KIND_LABELS lacked blocked, reminder and
+// conflict, so those rows fell back to the generic "Needs you" badge. The
+// wire vocabulary has one source of truth, contract/vocab.json; every kind in
+// it must have its own plain-language label (never the fallback).
+test("formatInboxKind: every inbox kind in contract/vocab.json has its own label", () => {
+  const vocab = JSON.parse(readFileSync("../contract/vocab.json", "utf8")) as { inbox_kinds: string[] };
+  assert.ok(vocab.inbox_kinds.length >= 8);
+  const seen = new Set<string>();
+  for (const kind of vocab.inbox_kinds) {
+    const label = formatInboxKind(kind);
+    assert.notEqual(label, "Needs you", `${kind} fell back to the generic label`);
+    assert.doesNotMatch(label, /_|[a-z]+-[a-z]+-/, kind);
+    seen.add(label);
+  }
+  assert.equal(seen.size, vocab.inbox_kinds.length, "two kinds share one label");
+  assert.equal(formatInboxKind("something-new"), "Needs you");
 });

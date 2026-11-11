@@ -3,6 +3,8 @@ import type { ApiClient } from "../api/client";
 import { ApiError } from "../api/client";
 import type { ProjectDetail } from "../api/types";
 import { ActionButton } from "../components/ActionButton";
+import { ProjectActions } from "../components/ProjectActions";
+import type { DispatchGate } from "../state/dispatchGate";
 import { StalenessLabel } from "../components/StalenessLabel";
 import { formatGitState } from "../format/labels";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
@@ -13,8 +15,9 @@ export function ProjectDetailScreen(props: {
   api: ApiClient;
   name: string;
   resource: PolledResource<ProjectDetail>;
+  gate: DispatchGate;
 }): React.ReactElement {
-  const { api, name, resource } = props;
+  const { api, name, resource, gate } = props;
   useResourceLifecycle(resource);
   const state = useResource(resource);
 
@@ -84,10 +87,13 @@ export function ProjectDetailScreen(props: {
         </section>
       )}
 
-      <div className="card-actions detail-actions">
-        <ActionButton label="Mute" onClick={() => handleDispatch("ack")} />
-        <ActionButton label="Snooze" onClick={() => handleDispatch("snooze")} />
-        <ActionButton label="Open" variant="primary" onClick={() => handleDispatch("open")} />
+      <div className="detail-actions">
+        <ProjectActions
+          project={name}
+          gate={gate}
+          onChat={() => navigate({ screen: "chat", project: name })}
+          onDispatch={(action) => void handleDispatch(action)}
+        />
       </div>
 
       {detail.git_branch && (

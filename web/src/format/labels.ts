@@ -85,6 +85,9 @@ export function formatRunPhase(phase?: string): string {
 const INBOX_KIND_LABELS: Record<string, string> = {
   approval: "Approval needed",
   plan: "Plan ready for review",
+  blocked: "Blocked",
+  reminder: "Reminder",
+  conflict: "Sync conflict",
   killed: "Run stopped",
   review: "Pull request to review",
   run: "Run finished",
@@ -178,6 +181,42 @@ export function formatDurationSeconds(seconds: number): string {
 export function formatRunTask(run: RunRow): string {
   const t = run.task?.trim();
   return t || "(no task description)";
+}
+
+const AGENT_LABELS: Record<string, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  gemini: "Gemini",
+  antigravity: "Antigravity",
+  local: "Local model",
+  grok: "Grok",
+};
+
+/** The engine behind a run, in plain words. Empty = the default engine, so
+ * the row says nothing rather than guessing. */
+export function formatRunAgent(agent?: string): string {
+  if (!agent) return "";
+  return AGENT_LABELS[agent] ?? agent;
+}
+
+/** "alpha@m-12345678" -> "Mission m-12345678" (the project is already the
+ * row's own title). The legacy "<project>#<n>" alias reads "Mission #n".
+ * Empty when the run has no Mission link. */
+export function formatRunMission(ref?: string): string {
+  if (!ref) return "";
+  const at = ref.lastIndexOf("@");
+  if (at >= 0 && at < ref.length - 1) return `Mission ${ref.slice(at + 1)}`;
+  const hash = ref.lastIndexOf("#");
+  if (hash >= 0 && hash < ref.length - 1) return `Mission #${ref.slice(hash + 1)}`;
+  return "";
+}
+
+/** When a run last moved: "Started 5m ago" once running, "Queued 2h ago"
+ * while still staged. Empty when the server sent neither timestamp. */
+export function formatRunTime(run: RunRow): string {
+  if (run.started_at) return `Started ${formatAge(run.started_at)}`;
+  if (run.enqueued_at) return `Queued ${formatAge(run.enqueued_at)}`;
+  return "";
 }
 
 /** A Mission due-date label, plus whether it should be flagged overdue/due
