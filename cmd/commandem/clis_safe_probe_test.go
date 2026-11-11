@@ -22,6 +22,9 @@ func TestCLIProbeVersionContracts(t *testing.T) {
 		{"grok", "Grok Build 1.0.70-alpha.1\n", "1.0.70-alpha.1"},
 		{"antigravity", "1.4.11\n", "1.4.11"},
 		{"copilot", "GitHub Copilot CLI 1.0.105\n", "1.0.105"},
+		// copilot 1.0.109 prints a trailing period and an update hint line.
+		{"copilot", "GitHub Copilot CLI 1.0.109.\nRun 'copilot update' to check for updates.\n", "1.0.109"},
+		{"copilot", "GitHub Copilot CLI 1.0.109.\nsomething unexpected\n", ""},
 		{"aider", "aider v0.86.1\n", "0.86.1"},
 		{"goose", "goose 1.51.0\n", "1.51.0"},
 		{"gh", "gh version 2.90.0 (2026-10-28)\n", "2.90.0"},
