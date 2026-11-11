@@ -1,0 +1,74 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+final class OpenChatTabNameTests: XCTestCase {
+    private actor Probe {
+        var calls: [[String]] = []
+        func capture(_ args: [String]) -> ChatTabNameReader.CaptureResult {
+            calls.append(args)
+            if args.prefix(3) == ["announce", "name", "ensure"] {
+                return .init(ok: true, output: "{\"schema_version\":1,\"binding\":{\"name\":\"harbor-codex\",\"project\":\"Harbor\",\"preference_key\":\"Harbor\"}}")
+            }
+            return .init(ok: true, output: "{\"schema_version\":1,\"bindings\":[]}")
+        }
+        func recorded() -> [[String]] { calls }
+    }
+    func testUnnamedTabUsesAllocatorWithoutChatStartup() async {
+        let probe = Probe()
+        let reader = ChatTabNameReader(capture: { _, args, _ in await probe.capture(args) })
+        let registrar = ChatTabNameRegistrar(reader: reader)
+        let target = OpenChatTabName(project: "Harbor", preferenceKey: "Harbor", agent: "codex", commandemPath: "/fixture")
+        let result = await registrar.ensure(target)
+        XCTAssertEqual(result, .available(["harbor-codex"]))
+        let calls = await probe.recorded()
+        XCTAssertEqual(calls, [["announce", "name", "ensure", "Harbor", "codex", "Harbor", "--json"]])
+    }
+    func testOpenStripRegistersIdleTabsOnMount() async throws {
+        _ = NSApplication.shared
+        let registered = expectation(description: "open idle tab registered")
+        let target = OpenChatTabName(project: "Harbor", preferenceKey: "Harbor", agent: "codex", commandemPath: "/fixture")
+        let view = ChatTabStrip(items: [.init(id: 0, title: "Codex", agent: "codex", busy: false)],
+            selected: 0, onSelect: { _ in }, onClose: { _ in }, onAdd: {},
+            openTabNames: [target], registerTabName: { actual in
+                XCTAssertEqual(actual.identity, target.identity)
+                registered.fulfill()
+                return .available(["harbor-codex"])
+            })
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: .init(x: -10000, y: -10000, width: 640, height: 40),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        await fulfillment(of: [registered], timeout: 2)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
+    func testRegistrationIncludesRestoredAndMovedTabsButNotFiles() {
+        let items: [ChatTabStrip.Item] = [
+            .init(id: 0, title: "Codex", agent: "codex", busy: false),
+            .init(id: 4, title: "Claude", agent: "claude", busy: false),
+            .init(id: 7, title: "file", agent: "codex", busy: false, filePath: "README.md")]
+        let targets = OpenChatTabName.targets(items: items, project: "Harbor", commandemPath: "/fixture",
+            namespace: { $0 == 0 ? "Harbor" : "Harbor\u{1}secondary\u{1}tab:2" })
+        XCTAssertEqual(targets.map(\.preferenceKey), ["Harbor", "Harbor\u{1}secondary\u{1}tab:2"])
+        XCTAssertEqual(targets.map(\.agent), ["codex", "claude"])
+        XCTAssertTrue(OpenChatTabName.targets(items: items, project: "Harbor", commandemPath: nil,
+            namespace: { _ in "Harbor" }).isEmpty)
+    }
+    func testAllocatorRejectsWrongTargetAndFailureWithoutDisplayingOrRenamingIt() async {
+        let target = OpenChatTabName(project: "Harbor", preferenceKey: "Harbor", agent: "codex", commandemPath: "/fixture")
+        for reply in [ChatTabNameReader.CaptureResult(ok: false, output: ""),
+            .init(ok: true, output: "{\"schema_version\":1,\"binding\":{\"name\":\"other\",\"project\":\"Other\",\"preference_key\":\"Other\"}}"),
+            .init(ok: true, output: "{\"schema_version\":1,\"binding\":{\"name\":\"Bad Name\",\"project\":\"Harbor\",\"preference_key\":\"Harbor\"}}") ] {
+            let reader = ChatTabNameReader(capture: { _, _, _ in reply })
+            let result = await ChatTabNameRegistrar(reader: reader).ensure(target)
+            XCTAssertEqual(result, .unavailable)
+        }
+    }
+}
