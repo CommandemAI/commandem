@@ -1006,6 +1006,10 @@ struct SettingsWindowView: View {
                 DependenciesSettingsSection(commandemPath: model.commandemPath)
             }
             }
+            if showsTab("agents") { Section("Agent setup") {
+                AgentInstallSettingsSection(commandemPath: model.commandemPath)
+            }
+            }
             if showsTab("agents") { Section("Unattended runs") {
                 AutoContinueSettingsSection()
             }
