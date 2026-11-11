@@ -2,13 +2,13 @@ import SwiftUI
 
 /// These mode facts describe both the optional watched PreToolUse gate and
 /// native-only headless turns. The gate is a best-effort name guard, not an
-/// OS boundary. Plan is inert while slash-command expansion is disabled.
+/// OS boundary. Plan is enforced by Commandem's own read-only gate (the native flag is inert).
 enum ProviderPermissionDisclosure {
     static func menuNotice(agent: String, mode: String) -> String? {
         guard agent == "antigravity" else { return nil }
         switch ChatModePrefs.effective(mode, agent: agent) {
         case "plan":
-            return "Plan has no effect in headless Antigravity"
+            return "Plan is read-only, enforced by Commandem's gate"
         case "acceptEdits":
             return "With approvals armed: inside-workspace edits apply automatically; approval cards for other guarded calls"
         case "bypassPermissions":
@@ -22,7 +22,7 @@ enum ProviderPermissionDisclosure {
         guard agent == "antigravity" else { return nil }
         let mode = ChatModePrefs.effective(mode, agent: agent)
         if mode == "plan" {
-            return "Plan has no effect here because Commandem disables the slash-command expansion Antigravity needs for Plan. No Commandem approval hook runs in plan mode. Native permissions and the terminal sandbox apply; Plan does not provide a read-only boundary."
+            return "Plan is read-only, enforced by Commandem's own PreToolUse gate, not by Antigravity's native plan flag (inert while slash commands are disabled). The gate denies every file write, edit and shell command not recognized as read-only, with no approval card; the native terminal sandbox stays on as a second layer. Best effort by tool name, not an OS boundary."
         }
         let gate = "With approvals armed, Commandem installs a PreToolUse hook and delegates native permissions to it. Known read tools pass automatically. "
         let boundary = " Protected gate controls and unclassifiable shell execution require a one-call decision and cannot use or save grants. Recognized hard-floor commands are denied before grants, with no override. This guard is best effort by name, not an OS boundary; scripts, races and native hook failure remain outside that guarantee. "

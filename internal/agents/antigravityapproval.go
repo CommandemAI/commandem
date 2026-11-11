@@ -47,9 +47,10 @@ import (
 const antigravityApprovalSockEnv = "COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK"
 
 // AntigravityApprovalEnabled requires a watching client and excludes Plan
-// and unattended runs. Plan has no effect in the current headless invocation
-// with slash commands disabled; native sandboxing and auto-deny still apply.
-// Unattended turns retain the capped native mode, without a watched hook.
+// and unattended runs. Plan has its own card-less read-only gate (see
+// runAntigravityPlanTurn), because agy's native plan flag is inert with slash
+// commands disabled. Unattended turns retain the capped native mode, without
+// a watched hook.
 
 func AntigravityApprovalEnabled(opts ChatOpts) bool {
 	return opts.InteractiveApproval && os.Getenv("COMMANDEM_AGENT_RUN") != "1" && opts.Mode != "plan"
@@ -231,6 +232,13 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	// grants and mode; Full access can auto-allow ordinary non-floor calls.
 	if p.ToolName == "Read" {
 		writeDecision(conn, permDecision{Decision: "allow"})
+		return
+	}
+
+	// Plan is read-only, enforced here and nowhere else: agy's native plan
+	// flag is inert. No card, no grant, no mode-dependent path.
+	if g.mode == "plan" {
+		g.planDecide(conn, p)
 		return
 	}
 
@@ -468,5 +476,75 @@ func runAntigravityApprovalTurn(ctx context.Context, opts ChatOpts, resumeID, te
 	go gate.serve(gateCtx)
 
 	cmd := antigravityApprovalCommand(ctx, opts, resumeID, text, gate.sock)
+	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+}
+
+// antigravityPlanGateEnv marks a plan-mode turn for the hook subcommand. The
+// plan gate never prompts, so unlike an unattended approval turn it is safe to
+// consult even when COMMANDEM_AGENT_RUN=1.
+const antigravityPlanGateEnv = "COMMANDEM_ANTIGRAVITY_PLAN_GATE"
+
+// antigravityPlanReadOnlyShell reports whether every command the bounded
+// classifier extracted is a recognized read shape (git status, cd, command
+// -v). Anything uncertain, empty or unrecognized is not read-only.
+func antigravityPlanReadOnlyShell(cmd string) bool {
+	a := antigravityAnalyzeShell(cmd)
+	if a.Uncertain || len(a.Commands) == 0 {
+		return false
+	}
+	for _, words := range a.Commands {
+		if !antigravityReadShape(words) {
+			return false
+		}
+	}
+	return true
+}
+
+// planDecide answers one hook request for a plan-mode turn: read-only tools
+// and read-only shell pass; every other call (all file writes and edits, any
+// shell command not classified read-only, unrecognized or state-changing
+// tools) is denied with a plan-mode reason.
+func (g *antigravityApprovalGate) planDecide(conn net.Conn, p hookPayload) {
+	if p.ToolName == "Bash" && antigravityPlanReadOnlyShell(bashCommand(p.ToolName, p.ToolInput)) {
+		writeDecision(conn, permDecision{Decision: "allow"})
+		return
+	}
+	g.deny(conn, p.ToolName, "commandem: plan mode is read-only; "+p.ToolName+" is not permitted (switch to Default or Accept edits to change files)")
+}
+
+// runAntigravityPlanTurn enforces Plan for Antigravity with Commandem's own
+// gate, for watched, unwatched and unattended callers alike. The hook is
+// installed and the turn's socket bound exactly like the approval turn, but
+// agy keeps its native --sandbox (never --dangerously-skip-permissions), so a
+// native hook failure leaves headless auto-deny in place rather than a bypass.
+func runAntigravityPlanTurn(ctx context.Context, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	agent := &antigravityAgent{}
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("antigravity plan gate: resolve commandem binary: %w", err)
+	}
+	if _, err := InstallAntigravityHook(opts.WorkingDir, exe); err != nil {
+		return "", fmt.Errorf("antigravity plan gate hook install: %w", err)
+	}
+	opts.Mode = "plan"
+	gate, err := newAntigravityApprovalGate(opts, emit)
+	if err != nil {
+		return "", fmt.Errorf("antigravity plan gate: %w", err)
+	}
+	defer gate.close()
+	gateCtx, cancelGate := context.WithCancel(ctx)
+	defer cancelGate()
+	go gate.serve(gateCtx)
+
+	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, "plan", opts.Effort)
+	env := cmd.Env
+	if env == nil {
+		env = os.Environ()
+	}
+	env = append(env, antigravityApprovalSockEnv+"="+gate.sock, antigravityPlanGateEnv+"=1")
+	if opts.Unattended {
+		env = append(env, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
+	}
+	cmd.Env = childenv.WithoutServerTokens(env)
 	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
 }

@@ -357,12 +357,14 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				return 2
 			}
 			switch {
+			case mode == "plan":
+				posture = "Antigravity Plan is read-only, enforced by Commandem's own PreToolUse gate (denies every file write, edit and non-read-only shell command; the native --mode plan flag is inert and not used); the native terminal sandbox stays on as a second layer"
 			case agents.AntigravityApprovalEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode}):
 				posture = "Antigravity with native permissions fully delegated to Commandem (--dangerously-skip-permissions) behind a Commandem-installed PreToolUse hook; live approval cards and shared project grants apply (the hard guardrail floor is never lifted here)"
 			case mode == "bypassPermissions":
 				posture = "native Antigravity Full access (--dangerously-skip-permissions; every tool auto-approved and terminal sandbox disabled)"
 			default:
-				posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; plan has no effect in headless mode (slash-command expansion is disabled); the sandbox and auto-deny block writes"
+				posture = "native Antigravity permissions with terminal sandbox enabled; headless approval requests are denied; the sandbox and auto-deny block writes"
 			}
 		}
 		if agentName == "gemini" && mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {

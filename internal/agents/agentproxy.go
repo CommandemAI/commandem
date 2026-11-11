@@ -293,6 +293,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		spec, _ := agentspec.Lookup("antigravity")
 		text := spec.SessionNotices.NativePermissions
 		switch {
+		case opts.Mode == "plan":
+			text = spec.SessionNotices.PlanGated
 		case AntigravityApprovalEnabled(opts):
 			text = spec.SessionNotices.HookDelegated
 		case opts.Mode == "bypassPermissions":
@@ -864,6 +866,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts) {
 		return runAntigravityApprovalTurn(ctx, opts, resumeID, text, emit)
+	}
+	if agent.Name() == "antigravity" && opts.Mode == "plan" {
+		return runAntigravityPlanTurn(ctx, opts, resumeID, text, emit)
 	}
 	if apiAgent, ok := agent.(*apiProviderAgent); ok && APIProviderToolEnabled(agent.Name(), opts) {
 		return runAPIProviderToolTurn(ctx, apiAgent, opts, text, emit)
