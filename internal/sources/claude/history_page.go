@@ -113,6 +113,35 @@ func ReadHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) 
 	return readClaudeHistoryPageAt(home, workingDir, id, request, time.Now)
 }
 
+// ReadDisplayHistoryPageAt is ReadHistoryPageAt for a client that pages by
+// scroll gesture: it walks past scan windows with no displayable row.
+func ReadDisplayHistoryPageAt(home, workingDir, id string, request HistoryPageRequest) (HistoryPage, error) {
+	return readNonEmptyHistoryPage(home, workingDir, id, request, time.Now)
+}
+
+// A page whose scan window held no displayable row (long runs of tool output,
+// progress or harness records) used to come back empty with has_more, which
+// stalls a scroll-up that issues one request per gesture. Keep walking the
+// cursor chain until a page has rows, the source ends, or the per-request
+// budget is spent. Every cursor remains valid, so the last page's cursor is
+// the continuation.
+const (
+	historyEmptyPageBudget = 1500 * time.Millisecond
+	historyEmptyPageHops   = 64
+)
+
+func readNonEmptyHistoryPage(home, workingDir, id string, request HistoryPageRequest, clock func() time.Time) (HistoryPage, error) {
+	deadline := clock().Add(historyEmptyPageBudget)
+	page, err := readClaudeHistoryPageAt(home, workingDir, id, request, clock)
+	for hop := 0; err == nil && len(page.Rows) == 0 && page.HasMore && page.NextCursor != "" &&
+		hop < historyEmptyPageHops && clock().Before(deadline); hop++ {
+		next := request
+		next.Before = page.NextCursor
+		page, err = readClaudeHistoryPageAt(home, workingDir, id, next, clock)
+	}
+	return page, err
+}
+
 // The cooperative scan clock belongs to this request, never shared state.
 func readClaudeHistoryPageAt(home, workingDir, id string, request HistoryPageRequest, clock func() time.Time) (HistoryPage, error) {
 	account := request.Account
@@ -339,6 +368,13 @@ func readClaudeHistoryPageAt(home, workingDir, id string, request HistoryPageReq
 	return page, nil
 }
 
+// isInjectedUserText reports user-role text the harness injected (background
+// task notifications, system reminders) rather than something the user typed.
+func isInjectedUserText(text string) bool {
+	t := strings.TrimLeft(text, " \t\r\n")
+	return strings.HasPrefix(t, "<task-notification>") || strings.HasPrefix(t, "<system-reminder>")
+}
+
 func previewClaudeHistory(text string, budget int) (string, bool) {
 	if len(text) <= budget {
 		return text, false
@@ -372,9 +408,12 @@ func claudeHistoryResult(raw json.RawMessage) (string, bool) {
 }
 func decodeClaudeHistoryRecord(raw []byte, scope string, identity historyPageFileIdentity, offset int64, session string, projectUserText func(string) string) ([]chathistorywire.HistoryRow, string, error) {
 	var record struct {
-		Type, Timestamp string
-		SessionID       string `json:"sessionId"`
-		Message         struct {
+		Type, Timestamp  string
+		SessionID        string `json:"sessionId"`
+		IsMeta           bool   `json:"isMeta"`
+		IsSidechain      bool   `json:"isSidechain"`
+		IsCompactSummary bool   `json:"isCompactSummary"`
+		Message          struct {
 			Role    string
 			Content json.RawMessage
 		}
@@ -383,6 +422,12 @@ func decodeClaudeHistoryRecord(raw []byte, scope string, identity historyPageFil
 		return nil, "malformed_record", nil
 	}
 	if record.Type != "user" && record.Type != "assistant" {
+		return nil, "", nil
+	}
+	// Harness-authored records are not conversation: meta/injected context,
+	// sub-agent sidechains and compaction summaries were rendering as user
+	// messages. Dropped from the display page (they stay in the transcript).
+	if record.IsMeta || record.IsSidechain || record.IsCompactSummary {
 		return nil, "", nil
 	}
 	if record.SessionID != "" && record.SessionID != session {
@@ -457,6 +502,9 @@ func decodeClaudeHistoryRecord(raw []byte, scope string, identity historyPageFil
 			}
 		default:
 			limit = "unsupported_content"
+			continue
+		}
+		if row.Event == "message" && role == "user" && isInjectedUserText(block.Text) {
 			continue
 		}
 		if row.Event == "message" && role == "user" && projectUserText != nil {
