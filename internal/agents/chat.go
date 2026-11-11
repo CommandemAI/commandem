@@ -26,7 +26,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -101,90 +100,16 @@ const toolResultCap = 8000
 // blocking chat startup on a full session-list scan.
 const ResumeLatest = "@latest"
 
-// maxResumableBytes caps the transcript size @latest will auto-resume from the
-// ON-DISK newest-session GUESS (step 2). A session past this takes claude a
-// while to reload and wedges the single-flight lock meanwhile, so when we're
-// GUESSING we walk past it to the next smaller session rather than hang.
-const maxResumableBytes = 25 << 20 // 25 MB
-
-// maxLastChatResumeBytes is the (much higher) ceiling for the RECORDED last-chat
-// (step 1) -- the session you EXPLICITLY used last, not a guess. 25MB was too
-// aggressive there: a normal long chat exceeds it, so @latest skipped your real
-// last session and silently resumed an older one ("trouble resuming the last
-// used session"). Honor the recorded session up to this ceiling (it fires the
-// largeSessionNotice above 25MB, so the slower reload is disclosed); only a
-// genuinely pathological transcript past 150MB is skipped, where a multi-minute
-// reload + lock-wedge is a worse experience than the notice + a fresh start.
-const maxLastChatResumeBytes = 150 << 20 // 150 MB
-
-// resumeCeilingBytes is the EFFECTIVE oversize ceiling: the 150MB default,
-// overridable via COMMANDEM_CHAT_RESUME_MAX_MB (the escape-hatch doctrine --
-// named, opt-in; a power user with patience and RAM can raise it, or lower it
-// on a constrained machine). 0/garbage keeps the default; the floor is 1MB so
-// a typo can't make every session "too large".
-func resumeCeilingBytes() int64 {
-	if v := os.Getenv("COMMANDEM_CHAT_RESUME_MAX_MB"); v != "" {
-		if mb, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && mb >= 1 {
-			return int64(mb) << 20
-		}
-	}
-	return maxLastChatResumeBytes
-}
-
-// statSize is the byte size of path, or 0 if it can't be stat'd (an unstat-able
-// session is treated as small -- never skipped on a stat error).
-func statSize(path string) int64 {
-	if info, err := os.Stat(path); err == nil {
-		return info.Size()
-	}
-	return 0
-}
+// There is deliberately NO size ceiling on resuming a picked or recorded last
+// chat. Display never reads the whole transcript (replayHistory and the paged
+// reader walk backward from the end of the JSONL), and claude's own context is
+// bounded by compaction, not file size. A 150MB gate once refused a session
+// whose live context was ~21MB and left the pane blank.
 
 // pickResumable returns the id of the NEWEST session (sessions is newest-first)
-// whose transcript is small enough to resume promptly (<= maxResumableBytes),
-// skipping pathologically-large ones that would wedge the single-flight lock and
-// surface as a phantom "an agent is already running". "" if none qualify (the
-// caller then opens a fresh session). sizeOf is injected so the gate is
-// unit-testable without real files.
-// resumableLastChat resolves the @latest step-1 pick: the session commandem
-// recorded as this project's EXPLICIT last chat. Unlike the on-disk guess (step
-// 2), this is the session you actually used last, so it's honored up to the
-// high maxLastChatResumeBytes ceiling -- not the low 25MB guess cap. That low
-// cap made @latest skip a normal-sized last session and silently resume an
-// older one (the reported "won't resume my last session"); the fix is to prefer
-// your real session, disclosing the slower reload via largeSessionNotice for
-// anything over 25MB. Only a genuinely pathological transcript (past the 150MB
-// ceiling, e.g. a marathon session) is skipped -- there, a fresh start beats a
-// multi-minute reload that wedges the single-flight lock. A held/live session
-// that claude then refuses is caught by the resume-peek retry (degrades to
-// fresh). Returns "" (fall through to the on-disk pick) when absent or past the
-// ceiling. Pure (injected exists + size) so the gate is unit-testable.
-func resumableLastChat(id string, exists bool, size, ceiling int64) string {
-	if id == "" || !exists || size > ceiling {
-		return ""
-	}
-	return id
-}
-
-// largeSessionNotice returns a one-line warning when a RESUMED session's
-// transcript is over the resume size gate, else "". An EXPLICIT session pick
-// bypasses the gate by design (you can open a big conversation deliberately),
-// and such a pick PERSISTS across relaunches (ChatPickPrefs), so without this
-// the pane would silently spend minutes reloading a 100MB+ session on every
-// open with no hint why. This makes the cost visible + points at the escape
-// (start fresh) WITHOUT changing behavior -- the explicit choice is honored.
-// @latest picks never trigger it (they're pre-gated to <= the cap).
-func largeSessionNotice(size int64) string {
-	if size <= maxResumableBytes {
-		return ""
-	}
-	return fmt.Sprintf(
-		"Resuming a large session (%d MB). claude can take a while to reload it, "+
-			"and every turn works against that full context. To speed things up, "+
-			"start a fresh session from the session menu.",
-		size>>20)
-}
-
+// that is not another process's live conversation (see foreignHotWindow). ""
+// if none qualify (the caller then opens a fresh session). There is no size
+// test: see the resume note above.
 // foreignHotWindow: an on-disk session whose transcript was written within
 // this window is someone ELSE'S live conversation (a raw `claude` terminal, an
 // IDE session, a dev session in this very repo) -- claude refuses to --resume a
@@ -196,20 +121,17 @@ func largeSessionNotice(size int64) string {
 // anything deliberately.
 const foreignHotWindow = 90 * time.Second
 
-func pickResumable(sessions []claude.Session, sizeOf func(path string) int64) string {
-	return pickResumableAt(sessions, sizeOf, time.Now())
+func pickResumable(sessions []claude.Session) string {
+	return pickResumableAt(sessions, time.Now())
 }
 
 // pickResumableAt is pickResumable with an injected clock (unit-testable).
-func pickResumableAt(sessions []claude.Session, sizeOf func(path string) int64, now time.Time) string {
+func pickResumableAt(sessions []claude.Session, now time.Time) string {
 	for _, s := range sessions {
 		// Skip a session being actively written right now: it is another
 		// process's live conversation, not this project's resumable history.
 		if info, err := os.Stat(s.Path); err == nil &&
 			now.Sub(info.ModTime()) < foreignHotWindow {
-			continue
-		}
-		if sizeOf(s.Path) > maxResumableBytes {
 			continue
 		}
 		return s.ID
@@ -366,13 +288,19 @@ type ChatEvent struct {
 	Project      string `json:"project,omitempty"` // hello
 	Resumed      string `json:"resumed,omitempty"` // hello (resumed session id)
 	// SkippedResume (hello) names the explicitly picked session this spawn
-	// DELIBERATELY did not replay because it is over the resume ceiling. An
+	// DELIBERATELY did not resume (it belongs to another project). An
 	// empty Resumed alone reads as a transient failure, which made the app
 	// retry the same doomed pick (a second fresh session, a repeated notice);
 	// this tells it the skip is policy, so it re-pins to the continuation
-	// instead. Additive + omitempty.
+	// instead. (Size is no longer a reason: there is no resume ceiling.)
+	// Additive + omitempty.
 	SkippedResume string `json:"skipped_resume,omitempty"`
-	Incognito     bool   `json:"incognito,omitempty"` // hello: no Commandem-owned conversational retention
+	// HistorySession (hello) names the session whose saved history follows as
+	// historical rows when it is not the live session: resuming failed and a
+	// fresh session took over, but the picked conversation stays on screen
+	// (and pageable). Additive + omitempty.
+	HistorySession string `json:"history_session,omitempty"`
+	Incognito      bool   `json:"incognito,omitempty"` // hello: no Commandem-owned conversational retention
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -1897,23 +1825,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// is live -- the same end state as before, never worse.
 	//
 	// (Explicit session picks arrive as a concrete id and skip this branch.)
-	// skippedOversizeNote records WHY the recorded last chat was passed over,
-	// emitted as a system message once the event stream is up. The skip is
-	// deliberate (a >150MB replay wedges the chat for minutes; it once OOM'd
-	// the machine), but doing it SILENTLY read as "commandem didn't resume my
-	// session" -- the user deserves the reason and the escape hatch.
-	var skippedOversizeNote string
-	// continuationSeed is the oversize-continue carry (reseed.ContinuationSeed):
-	// armed at the skip below, prepended to the fresh session's FIRST user turn
-	// (consumed once, in the stdin classifier goroutine -- written before that
-	// goroutine starts, so no lock needed).
-	var continuationSeed string
-	// oversizeRedirectFrom is the PICKED session id an explicit pick skipped as
-	// oversized; once the fresh session's id is known it is recorded as that
-	// pick's redirect (Store.SetOversizeRedirect), so the next spawn resumes the
-	// continuation instead of starting yet another fresh session.
+	// skippedPickNote records WHY a picked session was not resumed (it belongs
+	// to another project), emitted as a system message once the stream is up.
+	var skippedPickNote string
+	// oversizeRedirectFrom is the PICKED session id refused for belonging to
+	// another project; once the fresh session's id is known it is recorded as
+	// that pick's redirect (Store.SetOversizeRedirect).
 	var oversizeRedirectFrom string
-	resumeCeiling := resumeCeilingBytes()
 	if opts.ResumeID == ResumeLatest {
 		opts.ResumeID = ""
 		// Which conversation does @latest mean? Two honest answers, and the
@@ -1936,102 +1854,47 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 				storeProject += "#claude-account:" + opts.Account
 			}
 			if id, ok := agentStore.LastChatSession(storeProject); ok {
-				p, exists := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, id)
-				// Gate on LIVE CONTEXT, not file bytes. A transcript is
-				// append-only and keeps every tool output forever, while
-				// claude's compaction bounds the actual conversation -- so the
-				// two diverge by orders of magnitude in exactly the long
-				// sessions this gate governs. Measured on real sessions
-				// (2026-08-04): 254MB file / 1MB live, 177MB / 0MB, 223MB /
-				// 6MB. Gating on file size refused to resume a ONE MEGABYTE
-				// conversation because of the 253MB of settled history behind
-				// it -- which is what "none of my chats resume" was.
-				size := liveContextSize(p, exists)
-				opts.ResumeID = resumableLastChat(id, exists, size, resumeCeiling)
-				if opts.ResumeID == "" && exists && size > resumeCeiling {
-					skippedOversizeNote = fmt.Sprintf(
-						"Your last session here (%s, %d MB) is too large to auto-resume -- "+
-							"replaying it stalls the chat for minutes, so anything past %d MB "+
-							"starts over instead (ceiling adjustable via COMMANDEM_CHAT_RESUME_MAX_MB). "+
-							"The full conversation stays readable in the session history; this is a "+
-							"fresh (or older) session.",
-						id[:min(8, len(id))], size>>20, resumeCeiling>>20)
-					// Oversize-CONTINUE: carry where the old session left off
-					// into this fresh one -- its own newest compaction summary +
-					// facts ledger + final exchanges, all already on disk (zero
-					// LLM calls), riding the first user turn.
-					if seed := reseed.ContinuationSeed(id, p); seed != "" {
-						continuationSeed = seed
-						skippedOversizeNote += " I carried a summary of where it left off into " +
-							"this session; your first message will include that context automatically."
-					}
+				_, exists := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, id)
+				// Always resume the recorded last chat. No byte-size gate: see
+				// the note at the top of this file's resume constants.
+				if exists {
+					opts.ResumeID = id
 				}
 			}
 		}
 		if opts.ResumeID == "" {
 			if sessions, serr := claude.SessionsAt(opts.AgentHome, opts.WorkingDir); serr == nil {
-				// LIVE CONTEXT, not file bytes -- same correction as the
-				// step-1 gate above, and this path needed it MORE: its cap is
-				// 25MB, so on-disk sessions were refused six times sooner. A
-				// live resume test caught it (the step-1 fix alone still
-				// produced "replayed 0 historical events" whenever a project
-				// had no recorded last chat and fell through to here).
-				opts.ResumeID = pickResumable(sessions, liveSizeOf)
+				// No size gate (see the resume note above): the newest session
+				// that is not someone else's live conversation.
+				opts.ResumeID = pickResumable(sessions)
 			}
 		}
 	} else if opts.ResumeID != "" {
-		// EXPLICIT pick oversize guard. The @latest ceiling above never applied
-		// here ("explicit picks skip this branch"), so a persisted session-picker
-		// choice pointing at a marathon transcript forced a doomed replay every
-		// spawn: claude reloads 200MB+, the memory watchdog kills the worker,
-		// and the user sees a dead chat -- "I typed and nothing happened"
-		// (observed live: a stale pick of a 215MB session). Honoring the pick
-		// would be fake -- the memwatch kills it anyway -- so it gets the same
-		// skip + disclosure + carried context as @latest.
-		//
-		// A pick already skipped once resolves through its recorded redirect
-		// first (owner, 2026-10-08: the notice repeated on every spawn and each
-		// spawn abandoned the previous continuation). Only a redirect whose
-		// session still exists is followed; a pruned one falls through to the
-		// original skip. The redirect target is then size-checked like any
-		// pick, so a continuation that itself outgrows the ceiling chains on.
+		// EXPLICIT pick: always honored (subject to the ownership guard
+		// below). No size ceiling and no redirect to a fresh continuation.
 		picked := opts.ResumeID
+		// A pick refused as foreign was recorded as redirecting to the fresh
+		// session that replaced it; follow that so the notice does not repeat
+		// on every spawn. Redirects recorded by the removed size gate are
+		// stale and ignored: a pick that belongs here always resumes itself.
 		if agentStore != nil {
-			if to, ok := agentStore.OversizeRedirect(ChatSessionStoreKey(opts.Project, "claude", opts.Account), picked); ok {
-				if _, exists := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, to); exists {
-					opts.ResumeID = to
-					tlog("followed oversize redirect")
+			probe := opts
+			if note, _ := verifyResumeOwnership(&probe); note != "" {
+				if to, ok := agentStore.OversizeRedirect(ChatSessionStoreKey(opts.Project, "claude", opts.Account), picked); ok {
+					if _, exists := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, to); exists {
+						opts.ResumeID = to
+						tlog("followed foreign-pick redirect")
+					}
 				}
 			}
 		}
 		// OWNERSHIP GUARD (2026-10-13 Kinemeter incident): verify the resolved
-		// pick -- the original or its followed redirect -- actually belongs to
-		// this project before it ever reaches chatArgs' --resume. Must run
-		// BEFORE the oversize size-check below so a refused/cleared id never
-		// falls through to it.
+		// pick actually belongs to this project before it ever reaches
+		// chatArgs' --resume.
 		if note, clearedID := verifyResumeOwnership(&opts); note != "" {
 			oversizeRedirectFrom = picked
-			skippedOversizeNote = note
+			skippedPickNote = note
 			tlog("refused foreign resume " + clearedID[:min(8, len(clearedID))])
-		}
-		if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, opts.ResumeID); ok {
-			if size := statSize(p); size > resumeCeiling {
-				id := opts.ResumeID
-				opts.ResumeID = ""
-				oversizeRedirectFrom = picked
-				skippedOversizeNote = fmt.Sprintf(
-					"The picked session (%s, %d MB) is too large to replay -- past %d MB the "+
-						"reload wedges the chat and gets killed by the memory watchdog, so this "+
-						"is a fresh session instead (ceiling adjustable via "+
-						"COMMANDEM_CHAT_RESUME_MAX_MB). The full conversation stays readable in "+
-						"the session history.",
-					id[:min(8, len(id))], size>>20, resumeCeiling>>20)
-				if seed := reseed.ContinuationSeed(id, p); seed != "" {
-					continuationSeed = seed
-					skippedOversizeNote += " I carried a summary of where it left off into " +
-						"this session; your first message will include that context automatically."
-				}
-			}
 		}
 	}
 	tlog("resolved @latest")
@@ -2227,6 +2090,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// So: skip the peek entirely for a fresh session, and bound it with a
 	// read deadline when resuming.
 	var stderr strings.Builder
+	requestedResume := opts.ResumeID
 	cmd, stdin, stdoutReader, resumeFellBack, serr := spawnClaudeAttempt(
 		ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
 	if serr != nil {
@@ -2236,6 +2100,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// Start the memory watchdog if a limit is configured.
 	if opts.MemLimitMB > 0 {
 		go WatchMemory(ctx, cmd.Process.Pid, opts.MemLimitMB, nil)
+	}
+
+	// Display is decoupled from resume: when claude could not resume the
+	// picked session and a fresh one took over, that conversation's history
+	// still shows (read from its own transcript; claude is not involved).
+	displayID := opts.ResumeID
+	if displayID == "" && resumeFellBack {
+		displayID = requestedResume
 	}
 
 	// Live model switch (chat_setmodel.go): advertised only when this spawn
@@ -2257,6 +2129,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		Capabilities: claudeChatCapabilities(switcher.available()),
 		Project:      opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
 		SkippedResume: oversizeRedirectFrom,
+		HistorySession: func() string {
+			if displayID != opts.ResumeID {
+				return displayID
+			}
+			return ""
+		}(),
 		// ContinuityReason names why THIS spawn does not carry forward the
 		// prior turn's cache-eligible prefix (mission m-b78d462e task 2).
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts)),
@@ -2276,8 +2154,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// the session's own JSONL (the same parser `commandem sessions`
 	// uses) and emit them as historical messages before live events.
 	histCount := 0
-	if opts.ResumeID != "" {
-		events, page, replayErr := replayClaudeDisplay(opts)
+	if displayID != "" {
+		shown := opts
+		shown.ResumeID = displayID
+		events, page, replayErr := replayClaudeDisplay(shown)
 		if replayErr != nil {
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Claude transcript could not be loaded locally. The saved session itself was not replaced."})
 		}
@@ -2307,28 +2187,14 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	if resumeFellBack {
 		emit(ChatEvent{Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: "Couldn't resume the previous session (it may be open elsewhere); started a new chat."})
+			Text: "Continuing in a new session; earlier messages above."})
 	}
 
-	// Warn when an EXPLICIT pick resumed an over-cap session (the @latest
-	// gate can't cover explicit picks, and such a pick persists across
-	// relaunches). Honors the choice -- just surfaces WHY the reload is slow
-	// and where the escape is, instead of a silent multi-minute stall.
-	if opts.ResumeID != "" {
-		if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, opts.ResumeID); ok {
-			if note := largeSessionNotice(statSize(p)); note != "" {
-				emit(ChatEvent{Event: "message", Role: "system",
-					Ts:   time.Now().UTC().Format(time.RFC3339),
-					Text: note})
-			}
-		}
-	}
-	// The oversize-skip disclosure (see resolution above): the one case where
-	// @latest deliberately does NOT resume your recorded last session.
-	if skippedOversizeNote != "" {
+	// Disclosure when a pick was deliberately not resumed (foreign project).
+	if skippedPickNote != "" {
 		emit(ChatEvent{Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: skippedOversizeNote})
+			Text: skippedPickNote})
 	}
 
 	// Tracks whether the user ever sent a turn. A fresh (non-resumed)
@@ -2400,16 +2266,17 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	rs := &reseedHolder{disabled: opts.Incognito}
 	if !opts.NoSeed {
 		rs.primeFromResume(opts.ResumeID, emit)
+		// Resume failed: carry where the picked conversation left off into the
+		// fresh session (its own summary + ledger, no model call) with the
+		// first turn.
+		if resumeFellBack && requestedResume != "" {
+			if p, ok := claude.SessionPathAt(opts.AgentHome, opts.WorkingDir, requestedResume); ok {
+				if seed := reseed.ContinuationSeed(requestedResume, p); seed != "" {
+					rs.set(seed + rs.take())
+				}
+			}
+		}
 	}
-	// Oversize-continue (armed at the @latest skip above): the previous
-	// session's carried context rides the SAME holder/first-turn injection as
-	// the compaction re-seed. Prepended to any resume-primed ledger (an older
-	// session may have been resumed in the marathon's place) rather than
-	// clobbering it. Still pre-goroutine, so no lock ordering to worry about.
-	if continuationSeed != "" && !opts.NoSeed {
-		rs.set(continuationSeed + rs.take())
-	}
-
 	var roadmap *sessionRoadmapRecorder
 	if !opts.Incognito {
 		roadmap = newSessionRoadmapRecorder(opts.Project, "claude", opts.Account)
@@ -3531,9 +3398,16 @@ func tailLines(f *os.File, n int) ([][]byte, error) {
 		return nil, nil
 	}
 	const chunkSize = int64(64 * 1024)
-	var accumulated []byte
+	// Chunks are collected newest-first and joined ONCE. Prepending into one
+	// growing buffer and recounting it each pass was quadratic: a tail of large
+	// tool-output lines allocated GBs to return a few hundred rows. The byte
+	// budget bounds memory by the tail, never by the file.
+	const maxTailBytes = int64(32 << 20)
+	var chunks [][]byte
+	newlines := 0
+	var read int64
 	pos := size
-	for pos > 0 {
+	for pos > 0 && read < maxTailBytes {
 		readSize := chunkSize
 		if pos < readSize {
 			readSize = pos
@@ -3543,54 +3417,24 @@ func tailLines(f *os.File, n int) ([][]byte, error) {
 		if _, err := f.ReadAt(buf, pos); err != nil {
 			return nil, err
 		}
-		accumulated = append(buf, accumulated...)
+		read += readSize
+		chunks = append(chunks, buf)
+		newlines += bytes.Count(buf, []byte{'\n'})
 		// n+1 newlines means at least n complete lines plus possibly
 		// a partial at the very start (which we discard below).
-		if bytes.Count(accumulated, []byte{'\n'}) >= n+1 {
+		if newlines >= n+1 {
 			break
 		}
+	}
+	accumulated := make([]byte, 0, read)
+	for k := len(chunks) - 1; k >= 0; k-- {
+		accumulated = append(accumulated, chunks[k]...)
 	}
 	lines := store.SplitLines(accumulated)
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
 	}
 	return lines, nil
-}
-
-// liveContextSize is the resume gate's measure: how much of a transcript is
-// LIVE context (the region after the newest compaction boundary) rather than
-// how many bytes it occupies. See claude.LiveContextBytes for why the two are
-// not interchangeable. Bounded scan, so it costs the same on a 1GB file as on
-// a 10MB one. Returns 0 for a missing file (the caller's `exists` check owns
-// that case).
-func liveContextSize(path string, exists bool) int64 {
-	if !exists {
-		return 0
-	}
-	return claude.LiveContextBytes(path, liveContextScanBytes)
-}
-
-// liveContextScanBytes bounds the tail scan. Comfortably larger than any
-// observed live window (the largest measured was 10MB) while keeping the read
-// cheap; past it the measure conservatively reports the window itself, so a
-// pathological uncompacted session still trips the ceiling.
-const liveContextScanBytes = 32 << 20
-
-// liveContextDeepScanBytes is the second-pass window, used only when the cheap
-// scan cannot prove the live context is small. It exceeds the resume ceiling
-// (150MB) so that any boundary relevant to EITHER gate -- the 25MB on-disk cap
-// or the ceiling itself -- is found; past this, a session genuinely has no
-// compaction in its last 192MB and the conservative whole-file answer is the
-// correct one. Sequential read, paid once at session open.
-const liveContextDeepScanBytes = 192 << 20
-
-// liveSizeOf is the sizeOf injection for pickResumable: it reports a
-// session's LIVE CONTEXT rather than its file size, so the on-disk pick gates
-// on the same quantity as the @latest pick. Kept as an injection (rather than
-// changed inside pickResumable) so that function stays pure and its existing
-// size-based tests keep testing the policy, not the measurement.
-func liveSizeOf(path string) int64 {
-	return claude.LiveContextBytes(path, liveContextScanBytes)
 }
 
 // resumePickPrefersRecent reports whether @latest should mean "the newest

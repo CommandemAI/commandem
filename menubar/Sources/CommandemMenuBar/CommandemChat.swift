@@ -1729,6 +1729,10 @@ final class CommandemChat {
     @ObservationIgnored private var historyReuse: ChatHistoryReplayCohort.BoundMessages?
     @ObservationIgnored private var historyHelloMatches = false
     @ObservationIgnored private var historyDisplaySession: String?
+    // True when the displayed history belongs to the picked session while a
+    // fresh live session took over (resume failed). The pager still binds to
+    // the picked session; live sessionID legitimately differs.
+    @ObservationIgnored private var historyDisplayIsFallback = false
     private(set) var savedHistory: ChatHistoryReplayCohort.Projection?
     private(set) var savedHistoryFailure: String?
 #if DEBUG
@@ -5601,9 +5605,15 @@ final class CommandemChat {
             // Local display identity only. A Claude hello does not prove the
             // provider accepted a SID and must not update live prefs/check scope.
             historyDisplaySession = historyHelloMatches ? ev.resumed : nil
+            historyDisplayIsFallback = false
+            if historyHelloMatches, (ev.resumed ?? "").isEmpty, let shown = ev.historySession, !shown.isEmpty,
+               let requestedResume, requestedResume == shown, lastStartArgs?.agent == "claude" {
+                historyDisplaySession = shown
+                historyDisplayIsFallback = true
+            }
             if let requestedResume, requestedResume != "@latest", !requestedResume.isEmpty,
                lastStartArgs?.agent == "claude", historyDisplaySession != requestedResume {
-                historyHelloMatches = false; historyDisplaySession = nil
+                historyHelloMatches = false; historyDisplaySession = nil; historyDisplayIsFallback = false
             }
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
@@ -6562,7 +6572,7 @@ final class CommandemChat {
               !args.privacyMode.usesEphemeralRetention else { return nil }
         let displaySession = args.agent == "claude" ? historyDisplaySession : sessionID
         guard let displaySession, !displaySession.isEmpty, displaySession != "@latest",
-              args.agent != "claude" || sessionID == nil || sessionID == displaySession else { return nil }
+              args.agent != "claude" || sessionID == nil || sessionID == displaySession || historyDisplayIsFallback else { return nil }
         return .init(context: .init(project: args.project, provider: args.agent, account: args.account),
                      session: displaySession)
     }
@@ -6576,6 +6586,7 @@ final class CommandemChat {
         savedHistoryFailure = nil
         historyHelloMatches = false
         historyDisplaySession = nil
+        historyDisplayIsFallback = false
         historyReplay.retire()
     }
 
@@ -6968,7 +6979,8 @@ struct ChatEvent: Decodable {
     let mode: String?
     let project: String?
     let resumed: String?
-    let skippedResume: String?  // hello: oversized pick skipped by policy
+    let skippedResume: String?  // hello: pick skipped by policy (foreign project)
+    let historySession: String? // hello: session whose history follows when not the live one
     let historical: Bool?
     // Additive display-history fields; legacy events omit them unchanged.
     let sourceID: String?
@@ -7035,6 +7047,7 @@ struct ChatEvent: Decodable {
         case event, ts, text, role, tool, message, privacy, mode, project, resumed
         case privacyOverride = "privacy_override"
         case skippedResume = "skipped_resume"
+        case historySession = "history_session"
         case historical, overage, diff, flagged, pending, elevated, incognito
         case sourceID = "source_id"
         case recordRevision = "record_revision"

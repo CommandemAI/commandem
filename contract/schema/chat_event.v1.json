@@ -241,6 +241,9 @@
     "history_partial": {
       "type": "boolean"
     },
+    "history_session": {
+      "type": "string"
+    },
     "id": {
       "type": "string"
     },

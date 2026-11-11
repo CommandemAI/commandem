@@ -86,21 +86,22 @@ type ChatEvent struct {
 	// CachedTokens is the provider-reported cached-input subset of the
 	// turn's input, when reported; ActualModel is the model the provider
 	// says ran. Both feed only the display cost estimate.
-	CachedTokens  *int   `json:"cached_tokens,omitempty"`
-	ActualModel   string `json:"actual_model,omitempty"`
-	ContextWindow int    `json:"context_window,omitempty"`
-	Flagged       bool   `json:"flagged,omitempty"`
-	StopReason    string `json:"stop_reason,omitempty"`
-	RefusalPath   string `json:"refusal_path,omitempty"`
-	SeedInjected  bool   `json:"seed_injected,omitempty"`
-	Session       string `json:"session_id,omitempty"`
-	Schema        int    `json:"schema_version,omitempty"`
-	Mode          string `json:"mode,omitempty"`
-	Project       string `json:"project,omitempty"`
-	Resumed       string `json:"resumed,omitempty"`
-	SkippedResume string `json:"skipped_resume,omitempty"`
-	Incognito     bool   `json:"incognito,omitempty"`
-	Historical    bool   `json:"historical,omitempty"`
+	CachedTokens   *int   `json:"cached_tokens,omitempty"`
+	ActualModel    string `json:"actual_model,omitempty"`
+	ContextWindow  int    `json:"context_window,omitempty"`
+	Flagged        bool   `json:"flagged,omitempty"`
+	StopReason     string `json:"stop_reason,omitempty"`
+	RefusalPath    string `json:"refusal_path,omitempty"`
+	SeedInjected   bool   `json:"seed_injected,omitempty"`
+	Session        string `json:"session_id,omitempty"`
+	Schema         int    `json:"schema_version,omitempty"`
+	Mode           string `json:"mode,omitempty"`
+	Project        string `json:"project,omitempty"`
+	Resumed        string `json:"resumed,omitempty"`
+	SkippedResume  string `json:"skipped_resume,omitempty"`
+	HistorySession string `json:"history_session,omitempty"`
+	Incognito      bool   `json:"incognito,omitempty"`
+	Historical     bool   `json:"historical,omitempty"`
 	// Shared display-history values are deliberately acyclic: page rows do
 	// not contain another ChatEvent or history page. No runtime import is needed.
 	SourceID             string `json:"source_id,omitempty"`
