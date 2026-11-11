@@ -1,6 +1,10 @@
 package launch
 
-import "math"
+import (
+	"math"
+
+	"github.com/Scarcrux/commandem/internal/codexprice"
+)
 
 // ReceiptFact is the slice of a run receipt History reads. Keeping it a plain
 // struct leaves this package free of the agent runtime.
@@ -13,6 +17,10 @@ type ReceiptFact struct {
 	// GateStatus is the recorded gate result status ("" when no gate ran).
 	GateStatus string
 	CostUSD    float64
+	// Agent/Model/tokens feed the Codex list-price estimate only.
+	Agent               string
+	Model               string
+	InTokens, OutTokens int64
 }
 
 // Scope values for History.Scope.
@@ -50,6 +58,7 @@ func BuildHistory(project, missionRef string, receipts []ReceiptFact) History {
 	h.State = HistoryKnown
 	h.Runs = len(use)
 	lo, hi := math.Inf(1), math.Inf(-1)
+	elo, ehi := math.Inf(1), math.Inf(-1)
 	for _, r := range use {
 		switch classify(r) {
 		case outcomePassed:
@@ -59,6 +68,12 @@ func BuildHistory(project, missionRef string, receipts []ReceiptFact) History {
 		default:
 			h.Unchecked++
 		}
+		if r.CostUSD <= 0 {
+			if est := codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens); est.USD != nil {
+				h.EstCostRuns++
+				elo, ehi = math.Min(elo, *est.USD), math.Max(ehi, *est.USD)
+			}
+		}
 		if r.CostUSD > 0 {
 			h.CostReportedRuns++
 			lo, hi = math.Min(lo, r.CostUSD), math.Max(hi, r.CostUSD)
@@ -66,6 +81,9 @@ func BuildHistory(project, missionRef string, receipts []ReceiptFact) History {
 	}
 	if h.CostReportedRuns > 0 {
 		h.CostRangeUSD = []float64{round4(lo), round4(hi)}
+	}
+	if h.EstCostRuns > 0 {
+		h.EstCostRangeUSD = []float64{round4(elo), round4(ehi)}
 	}
 	return h
 }

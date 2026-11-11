@@ -423,6 +423,9 @@ func printLaunch(l launch.Launch) {
 		fmt.Printf("History:    no earlier runs recorded (%s)\n", h.Label)
 	} else {
 		cost := "cost not reported"
+		if h.CostRangeUSD == nil && h.EstCostRangeUSD != nil {
+			cost = fmt.Sprintf("cost not reported; about $%.2f to $%.2f at list price (estimate, %d run(s))", h.EstCostRangeUSD[0], h.EstCostRangeUSD[1], h.EstCostRuns)
+		}
 		if h.CostRangeUSD != nil {
 			cost = fmt.Sprintf("cost $%.2f to $%.2f over %d run(s) that reported it", h.CostRangeUSD[0], h.CostRangeUSD[1], h.CostReportedRuns)
 		}
@@ -545,7 +548,8 @@ func launchReceiptFacts(rs []agents.Receipt) []launch.ReceiptFact {
 		if r.CumulativeUSD > 0 {
 			cost = r.CumulativeUSD
 		}
-		f := launch.ReceiptFact{Project: r.Project, MissionRef: r.MissionRef, Reason: r.Reason, CostUSD: cost}
+		f := launch.ReceiptFact{Project: r.Project, MissionRef: r.MissionRef, Reason: r.Reason, CostUSD: cost,
+			Agent: r.Agent, Model: r.Model, InTokens: r.InTokens, OutTokens: r.OutTokens}
 		if r.Gate != nil {
 			f.GateStatus = string(r.Gate.Status)
 		}
@@ -553,6 +557,8 @@ func launchReceiptFacts(rs []agents.Receipt) []launch.ReceiptFact {
 			if i, ok := byRun[r.RunID]; ok {
 				if r.CumulativeUSD == 0 {
 					f.CostUSD += recs[i].CostUSD
+					f.InTokens += recs[i].InTokens
+					f.OutTokens += recs[i].OutTokens
 				}
 				recs[i] = f
 				continue

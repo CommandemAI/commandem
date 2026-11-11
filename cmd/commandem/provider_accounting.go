@@ -6,6 +6,7 @@ package main
 // with run telemetry or mistaken for a provider invoice.
 
 import (
+	"github.com/Scarcrux/commandem/internal/codexprice"
 	"sort"
 	"strings"
 	"time"
@@ -98,6 +99,10 @@ func collectProviderRunAccounting(project string, since time.Time) []providerRun
 			row.Cost.Evidence = statsReported
 			row.Cost.USD = statsFloat64Ptr(econ.CostUSD)
 		}
+		if usd, n, unk := estimateReceipts(byOwner[owner]); n > 0 || unk > 0 {
+			row.Cost.EstUSD, row.Cost.EstRuns, row.Cost.EstUnknownRuns = usd, n, unk
+			row.Cost.EstBasis = "list price from reported tokens; receipts record no cache split"
+		}
 		if receiptErr != nil {
 			row.Gaps = append(row.Gaps, "Run receipts unavailable: "+receiptErr.Error())
 		}
@@ -117,4 +122,29 @@ func collectProviderRunAccounting(project string, since time.Time) []providerRun
 		return strings.ToLower(out[i].Identity.Profile) < strings.ToLower(out[j].Identity.Profile)
 	})
 	return out
+}
+
+// estimateReceipts sums the list-price estimate over receipts that reported
+// tokens but no dollar cost (Codex on a subscription). runs counts priced
+// receipts; unknown counts Codex receipts whose model has no listed price.
+// Display only: never an input to a budget cap.
+func estimateReceipts(rs []agents.Receipt) (usd *float64, runs, unknown int) {
+	for _, r := range rs {
+		if r.CostUSD > 0 {
+			continue
+		}
+		est := codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens)
+		switch {
+		case est.USD != nil:
+			v := *est.USD
+			if usd != nil {
+				v += *usd
+			}
+			usd = &v
+			runs++
+		case est.State == codexprice.StateUnknownModel:
+			unknown++
+		}
+	}
+	return
 }
