@@ -7942,6 +7942,7 @@ extension CommandemChat {
         guard generation == expectedGeneration, exactResumeGeneration == generation,
               relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
               exactResumedSessionReady(session), !busy,
+              lastStartArgs?.agent != "claude" || sessionID != nil,
               ChatAutoContinuePrefs.isArmed(for: registryProject),
               ["all", "current"].contains(ChatAutoContinuePrefs.restartMode),
               !KillSentinel.active, quotaHold == nil, !Self.autoContinueQuotaHalt(rateLimit?.severity),

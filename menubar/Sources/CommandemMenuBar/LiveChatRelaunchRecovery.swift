@@ -179,6 +179,12 @@ final class LiveChatRelaunchRecovery {
                     projects: Set(model.projects.map(\.name))).contains { Data($0.utf8) == Data(config.key.utf8) })
                 let wantsContinuation = target.resume.continueInterruptedTurn && continuationAllowed
                     && ChatAutoContinuePrefs.isArmed(for: config.project)
+                // Claude hello follows only a bounded refusal peek. It permits
+                // reattachment, not an automatic input before native init.
+                if wantsContinuation, config.agent == "claude", chat.sessionID == nil {
+                    chat.showRelaunchInterruption("Session reattached, but \(ChatAgentPrefs.label(config.agent)) has not confirmed its session. No automatic message was sent. Reconnect manually.")
+                    return
+                }
                 let claimed = wantsContinuation ? await journal.claimContinuation(target.resume.observation) : false
                 guard isCurrent(target, model: model), chat.generation == startedGeneration else { return }
                 let continued = claimed && chat.sendRelaunchContinuation(

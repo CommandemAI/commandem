@@ -149,3 +149,65 @@ unstarted records on another launch, last-window-close teardown and silent
 mismatch/read-failure paths need explicit disposition, and unchanged snapshots
 are still written. None is waived by the first-three-findings checkpoint.
 No land, push, installation, full suite or owner App action is claimed.
+
+
+## Merge-gate and session-identity follow-up
+
+The dedicated `make menubar-relaunch-test` target is called by
+`make swift-test-full` after the ordinary native suite. Its helper sets both
+hermetic fixture flags and requires every runtime method discovered in the
+source to have a passed XCTest result: zero selected, skipped, missing methods
+and nonzero exits all refuse. The original twelve runtime methods plus the new
+Claude safety control passed through that actual Makefile target (thirteen,
+zero failures/skips). Five cheap opposed log-verdict controls passed. The first
+caller had an argument-construction error, and a subsequent regex selected zero
+tests despite native exit zero; both remain invalid, not successful gates.
+The account-using zero-turn probe remains outside this hermetic gate. This
+resolves the runtime merge-gating portion of review item 4. The earlier fresh
+recovery/journal two-launch test and manually inspected Settings captures remain
+separate evidence; byte-count assertions alone are not visual acceptance.
+
+Content-free retrospective checks correlated existing app
+`KEPT-ACROSS-RESTART resume=<id>` events with transcript records. Seven Claude
+and eight Codex witnesses have user/assistant records before and after resume
+in the same JSONL, whose recorded session identity matches the requested ID.
+Only timestamps, identities and counts were retained, never message content.
+This supports ordinary resume identity continuity; it is not a universal vendor
+guarantee. A native session event differing from the requested identity still
+fails the current exact-session check, so it cannot silently acquire a new
+marker and send under that recovery attempt.
+
+The older pane-ready auto-continuation cannot arm on a recovered start:
+`LiveChatRelaunchRecovery.run` calls `ChatTabStartupConfiguration.start`, which
+passes `allowResumeContinuation: false`; the assignment to
+`resumeContinuationPending` conjuncts that flag. The ready handler snapshots
+and clears that false pending value before deciding to arm the older path.
+The dedicated recovery sender owns the durable claim instead. These are the
+current-generation paths, not a claim about subsequent manual pane starts.
+
+The real zero-turn probe demonstrated exact hello/ready before Claude init,
+but the Go proxy constructs that hello after a three-second refusal peek.
+Silence in that window does not prove the native resume succeeded: previously
+recovery could send before a slower refusal. The new runtime control reproduced
+that automatic send with a real owned fake process. Its first fixture failed
+history representation admission and is retained as invalid; the corrected
+untreated fixture produced the two expected failures. Recovery now reattaches
+but refuses automatic continuation until Claude also supplies its exact native
+session event. The final send boundary independently checks that event. With no
+pre-input init, even a healthy Claude resume therefore shows an interruption
+explanation and sends no automatic turn. This conservative behavior sacrifices
+Claude automatic continuation rather than claiming the timeout confirms a
+conversation; explicit owner-driven input remains separate. No new provider
+turn was used to test this change.
+
+Continuation marker files are intentionally not pruned automatically. The
+contract is at most one automatic restart continuation per provider/account/
+conversation, without an expiry; deleting an old tombstone would re-enable
+sending into that still-resumable conversation. Markers contain zero payload
+bytes and only a hashed identity in their private filename, but directory and
+filesystem metadata grow with historical session count: storage is not bounded.
+A bounded lifetime or a user-approved retention reset needs an explicit new
+contract; neither age nor current tab closure is evidence that a session can
+never be resumed. This is a retained limitation, not a claimed pruning pass.
+Review item 5, full qualification, independent re-review and installation remain
+open. No land, push, owner App action or real turn occurred in this follow-up.

@@ -39,7 +39,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         } while ProcessInfo.processInfo.systemUptime < end
         return condition()
     }
-    private func fixture(_ body: @MainActor (Fixture) async throws -> Void) async throws {
+    private func fixture(agent: String = "codex", sessionEvent: Bool = true, _ body: @MainActor (Fixture) async throws -> Void) async throws {
         guard ProcessInfo.processInfo.environment["COMMANDEM_LIVE_RELAUNCH_TEST"] == "1" else {
             throw XCTSkip("Dedicated private relaunch process fixture only")
         }
@@ -67,16 +67,16 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         ChatTabStore.addTab(to: project); ChatTabStore.addTab(to: project)
         let keys = (0...2).map { ChatRegistry.chatTabKey(paneKey: project, tab: $0) }
         for (i, key) in keys.enumerated() {
-            ChatAgentPrefs.setAgent("codex", for: key)
-            ChatLiveSessionPrefs.set("owned-relaunch-\(i)", for: project, agent: "codex", preferenceKey: key)
+            ChatAgentPrefs.setAgent(agent, for: key)
+            ChatLiveSessionPrefs.set("owned-relaunch-\(i)", for: project, agent: agent, preferenceKey: key)
             let state = ChatRegistry.shared.viewState(project: project, key: key)
-            state.chatAgent = "codex"; state.chatMode = "default"
-            state.chatPick = .providerResume("codex", "owned-relaunch-\(i)")
+            state.chatAgent = agent; state.chatMode = "default"
+            state.chatPick = .providerResume(agent, "owned-relaunch-\(i)")
         }
         ChatTabStore.select(0, in: project)
         defaults.set(project, forKey: "commandem.lastSelection")
         let cli = root.appendingPathComponent("commandem")
-        try #"""
+        var receiver = #"""
         #!/usr/bin/python3
         import os, sys, json, select, time
         os.umask(0o077)
@@ -113,7 +113,13 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                 end = time.monotonic()+8
                 while os.path.exists(root+'/hold-result') and time.monotonic()<end: time.sleep(0.01)
                 print(json.dumps({'event':'result'}),flush=True)
-        """#.write(to: cli, atomically: false, encoding: .utf8)
+        """#
+        receiver = receiver.replacingOccurrences(of: "'provider':'codex'", with: "'provider':'" + agent + "'")
+        if agent == "claude" { receiver = receiver.replacingOccurrences(of: "response_item", with: "claude_jsonl") }
+        if !sessionEvent {
+            receiver = receiver.replacingOccurrences(of: "print(json.dumps({'event':'session','session_id':sid}),flush=True)", with: "# Claude has no session before first input")
+        }
+        try receiver.write(to: cli, atomically: false, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults), synchronizeManifestPreferences: false)
         model.commandemPath = cli.path
@@ -150,6 +156,24 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             try? await Task.sleep(for: .milliseconds(10))
         }
         XCTAssertFalse(ChatRegistry.shared.startupHistoryIsLoadingForTesting)
+    }
+
+    func testClaudeUnconfirmedPreInputResumeCannotSendAutomaticContinuation() async throws {
+        try await fixture(agent: "claude", sessionEvent: false) { f in
+            ChatAutoContinuePrefs.setArmed(true, for: f.project)
+            f.defaults.set("all", forKey: ChatAutoContinuePrefs.restartModeKey)
+            var tab = f.observed(0, midTurn: true)
+            tab = .init(project: tab.project, namespace: tab.namespace, agent: "claude",
+                account: tab.account, sessionID: tab.sessionID, live: true, midTurn: true, privacy: "standard")
+            f.seed([tab])
+            let recovery = f.recovery()
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls().count, 1)
+            XCTAssertTrue(f.calls("turns").isEmpty, "hello after a bounded refusal peek is not consent to send")
+            let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "claude"))
+            XCTAssertTrue(chat.interruptedNotice, "unconfirmed automatic send needs a visible explanation")
+        }
     }
 
     func testStoredLiveTabsResumeExactSessionsOnceWhileIdleAndClosedRemainUnstarted() async throws {
