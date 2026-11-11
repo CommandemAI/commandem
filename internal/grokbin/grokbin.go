@@ -82,8 +82,13 @@ func EnvAt(bin, stateRoot string) ([]string, error) {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return nil, fmt.Errorf("Grok Build state directory unavailable")
 		}
-		if info, err := os.Lstat(dir); err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-			return nil, fmt.Errorf("Grok Build state directory must be a private real directory (mode0700)")
+		info, err := os.Lstat(dir)
+		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+			return nil, fmt.Errorf("Grok Build state directory %s must be a real directory, not a symlink or file", dir)
+		}
+		if info.Mode().Perm()&0077 != 0 {
+			// Commandem never changes the mode itself; the owner decides.
+			return nil, fmt.Errorf("Grok Build state directory %s is readable by other users (it holds your sign-in and session transcripts); run: chmod 700 %s", dir, dir)
 		}
 	}
 	env := []string{"HOME=" + home, "GROK_HOME=" + stateRoot, "TMPDIR=" + tmp, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "XDG_CACHE_HOME=" + filepath.Join(home, ".cache"), "XDG_DATA_HOME=" + filepath.Join(home, ".local", "share"), "PATH=" + strings.Join([]string{filepath.Dir(bin), "/usr/bin", "/bin", "/usr/sbin", "/sbin"}, string(os.PathListSeparator)), "GROK_DISABLE_AUTOUPDATER=1"}

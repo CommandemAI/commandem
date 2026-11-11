@@ -117,7 +117,7 @@ func runGrokApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 	if err := grokACPAdmission(opts, resume); err != nil {
 		return resume, err
 	}
-	sid, err := runACPApprovalTurn(ctx, acpConfig{provider: "grok", display: "Grok Build", buildCommand: grokACPCommand, validateInitialize: grokInitializeAdmission, mapRequestError: func(method, message string) error { return &grokACPFailure{stage: method} }}, opts, "", prompt, emit)
+	sid, err := runACPApprovalTurn(ctx, acpConfig{provider: "grok", display: "Grok Build", confineWrites: true, buildCommand: grokACPCommand, validateInitialize: grokInitializeAdmission, mapRequestError: func(method, message string) error { return &grokACPFailure{stage: method} }}, opts, "", prompt, emit)
 	if err == nil {
 		return sid, nil
 	}
