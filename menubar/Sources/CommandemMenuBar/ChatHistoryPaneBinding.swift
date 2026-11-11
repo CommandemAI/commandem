@@ -33,6 +33,10 @@ struct ChatHistoryPaneBinding: View {
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .task(id: identity) {
+                #if DEBUG
+                LiveSnapshot.traceSeededHistoryBinding("bindingTaskEntered", chat: chat, project: project,
+                    owner: owner, presentation: presentation)
+                #endif
                 guard !Task.isCancelled else { return }
                 guard enabled else {
                     #if DEBUG
@@ -49,6 +53,8 @@ struct ChatHistoryPaneBinding: View {
                 }
                 presentation?.configure(chat: chat, project: project)
                 #if DEBUG
+                LiveSnapshot.traceSeededHistoryBinding("bindingConfigured", chat: chat, project: project,
+                    owner: owner, presentation: presentation)
                 if let presentation {
                     LiveSnapshot.registerSeededHistoryCapture(chat: chat, project: project,
                         owner: owner, presentation: presentation)
