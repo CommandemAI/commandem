@@ -116,9 +116,23 @@ def main():
                                             env=env, text=True, timeout=15).strip()
     def command(name, argv, cwd, timeout, command_env=env):
         with (run / (name + ".log")).open("xb") as log:
-            result = subprocess.run(argv, cwd=cwd, env=command_env, stdout=log,
-                                    stderr=subprocess.STDOUT, timeout=timeout)
-        if result.returncode:
+            child = subprocess.Popen(argv, cwd=cwd, env=command_env, stdout=log,
+                                     stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                code = child.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                # The queue/build wrappers must not outlive a timed-out caller.
+                # Signal only the process group created by this invocation.
+                try:
+                    os.killpg(child.pid, signal.SIGTERM)
+                    child.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait(timeout=15)
+                except ProcessLookupError:
+                    child.wait(timeout=15)
+                raise ValueError(name + " timed out; retained logs may be incomplete")
+        if code:
             raise ValueError(name + " failed; see its retained log")
     # Queue gets the real HOME; only the inner build receives the private HOME.
     build = ["/usr/bin/env", "-i", *[key + "=" + value for key, value in env.items()],
