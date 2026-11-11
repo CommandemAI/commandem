@@ -26687,4 +26687,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-71abd922"
     title = "Complete coordinator-owned combined qualification and delivery"
 
+[[mission]]
+  id = "m-a2d23c02"
+  title = "Assign names to open tabs and repair unnamed-tab rename"
+  status = "now"
+  note = "Private fix prepared: assignment was in unused ledger record; current spawn uses bind. Register open/restored/moved chat targets without starting a provider; preserve manual names and allow unnamed Rename. Development: 39 focused passes, one optional render skipped then separately passed with light/dark captures. Fixture expectation and output-path failures retained and corrected. Full snapshots built but failed at 300s with 511 images; scoped tab captures separate. Six current running tabs repaired via normal ensure after exact process births and readback. Integration, full qualification and permanent-fix installed behaviour remain open."
+  issue = 0
 # <<< commandem roadmap <<<

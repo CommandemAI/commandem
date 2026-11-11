@@ -167,16 +167,7 @@ enum ChatProcessLedger {
         let me = getpid()
         append(Entry(pid: pid, lstart: start, project: project, agent: agent,
                      ownerPid: me, ownerLstart: realLstart(me), preferenceKey: preferenceKey))
-        // Assign only after a real first ledger observation, never while holding
-        // its NSLock. Go serializes all name allocation with the directory lock.
-        if NSClassFromString("XCTestCase") == nil,
-           ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
-           let key = preferenceKey, let executable = CommandemExec.commandemBinaryPath() {
-            Task.detached(priority: .utility) {
-                _ = await CommandemExec.capture(commandemPath: executable,
-                    ["announce", "name", "ensure", project, agent, key, "--json"], timeout: 8)
-            }
-        }
+
     }
 
     /// Writes one entry (replacing any stale entry for the same pid). The
