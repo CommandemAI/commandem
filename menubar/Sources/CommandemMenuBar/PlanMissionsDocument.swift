@@ -18,7 +18,7 @@ enum PlanMissionsDoc {
     /// physical line that truncates anyway; the cap keeps one outlier title
     /// from becoming a giant string in the document.
     static let titleCap = 160
-    static let projectCap = 18
+    static let projectCap = 14
 
     static func gateLabel(_ readiness: String?) -> String {
         switch readiness ?? "missing" {
@@ -93,11 +93,14 @@ enum PlanMissionsDoc {
         let ranges: [String: NSRange]
     }
 
-    private static let markerTab: CGFloat = 0
-    private static let projectTab: CGFloat = 16
-    private static let tasksTab: CGFloat = 122
-    private static let gateTab: CGFloat = 164
-    private static let titleTab: CGFloat = 254
+    // Tab stops are measured from the container edge, INCLUDING the card indent
+    // (8), so each column is indent + the widths before it: marker 18, project
+    // 102, tasks 42, gate 104. A column too narrow for its text pushes it to the
+    // NEXT stop (a pinned marker once slid its whole line two columns right).
+    private static let projectTab: CGFloat = 8 + 18
+    private static let tasksTab: CGFloat = projectTab + 102
+    private static let gateTab: CGFloat = tasksTab + 42
+    private static let titleTab: CGFloat = gateTab + 104
 
     private static func lineStyle() -> NSParagraphStyle {
         let ps = NSMutableParagraphStyle()
@@ -368,7 +371,10 @@ struct PlanMissionsDocView: NSViewRepresentable {
 
     final class Coordinator {
         var key = 0
-        var scrolledFor: String?
+        /// Set by a keyboard move: only then does the list scroll to the
+        /// selection (a click is already on screen, and a load must not scroll).
+        var reveal = false
+        var focused = false
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -396,25 +402,46 @@ struct PlanMissionsDocView: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
+        // No inherited safe-area inset: the list's first line sits flush under the strip.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsetsZero
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let tv = scroll.documentView as? PlanMissionsTextView else { return }
-        tv.onSelect = onSelect; tv.onOpen = onOpen; tv.onMove = onMove; tv.menuItems = menuItems
+        let coordinator = context.coordinator
+        tv.onSelect = onSelect; tv.onOpen = onOpen; tv.menuItems = menuItems
+        tv.onMove = { [weak coordinator] delta in coordinator?.reveal = true; onMove(delta) }
         // Identity, not a content hash (DecoratedDocView's own rule): the caller
         // memoizes `built`, so the same instance means the same pixels.
         let key = ObjectIdentifier(built.text).hashValue ^ built.text.length
         if context.coordinator.key != key {
             context.coordinator.key = key
             tv.textStorage?.setAttributedString(built.text)
+            // A caret at the END (where setAttributedString leaves it) makes
+            // becoming first responder scroll the list to its last line.
+            tv.setSelectedRange(NSRange(location: 0, length: 0))
         }
-        // Keep the selected line in view (keyboard moves), once per selection.
-        if context.coordinator.scrolledFor != selectedID {
-            context.coordinator.scrolledFor = selectedID
-            if let id = selectedID, let r = built.ranges[id] {
-                tv.scrollRangeToVisible(r)
+        // Arrow keys work without a first click: take focus once on mount, unless
+        // the owner is already typing somewhere (the search field).
+        if !coordinator.focused {
+            coordinator.focused = true
+            // A fresh list starts at its first line.
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            DispatchQueue.main.async { [weak tv, weak coordinator] in
+                guard let tv, let window = tv.window, !(window.firstResponder is NSText) else { return }
+                window.makeFirstResponder(tv)
+                if let scroll = tv.enclosingScrollView, coordinator?.reveal == false {
+                    scroll.contentView.scroll(to: .zero)
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                }
             }
+        }
+        if context.coordinator.reveal, let id = selectedID, let r = built.ranges[id] {
+            context.coordinator.reveal = false
+            tv.scrollRangeToVisible(r)
         }
     }
 }

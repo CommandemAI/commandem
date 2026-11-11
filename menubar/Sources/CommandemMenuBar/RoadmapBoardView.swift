@@ -1159,7 +1159,7 @@ struct RoadmapBoardView: View {
             Image(systemName: "checklist").foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(operationSelection.isEmpty
-                     ? "0 Missions selected. Select in Table or Kanban to preview an Operation."
+                     ? "0 Missions selected. Select in Table or Kanban, or tick a Mission in its details, to preview an Operation."
                      : "\(operationSelection.count) Mission\(operationSelection.count == 1 ? "" : "s") selected")
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("operation.selection-summary")
