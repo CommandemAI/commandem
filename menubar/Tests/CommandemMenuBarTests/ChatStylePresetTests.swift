@@ -234,10 +234,16 @@ final class ChatStylePresetRendererTests: XCTestCase {
         XCTAssertNotEqual(TranscriptDoc.docKey([message], style: block, newMarker: nil),
                           TranscriptDoc.docKey([message], style: document, newMarker: nil))
         let body = (second.string as NSString).range(of: "long message").location
-        XCTAssertEqual((first.attribute(.paragraphStyle, at: body, effectiveRange: nil) as? NSParagraphStyle)?.alignment,
-                       .right)
-        XCTAssertEqual((second.attribute(.paragraphStyle, at: body, effectiveRange: nil) as? NSParagraphStyle)?.alignment,
-                       .natural)
+        // Alignment no longer distinguishes Block from Document (design review
+        // 2026-11-11: multi-line bubble text reads left-aligned in BOTH). The
+        // property this test protects -- a long-style-only change repaints an
+        // already-cached fragment -- is observed through the bubble's head
+        // inset, which Block has and Document (full-width) does not.
+        let firstStyle = first.attribute(.paragraphStyle, at: body, effectiveRange: nil) as? NSParagraphStyle
+        let secondStyle = second.attribute(.paragraphStyle, at: body, effectiveRange: nil) as? NSParagraphStyle
+        XCTAssertGreaterThanOrEqual(firstStyle?.firstLineHeadIndent ?? 0, TranscriptDoc.bubbleInset)
+        XCTAssertEqual(secondStyle?.firstLineHeadIndent, 0)
+        XCTAssertEqual(secondStyle?.alignment, .natural)
     }
 
     /// No rootView replacement or unrelated preference change may deliver this
@@ -269,20 +275,20 @@ final class ChatStylePresetRendererTests: XCTestCase {
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
             hosting.layoutSubtreeIfNeeded()
             let initial = try XCTUnwrap(longMessageTextView(in: hosting), "\(name) must mount the actual transcript")
-            XCTAssertEqual(longMessageAlignment(in: initial), .right, "\(name) Block positive control")
+            XCTAssertEqual(longMessageIsBubbled(in: initial), true, "\(name) Block positive control")
 
             defaults.set("document", forKey: ChatAppearancePrefs.longUserStyleKey)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             hosting.layoutSubtreeIfNeeded()
             let changed = try XCTUnwrap(longMessageTextView(in: hosting))
             XCTAssertTrue(changed === initial, "\(name) must update the existing native view")
-            XCTAssertEqual(longMessageAlignment(in: changed), .natural, "\(name) long-style-only Document edit must repaint")
+            XCTAssertEqual(longMessageIsBubbled(in: changed), false, "\(name) long-style-only Document edit must repaint")
 
             defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
             RunLoop.main.run(until: Date().addingTimeInterval(0.6))
             hosting.layoutSubtreeIfNeeded()
-            XCTAssertEqual(longMessageAlignment(in: initial), .right, "\(name) return to Block must repaint")
-            print("chat-style mounted: renderer=\(name) native-view-retained=\(changed === initial) final-alignment=\(String(describing: longMessageAlignment(in: initial)))")
+            XCTAssertEqual(longMessageIsBubbled(in: initial), true, "\(name) return to Block must repaint")
+            print("chat-style mounted: renderer=\(name) native-view-retained=\(changed === initial) final-bubbled=\(String(describing: longMessageIsBubbled(in: initial)))")
         }
     }
 
@@ -296,10 +302,11 @@ final class ChatStylePresetRendererTests: XCTestCase {
     }
 
     @MainActor
-    private func longMessageAlignment(in view: NSTextView) -> NSTextAlignment? {
+    private func longMessageIsBubbled(in view: NSTextView) -> Bool? {
         let range = (view.string as NSString).range(of: "long message")
         guard range.location != NSNotFound else { return nil }
-        return (view.textStorage?.attribute(.paragraphStyle, at: range.location,
-                                           effectiveRange: nil) as? NSParagraphStyle)?.alignment
+        let ps = view.textStorage?.attribute(.paragraphStyle, at: range.location,
+                                             effectiveRange: nil) as? NSParagraphStyle
+        return (ps?.firstLineHeadIndent ?? 0) >= TranscriptDoc.bubbleInset
     }
 }
