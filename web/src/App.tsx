@@ -218,8 +218,12 @@ function AuthenticatedApp(props: {
     [statusResource],
   );
 
+  // A chat thread is a full-height column with a pinned composer: the bottom
+  // tab bar would sit on top of the composer, so it is hidden on that route.
+  const inChatThread = route.screen === "chat" && "session" in route;
+
   return (
-    <div className={`app-shell${isWide ? " app-shell-wide" : ""}`}>
+    <div className={`app-shell${isWide ? " app-shell-wide" : ""}${inChatThread ? " app-shell-chat" : ""}`}>
       <header className="app-header">
         <button type="button" className="brand" aria-label="Commandem home" onClick={() => navigate({ screen: "status" })}>
           Commandem
@@ -231,7 +235,13 @@ function AuthenticatedApp(props: {
           {route.screen === "status" && <StatusScreen api={api} resource={statusResource} />}
           {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} />}
           {route.screen === "queue" && (
-            <QueueScreen api={api} resource={queueResource} limitSignal={queueLimitSignal} deviceScope={deviceScope} />
+            <QueueScreen
+              api={api}
+              resource={queueResource}
+              limitSignal={queueLimitSignal}
+              deviceScope={deviceScope}
+              allowDispatch={allowDispatch}
+            />
           )}
           {route.screen === "project" && projectResource && (
             <ProjectDetailScreen api={api} name={route.name} resource={projectResource} />
@@ -250,14 +260,14 @@ function AuthenticatedApp(props: {
             />
           )}
           {route.screen === "chat" && (
-            <ChatScreen api={api} route={route} projects={projects} deviceScope={deviceScope} />
+            <ChatScreen api={api} route={route} projects={projects} deviceScope={deviceScope} allowDispatch={allowDispatch} />
           )}
           {route.screen === "roadmap" && <RoadmapScreen resource={roadmapResource} />}
           {route.screen === "settings" && <SettingsScreen api={api} onSignOut={onSignOut} />}
           {route.screen === "share" && <ShareScreen api={api} route={route} projects={projects} />}
         </main>
       </div>
-      {!isWide && <NavTabs current={route} wide={false} />}
+      {!isWide && !inChatThread && <NavTabs current={route} wide={false} />}
       {toast && (
         <div className="toast show" role="status">
           {toast}

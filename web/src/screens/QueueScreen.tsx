@@ -3,6 +3,7 @@ import { ApiClient, ApiError } from "../api/client";
 import type { QueueResponse } from "../api/types";
 import { ReceiptRow, RunQueueRow } from "../components/QueueRow";
 import { StalenessLabel } from "../components/StalenessLabel";
+import { dispatchGate, DISPATCH_GATE_MESSAGES } from "../state/dispatchGate";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
 import { navigate } from "../state/router";
 import { Signal } from "../state/signal";
@@ -23,13 +24,15 @@ export function QueueScreen(props: {
   resource: PolledResource<QueueResponse>;
   limitSignal: Signal<number>;
   deviceScope: string;
+  allowDispatch?: boolean;
 }): React.ReactElement {
-  const { api, resource, limitSignal, deviceScope } = props;
+  const { api, resource, limitSignal, deviceScope, allowDispatch = true } = props;
   useResourceLifecycle(resource);
   const state = useResource(resource);
   const [dispatchBlockedReason, setDispatchBlockedReason] = useState<string | null>(null);
   const [killing, setKilling] = useState<string | null>(null);
-  const canDispatch = deviceScope === "dispatch";
+  const gate = dispatchGate(allowDispatch, deviceScope);
+  const canDispatch = gate === "ok";
 
   async function handleKill(runId: string) {
     setKilling(runId);
@@ -71,7 +74,7 @@ export function QueueScreen(props: {
   const shownTerminal = finished.length;
   const totalTerminal = Math.max(total - inFlight.length, shownTerminal);
   const killDisabledReason = !canDispatch
-    ? "Read-only device."
+    ? gate === "server_off" ? "Dispatch is off." : "Read-only device."
     : (dispatchBlockedReason ?? undefined);
 
   return (
@@ -88,12 +91,7 @@ export function QueueScreen(props: {
       >
         Swarms &rarr;
       </button>
-      {!canDispatch && (
-        <div className="banner banner-info">
-          This device is read-only (scope=read), so runs cannot be stopped from here. Re-pair with dispatch scope
-          to enable Stop.
-        </div>
-      )}
+      {gate !== "ok" && <div className="banner banner-info">{DISPATCH_GATE_MESSAGES[gate]}</div>}
       {dispatchBlockedReason && <div className="banner banner-info">{dispatchBlockedReason}</div>}
 
       <section className="section">
