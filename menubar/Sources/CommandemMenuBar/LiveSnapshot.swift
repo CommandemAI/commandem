@@ -750,11 +750,13 @@ enum LiveSnapshot {
         let name: String
         let source: String
         let fraction: Double
+        let width: Int?
+        let height: Int?
     }
     private static var outcomes: [CaptureOutcome] = []
 
-    private static func record(_ name: String, source: String, fraction: Double) {
-        outcomes.append(CaptureOutcome(name: name, source: source, fraction: fraction))
+    private static func record(_ name: String, source: String, fraction: Double, width: Int? = nil, height: Int? = nil) {
+        outcomes.append(CaptureOutcome(name: name, source: source, fraction: fraction, width: width, height: height))
     }
 
     private static func log(_ s: String) {
@@ -938,13 +940,21 @@ enum LiveSnapshot {
         defer {
             let summary: [String: Any] = ["schema_version": 1,
                 "images": outcomes.dropFirst(captureStart).map {
-                    ["name": $0.name, "source": $0.source, "opaque_fraction": $0.fraction] as [String: Any]
+                    ["name": $0.name, "source": $0.source, "opaque_fraction": $0.fraction,
+                     "opaque": $0.fraction, "width": $0.width ?? 0, "height": $0.height ?? 0,
+                     "complete": $0.fraction >= WindowSelfCapture.completenessFloor] as [String: Any]
                 }]
             do {
                 try JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys, .prettyPrinted])
                     .write(to: output.appendingPathComponent("CAPTURE_SUMMARY.json"), options: [.atomic])
             } catch { log("seeded capture summary failed: \(error)") }
         }
+        guard let fixedTheme = env["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"],
+              ["light", "dark"].contains(fixedTheme),
+              UserDefaults.standard.string(forKey: ThemePrefs.modeKey) == fixedTheme else {
+            throw setupCaptureFailure("fixed startup appearance required")
+        }
+        let themes = [fixedTheme]
         let project = "Harbor Desk"
         let expectedProjects = Set(SeededDemoWorkspace.Context.projects.map(\.name))
         func wait(_ name: String, _ predicate: () throws -> Bool) async throws {
@@ -959,7 +969,6 @@ enum LiveSnapshot {
         }
         guard let window = mainWindow() else { throw setupCaptureFailure("seeded main window") }
         window.setContentSize(NSSize(width: 1500, height: 900))
-        UserDefaults.standard.set("light", forKey: ThemePrefs.modeKey)
         let primaryState = ChatRegistry.shared.viewState(for: project)
         primaryState.chatAgent = "codex"
         primaryState.chatWorkbench = false
@@ -1028,6 +1037,20 @@ enum LiveSnapshot {
                 throw error
             }
             log("external ready state=\(name) pid=\(ProcessInfo.processInfo.processIdentifier) window=\(target.windowNumber) frame=\(target.frame) onscreen=true alpha=\(target.alphaValue) key=\(target.isKeyWindow)")
+            try await wait("one settled window appearance: " + name) {
+                guard target.attachedSheet == nil, let root = target.contentView else { return false }
+                let wanted: NSAppearance.Name = fixedTheme == "dark" ? .darkAqua : .aqua
+                guard target.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == wanted else { return false }
+                var pending = [root], count = 0
+                while let view = pending.popLast() {
+                    count += 1
+                    guard count <= 4096 else { throw setupCaptureFailure("appearance tree exceeded bound") }
+                    if !view.isHiddenOrHasHiddenAncestor, view.bounds.width > 0, view.bounds.height > 0,
+                       view.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != wanted { return false }
+                    pending.append(contentsOf: view.subviews)
+                }
+                return true
+            }
             let ordinal = outcomes.count - captureStart + 1
             let request: [String: Any] = ["schema_version": 1, "name": name,
                 "ordinal": ordinal, "process_id": Int(ProcessInfo.processInfo.processIdentifier),
@@ -1052,7 +1075,8 @@ enum LiveSnapshot {
                 throw setupCaptureFailure("external PNG refused")
             }
             let fraction = WindowSelfCapture.opaqueSampleFraction(bitmap)
-            record(name, source: "external-window-composited", fraction: fraction)
+            record(name, source: "external-window-composited", fraction: fraction,
+                   width: bitmap.pixelsWide, height: bitmap.pixelsHigh)
             log("external captured \(name).png (opaque=\(pct(fraction))%)")
             guard fraction >= WindowSelfCapture.completenessFloor else {
                 throw setupCaptureFailure("external capture incomplete: " + name)
@@ -1060,22 +1084,22 @@ enum LiveSnapshot {
         }
         let first = outcomes.count
         var expected: [String] = []
-        for theme in ["light", "dark"] {
+        for theme in themes {
             UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 300_000_000)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
             let name = "harbor-01-chat-overview-" + theme
             expected.append(name); try await photograph(name, window: window)
         }
         // Settings uses its existing navigation and loader against isolated state.
         UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
         try await command("settings")
-        for theme in ["light", "dark"] {
+        for theme in themes {
             UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 300_000_000)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
             let name = "harbor-02-settings-agents-" + theme
             expected.append(name); try await photograph(name, window: window)
         }
@@ -1086,11 +1110,11 @@ enum LiveSnapshot {
         guard UserDefaults.standard.string(forKey: "commandem.planSort") == "activity" else {
             throw setupCaptureFailure("Activity sort preference changed")
         }
-        for theme in ["light", "dark"] {
+        for theme in themes {
             UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 300_000_000)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
             let name = "harbor-03-plan-active-now-" + theme
             expected.append(name); try await photograph(name, window: window)
         }
@@ -1165,11 +1189,11 @@ enum LiveSnapshot {
         }
         // The header reads this actual presentation's browsing state. Pixel
         // acceptance still requires inspecting the final capture, never AX.
-        for theme in ["light", "dark"] {
+        for theme in themes {
             UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 300_000_000)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
             let name = "harbor-04-saved-history-" + theme
             expected.append(name); try await photograph(name, window: window)
         }
@@ -1180,11 +1204,11 @@ enum LiveSnapshot {
         guard ChatRegistry.shared.viewState(for: project).tab == .overview else {
             throw setupCaptureFailure("standalone Overview route changed")
         }
-        for theme in ["light", "dark"] {
+        for theme in themes {
             UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
-            try await Task.sleep(nanoseconds: 300_000_000)
+            try await Task.sleep(nanoseconds: 1_000_000_000)
             let name = "harbor-05-overview-" + theme
             expected.append(name); try await photograph(name, window: window)
         }
