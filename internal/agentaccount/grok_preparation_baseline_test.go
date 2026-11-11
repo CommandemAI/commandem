@@ -170,9 +170,11 @@ func TestGrokPreparationExplicitDefaultRuntimeHome(t *testing.T) {
 	if got := p.RuntimeHome("grok"); got != selected {
 		t.Fatalf("GROK_EXPLICIT_DEFAULT_RUNTIME_HOME: selected_root_delivered=%v", got == selected)
 	}
+	// Grok's default root is a concrete directory (GROK_HOME or ~/.grok), so it
+	// is delivered even when the env var is unset (see grok_default_home_test.go).
 	t.Setenv("GROK_HOME", "")
-	if p.RuntimeHome("grok") != "" {
-		t.Fatal("GROK_UNSELECTED_RUNTIME_MUST_NOT_GUESS")
+	if p.RuntimeHome("grok") != selected {
+		t.Fatal("GROK_DEFAULT_RUNTIME_ROOT_DELIVERED")
 	}
 }
 
@@ -272,6 +274,9 @@ func TestGrokPreparationDefaultAndNamedSelectionTable(t *testing.T) {
 				got, err = Resolve("grok", requested)
 				if arm == "alternate" {
 					grokPrepR1RequireProfile(t, "GROK_EXPLICIT_DEFAULT_ONLY", got, err, DefaultName, alternate)
+				} else if arm == "unset" || arm == "blank" {
+					// Unselected: Grok's own documented default, ~/.grok.
+					grokPrepR1RequireProfile(t, "GROK_UNSET_DEFAULTS_TO_NATIVE_DIR", got, err, DefaultName, filepath.Join(f.home, ".grok"))
 				} else if err == nil || !strings.Contains(strings.ToUpper(err.Error()), "GROK_HOME") {
 					t.Fatalf("GROK_DEFAULT_EXPLICIT_ROOT_CATEGORY: arm=%s err=%v", arm, err)
 				}

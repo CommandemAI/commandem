@@ -85,7 +85,12 @@ func (p Profile) RuntimeHome(agent string) string {
 		return p.Home
 	}
 	provider, err := ProviderFor(agent)
-	if err != nil || strings.TrimSpace(os.Getenv(provider.Environment)) == "" {
+	if err != nil {
+		return ""
+	}
+	// Grok's default root is always a concrete directory (GROK_HOME or
+	// ~/.grok), and the adapter requires one, so deliver it.
+	if provider.Name != "grok" && strings.TrimSpace(os.Getenv(provider.Environment)) == "" {
 		return ""
 	}
 	return p.Home
@@ -126,10 +131,19 @@ func envOrDefault(env, suffix string) func() (string, error) {
 	}
 }
 
-// grokDefaultHome has no inherited home convention: the inactive Grok adapter
-// requires an explicitly selected provider-owned root, never a guessed ~/.grok.
+// grokDefaultHome follows Grok's own documented default: GROK_HOME when set,
+// else ~/.grok (grok user-guide/05-configuration.md, "GROK_HOME ... default:
+// ~/.grok"). A malformed explicit value (relative, filesystem root) still
+// refuses rather than falling back to a different directory.
 func grokDefaultHome() (string, error) {
 	home := strings.TrimSpace(os.Getenv("GROK_HOME"))
+	if home == "" {
+		user, err := homeDir()
+		if err != nil || !filepath.IsAbs(user) {
+			return "", errors.New("Grok state directory unavailable; set GROK_HOME to an absolute path")
+		}
+		home = filepath.Join(user, ".grok")
+	}
 	if err := validateGrokRoot(home); err != nil {
 		return "", err
 	}
