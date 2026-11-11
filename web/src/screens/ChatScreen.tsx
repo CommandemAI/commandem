@@ -14,6 +14,7 @@ import {
 } from "../state/chatReducer";
 import { classifyChatFailure, describeChatFailure, dispatchGate, DISPATCH_GATE_MESSAGES } from "../state/dispatchGate";
 import { PolledResource, useResource, useResourceLifecycle } from "../state/resource";
+import { shouldLoadHistory } from "../state/chatSession";
 import { NEW_CHAT_SESSION, navigate, type Route } from "../state/router";
 
 type ChatRoute = Extract<Route, { screen: "chat" }>;
@@ -175,6 +176,9 @@ function ChatTranscript(props: {
   const [error, setError] = useState<string | null>(null);
   const [lastSendKey, setLastSendKey] = useState<string | null>(null);
   const streamingTextRef = useRef("");
+  // Session id this view created itself (from a `session` event); its URL
+  // update must not trigger a history fetch.
+  const ownSessionRef = useRef("");
   const abortRef = useRef<AbortController | null>(null);
   const requestCounterRef = useRef(0);
   const activeRequestRef = useRef<string | null>(null);
@@ -187,7 +191,10 @@ function ChatTranscript(props: {
   }, [messages, sending]);
 
   useEffect(() => {
-    if (isNew) return;
+    if (!shouldLoadHistory(initialSession, ownSessionRef.current)) {
+      setLoadingHistory(false);
+      return;
+    }
     let cancelled = false;
     setLoadingHistory(true);
     api
@@ -293,6 +300,7 @@ function ChatTranscript(props: {
               break;
             case "session":
               if (typeof event.session_id === "string" && event.session_id) {
+                ownSessionRef.current = event.session_id;
                 setResumeId(event.session_id);
                 // Silent URL reconciliation for shareability -- does not
                 // remount ChatTranscript (its parent keys it by PROJECT
