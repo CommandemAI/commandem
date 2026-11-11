@@ -1,0 +1,458 @@
+import Darwin
+import Foundation
+import AppKit
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+@MainActor
+final class LiveChatRelaunchRuntimeTests: XCTestCase {
+    @MainActor private struct Fixture {
+        let root: URL
+        let directory: URL
+        let defaults: UserDefaults
+        let model: CommandemModel
+        let cli: URL
+        let project: String
+        let keys: [String]
+        func observed(_ index: Int, live: Bool = true, midTurn: Bool = false, sid: String? = nil) -> LiveChatRelaunchPlan.Observed {
+            .init(project: project, namespace: keys[index], agent: "codex", account: "default",
+                sessionID: sid ?? "owned-relaunch-\(index)", live: live, midTurn: midTurn, privacy: "standard")
+        }
+        func seed(_ tabs: [LiveChatRelaunchPlan.Observed]) {
+            XCTAssertTrue(LiveChatRelaunchFile.write(tabs, directory: directory))
+        }
+        func calls(_ file: String = "calls") -> [[String: Any]] {
+            guard let bytes = try? Data(contentsOf: root.appendingPathComponent(file)) else { return [] }
+            return bytes.split(separator: 10).compactMap { (try? JSONSerialization.jsonObject(with: Data($0))) as? [String: Any] }
+        }
+        func recovery() -> LiveChatRelaunchRecovery {
+            let value = LiveChatRelaunchRecovery(journal: LiveChatRelaunchJournal(directory: directory))
+            value.prepare(); return value
+        }
+    }
+    private func wait(_ condition: () -> Bool) async -> Bool {
+        let end = ProcessInfo.processInfo.systemUptime + 5
+        repeat {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        } while ProcessInfo.processInfo.systemUptime < end
+        return condition()
+    }
+    private func fixture(_ body: @MainActor (Fixture) async throws -> Void) async throws {
+        guard ProcessInfo.processInfo.environment["COMMANDEM_LIVE_RELAUNCH_TEST"] == "1" else {
+            throw XCTSkip("Dedicated private relaunch process fixture only")
+        }
+        guard TestPrefsOverride.active == nil, ChatRegistry.shared.allChats().isEmpty else {
+            XCTFail("INSTRUMENT_INVALID: dedicated owned native process required"); return
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("live-relaunch-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let suite = "live-relaunch-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let oldDefaults = TestPrefsOverride.active, oldJournal = InteractionEventJournal.pathOverride
+        let oldRecovery = LiveChatRelaunchRecovery.active
+        let env: [String: String?] = Dictionary(uniqueKeysWithValues: ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_HOME", "POLARIS_SUPPORT_DIR"].map { ($0, getenv($0).map { String(cString: $0) }) })
+        for name in env.keys { setenv(name, root.path, 1) }
+        TestPrefsOverride.active = defaults; ChatTabStore.resetForTesting()
+        ChatRegistry.shared.resetStartupHistoryForTesting()
+        InteractionEventJournal.pathOverride = root.appendingPathComponent("journal")
+        InteractionEventJournal.resetForTesting()
+        defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
+        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set("guarded", forKey: "commandem.chatAutonomy")
+        defaults.set(false, forKey: "commandem.dualPaneDefault")
+        ChatAutoContinuePrefs.setDefaultOn(false)
+        let project = "owned-relaunch-" + UUID().uuidString
+        ChatTabStore.addTab(to: project); ChatTabStore.addTab(to: project)
+        let keys = (0...2).map { ChatRegistry.chatTabKey(paneKey: project, tab: $0) }
+        for (i, key) in keys.enumerated() {
+            ChatAgentPrefs.setAgent("codex", for: key)
+            ChatLiveSessionPrefs.set("owned-relaunch-\(i)", for: project, agent: "codex", preferenceKey: key)
+            let state = ChatRegistry.shared.viewState(project: project, key: key)
+            state.chatAgent = "codex"; state.chatMode = "default"
+            state.chatPick = .providerResume("codex", "owned-relaunch-\(i)")
+        }
+        ChatTabStore.select(0, in: project)
+        defaults.set(project, forKey: "commandem.lastSelection")
+        let cli = root.appendingPathComponent("commandem")
+        try #"""
+        #!/usr/bin/python3
+        import os, sys, json, select, time
+        os.umask(0o077)
+        root = os.path.dirname(os.path.realpath(__file__))
+        args = sys.argv[1:]
+        verb = args[0]
+        flag = '--session' if verb == 'sessions' else '--resume'
+        if flag not in args: sys.exit(91)
+        sid = args[args.index(flag)+1]
+        if sid not in ['owned-relaunch-0','owned-relaunch-1','owned-relaunch-2']: sys.exit(92)
+        if verb == 'sessions':
+            rows = [{'event':'message','role':'user','text':'Owned task','historical':True,'source_id':sid+'-user','record_revision':'owned-1'},
+                    {'event':'message','role':'assistant','text':'Working on the owned task.','historical':True,'source_id':sid+'-assistant','record_revision':'owned-2'}]
+            page = {'schema_version':1,'provider':'codex','account':'default','session':sid,'representation':'response_item','source_current':True,'rows':rows,
+                    'has_more':False,'body_preview_limited':False,'accounting':{'lookup_unbounded':True,'lookup_microseconds':0,'source_bytes':1,'metadata_bytes':1,'witness_bytes':1,'discovery_bytes':1,'decoded_records':2}}
+            print(json.dumps({'schema_version':1,'history_page':page}),flush=True)
+            sys.exit(0)
+        if verb != 'chat': sys.exit(93)
+        with open(root+'/calls','a') as f: f.write(json.dumps({'pid':os.getpid(),'argv':args,'sid':sid})+'\n')
+        print(json.dumps({'event':'hello','provider':'codex','resumed':sid,'account':'default','incognito':False}),flush=True)
+        print(json.dumps({'event':'session','session_id':sid}),flush=True)
+        if os.path.exists(root+'/hold-ready'):
+            end = time.monotonic()+8
+            while os.path.exists(root+'/hold-ready') and time.monotonic()<end: time.sleep(0.01)
+        print(json.dumps({'event':'ready'}),flush=True)
+        # Oppose repeated ready and repeated resume calls without another turn.
+        print(json.dumps({'event':'ready'}),flush=True)
+        deadline = time.monotonic()+10
+        while time.monotonic()<deadline:
+            if select.select([sys.stdin],[],[],0.1)[0]:
+                line = sys.stdin.readline()
+                if not line: break
+                with open(root+'/turns','a') as f: f.write(json.dumps({'sid':sid,'line':line})+'\n')
+                end = time.monotonic()+8
+                while os.path.exists(root+'/hold-result') and time.monotonic()<end: time.sleep(0.01)
+                print(json.dumps({'event':'result'}),flush=True)
+        """#.write(to: cli, atomically: false, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
+        let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults), synchronizeManifestPreferences: false)
+        model.commandemPath = cli.path
+        let snapshot = try JSONSerialization.data(withJSONObject: ["event":"snapshot", "stale":false, "projects":[["name":project,"working_dir":root.path]]])
+        CommandemStream(model: model).handle(line: snapshot)
+        let f = Fixture(root: root, directory: root.appendingPathComponent("relaunch"), defaults: defaults,
+            model: model, cli: cli, project: project, keys: keys)
+        defer { restore() }
+        do { try await body(f) } catch { await cleanup(f); throw error }
+        await cleanup(f)
+        func restore() {
+            LiveChatRelaunchRecovery.active = oldRecovery
+            InteractionEventJournal.flushForTesting(); InteractionEventJournal.pathOverride = oldJournal
+            ChatTabStore.resetForTesting(); TestPrefsOverride.active = oldDefaults
+            defaults.removePersistentDomain(forName: suite)
+            for (name, value) in env { if let value { setenv(name, value, 1) } else { unsetenv(name) } }
+        }
+        print("LIVE_RELAUNCH_FIXTURE " + root.path)
+    }
+    private func cleanup(_ f: Fixture) async {
+        ChatRegistry.shared.stopAll()
+        for _ in 0..<200 {
+            if f.calls().allSatisfy({ row in
+                guard let pid = row["pid"] as? Int32 else { return false }
+                return Darwin.kill(pid, 0) != 0 && errno == ESRCH
+            }) { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        for row in f.calls() {
+            if let pid = row["pid"] as? Int32 { XCTAssertTrue(Darwin.kill(pid, 0) != 0 && errno == ESRCH) }
+        }
+        for _ in 0..<200 {
+            if !ChatRegistry.shared.startupHistoryIsLoadingForTesting { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(ChatRegistry.shared.startupHistoryIsLoadingForTesting)
+    }
+
+    func testStoredLiveTabsResumeExactSessionsOnceWhileIdleAndClosedRemainUnstarted() async throws {
+        try await fixture { f in
+            let calibration = await HistoryPageCapture.read(executable: f.cli.path,
+                arguments: ["sessions", "--session", "owned-relaunch-0"])
+            XCTAssertTrue(calibration.ok, "INSTRUMENT_INVALID: real fake CLI page must exit zero")
+            let page = try HistoryPageWire.decode(calibration.output, exitCode: try XCTUnwrap(calibration.exitCode),
+                expected: .init(account: "default", session: "owned-relaunch-0", representation: "response_item", before: "", provider: "codex"))
+            guard case .page(let value) = page else { XCTFail("INSTRUMENT_INVALID: real page decoder must admit healthy page"); return }
+            XCTAssertEqual(value.typedRows.count, 2)
+            f.seed([f.observed(0), f.observed(1, live: false), f.observed(2)])
+            ChatTabStore.closeTab(2, in: f.project)
+            let recovery = f.recovery()
+            let began = ProcessInfo.processInfo.systemUptime
+            recovery.resume(model: f.model)
+            print("LIVE_RELAUNCH_DISPATCH_SECONDS \(ProcessInfo.processInfo.systemUptime-began)")
+            await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls().count, 1, "actual exact live startup is missing")
+            XCTAssertEqual(f.calls().first?["sid"] as? String, "owned-relaunch-0")
+            if let argv = f.calls().first?["argv"] as? [String] { XCTAssertFalse(argv.contains("@latest")) }
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls().count, 1, "repeat launch selection must not repeat a start")
+            XCTAssertTrue(f.calls("turns").isEmpty, "restart mode Off reattaches without spending a turn")
+        }
+    }
+    func testInterruptedContinuationIsOnceAndCurrentModeLeavesHiddenTabsReattachedOnly() async throws {
+        for mode in ["all", "current", "off"] {
+            try await fixture { f in
+                f.defaults.set(mode, forKey: ChatAutoContinuePrefs.restartModeKey)
+                // Tab 1 is open but not the selected visible tab.
+                f.seed([f.observed(1, midTurn: true)])
+                let recovery = f.recovery()
+                recovery.resume(model: f.model)
+                await recovery.waitForCompletion()
+                XCTAssertEqual(f.calls().count, 1)
+                let wanted = mode == "all" ? 1 : 0
+                if wanted == 1 { let gotTurn = await wait { f.calls("turns").count == 1 }; XCTAssertTrue(gotTurn) }
+                XCTAssertEqual(f.calls("turns").count, wanted)
+                if wanted == 1 {
+                    XCTAssertTrue((f.calls("turns").first?["line"] as? String)?.contains(CommandemChat.autoContinuePrompt) == true)
+                    let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[1], agent: "codex"))
+                    XCTAssertFalse(chat.sendRelaunchContinuation(session: "owned-relaunch-1", expectedGeneration: chat.generation))
+                }
+                recovery.resume(model: f.model)
+                await recovery.waitForCompletion()
+                XCTAssertEqual(f.calls().count, 1)
+                XCTAssertEqual(f.calls("turns").count, wanted)
+            }
+        }
+    }
+
+    func testAtMostTwoStartsWaitForReadinessWithoutHoldingMainActor() async throws {
+        try await fixture { f in
+            let gate = f.root.appendingPathComponent("hold-ready")
+            XCTAssertTrue(FileManager.default.createFile(atPath: gate.path, contents: Data()))
+            f.seed((0...2).map { f.observed($0) })
+            let recovery = f.recovery()
+            let began = ProcessInfo.processInfo.systemUptime
+            recovery.resume(model: f.model)
+            let callSeconds = ProcessInfo.processInfo.systemUptime - began
+            let firstPair = await wait { f.calls().count == 2 }
+            XCTAssertTrue(firstPair)
+            let pulse = ProcessInfo.processInfo.systemUptime
+            await Task.yield()
+            let pulseSeconds = ProcessInfo.processInfo.systemUptime - pulse
+            print("LIVE_RELAUNCH_RESPONSIVENESS call_seconds=\(callSeconds) main_actor_pulse_seconds=\(pulseSeconds)")
+            XCTAssertLessThan(callSeconds, 0.25)
+            XCTAssertLessThan(pulseSeconds, 0.25)
+            try await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(f.calls().count, 2, "third start must wait until one of the first two is ready")
+            try FileManager.default.removeItem(at: gate)
+            await recovery.waitForCompletion()
+            XCTAssertEqual(f.calls().count, 3)
+            XCTAssertTrue(f.calls("turns").isEmpty)
+        }
+    }
+
+    func testPrivacyStopKillAccountAndQuotaRefuseBeforeStarting() async throws {
+        for kind in ["incognito", "strict", "stop", "kill", "account", "quota", "fresh"] {
+            try await fixture { f in
+                var tab = f.observed(0, midTurn: true)
+                if kind == "quota" { tab.quotaBlocked = true }
+                f.seed([tab])
+                switch kind {
+                case "incognito": PrivacyModePrefs.set(.incognito, project: f.project, paneKey: f.keys[0])
+                case "strict": PrivacyModePrefs.set(.strict, project: f.project, paneKey: f.keys[0])
+                case "stop": ChatRegistry.shared.chat(project: f.project, key: f.keys[0], agent: "codex").stop()
+                case "kill": XCTAssertTrue(FileManager.default.createFile(atPath: KillSentinel.path, contents: Data()))
+                case "account": AgentAccountPrefs.set("other", agent: "codex", for: f.project, preferenceKey: f.keys[0])
+                case "fresh": ChatRegistry.shared.existingViewState(key: f.keys[0])?.chatPick = .fresh
+                default: break
+                }
+                let recovery = f.recovery()
+                recovery.resume(model: f.model)
+                await recovery.waitForCompletion()
+                XCTAssertTrue(f.calls().isEmpty, kind + " must not start a child")
+                XCTAssertTrue(f.calls("turns").isEmpty)
+            }
+        }
+    }
+
+    func testUnknownSessionAndRejectedHelloShowInterruptedWithoutLatestOrRetry() async throws {
+        for kind in ["unknown", "hello-mismatch", "failed-history"] {
+            try await fixture { f in
+                let tab: LiveChatRelaunchPlan.Observed
+                if kind == "unknown" {
+                    tab = .init(project: f.project, namespace: f.keys[0], agent: "codex", account: "default",
+                        sessionID: nil, live: true, midTurn: true, privacy: "standard")
+                } else { tab = f.observed(0, midTurn: true) }
+                if kind != "unknown" {
+                    let source = try String(contentsOf: f.cli, encoding: .utf8)
+                    let updated: String
+                    if kind == "hello-mismatch" {
+                        updated = source.replacingOccurrences(of: "'resumed':sid", with: "'resumed':'wrong-owned-session'")
+                    } else {
+                        updated = source.replacingOccurrences(of: "print(json.dumps({'schema_version':1,'history_page':page}),flush=True)", with: "print('{}',flush=True)")
+                    }
+                    XCTAssertNotEqual(updated, source)
+                    try updated.write(to: f.cli, atomically: false, encoding: .utf8)
+                    // The fixture changed its executable after the initial
+                    // snapshot captured that identity. Retire that attempt;
+                    // the actual recovery must inspect the final fake image.
+                    await ChatRegistry.shared.waitForStartupHistoryBeforeAutomaticStart(model: f.model)
+                    ChatRegistry.shared.stopAll()
+                    ChatRegistry.shared.resetStartupHistoryForTesting()
+                }
+                f.seed([tab])
+                let recovery = f.recovery()
+                recovery.resume(model: f.model)
+                await recovery.waitForCompletion()
+                let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "codex"))
+                XCTAssertTrue(chat.interruptedNotice, kind + " must show the existing interrupted card")
+                XCTAssertEqual(f.calls().count, kind == "hello-mismatch" ? 1 : 0)
+                XCTAssertTrue(f.calls("turns").isEmpty)
+                recovery.resume(model: f.model)
+                await recovery.waitForCompletion()
+                XCTAssertEqual(f.calls().count, kind == "hello-mismatch" ? 1 : 0)
+            }
+        }
+    }
+
+    func testActualLedgerBoundLiveObservationSurvivesQuitAndExplicitStopIsForgotten() async throws {
+        for quit in [true, false] {
+            try await fixture { f in
+                f.defaults.set("never", forKey: "commandem.chatPauseOnQuit")
+                let journal = LiveChatRelaunchJournal(directory: f.directory)
+                let recovery = LiveChatRelaunchRecovery(journal: journal)
+                recovery.prepare(); LiveChatRelaunchRecovery.active = recovery
+                XCTAssertTrue(FileManager.default.createFile(atPath: f.root.appendingPathComponent("hold-result").path, contents: Data()))
+                let chat = ChatRegistry.shared.chat(project: f.project, key: f.keys[0], agent: "codex")
+                // Let the already scheduled passive page finish; then use the
+                // actual owned fake child to establish live process evidence.
+                await ChatRegistry.shared.waitForStartupHistoryBeforeAutomaticStart(model: f.model)
+                chat.start(commandemPath: f.cli.path, project: f.project, mode: "default", resume: "owned-relaunch-0",
+                    agent: "codex", allowResumeContinuation: false, requireExactResume: true)
+                let ready = await wait { chat.canAcceptNamedAnnounce }
+                XCTAssertTrue(ready)
+                chat.send("Owned incomplete task", tierRouted: true)
+                let received = await wait { f.calls("turns").count == 1 && chat.busy }
+                XCTAssertTrue(received, "INSTRUMENT_INVALID: real fake receiver must witness the in-flight turn")
+                if quit {
+                    await withCheckedContinuation { continuation in
+                        ChatRegistry.shared.stopAllForQuit(boundSeconds: 0) { continuation.resume() }
+                    }
+                } else {
+                    chat.stop()
+                    let closed = expectation(description: "explicit stop snapshot flush")
+                    journal.finishForQuit { ok in XCTAssertTrue(ok); closed.fulfill() }
+                    await fulfillment(of: [closed], timeout: 3)
+                }
+                let next = LiveChatRelaunchJournal(directory: f.directory)
+                let nextFrame = await next.take()
+                let frame = try XCTUnwrap(nextFrame)
+                XCTAssertEqual(frame.count, quit ? 1 : 0)
+                if quit {
+                    XCTAssertEqual(frame.first?.sessionID, "owned-relaunch-0")
+                    XCTAssertEqual(frame.first?.midTurn, true)
+                    XCTAssertEqual(frame.first?.agent, "codex")
+                    XCTAssertEqual(frame.first?.account, "default")
+                    let consumedFrame = await LiveChatRelaunchJournal(directory: f.directory).take()
+                    let consumed = try XCTUnwrap(consumedFrame)
+                    XCTAssertTrue(consumed.isEmpty, "a new process cannot replay the consumed recovery")
+                }
+            }
+        }
+    }
+    private actor ReadGate {
+        var entered = false
+        var continuation: CheckedContinuation<Void, Never>?
+        func take(_ directory: URL) async -> [LiveChatRelaunchPlan.Observed]? {
+            entered = true
+            await withCheckedContinuation { continuation = $0 }
+            return LiveChatRelaunchFile.take(directory: directory)
+        }
+        func release() { continuation?.resume(); continuation = nil }
+    }
+    func testGlobalStopCancelsRecoveryWhileSnapshotReadIsPending() async throws {
+        try await fixture { f in
+            f.seed([f.observed(0, midTurn: true)])
+            let gate = ReadGate()
+            let journal = LiveChatRelaunchJournal(directory: f.directory, reader: { await gate.take(f.directory) })
+            let recovery = LiveChatRelaunchRecovery(journal: journal)
+            LiveChatRelaunchRecovery.active = recovery
+            recovery.prepare(); recovery.resume(model: f.model)
+            for _ in 0..<100 {
+                if await gate.entered { break }
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let entered = await gate.entered
+            XCTAssertTrue(entered)
+            ChatRegistry.shared.stopAll()
+            await gate.release()
+            await recovery.waitForCompletion()
+            XCTAssertTrue(f.calls().isEmpty)
+            XCTAssertTrue(f.calls("turns").isEmpty)
+        }
+    }
+
+    func testQuitRecordsApprovalWaitAndNaturalCompletionWithoutInventingAnInterruptedTurn() async throws {
+        for completed in [false, true] {
+            try await fixture { f in
+                let journal = LiveChatRelaunchJournal(directory: f.directory)
+                let recovery = LiveChatRelaunchRecovery(journal: journal)
+                LiveChatRelaunchRecovery.active = recovery; recovery.prepare()
+                let gate = f.root.appendingPathComponent("hold-result")
+                XCTAssertTrue(FileManager.default.createFile(atPath: gate.path, contents: Data()))
+                await ChatRegistry.shared.waitForStartupHistoryBeforeAutomaticStart(model: f.model)
+                let chat = ChatRegistry.shared.chat(project: f.project, key: f.keys[0], agent: "codex")
+                chat.start(commandemPath: f.cli.path, project: f.project, mode: "default", resume: "owned-relaunch-0",
+                    agent: "codex", allowResumeContinuation: false, requireExactResume: true)
+                let ready = await wait { chat.canAcceptNamedAnnounce }
+                XCTAssertTrue(ready)
+                chat.send("Owned incomplete task", tierRouted: true)
+                let received = await wait { chat.busy && f.calls("turns").count == 1 }
+                XCTAssertTrue(received)
+                if !completed { chat.pendingPlan = "Owned decision required" }
+                f.defaults.set(completed ? "bounded" : "never", forKey: ChatLifecyclePrefs.pauseOnQuitKey)
+                if completed {
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(100))
+                        try? FileManager.default.removeItem(at: gate)
+                    }
+                }
+                await withCheckedContinuation { continuation in
+                    ChatRegistry.shared.stopAllForQuit(boundSeconds: 2) { continuation.resume() }
+                }
+                let frameValue = await LiveChatRelaunchJournal(directory: f.directory).take()
+                let frame = try XCTUnwrap(frameValue)
+                XCTAssertEqual(frame.count, 1)
+                XCTAssertEqual(frame.first?.midTurn, !completed)
+                XCTAssertEqual(frame.first?.awaitingDecision, !completed)
+                XCTAssertEqual(f.calls("turns").count, 1)
+            }
+        }
+    }
+
+    private final class OwnedWindow: NSWindow {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    }
+    func testRestartSettingsTruthRendersInBothThemes() async throws {
+        try await fixture { f in
+            f.defaults.set("security", forKey: "commandem.settingsTab")
+            let gestures = GestureBindingSettingsModel(supportDirectoryURL: f.root.appendingPathComponent("gestures"))
+            let voices = SpeechVoiceCatalog(provider: { [] })
+            for mode in ["all", "current", "off"] {
+                f.defaults.set(mode, forKey: ChatAutoContinuePrefs.restartModeKey)
+                for dark in [false, true] {
+                    let rect = NSRect(x: -16000, y: -16000, width: 1100, height: 1500)
+                    let window = OwnedWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
+                    window.isReleasedWhenClosed = false
+                    let host = NSHostingView(rootView: SettingsWindowView(model: f.model, gestureBindings: gestures, speechVoiceCatalog: voices)
+                        .defaultAppStorage(f.defaults).preferredColorScheme(dark ? .dark : .light))
+                    host.frame = NSRect(origin: .zero, size: rect.size)
+                    window.contentView = host; window.orderFront(nil)
+                    host.layoutSubtreeIfNeeded()
+                    await Task.yield()
+                    host.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+                    XCTAssertFalse(window.isKeyWindow); XCTAssertFalse(window.isMainWindow)
+                    XCTAssertTrue(NSScreen.screens.allSatisfy { !$0.frame.intersects(window.frame) })
+                    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                    host.cacheDisplay(in: host.bounds, to: bitmap)
+                    let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                    XCTAssertGreaterThan(png.count, 5000, "INSTRUMENT_INVALID: Settings capture must not be flat")
+                    try png.write(to: f.root.appendingPathComponent("restart-" + mode + (dark ? "-dark.png" : "-light.png")))
+                    window.orderOut(nil); window.contentView = nil; window.close()
+                }
+            }
+            XCTAssertTrue(f.calls().isEmpty, "Settings preview must not start a provider")
+            print("LIVE_RELAUNCH_SETTINGS_CAPTURES " + f.root.path)
+        }
+    }
+
+    func testVisibleNamespacesDoNotDependOnPassiveHistoryProviderSupport() async throws {
+        try await fixture { f in
+            ChatAgentPrefs.setAgent("gemini", for: f.keys[0])
+            ChatRegistry.shared.existingViewState(key: f.keys[0])?.chatAgent = "gemini"
+            XCTAssertTrue(ChatStartupHistory.visibleNamespaces(projects: [f.project]).contains(f.keys[0]))
+            XCTAssertFalse(ChatStartupHistory.visible(projects: [f.project]).contains { $0.provider == "gemini" })
+        }
+    }
+
+}

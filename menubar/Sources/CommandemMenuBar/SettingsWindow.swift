@@ -645,15 +645,15 @@ struct SettingsWindowView: View {
                 // not have to carry the explanation as well; it only has to
                 // distinguish the three, which it now does at any width.
                 Picker("Guarded auto after restart", selection: $fullAutoRestartMode) {
-                    Text("Continue all armed").tag("all")
-                    Text("Only what I open").tag("current")
+                    Text("Continue interrupted chats").tag("all")
+                    Text("Continue visible chats").tag("current")
                     Text("Resume, don't continue").tag("off")
                 }
                 Text(fullAutoRestartMode == "all"
-                    ? "Aggressive: on every launch/reboot, EVERY chat that had full auto armed auto-resumes in the background and fires one continuation, so work picks back up with no clicks (staggered spawns; bounded by the turn cap + no-work halt). Best for frequent restarts; spawns one opus session per armed project."
+                    ? "Previously live, still-open tabs resume their exact saved sessions, at most two starts at a time. Chats cut off mid-turn receive one continuation, whether or not guarded auto was armed. Privacy, Stop, account and usage-limit gates still apply."
                     : (fullAutoRestartMode == "current"
-                        ? "Conservative: only the project you actually open resumes and continues; others wait until you visit them."
-                        : "Sessions reattach when you open them but never auto-continue on their own \u{2014} you press go."))
+                        ? "Previously live, still-open tabs reattach to their exact sessions. Only interrupted chats visible at startup receive a continuation; background chats reattach without one."
+                        : "Previously live, still-open tabs reattach to their exact saved sessions without sending a continuation. Idle and closed tabs stay unstarted."))
                     .font(.caption)
                     .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
             }

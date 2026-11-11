@@ -1,0 +1,76 @@
+# Exact recovery of previously live chats
+
+Private development; no installation or owner App relaunch is claimed. Mission:
+`m-c0a05c8b`. The owner reports that relaunch leaves previously running tabs
+unstarted unless guarded auto was armed. The former launch pass enumerated
+armed project preferences and could resume latest, rather than the exact
+conversation that was live.
+
+The pure selector first failed nine expected assertions across three methods;
+both refusal methods passed. The actual runtime control then reproduced three
+missing-start assertions after its real private CLI/history decoder calibration
+passed. Its first attempt was compile-invalid (fixture actor annotation and
+environment-map inference); that build remains separate. The unchanged runtime
+control passed after treatment: one exact live tab started once, idle and closed
+tabs stayed unstarted, and restart mode Off sent no turn. Isolated call-return
+time was 0.0014 ms untreated and 0.084 ms treated, not a device launch benchmark.
+
+## Mechanism and boundaries
+
+- Actual controller-owned `Process.isRunning`, requested provider/account,
+  observed session ID, busy state, approval/plan/review state and quota gates
+  feed a bounded private snapshot alongside existing ledger lifecycle updates.
+  Passive presence files and armed preferences are never startup authority.
+  Privacy strengthening removes retention. Explicit Stop removes the record.
+- Quit freezes live membership before registry teardown. A natural result while
+  draining updates mid-turn state; the quit teardown preserves that final fact,
+  while an explicit Stop still removes it. Snapshot persistence has a finite
+  two-second quit acknowledgment; failure or kernel-stalled I/O is unconfirmed,
+  not successful durability. One worker retains its slot and coalesces one
+  pending frame; no OS filesystem deadline is promised.
+- The private 0700 directory and 0600 regular file use rooted no-follow opens,
+  bounded reads, exclusive temporaries, atomic replacement and fsync. Loading
+  consumes the previous frame before any startup. Missing/unsafe/invalid state
+  cannot provide a session. Records older than seven days and snapshots beyond
+  128 tabs or 256 KiB are refused. These are local saved-state observations,
+  not independent proof of remote account authentication or present liveness.
+- Startup is asynchronous after the projects snapshot. It awaits the bounded
+  existing startup-history pass, including its background-page budget. A visible
+  eligible history target must also pass its production saved-history scope,
+  provider/account/session and executable binding; task completion alone is
+  insufficient. Fresh/private/checked passive-history exclusions are preserved.
+- Revalidate current topology, exact namespace/provider/account, settings,
+  generation, privacy, Stop/kill and quota state before each start and after
+  readiness awaits. Current manually started processes are preserved. Never
+  resolve a missing session to latest; show the existing interrupted card.
+- The shared `ChatTabStartupConfiguration` owns requested settings and the same
+  central guarded start used by cold named delivery. Relaunch supplies its
+  observed exact session and suppresses the old generic restart continuation.
+  At most two starts wait for readiness, each bounded to thirty seconds. A
+  failed exact hello cannot retry or fall back to a fresh conversation.
+- A recorded interrupted turn may send the existing continuation once after
+  exact readiness. Off reattaches only; Current limits continuation to visible
+  chats; All allows eligible interrupted background chats. Pending approval,
+  plan, review, quota, held work, Stop and privacy prevent that send. Consuming
+  the generation before send makes failed/uncertain writes non-retryable.
+  Existing explicit guarded-auto behavior after new turns remains separate.
+- One content-free `chat_events` recovery reason is scheduled per resumed tab;
+  a continuation attempt is not reported as provider-confirmed delivery.
+
+Ten dedicated runtime methods pass without skips, including actual quit and
+Stop persistence, natural completion during drain, approval wait, two-start
+readiness, exact continuation once, global Stop during pending snapshot read,
+privacy/account/quota/kill refusals and interrupted-card failures. All six private
+light/dark Settings captures were produced and inspected. Final isolated dispatch
+was 0.187 ms; the controlled main-actor pulse was 0.079 ms. The failed mixed
+37-method run remains failed: history monitor prerequisites were absent and
+shared registry state violated the runtime fixture admission. Its twelve named
+delivery methods, six pure selection methods, two persistence methods and two
+root-launch controls passed. A separate runtime run retained two assertions
+caused by changing the fake executable after history captured its identity; the
+fixture now retires that old attempt and binds the final image. Visibility is
+computed independently of passive history provider eligibility, so Current mode
+does not omit a selected Gemini chat. Normal hooks and the separate history
+regressions are recorded in the final evidence. Real provider recovery, transport-host/device proof,
+full release qualification and installed behavior remain unverified. No land,
+push, install, owner App action or paid turn is part of this source unit.

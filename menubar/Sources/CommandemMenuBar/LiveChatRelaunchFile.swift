@@ -1,0 +1,91 @@
+import Darwin
+import Foundation
+
+/// Private metadata only; all callers execute these filesystem operations off
+/// the main actor. A successful take durably consumes the old frame before any
+/// provider start. A stalled kernel call has no promised filesystem deadline.
+enum LiveChatRelaunchFile {
+    struct Frame: Codable {
+        let version: Int
+        let recordedAt: Date
+        let tabs: [LiveChatRelaunchPlan.Observed]
+    }
+    static let byteLimit = 256 * 1024
+    private static let name = "previous-live.json"
+
+    static func take(directory: URL, now: Date = Date()) -> [LiveChatRelaunchPlan.Observed]? {
+        guard let dir = openDirectory(directory) else { return nil }
+        defer { close(dir) }
+        let file = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        if file < 0 { return errno == ENOENT ? [] : nil }
+        defer { close(file) }
+        var attrs = stat()
+        guard fstat(file, &attrs) == 0, safe(attrs), attrs.st_size <= byteLimit else { return nil }
+        var bytes = Data(), buffer = [UInt8](repeating: 0, count: 8192)
+        while bytes.count <= byteLimit {
+            let count = buffer.withUnsafeMutableBytes { Darwin.read(file, $0.baseAddress, $0.count) }
+            if count < 0 && errno == EINTR { continue }
+            guard count >= 0 else { return nil }
+            if count == 0 { break }
+            bytes.append(contentsOf: buffer.prefix(count))
+        }
+        guard bytes.count <= byteLimit, let frame = try? JSONDecoder().decode(Frame.self, from: bytes),
+              frame.version == 1, frame.tabs.count <= 128,
+              frame.recordedAt <= now.addingTimeInterval(60),
+              now.timeIntervalSince(frame.recordedAt) <= 7 * 24 * 3600,
+              replace([], dir: dir, now: now) else { return nil }
+        return frame.tabs
+    }
+
+    static func write(_ tabs: [LiveChatRelaunchPlan.Observed], directory: URL, now: Date = Date()) -> Bool {
+        guard tabs.count <= 128, tabs.allSatisfy({ $0.privacy == "standard" }), let dir = openDirectory(directory) else { return false }
+        defer { close(dir) }
+        return replace(tabs, dir: dir, now: now)
+    }
+
+    private static func openDirectory(_ directory: URL) -> Int32? {
+        guard directory.isFileURL, !directory.path.utf8.contains(0) else { return nil }
+        if mkdir(directory.path, 0o700) != 0 && errno != EEXIST { return nil }
+        let dir = Darwin.open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard dir >= 0 else { return nil }
+        var attrs = stat()
+        guard fstat(dir, &attrs) == 0, attrs.st_uid == geteuid(),
+              attrs.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+              attrs.st_mode & mode_t(0o7777) == 0o700 else { close(dir); return nil }
+        return dir
+    }
+
+    private static func safe(_ attrs: stat) -> Bool {
+        attrs.st_uid == geteuid() && attrs.st_nlink == 1
+            && attrs.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG)
+            && attrs.st_mode & mode_t(0o7777) == 0o600
+    }
+
+    private static func replace(_ tabs: [LiveChatRelaunchPlan.Observed], dir: Int32, now: Date) -> Bool {
+        guard let bytes = try? JSONEncoder().encode(Frame(version: 1, recordedAt: now, tabs: tabs)),
+              bytes.count <= byteLimit else { return false }
+        var existing = stat()
+        let found = fstatat(dir, name, &existing, AT_SYMLINK_NOFOLLOW) == 0
+        guard found ? safe(existing) : errno == ENOENT else { return false }
+        let temporary = "." + UUID().uuidString + ".tmp"
+        let file = openat(dir, temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard file >= 0 else { return false }
+        var renamed = false
+        defer { close(file); if !renamed { unlinkat(dir, temporary, 0) } }
+        var attrs = stat()
+        guard fstat(file, &attrs) == 0, safe(attrs) else { return false }
+        let wrote = bytes.withUnsafeBytes { raw -> Bool in
+            var offset = 0
+            while offset < raw.count {
+                let n = Darwin.write(file, raw.baseAddress!.advanced(by: offset), raw.count - offset)
+                if n < 0 && errno == EINTR { continue }
+                guard n > 0 else { return false }
+                offset += n
+            }
+            return true
+        }
+        guard wrote, fsync(file) == 0, renameat(dir, temporary, dir, name) == 0 else { return false }
+        renamed = true
+        return fsync(dir) == 0
+    }
+}

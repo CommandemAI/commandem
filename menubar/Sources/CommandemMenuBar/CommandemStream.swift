@@ -178,14 +178,6 @@ final class CommandemStream {
             WebServerSupervisor.shared.restoreIfEnabled(
                 commandemPath: commandem.path, boundURL: WebBoundURL.fallback())
         }
-        // Now that the binary is resolved, run the one-shot "resume ALL armed
-        // full-auto sessions" pass (aggressive restart mode). No-op unless the
-        // user chose that mode; guarded to fire once per process launch.
-        // Never under the soak harness: a soak run must spawn no sessions
-        // (zero cloud spend, deterministic) -- start() also self-gates.
-        if !LiveSoak.enabled && !SeededDemoWorkspace.active {
-            await MainActor.run { ChatRegistry.shared.resumeArmedFullAutoOnLaunch(model: model) }
-        }
 
         let process = Process()
         process.executableURL = commandem
@@ -427,6 +419,7 @@ final class CommandemStream {
                 }
                 if snap.stale == false, !LiveSoak.enabled, !SeededDemoWorkspace.active {
                     ChatRegistry.shared.restoreRetainedHistoryOnLaunch(model: model)
+                    LiveChatRelaunchRecovery.active?.resume(model: model)
                 }
                 // Fleet-node attention rides the same snapshot event (S4).
                 // Guarded assign under @Observable so an unchanged tick (the
