@@ -26687,4 +26687,27 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-71abd922"
     title = "Complete coordinator-owned combined qualification and delivery"
 
+[[mission]]
+  id = "m-48c7d921"
+  title = "Repair startup restoration and conversational saved-history reading"
+  status = "now"
+  note = "Owner regression on93181d804: reconciled chats appeared only after tab selection; a1.5GB Codex rollout paged mostly tool records. Reproduce in isolated state before repair, count conversational messages while retaining bounded source reads, group saved tools and simplify reader chrome. No owner App action or paid turn; cost and Plan units follow separately."
+
+  [[mission.task]]
+    id = "t-3e91b201"
+    title = "Simplify saved-reader header and trace history-page loads and failures"
+    done = true
+
+  [[mission.task]]
+    id = "t-3e91b202"
+    title = "Restore retained chat displays at startup including reconciled subprocesses"
+
+  [[mission.task]]
+    id = "t-3e91b203"
+    title = "Page tool-heavy large rollouts by conversational messages and fold saved tool groups"
+
+  [[mission.task]]
+    id = "t-3e91b204"
+    title = "Complete combined qualification and coordinator delivery"
+
 # <<< commandem roadmap <<<
