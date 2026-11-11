@@ -26741,4 +26741,43 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner reports live chats require manual restart after relaunch. Existing startup resumes armed projects and can select latest; new recovery must capture actual live processes, wait for scoped visible history, resume exact session IDs and continue interrupted turns at most once with privacy, stop, account and quota gates. First pure selection controls reproduced nine expected assertions with both refusal methods passing; product startup is not yet changed. Private development only; no installed, live-provider or launch-stall claim."
   issue = 0
+[[mission]]
+  id = "m-983e9ee8"
+  title = "Meta Muse chat agent (experimental, MSP over muse serve)"
+  status = "next"
+  design = "docs/design-muse-adapter.md"
+  note = "Trigger: owner installed Muse Code CLI 1.4.15 and asked for it as a chat agent. Evidence: the schema the binary exports (internal/agents/testdata/muse/schema) and an offline echo-provider handshake show `muse serve` carries approvals (server approval/request answered by approval/decide) while `muse exec` has none, so serve is the only transport that can route approvals through Commandem's gate. Built and tested against a fake host validated against that exported schema; NO signed-in Muse turn has been run, so every behaviour claim is unverified until the live check task. Largest open risk: Muse's own LLM approval judge and saved rules can settle a request before Commandem sees it, and `muse serve` has no known flag to disable them (the exec-only --approval-judge flag is not accepted by serve; guessed -c keys were refused). Overlaps the older later-status Mission m-4384d1e9; reconcile when the live check lands."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-6d1a0c01"
+    title = "Learn the protocol from the binary: exported MSP schema, serve handshake, approvals, sessions, auth probe; write docs/design-muse-adapter.md."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c02"
+    title = "MSP engine: per-turn muse serve, shared denylist/grant approval path, plan read-only enforced by Commandem, resume with workspace check, admission refusals."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c03"
+    title = "Register in agentcli/agentspec/clitracking/agentinstall; chat and open routing; sign-in and check-account; autopilot refused with guidance."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c04"
+    title = "Schema-validated fake muse tests, guard-parity equivalence case and CLI e2e; go build/vet and focused suites green."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c05"
+    title = "LIVE CHECK (needs the owner to sign in first): run the signed-in verification in docs/design-muse-adapter.md section 8 and fill the Unverified table with evidence."
+
+  [[mission.task]]
+    id = "t-6d1a0c06"
+    title = "Find out whether Muse's LLM judge or saved rules settle serve approvals before Commandem, and whether any serve setting disables the judge; if not, decide whether the experimental label stays."
+
+  [[mission.task]]
+    id = "t-6d1a0c07"
+    title = "Owner decision after the live check: qualify bypass (allowAll with Muse's sandbox on), effort and model selection, named profiles, or leave them refused."
 # <<< commandem roadmap <<<
