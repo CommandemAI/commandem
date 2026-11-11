@@ -15,13 +15,13 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 	only, _ := cmd.Flags().GetString("only")
 	if len(args) > 0 && args[0] == "agents" {
 		if len(args) != 1 || only != "" || check {
-			fmt.Fprintln(os.Stderr, "commandem: usage: setup agents [--agent ID] [--json] [--install [--yes] [--sha256 HEX]]")
+			fmt.Fprintln(os.Stderr, "commandem: usage: setup agents [--agent ID] [--json] [--install [--plan | --yes] [--sha256 HEX]]")
 			return 2
 		}
 		agent, _ := cmd.Flags().GetString("agent")
 		return cmdSetupAgents(cmd, strings.ToLower(strings.TrimSpace(agent)))
 	}
-	for _, name := range []string{"agent", "install", "yes", "sha256"} {
+	for _, name := range []string{"agent", "install", "yes", "sha256", "plan"} {
 		if cmd.Flags().Changed(name) {
 			fmt.Fprintf(os.Stderr, "commandem: --%s applies only to `setup agents`.\n", name)
 			return 2

@@ -2447,6 +2447,7 @@ Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangle
 | `--install` | With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once). |
 | `--json` | Emit the selected read-only setup inventory as JSON. |
 | `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear. |
+| `--plan` | With --install: preview only. Shows the exact command, source, publisher and (script installers) the downloaded size and sha256, runs nothing and writes no receipt. |
 | `--sha256` | With --install of a script installer: refuse unless the downloaded file has this sha256. |
 | `--yes` | With --install: skip the confirmation (required with --json). |
 
