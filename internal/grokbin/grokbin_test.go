@@ -156,3 +156,25 @@ func TestInvalidBinaryCreatesNoState(t *testing.T) {
 		}
 	}
 }
+
+func TestFallbackDirsOverride(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("macOS-only qualification")
+	}
+	root := t.TempDir()
+	fake := filepath.Join(root, "grok")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\nexit 99\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_GROK_BIN", "")
+	t.Setenv("COMMANDEM_GROK_FALLBACK_DIRS", "")
+	if Path() != "" {
+		t.Fatal("empty fallback list must exclude the system install dirs")
+	}
+	t.Setenv("COMMANDEM_GROK_FALLBACK_DIRS", root)
+	if Path() != fake {
+		t.Fatal("named fallback dir not probed")
+	}
+}

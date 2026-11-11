@@ -199,6 +199,8 @@ func TestGrokRegistrationIsExperimentalAndDelegatesPath(t *testing.T) {
 	t.Setenv("COMMANDEM_GROK_BIN", "")
 	t.Setenv("PATH", empty)
 	t.Setenv("HOME", empty)
+	// ...and no system install dirs: /opt/homebrew/bin/grok may be real.
+	t.Setenv("COMMANDEM_GROK_FALLBACK_DIRS", "")
 	if got := a.Path(); got != "" {
 		t.Fatalf("grok Path() = %q, want empty when unresolvable", got)
 	}
