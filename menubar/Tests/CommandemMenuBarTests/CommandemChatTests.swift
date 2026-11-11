@@ -8,6 +8,13 @@ import XCTest
 // whether messages show up at all.
 @MainActor
 final class CommandemChatTests: XCTestCase {
+    func testFullPaneControlKeyPreservesTheVisiblePaneFormat() {
+        XCTAssertEqual(CommandemChat.paneControlKey(project: "Harbor", resume: nil,
+            mode: "default", agent: "codex", autonomy: "guarded", allowElevated: true,
+            allowOverride: false, workbench: false, account: "work", privacyMode: .standard,
+            namespace: "Harbor\u{1}tab:1", checkScopeID: "owned-scope", reloadNonce: 2),
+            "Harbor||default|codex||e|main|account:work|privacy:standard|pane:Harbor\u{1}tab:1|check:owned-scope|r2")
+    }
 
     func testCompletedAssistantTextUsesOnlyTheCurrentLiveTurn() {
         var old = CommandemChat.ChatMessage(role: "assistant", text: "restored answer")
