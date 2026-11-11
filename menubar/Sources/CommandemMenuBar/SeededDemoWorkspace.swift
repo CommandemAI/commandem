@@ -63,6 +63,20 @@ enum SeededDemoWorkspace {
                 .map { String(format: "%02x", $0) }.joined()
         }
 
+        #if DEBUG
+        /// Capture is a separate paired opt-in. Normal demo launch stays unchanged.
+        /// Never permit a general snapshot driver or an output outside this seed.
+        static func captureDirectory(environment env: [String: String], root: URL) throws -> URL? {
+            guard env["COMMANDEM_SEEDED_DEMO_CAPTURE"] != nil || env["COMMANDEM_LIVE_SNAPSHOT"] != nil else { return nil }
+            let destination = root.appendingPathComponent("captures", isDirectory: true)
+            guard env["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1",
+                  env["COMMANDEM_LIVE_SNAPSHOT"] == destination.path else {
+                throw Refusal(reason: "seeded capture requires its exact paired opt-in and output directory")
+            }
+            return destination
+        }
+        #endif
+
         /// All external inputs are explicit, including Foundation's actual roots.
         /// The digest seam lets tests use small owned files, never a live CLI.
         static func validate(environment env: [String: String], foundationHome: String,
@@ -70,13 +84,16 @@ enum SeededDemoWorkspace {
                              bundlePath: String, info: [String: Any], uid: uid_t = getuid(),
                              cliDigest: (URL) throws -> String = SeededDemoWorkspace.digest) throws -> Context {
             func refuse(_ reason: String) throws -> Never { throw Refusal(reason: reason) }
-            let allowed: Set<String> = [
+            var allowed: Set<String> = [
                 "PATH", "HOME", "CFFIXED_USER_HOME", "TMPDIR", "LANG", "LC_ALL", "__CF_USER_TEXT_ENCODING",
                 "COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "COMMANDEM_NO_DOTENV", "COMMANDEM_NO_WEEK_BG",
                 "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME",
                 "COMMANDEM_SEEDED_DEMO", "COMMANDEM_SEEDED_DEMO_ROOT",
                 "COMMANDEM_SEEDED_DEMO_CLI_SHA256", "COMMANDEM_SEEDED_DEMO_BACKEND_SHA256"
             ]
+            #if DEBUG
+            allowed.formUnion(["COMMANDEM_SEEDED_DEMO_CAPTURE", "COMMANDEM_LIVE_SNAPSHOT"])
+            #endif
             guard Set(env.keys).isSubset(of: allowed) else {
                 try refuse("seeded demo inherited environment keys refused: " + Set(env.keys).subtracting(allowed).sorted().joined(separator: ","))
             }
@@ -115,6 +132,14 @@ enum SeededDemoWorkspace {
             }
             let root = URL(fileURLWithPath: path, isDirectory: true)
             func child(_ relative: String) -> URL { root.appendingPathComponent(relative) }
+            #if DEBUG
+            if let capture = try captureDirectory(environment: env, root: root) {
+                try admit(capture, directory: true, mode: 0o700, uid: uid)
+                guard try FileManager.default.contentsOfDirectory(atPath: capture.path).isEmpty else {
+                    try refuse("seeded capture output must start empty")
+                }
+            }
+            #endif
             let expectedID = expectedBundleIdentifier(rootPath: path)
             guard bundleIdentifier == expectedID,
                   bundlePath == child("application/Commandem Demo.app").path,
