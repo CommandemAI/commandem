@@ -98,7 +98,7 @@ func runNoteLane(t *testing.T, busy bool, extra ...string) []map[string]string {
 
 // plainAhead sends a plain next-turn line BEFORE the steer, the shape a named
 // note used to take on a busy lane. The turn never ends, so the run is cut by
-// closing stdin after a grace period.
+// an explicit interrupt after a grace period.
 func runNoteLaneMode(t *testing.T, busy, plainAhead bool, extra ...string) []map[string]string {
 	t.Helper()
 	c := newCLI(t)
@@ -149,7 +149,14 @@ func runNoteLaneMode(t *testing.T, busy, plainAhead bool, extra ...string) []map
 			if busy && e.Text == "READY" {
 				if plainAhead {
 					line(map[string]any{"text": "PLAIN-AHEAD"})
-					time.AfterFunc(3*time.Second, func() { input.Close() })
+					// Cut the never-ending BUSY turn with an explicit interrupt.
+					// Closing stdin no longer cancels a turn that has no
+					// approval card pending (575bdf4de: a one-shot message
+					// then EOF must run to its result), so EOF cannot be the cut.
+					time.AfterFunc(3*time.Second, func() {
+						line(map[string]any{"interrupt": true})
+						time.AfterFunc(500*time.Millisecond, func() { input.Close() })
+					})
 				}
 				line(map[string]any{"type": "steer", "id": "22222222-2222-2222-2222-222222222222", "text": operatorNoteBody,
 					"privacy_origin": "automatic", "privacy_message_id": "22222222-2222-2222-2222-222222222222"})
