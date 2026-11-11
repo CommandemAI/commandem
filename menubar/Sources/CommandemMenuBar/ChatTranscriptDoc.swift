@@ -663,6 +663,23 @@ enum TranscriptDoc {
                 // visually grouped. A headered (non-grouped) message already has
                 // the 16pt header gap above it, so it needs nothing here.
                 var needGroupGap = grouped
+                // A code card inside a USER bubble: clip its fill to the
+                // bubble's text band (the pane-wide enclosing rect ran past
+                // the bubble both sides, owner screenshot
+                // user-bubble-code-overflow). Document/flat styles keep the
+                // full-width card.
+                let bubbledUser = isUser && !(style.flat || (isLongUser && style.longUserStyle == .document))
+                if bubbledUser {
+                    var cards: [NSRange] = []
+                    bodyBuf.enumerateAttribute(blockAttr, in: bodyRange) { v, r, _ in
+                        if let d = v as? BlockDecoration, d.kind == .code { cards.append(r) }
+                    }
+                    for r in cards {
+                        bodyBuf.addAttribute(blockAttr,
+                                             value: BlockDecoration(kind: .code, bandLead: bubbleInset, bandTrail: 12),
+                                             range: r)
+                    }
+                }
                 bodyBuf.enumerateAttribute(.paragraphStyle, in: bodyRange) { v, r, _ in
                     let ps = ((v as? NSParagraphStyle) ?? NSParagraphStyle.default)
                         .mutableCopy() as! NSMutableParagraphStyle
@@ -675,6 +692,30 @@ enum TranscriptDoc {
                     // re-align must not drag the copy affordance back to the left
                     // edge. Only such control headers arrive already right-aligned.
                     if ps.alignment == .right { return }
+                    // CODE is never prose: left-aligned in every bubble, never
+                    // inheriting the user bubble's right alignment (a shell
+                    // line with a trailing comment became ragged-right
+                    // fragments). Wrapped lines hang 12pt under the first.
+                    let isCode = (bodyBuf.attribute(blockAttr, at: r.location, effectiveRange: nil)
+                        as? BlockDecoration)?.kind == .code
+                    if isCode {
+                        ps.alignment = .left
+                        if bubbledUser {
+                            let lead = bubbleInset + ps.firstLineHeadIndent
+                            ps.firstLineHeadIndent = lead
+                            ps.headIndent = lead + 12
+                            ps.tailIndent = -(12 + 8)
+                        } else {
+                            ps.headIndent = max(ps.headIndent, ps.firstLineHeadIndent + 12)
+                            if style.flat || (isLongUser && style.longUserStyle == .document) {
+                                ps.tailIndent = -12
+                            } else {
+                                ps.tailIndent = -bubbleInset
+                            }
+                        }
+                        bodyBuf.addAttribute(.paragraphStyle, value: ps, range: r)
+                        return
+                    }
                     ps.alignment = align
                     if style.flat || (isLongUser && style.longUserStyle == .document) {
                         // Document style: full-width, left-aligned (a shared
@@ -2572,7 +2613,18 @@ final class BlockDecoration: NSObject {
         case optionSendDisabled
     }
     let kind: Kind
-    init(kind: Kind) { self.kind = kind }
+    /// Container-space x band the card may occupy, as distances from the
+    /// container's leading/trailing edges. nil = the card spans the enclosing
+    /// line rects (the full text column). A code card inside a USER bubble
+    /// sets this so its fill stays within the bubble's text insets instead of
+    /// spanning the whole pane (owner screenshot user-bubble-code-overflow).
+    let bandLead: CGFloat?
+    let bandTrail: CGFloat?
+    init(kind: Kind, bandLead: CGFloat? = nil, bandTrail: CGFloat? = nil) {
+        self.kind = kind
+        self.bandLead = bandLead
+        self.bandTrail = bandTrail
+    }
 }
 
 /// Draws the chat's chrome -- bubbles, code cards, quote bars, hover and
@@ -2744,8 +2796,26 @@ final class BubbleLayoutManager: NSLayoutManager {
             ts.enumerateAttribute(TranscriptDoc.blockAttr, in: chars) { value, clipped, _ in
                 guard let deco = value as? BlockDecoration else { return }
                 let range = fullAttributeRange(ts, TranscriptDoc.blockAttr, clipped)
-                guard let rect = self.rect(for: range, in: tc, origin: origin,
+                guard var rect = self.rect(for: range, in: tc, origin: origin,
                                            dx: -6, dy: -3) else { return }
+                if let lead = deco.bandLead, let trail = deco.bandTrail {
+                    // Clip to the bubble's text band (+ the card's own 6pt
+                    // outset) so the fill never leaves the bubble.
+                    let minX = origin.x + lead - 6
+                    let maxX = origin.x + tc.size.width - trail + 6
+                    let clipped = NSRect(x: max(rect.minX, minX), y: rect.minY,
+                                         width: 0, height: rect.height)
+                    var lo = clipped.minX, hi = min(rect.maxX, maxX)
+                    // The message bubble HUGS its widest line, so also stay
+                    // within the drawn bubble's own bounds (2pt inside).
+                    if let bubbleRange = self.bubbleRange(containing: range.location),
+                       let b = self.bubblePath(for: bubbleRange, in: tc, origin: origin,
+                                               dx: -9, dy: -5)?.bounds {
+                        lo = max(lo, b.minX + 2)
+                        hi = min(hi, b.maxX - 2)
+                    }
+                    rect = NSRect(x: lo, y: rect.minY, width: max(0, hi - lo), height: rect.height)
+                }
                 switch deco.kind {
                 case .code:
                     NSColor.secondaryLabelColor.withAlphaComponent(0.13).setFill()
@@ -2827,6 +2897,14 @@ final class BubbleLayoutManager: NSLayoutManager {
     /// review). The union of each fragment's USED rect is the actual extent,
     /// which is what a bubble must hug.
     // internal (from private) for the option-hug geometry guard, OptionBoxHugTests.
+    /// The full message-bubble range covering `location`, if any.
+    func bubbleRange(containing location: Int) -> NSRange? {
+        guard let ts = textStorage, location < ts.length,
+              ts.attribute(TranscriptDoc.bubbleAttr, at: location, effectiveRange: nil) != nil
+        else { return nil }
+        return fullAttributeRange(ts, TranscriptDoc.bubbleAttr, NSRange(location: location, length: 1))
+    }
+
     func rect(for charRange: NSRange, in tc: NSTextContainer,
                       origin: NSPoint, dx: CGFloat, dy: CGFloat) -> NSRect? {
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
