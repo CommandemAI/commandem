@@ -319,6 +319,8 @@ enum DebriefDoc {
                 est = String(format: " (about $%.2f at list price (estimate))", usd)
             } else if c?.est_state == "unknown_model" {
                 est = " (no estimate (model price unknown))"
+            } else if c?.est_state == "cache_split_unknown" {
+                est = " (no estimate (cache split not recorded))"
             }
             return "Cost not reported" + est + turns
         default: return unknownLabel(c?.state)

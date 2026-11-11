@@ -343,12 +343,12 @@ func estSuffix(q statsQuantity) string {
 	if q.EstUSD != nil {
 		s := fmt.Sprintf("; about $%.2f at list price (estimate)", *q.EstUSD)
 		if q.EstUnknownRuns > 0 {
-			s += fmt.Sprintf(", %d run(s) with no price", q.EstUnknownRuns)
+			s += fmt.Sprintf(", %d run(s) with no estimate", q.EstUnknownRuns)
 		}
 		return s
 	}
 	if q.EstUnknownRuns > 0 {
-		return "; no estimate (model price unknown)"
+		return "; no estimate (model price unknown or cache split not recorded)"
 	}
 	return ""
 }

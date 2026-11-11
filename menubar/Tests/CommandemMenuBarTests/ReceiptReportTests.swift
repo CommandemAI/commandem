@@ -79,6 +79,8 @@ final class ReceiptReportTests: XCTestCase {
         }
         XCTAssertEqual(try decode(#","est_cost_usd":2.0,"est_state":"estimated""#).costLabel,
                        "Cost not reported; about $2.00 at list price (estimate)")
+        XCTAssertEqual(try decode(#","est_state":"cache_split_unknown""#).costLabel,
+                       "Cost not reported (no estimate: cache split not recorded)")
         XCTAssertEqual(try decode(#","est_state":"unknown_model""#).costLabel,
                        "Cost not reported (no estimate: model price unknown)")
     }

@@ -1064,6 +1064,7 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
         guard let c = cost_usd, c > 0 else {
             if let e = est_cost_usd { return String(format: "Cost not reported; about $%.2f at list price (estimate)", e) }
             if est_state == "unknown_model" { return "Cost not reported (no estimate: model price unknown)" }
+            if est_state == "cache_split_unknown" { return "Cost not reported (no estimate: cache split not recorded)" }
             return "Cost not reported"
         }
         return String(format: "~$%.2f", c)

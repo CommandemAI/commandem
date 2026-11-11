@@ -208,7 +208,7 @@ func receiptRunFrom(r agents.Receipt) tokenReceiptRun {
 		out.DurationS = &v
 	}
 	if out.CostUSD == nil {
-		out.Result = codexprice.Estimate(r.Agent, r.Model, r.InTokens, r.OutTokens)
+		out.Result = codexprice.Estimate(r.Agent, r.Model, r.ActualModel, r.InTokens, r.InCachedTokens, r.OutTokens)
 	}
 	return out
 }

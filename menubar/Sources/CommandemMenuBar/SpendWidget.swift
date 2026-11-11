@@ -79,7 +79,7 @@ enum SpendWidgetDocument {
                 if let est = row.cost.estUSD {
                     note = String(format: " (about $%.2f at list price (estimate))", est)
                 } else if row.cost.estUnknownRuns > 0 {
-                    note = " (no estimate (model price unknown))"
+                    note = " (no estimate (model price unknown or cache split not recorded))"
                 }
                 doc.append(AttributedString("\(owner) · cost not reported\(note) · \(row.runs) run(s)\n"))
             }

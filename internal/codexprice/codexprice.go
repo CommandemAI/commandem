@@ -36,6 +36,7 @@ const (
 	StateEstimated    = "estimated"
 	StateUnknownModel = "unknown_model"
 	StateNoTokens     = "no_tokens"
+	StateNoSplit      = "cache_split_unknown"
 )
 
 // Result is the additive wire shape (est_cost_usd / est_basis / est_state).
@@ -45,25 +46,40 @@ type Result struct {
 	State string   `json:"est_state,omitempty"`
 }
 
-// Estimate prices reported tokens. Receipts record no cache split, so all
-// input is priced at the full input rate (an upper bound on input cost);
-// reasoning tokens are billed as output as the provider does. Unknown model
-// or no tokens yields a nil USD, never zero.
-func Estimate(agent, model string, in, out int64) Result {
+// Estimate prices a Codex run from receipt fields. in is the provider's
+// input_tokens, which INCLUDES cached input; cachedRead is the recorded
+// cached-input count, or nil when the receipt predates the split. Without the
+// split there is NO estimate: receipts here are ~97% cache reads, so pricing
+// all input as uncached would overstate cost 10-20x, which is worse than
+// saying nothing. Fresh input is in - cachedRead, subtracted exactly once.
+// actualModel (when Codex reported it) wins over the requested model; the
+// basis says which was used. Reasoning tokens are part of out, charged once.
+// Unknown model or no tokens yields a nil USD, never zero.
+func Estimate(agent, model, actualModel string, in int64, cachedRead *int64, out int64) Result {
 	if !strings.EqualFold(strings.TrimSpace(agent), "codex") {
 		return Result{}
 	}
 	if in <= 0 && out <= 0 {
 		return Result{State: StateNoTokens, Basis: "no tokens were reported"}
 	}
-	id := strings.ToLower(strings.TrimSpace(model))
+	which, id := "REQUESTED", strings.ToLower(strings.TrimSpace(model))
+	if a := strings.ToLower(strings.TrimSpace(actualModel)); a != "" {
+		which, id = "ACTUAL", a
+	}
 	p, ok := Table[id]
 	if !ok {
 		return Result{State: StateUnknownModel, Basis: "model price unknown"}
 	}
-	usd := float64(in)/1e6*p.InputPerM + float64(out)/1e6*p.OutputPerM
-	return Result{USD: &usd, State: StateEstimated,
-		Basis: fmt.Sprintf("priced at the REQUESTED model %s (receipts do not record the model that actually ran); list price as of %s (%s); input_tokens includes cached input and is priced uncached because receipts record no cache split, so this is an upper bound; reasoning tokens are part of output_tokens and are not charged twice", id, p.AsOf, p.SourceURL)}
+	if cachedRead == nil || *cachedRead < 0 || *cachedRead > in {
+		return Result{State: StateNoSplit, Basis: "the receipt records no consistent cached-input split, and pricing all input uncached would overstate cost many times over"}
+	}
+	r := EstimateUsage(id, in-*cachedRead, *cachedRead, 0, out)
+	r.Basis = fmt.Sprintf("priced at the %s model %s", which, id)
+	if which == "REQUESTED" {
+		r.Basis += " (the receipt does not record the model that actually ran)"
+	}
+	r.Basis += fmt.Sprintf("; list price as of %s (%s); input_tokens includes cached input, so fresh = input - cached once; cached input at the cached rate; reasoning tokens are part of output_tokens and are not charged twice", p.AsOf, p.SourceURL)
+	return r
 }
 
 // Label is the human wording used by every surface.
@@ -73,6 +89,8 @@ func (r Result) Label() string {
 		return fmt.Sprintf("about $%.2f at list price (estimate)", *r.USD)
 	case r.State == StateNoTokens:
 		return "no estimate (no tokens reported)"
+	case r.State == StateNoSplit:
+		return "no estimate (cache split not recorded)"
 	default:
 		return "no estimate (model price unknown)"
 	}

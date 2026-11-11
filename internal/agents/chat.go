@@ -338,7 +338,12 @@ type ChatEvent struct {
 	UsageReported *bool `json:"usage_reported,omitempty"`
 	PromptTokens  int   `json:"prompt_tokens,omitempty"`
 	OutputTokens  int   `json:"output_tokens,omitempty"`
-	ContextWindow int   `json:"context_window,omitempty"`
+	// CachedTokens is the provider-reported cached-input subset of
+	// PromptTokens (nil = not reported, which is unknown, never zero).
+	// ActualModel is the model the provider reported running, when it does.
+	CachedTokens  *int   `json:"cached_tokens,omitempty"`
+	ActualModel   string `json:"actual_model,omitempty"`
+	ContextWindow int    `json:"context_window,omitempty"`
 	// result: stop_reason == "refusal" means Anthropic's safety system
 	// flagged/declined this turn (any assistant text is a refusal, not a
 	// real answer). Flagged is the derived boolean the window acts on;
