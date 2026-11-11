@@ -132,6 +132,18 @@ function AuthenticatedApp(props: {
     [api, cached],
   );
 
+  // The inbox poller runs for the whole session (like status) so the tab
+  // badge stays current from any screen.
+  useEffect(() => {
+    inboxResource.start();
+    return () => inboxResource.stop();
+  }, [inboxResource]);
+  const [inboxCount, setInboxCount] = useState(() => inboxResource.stateSignal.get().data?.items?.length ?? 0);
+  useEffect(
+    () => inboxResource.stateSignal.subscribe(() => setInboxCount(inboxResource.stateSignal.get().data?.items?.length ?? 0)),
+    [inboxResource],
+  );
+
   const queueLimitSignal = useMemo(() => createQueueLimitSignal(), []);
   const queueResource = useMemo(
     () =>
@@ -228,9 +240,21 @@ function AuthenticatedApp(props: {
         <button type="button" className="brand" aria-label="Commandem home" onClick={() => navigate({ screen: "status" })}>
           Commandem
         </button>
+        <button
+          type="button"
+          className={`header-settings${route.screen === "settings" ? " header-settings-active" : ""}`}
+          aria-label="Settings"
+          aria-current={route.screen === "settings" ? "page" : undefined}
+          onClick={() => navigate({ screen: "settings" })}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+        </button>
       </header>
       <div className="app-body">
-        {isWide && <NavTabs current={route} wide />}
+        {isWide && <NavTabs current={route} wide inboxCount={inboxCount} />}
         <main className="app-main">
           {route.screen === "status" && <StatusScreen api={api} resource={statusResource} />}
           {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} />}
@@ -267,7 +291,7 @@ function AuthenticatedApp(props: {
           {route.screen === "share" && <ShareScreen api={api} route={route} projects={projects} />}
         </main>
       </div>
-      {!isWide && !inChatThread && <NavTabs current={route} wide={false} />}
+      {!isWide && !inChatThread && <NavTabs current={route} wide={false} inboxCount={inboxCount} />}
       {toast && (
         <div className="toast show" role="status">
           {toast}
