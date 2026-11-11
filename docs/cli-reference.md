@@ -2436,15 +2436,19 @@ List snoozes/focus; --include-owned lists agent reminders; Project --add creates
 | `--mission` | Optional existing Mission m-id in the selected project. |
 | `--owner` | Project-scoped agent definition slug; not the provider-valued --agent. |
 
-### `commandem setup`
+### `commandem setup [agents]`
 
-Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. Other kinds and interactive setup are not implemented. See account, doctor --deps, clis and provider.
+Read-only agent-profile inventory, or opt-in infra status with --only gh|wrangler|notion|linear. `setup agents` shows each agent's install, version, account and support level, and with --install installs ONE missing agent from the vetted catalog (confirms once). See account, doctor --deps, clis and provider.
 
 | flag | meaning |
 |---|---|
+| `--agent` | With setup agents: limit to one catalog agent (claude, codex, gemini, antigravity, grok, copilot, goose, aider, muse). |
 | `--check` | Exit 1 if any selected item is not confirmed ready. |
+| `--install` | With setup agents --agent ID: install that missing agent from the vetted catalog (shows the exact source and command; confirms once). |
 | `--json` | Emit the selected read-only setup inventory as JSON. |
 | `--only` | Select agents, a vendor, exact agent.vendor.profile IDs (comma-separated), or exactly one of gh, wrangler, notion, linear. |
+| `--sha256` | With --install of a script installer: refuse unless the downloaded file has this sha256. |
+| `--yes` | With --install: skip the confirmation (required with --json). |
 
 ### `commandem statusline`
 

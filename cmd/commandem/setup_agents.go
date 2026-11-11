@@ -1,0 +1,491 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/agentinstall"
+	"github.com/Scarcrux/commandem/internal/agentsignin"
+	"github.com/Scarcrux/commandem/internal/clitracking"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/spf13/cobra"
+)
+
+// setupAgentsSchema is the `setup agents --json` envelope version.
+const setupAgentsSchema = 1
+
+type setupAgentRow struct {
+	ID               string `json:"id"`
+	Label            string `json:"label"`
+	Support          string `json:"support"`
+	SupportNote      string `json:"support_note"`
+	DocsURL          string `json:"docs_url"`
+	Method           string `json:"install_method"`
+	Installed        bool   `json:"installed"`
+	Binary           string `json:"binary,omitempty"`
+	OnPath           bool   `json:"on_path"`
+	Version          string `json:"version,omitempty"`
+	VersionState     string `json:"version_state"`
+	AccountState     string `json:"account_state"`
+	AccountDetail    string `json:"account_detail,omitempty"`
+	ExpectedLocation string `json:"expected_location,omitempty"`
+	InstallSource    string `json:"install_source,omitempty"`
+	SignInCommand    string `json:"sign_in_command,omitempty"`
+}
+
+type setupAgentInstallResult struct {
+	Agent      string         `json:"agent"`
+	Method     string         `json:"method"`
+	Source     string         `json:"source"`
+	Version    string         `json:"version,omitempty"`
+	SHA256     string         `json:"sha256,omitempty"`
+	SizeBytes  int64          `json:"size_bytes,omitempty"`
+	Command    []string       `json:"command,omitempty"`
+	Rollback   []string       `json:"rollback,omitempty"`
+	Publisher  string         `json:"publisher_note,omitempty"`
+	Result     string         `json:"result"`
+	Binary     string         `json:"binary,omitempty"`
+	PathNote   string         `json:"path_note,omitempty"`
+	ReceiptRef string         `json:"receipt,omitempty"`
+	SignIn     string         `json:"sign_in_command,omitempty"`
+	Smoke      *setupAgentRow `json:"smoke_check,omitempty"`
+}
+
+type setupAgentsReport struct {
+	SchemaVersion int                      `json:"schema_version"`
+	Agents        []setupAgentRow          `json:"agents"`
+	Install       *setupAgentInstallResult `json:"install,omitempty"`
+}
+
+// setupAgentsEnv names the test/mirror seams. They change only WHERE bytes are
+// fetched from, and the chosen source is always printed before anything runs.
+const (
+	setupAgentsRegistryEnv  = "COMMANDEM_AGENT_INSTALL_REGISTRY_URL"  // full URL of the "latest" document
+	setupAgentsScriptEnvFmt = "COMMANDEM_AGENT_INSTALL_SCRIPT_URL_%s" // per agent id, upper-case
+)
+
+func setupAgentsCallerAllowed() bool { return cliUpdateCallerAllowed() }
+
+func cmdSetupAgents(cmd *cobra.Command, only string) int {
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	install, _ := cmd.Flags().GetBool("install")
+	yes, _ := cmd.Flags().GetBool("yes")
+	pinned, _ := cmd.Flags().GetString("sha256")
+	if only != "" {
+		if _, ok := agentinstall.Lookup(only); !ok {
+			fmt.Fprintf(os.Stderr, "commandem: unknown agent %q; known: %s\n", only, strings.Join(setupAgentIDs(), ", "))
+			return 2
+		}
+	}
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if !install {
+		if yes || pinned != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --yes and --sha256 apply only with --install.")
+			return 2
+		}
+		report := setupAgentsReport{SchemaVersion: setupAgentsSchema, Agents: collectSetupAgentRows(ctx, only)}
+		if jsonOut {
+			return emitJSON(report)
+		}
+		fmt.Print(setupAgentsText(report.Agents))
+		return 0
+	}
+	// Everything below installs an executable: refuse before any lookup,
+	// network or write.
+	if !setupAgentsCallerAllowed() {
+		fmt.Fprintln(os.Stderr, "commandem: installing agent software is refused inside an unattended agent run or a plugin-invoked commandem. Run it yourself.")
+		return 1
+	}
+	if only == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --install needs --agent <id>; it installs exactly one agent per call.")
+		return 2
+	}
+	if jsonOut && !yes {
+		fmt.Fprintln(os.Stderr, "commandem: --json with --install needs --yes: there is no prompt to confirm in machine mode, so nothing was installed.")
+		return 2
+	}
+	return runSetupAgentInstall(ctx, only, jsonOut, yes, strings.ToLower(strings.TrimSpace(pinned)))
+}
+
+func setupAgentIDs() []string {
+	var ids []string
+	for _, e := range agentinstall.Catalog() {
+		ids = append(ids, e.ID)
+	}
+	return ids
+}
+
+func collectSetupAgentRows(ctx context.Context, only string) []setupAgentRow {
+	var rows []setupAgentRow
+	for _, e := range agentinstall.Catalog() {
+		if only != "" && e.ID != only {
+			continue
+		}
+		rows = append(rows, setupAgentRowFor(ctx, e, ""))
+	}
+	return rows
+}
+
+// resolveSetupAgentBinary finds an installed binary without running it. A
+// tracked CLI uses the same resolver clis does; others fall back to PATH and
+// then the catalog's expected home-relative location (an installer that was
+// told not to edit shell profiles leaves exactly that situation).
+func resolveSetupAgentBinary(e agentinstall.Entry, extra string) (path string, onPath bool) {
+	if _, err := exec.LookPath(e.Binary); err == nil {
+		onPath = true
+	}
+	if extra != "" && executableFile(extra) {
+		return extra, onPath
+	}
+	if target, ok := clitracking.Lookup(e.ID); ok {
+		return resolveCLITrackingBinary(target), onPath
+	}
+	if p, err := exec.LookPath(e.Binary); err == nil {
+		return p, true
+	}
+	if e.ExpectedHomeBinary != "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			if p := filepath.Join(home, e.ExpectedHomeBinary); executableFile(p) {
+				return p, false
+			}
+		}
+	}
+	return "", onPath
+}
+
+func executableFile(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.Mode().IsRegular() && st.Mode().Perm()&0111 != 0
+}
+
+func setupAgentRowFor(ctx context.Context, e agentinstall.Entry, knownBinary string) setupAgentRow {
+	row := setupAgentRow{ID: e.ID, Label: e.Label, Support: string(e.Support), SupportNote: e.SupportNote, DocsURL: e.DocsURL,
+		Method: string(e.Method), VersionState: "not_applicable", AccountState: "not_applicable"}
+	switch e.Method {
+	case agentinstall.MethodNPM:
+		row.InstallSource = "npm package " + e.NPMPackage
+	case agentinstall.MethodScript:
+		row.InstallSource = e.ScriptURL
+		if e.ExpectedHomeBinary != "" {
+			row.ExpectedLocation = "~/" + e.ExpectedHomeBinary
+		}
+	case agentinstall.MethodManual:
+		row.InstallSource = e.ManualHint
+	}
+	if claim, ok := agentsignin.For(e.ID); ok && claim.SignIn == agentsignin.Supported {
+		row.SignInCommand = "commandem model --agent " + e.ID + " --sign-in"
+	}
+	bin, onPath := resolveSetupAgentBinary(e, knownBinary)
+	row.Binary, row.OnPath, row.Installed = bin, onPath, bin != ""
+	if !row.Installed {
+		row.VersionState, row.AccountState = "missing", "not_applicable"
+		return row
+	}
+	if _, ok := clitracking.Lookup(e.ID); ok {
+		probe := probeCLIInstalledVersion(ctx, e.ID, bin, nil)
+		row.Version, row.VersionState = probe.Version, probe.State
+		if probe.Reason != "" {
+			row.VersionState = probe.State + ":" + probe.Reason
+		}
+	} else {
+		row.VersionState = "not_probed"
+	}
+	row.AccountState, row.AccountDetail = setupAgentAccount(ctx, e.ID)
+	return row
+}
+
+// setupAgentAccount reuses the free, existing account evidence. Unknown stays
+// unknown; nothing here signs in, sends a prompt or reads a credential value.
+func setupAgentAccount(ctx context.Context, id string) (string, string) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	switch id {
+	case "claude", "codex":
+		report, err := collectSetupAgentInventory(ctx, id)
+		if err != nil || !setupAgentReportCurrent(report) {
+			return "unknown", "profile status unavailable"
+		}
+		state := "unknown"
+		for _, item := range report.Items {
+			if item.Kind != "agent" || item.Vendor != id {
+				continue
+			}
+			state = item.State
+			if item.State != "ok" && item.State != "not_used" {
+				break
+			}
+		}
+		return state, "native profile status (commandem model --agent " + id + " --check-account)"
+	case "gemini":
+		s := agentaccount.GeminiStatus("")
+		if s.Configured != nil && *s.Configured {
+			return "configured", "local profile settings only; sign-in itself is unverified"
+		}
+		return "unknown", "no local sign-in configuration found"
+	case "grok":
+		s := agentaccount.GrokStatus("")
+		if s.LoggedIn != nil && *s.LoggedIn {
+			return "credential_cache_present", "experimental: credential file exists; content never read"
+		}
+		return "unknown", "experimental: no credential cache found or status unavailable"
+	}
+	return "unknown", "no free account status for this agent"
+}
+
+func setupAgentsText(rows []setupAgentRow) string {
+	var b strings.Builder
+	for _, r := range rows {
+		state := "missing"
+		if r.Installed {
+			state = "installed"
+			if r.Version != "" {
+				state += " " + r.Version
+			}
+			if !r.OnPath {
+				state += " (not on PATH)"
+			}
+		}
+		fmt.Fprintf(&b, "%-12s %-12s %s\n", r.ID, r.Support, state)
+		fmt.Fprintf(&b, "  %s\n", r.SupportNote)
+		if r.Installed {
+			fmt.Fprintf(&b, "  account: %s\n", r.AccountState)
+		} else {
+			fmt.Fprintf(&b, "  install: %s  (commandem setup agents --agent %s --install)\n", r.InstallSource, r.ID)
+		}
+	}
+	return b.String()
+}
+
+func setupAgentsConfirm(yes bool, prompt string) bool {
+	if yes {
+		return true
+	}
+	fmt.Fprint(os.Stderr, prompt+" [y/N] ")
+	return confirmYes()
+}
+
+func runSetupAgentInstall(ctx context.Context, id string, jsonOut, yes bool, pinnedSHA string) int {
+	e, _ := agentinstall.Lookup(id)
+	// Human narration goes to stderr in machine mode so stdout stays one object.
+	say := func(format string, a ...any) {
+		if jsonOut {
+			fmt.Fprintf(os.Stderr, format+"\n", a...)
+		} else {
+			fmt.Printf(format+"\n", a...)
+		}
+	}
+	if existing, _ := resolveSetupAgentBinary(e, ""); existing != "" {
+		fmt.Fprintf(os.Stderr, "commandem: %s is already installed at %s. Update it with `commandem clis --update %s`.\n", e.Label, existing, e.ID)
+		return 2
+	}
+	if pinnedSHA != "" && e.Method != agentinstall.MethodScript {
+		fmt.Fprintln(os.Stderr, "commandem: --sha256 applies only to script installers.")
+		return 2
+	}
+	var res *setupAgentInstallResult
+	var code int
+	switch e.Method {
+	case agentinstall.MethodNPM:
+		res, code = installAgentViaNPM(ctx, e, yes, say)
+	case agentinstall.MethodScript:
+		res, code = installAgentViaScript(ctx, e, yes, pinnedSHA, say)
+	default:
+		fmt.Fprintf(os.Stderr, "commandem: Commandem has no vetted automated installer for %s. Vendor route: %s\n  Docs: %s\n", e.Label, e.ManualHint, e.DocsURL)
+		return 2
+	}
+	if res == nil {
+		return code
+	}
+	report := setupAgentsReport{SchemaVersion: setupAgentsSchema, Install: res}
+	report.Agents = []setupAgentRow{}
+	if res.Result == "installed" {
+		row := setupAgentRowFor(ctx, e, res.Binary)
+		res.Smoke = &row
+		report.Agents = []setupAgentRow{row}
+		if row.SignInCommand != "" {
+			res.SignIn = row.SignInCommand
+		}
+	}
+	if jsonOut {
+		if c := emitJSON(report); c != 0 {
+			return c
+		}
+		return code
+	}
+	if res.Result == "installed" {
+		fmt.Printf("Installed %s (%s).\n", e.Label, res.Method)
+		if res.PathNote != "" {
+			fmt.Println(res.PathNote)
+		}
+		fmt.Printf("Receipt: %s\n", res.ReceiptRef)
+		if len(res.Rollback) > 0 {
+			fmt.Printf("Undo: %s\n", formatCLICommand(res.Rollback))
+		}
+		smoke := res.Smoke
+		fmt.Printf("Smoke check (free): version %s [%s]; account %s\n", smoke.Version, smoke.VersionState, smoke.AccountState)
+		if res.SignIn != "" {
+			fmt.Printf("Next, sign in: %s\n", res.SignIn)
+		} else {
+			fmt.Printf("Sign in with the vendor's own flow; Commandem has no sign-in for %s. Docs: %s\n", e.Label, e.DocsURL)
+		}
+		fmt.Printf("Support: %s. %s\n", e.Support, e.SupportNote)
+	}
+	return code
+}
+
+func setupAgentsReceipt(r agentinstall.Receipt) (string, error) {
+	r.SchemaVersion = 1
+	r.Time = time.Now().UTC().Format(time.RFC3339)
+	data, err := json.Marshal(r)
+	if err != nil {
+		return "", err
+	}
+	path := agentinstall.ReceiptPath(support.Dir())
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return "", err
+	}
+	return path, store.AppendLine(path, data, 0600)
+}
+
+func pathContainsDir(dir string) bool {
+	for _, p := range filepath.SplitList(os.Getenv("PATH")) {
+		if filepath.Clean(p) == filepath.Clean(dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func installAgentViaNPM(ctx context.Context, e agentinstall.Entry, yes bool, say func(string, ...any)) (*setupAgentInstallResult, int) {
+	npm, prefix, err := agentinstall.OwningNPM(exec.LookPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v. Install Node.js/npm first, or follow the vendor docs: %s\n", err, e.DocsURL)
+		return nil, 1
+	}
+	registry := agentinstall.RegistryURL(e.NPMPackage)
+	override := strings.TrimSpace(os.Getenv(setupAgentsRegistryEnv))
+	if override != "" {
+		registry = override
+	}
+	// The one read-only network request: the registry's current version.
+	rel, err := agentinstall.FetchRelease(ctx, registry, override != "")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: could not read the current %s version from %s (%v). Nothing was installed.\n", e.NPMPackage, registry, err)
+		return nil, 1
+	}
+	argv := agentinstall.NPMInstallArgv(npm, prefix, e.NPMPackage, rel.Version)
+	rollback := agentinstall.NPMUninstallArgv(npm, prefix, e.NPMPackage)
+	note := agentinstall.PublisherNote(e.NPMPublisher, rel.Publisher)
+	say("Install %s", e.Label)
+	say("  Source:    npm package %s, version %s (registry: %s)", e.NPMPackage, rel.Version, rel.SourceURL)
+	say("  Publisher: %s", note)
+	say("  Command:   %s", formatCLICommand(argv))
+	say("  Prefix:    %s (the npm on PATH owns it); no shell profile is edited", prefix)
+	say("  Docs:      %s", e.DocsURL)
+	res := &setupAgentInstallResult{Agent: e.ID, Method: "npm", Source: rel.SourceURL, Version: rel.Version, Command: argv, Rollback: rollback, Publisher: note, Result: "cancelled"}
+	if !setupAgentsConfirm(yes, "Run this command?") {
+		fmt.Fprintln(os.Stderr, "Cancelled. Nothing was installed.")
+		return res, 1
+	}
+	if reason := runCLIUpdateProcess(ctx, e.ID, argv); reason != "" {
+		res.Result = "failed"
+		fmt.Fprintf(os.Stderr, "commandem: install did not complete (%s). Check %s for a partial install.\n", reason, filepath.Join(prefix, "bin"))
+		_, _ = setupAgentsReceipt(agentinstall.Receipt{Agent: e.ID, Method: "npm", Source: rel.SourceURL, Version: rel.Version, Command: argv, Rollback: rollback, Result: "failed:" + reason})
+		return res, 1
+	}
+	return finishInstall(e, res, filepath.Join(prefix, "bin", e.Binary), "npm", rel.SourceURL, "")
+}
+
+func finishInstall(e agentinstall.Entry, res *setupAgentInstallResult, expectedBinary, method, source, sha string) (*setupAgentInstallResult, int) {
+	if !executableFile(expectedBinary) {
+		res.Result = "failed"
+		fmt.Fprintf(os.Stderr, "commandem: the installer finished but %s is not an executable file. Check the installer output above.\n", expectedBinary)
+		_, _ = setupAgentsReceipt(agentinstall.Receipt{Agent: e.ID, Method: method, Source: source, Version: res.Version, SHA256: sha, Command: res.Command, Rollback: res.Rollback, Result: "failed:binary_missing"})
+		return res, 1
+	}
+	res.Binary, res.Result = expectedBinary, "installed"
+	dir := filepath.Dir(expectedBinary)
+	if !pathContainsDir(dir) {
+		res.PathNote = fmt.Sprintf("Note: %s is not on your PATH. Commandem resolves this binary itself and edits no shell profile; to run `%s` in a terminal, add it to PATH yourself.", dir, e.Binary)
+	}
+	path, err := setupAgentsReceipt(agentinstall.Receipt{Agent: e.ID, Method: method, Source: source, Version: res.Version, SHA256: sha, Command: res.Command, Rollback: res.Rollback, Binary: expectedBinary, Result: "installed"})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: installed, but the receipt could not be written: %v\n", err)
+		return res, 1
+	}
+	res.ReceiptRef = path
+	return res, 0
+}
+
+func installAgentViaScript(ctx context.Context, e agentinstall.Entry, yes bool, pinnedSHA string, say func(string, ...any)) (*setupAgentInstallResult, int) {
+	address := e.ScriptURL
+	override := strings.TrimSpace(os.Getenv(fmt.Sprintf(setupAgentsScriptEnvFmt, strings.ToUpper(e.ID))))
+	if override != "" {
+		address = override
+	}
+	say("Install %s", e.Label)
+	say("  Source:  %s (vendor install script)", address)
+	say("  Step 1:  download it to a private temp directory and show its size and sha256 (nothing runs)")
+	say("  Step 2:  after you confirm, run it with /bin/sh; environment: %s", strings.Join(e.ScriptEnv, " "))
+	say("  Docs:    %s", e.DocsURL)
+	res := &setupAgentInstallResult{Agent: e.ID, Method: "script", Source: address, Result: "cancelled"}
+	if !setupAgentsConfirm(yes, "Download the installer to inspect it?") {
+		fmt.Fprintln(os.Stderr, "Cancelled. Nothing was downloaded or installed.")
+		return res, 1
+	}
+	s, err := agentinstall.DownloadScript(ctx, address, override != "")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: could not download %s (%v). Nothing was installed.\n", address, err)
+		return nil, 1
+	}
+	defer os.RemoveAll(s.Dir)
+	res.SHA256, res.SizeBytes = s.SHA256, s.Size
+	say("  Downloaded: %d bytes, sha256 %s", s.Size, s.SHA256)
+	say("  File:       %s (inspect it before confirming)", s.Path)
+	if pinnedSHA != "" && pinnedSHA != s.SHA256 {
+		res.Result = "refused"
+		fmt.Fprintf(os.Stderr, "commandem: sha256 mismatch: expected %s, downloaded %s. Nothing was run.\n", pinnedSHA, s.SHA256)
+		return res, 1
+	}
+	res.Command = []string{"/bin/sh", s.Path}
+	if !setupAgentsConfirm(yes, "Run the downloaded installer?") {
+		fmt.Fprintln(os.Stderr, "Cancelled. The installer was not run.")
+		return res, 1
+	}
+	home, _ := os.UserHomeDir()
+	runCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, "/bin/sh", s.Path)
+	cmd.Env = append([]string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "TERM=" + os.Getenv("TERM")}, e.ScriptEnv...)
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
+		res.Result = "failed"
+		var ee *exec.ExitError
+		reason := "installer_error"
+		if errors.As(err, &ee) {
+			reason = fmt.Sprintf("exit_%d", ee.ExitCode())
+		}
+		fmt.Fprintf(os.Stderr, "commandem: the installer failed (%s).\n", reason)
+		_, _ = setupAgentsReceipt(agentinstall.Receipt{Agent: e.ID, Method: "script", Source: address, SHA256: s.SHA256, Command: res.Command, Result: "failed:" + reason})
+		return res, 1
+	}
+	expected := ""
+	if home != "" && e.ExpectedHomeBinary != "" {
+		expected = filepath.Join(home, e.ExpectedHomeBinary)
+	}
+	res.Rollback = []string{"rm", expected}
+	res.Command = []string{"/bin/sh", "<downloaded " + address + ">"}
+	return finishInstall(e, res, expected, "script", address, s.SHA256)
+}
