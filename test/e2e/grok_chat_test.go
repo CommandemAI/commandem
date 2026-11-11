@@ -56,12 +56,24 @@ func TestGrokACPE2EFixture(t *testing.T) {
 			// once the client replies (any reply -- both branches below are
 			// driven by the test, which sends exactly one, matching the
 			// scenario it is running).
+			toolCall := map[string]any{
+				"toolCallId": "e2e-tool-1", "title": "write effect.txt", "kind": "edit",
+				"locations": []any{map[string]string{"path": effectPath}},
+			}
+			if os.Getenv("COMMANDEM_E2E_GROK_REAL_SHAPE") == "1" {
+				// Real Grok Build 1.0.77: an earlier tool_call carries rawInput;
+				// the permission request has kind+title only (no locations or
+				// diff content), the path living in the backticked title.
+				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+					"sessionId": "grok-e2e-session",
+					"update": map[string]any{"sessionUpdate": "tool_call", "toolCallId": "e2e-tool-1", "title": "write",
+						"rawInput": map[string]any{"file_path": effectPath, "content": "x"}},
+				}})
+				toolCall = map[string]any{"toolCallId": "e2e-tool-1", "kind": "edit", "title": "Write `" + effectPath + "`"}
+			}
 			_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "id": "e2e-permission-1", "method": "session/request_permission", "params": map[string]any{
 				"sessionId": "grok-e2e-session",
-				"toolCall": map[string]any{
-					"toolCallId": "e2e-tool-1", "title": "write effect.txt", "kind": "edit",
-					"locations": []any{map[string]string{"path": effectPath}},
-				},
+				"toolCall":  toolCall,
 				"options": []any{
 					map[string]string{"optionId": "allow", "kind": "allow_once"},
 					map[string]string{"optionId": "deny", "kind": "reject_once"},
