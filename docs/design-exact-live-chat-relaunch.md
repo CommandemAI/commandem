@@ -74,3 +74,22 @@ does not omit a selected Gemini chat. Normal hooks and the separate history
 regressions are recorded in the final evidence. Real provider recovery, transport-host/device proof,
 full release qualification and installed behavior remain unverified. No land,
 push, install, owner App action or paid turn is part of this source unit.
+
+## Released resume/history base adoption
+
+Released main `a77252a0f` contains the Claude big-resume and picked-history
+changes (`3fc574a9e`, `7115615c2`). The relaunch unit was rebased over it as
+`d6cae786b`; only roadmap ordering conflicted. No Go resolver, redirect map or
+released history-scope logic was altered by this adoption.
+
+Three serial focused processes passed without failures or skips: 18 relaunch,
+selection and persistence methods; six startup-history methods; thirteen named
+delivery methods. The added actual-pipe Claude control carries valid project,
+account and picked-history metadata: an empty resumed ID/fresh fallback stays
+uncertain without sending or retrying; the exact-resume healthy opposite
+delivers once. This preserves display history as display evidence rather than
+authority to deliver to another live conversation. The six Settings images
+regenerated on this base are byte-identical to their inspected predecessors.
+
+These are focused fake-provider checks and a private source checkpoint.
+Full qualification, real provider/device recovery and installation remain open.
