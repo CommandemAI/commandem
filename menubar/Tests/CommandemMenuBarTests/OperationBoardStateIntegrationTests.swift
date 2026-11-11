@@ -293,17 +293,17 @@ final class OperationBoardStateIntegrationTests: XCTestCase {
     private func admit(_ fixture: Fixture) throws {
         do {
             try wait(fixture) {
-                let choices = ["Table", "Board", "Timeline", "Dependencies"]
+                let choices = ["Missions", "Table", "Board", "Timeline", "Dependencies"]
                 let modes = try self.nativeViews(fixture.host).compactMap { $0 as? NSSegmentedControl }.filter { control in
                     control.segmentCount == choices.count
-                        // Slot 1 is the persisted "Board" mode, displayed as "Kanban".
+                        // Slot 2 is the persisted "Board" mode, displayed as "Kanban".
                         && choices.indices.allSatisfy { index in
                             let label = control.label(forSegment: index)
-                            return index == 1 ? label == "Kanban" : label == choices[index]
+                            return index == 2 ? label == "Kanban" : label == choices[index]
                         }
                 }
                 guard fixture.probe.isInstalled,
-                      modes.count == 1, modes[0].selectedSegment == 1,
+                      modes.count == 1, modes[0].selectedSegment == 2,
                       RenderWatch.evaluationCount(for: "PlanPlanningEditor") > fixture.editorBefore else { return false }
                 return try self.inspector(fixture) == fixture.expectedInspector
                     && self.summary(fixture).hasPrefix("0 Missions selected")
