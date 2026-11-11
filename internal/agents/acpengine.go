@@ -47,6 +47,9 @@ type acpConfig struct {
 	// display is the human label used in notices ("Gemini"; a custom
 	// profile's acpagent.Profile.DisplayLabel() otherwise).
 	display string
+	// firstResponseTimeout, when positive, ends a turn whose CLI sends nothing
+	// at all after session/prompt (see geminiwatchdog.go).
+	firstResponseTimeout func() time.Duration
 	// buildCommand launches one ACP child for this turn: resolve the
 	// binary, apply sandbox/env/proxy, and return the *exec.Cmd plus a
 	// cleanup func (closed proxies/temp dirs), called exactly once when the
@@ -544,6 +547,8 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	if opts.approvalTimeout > 0 {
 		approvalTimeout = opts.approvalTimeout
 	}
+	promptSent := time.Now()
+	heard := false
 	for {
 		var msg acpRPC
 		if len(backlog) > 0 {
@@ -607,6 +612,11 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				}
 				continue
 			case <-ticker.C:
+				if !heard && cfg.firstResponseTimeout != nil {
+					if wait := cfg.firstResponseTimeout(); wait > 0 && time.Since(promptSent) > wait {
+						return sid, geminiNoResponseError(wait, opts.WorkingDir)
+					}
+				}
 				if len(pending) > 0 && time.Now().After(pending[0].expires) {
 					p := pending[0]
 					optionID := acpOption(p.options, "reject_once", "reject_always")
@@ -622,6 +632,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 					return sid, fmt.Errorf("%s ACP disconnected before turn completion: %w", cfg.display, <-readErr)
 				}
 				msg = m
+				heard = true
 			}
 		}
 
