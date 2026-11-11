@@ -100,12 +100,27 @@ final class ThinkingExpansionTests: XCTestCase {
         // raised to fit a real Codex summary whole.
         let first = thinking(String(repeating: "first step ", count: 150) + "FIRST-END")
         let second = thinking(String(repeating: "second step ", count: 150) + "SECOND-END")
-        let document = render([first, second], expanded: [first.id])
+        // Separated by a reply: strictly adjacent thinking rows now share one
+        // group line (liveThinkingRunHeads); per-row folds are the property here.
+        let reply = CommandemChat.ChatMessage(role: "assistant", text: "ok")
+        let document = render([first, reply, second], expanded: [first.id])
         XCTAssertTrue(document.string.contains("FIRST-END"))
         XCTAssertFalse(document.string.contains("SECOND-END"))
         XCTAssertTrue(document.string.contains("Show full thinking"))
         XCTAssertTrue(document.string.contains("Collapse thinking"))
         XCTAssertEqual(messageLinks(document).compactMap { TranscriptDoc.parseLink($0.0)?.action }, ["fold", "fold"])
+    }
+
+    /// The same message-scoped fold, for rows INSIDE an opened thinking group.
+    func testExpansionStaysMessageScopedInsideAnOpenedGroup() {
+        let first = thinking(String(repeating: "first step ", count: 150) + "FIRST-END")
+        let second = thinking(String(repeating: "second step ", count: 150) + "SECOND-END")
+        let document = TranscriptDoc.build([first, second], style: style, newMarker: nil,
+            policy: .init(canRetry: false, expanded: [first.id], expandedTools: [], expandedRuns: [first.id]))
+        XCTAssertTrue(document.string.contains("FIRST-END"))
+        XCTAssertFalse(document.string.contains("SECOND-END"))
+        XCTAssertEqual(messageLinks(document).compactMap { TranscriptDoc.parseLink($0.0)?.action },
+                       ["toolrun", "fold", "fold"])
     }
 
     func testToolResultKeepsItsSeparateActionAndRenderCap() {
