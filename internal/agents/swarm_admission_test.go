@@ -65,6 +65,10 @@ func swarmAdmissionEnvironment(t *testing.T) string {
 	t.Setenv("COMMANDEM_PRIVACY_RECEIPT_HOME", filepath.Join(home, "privacy-receipts"))
 	t.Setenv("CODEX_HOME", filepath.Join(home, "codex"))
 	t.Setenv("GEMINI_CLI_HOME", filepath.Join(home, "gemini"))
+	// Keep the fixture hermetic: a developer's configured key would reroute
+	// Gemini through a throwaway home (geminikeyhome.go).
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_MAX_AGENTS", "")
 	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "")
