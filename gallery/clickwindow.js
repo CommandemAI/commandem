@@ -1,7 +1,7 @@
-/* Clickable window: switches between captures of the Commandem app.
- * Progressive enhancement of [data-clickwindow]: without JS the mount keeps its
- * static first image. Reads window.COMMANDEM_CLICKWINDOW (clickwindow-manifest.js).
- * No network, no inline handlers, no dependencies. */
+/* Clickable window: full real window captures of the Commandem app, with
+ * transparent buttons over the app's own toolbar items. Progressive enhancement
+ * of [data-clickwindow]; without JS the static first image stays.
+ * Reads window.COMMANDEM_CLICKWINDOW (clickwindow-manifest.js). No network. */
 (function () {
   "use strict";
   var mount = document.querySelector("[data-clickwindow]");
@@ -14,6 +14,8 @@
     for (var k in (attrs || {})) n.setAttribute(k, attrs[k]);
     return n;
   }
+  var byId = {};
+  cfg.screens.forEach(function (s) { byId[s.id] = s; });
 
   function picture(s, first) {
     var p = el("picture");
@@ -29,81 +31,76 @@
     return p;
   }
 
-  var win = el("div", "cw-window");
-  var bar = el("div", "cw-titlebar", { "aria-hidden": "true" });
-  bar.appendChild(el("span", "cw-dots")).innerHTML = "<i></i><i></i><i></i>";
-  bar.appendChild(el("span", "cw-title")).textContent = "Commandem";
-  var body = el("div", "cw-body");
-  var side = el("div", "cw-side", { role: "group", "aria-label": "Commandem sidebar" });
-  var main = el("div", "cw-main");
-  var tools = el("div", "cw-tools", { role: "group", "aria-label": "Commandem toolbar" });
-  var stage = el("div", "cw-stage", { id: "cw-stage", role: "region", "aria-label": "Screen preview" });
-  var status = el("p", "cw-sr", { role: "status", "aria-live": "polite" });
-  var now = el("p", "cw-now");
+  var stage = el("div", "cw-stage", { id: "cw-stage" });
   if (cfg.stage) stage.style.aspectRatio = cfg.stage.width + " / " + cfg.stage.height;
+  var picker = el("div", "cw-picker", { role: "group", "aria-label": "Choose a screen" });
+  var status = el("p", "cw-sr", { role: "status", "aria-live": "polite" });
+  var panes = {}, hot = {}, pick = [];
 
-  var buttons = [], panes = {}, groups = { toolbar: [], sidebar: [] };
   cfg.screens.forEach(function (s, i) {
-    var g = s.group === "sidebar" ? "sidebar" : "toolbar";
-    var b = el("button", "cw-btn cw-" + g, { type: "button", "aria-pressed": "false", "aria-controls": "cw-stage", "data-screen": s.id });
-    b.textContent = s.label;
-    (g === "sidebar" ? side : tools).appendChild(b);
-    groups[g].push(b);
-    buttons.push(b);
     var pane = el("div", "cw-pane", { id: "cw-pane-" + s.id });
     pane.hidden = true;
-    pane.appendChild(picture(s, i === 0));
+    var wrap = el("div", "cw-shot");
+    wrap.appendChild(picture(s, i === 0));
+    hot[s.id] = [];
+    (s.hotspots || []).forEach(function (h) {
+      if (!byId[h.target]) return;
+      var b = el("button", "cw-hot", { type: "button", "aria-pressed": "false", "aria-controls": "cw-stage", "aria-label": h.label, "data-target": h.target });
+      b.style.cssText = "left:" + h.x + "%;top:" + h.y + "%;width:" + h.w + "%;height:" + h.h + "%";
+      b.addEventListener("click", function () { show(h.target, true); });
+      wrap.appendChild(b);
+      hot[s.id].push(b);
+    });
+    pane.appendChild(wrap);
     stage.appendChild(pane);
     panes[s.id] = pane;
-    b.addEventListener("click", function () { show(s.id, false); });
+    var pb = el("button", "cw-pick", { type: "button", "aria-pressed": "false", "aria-controls": "cw-stage", "data-target": s.id });
+    pb.textContent = s.label;
+    pb.addEventListener("click", function () { show(s.id, false); });
+    picker.appendChild(pb);
+    pick.push(pb);
   });
 
-  function show(id, silent) {
-    var s = cfg.screens.filter(function (x) { return x.id === id; })[0];
+  function show(id, keepFocus) {
+    var s = byId[id];
     if (!s) return;
-    buttons.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-screen") === id ? "true" : "false"); });
+    var hadFocus = stage.contains(document.activeElement);
     for (var k in panes) panes[k].hidden = k !== id;
-    var text = s.label + (s.placeholder ? " (placeholder capture, the real screen is coming)" : "");
-    now.textContent = text;
-    if (!silent) status.textContent = "Showing " + text;
+    pick.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-target") === id ? "true" : "false"); });
+    Object.keys(hot).forEach(function (k) {
+      hot[k].forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-target") === id ? "true" : "false"); });
+    });
+    if (hadFocus && keepFocus) {
+      var t = hot[id].filter(function (b) { return b.getAttribute("data-target") === id; })[0];
+      if (t) t.focus();
+    }
+    if (status.initialized) status.textContent = "Showing " + s.label + (s.placeholder ? " (placeholder capture, the real screen is coming)" : "");
+    status.initialized = true;
   }
 
-  function move(list, b, dir) {
-    var i = list.indexOf(b), n = list.length;
-    var j = dir === "home" ? 0 : dir === "end" ? n - 1 : (i + dir + n) % n;
+  stage.addEventListener("keydown", function (e) {
+    var cur = document.activeElement;
+    if (!cur || cur.className !== "cw-hot") return;
+    var list = [].slice.call(cur.parentNode.querySelectorAll(".cw-hot"));
+    var i = list.indexOf(cur), n = list.length, j;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % n;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i + n - 1) % n;
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = n - 1;
+    else return;
+    e.preventDefault();
     list[j].focus();
-    show(list[j].getAttribute("data-screen"), false);
-  }
-  [[groups.toolbar, "ArrowRight", "ArrowLeft"], [groups.sidebar, "ArrowDown", "ArrowUp"]].forEach(function (g) {
-    g[0].forEach(function (b) {
-      b.addEventListener("keydown", function (e) {
-        var k = e.key;
-        if (k === g[1]) move(g[0], b, 1);
-        else if (k === g[2]) move(g[0], b, -1);
-        else if (k === "Home") move(g[0], b, "home");
-        else if (k === "End") move(g[0], b, "end");
-        else return;
-        e.preventDefault();
-      });
-    });
   });
 
-  main.appendChild(tools);
-  main.appendChild(stage);
-  body.appendChild(side);
-  body.appendChild(main);
-  win.appendChild(bar);
-  win.appendChild(body);
   var cap = el("p", "caption cw-caption");
   cap.textContent = cfg.caption || "";
   var head = mount.querySelector(".sec-head");
   mount.textContent = "";
   if (head) mount.appendChild(head);
-  mount.appendChild(win);
-  mount.appendChild(now);
+  mount.appendChild(picker);
+  mount.appendChild(stage);
   mount.appendChild(status);
   mount.appendChild(cap);
-  if (!groups.sidebar.length) side.hidden = true;
   mount.classList.add("cw-ready");
-  show(cfg.screens[0].id, true);
+  show(cfg.screens[0].id, false);
 })();

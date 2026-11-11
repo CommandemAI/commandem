@@ -32,14 +32,26 @@ class ClickWindowTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
         for s in self.screens:
             self.assertRegex(s["id"], r"^[a-z0-9-]+$")
-            self.assertIn(s["group"], ("toolbar", "sidebar"))
             self.assertTrue(s["label"].strip())
             self.assertGreaterEqual(len(s["alt"].strip()), 20, s["id"] + " needs real alt text")
-            self.assertIn(s["scheme"], ("light", "dark", "both"))
             self.assertGreater(s["width"], 0)
             self.assertGreater(s["height"], 0)
-        self.assertIn("toolbar", {s["group"] for s in self.screens})
+        self.assertGreaterEqual(len(ids), 2)
         self.assertIn("not a live app", self.m["caption"])
+
+    def test_hotspots_are_in_bounds_and_target_real_screens(self):
+        ids = {s["id"] for s in self.screens}
+        for s in self.screens:
+            self.assertTrue(s.get("hotspots"), s["id"] + " has no hotspots")
+            for h in s["hotspots"]:
+                self.assertIn(h["target"], ids)
+                self.assertTrue(h["label"].strip())
+                for k in ("x", "y", "w", "h"):
+                    self.assertTrue(0 <= h[k] <= 100, (s["id"], h))
+                self.assertLessEqual(h["x"] + h["w"], 100)
+                self.assertLessEqual(h["y"] + h["h"], 100)
+                self.assertGreater(h["w"], 0)
+                self.assertGreater(h["h"], 0)
 
     def test_every_image_is_a_reviewed_screenshot(self):
         for s in self.screens:
