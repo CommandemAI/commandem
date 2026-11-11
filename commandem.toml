@@ -26709,6 +26709,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Page tool-heavy large rollouts by conversational messages and fold saved tool groups"
 
   [[mission.task]]
+    id = "t-3e91b205"
+    title = "Continue explicit Codex and Claude cursors past known source limits"
+    done = true
+    note = "Initial metadata and real page decoder controls reproduced known-limit hard stops; the copied large Codex source supplied an advancing cursor with the same warnings. Known source limits now retain explicit continuation and their warning; unknown limits, absent or unchanged cursors, source and representation mismatches remain refused. Three focused methods plus adjacent controls pass; no source omission is claimed recovered."
+
+  [[mission.task]]
     id = "t-3e91b204"
     title = "Complete combined qualification and coordinator delivery"
 
