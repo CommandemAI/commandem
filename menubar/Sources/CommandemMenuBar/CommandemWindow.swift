@@ -6600,6 +6600,12 @@ struct ProjectDetailView: View {
         return result
     }
 
+    private var openChatTabNames: [OpenChatTabName] {
+        guard chatRegistry != nil else { return [] }
+        return OpenChatTabName.targets(items: chatTabItems, project: project.name,
+            commandemPath: model.commandemPath, namespace: chatNamespace)
+    }
+
     private var chatTabItems: [ChatTabStrip.Item] {
         let tabs = chatTabs
         let selectedAgent = selectedChatState.chatAgent
@@ -6889,7 +6895,8 @@ struct ProjectDetailView: View {
                                          hoverScope: project.name + "\u{1}" + state.prefKey,
                                          tabNameLookup: { id in await chatTabNameLookup(id) },
                                          tabNameIdentity: { id in chatTabNameIdentity(id) },
-                                         nameCopyFeedback: { message in model.flash(message) })
+                                         nameCopyFeedback: { message in model.flash(message) },
+                                         openTabNames: openChatTabNames)
                         }
                     }
                     if let file = tabs.fileTab(tabs.selected) {
@@ -7064,6 +7071,9 @@ struct ProjectDetailView: View {
             }
         }
         .background {
+            if state.tab != .chat, chatRegistry != nil {
+                OpenChatTabNameRegistration(targets: openChatTabNames)
+            }
             if state.tab == .chat, chatRegistry != nil {
                 CloseTabTarget(paneKey: state.prefKey, closeSelectedTab: {
                     requestCloseChatTab(chatTabs.selected)
