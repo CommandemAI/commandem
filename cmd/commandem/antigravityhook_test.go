@@ -136,3 +136,15 @@ func TestEmitAntigravityHookDecisionShape(t *testing.T) {
 		t.Fatalf("unexpected decision json: %+v", out)
 	}
 }
+
+func TestDecideAntigravityHookPlanGateConsultedEvenWhenUnattended(t *testing.T) {
+	// The plan gate never prompts, so the unattended-marker refusal must not
+	// pre-empt it (otherwise unattended plan turns could not read).
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	t.Setenv("COMMANDEM_ANTIGRAVITY_PLAN_GATE", "1")
+	t.Setenv("COMMANDEM_ANTIGRAVITY_APPROVAL_SOCK", "/nonexistent/sock")
+	_, reason := decideAntigravityHook([]byte(`{"toolCall":{"name":"read_file","args":{}}}`))
+	if reason == "commandem: unattended run has no live approver" {
+		t.Fatalf("plan gate pre-empted by the unattended refusal: %q", reason)
+	}
+}

@@ -56,7 +56,8 @@ func decideAntigravityHook(payload []byte) (decision, reason string) {
 	if sock == "" {
 		return "allow", ""
 	}
-	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" {
+	// A plan-mode turn's gate never prompts, so consult it even unattended.
+	if os.Getenv("COMMANDEM_AGENT_RUN") == "1" && os.Getenv("COMMANDEM_ANTIGRAVITY_PLAN_GATE") != "1" {
 		return "deny", "commandem: unattended run has no live approver"
 	}
 	forward, ok := agents.BuildAntigravityHookForward(payload)
