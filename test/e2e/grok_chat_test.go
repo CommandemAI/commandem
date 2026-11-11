@@ -223,6 +223,9 @@ func TestGrokChatRealCLIUnavailableBinary(t *testing.T) {
 		"HOME=" + c.home,
 		"PATH=" + c.home, // holds no file named "grok"
 		"GROK_HOME=" + filepath.Join(c.home, "grok-state"),
+		// Exclude /opt/homebrew/bin and /usr/local/bin, where a real grok
+		// may be installed (grokbin.fallbackDirs).
+		"COMMANDEM_GROK_FALLBACK_DIRS=",
 	}
 	input, err := cmd.StdinPipe()
 	if err != nil {

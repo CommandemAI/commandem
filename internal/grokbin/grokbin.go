@@ -16,6 +16,23 @@ func executable(path string) bool {
 	return filepath.IsAbs(path) && err == nil && info.Mode().IsRegular() && info.Mode()&0111 != 0
 }
 
+// fallbackDirs are the absolute install locations probed when PATH has no
+// grok (a GUI-launched process often lacks Homebrew on PATH).
+// COMMANDEM_GROK_FALLBACK_DIRS, when set (even empty), replaces them with a
+// path-list so a hermetic test or an operator can exclude the system dirs.
+func fallbackDirs() []string {
+	if v, ok := os.LookupEnv("COMMANDEM_GROK_FALLBACK_DIRS"); ok {
+		var dirs []string
+		for _, d := range filepath.SplitList(v) {
+			if d != "" {
+				dirs = append(dirs, d)
+			}
+		}
+		return dirs
+	}
+	return []string{"/opt/homebrew/bin", "/usr/local/bin"}
+}
+
 // Path never invokes discovery commands. An invalid explicit override refuses
 // instead of falling back to a different installation.
 func Path() string {
@@ -28,7 +45,7 @@ func Path() string {
 	if p, err := exec.LookPath("grok"); err == nil && executable(p) {
 		return p
 	}
-	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin"} {
+	for _, dir := range fallbackDirs() {
 		p := filepath.Join(dir, "grok")
 		if executable(p) {
 			return p
