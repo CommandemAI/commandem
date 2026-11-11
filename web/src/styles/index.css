@@ -440,3 +440,15 @@ button { font: inherit; color: inherit; }
 
 .qconfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .qkill-reason { display: block; font-size: 0.78rem; color: var(--cmd-fg-dim); }
+
+/* ---- Project actions: Chat primary, mutating actions in an overflow ---- */
+.project-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex-shrink: 0; }
+.card-overflow summary {
+  list-style: none; cursor: pointer; min-height: 40px; display: flex; align-items: center; justify-content: center;
+  padding: 8px 12px; border: 1px solid var(--cmd-border); border-radius: 8px; font-size: 0.82rem; color: var(--cmd-fg);
+}
+.card-overflow summary::-webkit-details-marker { display: none; }
+.card-overflow[open] summary { background: var(--cmd-input-bg); }
+.card-overflow-menu { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.card-overflow-reason { font-size: 0.75rem; color: var(--cmd-fg-dim); max-width: 220px; }
+.detail-actions .project-actions { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }

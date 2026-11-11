@@ -9,6 +9,7 @@ import { installRouter, navigate, routeSignal } from "./state/router";
 import { toastSignal } from "./state/toast";
 import { useIsWide } from "./state/useIsWide";
 import { AuthScreen } from "./screens/AuthScreen";
+import { dispatchGate } from "./state/dispatchGate";
 import { ChatScreen } from "./screens/ChatScreen";
 import { createProjectDiffResource, DiffScreen } from "./screens/DiffScreen";
 import { InboxScreen } from "./screens/InboxScreen";
@@ -185,6 +186,8 @@ function AuthenticatedApp(props: {
     [healthResource],
   );
 
+  const gate = dispatchGate(allowDispatch, deviceScope);
+
   const projectName = route.screen === "project" ? route.name : null;
   const projectResource = useMemo(() => {
     if (!projectName) return null;
@@ -256,7 +259,7 @@ function AuthenticatedApp(props: {
       <div className="app-body">
         {isWide && <NavTabs current={route} wide inboxCount={inboxCount} />}
         <main className="app-main">
-          {route.screen === "status" && <StatusScreen api={api} resource={statusResource} />}
+          {route.screen === "status" && <StatusScreen api={api} resource={statusResource} gate={gate} />}
           {route.screen === "inbox" && <InboxScreen api={api} resource={inboxResource} />}
           {route.screen === "queue" && (
             <QueueScreen
@@ -268,7 +271,7 @@ function AuthenticatedApp(props: {
             />
           )}
           {route.screen === "project" && projectResource && (
-            <ProjectDetailScreen api={api} name={route.name} resource={projectResource} />
+            <ProjectDetailScreen api={api} name={route.name} resource={projectResource} gate={gate} />
           )}
           {route.screen === "diff" && diffResource && <DiffScreen project={route.project} resource={diffResource} />}
           {route.screen === "swarms" && swarmsResource && (
