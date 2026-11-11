@@ -1,0 +1,447 @@
+import AppKit
+import SwiftUI
+
+/// The Plan "Missions" list: one calm DOCUMENT, never a stack of composed rows
+/// (CLAUDE.md render-performance doctrine; the roadmap froze as rows and was
+/// fixed as a document). One line per Mission: project, tasks done, gate state,
+/// title. Everything else about a Mission (progress, note, actions) lives in the
+/// details panel for the selected Mission, so a 1,000-Mission roadmap costs one
+/// text layout and the selection costs one attribute.
+///
+/// Affordance ledger: docs/design-plan-missions-list.md.
+enum PlanMissionsDoc {
+    /// Workflow order. Done is appended only when asked for (Show Done) or when
+    /// the scope itself is Done.
+    static let order = ["now", "next", "later", "done"]
+    static let missionIDAttr = NSAttributedString.Key("commandemPlanMissionID")
+    /// Content cap: a read cap is not a render cap (CLAUDE.md). The line is one
+    /// physical line that truncates anyway; the cap keeps one outlier title
+    /// from becoming a giant string in the document.
+    static let titleCap = 160
+    static let projectCap = 14
+
+    static func gateLabel(_ readiness: String?) -> String {
+        switch readiness ?? "missing" {
+        case "preflighted": return "Preflighted"
+        case "needs_review": return "Needs review"
+        case "draft": return "Draft check"
+        case "stale": return "Stale check"
+        case "failed": return "Failed check"
+        default: return "No check"
+        }
+    }
+
+    private static func gateColor(_ readiness: String?) -> NSColor {
+        switch readiness ?? "missing" {
+        case "preflighted": return .systemGreen
+        case "failed": return .systemRed
+        case "needs_review", "draft", "stale": return .systemOrange
+        default: return .tertiaryLabelColor
+        }
+    }
+
+    static func sectionTitle(_ status: String) -> String { status.uppercased() }
+
+    /// Per-status counts over the scope (Done included even while hidden, so the
+    /// count strip stays honest about what "Show Done" would reveal).
+    static func counts(_ cards: [CommandemRoadmapBoard.Mission]) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for c in cards { out[c.status, default: 0] += 1 }
+        return out
+    }
+
+    /// The visible Missions in DISPLAY order: grouped by workflow status, keeping
+    /// the caller's own order inside each group (the Plan sort menu's result).
+    /// This single function feeds both the document and keyboard navigation so
+    /// "next row" is always the row painted below.
+    static func visible(_ cards: [CommandemRoadmapBoard.Mission],
+                        showDone: Bool) -> [CommandemRoadmapBoard.Mission] {
+        var groups: [String: [CommandemRoadmapBoard.Mission]] = [:]
+        for c in cards { groups[c.status, default: []].append(c) }
+        var out: [CommandemRoadmapBoard.Mission] = []
+        for status in order where status != "done" || showDone {
+            out += groups[status] ?? []
+        }
+        // A status outside the four (an older or newer CLI) is never silently
+        // dropped: it follows Later.
+        let known = Set(order)
+        for (status, rows) in groups.sorted(by: { $0.key < $1.key }) where !known.contains(status) {
+            out += rows
+        }
+        return out
+    }
+
+    /// Everything the document's pixels depend on, and nothing else. DocMemo
+    /// keys on this so an unrelated body evaluation reuses the same instance.
+    static func key(_ rows: [CommandemRoadmapBoard.Mission], selectedID: String?,
+                    showDone: Bool, counts: [String: Int]) -> Int {
+        var h = Hasher()
+        h.combine(selectedID); h.combine(showDone)
+        for s in order { h.combine(counts[s] ?? 0) }
+        for c in rows {
+            h.combine(c.id); h.combine(c.status); h.combine(c.title)
+            h.combine(c.project); h.combine(c.tasksDone); h.combine(c.tasksTotal)
+            h.combine(c.gateReadiness); h.combine(c.pinned)
+        }
+        return h.finalize()
+    }
+
+    struct Built {
+        let text: NSAttributedString
+        /// Mission ids in painted order (matches `visible`).
+        let ids: [String]
+        let ranges: [String: NSRange]
+    }
+
+    // Tab stops are measured from the container edge, INCLUDING the card indent
+    // (8), so each column is indent + the widths before it: marker 18, project
+    // 102, tasks 42, gate 104. A column too narrow for its text pushes it to the
+    // NEXT stop (a pinned marker once slid its whole line two columns right).
+    private static let projectTab: CGFloat = 8 + 18
+    private static let tasksTab: CGFloat = projectTab + 102
+    private static let gateTab: CGFloat = tasksTab + 42
+    private static let titleTab: CGFloat = gateTab + 104
+
+    private static func lineStyle() -> NSParagraphStyle {
+        let ps = NSMutableParagraphStyle()
+        ps.tabStops = [projectTab, tasksTab, gateTab, titleTab].map {
+            NSTextTab(textAlignment: .left, location: $0, options: [:])
+        }
+        ps.defaultTabInterval = 0
+        ps.lineBreakMode = .byTruncatingTail
+        ps.paragraphSpacing = 3
+        ps.firstLineHeadIndent = DocDecor.cardContentIndent
+        ps.headIndent = DocDecor.cardContentIndent
+        ps.tailIndent = -DocDecor.cardContentIndent
+        return ps
+    }
+
+    private static func headerStyle(first: Bool) -> NSParagraphStyle {
+        let ps = NSMutableParagraphStyle()
+        ps.paragraphSpacingBefore = first ? 2 : 16
+        ps.paragraphSpacing = 4
+        ps.firstLineHeadIndent = DocDecor.cardContentIndent
+        ps.headIndent = DocDecor.cardContentIndent
+        return ps
+    }
+
+    static func build(_ rows: [CommandemRoadmapBoard.Mission], selectedID: String?,
+                      counts: [String: Int]) -> Built {
+        let out = NSMutableAttributedString()
+        var ranges: [String: NSRange] = [:]
+        var ids: [String] = []
+        let line = lineStyle()
+        let title = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let small = NSFont.systemFont(ofSize: 11)
+        let mono = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        var currentStatus: String?
+        var firstHeader = true
+        for c in rows {
+            if c.status != currentStatus {
+                currentStatus = c.status
+                let n = counts[c.status] ?? 0
+                let header = NSMutableAttributedString(
+                    string: sectionTitle(c.status) + "   ",
+                    attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .bold),
+                                 .foregroundColor: NSColor.secondaryLabelColor,
+                                 .paragraphStyle: headerStyle(first: firstHeader)])
+                header.append(NSAttributedString(
+                    string: "\(n)\n",
+                    attributes: [.font: mono, .foregroundColor: NSColor.tertiaryLabelColor,
+                                 .paragraphStyle: headerStyle(first: firstHeader)]))
+                out.append(header)
+                firstHeader = false
+            }
+            let start = out.length
+            let selected = c.id == selectedID
+            let pinned = c.pinned ?? false
+            func run(_ s: String, _ font: NSFont, _ color: NSColor) {
+                out.append(NSAttributedString(string: s, attributes: [
+                    .font: font, .foregroundColor: color, .paragraphStyle: line]))
+            }
+            run(selected ? "\u{25B8}" : (pinned ? "\u{25C6}" : ""), small,
+                selected || pinned ? .controlAccentColor : .tertiaryLabelColor)
+            let project = c.project.count > projectCap
+                ? String(c.project.prefix(projectCap - 1)) + "\u{2026}" : c.project
+            run("\t" + project, small, .secondaryLabelColor)
+            if let total = c.tasksTotal, total > 0 {
+                run("\t\(c.tasksDone ?? 0)/\(total)", mono, .secondaryLabelColor)
+            } else {
+                run("\t\u{2014}", mono, .tertiaryLabelColor)
+            }
+            run("\t" + gateLabel(c.gateReadiness), small, gateColor(c.gateReadiness))
+            let t = c.title.count > titleCap ? String(c.title.prefix(titleCap)) + "\u{2026}" : c.title
+            run("\t" + t, title, c.status == "done" ? .secondaryLabelColor : .labelColor)
+            run("\n", small, .clear)
+            let range = NSRange(location: start, length: out.length - start)
+            out.addAttribute(missionIDAttr, value: c.id, range: range)
+            if selected {
+                out.addAttribute(DocDecor.cardAttr, value: CardDecoration(
+                    fill: NSColor.controlAccentColor.withAlphaComponent(0.14),
+                    stroke: NSColor.controlAccentColor.withAlphaComponent(0.35),
+                    edge: .controlAccentColor), range: range)
+            }
+            ranges[c.id] = range
+            ids.append(c.id)
+        }
+        return Built(text: out, ids: ids, ranges: ranges)
+    }
+}
+
+/// One-entry memo for the built document, keyed by everything the pixels depend on
+/// (the DocMemo rule: the same instance while content is unchanged, so the
+/// representable's identity check stays O(1)).
+@MainActor enum PlanMissionsMemo {
+    private static var entry: (key: Int, built: PlanMissionsDoc.Built)?
+    static func built(key: Int, _ build: () -> PlanMissionsDoc.Built) -> PlanMissionsDoc.Built {
+        if let e = entry, e.key == key { return e.built }
+        let b = build()
+        entry = (key, b)
+        return b
+    }
+}
+
+/// The Plan pane's views. The raw values are the persisted contract
+/// (`commandem.plan.view`); "Board" is shown as "Kanban". Missions is the default
+/// (owner decision 2026-11-11); an owner who explicitly picked another view keeps it.
+enum PlanViewMode: String, CaseIterable {
+    case missions = "Missions"
+    case table = "Table"
+    case board = "Board"
+    case timeline = "Timeline"
+    case dependencies = "Dependencies"
+
+    static let storageKey = "commandem.plan.view"
+    var label: String { self == .board ? "Kanban" : rawValue }
+    /// An absent or unknown saved value never blanks the pane: it is the default.
+    static func resolve(_ raw: String?) -> PlanViewMode {
+        raw.flatMap(PlanViewMode.init(rawValue:)) ?? .missions
+    }
+}
+
+/// Selection movement over the painted order (pure; the view only applies it).
+enum PlanMissionNavigation {
+    static func moved(from current: String?, by delta: Int, in ids: [String]) -> String? {
+        guard !ids.isEmpty else { return nil }
+        guard let current, let i = ids.firstIndex(of: current) else { return ids[0] }
+        let (sum, overflow) = i.addingReportingOverflow(delta)
+        let next = overflow ? (delta < 0 ? 0 : ids.count - 1) : sum
+        return ids[min(max(next, 0), ids.count - 1)]
+    }
+
+    /// Keeps a still-visible selection; otherwise the first line (nil when empty).
+    static func reconciled(_ current: String?, in ids: [String]) -> String? {
+        guard let first = ids.first else { return nil }
+        if let current, ids.contains(current) { return current }
+        return first
+    }
+}
+
+/// What the details panel offers for a Mission: the affordances that used to sit
+/// on every row. Pure, so "nothing was lost" is a test, and a disabled action
+/// always says why.
+enum PlanMissionActions {
+    enum Kind: Hashable {
+        case workInChat, launch
+        case comments, rename, move, tracker, delete, pin, week, open, operation
+    }
+    struct Action: Equatable {
+        let kind: Kind
+        let title: String
+        let systemImage: String
+        let enabled: Bool
+        let disabledReason: String?
+        /// Destructive or outward-facing: the panel asks before doing it.
+        let confirms: Bool
+    }
+    struct Offered: Equatable {
+        let primary: [Action]
+        let secondary: [Action]
+    }
+
+    static func offered(for card: CommandemRoadmapBoard.Mission, isWorking: Bool) -> Offered {
+        let durable = card.missionID != nil
+        func a(_ kind: Kind, _ title: String, _ icon: String, enabled: Bool = true,
+               why: String? = nil, confirms: Bool = false) -> Action {
+            Action(kind: kind, title: title, systemImage: icon, enabled: enabled,
+                   disabledReason: enabled ? nil : why, confirms: confirms)
+        }
+        let busy = "Another change is in flight."
+        let noID = "This Mission has no durable id yet."
+        let pinned = card.pinned ?? false
+        let primary = [
+            a(.workInChat, "Work in Chat", "bubble.left.and.text.bubble.right"),
+            a(.launch, "Launch", "paperplane", enabled: durable, why: noID + " It cannot be launched."),
+        ]
+        let secondary = [
+            a(.comments, "Comments", "text.bubble"),
+            a(.rename, "Rename", "pencil", enabled: !isWorking, why: busy),
+            a(.move, "Move", "arrow.left.arrow.right", enabled: !isWorking, why: busy),
+            a(.tracker, "Tracker", "arrow.up.right.square", enabled: !isWorking, why: busy, confirms: true),
+            a(.pin, pinned ? "Unpin" : "Pin", pinned ? "pin.fill" : "pin", enabled: !isWorking, why: busy),
+            a(.week, "Week", "calendar.badge.plus", enabled: !isWorking, why: busy),
+            a(.open, "Open Mission", "arrow.up.forward.app"),
+            a(.operation, "Operation preview", "checklist",
+              enabled: OperationPlanSelection.item(for: card) != nil,
+              why: noID + " It cannot join an Operation preview."),
+            a(.delete, "Delete", "trash", enabled: !isWorking && durable,
+              why: isWorking ? busy : noID + " It cannot be deleted from here.", confirms: true),
+        ]
+        return Offered(primary: primary, secondary: secondary)
+    }
+
+    /// Measured task completion only; nil (no bar) when no tasks are recorded.
+    static func progress(_ card: CommandemRoadmapBoard.Mission) -> Double? {
+        guard let total = card.tasksTotal, total > 0 else { return nil }
+        return min(1, max(0, Double(card.tasksDone ?? 0) / Double(total)))
+    }
+}
+
+/// NSTextView that behaves as a selectable LIST: click selects (no text
+/// selection), arrows move, double-click or Return opens, right-click offers the
+/// per-Mission menu. Owns no business logic; every action is a closure.
+@MainActor final class PlanMissionsTextView: NSTextView {
+    var onSelect: (String) -> Void = { _ in }
+    var onOpen: (String) -> Void = { _ in }
+    var onMove: (Int) -> Void = { _ in }
+    var menuItems: (String) -> [(title: String, action: () -> Void)] = { _ in [] }
+    private var handlers: [DeferredMenu.MenuHandler] = []
+
+    override var acceptsFirstResponder: Bool { true }
+
+    private func missionID(at event: NSEvent) -> String? {
+        let p = convert(event.locationInWindow, from: nil)
+        guard let lm = layoutManager, let tc = textContainer, let storage = textStorage,
+              storage.length > 0 else { return nil }
+        let inset = textContainerOrigin
+        let point = NSPoint(x: p.x - inset.x, y: p.y - inset.y)
+        let rect = lm.usedRect(for: tc)
+        guard point.y >= 0, point.y <= rect.maxY else { return nil }
+        let glyph = lm.glyphIndex(for: point, in: tc, fractionOfDistanceThroughGlyph: nil)
+        let char = lm.characterIndexForGlyph(at: glyph)
+        guard char < storage.length else { return nil }
+        return storage.attribute(PlanMissionsDoc.missionIDAttr, at: char, effectiveRange: nil) as? String
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        guard let id = missionID(at: event) else { return }
+        onSelect(id)
+        if event.clickCount == 2 { onOpen(id) }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 125: onMove(1)       // down
+        case 126: onMove(-1)      // up
+        case 116: onMove(-10)     // page up
+        case 121: onMove(10)      // page down
+        case 115: onMove(Int.min / 2) // home
+        case 119: onMove(Int.max / 2) // end
+        default: super.keyDown(with: event)
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let id = missionID(at: event) else { return nil }
+        onSelect(id)
+        let entries = menuItems(id)
+        guard !entries.isEmpty else { return nil }
+        let menu = NSMenu()
+        handlers.removeAll()
+        for entry in entries {
+            let h = DeferredMenu.MenuHandler { entry.action() }
+            handlers.append(h)
+            let item = NSMenuItem(title: entry.title, action: #selector(DeferredMenu.MenuHandler.fire),
+                                  keyEquivalent: "")
+            item.target = h; item.representedObject = h
+            menu.addItem(item)
+        }
+        return menu
+    }
+}
+
+struct PlanMissionsDocView: NSViewRepresentable {
+    let built: PlanMissionsDoc.Built
+    let selectedID: String?
+    var onSelect: (String) -> Void
+    var onOpen: (String) -> Void
+    var onMove: (Int) -> Void
+    var menuItems: (String) -> [(title: String, action: () -> Void)]
+
+    final class Coordinator {
+        var key = 0
+        /// Set by a keyboard move: only then does the list scroll to the
+        /// selection (a click is already on screen, and a load must not scroll).
+        var reveal = false
+        var focused = false
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let storage = NSTextStorage()
+        let layout = DecoratedLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        let tv = PlanMissionsTextView(frame: .zero, textContainer: container)
+        tv.isEditable = false
+        tv.isSelectable = false
+        tv.drawsBackground = false
+        tv.textContainerInset = NSSize(width: 0, height: 6)
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.minSize = .zero
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.autoresizingMask = .width
+        tv.setAccessibilityLabel("Missions")
+        let scroll = NSScrollView()
+        scroll.documentView = tv
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.autohidesScrollers = true
+        // No inherited safe-area inset: the list's first line sits flush under the strip.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets = NSEdgeInsetsZero
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let tv = scroll.documentView as? PlanMissionsTextView else { return }
+        let coordinator = context.coordinator
+        tv.onSelect = onSelect; tv.onOpen = onOpen; tv.menuItems = menuItems
+        tv.onMove = { [weak coordinator] delta in coordinator?.reveal = true; onMove(delta) }
+        // Identity, not a content hash (DecoratedDocView's own rule): the caller
+        // memoizes `built`, so the same instance means the same pixels.
+        let key = ObjectIdentifier(built.text).hashValue ^ built.text.length
+        if context.coordinator.key != key {
+            context.coordinator.key = key
+            tv.textStorage?.setAttributedString(built.text)
+            // A caret at the END (where setAttributedString leaves it) makes
+            // becoming first responder scroll the list to its last line.
+            tv.setSelectedRange(NSRange(location: 0, length: 0))
+        }
+        // Arrow keys work without a first click: take focus once on mount, unless
+        // the owner is already typing somewhere (the search field).
+        if !coordinator.focused {
+            coordinator.focused = true
+            // A fresh list starts at its first line.
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            DispatchQueue.main.async { [weak tv, weak coordinator] in
+                guard let tv, let window = tv.window, !(window.firstResponder is NSText) else { return }
+                window.makeFirstResponder(tv)
+                if let scroll = tv.enclosingScrollView, coordinator?.reveal == false {
+                    scroll.contentView.scroll(to: .zero)
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                }
+            }
+        }
+        if context.coordinator.reveal, let id = selectedID, let r = built.ranges[id] {
+            context.coordinator.reveal = false
+            tv.scrollRangeToVisible(r)
+        }
+    }
+}
