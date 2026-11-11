@@ -112,7 +112,13 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 			costUSD = e.CostUSD
 			// Token totals for the run receipt: cost is zero under a
 			// subscription, so usage is the only size signal there.
-			TallyFrom(ctx).Add(int64(e.PromptTokens), int64(e.OutputTokens))
+			var cached *int64
+			if e.CachedTokens != nil {
+				v := int64(*e.CachedTokens)
+				cached = &v
+			}
+			TallyFrom(ctx).AddUsage(int64(e.PromptTokens), cached, int64(e.OutputTokens))
+			TallyFrom(ctx).SetActualModel(e.ActualModel)
 		case "notice":
 			surfaceUnattendedNotice(agent.Name(), e.Text)
 		case "tool_result":
