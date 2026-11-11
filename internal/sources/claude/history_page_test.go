@@ -178,7 +178,9 @@ func TestClaudeHistoryPageBlockCursorAndClipping(t *testing.T) {
 }
 func TestClaudeHistoryPagePartialRecordEditsRequireRefresh(t *testing.T) {
 	blocks := []map[string]string{}
-	for i := 0; i < 100; i++ {
+	// Fill the independent raw-record cap, rather than relying on activity
+	// rows consuming the conversational quota.
+	for i := 0; i < historyPageMaximumRawRows+1; i++ {
 		blocks = append(blocks, map[string]string{"type": "thinking", "thinking": fmt.Sprintf("block-%03d", i)})
 	}
 	raw, _ := json.Marshal(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "content": blocks}})
@@ -186,6 +188,9 @@ func TestClaudeHistoryPagePartialRecordEditsRequireRefresh(t *testing.T) {
 	first, err := ReadHistoryPageAt(home, "/fixture/pages", "claude-pages", HistoryPageRequest{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !first.HasMore || first.NextCursor == "" || len(first.Rows) != historyPageMaximumRawRows {
+		t.Fatal("fixture must leave part of this record unread")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

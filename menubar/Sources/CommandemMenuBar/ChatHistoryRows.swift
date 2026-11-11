@@ -275,8 +275,7 @@ enum ChatHistoryRows {
         case "thinking":
             let count = max(1, message.stepCount)
             let title = count == 1 ? "Reasoning step" : "\(count) reasoning steps"
-            return isEmptyThinking(message) ? "\(title) (Reasoning text unavailable)"
-                : "Saved reasoning"
+            return isEmptyThinking(message) ? title : "Saved reasoning"
         case "tool_call":
             return message.toolName.isEmpty ? "Saved tool call"
                 : "Saved tool call: \(message.toolName)"
@@ -285,10 +284,17 @@ enum ChatHistoryRows {
         }
     }
 
+    nonisolated static let reasoningUnavailableNote = "Reasoning text unavailable in this saved source."
+    nonisolated static let savedToolRecordNote = "This is a saved call or output record, not a complete tool run. A group can be a bounded part of a longer saved sequence."
+    nonisolated static func activityHelp(_ message: CommandemChat.ChatMessage) -> String? {
+        if isEmptyThinking(message) { return reasoningUnavailableNote }
+        return activitySourceNote(message)
+    }
+
     nonisolated static let previewLimitNote = "The saved source preview is truncated. Display limits keep restored history responsive."
     nonisolated static func activitySourceNote(_ message: CommandemChat.ChatMessage) -> String? {
         guard message.historyPartial, ["tool_call", "tool_output"].contains(message.historyActivityKind) else { return nil }
-        return "This is a saved call or output record, not a complete tool run."
+        return savedToolRecordNote
     }
 
     /// The body shown WITHOUT expanding. For `thinking` with real text, the
