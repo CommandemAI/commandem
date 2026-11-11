@@ -63,7 +63,7 @@ func Estimate(agent, model string, in, out int64) Result {
 	}
 	usd := float64(in)/1e6*p.InputPerM + float64(out)/1e6*p.OutputPerM
 	return Result{USD: &usd, State: StateEstimated,
-		Basis: fmt.Sprintf("list price %s as of %s (%s); input priced uncached because receipts record no cache split", id, p.AsOf, p.SourceURL)}
+		Basis: fmt.Sprintf("priced at the REQUESTED model %s (receipts do not record the model that actually ran); list price as of %s (%s); input_tokens includes cached input and is priced uncached because receipts record no cache split, so this is an upper bound; reasoning tokens are part of output_tokens and are not charged twice", id, p.AsOf, p.SourceURL)}
 }
 
 // Label is the human wording used by every surface.
@@ -76,4 +76,25 @@ func (r Result) Label() string {
 	default:
 		return "no estimate (model price unknown)"
 	}
+}
+
+// EstimateUsage prices a usage record that already separates its buckets, as
+// the Codex archive parser does (internal/tokens normalized(): Fresh is input
+// MINUS cached and cache writes already). Fresh is therefore NOT reduced again
+// here. Output includes reasoning tokens (a subset of output_tokens); there is
+// deliberately no separate reasoning parameter, so they cannot be charged
+// twice. Cache writes are priced as fresh input (no separate list price is
+// recorded in Table).
+func EstimateUsage(model string, fresh, cachedRead, cacheWrite, out int64) Result {
+	if fresh+cachedRead+cacheWrite <= 0 && out <= 0 {
+		return Result{State: StateNoTokens, Basis: "no tokens were reported"}
+	}
+	id := strings.ToLower(strings.TrimSpace(model))
+	p, ok := Table[id]
+	if !ok {
+		return Result{State: StateUnknownModel, Basis: "model price unknown"}
+	}
+	usd := float64(fresh+cacheWrite)/1e6*p.InputPerM + float64(cachedRead)/1e6*p.CachedInputPerM + float64(out)/1e6*p.OutputPerM
+	return Result{USD: &usd, State: StateEstimated,
+		Basis: fmt.Sprintf("list price %s as of %s (%s); cached input at the cached rate, reasoning inside output", id, p.AsOf, p.SourceURL)}
 }
