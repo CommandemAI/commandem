@@ -172,14 +172,13 @@ struct HistoryReadingWindow {
         switch direction {
         case .older:
             while low > candidateLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }
-            // A positively measured newer unit may leave BEFORE the next page
-            // request, freeing the bounded cache. Unknown/selected units remain
-            // required above. One explicit action publishes one trim or one page.
-            if low < currentUnitLow {
-                while high < currentUnitHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
-            } else if !hasUnloadedBefore || high >= currentUnitHigh {
-                return .failure(.noProgress)
-            }
+            // Restore current coverage before deciding whether this action
+            // navigates to a cached predecessor. A shrink without an older
+            // source unit can drop visible coverage and block the actual page
+            // request at native publication. No predecessor means noProgress:
+            // the controller then owns the bounded source fetch instead.
+            while high < currentUnitHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
+            guard low < currentUnitLow else { return .failure(.noProgress) }
         case .newer:
             while high < candidateHigh, let nextCost = totalCost(low, high + 1) { high += 1; cost = nextCost }
             while low > currentUnitLow, let nextCost = totalCost(low - 1, high) { low -= 1; cost = nextCost }

@@ -307,15 +307,20 @@ final class ChatHistoryNativeProjectionTests: XCTestCase {
 
     func testForgedAssistantAliasRefusesButGenuineExpandedOwnerStillReadopts() throws {
         try withPrivateDefaults { defaults, source in
-            // Expanded runs give this negative a currently healthy distinct-row
-            // native proof. It cannot pass merely because ALL folds are refused.
+            // Saved groups stay compact even when their IDs are in expandedRuns;
+            // their excerpts now open in bounded details. The genuine mounted
+            // owner must still issue a proof, so the forged-alias negative cannot
+            // pass merely because all folded projections are refused.
             let host = Host(messages: source, expandedRuns: Set(source.map(\.id)), defaults: defaults)
             defer { host.close() }
             let value = try native(host)
             _ = try measuredRows(value)
-            XCTAssertEqual(aliasCount(value), 0)
+            XCTAssertGreaterThan(aliasCount(value), 0,
+                "Saved groups remain compact under the inline expansion policy")
+            XCTAssertEqual(value.coordinator.ranges[source[4].id], value.coordinator.ranges[source[22].id],
+                "Genuine saved reasoning members share their renderer-owned group range")
             let proof = try XCTUnwrap(value.coordinator.nativeInstallation,
-                "INSTRUMENT_INVALID: healthy expanded native owner must issue a genuine proof")
+                "INSTRUMENT_INVALID: healthy compact native owner must issue a genuine proof")
             XCTAssertNoThrow(try host.viewport.snapshotForAdoption())
             let sourceID = source[1].id // actual assistant boundary, not a reasoning member
             let genuine = try XCTUnwrap(value.coordinator.ranges[sourceID])
