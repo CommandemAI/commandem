@@ -205,6 +205,31 @@ def request_image(output, child, last_request, ordinal, deadline, diagnostics, t
     return value
 
 
+def content_crops(run, aggregate):
+    """Approved continuous detail crops; originals remain unchanged evidence."""
+    destination = run / "content-crops"
+    destination.mkdir(mode=0o700)
+    rows = []
+    for name in EXPECTED:
+        source = aggregate / (name + ".png")
+        if png_dimensions(source) != (1500, 929):
+            raise ValueError("content crop requires reviewed 1500x929 source geometry")
+        target = destination / (source.stem + "-content-crop.png")
+        subprocess.run(["/usr/bin/sips", "--cropToHeightWidth", "788", "1500",
+                        "--cropOffset", "112", "0", str(source), "--out", str(target)],
+                       check=True, capture_output=True, timeout=15)
+        if png_dimensions(target) != (1500, 788):
+            raise ValueError("continuous crop dimensions refused")
+        rows.append({"source": str(source), "path": str(target),
+                     "source_dimensions": [1500, 929], "dimensions": [1500, 788],
+                     "capture_source": "continuous crop of retained external-window-composited image",
+                     "crop_rectangle_top_left": [0, 112, 1500, 788],
+                     "original_retained": True,
+                     "label": "Cropped fictional Harbor demo; same top112/bottom29 crop for every screen; window chrome omitted; no stitching. Full originals retained; hero ghost cause unresolved."})
+    (destination / "CROP_MANIFEST.json").write_text(json.dumps(rows, indent=2) + "\n")
+    return rows
+
+
 def main():
     if len(sys.argv) != 1:
         raise ValueError("this capture script accepts no arguments")
@@ -402,6 +427,7 @@ def main():
         result["app_exit"] = 1 if result["state_failures"] else 0
         if not result["state_failures"]:
             validate_summary(aggregate)
+            result["content_crops"] = content_crops(run, aggregate)
     (run / "RESULT.json").write_text(json.dumps(result, indent=2) + "\n")
     if result["app_exit"]:
         raise ValueError("saved-history state failed; other accepted images remain retained: " + str(aggregate))

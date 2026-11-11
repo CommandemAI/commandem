@@ -1234,10 +1234,17 @@ struct ChatTranscriptView: View, Equatable {
     // unconditionally (the atBottom sentinel is unreliable under the forced
     // full layout -- see the overlay). ~a screenful, so short chats that
     // don't scroll don't get a redundant button.
+    private var strictSeededCapture: Bool {
+        #if DEBUG
+        return LiveSnapshot.seededHistoryCaptureEnabled
+        #else
+        return false
+        #endif
+    }
     static let jumpButtonMinMessages = 12
     static func showsLatestPill(browsing: Bool, neverAutoScroll: Bool,
-                                messageCount: Int, atBottom: Bool) -> Bool {
-        !browsing && ((neverAutoScroll && messageCount > 0)
+                                messageCount: Int, atBottom: Bool, captureOnly: Bool = false) -> Bool {
+        !captureOnly && !browsing && ((neverAutoScroll && messageCount > 0)
             || !atBottom || messageCount >= jumpButtonMinMessages)
     }
 
@@ -2074,7 +2081,7 @@ struct ChatTranscriptView: View, Equatable {
                 // makes it reliably findable; at the bottom it's a harmless
                 // re-pin.
                 if Self.showsLatestPill(browsing: browsing, neverAutoScroll: autoScrollMode == .never,
-                                        messageCount: displayed.count, atBottom: atBottom) {
+                                        messageCount: displayed.count, atBottom: atBottom, captureOnly: strictSeededCapture) {
                     Button {
                         jumpToLatest(proxy)
                     } label: {

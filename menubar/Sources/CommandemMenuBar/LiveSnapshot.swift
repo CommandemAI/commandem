@@ -972,14 +972,12 @@ enum LiveSnapshot {
     /// Fixed synthetic dialogue, never a provider result or a claim of completed work.
     @MainActor static func seededHeroMessages() -> [CommandemChat.ChatMessage] {
         let turns = [
-            ("user", "Can Harbor reservations expire after a missed pickup?"),
-            ("assistant", "Which grace period should we use?\n\n```options\n15 minutes\n30 minutes\nUntil closing time\n```"),
-            ("user", "15 minutes. Keep it simple for the desk team."),
-            ("assistant", "I would release the equipment 15 minutes after the pickup window. No implementation yet."),
-            ("user", "What cases should the plan cover?"),
-            ("assistant", "On-time pickup, the exact expiry instant, and a retry. Each needs a check."),
-            ("user", "Let’s start with Harbor API."),
-            ("assistant", "I can help draft the Mission and its check before any code changes.")
+            ("user", "Plan missed-pickup expiry in Harbor API."),
+            ("assistant", "Which grace period should we use?\n\n```options\n15 minutes\n30 minutes\n```"),
+            ("user", "15 minutes."),
+            ("assistant", "Proposed: release overdue equipment after 15 minutes."),
+            ("user", "What checks would we need?"),
+            ("assistant", "On-time pickup, expiry, and retry. No code or checks have run.")
         ]
         return turns.map { .init(role: $0.0, text: $0.1) }
     }
@@ -1085,8 +1083,8 @@ enum LiveSnapshot {
         try await command("seededCapture:split")
         ChatRegistry.shared.viewState(for: project, secondary: true).tab = .overview
         try await Task.sleep(nanoseconds: 2_000_000_000)
-        guard chat.messages.count == 8, !chat.isRunning, !chat.connected else {
-            throw setupCaptureFailure("four-turn fixture changed or provider started")
+        guard chat.messages.count == 6, !chat.isRunning, !chat.connected else {
+            throw setupCaptureFailure("six-message fixture changed or provider started")
         }
         var acceptedCapturePixelSize: (width: Int, height: Int)?
         func photograph(_ name: String, window target: NSWindow) async throws {
@@ -1102,6 +1100,40 @@ enum LiveSnapshot {
             }
             target.setContentSize(NSSize(width: 1500, height: 900))
             target.contentView?.layoutSubtreeIfNeeded()
+            if name.hasPrefix("harbor-01-chat-overview-") {
+                func transcriptScroll() -> NSScrollView? {
+                    guard let content = target.contentView else { return nil }
+                    var pending = [content], found: [NSScrollView] = [], scanned = 0
+                    while let view = pending.popLast() {
+                        scanned += 1
+                        guard scanned <= 4096 else { return nil }
+                        if let scroll = view as? NSScrollView, scroll.documentView != nil {
+                            let rect = content.convert(scroll.bounds, from: scroll)
+                            if rect.width > 300, rect.height > 250,
+                               rect.minX > content.bounds.width * 0.18,
+                               rect.maxX < content.bounds.width * 0.65 { found.append(scroll) }
+                        }
+                        pending.append(contentsOf: view.subviews)
+                    }
+                    return found.count == 1 ? found[0] : nil
+                }
+                try await wait("one owned left transcript viewport") { transcriptScroll() != nil }
+                guard let scroll = transcriptScroll(), let doc = scroll.documentView else {
+                    throw setupCaptureFailure("owned hero transcript disappeared")
+                }
+                for _ in 0..<3 {
+                    target.contentView?.layoutSubtreeIfNeeded()
+                    let bottom = doc.isFlipped ? max(0, doc.bounds.height - scroll.contentView.bounds.height) : 0
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: bottom))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    try await Task.sleep(nanoseconds: 200_000_000)
+                }
+                let bottom = doc.isFlipped ? max(0, doc.bounds.height - scroll.contentView.bounds.height) : 0
+                guard abs(scroll.contentView.bounds.minY - bottom) <= 1 else {
+                    throw setupCaptureFailure("hero transcript did not settle at bottom")
+                }
+                log("hero transcript at bottom: documentHeight=\(doc.bounds.height) viewportHeight=\(scroll.contentView.bounds.height) offset=\(scroll.contentView.bounds.minY)")
+            }
             let requiredWindowID = target.windowNumber
             let requiredFrameSize = target.frame.size
             func unchangedCaptureFrame() -> Bool {

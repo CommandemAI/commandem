@@ -34,6 +34,14 @@ class SummaryTests(unittest.TestCase):
     def write(self):
         (self.output / "CAPTURE_SUMMARY.json").write_text(json.dumps(self.summary))
 
+    def test_content_crop_refuses_unreviewed_geometry_before_image_processing(self):
+        run = self.output / "crop-run"
+        run.mkdir()
+        with mock.patch.object(capture.subprocess, "run") as processor:
+            with self.assertRaisesRegex(ValueError, "reviewed 1500x929"):
+                capture.content_crops(run, self.output)
+            processor.assert_not_called()
+
     def test_complete_composited_summary_is_accepted(self):
         self.assertEqual(capture.validate_summary(self.output), self.summary)
 
