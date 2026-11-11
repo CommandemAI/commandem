@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // setupAux isolates COMMANDEM_HOME + real-git resolution (same as setup())
@@ -261,5 +262,26 @@ func TestTimeoutShimForwardsStdin(t *testing.T) {
 	}
 	if out.String() != "piped message\n" {
 		t.Fatalf("stdin was not forwarded through the timeout shim: got %q", out.String())
+	}
+}
+
+// The watcher's `sleep` must not outlive a command that finished early while
+// still holding the shim's stdout: a consumer reading the pipe (a pipeline,
+// cmd.Run with a Buffer) would otherwise wait out the whole timeout.
+func TestTimeoutShimDoesNotHoldStdoutAfterFastCommand(t *testing.T) {
+	dir := setupAux(t, t.TempDir())
+	cmd := exec.Command(filepath.Join(dir, "timeout"), "60", "sleep", "1")
+	cmd.Env = []string{"PATH=" + dir + string(os.PathListSeparator) + "/bin:/usr/bin"}
+	var out strings.Builder
+	cmd.Stdout = &out
+	done := make(chan error, 1)
+	go func() { done <- cmd.Run() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("shim kept stdout open after the command finished (orphaned sleep)")
 	}
 }
