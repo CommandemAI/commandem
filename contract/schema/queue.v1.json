@@ -84,6 +84,12 @@
           "account": {
             "type": "string"
           },
+          "agent": {
+            "type": "string"
+          },
+          "enqueued_at": {
+            "type": "string"
+          },
           "err": {
             "type": "string"
           },
@@ -91,6 +97,9 @@
             "type": "string"
           },
           "live": {
+            "type": "string"
+          },
+          "mission_ref": {
             "type": "string"
           },
           "node": {

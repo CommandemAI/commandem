@@ -21,6 +21,13 @@ type RunRow struct {
 	// for local and node-hosted workers alike; absent on unstamped runs.
 	SwarmID     string `json:"swarm_id,omitempty"`
 	SwarmWorker string `json:"swarm_worker,omitempty"`
+	// Agent is the engine that runs this run ("claude", "codex", ...; empty
+	// = the default). MissionRef is the durable roadmap Mission it belongs to
+	// ("<project>@m-xxxxxxxx"); EnqueuedAt is RFC3339 and always set, so a
+	// client can show when a still-queued run was staged. All additive.
+	Agent      string `json:"agent,omitempty"`
+	MissionRef string `json:"mission_ref,omitempty"`
+	EnqueuedAt string `json:"enqueued_at,omitempty"`
 }
 
 // Readiness mirrors internal/fleet.Readiness (a small, independent,
