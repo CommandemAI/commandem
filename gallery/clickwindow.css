@@ -1,0 +1,31 @@
+/* Clickable window. Uses the site's theme variables; no external assets. */
+.cw{max-width:1180px;margin:0 auto}
+.cw-window{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--card);box-shadow:0 36px 80px -34px var(--shadow)}
+.cw-titlebar{display:flex;align-items:center;gap:12px;height:36px;padding:0 13px;background:var(--title);border-bottom:1px solid var(--border);color:var(--muted);font-size:12px;font-weight:650}
+.cw-dots{display:flex;gap:7px}.cw-dots i{width:11px;height:11px;border-radius:50%;background:var(--border)}
+.cw-title{flex:1;text-align:center;margin-right:46px}
+.cw-body{display:grid;grid-template-columns:200px minmax(0,1fr)}
+.cw-side{display:flex;flex-direction:column;gap:2px;padding:12px 8px;background:var(--title);border-right:1px solid var(--border)}
+.cw-main{min-width:0;display:flex;flex-direction:column}
+.cw-tools{display:flex;flex-wrap:wrap;gap:4px;padding:8px 10px;border-bottom:1px solid var(--border);background:var(--card)}
+.cw-btn{appearance:none;font:inherit;font-size:14px;font-weight:650;color:var(--muted);background:transparent;border:1px solid transparent;border-radius:8px;padding:6px 13px;min-height:36px;cursor:pointer;text-align:left}
+.cw-btn:hover{color:var(--fg);background:var(--chip)}
+.cw-btn[aria-pressed=true]{color:var(--fg);background:var(--chip);border-color:var(--border);box-shadow:inset 0 -2px 0 var(--accent)}
+.cw-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cw-stage{position:relative;width:100%;aspect-ratio:1707/960;background:var(--bg);overflow:hidden}
+.cw-pane{position:absolute;inset:0}.cw-pane[hidden]{display:none}
+.cw-pane picture{display:block;width:100%;height:100%}
+.cw-img{display:block;width:100%;height:100%;object-fit:contain}
+.cw-now{margin:10px 2px 0;font-size:13px;font-weight:650;color:var(--muted)}
+.cw-caption{margin-top:4px}
+.cw-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* no-JS: one static image in the same stage frame */
+.cw-static{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--bg);box-shadow:0 36px 80px -34px var(--shadow)}
+.cw-static picture,.cw-static img{display:block;width:100%;height:100%;object-fit:contain}
+@media(prefers-reduced-motion:no-preference){.cw-pane:not([hidden]){animation:cw-in .18s ease-out}@keyframes cw-in{from{opacity:0}to{opacity:1}}}
+@media(max-width:780px){
+  .cw-body{grid-template-columns:1fr}
+  .cw-side{flex-direction:row;flex-wrap:wrap;gap:4px;padding:8px 10px;border-right:0;border-bottom:1px solid var(--border);order:-1}
+  .cw-btn{min-height:44px}
+  .cw-title{margin-right:0}
+}
