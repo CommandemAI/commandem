@@ -665,7 +665,7 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 	var command *exec.Cmd
 	switch agent {
 	case "gemini":
-		return emitJSON(agentaccount.GeminiStatus(profileHome).Report(agent, accountName))
+		return emitJSON(geminiAccountReport(profileHome, accountName))
 	case "grok":
 		// EXPERIMENTAL: grok has no status/whoami subcommand (verified
 		// against installed 1.0.62 --help; neither `doctor` nor `inspect`
@@ -719,4 +719,31 @@ func claudeBillingKind(subscriptionType, apiKeySource string) string {
 // shapes, and anything containing an email address, are dropped.
 func claudeShareableOrgName(name string) string {
 	return agentaccount.ClaudeShareableOrgName(name)
+}
+
+// geminiAccountReport adds what the settings file alone cannot say. Live test
+// 2026-11-05: check-account printed configured:true while Google rejected the
+// account. `route` names the route a turn would take (an API key in the
+// environment wins, see agents.geminiKeyAuthHome; otherwise the selected
+// sign-in method), `key_configured` is key presence only (never the value),
+// and `last_auth_failure` carries the most recent recorded rejection with its
+// time. The failure record is global to this machine, not per profile, and a
+// later successful turn clears it.
+func geminiAccountReport(profileHome, accountName string) map[string]any {
+	status := agentaccount.GeminiStatus(profileHome)
+	report := status.Report("gemini", accountName)
+	keyed := agents.GeminiKeyReady()
+	report["key_configured"] = keyed
+	switch {
+	case keyed:
+		report["route"] = "api_key"
+	case status.Method != "":
+		report["route"] = status.Method
+	default:
+		report["route"] = "unknown"
+	}
+	if rejected, at := agents.GeminiIneligibleObservation(); rejected {
+		report["last_auth_failure"] = map[string]any{"kind": "ineligible_account", "at": at.UTC().Format(time.RFC3339)}
+	}
+	return report
 }
