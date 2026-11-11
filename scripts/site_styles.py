@@ -3,9 +3,9 @@ from hashlib import sha256
 from html.parser import HTMLParser
 from urllib.parse import urlparse
 
-STYLES = ("site.css", "content.css")
+STYLES = ("site.css", "content.css", "clickwindow.css")
 CONTROL = "site.js"
-CONTROLS = (CONTROL, "content.js")
+CONTROLS = (CONTROL, "content.js", "clickwindow-manifest.js", "clickwindow.js")
 
 
 def style_urls(root):

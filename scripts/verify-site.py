@@ -27,6 +27,7 @@ REQUIRED = {
 REQUIRED.update(pages(ROOT))
 REQUIRED.update(("content.css", "content.js", "site.css", "site.js", "feed.xml"))
 REQUIRED.add("reference.js")
+REQUIRED.update(("clickwindow.css", "clickwindow.js", "clickwindow-manifest.js"))
 
 
 class References(HTMLParser):
