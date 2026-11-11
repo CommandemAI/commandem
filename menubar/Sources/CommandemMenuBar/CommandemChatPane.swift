@@ -486,19 +486,15 @@ struct ChatPaneView: View {
         // so a session pre-started at launch reattaches here instead of restarting.
         // The nonce makes an explicit re-selection of the SAME session a real
         // identity change, so .task(id:) fires and the conversation loads.
-        let base = CommandemChat.controlKey(project: project, resume: effectiveResume,
-                                            mode: mode, agent: chatAgent, autonomy: chatAutonomy,
-                                            allowElevated: chatAllowElevated,
-                                            allowOverride: chatAllowOverride)
-        let checkout = base + (chatWorkbench ? "|workbench" : "|main")
-        let account = AgentAccountPrefs.supports(chatAgent) ? "|account:\(agentAccount)" : ""
         // A chat tab is its own conversation even when its project, pick and
         // agent match another tab's (two fresh tabs), so its namespace joins
         // the identity. Pane keys add nothing: their identities, and every
         // running chat's controlKey, stay byte-identical.
-        let tab = ChatRegistry.isChatTabKey(chatNamespace) ? "|pane:\(chatNamespace)" : ""
-        let identity = checkout + account + "|privacy:\(privacyMode.rawValue)" + tab + (chat.checkScopeID.map { "|check:" + $0 } ?? "")
-        return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
+        return CommandemChat.paneControlKey(project: project, resume: effectiveResume,
+            mode: mode, agent: chatAgent, autonomy: chatAutonomy,
+            allowElevated: chatAllowElevated, allowOverride: chatAllowOverride,
+            workbench: chatWorkbench, account: agentAccount, privacyMode: privacyMode,
+            namespace: chatNamespace, checkScopeID: chat.checkScopeID, reloadNonce: reloadNonce)
     }
 
     // The SwiftUI background and native text menus share the same bounded

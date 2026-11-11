@@ -62,7 +62,8 @@ struct OpenChatTabNameRegistration: View {
             return OpenChatTabMount(project: target.project, preferenceKey: target.preferenceKey,
                 agent: target.agent, chatStarted: existing?.everStarted ?? false,
                 ephemeral: PrivacyModePrefs.effective(project: target.project,
-                    paneKey: target.preferenceKey).usesEphemeralRetention, fileTab: false)
+                    paneKey: target.preferenceKey).usesEphemeralRetention, fileTab: false,
+                commandemPath: target.commandemPath)
         }
         mounts.update(lease, tabs: frame)
         if productionAllowed {

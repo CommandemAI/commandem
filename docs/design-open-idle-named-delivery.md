@@ -1,6 +1,6 @@
 # Named notes for open tabs whose chat has not started
 
-Status: source preparation; no runtime or product adoption yet. Owner approval: 2026-11-10, relayed by the coordinator. Trigger: after relaunch, named notes remained stored while the intended Codex tabs were open but had no proxy process. Current `NamedAnnounceWatch.selectCurrent` only selects `runningChats`; `canAcceptNamedAnnounce` requires a connected, ready child and stdin. The persisted process ledger therefore cannot establish an open idle tab.
+Status: private implementation and focused verification; no full qualification or installed recovery claim. Owner approval: 2026-11-10, relayed by the coordinator. Trigger: after relaunch, named notes remained stored while the intended Codex tabs were open but had no proxy process. The original `NamedAnnounceWatch.selectCurrent` selected only `runningChats`; `canAcceptNamedAnnounce` requires a connected, ready child and stdin. The persisted process ledger therefore cannot establish an open idle tab. Preparation notes below retain the earlier failed and incomplete stages; the latest verified boundaries are recorded at the end.
 
 ## Boundaries
 
@@ -92,3 +92,60 @@ writer refuses more than 128 rows or 128 KiB. Main-thread mount observation is
 independent of writer completion. Claim-before-start, exact configuration
 admission, readiness and provider-confirmed delivery remain a separate open
 unit; no installed behavior or full qualification is claimed here.
+
+## Guarded cold delivery
+
+The actual named tick regression reproduced missing startup and missing
+delivery, while closed/private/file/stopped/kill opposites stayed stored with
+no fake child. The treatment captures an in-memory mounted-target witness and
+the requested provider, account, model, effort, mode, workbench, privacy,
+session selection and reload identity. The disk presence reader is never an
+input to startup. Controller preparation does not evict another chat; current
+mounts retain their controllers so eviction cannot erase an in-process Stop.
+
+The existing durable claim precedes actual process execution. Dispatch then
+starts through the ordinary chat-start path once, including its checked-scope
+restoration and proxy policy. Visible and background starts share the full
+pane control-key formatter, preventing a selection from restarting the same
+conversation. Startup suppresses a competing restart continuation. An exact
+requested session that is not confirmed cannot fall back to a fresh thread or
+trigger the ordinary resume retry. Quota-episode records keep their existing
+owner-bound path and cannot acquire this generic startup permission.
+
+Readiness waits run in at most two owned tasks, with a 150-by-200-millisecond
+poll cap, rather than inside the shared notification tick. Saturation refuses
+selection before the third note is claimed. Every await rechecks controller,
+generation, mount lifetime and current settings. Stop, kill, close/replacement,
+private mode and configuration drift refuse; failed or interrupted claims stay
+uncertain and cannot replay. Delivery uses the existing named send and receipt
+semantics. A delivered receipt is not a claim that the requested work succeeded.
+
+Additional controls convicted three preparation defects and are retained:
+whole-pane revisions incorrectly invalidated a target when an unrelated tab
+changed; Swift dictionary Unicode aliases could redirect an otherwise
+byte-exact mount; and awaiting readiness held the shared notification tick.
+Per-target lifetime tokens and explicit view-state/controller byte checks now
+refuse aliases without rejecting the exact key. The controlled unready tick
+fell from 2.107 seconds to 0.0133 seconds; the corresponding healthy empty tick
+took 0.000312 seconds. These are single fake-readiness controls, not a real App
+launch benchmark. A missing actor annotation caused one compile-invalid build;
+a strict UTF-8 display-telemetry decode caused one preflight refusal. Both are
+retained separately from behavioral results; the caller now preserves raw
+telemetry bytes.
+
+All 119 focused methods pass with no skips, including the original real-tick
+regression, live named pipeline, core chat, checked-start policy, lifetime,
+writer and naming controls. Twenty owned scenarios retain actual synthetic
+receiver arguments, claim/receipt bytes and cleanup summaries; six finite fake
+children ran. One payload was received once and stayed unchanged on repeated
+ticks. A deliberately unready pair held the two slots while the third note
+remained stored. Every recorded child and startup task closed before fixture
+preferences were restored.
+
+These proofs cover owned stdio fixtures and requested configuration, not real
+provider credentials, transport-host mode, the owner's running App or arbitrary
+Unicode argument transport. Existing policy remains with the ordinary proxy;
+there is no new approval grant or implicit consent. Full qualification,
+installation, device confirmation and the separately queued exact-session
+relaunch recovery remain open. The passive publisher's crash/freshness/capacity
+limits above remain unchanged.

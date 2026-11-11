@@ -10,13 +10,19 @@ struct OpenChatTabMount: Equatable, Sendable {
     let chatStarted: Bool
     let ephemeral: Bool
     let fileTab: Bool
+    // Native-only source identity. Never serialized into observational rows.
+    var commandemPath: String? = nil
 
     var identityBytes: [Data] {
-        [Data(project.utf8), Data(preferenceKey.utf8), Data(agent.utf8)]
+        [Data(project.utf8), Data(preferenceKey.utf8), Data(agent.utf8),
+         Data([commandemPath == nil ? 0 : 1]), Data((commandemPath ?? "").utf8)]
     }
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.identityBytes == rhs.identityBytes && lhs.chatStarted == rhs.chatStarted
             && lhs.ephemeral == rhs.ephemeral && lhs.fileTab == rhs.fileTab
+    }
+    var membershipBytes: [Data] {
+        identityBytes + [Data([ephemeral ? 1 : 0, fileTab ? 1 : 0])]
     }
 }
 
@@ -32,11 +38,27 @@ final class OpenChatTabMounts {
         static func == (lhs: Lease, rhs: Lease) -> Bool { lhs === rhs }
         func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
     }
-    private var frames: [Lease: [OpenChatTabMount]] = [:]
+    private struct Entry {
+        let revision: UUID
+        let tab: OpenChatTabMount
+    }
+    private struct Frame {
+        let entries: [Entry]
+        var tabs: [OpenChatTabMount] { entries.map(\.tab) }
+    }
+    struct Witness {
+        let tab: OpenChatTabMount
+        fileprivate let owners: [(Lease, UUID)]
+    }
+    private var frames: [Lease: Frame] = [:]
 
     func update(_ lease: Lease, tabs: [OpenChatTabMount]) {
         guard !lease.retired else { return }
-        frames[lease] = tabs
+        var old: [[Data]: UUID] = [:]
+        for entry in frames[lease]?.entries ?? [] { old[entry.tab.membershipBytes] = entry.revision }
+        frames[lease] = Frame(entries: tabs.map {
+            Entry(revision: old[$0.membershipBytes] ?? UUID(), tab: $0)
+        })
     }
     func remove(_ lease: Lease) {
         lease.retired = true
@@ -53,7 +75,7 @@ final class OpenChatTabMounts {
     }
 
     private var consistentTabs: [OpenChatTabMount] {
-        let grouped = Dictionary(grouping: frames.values.flatMap { $0 }) {
+        let grouped = Dictionary(grouping: frames.values.flatMap(\.tabs)) {
             Namespace(project: $0.project, key: $0.preferenceKey)
         }
         // Multiple hosts of the same tab agree or refuse. Dictionary order
@@ -78,6 +100,43 @@ final class OpenChatTabMounts {
     func isMounted(project: String, preferenceKey: String) -> Bool {
         let namespace = Namespace(project: project, key: preferenceKey)
         return consistentTabs.contains {
+            !$0.fileTab && Namespace(project: $0.project, key: $0.preferenceKey) == namespace
+        }
+    }
+
+    func captureIdle(project: String, preferenceKey: String) -> Witness? {
+        let namespace = Namespace(project: project, key: preferenceKey)
+        guard let tab = reportedIdleTabs.first(where: {
+            Namespace(project: $0.project, key: $0.preferenceKey) == namespace
+        }) else { return nil }
+        let owners = frames.flatMap { lease, frame in
+            frame.entries.compactMap { entry -> (Lease, UUID)? in
+                entry.tab == tab ? (lease, entry.revision) : nil
+            }
+        }
+        return Witness(tab: tab, owners: owners)
+    }
+
+    func isCurrent(_ witness: Witness) -> Bool {
+        let target = Namespace(project: witness.tab.project, key: witness.tab.preferenceKey)
+        let current = frames.values.flatMap(\.tabs).filter {
+            Namespace(project: $0.project, key: $0.preferenceKey) == target
+        }
+        guard !current.isEmpty, current.allSatisfy({
+            $0.membershipBytes == witness.tab.membershipBytes
+        }) else { return false }
+        // Starting the captured controller changes only chatStarted, not the
+        // mount's ownership. Removing/replacing/moving a view changes its token.
+        return witness.owners.contains { lease, revision in
+            frames[lease]?.entries.contains { $0.revision == revision } == true
+        }
+    }
+
+    /// Memory retention only, including ambiguous/private mounts. This cannot
+    /// authorize startup; it prevents eviction from erasing an open tab's Stop.
+    func retainsController(project: String, preferenceKey: String) -> Bool {
+        let namespace = Namespace(project: project, key: preferenceKey)
+        return frames.values.flatMap(\.tabs).contains {
             !$0.fileTab && Namespace(project: $0.project, key: $0.preferenceKey) == namespace
         }
     }

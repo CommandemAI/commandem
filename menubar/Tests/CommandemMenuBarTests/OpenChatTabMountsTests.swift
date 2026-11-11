@@ -84,4 +84,29 @@ final class OpenChatTabMountsTests: XCTestCase {
         XCTAssertTrue(mounts.isMounted(project: "Harbor", preferenceKey: "Harbor\u{1}started"))
         XCTAssertFalse(mounts.isMounted(project: "Harbor", preferenceKey: "Harbor\u{1}file"))
     }
+
+    func testCapturedMountSurvivesItsOwnStartButNotRemovalOrReplacement() throws {
+        let mounts = OpenChatTabMounts(), lease = OpenChatTabMounts.Lease()
+        mounts.update(lease, tabs: [tab()])
+        let witness = try XCTUnwrap(mounts.captureIdle(project: "Harbor", preferenceKey: "Harbor"))
+        mounts.update(lease, tabs: [tab(started: true)])
+        XCTAssertTrue(mounts.isCurrent(witness), "owned startup is not an unmount")
+        XCTAssertNil(mounts.captureIdle(project: "Harbor", preferenceKey: "Harbor"))
+        mounts.remove(lease)
+        mounts.update(OpenChatTabMounts.Lease(), tabs: [tab()])
+        XCTAssertFalse(mounts.isCurrent(witness), "reopened identical text is a different mount lifetime")
+    }
+
+    func testUnrelatedTabChangesDoNotInvalidateTheCapturedTarget() throws {
+        let mounts = OpenChatTabMounts(), lease = OpenChatTabMounts.Lease()
+        mounts.update(lease, tabs: [tab()])
+        let witness = try XCTUnwrap(mounts.captureIdle(project: "Harbor", preferenceKey: "Harbor"))
+        mounts.update(lease, tabs: [tab(), tab("Harbor\u{1}other")])
+        XCTAssertTrue(mounts.isCurrent(witness), "adding an unrelated tab must not lose a claimed note")
+        mounts.update(lease, tabs: [tab("Harbor\u{1}other"), tab()])
+        XCTAssertTrue(mounts.isCurrent(witness), "reordering tabs does not change the target's lifetime")
+        mounts.update(lease, tabs: [tab("Harbor\u{1}other")])
+        mounts.update(lease, tabs: [tab("Harbor\u{1}other"), tab()])
+        XCTAssertFalse(mounts.isCurrent(witness), "closing and reopening the target must still invalidate it")
+    }
 }
