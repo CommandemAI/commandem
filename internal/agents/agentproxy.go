@@ -1302,8 +1302,9 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 			Command string `json:"command"`
 		} `json:"item"`
 		Usage *struct {
-			InputTokens  int `json:"input_tokens"`
-			OutputTokens int `json:"output_tokens"`
+			InputTokens  int  `json:"input_tokens"`
+			Cached       *int `json:"cached_input_tokens"`
+			OutputTokens int  `json:"output_tokens"`
 		} `json:"usage"`
 	}
 	if json.Unmarshal(line, &e) != nil {
@@ -1363,6 +1364,7 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		return []ChatEvent{{
 			Event: "result", Ts: ts, UsageReported: &known,
 			PromptTokens: e.Usage.InputTokens, OutputTokens: e.Usage.OutputTokens,
+			CachedTokens: e.Usage.Cached,
 		}}, ""
 	}
 	return nil, ""
