@@ -129,6 +129,15 @@ func geminiACPRequestError(method, message string) (err error) {
 	detail := oneLineTrunc(message, 1000)
 	lower := strings.ToLower(detail)
 	switch {
+	case GeminiMessageIsIneligible(detail):
+		// Server-side rejection of the consumer Google sign-in (same wording
+		// as the headless path). Commandem sends protocolVersion 1 and a
+		// clientInfo that the CLI accepts at initialize; neither is the
+		// cause, and upgrading the CLI does not lift it.
+		if GeminiKeyReady() {
+			return fmt.Errorf("Gemini rejected the consumer Google sign-in even though an API key is set, so the key route was not used for this turn. This is not a Commandem or CLI-version problem; check that the key is valid and run `commandem model --agent gemini --check-account --json` (%s)", detail)
+		}
+		return fmt.Errorf("Gemini rejected the consumer Google sign-in: Google no longer supports it for Gemini CLI. This is not a Commandem or CLI-version problem; set GEMINI_API_KEY (Commandem then selects the key route), or use Antigravity for consumer access (%s)", detail)
 	case strings.Contains(lower, "unsupported_client") || strings.Contains(lower, "unsupported client"):
 		return fmt.Errorf("Gemini authentication failed: Google rejected the consumer OAuth client. Use Antigravity for consumer access, or configure GEMINI_API_KEY/Vertex credentials for Gemini CLI (%s)", detail)
 	case strings.Contains(lower, "authentication required") || strings.Contains(lower, "api key is missing"):
