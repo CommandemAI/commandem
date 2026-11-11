@@ -6,7 +6,13 @@
     "account": {
       "type": "string"
     },
+    "actual_model": {
+      "type": "string"
+    },
     "attempt": {
+      "type": "integer"
+    },
+    "cached_tokens": {
       "type": "integer"
     },
     "capabilities": {

@@ -19,7 +19,15 @@ import kotlinx.serialization.encoding.*
 @Serializable
 data class ChatEvent (
     val account: String? = null,
+
+    @SerialName("actual_model")
+    val actualModel: String? = null,
+
     val attempt: Long? = null,
+
+    @SerialName("cached_tokens")
+    val cachedTokens: Long? = null,
+
     val capabilities: List<String>? = null,
     val capacity: Boolean? = null,
 
