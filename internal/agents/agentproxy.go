@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1639,8 +1641,13 @@ func (g *gooseAgent) Command(ctx context.Context, workingDir, resumeID, prompt, 
 	return cmd
 }
 
+// gooseSessionName must be unique per spawn: goose resolves --name against its
+// session store, and a second-resolution stamp let two workers started in the
+// same second share one name.
 func gooseSessionName() string {
-	return "commandem-" + time.Now().UTC().Format("20060102-150405")
+	var b [3]byte
+	_, _ = rand.Read(b[:])
+	return "commandem-" + time.Now().UTC().Format("20060102-150405") + "-" + hex.EncodeToString(b[:])
 }
 
 // gooseStreamLine is the pinned stream-json line shape (goose 1.51.0).
