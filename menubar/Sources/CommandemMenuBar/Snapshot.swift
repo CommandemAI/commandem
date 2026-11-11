@@ -1280,6 +1280,51 @@ enum Snapshot {
         }
     }
 
+    /// Owner screenshot (user-bubble-code-overflow): a long USER message with
+    /// fenced shell blocks, inline code and a long path. Code cards must stay
+    /// inside the bubble and read left-aligned.
+    static func renderUserBubbleCodeSample(into dir: String) {
+        let body = """
+        Verify the output. After writing a `.docx`, render it and look at it:
+
+        ```bash
+        zip -d output.docx '*/' >/dev/null || true   # drop the ZIP's folder entries: Word has refused a file that has them when opened through a cloud co-editing service
+        python scripts/office/soffice.py --headless --convert-to pdf output.docx
+        pdftoppm -jpeg -r 100 output.pdf page
+        ls page-*.jpg   # then Read the images
+        ```
+
+        `pdftoppm` zero-pads page numbers to the width of the page count (`page-01.jpg`... `page-12.jpg`). Legacy .doc files must be converted first: `python scripts/office/soffice.py --headless --convert-to docx file.doc`. See scripts/office/helpers/merge_runs_and_validate_documents/validate.py for details.
+        """
+        let message = CommandemChat.ChatMessage(role: "user", text: body)
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        TranscriptDoc.resetCopyPayloads()
+        // Pin the owner-default "block" long-user style in a throwaway suite so
+        // the capture never depends on (or writes) the real defaults domain.
+        let suiteName = "commandem.snapshot.bubble-code"
+        let suite = UserDefaults(suiteName: suiteName)!
+        suite.removePersistentDomain(forName: suiteName)
+        suite.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
+        let priorOverride = TestPrefsOverride.active
+        TestPrefsOverride.active = suite
+        defer {
+            TestPrefsOverride.active = priorOverride
+            suite.removePersistentDomain(forName: suiteName)
+        }
+        shot("bubble-code-user", into: dir, size: CGSize(width: 640, height: 560)) {
+            AppKitTranscriptView(messages: [message],
+                                 fontSizeName: "100", fontDesignName: "System",
+                                 newMarker: nil, actions: noop, canRetry: false,
+                                 windowBase: 1, onShowAllHistory: {})
+                .defaultAppStorage(suite)
+                .preferredColorScheme(.dark)
+        }
+        TranscriptDoc.resetCopyPayloads()
+    }
+
     /// Two composed visual samples for the owner-requested composer refinement.
     /// Real project tabs, conversation tabs and composer subtree; no pane
     /// lifecycle, provider process, owner preference mutation or reconstructed editor.
@@ -1685,6 +1730,7 @@ enum Snapshot {
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
+        renderUserBubbleCodeSample(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
