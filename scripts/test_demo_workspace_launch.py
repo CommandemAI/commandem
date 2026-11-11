@@ -45,6 +45,15 @@ class DemoWorkspaceLaunchTests(unittest.TestCase):
                 self.assertFalse(cli.permitted(changed))
         self.assertFalse(cli.permitted(args + ["--execute"]))
 
+    def test_overview_receipts_read_is_exact_and_cannot_dispatch(self):
+        args = ["queue", "--receipts", "--json", "--period", "30d", "--all-workspaces"]
+        self.assertTrue(cli.permitted(args))
+        for changed in [args + ["--execute"], args + ["Owner Project"],
+                        ["queue", "--receipts", "--json", "--period", "all", "--all-workspaces"],
+                        ["queue", "--json", "--period", "30d", "--all-workspaces"]]:
+            with self.subTest(args=changed):
+                self.assertFalse(cli.permitted(changed))
+
     def test_native_overview_and_news_use_the_actual_read_routes(self):
         self.assertTrue(cli.permitted(["projects", "dashboard", "Harbor Desk", "--json"]))
         self.assertTrue(cli.permitted(["activity", "Harbor Desk", "--news-json", "--limit", "20"]))

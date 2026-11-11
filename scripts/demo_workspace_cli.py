@@ -45,6 +45,10 @@ def permitted(args):
         return args == ["plan", "--json"]
     if args and args[0] == "setup":
         return args == ["setup", "agents", "--json"]
+    if args and args[0] == "queue" and "--period" in args:
+        # Overview's bounded read stays in the private demo state; it cannot
+        # create a receipt, start a worker or read an owner workspace.
+        return args == ["queue", "--receipts", "--json", "--period", "30d", "--all-workspaces"]
     if args and args[0] == "sessions":
         return args == ["sessions", "--view", "--page", "--json", "--agent", "codex",
                         "--account", "default", "--session", "harbor-capture-history",
@@ -103,7 +107,7 @@ def main():
            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
            "TMPDIR": str(root / "tmp"), "COMMANDEM_HOME": str(root / "state"),
            "COMMANDEM_SUPPORT_DIR": str(root / "state"), "COMMANDEM_NO_DOTENV": "1",
-           "COMMANDEM_NO_WEEK_BG": "1", "CLAUDE_CONFIG_DIR": str(root / "providers/claude"),
+           "COMMANDEM_NO_WEEK_BG": "1", "COMMANDEM_SEEDED_DEMO": "1", "CLAUDE_CONFIG_DIR": str(root / "providers/claude"),
            "CODEX_HOME": str(root / "providers/codex"), "GEMINI_CLI_HOME": str(root / "providers/gemini"),
            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
            "GIT_TERMINAL_PROMPT": "0"}
