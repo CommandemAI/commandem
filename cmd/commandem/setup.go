@@ -13,6 +13,20 @@ func cmdSetup(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	check, _ := cmd.Flags().GetBool("check")
 	only, _ := cmd.Flags().GetString("only")
+	if len(args) > 0 && args[0] == "agents" {
+		if len(args) != 1 || only != "" || check {
+			fmt.Fprintln(os.Stderr, "commandem: usage: setup agents [--agent ID] [--json] [--install [--yes] [--sha256 HEX]]")
+			return 2
+		}
+		agent, _ := cmd.Flags().GetString("agent")
+		return cmdSetupAgents(cmd, strings.ToLower(strings.TrimSpace(agent)))
+	}
+	for _, name := range []string{"agent", "install", "yes", "sha256"} {
+		if cmd.Flags().Changed(name) {
+			fmt.Fprintf(os.Stderr, "commandem: --%s applies only to `setup agents`.\n", name)
+			return 2
+		}
+	}
 	if len(args) != 0 || (!jsonOut && !check) {
 		fmt.Fprintln(os.Stderr, "commandem: setup currently provides a read-only agent inventory; use --json or --check (see account, doctor --deps, clis and provider).")
 		return 2
