@@ -1472,6 +1472,7 @@ func (geminiAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 			return []ChatEvent{{Event: "error", Message: message, Ts: ts}}, ""
 		}
 		RecordGeminiQuotaObservation("", true, now)
+		ClearGeminiIneligibleObservation()
 		return []ChatEvent{{Event: "result", Ts: ts, PromptTokens: e.Stats.InputTokens, OutputTokens: e.Stats.OutputTokens}}, ""
 	}
 	return nil, ""
