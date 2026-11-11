@@ -508,6 +508,10 @@ final class ChatTabBarView: NSStackView {
     private(set) var iconsOnly = false
     private(set) var hoverSnapshot: ((Int) async -> ChatTabHoverSnapshot?)?
     private(set) var tabNameLookup: ((Int) async -> ChatTabNameLookup?)?
+#if DEBUG
+    /// Owned-window fixtures may observe/respond without showing a real sheet.
+    var nameEditorForTesting: ((NSAlert, NSWindow, @escaping (NSApplication.ModalResponse) -> Void) -> Void)?
+#endif
     private(set) var tabNameIdentity: ((Int) -> [Data]?)?
     private(set) var nameLookupGeneration: UInt64 = 0
     private(set) var nameCopyFeedback: ((String) -> Void)?
@@ -1337,30 +1341,51 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             Task { @MainActor in
                 guard let self, let bar, let window, admitted(self, bar, window),
                       let result = await lookup(id), admitted(self, bar, window) else { return }
-                guard case .available(let names) = result, let old = names.sorted().first else {
+                guard case .available(let names) = result else {
                     report?(result.detailText); return
                 }
+                let old = names.sorted().first
+                let target = OpenChatTabName(project: String(decoding: identity[0], as: UTF8.self),
+                    preferenceKey: String(decoding: identity[1], as: UTF8.self), agent: self.item.agent,
+                    commandemPath: executable)
                 let alert = NSAlert()
-                alert.messageText = "Rename @" + old
+                alert.messageText = old.map { "Rename @" + $0 } ?? "Name this tab"
                 alert.informativeText = "Use lowercase letters, digits and hyphens, starting with a letter. The old name stays reachable for queued notes."
-                let field = NSTextField(string: old)
+                let field = NSTextField(string: old ?? "")
                 field.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
                 alert.accessoryView = field
-                alert.addButton(withTitle: "Rename")
+                alert.addButton(withTitle: old == nil ? "Save name" : "Rename")
                 alert.addButton(withTitle: "Cancel")
-                alert.beginSheetModal(for: window) { response in
+                let complete: (NSApplication.ModalResponse) -> Void = { response in
                     guard response == .alertFirstButtonReturn,
                           admitted(self, bar, window) else { return }
                     let name = field.stringValue.hasPrefix("@") ? String(field.stringValue.dropFirst()) : field.stringValue
                     Task { @MainActor in
                         guard admitted(self, bar, window) else { return }
+                        var current = old
+                        if current == nil {
+                            let assigned = await ChatTabNameRegistrar.shared.ensure(target)
+                            guard admitted(self, bar, window) else { return }
+                            guard case .available(let names) = assigned, let allocated = names.first else {
+                                report?("Could not assign this tab's name. The name directory is unavailable; try Rename @name again.")
+                                return
+                            }
+                            current = allocated
+                        }
+                        guard let current, admitted(self, bar, window) else { return }
                         let reply = await CommandemExec.capture(commandemPath: executable,
-                            ["announce", "name", "rename", old, name], timeout: 8)
+                            ["announce", "name", "rename", current, name], timeout: 8)
                         await ChatTabNameReader.shared.invalidate(commandemPath: executable)
                         guard admitted(self, bar, window) else { return }
-                        report?(reply.ok && reply.exitCode == 0 ? "Renamed to @" + name : (reply.output.isEmpty ? "Rename failed; the tab name was not changed." : String(reply.output.prefix(512))))
+                        report?(reply.ok && reply.exitCode == 0 ? "Renamed to @" + name : (reply.output.isEmpty ? (reply.stderr.isEmpty ? "Rename failed; the tab name was not changed." : String(reply.stderr.prefix(512))) : String(reply.output.prefix(512))))
                     }
                 }
+#if DEBUG
+                if let present = bar.nameEditorForTesting { present(alert, window, complete) }
+                else { alert.beginSheetModal(for: window, completionHandler: complete) }
+#else
+                alert.beginSheetModal(for: window, completionHandler: complete)
+#endif
             }
         }
     }

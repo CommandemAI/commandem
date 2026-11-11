@@ -166,6 +166,9 @@ struct ChatTabStrip: View {
     var tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil
     var tabNameIdentity: ((Int) -> [Data]?)? = nil
     var nameCopyFeedback: ((String) -> Void)? = nil
+    var openTabNames: [OpenChatTabName] = []
+    var registerTabName: ((OpenChatTabName) async -> ChatTabNameLookup)? = nil
+
 
     /// Every chip identifies its literal insertion position, regardless of
     /// the conversation's original namespace or current display position.
@@ -242,6 +245,7 @@ struct ChatTabStrip: View {
                        hoverSnapshot: hoverSnapshot, hoverScope: hoverScope,
                        tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
                                  nameCopyFeedback: nameCopyFeedback)
+            .background { OpenChatTabNameRegistration(targets: openTabNames, register: registerTabName) }
     }
 
     /// A chat tab titles itself by its OWN agent (owner, 2026-10-06: "change

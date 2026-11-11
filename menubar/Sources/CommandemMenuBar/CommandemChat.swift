@@ -1488,6 +1488,7 @@ final class CommandemChat {
     // double-restart class, mission m-b8e348b0). Write stays internal to this
     // instance; only stop()/start() mutate it.
     private(set) var generation = 0
+    @ObservationIgnored private var exactResumeGeneration: Int?
     // Serial queue for writes to the proxy's stdin. FileHandle.write is a
     // BLOCKING write: a small text turn fits the OS pipe buffer and returns
     // at once, but a multi-MB turn (base64 image attachments) or a proxy
@@ -2316,6 +2317,8 @@ final class CommandemChat {
                privacyMode: PrivacyMode = .standard,
                handoffFromSession: String? = nil, handoffFromAgent: String? = nil,
                expectedGeneration: Int? = nil,
+               allowResumeContinuation: Bool = true,
+               requireExactResume: Bool = false,
                authorizeProjectPrivacy: Bool = false,
                callerFile: String = #fileID, callerLine: Int = #line) {
         if SeededDemoWorkspace.active {
@@ -2383,6 +2386,7 @@ final class CommandemChat {
                                 resume: resume, fork: fork, privacyMode: privacyMode) else { return }
         retireSavedHistory()
         generation &+= 1
+        exactResumeGeneration = requireExactResume ? generation : nil
         privacyOwnerClientGeneration = nil
         privacyOverrideUse = nil
         everStarted = true
@@ -2463,6 +2467,7 @@ final class CommandemChat {
             autoContinue = true
             restoringArm = false
             resumeContinuationPending = isResume && ChatAutoContinuePrefs.shouldContinueOnRestart
+                && allowResumeContinuation
         }
         guard let commandemPath else {
             // Expected at cold start until the stream resolves the
@@ -3283,6 +3288,21 @@ final class CommandemChat {
         return "\(project)|\(resume ?? "")|\(mode)|\(agent)|\(tier)|\(arm)"
     }
 
+    /// Full pane identity shared by visible and mounted-background startup.
+    static func paneControlKey(project: String, resume: String?, mode: String, agent: String,
+                               autonomy: String, allowElevated: Bool, allowOverride: Bool,
+                               workbench: Bool, account: String, privacyMode: PrivacyMode,
+                               namespace: String, checkScopeID: String?, reloadNonce: Int) -> String {
+        let base = controlKey(project: project, resume: resume, mode: mode, agent: agent,
+                              autonomy: autonomy, allowElevated: allowElevated, allowOverride: allowOverride)
+        let checkout = base + (workbench ? "|workbench" : "|main")
+        let profile = AgentAccountPrefs.supports(agent) ? "|account:\(account)" : ""
+        let tab = ChatRegistry.isChatTabKey(namespace) ? "|pane:\(namespace)" : ""
+        let identity = checkout + profile + "|privacy:\(privacyMode.rawValue)" + tab
+            + (checkScopeID.map { "|check:" + $0 } ?? "")
+        return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
+    }
+
     // A turn just ended. Auto-continue's REAL job (owner, 2026-09-06): un-stick a
     // session that has gone STALE -- the agent stopped and is idle, because Claude
     // and other models are poor at continuing on their own. So we do NOT fire a
@@ -3945,6 +3965,13 @@ final class CommandemChat {
             && !incognitoActive && lastStartArgs?.privacyMode.usesEphemeralRetention != true
             && !tierRoutingPending && pendingDemotionContext == nil
             && (matrixBridgeWrite?.phase != .armed || matrixBridgeDestinationMatches())
+    }
+
+    var canStartMountedNamedAnnounce: Bool {
+        !everStarted && generation == 0 && process == nil && !connected && !busy
+            && pendingConfirm == nil && pendingPlan == nil && quotaHold == nil
+            && !incognitoActive && !tierRoutingPending && pendingDemotionContext == nil
+            && matrixBridgeWrite == nil && !isMentionTurn
     }
 
     func sendNamedAnnounce(_ text: String, automaticReason: ChatAutomaticReason = .operatorNote,
@@ -5599,6 +5626,17 @@ final class CommandemChat {
             }
             connected = true
             lastError = nil
+            if exactResumeGeneration == generation,
+               ev.provider != lastStartArgs?.agent
+                || (requestedResume.map { !$0.isEmpty && $0 != "@latest" && ev.resumed != $0 } ?? false) {
+                // Automatic addressed startup is one attempt, never the generic
+                // resume retry or a fresh-session fallback on another thread.
+                resumeContinuationPending = false
+                stop()
+                interruptedNotice = true
+                notice = "Automatic startup could not confirm the selected provider conversation. Reconnect manually; the named note will not be replayed."
+                return
+            }
             if let intent = limitResumeSpec,
                ev.provider != intent.binding.agent || ev.resumed != intent.binding.sessionID
                 || limitResumeObservedAccount != intent.binding.account {
@@ -7298,7 +7336,10 @@ final class ChatRegistry: ObservableObject {
     func isDisplayedPane(_ pane: String) -> Bool { displayedPanes.contains(pane) }
 
     private func isDisplayed(_ key: String) -> Bool {
-        displayedChatsByPane.values.contains(key)
+        displayedChatsByPane.values.contains(key) || chats[key].map {
+            OpenChatTabMounts.shared.retainsController(project: $0.registryProject,
+                                                       preferenceKey: $0.registryPreferenceKey)
+        } == true
     }
 
     /// One bounded line describing the DISPLAYED chats' content shape, for
@@ -7469,6 +7510,22 @@ final class ChatRegistry: ObservableObject {
                       agent: String? = nil) -> CommandemChat? {
         let provider = resolvedAgent(project: project, key: namespace, requested: agent)
         return chats[Self.chatStorageKey(key: namespace, agent: provider)]
+    }
+
+    /// A current mount may need a controller before it has a process. Unlike
+    /// chat(for:), preparation must not evict or stop another controller before
+    /// the note has been claimed. Mount retirement bounds the retained roots.
+    func mountedIdleChat(project: String, key namespace: String, agent: String,
+                         mounts: OpenChatTabMounts) -> CommandemChat? {
+        guard mounts.captureIdle(project: project, preferenceKey: namespace) != nil else { return nil }
+        let key = Self.chatStorageKey(key: namespace, agent: agent)
+        if let existing = chats[key] { return existing }
+        let chat = CommandemChat()
+        chat.registryProject = project
+        chat.registryPreferenceKey = namespace
+        chat.registryAgent = agent
+        chats[key] = chat
+        return chat
     }
 
     func chat(for project: String, secondary: Bool = false,
