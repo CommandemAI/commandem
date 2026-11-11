@@ -223,6 +223,9 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 		// (which would route via the separate "api:<name>" namespace below,
 		// never this bare name).
 		return grokTurnAgent{}, true
+	case "muse":
+		// EXPERIMENTAL: see museengine.go and docs/design-muse-adapter.md.
+		return museTurnAgent{}, true
 	}
 	if strings.HasPrefix(strings.ToLower(trimmed), "api:") && len(trimmed) > len("api:") {
 		return newAPIProviderAgent(trimmed[len("api:"):]), true
@@ -280,6 +283,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		(agent.Name() == "local" && LocalToolEnabled(opts)) ||
 		(agent.Name() == "antigravity" && AntigravityApprovalEnabled(opts)) ||
 		(agent.Name() == "grok" && GrokApprovalEnabled(opts)) ||
+		(agent.Name() == "muse" && MuseApprovalEnabled(opts)) ||
 		APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
 	if interactive {
@@ -308,6 +312,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// other combination before a process spawns, so there is no
 		// branching notice to pick here.
 		spec, _ := agentspec.Lookup("grok")
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: spec.SessionNotices.NativePermissions})
+	}
+	if agent.Name() == "muse" {
+		spec, _ := agentspec.Lookup("muse")
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: spec.SessionNotices.NativePermissions})
 	}
 	var decisions chan decisionLine
@@ -883,6 +891,11 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			return "", fmt.Errorf("acp agent %q: %w", customAgent.profile, err)
 		}
 		return runCustomACPTurn(ctx, profile, opts, resumeID, text, emit)
+	}
+	if _, ok := agent.(museTurnAgent); ok {
+		// Like grok, no plain fallback: museAdmission refuses what is not
+		// qualified, and a watched default or plan turn runs over MSP.
+		return runMuseApprovalTurn(ctx, opts, resumeID, text, emit)
 	}
 	if _, ok := agent.(grokTurnAgent); ok {
 		// EXPERIMENTAL (Mission m-0dbd288f): Grok, like a custom ACP agent,
