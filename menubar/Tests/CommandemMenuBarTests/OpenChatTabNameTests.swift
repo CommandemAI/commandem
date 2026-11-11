@@ -95,6 +95,45 @@ final class OpenChatTabNameTests: XCTestCase {
         XCTAssertFalse(window.isKeyWindow)
         XCTAssertLessThan(window.frame.maxX, 0)
     }
+
+    func testMountHeartbeatContinuesWhileNameAllocationIsWaiting() async throws {
+        _ = NSApplication.shared
+        let mounts = OpenChatTabMounts()
+        let allocating = expectation(description: "name allocation is awaiting its result")
+        var release: CheckedContinuation<Void, Never>?
+        var started = false
+        let target = OpenChatTabName(project: "Harbor", preferenceKey: "Harbor", agent: "codex", commandemPath: "/fixture")
+        let view = OpenChatTabNameRegistration(targets: [target], register: { _ in
+            allocating.fulfill()
+            await withCheckedContinuation { release = $0 }
+            return .available(["harbor-codex"])
+        }, mountStore: mounts, describeMount: { actual in
+            .init(project: actual.project, preferenceKey: actual.preferenceKey, agent: actual.agent,
+                  chatStarted: started, ephemeral: false, fileTab: false)
+        }, heartbeatInterval: .milliseconds(50))
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: .init(x: -10000, y: -10000, width: 80, height: 40),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { release?.resume(); window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        await fulfillment(of: [allocating], timeout: 2)
+        XCTAssertEqual(mounts.reportedIdleTabs.count, 1, "initial mount must reach the model before allocation waits")
+        started = true
+        for _ in 0..<100 {
+            if mounts.reportedIdleTabs.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(mounts.reportedIdleTabs.isEmpty,
+                      "status heartbeat must not wait for the name command to return")
+        XCTAssertTrue(mounts.isMounted(project: target.project, preferenceKey: target.preferenceKey),
+                      "the healthy mount must remain present; this is a state refresh, not teardown")
+        XCTAssertNotNil(release, "the heartbeat must refresh while allocation is still suspended")
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+        XCTAssertLessThan(window.frame.maxX, 0)
+    }
     func testAllocatorRejectsWrongTargetAndFailureWithoutDisplayingOrRenamingIt() async {
         let target = OpenChatTabName(project: "Harbor", preferenceKey: "Harbor", agent: "codex", commandemPath: "/fixture")
         for reply in [ChatTabNameReader.CaptureResult(ok: false, output: ""),
