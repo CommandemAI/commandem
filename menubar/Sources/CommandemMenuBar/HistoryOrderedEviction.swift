@@ -77,13 +77,13 @@ enum HistoryOrderedEviction {
     static func make(_ s: Snapshot, incoming: [HistoryPageStore.SourceRow]) -> Result<Proof, Rejection> {
         let b = s.binding, f = s.frame, r = s.run
         guard b.currentScope == b.installedScope, b.currentScope == b.request.scope,
-              b.currentScope.provider == "codex" else { return .failure(.scope) }
+              ["codex", "claude"].contains(b.currentScope.provider) else { return .failure(.scope) }
         guard b.installed == b.intentBinding, !b.cancelled,
               b.executable == b.inputExecutable else { return .failure(.binding) }
         guard b.inFlight == b.request, b.storeGeneration == b.request.storeGeneration else { return .failure(.request) }
         guard b.cursor == b.request.before, !b.request.before.isEmpty else { return .failure(.cursor) }
         guard b.representation == b.inputRepresentation,
-              ["response_item", "event_msg"].contains(b.representation) else { return .failure(.representation) }
+              HistoryPageWire.supports(provider: b.currentScope.provider, representation: b.representation) else { return .failure(.representation) }
         guard r.id == b.intentRun, r.continuous else { return .failure(.run) }
         guard f.token == b.intentToken, f.token == s.nativeToken else { return .failure(.staleToken) }
         guard f.coverageComplete else { return .failure(.coverage) }
