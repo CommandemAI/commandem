@@ -7708,6 +7708,129 @@ enum Snapshot {
                               inspectorTab: .raw, rawMode: .deploy,
                               deployPreviewText: longestDeployPreviewText)
         }
+        // Agent Builder round 1 (Mission m-ad137ec2, owner's-eye fixes). Four
+        // states the Go-side fixes made reachable: a compile preview with
+        // per-engine SKIP rows, the "outcome check not set up yet" status
+        // (not a red INVALID) with its draft next step, the import overwrite
+        // prompt state, and the inline name-collision message.
+        // The one real skip reason today (compile/codex.go): a Claude-pinned
+        // model on the Codex target, verbatim from the CLI.
+        let skipCompile = AgentCompileResult(slug: "code-reviewer", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/code-reviewer.md", status: "current")]),
+            .init(target: "codex", skipped: true,
+                  skipReason: "this agent is pinned to a Claude model, which Codex cannot run."),
+            .init(target: "gemini", files: [.init(path: ".gemini/agents/code-reviewer.md", status: "new")]),
+            .init(target: "antigravity", files: [.init(path: ".agents/agents/code-reviewer/agent.md", status: "new")]),
+            .init(target: "local", files: []),
+        ])
+        trace("58r-agent-builder-compile-skips")
+        shot("58r-agent-builder-compile-skips", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .compile,
+                              compilePreview: skipCompile)
+        }
+        trace("58s-agent-builder-outcome-not-set-up")
+        shot("58s-agent-builder-outcome-not-set-up", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Deep researcher",
+                              created: (
+                                AgentCreatedDefinition(slug: "deep-researcher", name: "Deep researcher",
+                                                       template: "deep-researcher", project: "Commandem"),
+                                AgentValidateResult(slug: "deep-researcher", valid: true,
+                                    gate: .init(path: ".commandem/gates/deep-researcher.json", valid: false, missing: true),
+                                    outcomeCheck: "not_set_up",
+                                    nextStep: "commandem agents Commandem --export deep-researcher --to outcome-gate"),
+                                deepResearcherCompile
+                              ),
+                              inspectorTab: .compile,
+                              gateDraft: """
+                              {
+                                "schema_version": 1,
+                                "note": "DRAFT, unreviewed. Fill in each control before relying on it.",
+                                "claims": []
+                              }
+                              """)
+        }
+        trace("58t-agent-builder-import-overwrite")
+        shot("58t-agent-builder-import-overwrite", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              creationMode: .importFile,
+                              importFileName: "blank-agent.json",
+                              importPreview: AgentImportResult(
+                                slug: "untitled-agent", name: "Untitled agent", applied: false,
+                                mapping: blankAgentImportPreview.mapping, exists: true))
+        }
+        trace("58u-agent-builder-name-collision")
+        shot("58u-agent-builder-name-collision", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Code  Reviewer",
+                              nameCheck: AgentNameCheck(name: "Code  Reviewer", slug: "code-reviewer",
+                                                        valid: true, exists: true, kind: "definition"))
+        }
+        // Agent Builder round 2 (Mission m-ad137ec2): the field editor. Three
+        // states: loaded and clean, unsaved edits that Go judged valid (Save
+        // enabled), and an edit Go refused (inline error, Save disabled).
+        var editorBase = AgentEditorFields()
+        editorBase.name = "code-reviewer"
+        editorBase.description = "Reviews changes for bugs and risk before they land."
+        editorBase.system = "You review a diff.\n\nReport only bugs you can prove, each cited by file and line."
+        editorBase.modelID = "claude-opus-5-5"
+        editorBase.modelEffort = "high"
+        editorBase.routingEngine = "claude"
+        editorBase.personaRole = "reviewer"
+        editorBase.toolsAllow = ["read", "grep", "glob"]
+        editorBase.permissionMode = "ask"
+        editorBase.outcomeGoal = "Every finding is cited"
+        editorBase.outcomeGate = ".commandem/gates/code-reviewer.json"
+        editorBase.mcpServers = [.init(name: "commandem", commandem: true)]
+        trace("58v-agent-builder-editor")
+        shot("58v-agent-builder-editor", into: dir, size: CGSize(width: 880, height: 960)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .edit,
+                              editorFields: editorBase,
+                              sheetHeight: 960)
+        }
+        var editorDraft = editorBase
+        editorDraft.description = "Reviews a diff and reports only provable bugs."
+        editorDraft.toolsAllow = ["read", "grep", "glob", "bash"]
+        editorDraft.scheduleCron = "0 9 * * 1"
+        var validVerdict = AgentSetResult()
+        validVerdict.slug = "code-reviewer"; validVerdict.valid = true; validVerdict.changed = true
+        validVerdict.fields = ["description", "tools.allow", "properties.schedule.cron"]
+        validVerdict.outcomeCheck = "ready"
+        validVerdict.gate = .init(path: ".commandem/gates/code-reviewer.json", valid: true, claims: 2)
+        trace("58w-agent-builder-editor-unsaved")
+        shot("58w-agent-builder-editor-unsaved", into: dir, size: CGSize(width: 880, height: 960)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .edit,
+                              editorFields: editorBase, editorDraft: editorDraft,
+                              editorVerdict: validVerdict,
+                              sheetHeight: 960)
+        }
+        var badDraft = editorBase
+        badDraft.toolsAllow = ["read", "teleport"]
+        var badVerdict = AgentSetResult()
+        badVerdict.slug = "code-reviewer"; badVerdict.valid = false
+        badVerdict.error = "unknown agent capability \"teleport\""
+        trace("58x-agent-builder-editor-error")
+        shot("58x-agent-builder-editor-error", into: dir, size: CGSize(width: 880, height: 960)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .edit,
+                              editorFields: editorBase, editorDraft: badDraft,
+                              editorVerdict: badVerdict,
+                              sheetHeight: 960)
+        }
         // Mission 662: realistic long titles must remain one compact row. The
         // pane's own tab has no close button; overflow never hides the add control.
         let captionItems: [ChatTabStrip.Item] = [

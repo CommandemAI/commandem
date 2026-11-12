@@ -20228,6 +20228,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-0e31438d"
     title = "agents verb: mode flags now mutually exclusive (agentsModes table, agentsdef.go); exit 2 precise two-flag diagnostic (e.g. --source and --export are separate modes) instead of silently running the first-checked mode (coordinator probe 2026-10-21). check-findings/template-gate/outcome-gate/schedule-rule exports keep their existing Visit-based protections, byte-identical."
+    done = true
+
+  [[mission.task]]
+    id = "t-0cb48b55"
+    title = "U4 (claude, Swift): app consumes round 1 CLI fixes (skip rows, outcome not set up, import overwrite prompt, rename/delete, --check-name, verbatim errors)"
+    done = true
+
+  [[mission.task]]
+    id = "t-34b27636"
+    title = "U5 (claude, Go+Swift): Agent Builder field editor: agents --set (dry-run validate, --apply write via PatchProject), Edit tab, Save/Revert, design docs/design-agent-builder-editor.md"
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."

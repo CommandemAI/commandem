@@ -353,6 +353,23 @@ enum LiveSnapshotOperationResponse: String {
 }
 
 enum LiveSnapshot {
+    /// Live harness: show the Agent Builder's field editor (fixture data).
+    @MainActor static var agentBuilderEditFixture = false
+
+    @MainActor static func agentBuilderEditSheet() -> some View {
+        let agent = AgentPersonaFile(path: "/p/.claude/agents/code-reviewer.md", name: "code-reviewer",
+                                     description: "Reviews changes for bugs and risk before they land.")
+        let base = AgentEditorFields.liveFixture
+        var draft = base
+        draft.description = "Reviews a diff and reports only provable bugs."
+        draft.toolsAllow = base.toolsAllow + ["bash"]
+        var verdict = AgentSetResult()
+        verdict.slug = "code-reviewer"; verdict.valid = true; verdict.changed = true
+        return AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: [agent], templates: [],
+                          inspecting: .existing(agent), inspectorTab: .edit,
+                          editorFields: base, editorDraft: draft, editorVerdict: verdict)
+    }
+
     static var dir: String? {
         ProcessInfo.processInfo.commandemEnv("LIVE_SNAPSHOT").flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -2798,6 +2815,26 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "agentBuilderLiveClose"
             await settle(0.4)
 
+            // Round 2 (Mission m-ad137ec2): the same real sheet stack, but the
+            // inner sheet shows the field editor with an unsaved change.
+            LiveSnapshot.agentBuilderEditFixture = true
+            let windowBeforeEdit = mainWindow()
+            model.pendingWindowCommand = "agentBuilderLive"
+            var editSheet: NSWindow? = nil
+            var waitedEdit = 0.0
+            while waitedEdit < 10.0 {
+                await settle(0.3)
+                waitedEdit += 0.3
+                let others = NSApp.windows.filter { $0.isVisible && $0 !== windowBeforeEdit
+                    && !($0 is NSPanel) && String(describing: type(of: $0)) != "NSStatusBarWindow" }
+                if others.count >= 2 { editSheet = others.first { $0.isKeyWindow } ?? others.last; break }
+            }
+            await settle(0.6)
+            capture("live-10b-agent-builder-edit", window: editSheet)
+            model.pendingWindowCommand = "agentBuilderLiveClose"
+            LiveSnapshot.agentBuilderEditFixture = false
+            await settle(0.4)
+
             // DEBRIEF (work loop unit 7): opened through the REAL path -- the same
             // CommandemModel.openDebrief a finished-run notification now calls ->
             // pendingWindowCommand -> Run Reports PANE -> nested Debrief sheet.
@@ -3468,5 +3505,24 @@ enum LiveSnapshot {
             log("done")
             NSApp.terminate(nil)
         }
+    }
+}
+
+extension AgentEditorFields {
+    /// Live-harness fixture for the Agent Builder editor state.
+    static var liveFixture: AgentEditorFields {
+        var f = AgentEditorFields()
+        f.name = "code-reviewer"
+        f.description = "Reviews changes for bugs and risk before they land."
+        f.system = "You review a diff.\n\nReport only bugs you can prove, each cited by file and line."
+        f.modelID = "claude-opus-5-5"
+        f.modelEffort = "high"
+        f.routingEngine = "claude"
+        f.personaRole = "reviewer"
+        f.toolsAllow = ["read", "grep", "glob"]
+        f.permissionMode = "ask"
+        f.outcomeGoal = "Every finding is cited"
+        f.mcpServers = [.init(name: "commandem", commandem: true)]
+        return f
     }
 }
