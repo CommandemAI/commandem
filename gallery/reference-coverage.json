@@ -3169,6 +3169,22 @@
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#chat-tab-icons-only-default"
+    },
+    "palette:Credentials": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Credentials",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-settings.html#credential-routes"
+    },
+    "palette:Fleet terminal (\u2325\u2318T)": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Fleet terminal (\u2325\u2318T)",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#fleet-terminal"
     }
   }
 }
