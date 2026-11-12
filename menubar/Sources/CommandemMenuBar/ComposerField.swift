@@ -885,6 +885,22 @@ final class ComposerTextView: NSTextView {
         return super.rangeForUserCompletion
     }
 
+    /// A completion rewrites the user's text only on an EXPLICIT accept (Tab or
+    /// Return in the list). AppKit also calls insertCompletion with isFinal ==
+    /// false to PREVIEW the highlighted row inline (the typed "@g" became
+    /// "@gemini " while the user was still typing a longer handle), and with
+    /// isFinal == true for a cancel (Escape) or a keystroke that dismisses the
+    /// list. None of those may touch the text.
+    static func shouldApplyCompletion(movement: Int, isFinal: Bool) -> Bool {
+        isFinal && (movement == NSReturnTextMovement || movement == NSTabTextMovement)
+    }
+
+    override func insertCompletion(_ word: String, forPartialWordRange charRange: NSRange,
+                                   movement: Int, isFinal flag: Bool) {
+        guard Self.shouldApplyCompletion(movement: movement, isFinal: flag) else { return }
+        super.insertCompletion(word, forPartialWordRange: charRange, movement: movement, isFinal: flag)
+    }
+
     override func draw(_ rect: NSRect) {
         super.draw(rect)
         guard string.isEmpty, !placeholderString.isEmpty else { return }

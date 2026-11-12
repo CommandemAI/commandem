@@ -565,6 +565,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 guard let speak = a.readAloud else { return false }
                 speak(m.text)
             case "reply": a.reply(m.text)
+            case "notereply":
+                // Operator-note card: prefill the composer (never auto-send).
+                guard let card = OperatorNoteCard.card(for: m), card.replyCommand != nil
+                else { return false }
+                a.copyToComposer(card.replyDraft)
             case "edit": a.editRewind(m)
             case "resend": a.resend(m.text)
             case "retry": a.retry()
