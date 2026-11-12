@@ -15,7 +15,7 @@ import tempfile
 import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "36d8f8e4f87ebab9c13c26bf4ffc4d43468c3ed8"
+BASE = "91b0edc1c96decc5f1ce51c66984ca2db268d8e5"
 
 def main():
     if len(sys.argv) != 1 or sys.flags.optimize:
@@ -25,15 +25,15 @@ def main():
     if mode not in (None, "1"):
         raise ValueError("readiness must be 1 or absent")
     app = ROOT / "menubar/.build/debug/CommandemMenuBar"
-    cli = ROOT / "menubar/.build/harbor-capture-cli-36d8f8e4f"
-    if hashlib.file_digest(cli.open("rb"), "sha256").hexdigest() != 'd203dd2b07f04d7c3b43fe71524ac3527ac4eff550b511101b4ef28e11096f2c':
+    cli = ROOT / "menubar/.build/harbor-capture-cli-91b0edc1c"
+    if hashlib.file_digest(cli.open("rb"), "sha256").hexdigest() != '65561e557b8fc9bd7e15462b9384b635a21020da0cc35c98a96517d8d9e6b828':
         raise ValueError("pinned private CLI required; no installed-binary fallback")
     subprocess.run(["git", "merge-base", "--is-ancestor", BASE, "HEAD"], cwd=ROOT, check=True)
     evidence = Path.home() / "Library/Application Support/commandem/orchestration/evidence/codex-harbor-coordination-20261112"
     evidence.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="readiness-" if mode else "capture-", dir=evidence)).resolve()
     version = subprocess.check_output([str(cli), "version"], text=True, timeout=10, env={"PATH":os.defpath, "HOME":str(run), "COMMANDEM_HOME":str(run/"version-state"), "COMMANDEM_NO_DOTENV":"1"})
-    if "36d8f8e4f" not in version:
+    if "91b0edc1c" not in version:
         raise ValueError("approved CLI stamp required")
     dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()
     if not mode and dirty:
