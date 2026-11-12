@@ -91,6 +91,10 @@ var knownPrefs = []struct {
 		Desc: "heavy builds allowed at once on this machine for `commandem slot run` (1-64; unset derives 1 under 24 GB RAM or under 10 performance cores, else 2; COMMANDEM_BUILD_SLOTS wins)",
 	},
 	{
+		Key:  "workbench_pool_size",
+		Desc: "workbenches per provider for `commandem workbench take` (1-16; unset means 4)",
+	},
+	{
 		Key:  "max_fanout",
 		Desc: "worker-pool concurrency ceiling (1-16; unset inherits 6; explicit COMMANDEM_MAX_FANOUT wins)",
 	},
@@ -507,6 +511,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.BuildSlots)
 		}
 		return ""
+	case "workbench_pool_size":
+		if prefs.WorkbenchPoolSize > 0 {
+			return fmt.Sprintf("%d", prefs.WorkbenchPoolSize)
+		}
+		return ""
 	case "max_fanout":
 		if prefs.MaxFanout > 0 {
 			return strconv.Itoa(prefs.MaxFanout)
@@ -744,6 +753,12 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to %d)", value, key, buildslot.MaxSlots)
 		}
 		prefs.BuildSlots = n
+	case "workbench_pool_size":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > maxWorkbenchPool {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to %d)", value, key, maxWorkbenchPool)
+		}
+		prefs.WorkbenchPoolSize = n
 	case "max_fanout":
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > support.MaxFanoutLimit {
@@ -901,6 +916,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.AttentionDecayHours = 0
 	case "build_slots":
 		prefs.BuildSlots = 0
+	case "workbench_pool_size":
+		prefs.WorkbenchPoolSize = 0
 	case "max_fanout":
 		prefs.MaxFanout = 0
 	case "plan_human_hours_week":
@@ -1062,6 +1079,8 @@ func prefsTemplateExample(key string) string {
 		return "0"
 	case "build_slots":
 		return "2"
+	case "workbench_pool_size":
+		return "4"
 	case "max_fanout":
 		return "6"
 	case "attention_exclude_tags":

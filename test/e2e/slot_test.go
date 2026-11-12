@@ -94,3 +94,25 @@ func TestSlotRunNestedRunsDirectly(t *testing.T) {
 		t.Fatalf("nested: %d %q", code, out)
 	}
 }
+
+func TestWorkbenchTakeE2E(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	repo := c.gitRepo("poolrepo")
+	out, stderr, code := c.run("workbench", "take", "claude", "poolrepo")
+	if code != 0 {
+		t.Fatalf("take: %d %s", code, stderr)
+	}
+	path := strings.TrimSpace(out)
+	if !strings.HasSuffix(path, "poolrepo-claude-1") {
+		t.Fatalf("take must print the slot path alone on stdout, got %q", out)
+	}
+	if _, err := os.Stat(filepath.Join(path, ".git")); err != nil {
+		t.Fatalf("slot is not a worktree: %v", err)
+	}
+	_ = repo
+	jout, _, code := c.run("workbench", "take", "claude", "poolrepo", "--json")
+	if code != 0 || !strings.Contains(jout, `"agent": "claude-1"`) || !strings.Contains(jout, `"created": false`) {
+		t.Fatalf("second take should reuse: %d %s", code, jout)
+	}
+}

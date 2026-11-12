@@ -334,3 +334,10 @@ func RemoveMissing(repo, branch string) (branchKept bool, err error) {
 	}
 	return false, nil
 }
+
+// FastForward brings the worktree's branch up to trunk with --ff-only. It
+// never resets, rebases or discards: a branch with its own commits is refused.
+func FastForward(dir, trunk string) error {
+	_, err := git(dir, "merge", "--ff-only", trunk)
+	return err
+}
