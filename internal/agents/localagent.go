@@ -65,6 +65,9 @@ func (localAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 	// runAgentTurn owns the canonical session announcement after plucking the
 	// id. Returning the subprocess's session row too emitted it twice.
 	if e.Event == "session" {
+		if e.Model != "" {
+			return []ChatEvent{e}, e.Session
+		}
 		return nil, e.Session
 	}
 	return []ChatEvent{e}, e.Session
