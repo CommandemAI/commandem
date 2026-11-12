@@ -4625,7 +4625,7 @@ struct CommandemWindowView: View {
             DispatchQueue.main.async {
                 let reg = MainWindowRegistry.shared
                 if !reg.trayMinimized && reg.liveWindows().isEmpty {
-                    chatRegistry.stopAll(preserveForRelaunch: true)
+                    chatRegistry.stopAllForWindowClose()
                     TerminalRegistry.shared.stopAll()
                 }
             }

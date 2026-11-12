@@ -35,8 +35,12 @@ enum LiveChatRelaunchFile {
         }
         guard bytes.count <= byteLimit, let frame = try? JSONDecoder().decode(Frame.self, from: bytes),
               frame.version == 1, frame.tabs.count <= 128,
-              frame.recordedAt <= now.addingTimeInterval(60),
-              now.timeIntervalSince(frame.recordedAt) <= 7 * 24 * 3600 else { return nil }
+              frame.recordedAt <= now.addingTimeInterval(60) else { return nil }
+        // Expiry is a normal lifecycle outcome, not an unsafe read. A known
+        // private valid file can be replaced by fresh live observations.
+        if now.timeIntervalSince(frame.recordedAt) > 7 * 24 * 3600 {
+            return Frame(version: 1, recordedAt: now, tabs: [])
+        }
         return frame
     }
 

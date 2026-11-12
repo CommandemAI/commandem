@@ -184,6 +184,11 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let frame = await journal.take()
         XCTAssertNil(frame)
         journal.submit([tab])
+        for _ in 0..<100 {
+            if journal.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(journal.isIdleForTesting, "the count must be observed after asynchronous work quiesces")
         let count = await counter.count
         XCTAssertEqual(count, 0)
         XCTAssertTrue(issues.contains("startup_read_failed_state_preserved"))
@@ -223,6 +228,20 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let size = await counter.lastSize
         XCTAssertEqual(size, 128, "a refused extra record must not prevent the admitted records being written")
         XCTAssertTrue(issues.contains("snapshot_capacity_refused"))
+    }
+
+    func testExpiredSafeFrameAllowsFreshSnapshots() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertTrue(LiveChatRelaunchFile.write([tab], directory: root, now: Date().addingTimeInterval(-8 * 24 * 3600)))
+        let journal = LiveChatRelaunchJournal(directory: root)
+        let expired = await journal.take()
+        XCTAssertEqual(expired, [], "an expired valid frame is empty, not an unsafe read")
+        journal.submit([tab])
+        let finished = expectation(description: "fresh snapshot after expiry")
+        journal.finishForQuit { ok in XCTAssertTrue(ok); finished.fulfill() }
+        await fulfillment(of: [finished], timeout: 3)
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: root), [tab], "expiry must not disable future persistence")
     }
 
 }

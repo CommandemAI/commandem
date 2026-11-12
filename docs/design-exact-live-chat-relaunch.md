@@ -227,29 +227,35 @@ Secure reads now leave the frame intact. The journal overlays retained pending
 records over incomplete or unrelated live observations. A completed attempt
 retires its pending record and publishes the actual live state. Closed tabs,
 changed selections/privacy/settings and explicit Stop also retire their records.
-Policy/history refusals or cancellation before a start retain pending metadata
-with a reason. The existing exact-session, privacy, account, Stop and quota gates
+Policy/history refusals have a single-launch allowance: explain and retire the
+record. Cancellation before a start retains pending metadata with a reason. The existing exact-session, privacy, account, Stop and quota gates
 still run on the next launch; retained metadata is not a bypass or a claim of
 present liveness. Once-only continuation markers remain independent of frame
 retention and unchanged by this unit.
 
-Last-window teardown and termination preserve the last live record, while an
-explicit tab or global Stop discards it. Global Stop also discards records that
-have not acquired a controller yet and records arriving from an unresolved read.
-A frozen quit snapshot survives the final termination safety net. After window
+Last-window teardown preserves an exact reattachment record but clears its
+mid-turn flag, including pending records and an unresolved read. Deliberately
+closing the window never authorizes a later automatic message. Normal app quit
+keeps its distinct interrupted-turn policy; once frozen, its intent survives
+later AppKit window cleanup and the termination safety net. The production
+per-tab Stop action discards that tab's record. The internal registry-wide
+teardown can also clear pending state, but it has no production Stop All UI
+caller: the earlier report's global-Stop language described an internal test,
+not an owner-facing action. After window
 or quit cancellation, teardown owns disposition: a late recovery completion
-cannot discard a record the teardown preserved. A header-only reattachment does
-not clear the old interrupted/decision flags before any turn was sent, and an
-unknown new session cannot replace an exact pending identity.
+cannot discard a record the teardown preserved. A header-only reattachment alone does not clear pending quit intent, while a
+deliberate window close explicitly clears continuation eligibility. An unknown
+new session cannot replace an exact pending identity.
 
 Successful identical snapshots skip writes. An unresolved writer still retains
 one slot and coalesces pending updates; unknown read/write results remain
 unconfirmed rather than being overwritten or reported durable. Read failures,
 selection mismatches, closed/settings exclusions, policy refusals and start/
 readiness cancellations or failures have content-free trace reasons. A selected
-session mismatch also uses the existing interrupted card. Read failure preserves
-unknown state; this unit does not invent an automatic reset for corrupt or unsafe
-files, nor reconstruct records erased by an earlier version.
+session mismatch also uses the existing interrupted card. Read failure preserves unknown state: malformed, unsupported, unsafe and
+unreadable files are not reset. A supported, valid private frame older than seven
+days is normal expiry and loads as empty, so fresh observations can overwrite it.
+It is not a permanent refusal. Earlier erased records are not reconstructed.
 
 Retaining an old record must not renew its authority through unrelated activity.
 The frame keeps its oldest pending timestamp until retained records retire;
@@ -275,3 +281,37 @@ Final results are separate pinned processes, not a new full-native qualification
 
 Independent re-review, full qualification and installed behavior remain open.
 No land, push, installation, owner App action or real provider turn occurred.
+
+
+## Review fixes after the finding 5 checkpoint
+
+Review of `becdb8806` found three blocking behaviors. Four opposed controls
+reproduced seven assertions: an eight-day valid frame wedged future writes, a
+missing-session card repeated on another launch, and an armed launch sent after
+deliberate window closure. The unsafe-file opposite passed. After correction,
+all four passed. The first matching attempt and its diagnostic are retained as
+failed: the fixture reused startup-history state between simulated launches;
+resetting the existing test seam restored the actual fresh-process prerequisite
+without weakening any assertion. The second launch now really reattaches and
+sends no input after a deliberate close. App-quit recovery remains a separate
+healthy opposite, including AppKit window cleanup after quit freezes intent.
+
+Two further controls reproduced four assertions across policy/quota/duplicate/
+history refusal retention and the premature unsafe-read count. Refused records
+now receive one launch of allowance and are retired after the trace/card. A
+known failed read rejects fresh submissions as terminal refusal, with no queued
+writer; the test waits for idle before asserting zero writes. Both controls
+then passed. Cancellation before selection/start is still preserved, subject to
+the existing age limit; a refusal does not pin the frame indefinitely.
+
+The actual per-tab Stop control in `ChatComposerClusters.swift` calls
+`chat.stop()`, which calls recovery's non-preserving `stopped` branch and
+`journal.discard(project:namespace:)`. `discardAll()` has no owner-facing
+production entry point; it remains an internal registry-teardown helper.
+The historical test is not evidence that a Stop All UI feature exists.
+
+The final Makefile runtime gate passed all eighteen methods without skips, and
+the separate persistence cohort passed all nine methods. The earlier failed
+results remain failed and pinned. This is a private review-fix checkpoint:
+independent re-review, merge-batch qualification and installed behavior remain
+open. No owner App action, paid/provider turn, land, push or install occurred.

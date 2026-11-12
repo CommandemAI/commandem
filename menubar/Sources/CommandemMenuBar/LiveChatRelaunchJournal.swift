@@ -19,6 +19,7 @@ final class LiveChatRelaunchJournal {
     private var retainedRecordedAt: Date?
     private var discarded: Set<[Data]> = []
     private var discardLoaded = false
+    private var windowClosedBeforeLoad = false
     private var pending = false
     private var persisted: [Tab]?
     private let issue: ((String) -> Void)?
@@ -45,7 +46,8 @@ final class LiveChatRelaunchJournal {
             }
             previous = value; persisted = value
             let counts = Dictionary(grouping: value ?? [], by: { $0.identity }).mapValues { $0.count }
-            for tab in value ?? [] where !discardLoaded && !discarded.contains(Array(tab.identity.prefix(2))) {
+            for original in value ?? [] where !discardLoaded && !discarded.contains(Array(original.identity.prefix(2))) {
+                let tab = windowClosedBeforeLoad ? original.reattachOnly : original
                 if let index = retained.firstIndex(where: { $0.identity == tab.identity }) {
                     // Never turn an ambiguous disk observation into unique
                     // authority for the next launch by deduplicating it.
@@ -54,7 +56,10 @@ final class LiveChatRelaunchJournal {
                 } else { retained.append(tab) }
             }
             initialized = true; loading = nil
-            if value == nil { report("startup_read_failed_state_preserved") }
+            if value == nil {
+                pending = false // terminal refusal, not queued filesystem work
+                report("startup_read_failed_state_preserved")
+            }
             flush()
         }
     }
@@ -74,6 +79,11 @@ final class LiveChatRelaunchJournal {
         }.value
     }
 
+    func windowClosed() {
+        windowClosedBeforeLoad = true
+        retained = retained.map(\.reattachOnly); live = live.map(\.reattachOnly)
+        pending = true; prepare(); flush()
+    }
     /// A last-window teardown preserves the exact last live record, unlike Stop.
     func retain(_ tab: Tab) {
         guard retained.contains(where: { $0.identity == tab.identity }) || retained.count < 128 else {
@@ -98,6 +108,9 @@ final class LiveChatRelaunchJournal {
         pending = true; prepare(); flush()
     }
     func submit(_ tabs: [Tab]) {
+        guard !initialized || previous != nil else {
+            report("snapshot_write_refused_unknown_state"); return
+        }
         guard tabs.count <= 128 else { report("snapshot_capacity_refused"); return }
         live = tabs; pending = true
         prepare(); flush()
