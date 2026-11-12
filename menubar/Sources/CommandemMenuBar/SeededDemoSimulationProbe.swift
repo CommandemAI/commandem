@@ -303,6 +303,19 @@ enum SeededDemoSimulationProbe {
                   windows.contains(where: { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == Int(getpid()) && ($0[kCGWindowIsOnscreen as String] as? Bool) == true }) else {
                 throw SeededDemoWorkspace.Refusal(reason: "settled owned onscreen window required")
             }
+            guard let server = windows.first(where: { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == Int(getpid()) }),
+                  let boundsDictionary = server[kCGWindowBounds as String] as? [String: Any],
+                  let serverBounds = CGRect(dictionaryRepresentation: boundsDictionary as CFDictionary),
+                  let content = window.contentView, let mainScreen = NSScreen.screens.first else {
+                throw SeededDemoWorkspace.Refusal(reason: "native capture geometry unavailable")
+            }
+            let contentScreen = window.convertToScreen(content.convert(content.bounds, to: nil))
+            let contentQuartz = CGRect(x: contentScreen.minX, y: mainScreen.frame.maxY - contentScreen.maxY,
+                                       width: contentScreen.width, height: contentScreen.height)
+            let captureGeometry: [String: Any] = ["server_bounds": NSStringFromRect(serverBounds),
+                "content_quartz": NSStringFromRect(contentQuartz), "native_window_frame": NSStringFromRect(window.frame)]
+            try JSONSerialization.data(withJSONObject: captureGeometry, options: [.prettyPrinted, .sortedKeys])
+                .write(to: output.appendingPathComponent(stage.1 + "-capture-bounds.json"), options: .atomic)
             let name = "harbor-coordination-" + stage.1 + "-" + theme
             let request: [String: Any] = ["schema_version": 1, "name": name, "ordinal": index + 1,
                 "process_id": Int(getpid()), "window_id": window.windowNumber]
@@ -324,9 +337,20 @@ enum SeededDemoSimulationProbe {
                     throw SeededDemoWorkspace.Refusal(reason: "complete composited PNG required: " + name)
                 }
                 measured["width"] = bitmap.pixelsWide; measured["height"] = bitmap.pixelsHigh
-                measured["opaque_fraction"] = WindowSelfCapture.opaqueSampleFraction(bitmap)
+                let scaleX = Double(bitmap.pixelsWide) / serverBounds.width
+                let scaleY = Double(bitmap.pixelsHigh) / serverBounds.height
+                guard serverBounds.contains(contentQuartz), scaleX > 0,
+                      abs(scaleX - scaleY) < 0.01 else {
+                    throw SeededDemoWorkspace.Refusal(reason: "capture image does not match native window bounds")
+                }
+                let contentPixels = CGRect(x: (contentQuartz.minX - serverBounds.minX) * scaleX,
+                    y: (contentQuartz.minY - serverBounds.minY) * scaleY,
+                    width: contentQuartz.width * scaleX, height: contentQuartz.height * scaleY)
+                measured["raw_opaque_fraction"] = WindowSelfCapture.opaqueSampleFraction(bitmap)
+                measured["content_rect_pixels"] = NSStringFromRect(contentPixels)
+                measured["opaque_fraction"] = HarborCaptureMeasurement.opaqueFraction(bitmap, contentPixels: contentPixels)
                 measured["source"] = "external-window-composited"
-                let complete = WindowSelfCapture.opaqueSampleFraction(bitmap) >= 0.95
+                let complete = HarborCaptureMeasurement.opaqueFraction(bitmap, contentPixels: contentPixels) >= 0.95
                 measured["complete"] = complete
                 measured["diagnostic_only"] = index == 0
                 try JSONSerialization.data(withJSONObject: measured).write(to: output.appendingPathComponent(stage.1 + "-measurement.json"), options: .atomic)
