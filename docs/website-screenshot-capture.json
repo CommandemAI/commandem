@@ -159,42 +159,6 @@
       ],
       "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
     },
-    "20261105-debrief.png": {
-      "source_case": "debrief.png",
-      "source_file": "Owner-supplied installed-app window capture: debrief.png",
-      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
-      "source_revision": null,
-      "captured": "2026-11-06 owner selection; capture date not independently established",
-      "appearance": "dark",
-      "appearance_forced": null,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "png_sha256": "341f57c13994d85dfce374171845e5143a15d1f194bbc85e0cb1a0380e00ef8b",
-      "pixels": [
-        660,
-        760
-      ],
-      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
-    },
-    "20261105-launch-card.png": {
-      "source_case": "launch.png",
-      "source_file": "Owner-supplied installed-app window capture: launch.png",
-      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
-      "source_revision": null,
-      "captured": "2026-11-06 owner selection; capture date not independently established",
-      "appearance": "dark",
-      "appearance_forced": null,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "png_sha256": "4f2d1a6ccdd009264884b0387eea6c8e53736c456149e02cc441282db1a22619",
-      "pixels": [
-        700,
-        760
-      ],
-      "note": "Real window capture of Commandem on real project data. Owner selected November 6, 2026. Original pixels inspected; complete supplied frame preserved. Capture settings and provider state are unknown. Local source replacement only; rendered browser acceptance pending."
-    },
     "20261105-project-overview.png": {
       "source_case": "overview-textem-demo.png",
       "source_file": "Owner-supplied installed-app window capture: overview-textem-demo.png",
@@ -230,24 +194,6 @@
         40
       ],
       "note": "Individually inspected original pixels and resized variants. Synthetic component inputs, isolated support/defaults; no actual account or provider evidence. Local draft, not published. No numeric OCR claim. Initial clipped Debrief and Monitor originals were rejected; accepted replacements use existing complete fixture cases."
-    },
-    "20261105-usage.png": {
-      "source_case": "usage.png",
-      "source_file": "Owner-supplied installed-app window capture: usage.png",
-      "capture_entrypoint": "Owner-supplied real window capture from the installed app",
-      "source_revision": null,
-      "captured": "2026-11-06 owner selection; capture date not independently established",
-      "appearance": "dark",
-      "appearance_forced": null,
-      "stream_connected": null,
-      "contains_reconnecting": false,
-      "contains_loading": false,
-      "png_sha256": "583bebf4c9486482906c1d91b5d3d31a0a5cff7e4d9fa432a130eb9750b6473d",
-      "pixels": [
-        1525,
-        285
-      ],
-      "note": "Owner-approved real capture. November 6 publish correction: natural bottom crop; transparent rounded corners flattened to window background without padding. Plan trims three pixels from the outer rim; Usage tightly retains the complete chart panel. Cost estimates remain hidden. Unchanged edge check passes; browser acceptance recorded in publish evidence."
     }
   }
 }

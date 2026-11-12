@@ -59,7 +59,7 @@ type planCollectors struct {
 }
 
 func defaultPlanCollectors(now time.Time) planCollectors {
-	return planCollectors{
+	collectors := planCollectors{
 		roadmaps: func() ([]roadmap.MissionCard, []roadmap.CampaignCard, error) {
 			missions, campaigns, _, sourceErrors := roadmap.BoardDataChecked(roadmap.Options{})
 			return missions, campaigns, roadmap.SourceReadError(sourceErrors)
@@ -82,6 +82,25 @@ func defaultPlanCollectors(now time.Time) planCollectors {
 		resources: readPlanResourceCapacity,
 		activity:  readPlanActivity,
 	}
+	return seededDemoPlanCollectors(collectors, os.Getenv("COMMANDEM_SEEDED_DEMO") == "1")
+}
+
+// A fixture workspace is not a fixture machine or provider account. Do not
+// contact those collectors and then merely hide the measured host values.
+// Errors keep the real Plan JSON partial rather than forging empty success.
+const demoPlanUnavailable = "Not available in demo"
+
+func seededDemoPlanCollectors(collectors planCollectors, demo bool) planCollectors {
+	if !demo {
+		return collectors
+	}
+	collectors.usage = func(time.Time) (fleetUsageReport, error) {
+		return fleetUsageReport{SchemaVersion: 1, Rows: []fleetUsageRow{}}, errors.New(demoPlanUnavailable)
+	}
+	collectors.resources = func(context.Context) ([]planResourceCapacity, error) {
+		return []planResourceCapacity{}, errors.New(demoPlanUnavailable)
+	}
+	return collectors
 }
 
 func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) planSnapshot {

@@ -94,4 +94,13 @@ final class PlanScenarioTests: XCTestCase {
         doc.recordUndo(restoredIDs: [title.id])
         XCTAssertTrue(doc.undo.isEmpty)
     }
+    func testPartialSourceBannerUsesPlainSeparatorAndPreservesEveryFailure() {
+        let errors = ["usage": "unavailable", "inbox": "timed out"]
+        let text = RoadmapBoardView.partialSourceMessage(errors)
+        XCTAssertEqual(text, "Plan is partial: inbox: timed out · usage: unavailable")
+        XCTAssertFalse(text.contains("—"))
+        XCTAssertEqual(RoadmapBoardView.partialSourceMessage(["inbox": "timed out"]),
+                       "Plan is partial: inbox: timed out")
+    }
+
 }

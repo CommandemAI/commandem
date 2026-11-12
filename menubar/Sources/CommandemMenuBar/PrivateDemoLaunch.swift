@@ -16,6 +16,14 @@ enum CommandemEntry {
             FileHandle.standardError.write(Data("commandem: seeded demo workspace refused: \(reason)\n".utf8))
             exit(78)
         }
+        #if DEBUG
+        if SeededDemoWorkspace.context != nil,
+           ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1" {
+            // Before constructing the scene: keep this isolated capture's own
+            // windows separate. The normal app's tab/window policy is unchanged.
+            NSWindow.allowsAutomaticWindowTabbing = false
+        }
+        #endif
         do { try OperationLiveFixture.admitBeforeNormalApplication() }
         catch {
             let reason = (error as? OperationLiveFixture.Refusal)?.reason ?? "fixture admission failed"

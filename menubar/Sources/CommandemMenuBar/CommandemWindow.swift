@@ -4414,6 +4414,16 @@ struct CommandemWindowView: View {
                 }
             case "add": showingAdd = true
             case "project:next": stepSelection(1)
+#if DEBUG
+            // Existing live-snapshot driver: these commands affect only its
+            // isolated seeded window, never an ordinary app or owner state.
+            case "seededCapture:split" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
+                homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
+                closeWorkPane()
+                if let sel = selection { pinSecondPane(sel) }
+            case "seededCapture:single" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
+                hideSecondPane()
+#endif
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
             case "chatTab:close": CloseTabShortcut.performCurrent()
@@ -6643,6 +6653,17 @@ struct ProjectDetailView: View {
         }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
     }
 
+    /// Approved capture-only omission while the ghost-strip cause is unknown.
+    /// The normal app and ordinary seeded demo retain this complete row.
+    private var captureOmitsProjectHeader: Bool {
+        #if DEBUG
+        return SeededDemoWorkspace.context != nil
+            && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1"
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
         // Breadcrumb for the hang capture: if a freeze fires while this pane is
         // laying out, the report names the active tab (detail:chat / detail:diff
@@ -6656,49 +6677,51 @@ struct ProjectDetailView: View {
             // the title's trailing space was otherwise empty, and a path
             // shown permanently was lower value than one hover away). The
             // path survives as a tooltip and remains text-selectable there.
-            HStack(spacing: Space.md) {
-                Text(project.name).font(.title2).bold()
-                    .lineLimit(1).layoutPriority(1)
-                    .projectTitleReserve(project.name)
-                    .help(project.workingDir)
-                    .accessibilityValue(project.workingDir)
-                // Layout priority 2, with the name holding a reserved minimum
-                // (projectTitleReserve): the bar steps down to icons rather than
-                // squeeze the name hard, and the other header controls' minimum
-                // widths come off what the bar is proposed.
-                ProjectTabBar(chat: activeChat, project: project.name, tab: $state.tab)
-                    .layoutPriority(2)
-                Spacer()
-                LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
-                                   targetLabel: project.name) {
-                    localCommentTarget = .project(project.name)
+            if !captureOmitsProjectHeader {
+                HStack(spacing: Space.md) {
+                    Text(project.name).font(.title2).bold()
+                        .lineLimit(1).layoutPriority(1)
+                        .projectTitleReserve(project.name)
+                        .help(project.workingDir)
+                        .accessibilityValue(project.workingDir)
+                    // Layout priority 2, with the name holding a reserved minimum
+                    // (projectTitleReserve): the bar steps down to icons rather than
+                    // squeeze the name hard, and the other header controls' minimum
+                    // widths come off what the bar is proposed.
+                    ProjectTabBar(chat: activeChat, project: project.name, tab: $state.tab)
+                        .layoutPriority(2)
+                    Spacer()
+                    LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
+                                       targetLabel: project.name) {
+                        localCommentTarget = .project(project.name)
+                    }
+                    // All-passing checks are non-actionable status, so they ride
+                    // in the header's empty right side rather than burning a row
+                    // above the tabs. Failing checks get their own row below.
+                    if let checks = project.checkResults, !checks.isEmpty,
+                       checks.allSatisfy({ $0.ok }) {
+                        // Icon-only: the count + names live in the hover tooltip, not
+                        // a text label.
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(StatusPalette.good)
+                            .font(.caption)
+                            .contentShape(Rectangle())
+                            .help("\(checks.count) passing: " + checks.map(\.name).joined(separator: ", "))
+                            .accessibilityLabel("\(checks.count) checks passing: "
+                                + checks.map(\.name).joined(separator: ", "))
+                    }
+                    if let trailing { trailing }
                 }
-                // All-passing checks are non-actionable status, so they ride
-                // in the header's empty right side rather than burning a row
-                // above the tabs. Failing checks get their own row below.
-                if let checks = project.checkResults, !checks.isEmpty,
-                   checks.allSatisfy({ $0.ok }) {
-                    // Icon-only: the count + names live in the hover tooltip, not
-                    // a text label.
-                    Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(StatusPalette.good)
-                        .font(.caption)
-                        .contentShape(Rectangle())
-                        .help("\(checks.count) passing: " + checks.map(\.name).joined(separator: ", "))
-                        .accessibilityLabel("\(checks.count) checks passing: "
-                            + checks.map(\.name).joined(separator: ", "))
-                }
-                if let trailing { trailing }
+                // Owner, 2026-10-06: "too much wasted spacing... should be much
+                // tighter... same height as the sidebar menu." The unqualified
+                // .padding() applied SwiftUI's full default inset on all four
+                // sides (~16-20pt); the sidebar's own ProjectRow carries NO
+                // extra padding of its own at all. This does not fully close the
+                // gap on its own -- .title2 is an inherently taller glyph than
+                // the sidebar's row text -- but it removes the padding most of
+                // the excess height actually was.
+                .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             }
-            // Owner, 2026-10-06: "too much wasted spacing... should be much
-            // tighter... same height as the sidebar menu." The unqualified
-            // .padding() applied SwiftUI's full default inset on all four
-            // sides (~16-20pt); the sidebar's own ProjectRow carries NO
-            // extra padding of its own at all. This does not fully close the
-            // gap on its own -- .title2 is an inherently taller glyph than
-            // the sidebar's row text -- but it removes the padding most of
-            // the excess height actually was.
-            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
 
 			if let budget = project.tokenBudget, budget.limit > 0 {
 				VStack(alignment: .leading, spacing: 5) {

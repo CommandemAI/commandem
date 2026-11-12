@@ -2341,8 +2341,20 @@ final class CommandemChat {
                authorizeProjectPrivacy: Bool = false,
                callerFile: String = #fileID, callerLine: Int = #line) {
         if SeededDemoWorkspace.active {
-            lastError = "Demo workspace: provider connections are disabled. Local planning, files and Git remain available."
-            return
+            guard let demo = SeededDemoWorkspace.context, demo.simulation != nil else {
+                lastError = "Demo workspace: provider connections are disabled. Local planning, files and Git remain available."
+                return
+            }
+            do {
+                try demo.admitSimulationStart(commandemPath: commandemPath, project: project,
+                    preferenceKey: registryPreferenceKey, agent: agent, registeredAgent: registryAgent,
+                    mode: mode, resume: resume, fork: fork, model: model, effort: effort, account: account,
+                    workbench: workbench, noSeed: noSeed, ephemeral: privacyMode.usesEphemeralRetention,
+                    handoff: handoffFromSession != nil || handoffFromAgent != nil)
+            } catch {
+                lastError = "Demo simulation refused before launch: " + String(describing: error)
+                return
+            }
         }
         // Name the code path that asked for this start, so every KEPT/CLEARED/
         // REPLACED trace line says WHY the chat restarted (2026-09-25: this
@@ -3993,6 +4005,27 @@ final class CommandemChat {
             && !tierRoutingPending && pendingDemotionContext == nil
             && (matrixBridgeWrite?.phase != .armed || matrixBridgeDestinationMatches())
     }
+
+    #if DEBUG
+    func seededSimulationNamedAvailability() -> [String: Any] {
+        guard SeededDemoWorkspace.context?.simulation != nil,
+              ProcessInfo.processInfo.environment[SeededDemoSimulationProbe.environmentKey] == "1" else { return [:] }
+        return ["provider": registryAgent, "preference_key": registryPreferenceKey,
+                "connected": connected, "loading": loading, "busy": busy,
+                "ready_generation_matches": namedAnnounceReadyGeneration == generation,
+                "process_running": process?.isRunning == true, "has_stdin": stdin != nil,
+                "quota_hold": quotaHold != nil, "confirmation": pendingConfirm != nil,
+                "plan": pendingPlan != nil, "incognito": incognitoActive,
+                "ephemeral": lastStartArgs?.privacyMode.usesEphemeralRetention == true,
+                "tier_routing": tierRoutingPending, "demotion_pending": pendingDemotionContext != nil,
+                "matrix_armed": matrixBridgeWrite?.phase == .armed,
+                "matrix_matches": matrixBridgeDestinationMatches(),
+                "can_accept": canAcceptNamedAnnounce, "is_running": isRunning,
+                "session": sessionID ?? "", "message_count": messages.count,
+                "last_error": lastError ?? "",
+                "messages": messages.map { ["role": $0.role, "text_prefix": String($0.text.prefix(512))] }]
+    }
+    #endif
 
     var canStartMountedNamedAnnounce: Bool {
         !everStarted && generation == 0 && process == nil && !connected && !busy

@@ -966,7 +966,10 @@ struct ProjectOverviewModel: Equatable {
         let changes: OverviewSource<OverviewChanges> = {
             // Finished runs come from receipts; if that source failed, say so instead of
             // showing news alone as if no run ever finished.
-            guard let receipts else { return .unavailable("Run receipts could not be read. " + (i.receipts.reason ?? "")) }
+            guard let receipts else {
+                let reason = i.receipts.reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return .unavailable(reason.isEmpty ? "Run receipts could not be read." : reason)
+            }
             let finished: [OverviewChange] = receipts
                 .compactMap { r in OverviewDates.parse(r.finishedAt).map { (r, $0) } }
                 .sorted { $0.1 > $1.1 }

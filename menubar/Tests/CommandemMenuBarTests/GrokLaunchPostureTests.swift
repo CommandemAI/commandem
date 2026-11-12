@@ -29,4 +29,18 @@ final class GrokLaunchPostureTests: XCTestCase {
                                                  fork: false, model: "", effort: "default", agent: "codex")
         XCTAssertEqual(args, ["chat", "--agent", "codex", "--mode", "plan", "p"])
     }
+    func testSettingsDisclosureMatchesTheQualifiedGrokChatLaunch() {
+        let args = CommandemChat.launchArguments(project: "p", mode: "default", resume: nil,
+            fork: false, model: "", effort: "default", agent: "grok")
+        XCTAssertTrue(args.contains("--approve"), "The disclosure is checked against the actual watched route")
+        let text = SettingsWindowView.grokSupportSummary.lowercased()
+        XCTAssertTrue(text.contains("experimental"))
+        XCTAssertTrue(text.contains("chat"))
+        XCTAssertTrue(text.contains("approval"))
+        XCTAssertFalse(text.contains("not a chat provider"))
+        XCTAssertFalse(text.contains("terminal dispatch only"))
+        XCTAssertTrue(text.contains("no model catalog"))
+        XCTAssertTrue(text.contains("account profiles"))
+    }
+
 }
