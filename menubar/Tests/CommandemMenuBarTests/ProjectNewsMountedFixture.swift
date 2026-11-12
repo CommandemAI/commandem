@@ -317,6 +317,72 @@ final class ProjectNewsMountedFixture {
         throw Failure(description: "No installed mission/\(missionIndex) document link found to scroll to")
     }
 
+    /// Selects the Mission at zero-based `index` through the project Missions
+    /// list's REAL click path: a synthesized mouse-down on that Mission's line
+    /// in the actual `PlanMissionsTextView` (the same `mouseDown` -> `onSelect`
+    /// route a user click takes). The list renders one line per Mission and the
+    /// selected Mission's tasks live in the details panel.
+    func selectMissionInList(_ index: Int) throws {
+        let id = project + "\t" + String(index + 1)
+        guard let tv = views().compactMap({ $0 as? PlanMissionsTextView }).first,
+              let storage = tv.textStorage, let layout = tv.layoutManager, let container = tv.textContainer else {
+            throw Failure(description: "No installed Missions list (PlanMissionsTextView) found")
+        }
+        var found: NSRange?
+        storage.enumerateAttribute(PlanMissionsDoc.missionIDAttr, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            guard (value as? String) == id else { return }
+            found = range; stop.pointee = true
+        }
+        guard let range = found else {
+            throw Failure(description: "Mission \(index) has no line in the installed Missions list")
+        }
+        let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: range.location, length: 1), actualCharacterRange: nil)
+        let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+        let origin = tv.textContainerOrigin
+        let inView = NSPoint(x: rect.minX + origin.x + 4, y: rect.midY + origin.y)
+        let inWindow = tv.convert(inView, to: nil)
+        guard let event = NSEvent.mouseEvent(with: .leftMouseDown, location: inWindow, modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: window.windowNumber, context: nil,
+                                             eventNumber: 0, clickCount: 1, pressure: 1) else {
+            throw Failure(description: "Could not synthesize the Missions list click")
+        }
+        var clicked: String?
+        let prior = tv.onSelect
+        tv.onSelect = { clicked = $0; prior($0) }
+        tv.mouseDown(with: event)
+        tv.onSelect = prior
+        guard clicked == id else {
+            throw Failure(description: "Missions list click selected \(clicked ?? "nothing"), wanted \(id)")
+        }
+        for _ in 0..<20 { settle() }
+    }
+
+    /// Opens the selected Mission's "Add task…" field in the details panel.
+    /// SwiftUI buttons inside the panel's ScrollView expose no accessibility
+    /// label, so the button is identified structurally: the panel is the
+    /// right-hand HostingScrollView, its checklist precedes its comments, and
+    /// both add affordances are the only short (caption-height, wider than a
+    /// glyph) buttons in it, so the HIGHER of the two is "Add task…".
+    func openInspectorAddTaskField() throws {
+        let all = views()
+        guard let panel = all.filter({ String(describing: type(of: $0)) == "HostingScrollView" })
+                .max(by: { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }) else {
+            throw Failure(description: "No details panel (HostingScrollView) mounted")
+        }
+        let panelFrame = panel.convert(panel.bounds, to: nil)
+        let candidates = all.compactMap { $0 as? NSButton }.filter {
+            let f = $0.convert($0.bounds, to: nil)
+            return String(describing: type(of: $0)) == "SwiftUIAppKitButton" && panelFrame.contains(f)
+                && f.height <= 14 && f.width > 30
+        }.sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
+        guard let button = candidates.first else {
+            throw Failure(description: "No Add task button in the details panel")
+        }
+        button.performClick(nil)
+        settle()
+    }
+
     func liveDraftField(placeholder: String) throws -> NSTextField {
         let matches = views().compactMap { $0 as? NSTextField }
             .filter { $0.isEditable && $0.placeholderString == placeholder }

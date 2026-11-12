@@ -45,7 +45,10 @@ final class PlanMissionsListTests: XCTestCase {
             .deletingLastPathComponent().appendingPathComponent("Sources/CommandemMenuBar/RoadmapBoardView.swift")
         let src = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(src.contains(#"@AppStorage("commandem.plan.view") private var modeRaw = PlanViewMode.missions.rawValue"#))
-        XCTAssertTrue(src.contains(#"@AppStorage("commandem.plan.showDone") private var showDone = false"#))
+        XCTAssertTrue(src.contains(#"@AppStorage("commandem.plan.showDone") private var planShowDone = false"#))
+        XCTAssertTrue(src.contains(#"@AppStorage("commandem.projectMissions.showDone") private var projectShowDone = false"#),
+                      "the per-project Missions tab keeps its own Show Done key")
+        XCTAssertTrue(src.contains("projectScope == nil ? planShowDone : projectShowDone"), "Plan reads/writes its own key")
         XCTAssertTrue(src.contains("case Mode.table.rawValue: tableView"), "Table stays a full, unchanged implementation")
         XCTAssertTrue(src.contains("default: missionsView"), "an unknown saved value resolves to the default, like PlanViewMode.resolve")
     }

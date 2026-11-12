@@ -94,10 +94,13 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		}
 		if jsonOut {
 			out := struct {
-				Agent                string                                   `json:"agent"`
-				Efforts              map[string][]string                      `json:"efforts,omitempty"`
-				Models               []string                                 `json:"models"`
-				Catalog              []claudesrc.ModelEntry                   `json:"catalog,omitempty"`
+				Agent   string                 `json:"agent"`
+				Efforts map[string][]string    `json:"efforts,omitempty"`
+				Models  []string               `json:"models"`
+				Catalog []claudesrc.ModelEntry `json:"catalog,omitempty"`
+				// Additive: "available" when the CLI's cache listed models,
+				// else "empty" (cache missing or unreadable).
+				CatalogStatus        string                                   `json:"catalog_status"`
 				AliasTargets         map[string]claudesrc.ModelAliasTarget    `json:"alias_targets,omitempty"`
 				ProviderAliasTargets map[string]claudesrc.ProviderAliasTarget `json:"provider_alias_targets,omitempty"`
 				FetchedAt            string                                   `json:"fetched_at,omitempty"`
@@ -109,6 +112,10 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 			}
 			if out.Models == nil {
 				out.Models = []string{}
+			}
+			out.CatalogStatus = "empty"
+			if len(out.Models) > 0 || len(out.Catalog) > 0 {
+				out.CatalogStatus = "available"
 			}
 			b, _ := json.MarshalIndent(out, "", "  ")
 			fmt.Println(string(b))
@@ -674,6 +681,15 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		// (~/.grok/docs/user-guide/02-authentication.md, "Credential
 		// storage": `<GROK_HOME>/auth.json`) and NEVER opens or reads it.
 		return emitJSON(agentaccount.GrokStatus(profileHome).Report(agent, accountName))
+	case "muse":
+		// EXPERIMENTAL: `muse usage --json` (no model turn), classified without
+		// keeping its body. An unrunnable probe is reported, never guessed.
+		status, err := museAccountStatus(ctx)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Muse sign-in could not be confirmed:", err.Error())
+			return 1
+		}
+		return emitJSON(status.Report(agent, accountName))
 	case "codex":
 		command = codexbin.CommandAt(ctx, profileHome, "login", "status")
 	case "claude":
@@ -685,7 +701,7 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		command = exec.CommandContext(ctx, bin, "auth", "status", "--json")
 		command.Env = claudebin.CleanEnvAt(profileHome)
 	default:
-		fmt.Fprintln(os.Stderr, "Account check supports native claude/codex sign-in, local gemini configuration, and experimental grok credential-file presence; use the Antigravity model check for its connection.")
+		fmt.Fprintln(os.Stderr, "Account check supports native claude/codex sign-in, local gemini configuration, experimental grok credential-file presence, and experimental muse usage probing; use the Antigravity model check for its connection.")
 		return 2
 	}
 	output, err := command.CombinedOutput()

@@ -84,6 +84,9 @@ struct ChatRowActions {
     /// (OptionDraftMerge) instead of only writing on an explicit send.
     /// Owner, 2026-10-21: owner decision
     var onOptionsSelectionChanged: (([String]) -> Void)? = nil
+    /// An operator-note card's sender-name link: show the sending tab. Only
+    /// offered while that tab is open; nil in fixtures.
+    var openSenderTab: ((OperatorNoteSender.TabTarget) -> Void)? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -151,6 +154,7 @@ private struct ToolResultImagePreview: View {
 // ChatRowActions). Apply with `.equatable()` at the use site.
 struct ChatMessageRow: View, Equatable {
     @Environment(\.chatAgentName) private var agentName
+    @Environment(\.transcriptLook) private var look
     let message: CommandemChat.ChatMessage
     // Global appearance prefs, passed as values so a pref change flows in
     // as a data change (and anything else leaves the row untouched).
@@ -359,8 +363,8 @@ struct ChatMessageRow: View, Equatable {
     // sits left-aligned (like an assistant bubble) but styled apart. Spins
     // until the answer lands; an error renders inline (never an alert).
     private var sidecarRow: some View {
-        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
-                                   design: ChatAppearancePrefs.design(fontDesignName))
+        let chatFont = look.font(size: ChatAppearancePrefs.size(fontSizeName),
+                                design: ChatAppearancePrefs.design(fontDesignName))
         let hasAnswer = message.sidecarAnswer != nil
         return HStack {
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -611,8 +615,8 @@ struct ChatMessageRow: View, Equatable {
         // Prefs-driven look: solid blue by default; font design/size
         // apply to prose (MarkdownText inherits the ambient font; code
         // blocks stay monospaced by their own design, which is correct).
-        let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
-                                   design: ChatAppearancePrefs.design(fontDesignName))
+        let chatFont = look.font(size: ChatAppearancePrefs.size(fontSizeName),
+                                design: ChatAppearancePrefs.design(fontDesignName))
         let sentColor = ChatAppearancePrefs.color(bubbleColorName)
         let flat = bubbleColorName == "None"
         // Fold huge content by default (bounds the per-row layout cost that
@@ -620,10 +624,13 @@ struct ChatMessageRow: View, Equatable {
         // full for copy/select.
         let isLong = Self.shouldFold(text)
         let shown = (isLong && !toolExpanded) ? Self.foldedPreview(text) : text
+        // A recognised operator note paints as a card (display only); the
+        // document renderer makes the same decision via the same helper.
+        let noteCard = OperatorNoteCard.card(for: message)
         return HStack {
             if isUser && !flat { Spacer(minLength: 48) }
             VStack(alignment: isUser && !flat ? .trailing : .leading, spacing: 2) {
-                if showSenderHeader || (isUser && presentation.caption != nil) {
+                if noteCard == nil, showSenderHeader || (isUser && presentation.caption != nil) {
                     // A tinted dot + name, matching the document renderer. The
                     // 2pt VStack spacing plus this padding give a little more
                     // breathing room to the bubble than the doc's cramped gap.
@@ -639,7 +646,16 @@ struct ChatMessageRow: View, Equatable {
                     .accessibilityHidden(true)
                 }
                 Group {
-                    if isSystem {
+                    if let noteCard, isUser {
+                        OperatorNoteCardView(
+                            card: noteCard, sender: OperatorNoteSender.resolve(card: noteCard),
+                            timestamp: message.timestamp, expanded: toolExpanded,
+                            bodySize: ChatAppearancePrefs.size(fontSizeName),
+                            design: ChatAppearancePrefs.design(fontDesignName),
+                            onToggle: { actions.toggleTool(message.id) },
+                            onReply: { actions.copyToComposer(noteCard.replyDraft) },
+                            onOpenTab: actions.openSenderTab)
+                    } else if isSystem {
                         Text(shown)
                             .textSelection(.enabled)
                             .font(.caption)
@@ -650,8 +666,8 @@ struct ChatMessageRow: View, Equatable {
                                      menu: { AnyView(self.menuItems) })
                             .font(chatFont)
                             .foregroundStyle(flat ? Color.primary : Color.white)
-                            .padding(EdgeInsets(top: Space.sm, leading: Space.md,
-                                                bottom: Space.sm, trailing: Space.md))
+                            .padding(EdgeInsets(top: Space.sm * look.densityScale, leading: Space.md,
+                                                bottom: Space.sm * look.densityScale, trailing: Space.md))
                             .background(sentColor,
                                         in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                     } else {
@@ -661,8 +677,8 @@ struct ChatMessageRow: View, Equatable {
                                         load: actions.copyToComposer,
                                         selectionChanged: actions.onOptionsSelectionChanged))
                             .font(chatFont)
-                            .padding(EdgeInsets(top: Space.sm, leading: Space.md,
-                                                bottom: Space.sm, trailing: Space.md))
+                            .padding(EdgeInsets(top: Space.sm * look.densityScale, leading: Space.md,
+                                                bottom: Space.sm * look.densityScale, trailing: Space.md))
                             .background(flat ? Color.clear : Color.gray.opacity(0.22),
                                         in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                     }
@@ -670,7 +686,7 @@ struct ChatMessageRow: View, Equatable {
                 .contextMenu {
                     menuItems
                 }
-                if isLong {
+                if isLong, noteCard == nil {
                     Button(toolExpanded ? "Show less" : "Show full message") {
                         actions.toggleTool(message.id)
                     }
@@ -1000,6 +1016,7 @@ struct ChatThinkingIndicator: View, Equatable {
 /// gone and the header is constant across flushes. Equatable so a
 /// thinking-only delta (or any other transcript change) skips it.
 struct ChatStreamingBubble: View, Equatable {
+    @Environment(\.transcriptLook) private var look
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text == rhs.text && lhs.fontDesignName == rhs.fontDesignName
             && lhs.fontSizeName == rhs.fontSizeName && lhs.groupedWithPrevious == rhs.groupedWithPrevious
@@ -1019,8 +1036,8 @@ struct ChatStreamingBubble: View, Equatable {
 
     var body: some View {
         let size = ChatAppearancePrefs.size(fontSizeName)
-        let chatFont = Font.system(size: size,
-                                   design: ChatAppearancePrefs.design(fontDesignName))
+        let chatFont = look.font(size: size,
+                                design: ChatAppearancePrefs.design(fontDesignName))
         let t = LiveTextCap.tail(text)
         return HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 7) {
@@ -1040,6 +1057,7 @@ struct ChatStreamingBubble: View, Equatable {
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
                 Text(t.shown)
+                    .lineSpacing(look.lineSpacingPoints)
                     .font(chatFont)
                     .textSelection(.enabled)
             }
@@ -1148,6 +1166,7 @@ struct ChatTodoPanel: View {
 
 
 struct ChatTranscriptView: View, Equatable {
+    @Environment(\.transcriptLook) private var look
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @AppStorage(ChatAutoScrollPrefs.key) private var autoScrollMode = ChatAutoScrollPrefs.defaultMode
     let project: String
@@ -1639,7 +1658,7 @@ struct ChatTranscriptView: View, Equatable {
                     ChatSavedHistoryControls(history: history, onLatest: { jumpToLatest(proxy) })
                 }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 10 * look.densityScale) {
                     // Earlier-history expander: rendering 150
                     // historical messages on initial load was the
                     // user's "still laggy for certain projects"
@@ -2143,7 +2162,32 @@ extension ChatPaneView {
                 model.pendingWindowCommand = "context"
             },
             resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() },
-            onOptionsSelectionChanged: { applyOptionsSelection($0) })
+            onOptionsSelectionChanged: { applyOptionsSelection($0) },
+            openSenderTab: { openSenderTab($0) })
+    }
+
+    /// Select the sender's tab (the card header link). Same pane or another
+    /// pane of this project; a sender in another project is named, not
+    /// followed (switching project from a chat row is not this link's job).
+    func openSenderTab(_ target: OperatorNoteSender.TabTarget) {
+        guard target.project == project else {
+            model.flash("That tab belongs to \(target.project).")
+            return
+        }
+        let pane = ChatTabStore.currentOwner(of: target.preferenceKey)
+            ?? ChatRegistry.basePaneKey(target.preferenceKey)
+        let tabs = ChatTabStore.state(for: pane)
+        guard let id = tabs.ids.first(where: {
+            ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane) == target.preferenceKey
+        }) else {
+            model.flash("The sender's tab is no longer open.")
+            return
+        }
+        guard ComposerFlushRegistry.flushIfMounted(chatNamespace) else {
+            model.flash("Preserve conflicting editor drafts before switching tabs.")
+            return
+        }
+        ChatTabStore.select(id, in: pane)
     }
 
     /// Live-merges one `options-multi` block's current checked selection into

@@ -273,6 +273,10 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
     @AppStorage(ChatBackgroundCatalog.key) private var chatBackground = "none"
     @AppStorage(ChatAppearancePrefs.designKey) private var chatFontDesign = "System"
+    @AppStorage(TranscriptLookPrefs.familyKey) private var transcriptFamilyRaw = ""
+    @AppStorage(TranscriptLookPrefs.lineSpacingKey) private var transcriptLineSpacingRaw = ""
+    @AppStorage(TranscriptLookPrefs.wrapCodeKey) private var transcriptWrapCode = false
+    @AppStorage(TranscriptLookPrefs.densityKey) private var transcriptDensityRaw = ""
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
     @AppStorage(ChatAppearancePrefs.senderKey) private var chatShowSender = true
@@ -738,6 +742,23 @@ struct SettingsWindowView: View {
                 Picker("Font", selection: $chatFontDesign) {
                     ForEach(ChatAppearancePrefs.fontDesigns, id: \.self) { Text($0).tag($0) }
                 }
+                TranscriptFamilySettingsRow(familyRaw: $transcriptFamilyRaw, design: chatFontDesign)
+                Picker("Line spacing", selection: Binding(
+                    get: { (TranscriptLookPrefs.LineSpacing(rawValue: transcriptLineSpacingRaw) ?? .default).rawValue },
+                    set: { transcriptLineSpacingRaw = $0 })) {
+                    ForEach(TranscriptLookPrefs.LineSpacing.allCases, id: \.rawValue) {
+                        Text($0.label + " (\(Int($0.points)) pt)").tag($0.rawValue)
+                    }
+                }
+                Picker("Transcript density", selection: Binding(
+                    get: { (TranscriptLookPrefs.Density(rawValue: transcriptDensityRaw) ?? .default).rawValue },
+                    set: { transcriptDensityRaw = $0 })) {
+                    ForEach(TranscriptLookPrefs.Density.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                }
+                Toggle("Wrap code in the conversation", isOn: $transcriptWrapCode)
+                Text("Font family replaces the font design for message text; code stays monospaced. Transcript density spaces messages apart and is separate from the app-wide Control Density. Wrapping is display-only: copied and exported code is unchanged.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Picker("Text size", selection: $chatFontSize) {
                     ForEach(ChatAppearancePrefs.fontSizes, id: \.self) { Text($0 + "%").tag($0) }
                 }
@@ -1161,6 +1182,8 @@ struct SettingsWindowView: View {
         ControlDensityPrefs.key,
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey, ChatAutoScrollPrefs.key,
+        TranscriptLookPrefs.familyKey, TranscriptLookPrefs.lineSpacingKey,
+        TranscriptLookPrefs.wrapCodeKey, TranscriptLookPrefs.densityKey,
         ChatTabFallbackPrefs.key,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
@@ -1244,6 +1267,7 @@ struct SettingsWindowView: View {
         ProjectSectionMemory.key,                  // per-project last pane in Plan/Monitor/Review (view state)
         "commandem.planSort",                     // Plan board sort mode (view state)
         "commandem.plan.view", "commandem.plan.scope", "commandem.plan.showDone", // Plan workspace state
+        "commandem.projectMissions.showDone",     // project Missions tab Show Done (view state)
         "commandem.plan.theater", "commandem.plan.groupByTheater", // Plan theater filter/grouping (view state)
 		"commandem.experimentsSuite",              // one-shot deep-link navigation state
         NotificationCenterStore.seenDefaultsKey,       // notification state, not a preference

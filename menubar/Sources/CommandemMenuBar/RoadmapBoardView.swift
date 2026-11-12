@@ -71,8 +71,28 @@ struct RoadmapBoardView: View {
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
     var previewGateEntries: [String: CommandemGate.Entry]? = nil
+    /// Project scope (Project > Missions, Mission m-8ec6871c): the SAME Missions
+    /// document and details panel, limited to one project's Missions. The fleet
+    /// chrome (scope rail, Active now, capacity, scenario, queue, Operation footer,
+    /// the view toggle) is not shown; the host owns the title and list/board toggle.
+    var projectScope: String? = nil
+    /// Project-only sections of the details panel (checklist, history, campaign,
+    /// trust, design), supplied by the host so the existing implementations are
+    /// mounted once for the selected Mission instead of being copied here.
+    var projectExtras: ((CommandemRoadmapBoard.Mission) -> AnyView)? = nil
+    /// The host bumps this when it changed the roadmap, so the list refreshes now.
+    var reloadToken = 0
+    /// Selection the host wants (a campaign link, a jump); applied when it changes.
+    var externalSelectID: String? = nil
+    /// Called when this view's refresh saw the project's Missions change (so the host
+    /// can refresh its tiles and Next card), and when the owner selects a line.
+    var onProjectChanged: (() -> Void)? = nil
+    var onProjectSelect: ((String?) -> Void)? = nil
 #if DEBUG
     var previewOperationSelectionProbe: OperationBoardSelectionProbe? = nil
+    /// Hermetic seam (roadmap comment sheet tests): the same fake local-read
+    /// dependencies RoadmapView's own sheet accepts, honoured only in preview.
+    var localCommentThreadFixture: LocalCommentThreadFixtureDependencies? = nil
 #endif
     // Per-view test-only input; nil keeps the existing production .task path.
     var refreshFixture: CommandemRoadmapBoard.RefreshFixture? = nil
@@ -99,7 +119,18 @@ struct RoadmapBoardView: View {
     @AppStorage("commandem.plan.view") private var modeRaw = PlanViewMode.missions.rawValue
     // Missions list: Done stays out of the calm list until asked for. A display
     // preference like modeRaw, written only on an explicit click.
-    @AppStorage("commandem.plan.showDone") private var showDone = false
+    @AppStorage("commandem.plan.showDone") private var planShowDone = false
+    // The project tab keeps its own Show Done choice: the fleet Plan's Done filter
+    // and one project's tab are different questions.
+    @AppStorage("commandem.projectMissions.showDone") private var projectShowDone = false
+    private var showDone: Bool {
+        get { projectScope == nil ? planShowDone : projectShowDone }
+        nonmutating set { if projectScope == nil { planShowDone = newValue } else { projectShowDone = newValue } }
+    }
+    @State private var projectSort: RoadmapSortMode = .workflow
+    @State private var lastProjectCards: [CommandemRoadmapBoard.Mission]?
+    @State private var noteExpanded: Set<String> = []
+    private var inProject: Bool { projectScope != nil }
     @State private var launchTarget: CommandemRoadmapBoard.Mission?
     @State private var pendingDelete: CommandemRoadmapBoard.Mission?
     @State private var pendingTracker: CommandemRoadmapBoard.Mission?
@@ -123,7 +154,9 @@ struct RoadmapBoardView: View {
     // Plan board has no one project to scope it to (unlike the per-project
     // Roadmap pane's RoadmapSortPrefs).
     @AppStorage("commandem.planSort") private var planSortRaw = RoadmapSortMode.workflow.rawValue
-    private var planSort: RoadmapSortMode { RoadmapSortMode(rawValue: planSortRaw) ?? .workflow }
+    private var planSort: RoadmapSortMode {
+        inProject ? projectSort : (RoadmapSortMode(rawValue: planSortRaw) ?? .workflow)
+    }
     @State private var selectedCardID: String?
     // Operation selection is independent of the single Mission inspector.
     // These retained identities never fall back to a mutable row index.
@@ -190,6 +223,14 @@ struct RoadmapBoardView: View {
     /// Table, Kanban, Timeline and Dependencies keep their exact scope.
     private func scopedCards(includingDone: Bool) -> [CommandemRoadmapBoard.Mission] {
         var scoped: [CommandemRoadmapBoard.Mission]
+        if let project = projectScope {
+            // Project tab: this project's Missions, the caller's sort, the typed
+            // query as a filter. Done follows Show Done (or a query).
+            scoped = PlanMissionsDoc.projectScoped(cards, project: project, showDone: includingDone,
+                                                   query: searchText)
+            guard planSort != .workflow else { return scoped }
+            return RoadmapSortMenu.sorted(scoped, keys: { Self.cardSortKey($0) }, mode: planSort)
+        }
         switch scopeKey {
         case "active":
             scoped = cards.filter {
@@ -286,6 +327,7 @@ struct RoadmapBoardView: View {
                 TextField("Find mission or campaign", text: $searchText)
                     .textFieldStyle(.plain)
                     .onSubmit {
+                        guard !inProject else { return }
                         let visible = Array(searchHits.prefix(8))
                         if visible.indices.contains(searchSelection) {
                             open(visible[searchSelection])
@@ -318,10 +360,42 @@ struct RoadmapBoardView: View {
                 .fill(Color.secondary.opacity(0.10)))
     }
     private var planSortMenu: some View {
-            RoadmapSortMenuView(mode: Binding(
-                get: { planSort },
-                set: { planSortRaw = $0.rawValue }), iconOnly: true,
-                stepUnavailable: !stepsAvailable)
+        Group {
+            if let project = projectScope {
+                // Same menu and per-project preference the old tab used.
+                RoadmapSortMenuView(mode: Binding(
+                    get: { projectSort },
+                    set: { projectSort = $0; RoadmapSortPrefs.set(project, $0) }),
+                    showsManual: false, activityUnavailable: true)
+            } else {
+                RoadmapSortMenuView(mode: Binding(
+                    get: { planSort },
+                    set: { planSortRaw = $0.rawValue }), iconOnly: true,
+                    stepUnavailable: !stepsAvailable)
+            }
+        }
+    }
+    /// Project tab toolbar: search (filters the list), sort, refresh. The host
+    /// header above it carries the title and the list/board toggle.
+    private var projectHeader: some View {
+        HStack(spacing: Space.sm) {
+            if working { ProgressView().controlSize(.small) }
+            HStack(spacing: Space.xs) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Find mission", text: $searchText).textFieldStyle(.plain)
+                    .accessibilityIdentifier("plan.project.search")
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain).help("Clear search")
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            .frame(maxWidth: 260, minHeight: 26)
+            .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.10)))
+            Spacer(minLength: 0)
+            planSortMenu
+            planRefreshButton
+        }
     }
     private var planModePicker: some View {
             Picker("", selection: $modeRaw) {
@@ -399,20 +473,22 @@ struct RoadmapBoardView: View {
         let _ = RenderWatch.tick("RoadmapBoard")
         let _ = installRowActions()
         VStack(alignment: .leading, spacing: Space.md) {
-            planHeader
+            if inProject { projectHeader } else { planHeader }
 
-            if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !inProject, !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchResults
             }
 
             planStatusLine
-            if planContextState == .available && !activeNow.isEmpty {
+            if !inProject, planContextState == .available && !activeNow.isEmpty {
                 ActiveNowSection(items: activeNow, onAction: openActive)
             }
-            if planContextState == .available && (!capacityRows.isEmpty || !resourceCapacityRows.isEmpty) { capacityStrip }
+            if !inProject, planContextState == .available && (!capacityRows.isEmpty || !resourceCapacityRows.isEmpty) { capacityStrip }
 
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
+            } else if inProject {
+                projectBody
             } else if cards.isEmpty && campaigns.isEmpty {
                 ContentUnavailableCompat(
                     title: "No roadmap items yet",
@@ -422,12 +498,12 @@ struct RoadmapBoardView: View {
             } else {
                 planBody
             }
-            if !loading && !cards.isEmpty { operationFooter }
+            if !inProject, !loading && !cards.isEmpty { operationFooter }
         }
-        .padding(embedded ? 0 : (inPane ? Space.md : 18))
-        .frame(minWidth: embedded || inPane ? nil : 980, idealWidth: embedded || inPane ? nil : 1160,
-               minHeight: inPane ? nil : (embedded ? 340 : 560), idealHeight: inPane ? nil : (embedded ? 440 : 620),
-               maxHeight: inPane ? .infinity : (embedded ? 520 : nil))
+        .padding(inProject ? 0 : (embedded ? 0 : (inPane ? Space.md : 18)))
+        .frame(minWidth: embedded || inPane || inProject ? nil : 980, idealWidth: embedded || inPane || inProject ? nil : 1160,
+               minHeight: inPane || inProject ? nil : (embedded ? 340 : 560), idealHeight: inPane || inProject ? nil : (embedded ? 440 : 620),
+               maxHeight: inPane || inProject ? .infinity : (embedded ? 520 : nil))
         .confirmationDialog(pendingQueue.map { "Queue \($0.cards.count) mission\($0.cards.count == 1 ? "" : "s") as agent tasks?" } ?? "",
                             isPresented: Binding(get: { pendingQueue != nil },
                                                  set: { if !$0 { pendingQueue = nil } }),
@@ -490,16 +566,12 @@ struct RoadmapBoardView: View {
             Text("This creates a GitHub issue from the Mission and links it. Nothing runs.")
         }
         .sheet(item: $localCommentTarget) { target in
-            LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
-                var index = localCommentCounts[target.project] ?? LocalCommentCountIndex()
-                index.counts[target.countKey] = count
-                localCommentCounts[target.project] = index
-                knownCommentTargets[target.project, default: []].insert(target.countKey)
-            }
+            commentSheet(target)
         }
         .onChange(of: searchText) { _ in
             searchSelection = 0
             recomputeColumns()
+            if inProject { reconcileMissionSelection() }
         }
         .onChange(of: cards) { next in
             let retained = OperationPlanSelection.reconcile(operationSelection, against: next)
@@ -532,6 +604,17 @@ struct RoadmapBoardView: View {
             reconcileMissionSelection()
         }
         .onChange(of: planSortRaw) { _ in recomputeColumns() }
+        .onChange(of: projectSort) { _ in reconcileMissionSelection() }
+        .onChange(of: selectedCardID) { id in if inProject { onProjectSelect?(id) } }
+        .onChange(of: externalSelectID) { id in
+            guard inProject, let id, id != selectedCardID, cards.contains(where: { $0.id == id }) else { return }
+            if !missionsRows().contains(where: { $0.id == id }) { showDone = true }
+            selectedCardID = id
+        }
+        .onChange(of: reloadToken) { _ in
+            guard inProject, previewCards == nil, refreshFixture == nil else { return }
+            Task { await refresh() }
+        }
         .onChange(of: modeRaw) { _ in
             recomputeColumns()
             reconcileMissionSelection()
@@ -567,14 +650,21 @@ struct RoadmapBoardView: View {
                     return summary != nil
                 }
             }
+            if let project = projectScope { projectSort = RoadmapSortPrefs.get(project) }
             if let previewCards {
                 cards = previewCards
                 canonicalCards = previewCards
                 campaigns = previewCampaigns ?? []
                 searchText = previewSearchText ?? ""
-                modeRaw = previewPlanMode ?? Mode.missions.rawValue
-                scopeKey = "all"
-                selectedCardID = previewSearchText == nil ? previewCards.first?.id : nil
+                if !inProject {
+                    // The project tab must never rewrite the fleet Plan's saved view or scope.
+                    modeRaw = previewPlanMode ?? Mode.missions.rawValue
+                    scopeKey = "all"
+                } else {
+                    projectSort = RoadmapSortPrefs.get(projectScope ?? "")
+                }
+                selectedCardID = inProject ? externalSelectID
+                    : (previewSearchText == nil ? previewCards.first?.id : nil)
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
@@ -968,9 +1058,34 @@ struct RoadmapBoardView: View {
         }
     }
 
+    // MARK: Project scope layout
+
+    /// The Missions document beside the details panel. A narrow tab stacks them
+    /// (list on top, panel below) so neither is squeezed to an unreadable width.
+    private static let projectSideBySideMinWidth: CGFloat = 640
+    @ViewBuilder private var projectBody: some View {
+        GeometryReader { geo in
+            if geo.size.width >= Self.projectSideBySideMinWidth {
+                HStack(spacing: 0) {
+                    missionsView
+                    if let card = selectedCard { Divider(); inspector(card) }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    missionsView
+                        .frame(maxHeight: selectedCard == nil ? .infinity : max(140, geo.size.height * 0.42))
+                    if let card = selectedCard { Divider(); inspector(card, fullWidth: true) }
+                }
+            }
+        }
+    }
+
     // MARK: Missions list (default view)
 
-    private var showsDoneInList: Bool { showDone || scopeKey == "done" }
+    private var showsDoneInList: Bool {
+        inProject ? (showDone || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                  : (showDone || scopeKey == "done")
+    }
 
     private func missionsRows() -> [CommandemRoadmapBoard.Mission] {
         PlanMissionsDoc.visible(scopedCards(includingDone: true), showDone: showsDoneInList)
@@ -985,10 +1100,29 @@ struct RoadmapBoardView: View {
     /// Keeps the details panel populated: a still-visible selection stays, else
     /// the first line. Search results own the pane while a query is typed.
     private func reconcileMissionSelection() {
-        guard PlanViewMode.resolve(modeRaw) == .missions, !loading,
-              searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard inProject || PlanViewMode.resolve(modeRaw) == .missions, !loading,
+              inProject || searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let next = PlanMissionNavigation.reconciled(selectedCardID, in: missionsRows().map(\.id))
         if next != selectedCardID { selectedCardID = next }
+    }
+
+    @ViewBuilder private func commentSheet(_ target: LocalCommentTarget) -> some View {
+        let record: (Int) -> Void = { count in
+            var index = localCommentCounts[target.project] ?? LocalCommentCountIndex()
+            index.counts[target.countKey] = count
+            localCommentCounts[target.project] = index
+            knownCommentTargets[target.project, default: []].insert(target.countKey)
+        }
+#if DEBUG
+        if previewCards != nil, let localCommentThreadFixture {
+            LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath,
+                                    fixture: localCommentThreadFixture, onCountChange: record)
+        } else {
+            LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath, onCountChange: record)
+        }
+#else
+        LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath, onCountChange: record)
+#endif
     }
 
     private func missionsMenuItems(_ id: String) -> [(title: String, action: () -> Void)] {
@@ -1027,8 +1161,8 @@ struct RoadmapBoardView: View {
                 Spacer()
                 Button(showsDoneInList ? "Hide Done" : "Show Done") { showDone.toggle() }
                     .buttonStyle(.borderless)
-                    .disabled(scopeKey == "done")
-                    .help(scopeKey == "done" ? "The Done scope already shows Done Missions"
+                    .disabled(!inProject && scopeKey == "done")
+                    .help(!inProject && scopeKey == "done" ? "The Done scope already shows Done Missions"
                           : "Done Missions stay out of the list until asked for")
                     .accessibilityIdentifier("plan.missions.showDone")
             }
@@ -1638,8 +1772,13 @@ struct RoadmapBoardView: View {
     /// row lives here once (affordance ledger: docs/design-plan-missions-list.md);
     /// what is offered, and why anything is disabled, comes from
     /// `PlanMissionActions.offered` so the panel and its tests cannot drift.
-    private func inspector(_ card: CommandemRoadmapBoard.Mission) -> some View {
-        let offered = PlanMissionActions.offered(for: card, isWorking: working)
+    private func inspector(_ card: CommandemRoadmapBoard.Mission, fullWidth: Bool = false) -> some View {
+        let offered = PlanMissionActions.offered(
+            for: card, isWorking: working,
+            projectScope: projectScope.map { project in
+                .init(position: card.index,
+                      count: cards.filter { $0.project == project }.map(\.index).max() ?? card.index)
+            })
         func action(_ kind: PlanMissionActions.Kind) -> PlanMissionActions.Action? {
             (offered.primary + offered.secondary).first { $0.kind == kind }
         }
@@ -1672,7 +1811,19 @@ struct RoadmapBoardView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let note = card.note, !note.isEmpty {
-                    Text(note).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    // Port of the content cap: a Mission note can be a paragraph of
+                    // decision history, so it folds with Show more instead of laying
+                    // out in full (CLAUDE.md: a read cap is not a render cap).
+                    let shown = PlanMissionsDoc.noteDisplay(note, expanded: noteExpanded.contains(card.id))
+                    Text(shown.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    if shown.folded || noteExpanded.contains(card.id) {
+                        Button(noteExpanded.contains(card.id) ? "Show less" : "Show more") {
+                            if noteExpanded.contains(card.id) { noteExpanded.remove(card.id) }
+                            else { noteExpanded.insert(card.id) }
+                        }
+                        .buttonStyle(.borderless).font(.caption)
+                        .accessibilityIdentifier("plan.details.noteToggle")
+                    }
                 }
                 HStack(spacing: Space.sm) {
                     if let a = action(.workInChat) {
@@ -1688,6 +1839,12 @@ struct RoadmapBoardView: View {
                             .help(a.disabledReason ?? "Review what this Mission would be bound by before anything runs")
                             .accessibilityIdentifier("plan.details.launch")
                     }
+                }
+                if let extras = projectExtras {
+                    // Checklist, roadmap history, campaign, trust, design: the project
+                    // tab's own implementations, mounted for this one Mission.
+                    Divider()
+                    extras(card)
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: Space.xs) {
@@ -1736,12 +1893,14 @@ struct RoadmapBoardView: View {
                           ? "Open local discussion; comment count is unavailable."
                           : "Durable local discussion; no agent or tracker write")
                 }
-                Button {
-                    open(card)
-                } label: {
-                    Label("Open mission", systemImage: "arrow.up.forward.app")
+                if action(.open) != nil {
+                    Button {
+                        open(card)
+                    } label: {
+                        Label("Open mission", systemImage: "arrow.up.forward.app")
+                    }
+                    .buttonStyle(.bordered)
                 }
-                .buttonStyle(.bordered)
                 Button {
                     Task { await toggleWeek(card) }
                 } label: {
@@ -1789,10 +1948,39 @@ struct RoadmapBoardView: View {
                     }
                 }
                 .buttonStyle(.bordered)
+                if projectScope != nil {
+                    HStack(spacing: Space.sm) {
+                        ForEach([PlanMissionActions.Kind.moveEarlier, .moveLater], id: \.self) { kind in
+                            if let a = action(kind) {
+                                Button { Task { await moveInRoadmap(card, by: kind == .moveEarlier ? -1 : 1) } } label: {
+                                    Label(a.title, systemImage: a.systemImage)
+                                }
+                                .disabled(!a.enabled)
+                                .help(a.disabledReason ?? "Move this Mission \(kind == .moveEarlier ? "earlier" : "later") in the roadmap file")
+                                .accessibilityIdentifier("plan.details.\(kind == .moveEarlier ? "moveEarlier" : "moveLater")")
+                            }
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
             .padding(Space.md)
         }
-        .frame(width: 278, alignment: .topLeading)
+        .frame(width: fullWidth ? nil : 278, alignment: .topLeading)
+        .frame(maxWidth: fullWidth ? .infinity : nil, alignment: .topLeading)
+    }
+
+    /// Reorders a Mission within the roadmap file (the old row's up/down arrows).
+    /// Uses the manifest position from the card, the same address `roadmap --move`
+    /// takes; the project tab reloads through `onProjectChanged`.
+    private func moveInRoadmap(_ card: CommandemRoadmapBoard.Mission, by delta: Int) async {
+        guard !working else { return }
+        working = true
+        defer { working = false }
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath,
+            ["roadmap", card.project, "--move", String(card.index), "--to", String(card.index + delta)])
+        if r.ok { await refresh(); onProjectChanged?() }
+        else { model.flash("Couldn't move \(card.ref)") }
     }
 
     private func submitRename(_ card: CommandemRoadmapBoard.Mission) {
@@ -1812,7 +2000,7 @@ struct RoadmapBoardView: View {
         MissionChatDraft.stage(text, project: card.project, commandemPath: model.commandemPath)
         model.navigate(to: card.project, reason: "drafted \(card.project)#\(card.index) from Plan")
         model.flash("Drafted in \(card.project) chat \u{2014} review and send")
-        if !embedded { closeBoard() }
+        if !embedded && !inProject { closeBoard() }
     }
 
     static func workPrompt(_ card: CommandemRoadmapBoard.Mission, tasks: [RoadmapTask]?) -> String {
@@ -2230,8 +2418,15 @@ struct RoadmapBoardView: View {
         }
         ports.publish?(refreshPublication)
 
-        let loaded = roadmap.missions
-        let projects: Set<String> = modeRaw == Mode.board.rawValue
+        // Project scope reads only its own project's tasks and comment counts: a fleet
+        // fan-out per refresh for one project's tab would be the cost Plan pays
+        // for being fleet-wide, not something a project tab should inherit.
+        let shown = projectScope.map { project in
+            CommandemRoadmapBoard.Snapshot(missions: roadmap.missions.filter { $0.project == project },
+                                           campaigns: roadmap.campaigns.filter { $0.project == project })
+        } ?? roadmap
+        let loaded = shown.missions
+        let projects: Set<String> = (modeRaw == Mode.board.rawValue || inProject)
             ? Set(loaded.filter { ($0.tasksTotal ?? 0) > 0 }.map(\.project)) : []
         // Only missing/invalidated details are pending. Known unchanged details
         // stay usable while their fresh response is awaited.
@@ -2257,9 +2452,9 @@ struct RoadmapBoardView: View {
         if !projects.isEmpty && taskDetailsUnavailable != unavailable { taskDetailsUnavailable = unavailable }
         ports.publish?(refreshPublication)
 
-        let targets = commentTargets(roadmap)
+        let targets = commentTargets(shown)
         let commentProjects = CommandemRoadmapBoard.commentProjects(
-            missions: roadmap.missions, campaigns: roadmap.campaigns)
+            missions: shown.missions, campaigns: shown.campaigns)
         var nextCounts = localCommentCounts
         var nextKnown = knownCommentTargets
         var nextStates = commentCountStates
@@ -2280,6 +2475,13 @@ struct RoadmapBoardView: View {
         if knownCommentTargets != nextKnown { knownCommentTargets = nextKnown }
         if commentCountStates != nextStates { commentCountStates = nextStates }
         ports.publish?(refreshPublication)
+        if projectScope != nil {
+            // Tell the host (tiles, Next card) only when this project's Missions
+            // really changed, so the poll never loops with the host's own reload.
+            let mine = loaded
+            if let last = lastProjectCards, last != mine { onProjectChanged?() }
+            lastProjectCards = mine
+        }
     }
 
     private func toggleTask(_ card: CommandemRoadmapBoard.Mission, _ task: Int) async {

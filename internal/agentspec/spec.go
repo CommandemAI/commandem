@@ -65,7 +65,6 @@ var builtins = []Spec{
 				{ID: "sonnet", Label: "sonnet"},
 				{ID: "opus", Label: "opus"},
 				{ID: "haiku", Label: "haiku"},
-				{ID: "fable", Label: "fable"},
 				// Exact pins, declaration version 2026-11-03. Each ID was
 				// read from Claude Code 2.1.317's own model catalog cache
 				// (cache/model-catalog/*-cc.json); none is guessed. The
@@ -124,6 +123,15 @@ var builtins = []Spec{
 		Name: "grok", Label: "Grok Build (experimental)",
 		SessionNotices: SessionNotices{
 			NativePermissions: "Grok Build is an EXPERIMENTAL Commandem binding. It only runs with a live human watching: every tool call Grok does not classify as read-only is gated by a real ACP session/request_permission round trip, with no bypass/plan mode, no model or effort override, and no resume -- an admission refusal, not a silent fallback. Filesystem access is additionally confined to this project, Grok's own state, and temp dirs via Grok's native --sandbox workspace profile. A live round trip against a real, signed-in Grok session has not yet been separately verified; treat behavior claims as unverified until that canary runs.",
+		},
+	},
+	{
+		// EXPERIMENTAL: Meta Muse over its MSP `serve` transport,
+		// docs/design-muse-adapter.md. No model/effort catalog: discovery needs
+		// a signed-in session and is unverified.
+		Name: "muse", Label: "Meta Muse (experimental)",
+		SessionNotices: SessionNotices{
+			NativePermissions: "Meta Muse is an EXPERIMENTAL Commandem binding (not yet verified against a signed-in model session). Default mode asks you before any command, file write or other tool call Muse does not already allow; Muse's own sandbox stays on. Plan mode is read-only, enforced by Commandem (every non-read request is denied) and by Muse's write and shell switches. Muse's own saved rules or LLM approval judge may settle a request before Commandem sees it; Commandem says so when it notices. No bypass, resume of foreign projects, named accounts, effort override or unattended use.",
 		},
 	},
 }

@@ -36,6 +36,9 @@ func Validate(def Definition) error {
 	if def.Routing.Engine != "" && !contains(Engines(), def.Routing.Engine) {
 		return fmt.Errorf("unknown agent engine %q", def.Routing.Engine)
 	}
+	if def.Persona != nil && def.Persona.Role != "" && !contains(PersonaRoles(), def.Persona.Role) {
+		return fmt.Errorf("unknown persona role %q: use one of %s", def.Persona.Role, joinRoles(PersonaRoles()))
+	}
 	switch def.Model.Effort {
 	case "", "low", "medium", "high", "xhigh", "max":
 	default:
@@ -140,4 +143,20 @@ func confinedPath(path string) error {
 		return fmt.Errorf("path escapes the project")
 	}
 	return nil
+}
+
+func joinRoles(roles []PersonaRole) string {
+	parts := make([]string, len(roles))
+	for i, r := range roles {
+		parts[i] = string(r)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// PersonaRoleOf returns the declared persona role, or "" when none is set.
+func PersonaRoleOf(def Definition) PersonaRole {
+	if def.Persona == nil {
+		return ""
+	}
+	return def.Persona.Role
 }

@@ -87,6 +87,7 @@ type DeferredRecord struct {
 	From          string             `json:"from,omitempty"`
 	FromProject   string             `json:"from_project,omitempty"`
 	FromName      string             `json:"from_name,omitempty"`
+	Role          string             `json:"role,omitempty"`
 	Options       []string           `json:"options,omitempty"`
 	Agent         string             `json:"agent"`
 	Account       string             `json:"account,omitempty"`
@@ -124,6 +125,9 @@ func ValidateDeferredRecord(d DeferredRecord) error {
 	}
 	if d.FromName != "" && !ValidName(d.FromName) {
 		return errors.New("announce: invalid deferred note sender name")
+	}
+	if d.Role != "" && !ValidRole(d.Role) {
+		return errors.New("announce: invalid deferred note sender role")
 	}
 	switch d.Outcome {
 	case DeferredPending:
@@ -176,7 +180,7 @@ func StageDeferred(name string, r Record, agent, account string, threshold float
 	now = now.UTC()
 	d := DeferredRecord{
 		SchemaVersion: DeferredSchemaVersion, ID: r.ID, Name: b.Name, Project: b.Project,
-		PreferenceKey: b.PreferenceKey, Message: r.Message, From: r.From, FromProject: r.FromProject, FromName: r.FromName,
+		PreferenceKey: b.PreferenceKey, Message: r.Message, From: r.From, FromProject: r.FromProject, FromName: r.FromName, Role: r.Role,
 		Options: r.Options, Agent: agent, Account: strings.TrimSpace(account), Threshold: threshold,
 		CreatedAt: now, ExpiresAt: now.Add(DeferredTTL), Outcome: DeferredPending,
 	}
@@ -463,7 +467,7 @@ func releaseDeferredWithTrace(ctx context.Context, reader GateReader, now time.T
 			continue
 		}
 		if !existingIDs[d.ID] {
-			rec := Record{ID: d.ID, Project: d.Project, Message: d.Message, From: d.From, FromProject: d.FromProject, FromName: d.FromName, Options: d.Options}
+			rec := Record{ID: d.ID, Project: d.Project, Message: d.Message, From: d.From, FromProject: d.FromProject, FromName: d.FromName, Role: d.Role, Options: d.Options}
 			if _, err := stageNamedWithTrace(d.Name, rec, now, trace); err != nil {
 				report.Failed++
 				report.Results = append(report.Results, DeferredReleaseResult{ID: d.ID, Name: d.Name, Project: d.Project, Reason: fmt.Sprintf("release failed: %v", err)})

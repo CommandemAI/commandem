@@ -1,6 +1,6 @@
 package codescan
 
-// Case is one labelled corpus entry (see corpus.go). Want is the ground
+// Case is one labelled corpus entry (see corpus_test.go). Want is the ground
 // truth: whether Check(Path, Content) MUST report a finding for RuleID.
 type Case struct {
 	Name    string

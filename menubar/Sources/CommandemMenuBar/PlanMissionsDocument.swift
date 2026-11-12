@@ -42,6 +42,33 @@ enum PlanMissionsDoc {
 
     static func sectionTitle(_ status: String) -> String { status.uppercased() }
 
+    /// The per-project Missions tab's scope: one project's Missions (now, next,
+    /// later; Done only when asked for or when a search is typed, as the old tab
+    /// did), filtered by a case-insensitive title/note query. Order is the
+    /// caller's (the sort menu runs before this). Pure so the scope is a test.
+    static func projectScoped(_ cards: [CommandemRoadmapBoard.Mission], project: String,
+                              showDone: Bool, query: String) -> [CommandemRoadmapBoard.Mission] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cards.filter { c in
+            guard c.project == project else { return false }
+            if q.isEmpty { return showDone || c.status != "done" }
+            return c.title.localizedCaseInsensitiveContains(q)
+                || (c.note?.localizedCaseInsensitiveContains(q) ?? false)
+        }
+    }
+
+    /// Note content caps for the details panel (a read cap is not a render cap,
+    /// CLAUDE.md): folded to `noteCap` characters with Show more; even the
+    /// expanded text is bounded by `noteHardCap`.
+    static let noteCap = 600
+    static let noteHardCap = 6_000
+    static func noteDisplay(_ note: String, expanded: Bool) -> (text: String, folded: Bool) {
+        if expanded {
+            return note.count > noteHardCap ? (String(note.prefix(noteHardCap)) + "\u{2026}", false) : (note, false)
+        }
+        return note.count > noteCap ? (String(note.prefix(noteCap)) + "\u{2026}", true) : (note, false)
+    }
+
     /// Per-status counts over the scope (Done included even while hidden, so the
     /// count strip stays honest about what "Show Done" would reveal).
     static func counts(_ cards: [CommandemRoadmapBoard.Mission]) -> [String: Int] {
@@ -244,7 +271,12 @@ enum PlanMissionActions {
     enum Kind: Hashable {
         case workInChat, launch
         case comments, rename, move, tracker, delete, pin, week, open, operation
+        /// Project scope only: reorder within the roadmap file.
+        case moveEarlier, moveLater
     }
+    /// The per-project Missions tab (Project > Missions) shows this panel too.
+    /// `position` is the Mission's 1-based file position, `count` the roadmap's size.
+    struct ProjectScope: Equatable { let position: Int; let count: Int }
     struct Action: Equatable {
         let kind: Kind
         let title: String
@@ -259,7 +291,8 @@ enum PlanMissionActions {
         let secondary: [Action]
     }
 
-    static func offered(for card: CommandemRoadmapBoard.Mission, isWorking: Bool) -> Offered {
+    static func offered(for card: CommandemRoadmapBoard.Mission, isWorking: Bool,
+                        projectScope: ProjectScope? = nil) -> Offered {
         let durable = card.missionID != nil
         func a(_ kind: Kind, _ title: String, _ icon: String, enabled: Bool = true,
                why: String? = nil, confirms: Bool = false) -> Action {
@@ -273,7 +306,7 @@ enum PlanMissionActions {
             a(.workInChat, "Work in Chat", "bubble.left.and.text.bubble.right"),
             a(.launch, "Launch", "paperplane", enabled: durable, why: noID + " It cannot be launched."),
         ]
-        let secondary = [
+        var secondary = [
             a(.comments, "Comments", "text.bubble"),
             a(.rename, "Rename", "pencil", enabled: !isWorking, why: busy),
             a(.move, "Move", "arrow.left.arrow.right", enabled: !isWorking, why: busy),
@@ -287,6 +320,19 @@ enum PlanMissionActions {
             a(.delete, "Delete", "trash", enabled: !isWorking && durable,
               why: isWorking ? busy : noID + " It cannot be deleted from here.", confirms: true),
         ]
+        if let scope = projectScope {
+            // The panel is the Mission here, so there is nothing to "open", and the
+            // Operation preview footer is a fleet Plan surface; the per-row up/down
+            // arrows move into the panel.
+            secondary.removeAll { $0.kind == .open || $0.kind == .operation }
+            let edge = "It is already at the "
+            secondary.append(a(.moveEarlier, "Earlier", "chevron.up",
+                               enabled: !isWorking && scope.position > 1,
+                               why: isWorking ? busy : edge + "start of the roadmap."))
+            secondary.append(a(.moveLater, "Later", "chevron.down",
+                               enabled: !isWorking && scope.position < scope.count,
+                               why: isWorking ? busy : edge + "end of the roadmap."))
+        }
         return Offered(primary: primary, secondary: secondary)
     }
 

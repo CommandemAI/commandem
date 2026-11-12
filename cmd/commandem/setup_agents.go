@@ -239,6 +239,17 @@ func setupAgentAccount(ctx context.Context, id string) (string, string) {
 			return "configured", "local profile settings only; sign-in itself is unverified"
 		}
 		return "unknown", "no local sign-in configuration found"
+	case "muse":
+		s, err := museAccountStatus(ctx)
+		switch {
+		case err != nil:
+			return "unknown", "experimental: usage probe unavailable"
+		case s.LoggedIn != nil && *s.LoggedIn:
+			return "signed_in", "experimental: `muse usage` answered; body discarded"
+		case s.LoggedIn != nil:
+			return "signed_out", "experimental: `muse usage` reports not logged in; run commandem model --agent muse --sign-in"
+		}
+		return "unknown", "experimental: usage probe was inconclusive"
 	case "grok":
 		s := agentaccount.GrokStatus("")
 		if s.LoggedIn != nil && *s.LoggedIn {

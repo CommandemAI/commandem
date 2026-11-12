@@ -92,8 +92,8 @@ func Catalog() []Entry {
 		{ID: "muse", Label: "Meta Muse", Binary: "muse", Method: MethodScript,
 			ScriptURL: "https://dev.meta.ai/install.sh", ScriptEnv: []string{"MUSE_NO_MODIFY_PATH=1"},
 			ExpectedHomeBinary: ".local/bin/muse",
-			DocsURL:            "https://dev.meta.ai", Support: SupportNone,
-			SupportNote: "Not supported yet: Commandem can install it, but cannot open, chat with or drive it."},
+			DocsURL:            "https://dev.meta.ai", Support: SupportExperimental,
+			SupportNote: "Experimental: interactive chat with approvals and read-only plan mode; no autopilot, bypass or named accounts. Not yet verified against a signed-in session."},
 	}
 }
 
