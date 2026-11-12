@@ -26883,7 +26883,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-2b6b315d"
   title = "Refresh family-site media with isolated Harbor captures and current feature limits"
   status = "now"
-  note = "Simulation outer-admission primitive implemented but not wired into the app. Missing/wrong overrides were seen red with one harmless owned simulator; guarded controls now refuse before app launch with zero owned-provider census, and healthy control starts one simulator. Seven Python methods pass, including all-three-provider, changed/mode/symlink/unknown-env opposites. First guarded instrument counted its own ps command and remains failed; corrected census assertion passes. Next: simulation-only fail-closed proxy resolver and fake protocols, then app integration. Role uses shipped per-tab Role/announce role field and ROLE color, not invented tab color; persona definitions stay aligned. No real provider, app or capture yet; await landed-build signal for capture."
+  note = "Simulation outer admission committed18e115c6e; seven controls show zero owned-provider census before refused app launches, with a healthy owned-process opposite. Three Go resolver controls then reproduced accepting an unbound override without executing it. Simulation-only manifest/path/hash/mode/owner checks now precede all Claude/Codex/Gemini resolution and refuse installed fallback; four focused Go packages including14 invalid cases and ordinary behavior pass, with scoped vet. Next: protocol replay processes and strict app/CLI integration; no genuine note-delivery or full simulation claim yet. Product per-tab Role and role color will be used after landed-build signal. No real provider or capture."
   issue = 0
 
   [[mission.task]]

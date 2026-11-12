@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/simulation"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,6 +32,12 @@ func dirs() []string {
 // Path preserves an explicit shell installation, then searches GUI fallbacks.
 // An explicit override fails closed so a typo cannot run a different install.
 func Path() string {
+	if path, enabled, err := simulation.Resolve("codex"); enabled {
+		if err != nil {
+			return ""
+		}
+		return path
+	}
 	if p := os.Getenv("COMMANDEM_CODEX_BIN"); p != "" {
 		if executable(p) {
 			return p

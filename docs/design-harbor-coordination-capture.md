@@ -67,3 +67,9 @@ After the coordinator supplies the landed build: adopt it once; run focused tab 
 The unintegrated scripts/demo_simulation.py now validates every bound app/simulator file and every explicit override before calling Popen. Two red controls observed a harmless owned simulator process when validation was absent. Guarded missing/wrong/changed/mode/symlink/environment refusals now show zero owned provider processes and zero app launches; a healthy positive really starts one owned simulator and closes it. Seven methods pass. The first guarded instrument incorrectly counted its own ps subprocess as an app launch; that failed run is retained, and the corrected assertion excludes only the exact census command.
 
 This proves only the outer admission primitive, not proxy resolution, app simulation admission, role rendering or delivered notes. Those integration stages remain pending. No real provider binary, app, model turn or capture was involved.
+
+## Implemented resolver refusal boundary
+
+Three resolver red controls accepted an unbound owned executable when simulation was requested; no executable was invoked by those Go controls. internal/simulation now validates the private manifest digest, app binding, all three fixed simulator paths/digests/modes/ownership and override identity before resolving any provider. Claude/Codex/Gemini Path functions return refusal without installed-binary search whenever the simulation selector or its pin is present but invalid. Normal mode retains its existing resolution. The manifest is revalidated at resolution, not cached only at startup.
+
+All four focused Go packages pass, including a healthy cross-provider binding and14 invalid-binding subcases; scoped vet passes. This is still not a working app/proxy note exchange: the ordinary offline demo remains unchanged and app integration/replay protocols are next.
