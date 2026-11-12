@@ -14,13 +14,21 @@ final class LiveChatRelaunchJournal {
     private var previous: [Tab]?
     private var taken = false
     private var working = false
-    private var latest: [Tab]?
+    private var live: [Tab] = []
+    private var retained: [Tab] = []
+    private var retainedRecordedAt: Date?
+    private var discarded: Set<[Data]> = []
+    private var discardLoaded = false
+    private var windowClosedBeforeLoad = false
+    private var pending = false
+    private var persisted: [Tab]?
+    private let issue: ((String) -> Void)?
     private var lastWrite = true
     private var quitCompletion: ((Bool) -> Void)?
 
     init(directory: URL, reader: (@Sendable () async -> [Tab]?)? = nil,
-         writer: (@Sendable ([Tab]) async -> Bool)? = nil) {
-        self.directory = directory; self.reader = reader; self.writer = writer
+         writer: (@Sendable ([Tab]) async -> Bool)? = nil, issue: ((String) -> Void)? = nil) {
+        self.directory = directory; self.reader = reader; self.writer = writer; self.issue = issue
     }
 
     func prepare() {
@@ -29,8 +37,29 @@ final class LiveChatRelaunchJournal {
         loading = Task {
             let value: [Tab]?
             if let reader { value = await reader() }
-            else { value = await Task.detached(priority: .utility) { LiveChatRelaunchFile.take(directory: directory) }.value }
-            previous = value; initialized = true; loading = nil
+            else {
+                let frame = await Task.detached(priority: .utility) { LiveChatRelaunchFile.load(directory: directory) }.value
+                value = frame?.tabs
+                if let frame, !frame.tabs.isEmpty {
+                    retainedRecordedAt = min(retainedRecordedAt ?? frame.recordedAt, frame.recordedAt)
+                }
+            }
+            previous = value; persisted = value
+            let counts = Dictionary(grouping: value ?? [], by: { $0.identity }).mapValues { $0.count }
+            for original in value ?? [] where !discardLoaded && !discarded.contains(Array(original.identity.prefix(2))) {
+                let tab = windowClosedBeforeLoad ? original.reattachOnly : original
+                if let index = retained.firstIndex(where: { $0.identity == tab.identity }) {
+                    // Never turn an ambiguous disk observation into unique
+                    // authority for the next launch by deduplicating it.
+                    if counts[tab.identity, default: 0] > 1 { retained.append(tab) }
+                    else if retained[index].sessionID == nil, tab.sessionID != nil { retained[index] = tab }
+                } else { retained.append(tab) }
+            }
+            initialized = true; loading = nil
+            if value == nil {
+                pending = false // terminal refusal, not queued filesystem work
+                report("startup_read_failed_state_preserved")
+            }
             flush()
         }
     }
@@ -50,28 +79,73 @@ final class LiveChatRelaunchJournal {
         }.value
     }
 
+    func windowClosed() {
+        windowClosedBeforeLoad = true
+        retained = retained.map(\.reattachOnly); live = live.map(\.reattachOnly)
+        pending = true; prepare(); flush()
+    }
+    /// A last-window teardown preserves the exact last live record, unlike Stop.
+    func retain(_ tab: Tab) {
+        guard retained.contains(where: { $0.identity == tab.identity }) || retained.count < 128 else {
+            report("snapshot_capacity_refused"); return
+        }
+        discarded.remove(Array(tab.identity.prefix(2)))
+        if retained.contains(where: { $0.identity == tab.identity && $0.sessionID != nil
+            && (tab.sessionID == nil || $0.sessionID == tab.sessionID) }) { return }
+        if retained.isEmpty { retainedRecordedAt = Date() }
+        retained.removeAll { $0.identity == tab.identity }
+        retained.append(tab); pending = true; prepare(); flush()
+    }
+    func discard(project: String, namespace: String) {
+        let key = [Data(project.utf8), Data(namespace.utf8)]
+        if !initialized { discarded.insert(key) }
+        retained.removeAll { Array($0.identity.prefix(2)) == key }
+        if retained.isEmpty { retainedRecordedAt = nil }
+        pending = true; prepare(); flush()
+    }
+    func discardAll() {
+        discardLoaded = true; discarded.removeAll(); retained = []; retainedRecordedAt = nil; live = []
+        pending = true; prepare(); flush()
+    }
     func submit(_ tabs: [Tab]) {
-        guard tabs.count <= 128 else { return }
-        latest = tabs
+        guard !initialized || previous != nil else {
+            report("snapshot_write_refused_unknown_state"); return
+        }
+        guard tabs.count <= 128 else { report("snapshot_capacity_refused"); return }
+        live = tabs; pending = true
         prepare(); flush()
     }
-
+    private func report(_ reason: String) {
+        if let issue { issue(reason) }
+        else { Task.detached(priority: .utility) { ChatTrace.note("CHAT-RELAUNCH-JOURNAL reason=" + reason) } }
+    }
     private func flush() {
-        guard initialized, previous != nil, !working, let tabs = latest else { return }
-        latest = nil; working = true
+        guard initialized, previous != nil, !working, pending else { return }
+        pending = false
+        // Pending startup records win over incomplete spawn observations. Only
+        // explicit disposition removes them, never an unrelated live snapshot.
+        let tabs = (retained + live.filter { tab in !retained.contains { $0.identity == tab.identity } }).sorted {
+            $0.identity.map { $0.base64EncodedString() }.joined(separator: "/")
+                < $1.identity.map { $0.base64EncodedString() }.joined(separator: "/")
+        }
+        if lastWrite, persisted == tabs { finishQuit(true); return }
+        guard tabs.count <= 128 else { lastWrite = false; report("snapshot_capacity_refused"); finishQuit(false); return }
+        working = true
         let directory = directory, writer = writer
+        let recordedAt = retained.isEmpty ? Date() : (retainedRecordedAt ?? Date())
         Task {
             if let writer { lastWrite = await writer(tabs) }
-            else { lastWrite = await Task.detached(priority: .utility) { LiveChatRelaunchFile.write(tabs, directory: directory) }.value }
+            else { lastWrite = await Task.detached(priority: .utility) { LiveChatRelaunchFile.write(tabs, directory: directory, now: recordedAt) }.value }
+            if lastWrite { persisted = tabs } else { report("snapshot_write_unconfirmed") }
             working = false
             flush()
-            if latest == nil && !working { finishQuit(lastWrite) }
+            if !pending && !working { finishQuit(lastWrite) }
         }
     }
 
     func finishForQuit(completion: @escaping (Bool) -> Void) {
         guard quitCompletion == nil else { completion(false); return }
-        if initialized && !working && latest == nil { completion(previous != nil && lastWrite); return }
+        if initialized && !working && !pending { completion(previous != nil && lastWrite); return }
         quitCompletion = completion
         Task {
             try? await Task.sleep(for: .seconds(2))
@@ -85,6 +159,6 @@ final class LiveChatRelaunchJournal {
     }
 
 #if DEBUG
-    var isIdleForTesting: Bool { initialized && !working && latest == nil }
+    var isIdleForTesting: Bool { initialized && !working && !pending }
 #endif
 }

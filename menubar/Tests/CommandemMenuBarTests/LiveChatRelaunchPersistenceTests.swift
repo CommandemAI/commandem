@@ -14,13 +14,13 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         .init(project: "Harbor", namespace: "Harbor", agent: "codex", account: "default",
               sessionID: "owned-exact-session", live: true, midTurn: true, privacy: "standard")
     }
-    func testPrivateFrameIsConsumedBeforeReuseAndUnsafeFilesRefuse() throws {
+    func testPrivateFrameIsRetainedUntilDispositionAndUnsafeFilesRefuse() throws {
         let root = try root()
         defer { try? FileManager.default.removeItem(at: root) }
         let dir = root.appendingPathComponent("journal")
         XCTAssertTrue(LiveChatRelaunchFile.write([tab], directory: dir))
         XCTAssertEqual(LiveChatRelaunchFile.take(directory: dir), [tab])
-        XCTAssertEqual(LiveChatRelaunchFile.take(directory: dir), [])
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: dir), [tab])
         let canary = root.appendingPathComponent("canary")
         try Data("owned canary".utf8).write(to: canary)
         let file = dir.appendingPathComponent("previous-live.json")
@@ -101,6 +101,147 @@ final class LiveChatRelaunchPersistenceTests: XCTestCase {
         let account = LiveChatRelaunchPlan.Observed(project: "Harbor", namespace: "Harbor", agent: "codex",
             account: "different-owned-account", sessionID: "owned-exact-session", live: true, midTurn: true, privacy: "standard")
         XCTAssertTrue(LiveChatRelaunchFile.claimContinuation(account, directory: directory))
+    }
+
+    func testUnstartedFrameSurvivesFreshJournalAndEmptyLiveSnapshot() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recordedAt = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) - 3600)
+        XCTAssertTrue(LiveChatRelaunchFile.write([tab], directory: root, now: recordedAt))
+        let first = LiveChatRelaunchJournal(directory: root)
+        let original = await first.take()
+        XCTAssertEqual(original, [tab])
+        first.submit([])
+        for _ in 0..<100 {
+            if first.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let second = await LiveChatRelaunchJournal(directory: root).take()
+        XCTAssertEqual(second, [tab], "reading startup state must not burn unstarted tabs")
+        let other = LiveChatRelaunchPlan.Observed(project: "Other", namespace: "Other", agent: "codex", account: "default",
+            sessionID: "other-owned-session", live: true, midTurn: false, privacy: "standard")
+        let beforeHello = LiveChatRelaunchPlan.Observed(project: tab.project, namespace: tab.namespace,
+            agent: tab.agent, account: tab.account, sessionID: nil, live: true, midTurn: false, privacy: "standard")
+        first.retain(beforeHello)
+        first.submit([other])
+        for _ in 0..<100 {
+            if first.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let merged = LiveChatRelaunchFile.take(directory: root)
+        XCTAssertEqual(merged?.count, 2)
+        let saved = try JSONDecoder().decode(LiveChatRelaunchFile.Frame.self,
+            from: Data(contentsOf: root.appendingPathComponent("previous-live.json")))
+        XCTAssertEqual(saved.recordedAt, recordedAt, "unrelated live activity cannot renew old pending authority")
+        XCTAssertTrue(merged?.contains(tab) == true, "unrelated live updates must not erase pending recovery")
+        first.discard(project: tab.project, namespace: tab.namespace)
+        for _ in 0..<100 {
+            if first.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: root), [other], "explicit disposition retires only its own tab")
+        let fresh = try JSONDecoder().decode(LiveChatRelaunchFile.Frame.self,
+            from: Data(contentsOf: root.appendingPathComponent("previous-live.json")))
+        XCTAssertGreaterThan(fresh.recordedAt.timeIntervalSince(recordedAt), 3500)
+        first.discardAll()
+        for _ in 0..<100 {
+            if first.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: root), [])
+    }
+    private actor Counter {
+        var count = 0
+        var lastSize = 0
+        func write(_ tabs: [LiveChatRelaunchPlan.Observed]) -> Bool { count += 1; lastSize = tabs.count; return true }
+    }
+    func testIdenticalSnapshotsDoNotRewriteSettledFrame() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let counter = Counter()
+        let journal = LiveChatRelaunchJournal(directory: root, reader: { [] }, writer: { await counter.write($0) })
+        journal.submit([tab])
+        for _ in 0..<100 {
+            if journal.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        journal.submit([tab])
+        for _ in 0..<100 {
+            if journal.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let writes = await counter.count
+        XCTAssertEqual(writes, 1, "unchanged settled metadata must not generate filesystem work")
+    }
+
+    func testUnsafeReadIsExplainedAndCannotOverwriteUnknownState() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let counter = Counter()
+        var issues: [String] = []
+        let journal = LiveChatRelaunchJournal(directory: root, reader: { nil },
+            writer: { await counter.write($0) }, issue: { issues.append($0) })
+        let frame = await journal.take()
+        XCTAssertNil(frame)
+        journal.submit([tab])
+        for _ in 0..<100 {
+            if journal.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(journal.isIdleForTesting, "the count must be observed after asynchronous work quiesces")
+        let count = await counter.count
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(issues.contains("startup_read_failed_state_preserved"))
+    }
+
+    func testRetentionCannotTurnAnAmbiguousFrameIntoUniqueAuthority() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertTrue(LiveChatRelaunchFile.write([tab, tab], directory: root))
+        let journal = LiveChatRelaunchJournal(directory: root)
+        let first = await journal.take()
+        XCTAssertEqual(first?.count, 2)
+        journal.submit([])
+        for _ in 0..<100 {
+            if journal.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: root)?.count, 2,
+            "retention cannot deduplicate conflicting observations into startup authority")
+    }
+
+    func testCapacityRefusalDoesNotPoisonAlreadyAdmittedRecords() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let counter = Counter()
+        var issues: [String] = []
+        let journal = LiveChatRelaunchJournal(directory: root, reader: { [] },
+            writer: { await counter.write($0) }, issue: { issues.append($0) })
+        for i in 0..<129 {
+            journal.retain(.init(project: "Harbor", namespace: "Harbor\u{1}\(i)", agent: "codex", account: "default",
+                sessionID: "owned-\(i)", live: true, midTurn: false, privacy: "standard"))
+        }
+        for _ in 0..<100 {
+            if journal.isIdleForTesting { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let size = await counter.lastSize
+        XCTAssertEqual(size, 128, "a refused extra record must not prevent the admitted records being written")
+        XCTAssertTrue(issues.contains("snapshot_capacity_refused"))
+    }
+
+    func testExpiredSafeFrameAllowsFreshSnapshots() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        XCTAssertTrue(LiveChatRelaunchFile.write([tab], directory: root, now: Date().addingTimeInterval(-8 * 24 * 3600)))
+        let journal = LiveChatRelaunchJournal(directory: root)
+        let expired = await journal.take()
+        XCTAssertEqual(expired, [], "an expired valid frame is empty, not an unsafe read")
+        journal.submit([tab])
+        let finished = expectation(description: "fresh snapshot after expiry")
+        journal.finishForQuit { ok in XCTAssertTrue(ok); finished.fulfill() }
+        await fulfillment(of: [finished], timeout: 3)
+        XCTAssertEqual(LiveChatRelaunchFile.take(directory: root), [tab], "expiry must not disable future persistence")
     }
 
 }

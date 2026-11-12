@@ -191,7 +191,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             // in-session they live in memory so a streaming chat cannot
             // re-render the window on every message.
             ChatLastRead.flushAll()
-            ChatRegistry.shared.stopAll()
+            ChatRegistry.shared.stopAll(preserveForRelaunch: true)
             TerminalRegistry.shared.stopAll()
             WebServerSupervisor.shared.stopAll()
             CommandemStream.active?.stop()
