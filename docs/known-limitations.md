@@ -168,6 +168,30 @@ miss.
   enrolled (`commandem cap touchid`), phase 1 IS a real boundary against a
   confused/opportunistic agent -- see the committee-audit findings under
   "Agent runtime" in CLAUDE.md.
+- **A codex run in a linked worktree can still repoint other branches, and
+  the sandbox was only verified with `codex sandbox`, not a real run.**
+  Real codex 0.167.0 under `workspace-write` left /tmp and $TMPDIR writable
+  (engine canary R3, docs/data-real-engine-canary.md); Commandem now passes
+  `sandbox_workspace_write.exclude_slash_tmp=true` and
+  `exclude_tmpdir_env_var=true`, and replaced the whole-common-.git grant
+  with this worktree's own gitdir + the shared objects dir + refs/heads +
+  its reflog. Measured with `codex sandbox` (TestCodexSandboxConfinement):
+  /tmp, $TMPDIR, other worktrees' files and gitdirs, and the primary's
+  .git/config and .git/hooks are DENIED; the workspace, its own gitdir and a
+  `git commit` work. STILL OPEN: (1) refs/heads and the object store stay
+  writable because a commit needs them, so a codex run can move another
+  branch's ref (e.g. main) or add objects; git cannot be given a single-ref
+  grant because it creates `<ref>.lock` beside the ref. A run in the PRIMARY
+  checkout (not a worktree) is unchanged: its `.git` is inside the workspace.
+  (2) A path outside both $TMPDIR and /tmp that the user can write (for
+  example the home directory) is NOT excluded by these keys: workspace-write
+  still blocks it only because codex roots writes at the workspace plus the
+  roots above; the `codex sandbox` run showed home paths denied, but a real
+  model turn after this change has not been run. (3) The first fix removed a
+  grant that, on 0.167.0, did not even allow `git commit` in a worktree
+  (codex write-protects the workspace's own gitdir unless named); older codex
+  versions are unmeasured. Re-check with a real codex turn before dropping
+  the "verified on stand-in engines only" label for codex.
 - **`autopilot --sandbox` confines directly-spawned tools, not claude's own
   detached transcript helper.** The seatbelt profile is real (kernel-level,
   measured), but that one caveat means it is not a total process-tree

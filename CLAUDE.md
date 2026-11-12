@@ -3863,9 +3863,22 @@ standard `brief` was held to):
   PARITY (interactive chat, `autopilot --agent`, and the runner, approve,
   orchestrate, conduct, swarm and op seams through `newEngineTurn`).
   codex: default `-s workspace-write`
-  (a real macOS seatbelt sandbox -- confines writes to the workspace +
-  BLOCKS NETWORK, verified via `codex sandbox curl`; arguably STRONGER
-  than claude's deny-by-name), `plan` => read-only. gemini: watched ACP runs
+  (a real macOS seatbelt sandbox -- BLOCKS NETWORK, verified via `codex
+  sandbox curl`; writes are confined to the workspace, the narrow git
+  grant below and any operator extra roots, ONLY because Commandem passes
+  `sandbox_workspace_write.exclude_slash_tmp=true` and
+  `exclude_tmpdir_env_var=true`: codex 0.167.0's DEFAULTS leave /tmp and
+  $TMPDIR writable, which a real run proved (engine canary R3,
+  2026-11-12; docs/data-real-engine-canary.md) and which let one run write
+  other runs' worktrees under $TMPDIR. For a linked worktree the git grant
+  is exactly its own gitdir + the shared objects dir + refs/heads + its
+  reflog -- NOT the whole common .git, so the primary's config/hooks and
+  other worktrees' gitdirs are read-only. STILL OPEN: refs/heads and the
+  object store stay writable (a commit needs them), so a codex run can
+  repoint another branch; see docs/known-limitations.md. The app-server
+  watched transport sets the same two exclusions in its workspaceWrite
+  policy. Verified with `codex sandbox` only, never a real model turn
+  after this change), `plan` => read-only. gemini: watched ACP runs
   inside Commandem's seatbelt (workspace/Gemini-state writes only, Google API
   egress only) and routes mutating tools through the shared grant store;
   unwatched headless keeps native `-s`; `plan` => `--approval-mode plan`.
