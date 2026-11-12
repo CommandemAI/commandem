@@ -55,6 +55,7 @@ package compile
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -342,6 +343,74 @@ func CompileMany(def agentdef.Definition, targets []agentdef.CompileTarget, work
 		plans = append(plans, p)
 	}
 	return plans, nil
+}
+
+// IncompatibleError reports that a definition cannot be compiled for one
+// engine because of a property of the definition itself (today: a Claude
+// model id on Codex), as opposed to a malformed definition or a render
+// failure. Reason is a plain sentence safe to show an owner and carries no
+// model id; Error() keeps the original technical text.
+type IncompatibleError struct {
+	Target agentdef.CompileTarget
+	Reason string
+	cause  error
+}
+
+func (e *IncompatibleError) Error() string { return e.cause.Error() }
+func (e *IncompatibleError) Unwrap() error { return e.cause }
+
+// PlainReason is the owner-facing sentence for a refused target.
+func (e *IncompatibleError) PlainReason() string {
+	return e.Reason + "."
+}
+
+// TargetLabel is the owner-facing engine name ("Codex").
+func TargetLabel(t agentdef.CompileTarget) string {
+	switch t {
+	case agentdef.CompileClaude:
+		return "Claude"
+	case agentdef.CompileCodex:
+		return "Codex"
+	case agentdef.CompileGemini:
+		return "Gemini"
+	case agentdef.CompileAntigravity:
+		return "Antigravity"
+	case agentdef.CompileLocal:
+		return "Local"
+	}
+	return string(t)
+}
+
+// Skip is one target CompileTolerant left out because the definition is
+// incompatible with that engine.
+type Skip struct {
+	Target agentdef.CompileTarget
+	Reason string
+}
+
+// CompileTolerant is CompileMany for the "every engine" case: a target the
+// definition is incompatible with is reported as a Skip instead of aborting
+// the whole compile. Any other failure (an invalid definition, a render
+// error) is still a hard error. Plans keep EngineTargets order.
+func CompileTolerant(def agentdef.Definition, targets []agentdef.CompileTarget, workingDir string) ([]Plan, []Skip, error) {
+	if len(targets) == 0 {
+		targets = EngineTargets()
+	}
+	plans := make([]Plan, 0, len(targets))
+	var skips []Skip
+	for _, t := range targets {
+		p, err := Compile(def, t, workingDir)
+		if err != nil {
+			var inc *IncompatibleError
+			if errors.As(err, &inc) {
+				skips = append(skips, Skip{Target: t, Reason: inc.PlainReason()})
+				continue
+			}
+			return nil, nil, err
+		}
+		plans = append(plans, p)
+	}
+	return plans, skips, nil
 }
 
 // --- Marker + drift -----------------------------------------------------

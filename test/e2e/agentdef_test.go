@@ -559,9 +559,9 @@ func TestAgentdefSourceShowsRawDefinition(t *testing.T) {
 // codex"). fable pins model.id="fable" (the project's own auditor model
 // alias, not a claude-prefixed id), so it also compiles cleanly everywhere.
 // commander pins model.id="claude-opus-4-8" (ported verbatim from its
-// source .claude/agents/commander.md), so --engine all must FAIL with the
-// documented codex engine-mismatch refusal -- the same class
-// agentdef_check_truth_test.go already names for a different fixture.
+// source .claude/agents/commander.md), so --engine all compiles every other
+// engine and reports codex as a skipped target; asking for codex alone
+// still fails.
 func TestAgentdefTeamPersonaTemplatesCompileAllEngines(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -574,7 +574,7 @@ func TestAgentdefTeamPersonaTemplatesCompileAllEngines(t *testing.T) {
 	}{
 		{"release-manager", "Release Czar", 0},
 		{"fable", "Audit Bot", 0},
-		{"commander", "Fleet Boss", 1},
+		{"commander", "Fleet Boss", 0},
 	} {
 		t.Run(tc.template, func(t *testing.T) {
 			if _, stderr, code := c.run("agents", "agentdef-personas", "--create", tc.name, "--template", tc.template); code != 0 {
@@ -585,8 +585,15 @@ func TestAgentdefTeamPersonaTemplatesCompileAllEngines(t *testing.T) {
 			if code != tc.wantCode {
 				t.Fatalf("compile --engine all for %s: exit %d (want %d): stdout=%s stderr=%s", tc.template, code, tc.wantCode, out, stderr)
 			}
-			if tc.wantCode == 1 && !strings.Contains(stderr, "engine mismatch") {
-				t.Fatalf("expected an engine-mismatch refusal for %s, got: %s", tc.template, stderr)
+			if tc.template == "commander" {
+				// Fix round 1: "all" skips the incompatible engine with a plain
+				// reason; asking for codex explicitly is still refused.
+				if !strings.Contains(out, `"skipped": true`) || !strings.Contains(out, "Codex cannot run") {
+					t.Fatalf("expected codex to be reported as a skip for %s, got: %s", tc.template, out)
+				}
+				if _, stderr, code := c.run("agents", "agentdef-personas", "--compile", slug, "--engine", "codex"); code == 0 || !strings.Contains(stderr, "Codex") {
+					t.Fatalf("explicit codex must still be refused for %s: exit %d %s", tc.template, code, stderr)
+				}
 			}
 		})
 	}

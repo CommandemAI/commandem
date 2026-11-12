@@ -189,8 +189,8 @@ func TestAgentDeployRequiresModelID(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("expected a refusal for a definition with no model.id, got exit 0: %s", out)
 	}
-	if !strings.Contains(stderr, "model.id") {
-		t.Fatalf("expected the refusal to name model.id, got: %s", stderr)
+	if !strings.Contains(stderr, "doesn't name a specific model") || strings.Contains(stderr, "model.id") {
+		t.Fatalf("expected a plain refusal about the missing model, got: %s", stderr)
 	}
 	if postCount, _ := mf.fake.agentSnapshot(); postCount != 0 {
 		t.Fatalf("refused preview must never POST, got %d", postCount)
@@ -237,8 +237,8 @@ func TestAgentDeployRefusedForImportedDefinition(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("expected --deploy to refuse an IMPORTED definition, got exit 0: %s", out)
 	}
-	if !strings.Contains(stderr, "ExportManaged") {
-		t.Fatalf("expected the refusal to point at ExportManaged, got: %s", stderr)
+	if !strings.Contains(stderr, "imported from Managed Agents") || strings.Contains(stderr, "ExportManaged") {
+		t.Fatalf("expected a plain refusal pointing at plain export, got: %s", stderr)
 	}
 	if postCount, _ := mf.fake.agentSnapshot(); postCount != 0 {
 		t.Fatalf("refused deploy must never POST, got %d", postCount)
