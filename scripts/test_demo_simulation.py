@@ -1,6 +1,7 @@
 """Owned harmless process controls. Never locates or launches an installed provider."""
 import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import selectors
@@ -85,6 +86,80 @@ class AdmissionTests(unittest.TestCase):
                 if process is not None:
                     self.close(process)
         self.assertEqual(self.census(), [])
+
+    def simulation_wrapper(self):
+        for relative in ("bin", "projects", "projects/harbor-desk", "projects/harbor-desk/.simulation",
+                         "projects/harbor-desk/.simulation/state", "projects/harbor-desk/.simulation/state/projects"):
+            (self.root / relative).mkdir(mode=0o700)
+        backend = self.root / "bin/commandem-core"
+        backend.write_text("#!" + sys.executable + " -I\nimport json, os, sys\nfrom pathlib import Path\n"
+                           "Path('backend-invoked').write_text('yes')\nprint(json.dumps({'args':sys.argv[1:], 'env':dict(os.environ)}))\n")
+        backend.chmod(0o700)
+        (self.root / ".commandem-demo-workspace.json").write_text("{}")
+        packet = json.dumps(self.binding).encode()
+        (self.root / "SIMULATION.json").write_bytes(packet)
+        (self.root / "SIMULATION.json").chmod(0o600)
+        pin = hashlib.sha256(packet).hexdigest()
+        wrapper = self.root / "simulation-commandem"
+        wrapper.write_bytes(sim.cli_source(self.root, hashlib.sha256(backend.read_bytes()).hexdigest(), pin))
+        wrapper.chmod(0o700)
+        env = {"PATH":"/usr/bin:/bin:/usr/sbin:/sbin", "HOME":str(self.root / "home"),
+               "COMMANDEM_SEEDED_DEMO_SIMULATION":"1", "COMMANDEM_SEEDED_DEMO_SIMULATION_SHA256":pin,
+               "COMMANDEM_CHAT_AGENT":"codex", "COMMANDEM_CHAT_ADDRESS":"codex@11111111-2222-3333-4444-555555555555",
+               "COMMANDEM_CHAT_PROJECT":"Harbor Desk", "COMMANDEM_CHAT_PREFERENCE_KEY":"Harbor Desk\x01codex",
+               "COMMANDEM_CHAT_APPROVE":"1", "COMMANDEM_CHAT_HISTORY_DISPLAY":"source-paged-v1",
+               "OPENAI_API_KEY":"UNUSED_FAKE_CREDENTIAL", **self.overrides}
+        return wrapper, env
+
+    def test_generated_wrapper_retains_real_chat_identity_and_private_state(self):
+        wrapper, env = self.simulation_wrapper()
+        args = ["chat", "--agent", "codex", "--mode", "default", "Harbor Desk"]
+        result = subprocess.run([str(wrapper), *args], env=env, cwd=self.root, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        value = json.loads(result.stdout)
+        self.assertEqual(value["args"], args)
+        child = value["env"]
+        self.assertEqual(child["COMMANDEM_CHAT_ADDRESS"], env["COMMANDEM_CHAT_ADDRESS"])
+        self.assertEqual(child["COMMANDEM_CHAT_PREFERENCE_KEY"], env["COMMANDEM_CHAT_PREFERENCE_KEY"])
+        self.assertEqual(child["COMMANDEM_CHAT_APPROVE"], "1")
+        self.assertEqual(child["COMMANDEM_CHAT_HISTORY_DISPLAY"], "source-paged-v1")
+        self.assertEqual(child["COMMANDEM_HOME"], str(self.root / "projects/harbor-desk/.simulation/state"))
+        self.assertEqual(child["COMMANDEM_SUPPORT_DIR"], child["COMMANDEM_HOME"])
+        self.assertNotIn("OPENAI_API_KEY", child)
+        self.assertNotIn("COMMANDEM_CHAT_ALLOW_OVERRIDE", child)
+        self.assertEqual(child["COMMANDEM_CHAT_NO_SEED"], "1")
+
+    def test_generated_wrapper_invalid_override_never_executes_backend(self):
+        wrapper, env = self.simulation_wrapper()
+        for provider in sim.PROVIDERS:
+            for path in (self.root / "simulators/missing", self.root / "simulators/wrong"):
+                changed = dict(env); changed["COMMANDEM_" + provider.upper() + "_BIN"] = str(path)
+                result = subprocess.run([str(wrapper), "chat", "--agent", "codex", "--mode", "default", "Harbor Desk"],
+                    env=changed, cwd=self.root, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 78, result.stderr.decode())
+                self.assertIn(b"Demo simulation refused", result.stderr)
+                self.assertFalse((self.root / "backend-invoked").exists())
+                self.assertEqual(self.census(), [])
+
+    def test_generated_wrapper_refuses_missing_or_foreign_chat_identity(self):
+        wrapper, env = self.simulation_wrapper()
+        for key, value in (("COMMANDEM_CHAT_ADDRESS", ""), ("COMMANDEM_CHAT_ADDRESS", "claude@11111111-2222-3333-4444-555555555555"),
+                           ("COMMANDEM_CHAT_PREFERENCE_KEY", "Owner Project\x01codex")):
+            changed = dict(env); changed[key] = value
+            result = subprocess.run([str(wrapper), "chat", "--agent", "codex", "--mode", "default", "Harbor Desk"],
+                env=changed, cwd=self.root, capture_output=True, timeout=5)
+            self.assertEqual(result.returncode, 78)
+            self.assertIn(b"actual inherited Harbor chat identity required", result.stderr)
+            self.assertFalse((self.root / "backend-invoked").exists())
+
+    def test_generated_wrapper_missing_selection_cannot_start_chat(self):
+        wrapper, env = self.simulation_wrapper()
+        env.pop("COMMANDEM_SEEDED_DEMO_SIMULATION")
+        result = subprocess.run([str(wrapper), "chat", "--agent", "codex", "--mode", "default", "Harbor Desk"],
+            env=env, cwd=self.root, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 78)
+        self.assertIn(b"exact simulation selection required", result.stderr)
+        self.assertFalse((self.root / "backend-invoked").exists())
 
     def test_missing_override_refuses_before_any_process(self):
         self.overrides["COMMANDEM_CLAUDE_BIN"] = str(self.root / "simulators/missing")

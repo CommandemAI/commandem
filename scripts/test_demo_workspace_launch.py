@@ -17,6 +17,30 @@ launcher = module("demo_workspace_launch")
 
 
 class DemoWorkspaceLaunchTests(unittest.TestCase):
+    def test_simulation_chat_is_exact_without_expanding_offline_demo(self):
+        for provider in ("claude", "codex", "gemini"):
+            args = ["chat", "--agent", provider, "--mode", "default", "Harbor Desk"]
+            self.assertFalse(cli.permitted(args))
+            self.assertTrue(cli.permitted(args, simulation=True))
+            for changed in [args + ["--workbench"], args[:-1] + ["Harbor Ops"],
+                            args[:4] + ["bypassPermissions", "Harbor Desk"],
+                            args[:-1] + ["--resume", "owner-session", "Harbor Desk"]]:
+                self.assertFalse(cli.permitted(changed, simulation=True), changed)
+        self.assertFalse(cli.permitted(["chat", "--agent", "grok", "--mode", "default", "Harbor Desk"], simulation=True))
+        self.assertFalse(cli.permitted(["model", "--sign-in"], simulation=True))
+        self.assertFalse(cli.permitted(["open", "--terminal", "Harbor Desk"], simulation=True))
+
+    def test_simulation_names_are_confined_to_the_actual_harbor_tab_namespace(self):
+        for provider in ("claude", "codex", "gemini"):
+            args = ["announce", "name", "ensure", "Harbor Desk", provider, "Harbor Desk\x01" + provider, "--json"]
+            self.assertTrue(cli.permitted(args, simulation=True))
+            self.assertFalse(cli.permitted(args))
+            for changed in [args[:3] + ["Owner Project"] + args[4:],
+                            args[:5] + ["Owner Project\x01" + provider, "--json"], args + ["--from", "claude"]]:
+                self.assertFalse(cli.permitted(changed, simulation=True))
+        self.assertTrue(cli.permitted(["announce", "name", "ls", "--json"], simulation=True))
+        self.assertFalse(cli.permitted(["announce", "--to", "@owner", "--yes", "Harbor Desk", "hello"], simulation=True))
+
     def test_real_local_reads_and_scoped_edits_are_admitted(self):
         for args in [["stream", "--interval", "3s"], ["projects", "dashboard", "Harbor Desk", "--json"],
                      ["roadmap", "--board", "--json"], ["week", "--json"],

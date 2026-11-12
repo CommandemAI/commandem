@@ -79,3 +79,17 @@ def start(root, binding, overrides):
     return subprocess.Popen([str(app)], cwd=root, env=env,
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, start_new_session=True)
+
+
+def cli_source(root, backend_sha256, manifest_sha256):
+    """Generate the separate replay wrapper, retaining the offline allowlist."""
+    for pin in (backend_sha256, manifest_sha256):
+        if not isinstance(pin, str) or len(pin) != 64 or any(c not in "0123456789abcdef" for c in pin):
+            raise ValueError("exact CLI/manifest pins required")
+    template = Path(__file__).with_name("demo_workspace_cli.py").read_text()
+    template = template.replace('ROOT = "__DEMO_ROOT__"', 'ROOT = ' + repr(str(root)))
+    template = template.replace("__DEMO_BACKEND_SHA256__", backend_sha256)
+    template = template.replace('SIMULATION_SHA256 = ""', 'SIMULATION_SHA256 = ' + repr(manifest_sha256), 1)
+    program = "#!" + os.sys.executable + " -IBS\n" + Path(__file__).read_text() + "\n" + template
+    compile(program, "harbor-simulation-cli", "exec")
+    return program.encode()
