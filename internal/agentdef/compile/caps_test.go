@@ -1,6 +1,7 @@
 package compile
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -141,4 +142,35 @@ func compileClaudeForTest(t *testing.T, def agentdef.Definition) (Plan, error) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	return Compile(def, agentdef.CompileClaude, t.TempDir())
+}
+
+// TestCompileTolerantSkipsIncompatibleEngine: the "all engines" path compiles
+// every compatible engine and reports Codex as a skip with a plain reason
+// (no model id), while CompileMany stays strict and the error is typed.
+func TestCompileTolerantSkipsIncompatibleEngine(t *testing.T) {
+	def := blankFixture()
+	def.Model.ID = "claude-opus-5-5"
+	plans, skips, err := CompileTolerant(def, nil, t.TempDir())
+	if err != nil {
+		t.Fatalf("CompileTolerant = %v", err)
+	}
+	if len(skips) != 1 || skips[0].Target != agentdef.CompileCodex {
+		t.Fatalf("want exactly codex skipped, got %+v", skips)
+	}
+	if strings.Contains(skips[0].Reason, "claude-opus") || !strings.Contains(skips[0].Reason, "Codex") {
+		t.Fatalf("skip reason must be plain and model-free: %q", skips[0].Reason)
+	}
+	if len(plans) != len(EngineTargets())-1 {
+		t.Fatalf("want every other engine compiled, got %d plans", len(plans))
+	}
+	_, err = CompileMany(def, nil, t.TempDir())
+	var inc *IncompatibleError
+	if !errors.As(err, &inc) || !strings.Contains(err.Error(), "engine mismatch") {
+		t.Fatalf("CompileMany must stay strict with a typed error, got %v", err)
+	}
+	bad := def
+	bad.Schema = "nope"
+	if _, _, err := CompileTolerant(bad, nil, t.TempDir()); err == nil {
+		t.Fatal("a non-compatibility failure must remain a hard error")
+	}
 }

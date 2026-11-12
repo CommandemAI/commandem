@@ -418,6 +418,14 @@ func renameAgent(args []string, old, to string) int {
 	if hit == nil {
 		return 1
 	}
+	// A commandem.agent definition is renamed together with its generated
+	// files; the legacy frontmatter-only path below only knows .claude/agents.
+	if slug, backed, err := definitionBacked(hit.WorkingDir, old); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	} else if backed {
+		return renameDefinitionBacked(hit, slug, to)
+	}
 	dir := filepath.Join(hit.WorkingDir, ".claude", "agents")
 
 	// Locate the agent: exact <old>.md first, else a file whose frontmatter
@@ -544,7 +552,7 @@ func createAgent(cmd *cobra.Command, args []string, rawName string) int {
 	}
 	dir := filepath.Join(hit.WorkingDir, ".claude", "agents")
 	path := filepath.Join(dir, name+".md")
-	if _, err := os.Stat(path); err == nil {
+	if taken, _ := agentNameTaken(hit.WorkingDir, name); taken {
 		fmt.Fprintf(os.Stderr, "commandem: an agent named %q already exists in %s; use --edit to change it.\n", name, hit.Name)
 		return 1
 	}
@@ -798,6 +806,12 @@ func deleteAgent(args []string, rawName string) int {
 	hit := matchProject(args[0], registry.ToProjects(projects))
 	if hit == nil {
 		return 1
+	}
+	if slug, backed, err := definitionBacked(hit.WorkingDir, rawName); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	} else if backed {
+		return deleteDefinitionBacked(hit, slug)
 	}
 	path, existing, err := findEditableAgentFile(hit.WorkingDir, rawName)
 	if err != nil {

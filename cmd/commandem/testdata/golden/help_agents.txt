@@ -7,6 +7,7 @@ Flags:
       --apply                   With --compile/--import: write the previewed files/definition instead of a dry-run preview.
       --check                   Audit every agent definition's compiled files for drift from their commandem:agent marker; exits 1 on drift.
       --check-findings string   Read up to 1 MiB from stdin (-), check cited regular-file locations at one observed HEAD; nonzero for invalid report/location or unavailable evidence; no writes or bug-truth grading.
+      --check-name string       Check whether this typed agent name is usable and free (normalized the same way --create does: "My Reviewer" and my-reviewer are one agent). Read-only.
       --compile string          Compile this agent definition for its engine target(s); dry-run preview unless --apply.
       --convert string          Convert this agent definition to a different encoding; requires --to.
       --create string           Create a new agent with this name in the given project. With --template: a commandem.agent v1 definition instead of the legacy frontmatter-only file.
@@ -19,7 +20,7 @@ Flags:
       --evidence-path string    With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler.
       --execute                 With --deploy: create the agent on the one registered Managed Agents fleet surface and link its returned id as the default (dry-run preview without --execute).
       --export string           Export this agent definition; --to managed-agents, --to outcome-gate for a stdout-only unreviewed manual draft, or --to schedule-rule for an unreviewed stage-rule draft (not installed or armed).
-      --force                   With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file.
+      --force                   With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file. With --import --apply: replace an existing agent of the same name.
   -h, --help                    help for agents
       --import string           Import a Managed Agents definition from this file (- for stdin) into the project.
       --instructions string     With --create/--edit: the agent's instructions body (Markdown).
