@@ -99,8 +99,31 @@ struct OperatorNoteSender: Equatable {
         let preferenceKey: String
     }
 
+    /// The owner's display identity, read from the profile prefs (see
+    /// `UserProfilePrefs`). Present only for an owner-signed note.
+    struct OwnerProfile: Equatable {
+        var name: String = ""
+        var emoji: String = ""
+        var colorHex: String = ""
+        /// The macOS profile picture (cached; never fetched on a render path).
+        var picture: NSImage?
+        static func == (a: OwnerProfile, b: OwnerProfile) -> Bool {
+            a.name == b.name && a.emoji == b.emoji && a.colorHex == b.colorHex && a.picture === b.picture
+        }
+        /// One or two uppercase initials; nil when there is no name.
+        var initials: String? {
+            let parts = name.split(whereSeparator: { $0.isWhitespace })
+            guard !parts.isEmpty else { return nil }
+            let letters = parts.count == 1 ? [parts[0]] : [parts[0], parts[parts.count - 1]]
+            return letters.compactMap { $0.first.map { String($0).uppercased() } }.joined()
+        }
+    }
+
     /// "@name" or the short address label; nil for the owner.
     var handle: String?
+    /// Non-nil marks the owner as the sender (a person, not an agent).
+    var owner: OwnerProfile?
+    var isOwner: Bool { owner != nil }
     /// An `AgentIconKind` identifier ("claude", "codex", ...). nil = unknown.
     var provider: String?
     /// A known role id from the note header. nil = no role (never guessed).
@@ -117,6 +140,10 @@ struct OperatorNoteSender: Equatable {
 
     /// "Developer · @handle"; the bare handle without a role.
     var title: String {
+        if let owner {
+            let n = owner.name.trimmingCharacters(in: .whitespaces)
+            return n.isEmpty ? "You" : n + " (you)"
+        }
         let h = handle ?? "Agent"
         if let role { return role.title + " \u{00B7} " + h }
         return h
@@ -126,6 +153,7 @@ struct OperatorNoteSender: Equatable {
     /// provider, profile or tab-open change repaints the card.
     var cacheToken: String {
         "\(handle ?? ""):\(provider ?? ""):\(roleID ?? ""):\(tab?.preferenceKey ?? "")"
+            + (owner.map { ":owner:\($0.name):\($0.emoji):\($0.colorHex):\($0.picture == nil ? 0 : 1)" } ?? "")
     }
 
     // MARK: Resolution
@@ -134,6 +162,10 @@ struct OperatorNoteSender: Equatable {
     /// the snapshot harness can show every state.
     struct Directory {
         var lookupAddress: (String) -> (provider: String, tab: TabTarget?)?
+        /// The owner's profile. One UserDefaults read per card resolve (a
+        /// cached in-memory lookup, not file IO); the result is then cached
+        /// with the fragment/avatar, so no render path re-reads it.
+        var ownerProfile: () -> OwnerProfile = { OwnerProfile() }
 
         @MainActor static var live: Directory {
             Directory(lookupAddress: { address in
@@ -145,6 +177,15 @@ struct OperatorNoteSender: Equatable {
                     tab = TabTarget(project: chat.registryProject, preferenceKey: ns)
                 }
                 return (provider, tab)
+            }, ownerProfile: {
+                let d = TestPrefsOverride.defaults
+                // App profile name wins; else the macOS full name. Picture is
+                // the cached macOS one (nil until its one-time load lands).
+                let appName = d.string(forKey: UserProfilePrefs.nameKey) ?? ""
+                return OwnerProfile(name: appName.isEmpty ? OwnerMacProfile.fullName : appName,
+                                    emoji: d.string(forKey: UserProfilePrefs.emojiKey) ?? "",
+                                    colorHex: d.string(forKey: UserProfilePrefs.colorKey) ?? "",
+                                    picture: OwnerMacProfile.cached)
             })
         }
     }
@@ -154,6 +195,9 @@ struct OperatorNoteSender: Equatable {
     /// address); a bare @handle with no address resolves no provider. Role:
     /// the header's, only.
     nonisolated static func resolve(card: OperatorNoteCard, directory: Directory) -> OperatorNoteSender {
+        if card.fromOwner {
+            return OperatorNoteSender(handle: nil, owner: directory.ownerProfile())
+        }
         let label = card.senderLabel
         let address = card.laneAddress ?? (label.hasPrefix("@") ? nil : label)
         var s = OperatorNoteSender(handle: card.displayLabel, roleID: card.roleID)
@@ -234,8 +278,15 @@ enum OperatorNoteAvatar {
     }
 
     /// Which face the sender gets (testable without drawing).
-    enum Face: Equatable { case role(String), provider(AgentIconKind), neutral }
+    enum Face: Equatable { case role(String), provider(AgentIconKind), neutral, owner }
+    /// Avatar edge in points: 30 (was 26). Chosen so the seven role robots
+    /// resolve their distinct antennae/visors (the ring and corner badge scale
+    /// from this) while the header line stays one tidy ~34pt row; 32 pushed the
+    /// header past the bubble's line rhythm.
+    static let cardSide: CGFloat = 30
+
     static func face(for s: OperatorNoteSender) -> Face {
+        if s.isOwner { return .owner }
         if let role = s.role { return .role(role.id) }
         if let p = s.providerKind { return .provider(p) }
         return .neutral
@@ -260,6 +311,24 @@ enum OperatorNoteAvatar {
                 r.lineWidth = ring
                 r.stroke()
                 if let glyph { badge(glyph, in: rect, dark: dark, ink: ink) }
+            case .owner:
+                let p = s.owner ?? OperatorNoteSender.OwnerProfile()
+                let base: NSColor = p.colorHex.isEmpty ? .controlAccentColor : (NSColor(hex: p.colorHex) ?? .controlAccentColor)
+                base.withAlphaComponent(p.emoji.isEmpty || p.picture != nil ? 1 : 0.18).setFill()
+                NSBezierPath(ovalIn: disc).fill()
+                if let pic = p.picture {
+                    NSGraphicsContext.saveGraphicsState()
+                    NSBezierPath(ovalIn: disc).addClip()
+                    pic.draw(in: disc, from: .zero, operation: .sourceOver, fraction: 1)
+                    NSGraphicsContext.restoreGraphicsState()
+                } else if !p.emoji.isEmpty {
+                    drawText(p.emoji, size: px * 0.56, color: ink, in: rect)
+                } else if let initials = p.initials {
+                    drawText(initials, size: px * (initials.count > 1 ? 0.40 : 0.50), color: .white, in: rect, weight: .semibold)
+                } else {
+                    // No profile: the person glyph on the accent disc.
+                    symbol("person.fill", px: px * 0.52, .white).map { $0.draw(in: centered($0.size, in: rect)) }
+                }
             case .provider:
                 neutral.setFill(); NSBezierPath(ovalIn: disc).fill()
                 if let glyph { tinted(glyph, ink).draw(in: disc.insetBy(dx: px * 0.24, dy: px * 0.24)) }
@@ -279,6 +348,14 @@ enum OperatorNoteAvatar {
         NSColor(white: dark ? 1 : 0, alpha: 0.25).setStroke()
         let o = NSBezierPath(ovalIn: br.insetBy(dx: 0.25, dy: 0.25)); o.lineWidth = 0.5; o.stroke()
         tinted(glyph, ink).draw(in: br.insetBy(dx: b * 0.2, dy: b * 0.2))
+    }
+
+    private static func drawText(_ s: String, size: CGFloat, color: NSColor, in rect: NSRect,
+                                 weight: NSFont.Weight = .regular) {
+        let a = NSAttributedString(string: s, attributes: [
+            .font: NSFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color])
+        let sz = a.size()
+        a.draw(at: NSPoint(x: rect.midX - sz.width / 2, y: rect.midY - sz.height / 2))
     }
 
     private static func symbol(_ name: String, px: CGFloat, _ color: NSColor) -> NSImage? {

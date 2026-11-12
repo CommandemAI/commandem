@@ -1445,6 +1445,55 @@ enum Snapshot {
                     .preferredColorScheme(dark ? .dark : .light)
             }
         }
+        // One role-avatar card at the 30 px size (robot + ring + provider badge).
+        let single = [messages[0]]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("operator-note-avatar30-\(suffix)", into: dir, size: CGSize(width: 640, height: 150)) {
+                AppKitTranscriptView(messages: single, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: 1, onShowAllHistory: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        // Owner cards: a profile with emoji, a name-only profile (initials),
+        // and no profile (person glyph), each beside an agent card for contrast.
+        let ownerBody = "Hold the land until I have looked at the diff."
+        let ownerMsg = CommandemChat.ChatMessage(role: "user",
+            text: wire + "[operator from the owner] " + ownerBody,
+            timestamp: now.addingTimeInterval(-120), automaticReason: .operatorNote)
+        let agentMsg = note("@build-lane as developer", "Acknowledged, holding.", 1,
+                            hint("build-lane", "codex@8a60477f-1111-2222-3333-444455556666"))
+        let suite = "snapshot-owner-" + UUID().uuidString
+        // Synthetic stand-in for the macOS profile picture (a two-tone disc).
+        let fakePicture = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
+            NSColor.systemTeal.setFill(); r.fill()
+            NSColor.systemIndigo.setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 16, dy: 8).offsetBy(dx: 0, dy: 10)).fill()
+            return true
+        }
+        let profiles: [(String, [String: String], NSImage?)] = [
+            ("profile", [UserProfilePrefs.nameKey: "Alex Rivera"], fakePicture),
+            ("initials", [UserProfilePrefs.nameKey: "Alex Rivera", UserProfilePrefs.colorKey: "#10B981"], nil),
+            ("none", [:], nil),
+        ]
+        OwnerMacProfile.nameOverride = ""
+        defer { OwnerMacProfile.nameOverride = nil; OwnerMacProfile.setForTesting(nil) }
+        for (label, values, picture) in profiles {
+            OwnerMacProfile.setForTesting(picture)
+            let d = UserDefaults(suiteName: suite)!
+            d.removePersistentDomain(forName: suite)
+            for (k, v) in values { d.set(v, forKey: k) }
+            TestPrefsOverride.active = d
+            for (suffix, dark) in [("light", false), ("dark", true)] {
+                shot("operator-note-owner-\(label)-\(suffix)", into: dir, size: CGSize(width: 640, height: 260)) {
+                    AppKitTranscriptView(messages: [ownerMsg, agentMsg], fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: 2, onShowAllHistory: {})
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+            TestPrefsOverride.active = nil
+            d.removePersistentDomain(forName: suite)
+        }
     }
 
     /// Operator-note card (lane claude-notecards): the same notes as they

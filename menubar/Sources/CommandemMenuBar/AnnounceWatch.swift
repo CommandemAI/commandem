@@ -101,6 +101,11 @@ enum AnnounceWatch {
     // pendingDraft tee are marked identically (the CLI stores the RAW message).
     static func marked(_ message: String) -> String { "[operator] " + message }
 
+    /// Wire header of a note the human owner sent. Reads unambiguously to a
+    /// model ("the owner", not "you", which an agent would take as itself) and
+    /// cannot collide with an agent label (labels never contain a space).
+    static let ownerHeader = "[operator from the owner] "
+
     /// The delivered text. A note from another agent says who sent it, lists
     /// any suggested replies, and gives the exact one-line command that
     /// answers ONLY the sender's lane -- so an agent can reply without a
@@ -117,6 +122,7 @@ enum AnnounceWatch {
         // one of the known ids, so a malformed record can never inject text.
         let roleSuffix = from.isEmpty ? "" : (knownRole(rec.role).map { " as " + $0 } ?? "")
         var text = from.isEmpty ? marked(rec.message) : "[operator from \(label)\(roleSuffix)] " + rec.message
+        if from.isEmpty, rec.from_owner == true { text = ownerHeader + rec.message }
         let opts = (rec.options ?? []).filter { !$0.isEmpty }
         if !opts.isEmpty {
             text += "\n\nSuggested replies: " + opts.joined(separator: " | ")
@@ -312,6 +318,9 @@ struct AnnounceRecord: Codable {
     var from_name: String? = nil
     // The sender tab's declared role id (additive; display only).
     var role: String? = nil
+    // The note was sent by the human owner (additive; Go-stamped only for a
+    // confirmed person). Honored ONLY for a note with no agent sender.
+    var from_owner: Bool? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }

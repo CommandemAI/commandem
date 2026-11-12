@@ -25,6 +25,11 @@ struct OperatorNoteCard: Equatable {
     /// The sender tab's declared role id from the header's ` as <role>`
     /// suffix; nil when absent. Always one of `MascotPersona.roleIDs`.
     var roleID: String? = nil
+    /// True for the exact `[operator from the owner]` header: the human owner
+    /// sent it. Never combined with a role, reply hint or lane address.
+    var fromOwner: Bool = false
+
+    static let ownerLabel = "the owner"
 
     private static let headerStem = "[operator from "
     private static let optionsStem = "\n\nSuggested replies: "
@@ -50,20 +55,22 @@ struct OperatorNoteCard: Equatable {
         guard let close = afterStem.firstIndex(of: "]"),
               !afterStem[..<close].contains("\n") else { return nil }
         var label = String(afterStem[..<close])
+        let isOwner = label == ownerLabel
         var roleID: String?
-        if let r = label.range(of: " as ", options: .backwards) {
+        if !isOwner, let r = label.range(of: " as ", options: .backwards) {
             let id = String(label[r.upperBound...])
             guard MascotPersona.roleIDs.contains(id) else { return nil }
             roleID = id
             label = String(label[..<r.lowerBound])
         }
-        guard validLabel(label) else { return nil }
+        guard isOwner || validLabel(label) else { return nil }
         var rest = String(afterStem[close...].dropFirst())
         guard rest.hasPrefix(" ") else { return nil }
         rest.removeFirst()
 
         var command: String?
         var address: String?
+        if isOwner, rest.contains(hintStem) || rest.contains(boardStem) || lane != nil { return nil }
         if let r = rest.range(of: hintStem, options: .backwards) {
             guard let parsed = parseHint(String(rest[r.lowerBound...].dropFirst(2))) else { return nil }
             command = parsed.command
@@ -87,7 +94,7 @@ struct OperatorNoteCard: Equatable {
         guard !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return OperatorNoteCard(senderLabel: label, laneAddress: address, message: rest,
                                 suggestedReplies: options, replyCommand: command,
-                                laneInstructions: lane, roleID: roleID)
+                                laneInstructions: lane, roleID: roleID, fromOwner: isOwner)
     }
 
     /// The card for a stored message, or nil (display decision shared by the
@@ -163,25 +170,26 @@ extension TranscriptDoc {
         let small = NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold)
         // Avatar: a cached, appearance-following bitmap (one attachment; no
         // per-render drawing). Sender resolution is cached with the fragment.
-        let side: CGFloat = 26
+        let side = OperatorNoteAvatar.cardSide
         let (sender, avatarImage) = OperatorNoteSender.forRender(card: card, px: side)
         if let avatarImage {
             let avatar = NSTextAttachment()
             avatar.image = avatarImage
-            avatar.bounds = CGRect(x: 0, y: -8, width: side, height: side)
+            avatar.bounds = CGRect(x: 0, y: -(side * 0.31), width: side, height: side)
             let avatarRun = NSMutableAttributedString(attachment: avatar)
             avatarRun.addAttribute(.paragraphStyle, value: headPara, range: NSRange(location: 0, length: avatarRun.length))
             out.append(avatarRun)
         }
         var titleAttrs: [NSAttributedString.Key: Any] = [
             .font: small, .foregroundColor: NSColor.labelColor, .paragraphStyle: headPara]
+        if sender.isOwner { titleAttrs[.foregroundColor] = NSColor.controlAccentColor }
         if sender.tab != nil {
             titleAttrs[.link] = linkURL(action: "notetab", message: m.id)
             titleAttrs[.foregroundColor] = NSColor.linkColor
         }
         out.append(NSAttributedString(string: "  " + sender.title, attributes: titleAttrs))
         out.append(NSAttributedString(
-            string: "  note \u{00B7} " + OperatorNoteCard.relativeStamp(m.timestamp, now: now) + "\n",
+            string: (sender.isOwner ? "  you \u{00B7} " : "  note \u{00B7} ") + OperatorNoteCard.relativeStamp(m.timestamp, now: now) + "\n",
             attributes: [.font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
                          .foregroundColor: NSColor.tertiaryLabelColor, .paragraphStyle: headPara]))
 
@@ -266,8 +274,8 @@ struct OperatorNoteCardView: View {
         let shown = folded ? ChatMessageRow.foldedPreview(card.message) : card.message
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Image(nsImage: OperatorNoteAvatar.dynamicImage(for: sender, px: 26))
-                    .resizable().frame(width: 26, height: 26)
+                Image(nsImage: OperatorNoteAvatar.dynamicImage(for: sender, px: OperatorNoteAvatar.cardSide))
+                    .resizable().frame(width: OperatorNoteAvatar.cardSide, height: OperatorNoteAvatar.cardSide)
                     .accessibilityHidden(true)
                 if let tab = sender.tab, let onOpenTab {
                     Button(sender.title) { onOpenTab(tab) }
@@ -276,7 +284,7 @@ struct OperatorNoteCardView: View {
                 } else {
                     Text(sender.title).font(.system(size: max(bodySize - 2, 10), weight: .semibold))
                 }
-                Text("note \u{00B7} " + OperatorNoteCard.relativeStamp(timestamp, now: Date()))
+                Text((sender.isOwner ? "you \u{00B7} " : "note \u{00B7} ") + OperatorNoteCard.relativeStamp(timestamp, now: Date()))
                     .font(.system(size: max(bodySize - 3, 9))).foregroundStyle(.tertiary)
             }
             Text(shown).font(.system(size: bodySize, design: design)).textSelection(.enabled)
@@ -302,6 +310,6 @@ struct OperatorNoteCardView: View {
             }
         }
         .padding(EdgeInsets(top: Space.sm, leading: Space.md, bottom: Space.sm, trailing: Space.md))
-        .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
+        .background((sender.isOwner ? Color.accentColor : Color.orange).opacity(0.10), in: RoundedRectangle(cornerRadius: 10))
     }
 }
