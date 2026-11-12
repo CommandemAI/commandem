@@ -2,6 +2,37 @@ import XCTest
 @testable import CommandemMenuBar
 
 @MainActor final class ClaudeModelCatalogTests: XCTestCase {
+    private static func declaration(_ ids: [String]) -> String {
+        let models = ids.map { ["id": $0, "label": "Declared " + $0] }
+        let json: [String: Any] = ["schema_version": 1, "catalog": [["id": "claude", "label": "Claude", "models": ["static": models, "discover_cmd": ["model", "--agent", "claude", "--json"], "effort_levels": []]]]]
+        return String(decoding: try! JSONSerialization.data(withJSONObject: json), as: UTF8.self)
+    }
+    func testDeclaredChoicesAreAuthoritativeRatherThanNameFiltered() {
+        let state = ClaudeModelCatalog()
+        defer { _ = state.acceptDeclaration(Data(Self.declaration([]).utf8)); _ = state.accept(Data("{}".utf8)) }
+        XCTAssertTrue(state.acceptDeclaration(Data(Self.declaration(["opus", "fixture-new-model"]).utf8)))
+        XCTAssertEqual(ChatModelPrefs.all, ["default", "opus", "fixture-new-model"])
+        XCTAssertFalse(ChatModelPrefs.all.contains("fable"))
+        XCTAssertTrue(state.acceptDeclaration(Data(Self.declaration(["fable"]).utf8)))
+        XCTAssertEqual(ChatModelPrefs.all, ["default", "fable"], "Go remains authoritative if it explicitly declares an alias")
+    }
+    func testMalformedCatalogCannotAddAnOfferedChoice() {
+        let state = ClaudeModelCatalog()
+        defer { _ = state.accept(Data("{}".utf8)) }
+        XCTAssertTrue(state.accept(Data(#"{"catalog":[{"id":"fixture-model"}]}"#.utf8)))
+        let before = ChatModelPrefs.all
+        XCTAssertFalse(state.accept(Data(#"{"catalog":[{"id":"duplicate"},{"id":"duplicate"}]}"#.utf8)))
+        XCTAssertEqual(ChatModelPrefs.all, before)
+    }
+
+    func testPickerDoesNotInventAliasesAbsentFromGoCatalog() {
+        let state = ClaudeModelCatalog()
+        defer { _ = state.accept(Data("{}".utf8)) }
+        XCTAssertTrue(state.accept(Data(#"{"catalog":[{"id":"claude-sonnet-fixture"}]}"#.utf8)))
+        XCTAssertFalse(ChatProviderModels.baseModels(for: "claude").contains("fable"))
+        XCTAssertEqual(ChatProviderModels.baseModels(for: "claude"), ["default", "claude-sonnet-fixture"])
+    }
+
     func testAliasLabelsFollowCatalogWithoutChangingDefaults() throws {
         let state = ClaudeModelCatalog()
         defer { _ = state.accept(Data("{}".utf8)) }
@@ -20,13 +51,16 @@ import XCTest
         XCTAssertTrue(state.accept(Data("{}".utf8)))
         XCTAssertEqual(ChatModelPrefs.label("sonnet"), ChatModelPrefs.aliasVersion["sonnet"])
     }
-    func testRefreshReadsCLIOnceAndAbsentCatalogRestoresFallback() async {
+    func testRefreshReadsDeclarationThenDiscoveryAndThrottles() async {
         let state = ClaudeModelCatalog()
         defer { _ = state.accept(Data("{}".utf8)) }
         var calls = 0
         let runner: ClaudeModelCatalog.Runner = { path, args in
-            calls += 1
             XCTAssertEqual(path, "/owned/fake-cli")
+            if args == ["clis", "--catalog", "--json"] {
+                return .init(ok: true, output: Self.declaration([]), stderr: "", exitCode: 0)
+            }
+            calls += 1
             XCTAssertEqual(args, ["model", "--agent", "claude", "--json"])
             return .init(ok: true, output: calls == 1 ? #"{"alias_targets":{"opus":{"id":"claude-opus-future","name":"Opus future"}}}"# : "{}", stderr: "", exitCode: 0)
         }

@@ -192,6 +192,9 @@ func Remove(repo, dir, branch string, force bool) error {
 	if _, err := git(repo, args...); err != nil {
 		return err
 	}
+	if err := ConfirmRemoved(dir); err != nil {
+		return err
+	}
 	del := "-d"
 	if force {
 		del = "-D"
@@ -340,4 +343,17 @@ func RemoveMissing(repo, branch string) (branchKept bool, err error) {
 func FastForward(dir, trunk string) error {
 	_, err := git(dir, "merge", "--ff-only", trunk)
 	return err
+}
+
+// ConfirmRemoved treats Git exit zero as necessary but not sufficient: a late
+// filesystem writer can leave a directory after Git drops its admin record.
+// Never recursively delete that unknown content. Retain the registry and branch
+// for recovery instead. Lstat also refuses a replacement symlink.
+func ConfirmRemoved(dir string) error {
+	if _, err := os.Lstat(dir); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("cannot confirm workbench removal at %s; registry retained: %w", dir, err)
+	}
+	return fmt.Errorf("workbench directory remains at %s after Git removal; registry retained; inspect the leftover before retrying", dir)
 }
