@@ -1,0 +1,209 @@
+package buildslot
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/filelock"
+)
+
+// The queue mutex serializes ticket registration and admission, never a build.
+// Each waiter keeps its ticket locked. Death releases that lock, allowing the
+// next admission to reap the abandoned ticket without PID or age guesses.
+func queueLock(ctx context.Context) (*os.File, error) {
+	dir := filepath.Join(Dir(), "queue")
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		return nil, e
+	}
+	f, e := os.OpenFile(filepath.Join(dir, "mutex"), os.O_CREATE|os.O_RDWR, 0600)
+	if e != nil {
+		return nil, e
+	}
+	for {
+		if e = ctx.Err(); e != nil {
+			f.Close()
+			return nil, e
+		}
+		ok, e := filelock.TryLock(f)
+		if e != nil {
+			f.Close()
+			return nil, e
+		}
+		if ok {
+			return f, nil
+		}
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+func closeQueue(f *os.File) { _ = filelock.Unlock(f); _ = f.Close() }
+
+func queueNames(own string) ([]string, error) {
+	dir := filepath.Join(Dir(), "queue")
+	rows, e := os.ReadDir(dir)
+	if e != nil {
+		return nil, e
+	}
+	var names []string
+	for _, row := range rows {
+		name := row.Name()
+		if !strings.HasPrefix(name, "wait-") {
+			continue
+		}
+		if len(name) != 25 {
+			return nil, fmt.Errorf("invalid build queue ticket %q", name)
+		}
+		if _, e := strconv.ParseUint(name[5:], 10, 64); e != nil {
+			return nil, e
+		}
+		path := filepath.Join(dir, name)
+		info, e := os.Lstat(path)
+		if e != nil {
+			return nil, e
+		}
+		if !info.Mode().IsRegular() {
+			return nil, fmt.Errorf("unsafe build queue ticket %s", name)
+		}
+		if name != own {
+			f, e := os.OpenFile(path, os.O_RDWR, 0600)
+			if e != nil {
+				return nil, e
+			}
+			free, e := filelock.TryLock(f)
+			if e != nil {
+				f.Close()
+				return nil, e
+			}
+			if free {
+				e = os.Remove(path)
+				closeQueue(f)
+				if e != nil {
+					return nil, e
+				}
+				continue
+			}
+			f.Close()
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+func registerWaiter(ctx context.Context) (*os.File, string, error) {
+	lock, e := queueLock(ctx)
+	if e != nil {
+		return nil, "", e
+	}
+	defer closeQueue(lock)
+	names, e := queueNames("")
+	if e != nil {
+		return nil, "", e
+	}
+	var seq uint64 = 1
+	if len(names) > 0 {
+		last, _ := strconv.ParseUint(names[len(names)-1][5:], 10, 64)
+		seq = last + 1
+		if seq == 0 {
+			return nil, "", fmt.Errorf("build queue exhausted")
+		}
+	}
+	name := fmt.Sprintf("wait-%020d", seq)
+	path := filepath.Join(Dir(), "queue", name)
+	f, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
+	if e != nil {
+		return nil, "", e
+	}
+	if e = filelock.Lock(f); e != nil {
+		f.Close()
+		_ = os.Remove(path)
+		return nil, "", e
+	}
+	return f, name, nil
+}
+
+// AcquireQueued admits only the oldest live ticket to the next free slot.
+// Arrival is registration under the short queue mutex, independent of which
+// polling process happens to wake first. Older binaries do not participate in
+// FIFO until upgraded, but the same slot locks still enforce capacity.
+func AcquireQueued(ctx context.Context, n int, label, command string, onWait func([]SlotState, int)) (*Held, error) {
+	if n < 1 {
+		n = 1
+	}
+	if n > MaxSlots {
+		n = MaxSlots
+	}
+	ticket, name, e := registerWaiter(ctx)
+	if e != nil {
+		return nil, e
+	}
+	defer func() {
+		if ticket != nil {
+			closeQueue(ticket)
+		}
+	}()
+	cwd, _ := os.Getwd()
+	rec := Holder{PID: os.Getpid(), Label: label, Command: command, CWD: cwd, Since: time.Now()}
+	position := 0
+	for {
+		lock, e := queueLock(ctx)
+		if e != nil {
+			return nil, e
+		}
+		names, e := queueNames(name)
+		if e != nil {
+			closeQueue(lock)
+			return nil, e
+		}
+		pos := sort.SearchStrings(names, name) + 1
+		if pos > len(names) || names[pos-1] != name {
+			closeQueue(lock)
+			return nil, fmt.Errorf("build queue ticket disappeared")
+		}
+		var held *Held
+		if pos == 1 {
+			held, e = tryAcquire(n, rec)
+		}
+		if held != nil {
+			e = os.Remove(filepath.Join(Dir(), "queue", name))
+			if e != nil {
+				held.Release()
+				closeQueue(lock)
+				return nil, e
+			}
+			closeQueue(ticket)
+			ticket = nil
+			closeQueue(lock)
+			return held, nil
+		}
+		closeQueue(lock)
+		if e != nil {
+			return nil, e
+		}
+		if pos != position {
+			position = pos
+			if onWait != nil {
+				st, e := Status(n)
+				if e != nil {
+					return nil, e
+				}
+				onWait(st, pos)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}

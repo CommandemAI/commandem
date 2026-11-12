@@ -26862,7 +26862,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-d5a7034b"
   title = "Workbench pool and machine build slots"
-  status = "next"
+  status = "now"
   note = "Trigger: owner 2026-11-12, '86 workbenches ... incredibly inefficient', 'a workspace for every task was excessive', and 'builds will vary by computer'. Evidence: 102 registered workbench projects, 66 pointing at deleted folders (removed by rm -rf outside workbench rm; removed by hand today via commandem remove); eight parallel full Swift builds drove load ~400 on 16 cores and every hook timed out; the standing directive told agents to create a workbench per task and land --rm. Change so far: directive rewritten (pool of <=4 per provider, reuse, interim single build lock); owner chose a pool of 4. Remaining product work below."
   issue = 0
 
@@ -26881,6 +26881,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-fa4efbb6"
     title = "Update the bundled workbench brief module (internal/brief/modules_extra.go) to the pool wording so fresh installs match"
+
+  [[mission.comment]]
+    text = "Owner follow-up: six half-removals and older slot waiters bypassed by newcomers. Controlled real-Git late-write removal reproduces false success with directory left behind (red). Permission-denied ignored-output control already returns an error; Finder/Spotlight attribution remains unknown. Prepare folder-absence postcondition before registry/branch deletion, plus kernel-lock-owned FIFO tickets, real-process opposed ordering and wrapper lifecycle controls. No land, push or install."
+    at = "2026-11-12T16:31:08Z"
+
+  [[mission.comment]]
+    text = "Private fixes verified red then green: late-write real-Git removal now refuses success and preserves registry/branch; retry explains the leftover. Real-process FIFO preserves the paused oldest waiter, reaps killed tickets, and legacy control demonstrates three newcomer bypasses without FIFO. Regression counts {\"regression\": {\"pass\": 135, \"fail\": 0, \"skip\": 0}, \"cli-processes\": {\"pass\": 4, \"fail\": 0, \"skip\": 0}}. Scoped Go vet passed. CLI subprocess tests prove queue position, nesting, exit status and child lock survival after wrapper kill. Unknown remaining cause: which external writer caused owner incidents. FIFO requires upgrading old callers; shared capacity remains compatible. No land, push or install. Evidence: codex-pool-slots-20261112-side-r1."
+    at = "2026-11-12T16:45:09Z"
 
 [[mission]]
   id = "m-7b1edd07"
