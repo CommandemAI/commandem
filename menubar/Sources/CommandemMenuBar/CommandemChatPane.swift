@@ -2484,7 +2484,7 @@ struct ChatPaneView: View {
     }
 
     /// Pane scope deliberately changes only conversation-owned settings. App
-    /// chrome, audio, shortcuts, security persona, and fleet role mappings are
+    /// chrome, audio, shortcuts, Guardrails (security persona), and fleet role mappings are
     /// left alone; those require the explicit scope control in Settings.
     private func applyWorkModeToPane(_ workMode: WorkMode) {
         guard workMode.supportsPaneApplication else {

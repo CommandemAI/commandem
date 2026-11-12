@@ -321,7 +321,7 @@ func TestCmdPlugins_Empty(t *testing.T) {
 // is live next turn).
 func TestAgentSelfGate(t *testing.T) {
 	t.Setenv("COMMANDEM_AGENT_RUN", "1")
-	for _, verb := range []string{"exec", "policy", "prefs", "persona", "env", "hooks",
+	for _, verb := range []string{"exec", "policy", "prefs", "persona", "guardrails", "env", "hooks",
 		"autopilot", "runner", "web", "deploy"} {
 		refused, code := agentSelfGate([]string{verb, "whatever"})
 		if !refused || code != 1 {

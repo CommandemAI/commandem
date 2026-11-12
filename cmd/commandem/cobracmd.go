@@ -137,7 +137,7 @@ func newRootCmd() *cobra.Command {
 	// Commands". Also attach the rm/ls aliases here (cobra resolves them
 	// to the canonical verb; the real names are unchanged).
 	root.AddGroup(verbGroups()...)
-	aliases := map[string][]string{"remove": {"rm"}, "projects": {"ls"}}
+	aliases := map[string][]string{"remove": {"rm"}, "projects": {"ls"}, "persona": {"guardrails"}}
 	for _, c := range root.Commands() {
 		if g, ok := verbGroupID[c.Name()]; ok {
 			c.GroupID = g
@@ -402,7 +402,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdOnboard),
-		leafCobra("persona [ls | show <name> | apply <name>]", "Security personas: bundle directives + policy floor + autonomy into one posture.",
+		leafCobra("persona [ls | show <name> | apply <name>]", "Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "With apply: preview the changes, write nothing.")
 				fs.Bool("yes", false, "With apply: skip the confirmation prompt.")

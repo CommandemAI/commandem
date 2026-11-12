@@ -146,6 +146,14 @@ commandem account --agent gemini login work # native sign-in inside that profile
 commandem chat <pat> --agent codex --account work # account selection also applies to Claude and Gemini chat/history
 commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
 commandem transition plan --json # resolve exact native resume vs reviewed Matrix bridge/handoff vs clean start before a pane/provider switch
+COMMANDEM_CHAT_PERSONA=<slug> commandem chat <pat>  # per-tab agent PERSONA (the app's
+                              #   tab menu > Persona, Mission m-c34c201d): the project's
+                              #   .commandem/agents definition (else the built-in template)
+                              #   with that slug is applied to claude via --append-system-prompt
+                              #   (instructions) + --tools (tools.allow), on top of the unchanged
+                              #   deny wall. Env-only (skew-safe). Takes effect on the NEXT turn:
+                              #   the app restarts claude with --resume of the SAME session (history
+                              #   kept). Claude only; other agents keep just the tab Role.
 commandem chat <pat> --incognito # fresh Claude chat; no provider session persistence; Commandem artifacts purged on exit
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem announce --lanes --json # read the persisted chat lane ledger snapshot
@@ -1680,8 +1688,10 @@ section above or in `commandem <verb> -h`.
   (case/space-insensitive, fenced code ignored) already exists in
   directives.md is skipped, and `brief` and `onboard --preview` print a
   `module "<id>" skipped` note. Personas bundle only the original four
-  modules and leave bundled ones alone; `persona`
-  SECURITY PERSONAS -- named postures bundling the directive modules + the
+  modules and leave bundled ones alone; `persona` (alias `guardrails`)
+  GUARDRAILS, the security personas (shown in the app as e.g. "Guardrails:
+  Balanced"; distinct from an AGENT persona, the per-tab definition below) --
+  named postures bundling the directive modules + the
   policy floor + the autonomy tier into one "security level" (built-ins:
   regulated/FL, balanced, oss, solo; `ls`/`show <name>`/`apply <name>`
   with `--dry-run`/`--yes`); apply is global and sets all three surfaces at

@@ -26785,6 +26785,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-97c5dc85"
     title = "Per-tab Persona picker in the chat tab menu: list agent definitions with persona.role; apply instructions/tools/role; next-turn effect with same-session restart for claude"
+    done = true
 
   [[mission.task]]
     id = "t-24f9d257"
@@ -26797,25 +26798,32 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-ed8b5296"
     title = "Rename the security persona to Guardrails across app, CLI help and docs (e.g. 'Guardrails: Balanced'; keep the persona verb as an alias)"
+    done = true
 
   [[mission.task]]
     id = "t-7d7f6c23"
     title = "@ suggestions in the composer: list this project's chat tab names (announce names, with agent icon and role) and commands like @super, ordered by frequent use then the rest, filtered as you type; never auto-commit (Tab/Return/click accepts, Escape dismisses). Owner request 2026-11-12; build on the @ typing fix from batch 11."
+    done = true
 
   [[mission.comment]]
     text = "Owner 2026-11-12: name is Guardrails (not 'Security posture', rejected as sounding terrible). Task 1 now means: rename the security persona to Guardrails in app, CLI help and docs, e.g. 'Guardrails: Balanced'; keep the persona verb as an alias."
     at = "2026-11-12T10:30:50Z"
+
+  [[mission.comment]]
+    text = "claude-4 2026-11-12: built per-tab Persona (COMMANDEM_CHAT_PERSONA -> claude --append-system-prompt + --tools, next-turn same-session restart via pendingModelSwitch), Guardrails rename (persona verb kept, guardrails alias, gate extended), @ suggestions verified already complete. Open: persona default Loadout (task 2) and a live-snapshot capture (off-screen snapshots only); not landed."
+    at = "2026-11-12T16:18:45Z"
 
 [[mission]]
   id = "m-ff91ecf0"
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
   status = "next"
   issue = 0
+
 [[mission]]
   id = "m-983e9ee8"
+  design = "docs/design-muse-adapter.md"
   title = "Meta Muse chat agent (experimental, MSP over muse serve)"
   status = "next"
-  design = "docs/design-muse-adapter.md"
   note = "Trigger: owner installed Muse Code CLI 1.4.15 and asked for it as a chat agent. Evidence: the schema the binary exports (internal/agents/testdata/muse/schema) and an offline echo-provider handshake show `muse serve` carries approvals (server approval/request answered by approval/decide) while `muse exec` has none, so serve is the only transport that can route approvals through Commandem's gate. Built and tested against a fake host validated against that exported schema; NO signed-in Muse turn has been run, so every behaviour claim is unverified until the live check task. Largest open risk: Muse's own LLM approval judge and saved rules can settle a request before Commandem sees it, and `muse serve` has no known flag to disable them (the exec-only --approval-judge flag is not accepted by serve; guessed -c keys were refused). Overlaps the older later-status Mission m-4384d1e9; reconcile when the live check lands."
   issue = 0
 

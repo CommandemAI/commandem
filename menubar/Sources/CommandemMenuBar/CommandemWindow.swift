@@ -6599,6 +6599,7 @@ struct ProjectDetailView: View {
     /// Passive global name list; never guess from caption, provider or session.
     private func chatTabNameLookup(_ id: Int) async -> ChatTabNameLookup? {
         guard let before = chatTabNameIdentity(id) else { return nil }
+        ChatPersonaCatalog.shared.refreshIfStale(path: model.commandemPath, project: project.name)
         let result = await ChatTabNameReader.shared.lookup(commandemPath: model.commandemPath,
             project: project.name, preferenceKey: chatNamespace(id), forceRefresh: true)
         guard chatTabNameIdentity(id) == before else { return nil }

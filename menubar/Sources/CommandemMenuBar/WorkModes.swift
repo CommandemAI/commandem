@@ -778,7 +778,7 @@ struct WorkModesSettingsView: View {
                         Text(ChatModePrefs.providerLabel($0, agent: draft.agent)).tag($0)
                     }
                 }
-                Picker("Security baseline", selection: $draft.persona) {
+                Picker("Guardrails", selection: $draft.persona) {
                     Text("Regulated").tag("regulated"); Text("Balanced").tag("balanced")
                     Text("Open-source maintainer").tag("oss"); Text("Solo / trusted").tag("solo")
                 }
@@ -805,7 +805,7 @@ struct WorkModesSettingsView: View {
                 Toggle("Generate smart replies", isOn: $draft.smartReplies)
                 Text(draft.applicationPolicy == .routingOnly
                     ? "These security and chat values are retained, not applied by routing-only policy."
-                    : "Security baselines, elevated arms, and autonomy are fleet-wide and apply only to Global defaults. Tool permissions can apply per project or pane.")
+                    : "Guardrails, elevated arms, and autonomy are fleet-wide and apply only to Global defaults. Tool permissions can apply per project or pane.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
