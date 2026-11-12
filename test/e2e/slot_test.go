@@ -75,7 +75,7 @@ func TestSlotRunSerializesWithOneSlotAndStatusNamesHolder(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("second run: %d %s", code, stderr)
 	}
-	if !strings.Contains(stderr, "busy; waiting") {
+	if !strings.Contains(stderr, "queue position 1") {
 		t.Fatalf("waiter printed no visible wait line:\n%s", stderr)
 	}
 	if time.Since(start) < 1*time.Second {
@@ -114,5 +114,36 @@ func TestWorkbenchTakeE2E(t *testing.T) {
 	jout, _, code := c.run("workbench", "take", "claude", "poolrepo", "--json")
 	if code != 0 || !strings.Contains(jout, `"agent": "claude-1"`) || !strings.Contains(jout, `"created": false`) {
 		t.Fatalf("second take should reuse: %d %s", code, jout)
+	}
+}
+
+// A dead wrapper must not make capacity available while its command is alive.
+func TestSlotRunKilledWrapperRetainsChildLock(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.run("prefs", "--set", "build_slots", "1")
+	marker := filepath.Join(t.TempDir(), "child-started")
+	wrapper := exec.Command(binPath, "slot", "run", "--", "sh", "-c", `printf ready > "$1"; sleep 2`, "fixture", marker)
+	wrapper.Env = baseEnv(c.home)
+	if e := wrapper.Start(); e != nil {
+		t.Fatal(e)
+	}
+	defer func() { _ = wrapper.Process.Kill(); _ = wrapper.Wait() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, e := os.Stat(marker); e == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("child did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = wrapper.Process.Kill()
+	_ = wrapper.Wait()
+	started := time.Now()
+	_, stderr, code := c.run("slot", "run", "--", "true")
+	if code != 0 || time.Since(started) < 500*time.Millisecond {
+		t.Fatalf("slot freed before child exit: code=%d elapsed=%s %s", code, time.Since(started), stderr)
 	}
 }
