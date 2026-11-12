@@ -6,8 +6,9 @@ package main
 // first, then the built-in templates, and is delivered to claude through
 // agents.ChatOpts.Persona. Env-only on purpose, the same skew-safe pattern as
 // the approval and role fields: an older binary ignores an unknown variable
-// but would reject an unknown flag. An unresolvable slug degrades to no persona
-// with a stderr note, never a failed chat.
+// but would reject an unknown flag. An unresolvable slug REFUSES the chat start
+// with a plain error: silently running with no persona would let the tab claim
+// a posture it does not have.
 
 import (
 	"fmt"
@@ -45,22 +46,27 @@ func resolveChatPersona(workingDir, slug string) (*agents.ChatPersona, error) {
 		}
 		def = doc.Definition
 	}
+	set := compile.PersonaTools(def)
 	return &agents.ChatPersona{
-		Slug:   def.Slug,
-		Name:   def.Name,
-		Role:   string(agentdef.PersonaRoleOf(def)),
-		System: def.System,
-		Tools:  compile.ClaudeBuiltinTools(def),
+		Slug:          def.Slug,
+		Name:          def.Name,
+		Role:          string(agentdef.PersonaRoleOf(def)),
+		System:        def.System,
+		Tools:         compile.ClaudeBuiltinTools(def),
+		Capabilities:  set.Capabilities,
+		BashPatterns:  set.BashPatterns,
+		LimitDeclared: set.Declared,
+		DeclaresMCP:   len(def.MCPServers) > 0,
 	}, nil
 }
 
-// chatPersonaFromEnv is the chat verb's seam: env -> persona, with a stderr
-// note (and no persona) when it cannot be resolved.
-func chatPersonaFromEnv(workingDir string) *agents.ChatPersona {
-	p, err := resolveChatPersona(workingDir, os.Getenv(chatPersonaEnv))
+// chatPersonaFromEnv is the chat verb's seam: env -> persona. A set but
+// unresolvable slug is an error the caller must refuse the start with.
+func chatPersonaFromEnv(workingDir string) (*agents.ChatPersona, error) {
+	slug := strings.TrimSpace(os.Getenv(chatPersonaEnv))
+	p, err := resolveChatPersona(workingDir, slug)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: chat persona ignored: %v\n", err)
-		return nil
+		return nil, fmt.Errorf("%w. The chat was not started so it cannot run without the persona the tab shows. Pick Persona > None in the tab menu, or restore the definition", err)
 	}
-	return p
+	return p, nil
 }

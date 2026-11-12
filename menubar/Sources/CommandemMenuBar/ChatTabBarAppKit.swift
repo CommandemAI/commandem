@@ -1367,7 +1367,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             let loadout = option.flatMap {
                 ChatTabPersonaLoadout.request(for: $0, project: project, preferenceKey: key)
             }
-            report?(ChatTabPersonaMenu.feedback(option, queued: queued, loadout: loadout))
+            report?(ChatTabPersonaMenu.feedback(option, queued: queued, loadout: loadout,
+                                                engine: ChatAgentPrefs.agent(for: project, preferenceKey: key)))
         }], to: menu)
     }
 

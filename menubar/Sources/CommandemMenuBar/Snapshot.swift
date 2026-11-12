@@ -1457,6 +1457,52 @@ enum Snapshot {
         }
     }
 
+    /// A Gemini CLI tab with a Persona and the enforcement label its hello
+    /// carries (Go: PersonaDeliveryFor), as the tab tooltip and the start notice
+    /// show it. The label strings are the Go engine's own sentences.
+    static func renderChatTabPersonaGeminiSamples(into dir: String) {
+        let enforced = "Persona: enforced. Gemini removes the tools the persona does not allow (whole tools only; commands inside an allowed tool and Gemini's other built-in tools are not limited), and the instructions can still be ignored by the model."
+        let oauth = "Persona: Role only. Gemini applies a persona only on the API-key route (set GEMINI_API_KEY); the Google sign-in route was rejected with Commandem's overlay, so the instructions and tool limits are not sent."
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let now = Date()
+        var tab = ChatTabStrip.Item(id: 1, title: "Gemini CLI", agent: "gemini", busy: false)
+        tab.personaDetail = ChatTabPersonaMenu.chipDetail(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced)
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "system",
+                text: ChatTabPersonaMenu.startNotice(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced),
+                timestamp: now.addingTimeInterval(-120)),
+            CommandemChat.ChatMessage(role: "system",
+                text: "Second tab, signed in with Google: " + oauth, timestamp: now.addingTimeInterval(-60)),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-gemini-\(suffix)", into: dir, size: CGSize(width: 640, height: 470)) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        AgentIcon(agentIdentifier: "gemini", size: 14)
+                        Text("Gemini CLI").font(.system(size: 12, weight: .medium))
+                        Image(nsImage: MascotPersona.image(roleID: "reviewer", px: 18, dark: dark))
+                        Text("Strict Reviewer \u{00B7} Reviewer").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(dark ? Color(white: 0.16) : Color(white: 0.92))
+                    // The tab chip tooltip, drawn as the system tooltip shows it.
+                    Text(tab.helpText).font(.system(size: 11)).padding(8)
+                        .frame(maxWidth: 420, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(dark ? Color(white: 0.24) : Color.white).shadow(radius: 3, y: 1))
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: messages.count, onShowAllHistory: {})
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderMascotPersonaSamples(into dir: String) {
         let roles = MascotPersona.roleIDs + ["unknown"]
         for dark in [false, true] {
@@ -2056,6 +2102,7 @@ enum Snapshot {
         renderOperatorNoteCards(into: dir)
         renderMascotPersonaSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
+        renderChatTabPersonaGeminiSamples(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)

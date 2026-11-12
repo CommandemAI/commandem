@@ -6654,7 +6654,20 @@ struct ProjectDetailView: View {
             id == tabs.selected ? selectedEffort
                 : ChatEffortPrefs.effort(for: project.name, agent: agentFor(id),
                                         preferenceKey: chatNamespace(id))
-        }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
+        }, personaDetail: chatTabPersonaDetail,
+        label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
+    }
+
+    /// Tab chip tooltip lines for the tab's Persona: the picked persona and the
+    /// enforcement label its engine reported on its last hello (kept out of
+    /// chatTabItems' expression to stay under the type-check ceiling).
+    private func chatTabPersonaDetail(_ id: Int) -> String? {
+        guard let slug = ChatTabPersonaPrefs.slug(project: project.name, preferenceKey: chatNamespace(id)) else { return nil }
+        let title = ChatPersonaCatalog.shared.options.first { $0.slug == slug }?.title ?? slug
+        let chat = chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))
+        // Only a hello for THIS slug describes the persona the tab now shows.
+        let label = chat?.personaSlug == slug ? chat?.personaLabel : nil
+        return ChatTabPersonaMenu.chipDetail(title: title, label: label)
     }
 
     /// Approved capture-only omission while the ghost-strip cause is unknown.

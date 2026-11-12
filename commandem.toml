@@ -27084,4 +27084,36 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Batch 13 regression: recovery store required a 0700 shared support root, rejecting ordinary 0755 installs and missing read roots; TestMain root creation also broke two empty-HOME subprocess controls. Red controls reproduced 0755/missing reads, add-to-inbox exit one and both HOME failures. Parent validation now requires current uid, a real directory and no group/world write; missing read roots are empty without creation. Store subdirectory remains 0700 and files 0600 with descriptor-relative checks unchanged. All privacyrecovery tests, fresh add/inbox, six named Inbox regressions and both HOME lifecycle tests pass. Original red and stale missing-root expectation failures retained. Private source fix only; full batch qualification and installed recovery remain coordinator-owned."
     at = "2026-11-12T17:34:49Z"
+
+[[mission]]
+  id = "m-f7807ca9"
+  title = "Chat tab Persona on Gemini CLI, Codex and Antigravity"
+  status = "now"
+  note = "Trigger: the tab Persona reached only Claude; Teams needs instructions and tool limits on every member. Evidence: docs/data-persona-live-checks.md (18 real turns) and docs/design-persona-engines-spike.md. Build: per-engine delivery seam (internal/agents/personadelivery.go), enforcement label on the chat hello, Swift notice and tooltip. Gemini enforced on the API-key route only; Codex app-server new-thread instructions plus inject_items swaps; Codex exec persona at creation only; Antigravity persona only at conversation creation."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-ffc7c567"
+    title = "Gemini CLI: overlay GEMINI.md plus generated --policy on the API-key route; OAuth stays Role-only"
+
+  [[mission.task]]
+    id = "t-0333b828"
+    title = "Codex app-server: developerInstructions on new threads, inject_items swaps, config limits, untrusted approvals"
+
+  [[mission.task]]
+    id = "t-102526e9"
+    title = "Codex exec: persona at session creation via -c, features limits on resume, change refused"
+
+  [[mission.task]]
+    id = "t-b64700f5"
+    title = "Antigravity: agent file plus --agent at conversation creation; open-chat pick offers a new conversation"
+
+  [[mission.task]]
+    id = "t-e715cb6f"
+    title = "Claude: refuse unresolved slug, no Bash(pattern) widening, empty allow-list is no tools, strip MCP"
+    done = true
+
+  [[mission.task]]
+    id = "t-ccc42c2b"
+    title = "Docs: live-check data, spike report, CLAUDE.md multi-agent proxy persona facts"
 # <<< commandem roadmap <<<

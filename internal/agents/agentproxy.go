@@ -332,8 +332,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// id as if the remote service owned a durable conversation.
 		resumeID = ""
 	}
+	personaPlan := PersonaDeliveryFor(agent.Name(), personaRouteFor(agent.Name(), opts), opts.Persona)
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
 		Mode: agent.Name(), Provider: agent.Name(), Account: opts.Account,
+		PersonaSlug: personaSlug(opts.Persona), PersonaEnforcement: personaPlan.Enforcement, PersonaLabel: personaPlan.Label,
 		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID, SkippedResume: skippedResume,
 		// ContinuityReason: resume-per-turn agents have no --fork-session
 		// concept, so only the caller's hint applies here (mission
@@ -921,8 +923,11 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if agent.Name() == "gemini" && GeminiKeyReady() {
 		// A configured API key must select the key route even when the user's
-		// own settings say oauth-personal (geminikeyhome.go).
-		keyHome, cleanup, err := geminiKeyAuthHome(opts.AgentHome)
+		// own settings say oauth-personal (geminikeyhome.go). The same overlay
+		// carries the tab Persona (personadelivery.go): GEMINI.md instructions
+		// re-read on every run, and a generated --policy deny file.
+		persona := PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts), opts.Persona)
+		keyHome, cleanup, err := geminiKeyAuthHomeWith(opts.AgentHome, persona.OverlayFiles)
 		if err != nil {
 			return "", err
 		}
@@ -932,6 +937,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			base = os.Environ()
 		}
 		cmd.Env = withEnvVar(base, "GEMINI_CLI_HOME", keyHome)
+		cmd.Args = insertBeforePrompt(cmd.Args, persona.ResolveArgs(keyHome))
 	}
 	if opts.Unattended {
 		// The child inherits the unattended marker exactly as a claude child

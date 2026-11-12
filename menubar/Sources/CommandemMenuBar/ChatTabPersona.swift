@@ -170,13 +170,42 @@ enum ChatTabPersonaMenu {
         return .submenu(title: "Persona", items: items)
     }
 
+    /// Engines whose proxy delivers a persona (Go: PersonaDeliveryFor). A pick
+    /// on any other engine changes the tab Role only. Restart-resume engines
+    /// are queued through the same deferred restart as Claude.
+    static let personaEngines: Set<String> = ["claude", "gemini"]
+
+    static func restartsForPersona(engine: String) -> Bool { personaEngines.contains(engine) }
+
     /// What the user is told after a pick. The next-turn timing is the contract.
-    static func feedback(_ option: ChatPersonaOption?, queued: Bool, loadout: String? = nil) -> String {
+    /// `engine` is the tab's engine: where the proxy cannot deliver a persona the
+    /// notice says the tab is Role-only instead of implying instructions apply.
+    /// The exact enforcement grade is the engine's own, shown from its next
+    /// hello (startNotice), never predicted here.
+    static func feedback(_ option: ChatPersonaOption?, queued: Bool, loadout: String? = nil,
+                         engine: String = "claude") -> String {
         guard let option else { return "Persona cleared. Applies on your next message." }
+        if !restartsForPersona(engine: engine) {
+            return "Persona: " + option.title + ". " + ChatAgentPrefs.label(engine)
+                + " receives the Role only; the persona's instructions and tool limits are not sent."
+        }
         return "Persona: " + option.title + ". "
             + (queued ? "Applies on your next message; history is kept."
                       : "Applies from this tab's next chat start.")
             + (loadout.map { " Loadout: " + $0 + " (change it any time)." } ?? "")
+    }
+
+    /// The notice shown when a chat process starts with a persona: the engine's
+    /// own plain enforcement label (Go-computed, carried on the hello).
+    static func startNotice(title: String, label: String) -> String {
+        (title.isEmpty ? "" : title + ". ") + label
+    }
+
+    /// The tab chip tooltip lines for a persona (nil when the tab has none).
+    static func chipDetail(title: String?, label: String?) -> String? {
+        guard let title, !title.isEmpty else { return nil }
+        guard let label, !label.isEmpty else { return "Persona: " + title + ". Applies when the chat starts." }
+        return "Persona: " + title + "\n" + label
     }
 }
 

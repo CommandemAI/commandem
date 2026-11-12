@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agentdef/compile"
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 func TestResolveChatPersonaBuiltinTemplate(t *testing.T) {
@@ -62,5 +65,62 @@ func TestAgentsListSurfacesPersonaLoadout(t *testing.T) {
 	rows := loadAgentDefinitionRows(dir)
 	if len(rows) != 1 || rows[0].PersonaLoadout != "deep-research" {
 		t.Fatalf("rows=%+v", rows)
+	}
+}
+
+// internal/agents mirrors the Gemini capability vocabulary (it cannot import
+// compile, which imports it). This keeps the two copies identical.
+func TestPersonaGeminiToolsMatchCompile(t *testing.T) {
+	all := map[string]bool{}
+	for _, n := range compile.GeminiAllToolNames() {
+		all[n] = true
+	}
+	if len(all) != len(agents.PersonaGeminiTools) {
+		t.Fatalf("mirror has %d tools, compile has %d", len(agents.PersonaGeminiTools), len(all))
+	}
+	for capName, tool := range agents.PersonaGeminiTools {
+		if got := compile.GeminiToolNames([]string{capName}); len(got) != 1 || got[0] != tool {
+			t.Errorf("%s: mirror %q, compile %v", capName, tool, got)
+		}
+	}
+}
+
+// An unresolved slug refuses the chat start with a plain error and no persona
+// (the prior behavior silently ran without one).
+func TestChatPersonaFromEnvRefusesUnresolvedSlug(t *testing.T) {
+	t.Setenv(chatPersonaEnv, "no-such-persona")
+	p, err := chatPersonaFromEnv(t.TempDir())
+	if err == nil || p != nil || !strings.Contains(err.Error(), "Persona > None") {
+		t.Fatalf("p=%v err=%v", p, err)
+	}
+	// Red control: a resolvable slug and an unset variable both pass.
+	t.Setenv(chatPersonaEnv, "reviewer")
+	if p, err := chatPersonaFromEnv(t.TempDir()); err != nil || p == nil {
+		t.Fatalf("builtin reviewer refused: %v", err)
+	}
+	t.Setenv(chatPersonaEnv, "")
+	if p, err := chatPersonaFromEnv(t.TempDir()); err != nil || p != nil {
+		t.Fatalf("unset must be no persona: %v %v", p, err)
+	}
+}
+
+// Declared tool limit, empty translation: a definition whose allow-list names
+// only unknown capabilities is limited to NOTHING, not unlimited.
+func TestResolveChatPersonaDeclaredEmptyLimit(t *testing.T) {
+	dir := t.TempDir()
+	def := "schema = \"commandem.agent\"\nversion = 1\nname = \"Odd\"\nslug = \"odd-one\"\nsystem = \"x\"\n[persona]\nrole = \"reviewer\"\n[tools]\nallow = [\"read\", \"Bash(git show:*)\"]\n"
+	ad := filepath.Join(dir, ".commandem", "agents")
+	if err := os.MkdirAll(ad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ad, "odd-one.toml"), []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := resolveChatPersona(dir, "odd-one")
+	if err != nil || p == nil {
+		t.Fatalf("%v %v", p, err)
+	}
+	if !p.LimitDeclared || strings.Join(p.Tools, ",") != "Read" || len(p.BashPatterns) != 1 {
+		t.Fatalf("limit not carried (pattern must not widen to Bash): %+v", p)
 	}
 }
