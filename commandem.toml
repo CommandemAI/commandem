@@ -26889,6 +26889,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-4842fc67"
     title = "Fix workbench rm leaving the folder behind: 'Directory not empty' deregisters the workbench but keeps its folder (and a .git file pointing at a removed worktree). Seen 5 times on 2026-11-12 (claude-modelpicker, claude-notecards, claude-releasegate, claude-u2, codex-research). Make rm finish the folder removal, or keep the registry entry and report the leftover, never half-remove."
 
+  [[mission.task]]
+    id = "t-79b430c6"
+    title = "Make slot run wait in arrival order: on 2026-11-12 a Codex check waited through several openings while later submissions took the free slot (flock wakeups are not FIFO). Add a queue ticket so the earliest waiter gets the next slot, and show queue position in the wait line."
+
 [[mission]]
   id = "m-7b1edd07"
   title = "iOS UI tests: green suite and crash-free simulator runs"
