@@ -341,6 +341,8 @@ type agentTemplateSummary struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Engine      string `json:"engine,omitempty"`
+	// PersonaRole is the declared team role (persona.role), "" when none.
+	PersonaRole string `json:"persona_role,omitempty"`
 	HasOutcome  bool   `json:"has_outcome,omitempty"`
 	HasSchedule bool   `json:"has_schedule,omitempty"`
 	HasArtifact bool   `json:"has_artifact,omitempty"`
@@ -365,6 +367,7 @@ func cmdAgentsTemplates(cmd *cobra.Command) int {
 		rows = append(rows, agentTemplateSummary{
 			Slug: d.Slug, Name: d.Name, Description: d.Description,
 			Engine:      string(d.Routing.Engine),
+			PersonaRole: string(agentdef.PersonaRoleOf(d)),
 			HasOutcome:  d.Properties.Outcome != nil,
 			HasSchedule: d.Properties.Schedule != nil,
 			HasArtifact: d.Properties.Artifact != nil,
@@ -378,7 +381,11 @@ func cmdAgentsTemplates(cmd *cobra.Command) int {
 		return 0
 	}
 	for _, r := range rows {
-		fmt.Printf("%-22s %s\n", r.Slug, r.Name)
+		if r.PersonaRole != "" {
+			fmt.Printf("%-22s %s [%s]\n", r.Slug, r.Name, r.PersonaRole)
+		} else {
+			fmt.Printf("%-22s %s\n", r.Slug, r.Name)
+		}
 		if r.Description != "" {
 			fmt.Printf("  %s\n", oneLine(r.Description))
 		}

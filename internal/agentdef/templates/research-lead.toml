@@ -53,6 +53,9 @@ effort = "high"
 [routing]
 role = "research"
 
+[persona]
+role = "researcher"
+
 [tools]
 allow = ["read", "grep", "glob", "bash", "edit", "write"]
 
