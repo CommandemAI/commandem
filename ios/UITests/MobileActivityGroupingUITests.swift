@@ -3,7 +3,7 @@ import XCTest
 final class MobileActivityGroupingUITests: XCTestCase {
     func testSingleReadableThinkingIsVisibleWithoutExpansionAtPhoneWidth() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
@@ -36,7 +36,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
 
     func testCanonicalCodexActivityExpandsAndCollapsesAtPhoneWidth() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
@@ -84,7 +84,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
     // Synthetic resident-detail corpus: membership is distinct from viewport visibility.
     func testCanonical29DetailCodexActivityExpandsAndCollapsesAtPhoneWidth() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
@@ -150,7 +150,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
 
     func testEmptyReasoningDoesNotInventEncryptionAtPhoneWidth() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
@@ -183,7 +183,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
 
     func testCountedEmptyReasoningAndEarlierNoticeKeepAnswerAndRetainedToolAtPhoneWidth() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
@@ -221,7 +221,7 @@ final class MobileActivityGroupingUITests: XCTestCase {
 
     func testEarlierStepsNoticeStaysVisibleWhenActivityPreferenceIsOff() {
         continueAfterFailure = false
-        let app = XCUIApplication()
+        let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"

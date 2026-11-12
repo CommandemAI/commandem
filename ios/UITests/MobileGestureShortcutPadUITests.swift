@@ -10,15 +10,15 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
-        app = XCUIApplication()
-        app.launchEnvironment = [
+        app = commandemUITestApplication()
+        app.launchEnvironment.merge([
             "COMMANDEM_IOS_DEMO": "1",
             "COMMANDEM_IOS_FORCE_SETUP": "0",
             "COMMANDEM_IOS_PROFILES": "0",
             "COMMANDEM_IOS_TAB": "status",
             "COMMANDEM_IOS_SHORTCUTS_UI_TEST": "1",
             "COMMANDEM_IOS_SHORTCUTS_RESET_PREFERENCE": "1",
-        ]
+        ]) { _, value in value }
     }
 
     override func tearDown() {

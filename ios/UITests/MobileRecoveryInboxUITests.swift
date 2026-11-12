@@ -10,7 +10,7 @@ final class MobileRecoveryInboxUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = commandemUITestApplication()
         expectedDynamicTypeSize = "large"
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.large.rawValue]
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"

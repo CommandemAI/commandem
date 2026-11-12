@@ -477,7 +477,7 @@ final class LocalCommentsRecoveryUITests: XCTestCase {
 
     private func openFixture(_ mode: String, accessibility: Bool = false,
                              expectCalibrationPass: Bool = true, holdInitialRead: Bool = false) {
-        app = XCUIApplication()
+        app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_FORCE_SETUP"] = "0"
         app.launchEnvironment["COMMANDEM_IOS_PROFILES"] = "0"
