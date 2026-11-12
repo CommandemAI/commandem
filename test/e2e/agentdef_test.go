@@ -46,8 +46,9 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 		"blank", "bug-hunter-auditor", "bug-repro", "commander", "contract-deadline-tracker",
 		"data-analyst", "debugger", "deep-researcher", "demo-changelog-video", "developer",
 		"docs-issue-responder", "fable", "feedback-triager", "incident-responder",
-		"owners-eye-doctor", "planner", "release-manager", "research-lead", "spec-extractor",
-		"stack-monitor", "swarm-lead", "tester", "upstream-watchlist", "weekly-retro",
+		"orchestrator", "owners-eye-doctor", "planner", "release-manager", "research-lead",
+		"researcher", "reviewer", "spec-extractor", "stack-monitor", "swarm-lead", "tester",
+		"upstream-watchlist", "weekly-retro",
 	} {
 		if !found[want] {
 			t.Errorf("--templates is missing template %q: %+v", want, resp.Templates)
@@ -56,9 +57,9 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	// 14 original T1 templates + the bounded owners-eye-doctor reporter + the
 	// five TEAM PERSONAS additions (Mission 778 t-33230cfa): feedback-triager,
 	// release-manager, research-lead, and the ported commander/fable.
-	// + four persona additions (developer, debugger, planner, tester).
-	if len(resp.Templates) != 24 {
-		t.Errorf("--templates returned %d templates, want 24: %+v", len(resp.Templates), resp.Templates)
+	// + seven clean persona templates (developer, debugger, planner, tester, orchestrator, reviewer, researcher).
+	if len(resp.Templates) != 27 {
+		t.Errorf("--templates returned %d templates, want 27: %+v", len(resp.Templates), resp.Templates)
 	}
 	// Every one of the seven persona role ids is declared by a built-in.
 	roles := map[string]string{}
@@ -672,5 +673,41 @@ func TestAgentsListExposesPersonaRole(t *testing.T) {
 	}
 	if fileRole["dev-lane.md"] != "developer" || fileRole["plain-lane.md"] != "" {
 		t.Errorf("engine file roles = %v", fileRole)
+	}
+}
+
+// TestPersonaTemplatesValidateAndCompileAll: for each of the seven role
+// personas, a fresh temp project must pass `--validate` immediately after
+// `--create --template` (no dangling gate reference) and `--compile --engine
+// all` must succeed for every engine (no engine-pinned model), and the
+// created definition must carry the role through `agents <project> --json`.
+func TestPersonaTemplatesValidateAndCompileAll(t *testing.T) {
+	t.Parallel()
+	personas := map[string]string{
+		"orchestrator": "orchestrator", "developer": "developer", "debugger": "debugger",
+		"reviewer": "reviewer", "planner": "planner", "tester": "tester", "researcher": "researcher",
+	}
+	for role, slug := range personas {
+		role, slug := role, slug
+		t.Run(role, func(t *testing.T) {
+			t.Parallel()
+			c := newCLI(t)
+			proj := "persona-" + role
+			c.gitRepo(proj)
+			if _, stderr, code := c.run("agents", proj, "--create", "Lane", "--template", slug); code != 0 {
+				t.Fatalf("create: exit %d: %s", code, stderr)
+			}
+			out, stderr, code := c.run("agents", proj, "--validate", "lane", "--json")
+			if code != 0 || !strings.Contains(out, `"valid": true`) && !strings.Contains(out, `"valid":true`) {
+				t.Fatalf("validate right after create: exit %d: %s\n%s", code, stderr, out)
+			}
+			if out, stderr, code := c.run("agents", proj, "--compile", "lane", "--engine", "all", "--json"); code != 0 {
+				t.Fatalf("compile --engine all: exit %d: %s\n%s", code, stderr, out)
+			}
+			listing, _, _ := c.run("agents", proj, "--json")
+			if !strings.Contains(listing, `"persona_role": "`+role+`"`) && !strings.Contains(listing, `"persona_role":"`+role+`"`) {
+				t.Errorf("agents --json does not report persona_role %q:\n%s", role, listing)
+			}
+		})
 	}
 }
