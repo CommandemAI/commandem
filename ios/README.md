@@ -23,6 +23,18 @@ installed in Xcode, `make ios-test-sim` runs those tests plus the
 covers first-run recovery, every primary tab, approval persistence, rich chat
 rendering, and an Accessibility XXXL layout pass.
 
+The UI-test target uses `commandemUITestApplication()` to set
+`OS_ACTIVITY_MODE=disable` only for apps it launches. This suppresses the
+injected XCTest accessibility attribute logger that reached Apple's logging
+quarantine callback in retained simulator crashes. It does not change normal
+app logging. Runner activities, assertions, result bundles and screenshot
+attachments remain enabled; app-process unified-log diagnostics are suppressed.
+For a bounded logging diagnostic, pass `systemLogging: true` to the helper
+to omit this override. Merge additional `launchEnvironment` values rather than
+replacing the dictionary, so the test launch policy survives.
+The measurements and unfiled report are in
+[the Apple Feedback draft](../docs/apple-feedback-xctest-ax-logging.md).
+
 ## Demo mode
 
 "Try the demo" on the setup screen explores the whole app with sample data --
