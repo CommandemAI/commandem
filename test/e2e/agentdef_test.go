@@ -24,8 +24,9 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	}
 	var resp struct {
 		Templates []struct {
-			Slug string `json:"slug"`
-			Name string `json:"name"`
+			Slug        string `json:"slug"`
+			Name        string `json:"name"`
+			PersonaRole string `json:"persona_role"`
 		} `json:"templates"`
 	}
 	if err := json.Unmarshal([]byte(out), &resp); err != nil {
@@ -43,10 +44,10 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	}
 	for _, want := range []string{
 		"blank", "bug-hunter-auditor", "bug-repro", "commander", "contract-deadline-tracker",
-		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
-		"fable", "feedback-triager", "incident-responder", "owners-eye-doctor", "release-manager",
-		"research-lead", "spec-extractor", "stack-monitor", "swarm-lead",
-		"upstream-watchlist", "weekly-retro",
+		"data-analyst", "debugger", "deep-researcher", "demo-changelog-video", "developer",
+		"docs-issue-responder", "fable", "feedback-triager", "incident-responder",
+		"owners-eye-doctor", "planner", "release-manager", "research-lead", "spec-extractor",
+		"stack-monitor", "swarm-lead", "tester", "upstream-watchlist", "weekly-retro",
 	} {
 		if !found[want] {
 			t.Errorf("--templates is missing template %q: %+v", want, resp.Templates)
@@ -55,8 +56,23 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	// 14 original T1 templates + the bounded owners-eye-doctor reporter + the
 	// five TEAM PERSONAS additions (Mission 778 t-33230cfa): feedback-triager,
 	// release-manager, research-lead, and the ported commander/fable.
-	if len(resp.Templates) != 20 {
-		t.Errorf("--templates returned %d templates, want 20: %+v", len(resp.Templates), resp.Templates)
+	// + four persona additions (developer, debugger, planner, tester).
+	if len(resp.Templates) != 24 {
+		t.Errorf("--templates returned %d templates, want 24: %+v", len(resp.Templates), resp.Templates)
+	}
+	// Every one of the seven persona role ids is declared by a built-in.
+	roles := map[string]string{}
+	for _, tpl := range resp.Templates {
+		if tpl.PersonaRole != "" {
+			if _, dup := roles[tpl.PersonaRole]; !dup {
+				roles[tpl.PersonaRole] = tpl.Slug
+			}
+		}
+	}
+	for _, r := range []string{"orchestrator", "developer", "debugger", "reviewer", "planner", "tester", "researcher"} {
+		if roles[r] == "" {
+			t.Errorf("no built-in template declares persona role %q (got %v)", r, roles)
+		}
 	}
 	// --templates needs no project pattern.
 	if _, stderr, code := c.run("agents", "--templates"); code != 0 {
@@ -611,4 +627,50 @@ func agentdefNormalizeSlugForTest(name string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
+}
+
+// TestAgentsListExposesPersonaRole: `agents <project> --json` carries the
+// declared persona.role both on the portable definition row and on the
+// compiled engine file it produced (the data the operator-note cards read).
+func TestAgentsListExposesPersonaRole(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("persona-demo")
+	if _, stderr, code := c.run("agents", "persona-demo", "--create", "Dev Lane", "--template", "developer"); code != 0 {
+		t.Fatalf("create --template developer: exit %d: %s", code, stderr)
+	}
+	if _, stderr, code := c.run("agents", "persona-demo", "--create", "Plain Lane", "--template", "blank"); code != 0 {
+		t.Fatalf("create --template blank: exit %d: %s", code, stderr)
+	}
+	out, stderr, code := c.run("agents", "persona-demo", "--json")
+	if code != 0 {
+		t.Fatalf("agents --json exit %d: %s", code, stderr)
+	}
+	var rows []struct {
+		Agents []struct {
+			Path        string `json:"path"`
+			PersonaRole string `json:"persona_role"`
+		} `json:"agents"`
+		Definitions []struct {
+			Slug        string `json:"slug"`
+			PersonaRole string `json:"persona_role"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 1 {
+		t.Fatalf("decode agents --json: %v\n%s", err, out)
+	}
+	defRole := map[string]string{}
+	for _, d := range rows[0].Definitions {
+		defRole[d.Slug] = d.PersonaRole
+	}
+	if defRole["dev-lane"] != "developer" || defRole["plain-lane"] != "" || len(defRole) != 2 {
+		t.Errorf("definition roles = %v, want dev-lane=developer, plain-lane unset", defRole)
+	}
+	fileRole := map[string]string{}
+	for _, a := range rows[0].Agents {
+		fileRole[filepath.Base(a.Path)] = a.PersonaRole
+	}
+	if fileRole["dev-lane.md"] != "developer" || fileRole["plain-lane.md"] != "" {
+		t.Errorf("engine file roles = %v", fileRole)
+	}
 }

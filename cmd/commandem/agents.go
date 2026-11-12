@@ -26,6 +26,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agentdef"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/strutil"
@@ -42,12 +43,58 @@ type agentFile struct {
 	// consumer needs no knowledge of the source vocabulary.
 	Source   string `json:"source,omitempty"`
 	ReadOnly bool   `json:"read_only,omitempty"`
+	// PersonaRole is the declared persona.role of the portable definition
+	// (.commandem/agents/<stem>.*) this file was compiled from, matched by
+	// file stem; empty when there is no such definition or it declares none.
+	PersonaRole string `json:"persona_role,omitempty"`
+}
+
+// agentDefinitionRow is one portable commandem.agent definition of a project
+// (.commandem/agents). Listed beside the engine files so a consumer (the
+// operator-note cards) can read a tab's declared role without a second verb.
+type agentDefinitionRow struct {
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	PersonaRole string `json:"persona_role,omitempty"`
+	// RoutingRole is the model binding (`commandem roles`), NOT the persona.
+	RoutingRole string `json:"routing_role,omitempty"`
+	Engine      string `json:"engine,omitempty"`
 }
 
 type agentsProject struct {
-	Project string      `json:"project"`
-	Dir     string      `json:"dir"`
-	Agents  []agentFile `json:"agents"`
+	Project     string               `json:"project"`
+	Dir         string               `json:"dir"`
+	Agents      []agentFile          `json:"agents"`
+	Definitions []agentDefinitionRow `json:"definitions,omitempty"`
+}
+
+// loadAgentDefinitionRows reads (never writes) the project's portable
+// definitions. An unreadable or invalid definition is skipped, not fatal:
+// the listing is a display surface and `agents --validate` owns diagnosis.
+func loadAgentDefinitionRows(workingDir string) []agentDefinitionRow {
+	if workingDir == "" {
+		return nil
+	}
+	store := agentdef.OpenProject(workingDir)
+	slugs, err := listProjectAgentSlugs(store.Dir())
+	if err != nil {
+		return nil
+	}
+	var rows []agentDefinitionRow
+	for _, slug := range slugs {
+		doc, err := store.LoadProject(slug)
+		if err != nil {
+			continue
+		}
+		d := doc.Definition
+		rows = append(rows, agentDefinitionRow{
+			Slug: d.Slug, Name: d.Name,
+			PersonaRole: string(agentdef.PersonaRoleOf(d)),
+			RoutingRole: d.Routing.Role,
+			Engine:      string(d.Routing.Engine),
+		})
+	}
+	return rows
 }
 
 func cmdAgents(cmd *cobra.Command, args []string) int {
@@ -117,8 +164,17 @@ func cmdAgents(cmd *cobra.Command, args []string) int {
 				"commandem: %s: %v\n", p.Name, err)
 			continue
 		}
+		defs := loadAgentDefinitionRows(p.WorkingDir)
+		roleBySlug := make(map[string]string, len(defs))
+		for _, d := range defs {
+			roleBySlug[d.Slug] = d.PersonaRole
+		}
+		for i := range files {
+			stem := strings.TrimSuffix(strings.TrimSuffix(filepath.Base(files[i].Path), ".md"), ".agent")
+			files[i].PersonaRole = roleBySlug[stem]
+		}
 		out = append(out, agentsProject{
-			Project: p.Name, Dir: p.WorkingDir, Agents: files,
+			Project: p.Name, Dir: p.WorkingDir, Agents: files, Definitions: defs,
 		})
 	}
 
