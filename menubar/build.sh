@@ -5,6 +5,24 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+
+# Run a heavy command under one of this machine's build slots
+# (`commandem slot run`, internal/buildslot) so parallel hooks and builds
+# cannot pile up (2026-11-12: eight parallel Swift builds, load ~400 on 16
+# cores). Falls back to running the command directly when commandem is
+# missing or predates the `slot` verb.
+slot_run() {
+    _slot_bin="$(command -v commandem 2>/dev/null || true)"
+    if [ -z "$_slot_bin" ] && [ -x "$HOME/go/bin/commandem" ]; then
+        _slot_bin="$HOME/go/bin/commandem"
+    fi
+    if [ -n "$_slot_bin" ] && "$_slot_bin" slot --help >/dev/null 2>&1; then
+        "$_slot_bin" slot run --label "${SLOT_LABEL:-build}" -- "$@"
+    else
+        "$@"
+    fi
+}
+SLOT_LABEL="menubar-build"
 source ./signing-identity.sh
 
 # The CodeEdit editor dependencies are fetched by SwiftPM from GitHub. If this
@@ -74,7 +92,7 @@ echo "Building (config=${CONFIG})..."
 # Keep the compiler and linker matched to the selected Xcode SDK. A bare
 # `swift` can resolve through swiftly to an older standalone toolchain whose
 # linker cannot read the SDK's libSystem.tbd ("unsupported tapi file type").
-./swiftpm-build-guard.sh ./swiftpm.sh "${SWIFT_BUILD_ARGS[@]}"
+slot_run ./swiftpm-build-guard.sh ./swiftpm.sh "${SWIFT_BUILD_ARGS[@]}"
 
 echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
