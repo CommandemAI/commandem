@@ -84,6 +84,10 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	execute, _ := cmd.Flags().GetBool("execute")
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
+	explicitBudget := 0.0
+	if cmd.Flags().Changed("max-budget-usd") {
+		explicitBudget = maxBudget
+	}
 	model, _ := cmd.Flags().GetString("model")
 	agentName, _ := cmd.Flags().GetString("agent")
 	accountName, _ := cmd.Flags().GetString("account")
@@ -161,7 +165,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if all || group != "" || tag != "" || theater != "" || goal != "" || len(explicitProjects) > 0 {
 		return orchestrateAcross(orchestrateAcrossOpts{
 			all: all, group: group, tag: tag, theater: theater, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw,
-			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
+			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget, budgetExplicit: explicitBudget > 0,
 			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
 			yes: yes, force: force, jsonOut: jsonOut, readOnly: readOnly,
@@ -203,7 +207,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 	model = binding.Model
 	if _, err := admitEngine(engineAdmission{Agent: binding.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
-		AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly)}); err != nil {
+		AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly), BudgetCapUSD: explicitBudget}); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
@@ -233,7 +237,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		if _, err := admitEngine(engineAdmission{Agent: row.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
-			AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly)}); err != nil {
+			AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly), BudgetCapUSD: explicitBudget}); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}
@@ -311,7 +315,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				"verify_suggestions": gateSuggestions,
 			})
 		}
-		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
+		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated; each engine runs under its own limits, named in the confirmation).")
 		return 0
 	}
 
@@ -330,9 +334,15 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 
 	if !yes {
-		fmt.Printf("\ncommandem: this runs %d UNATTENDED claude agents (up to %d at once), auto-approving every\n", len(subtasks), fanout)
-		fmt.Println("  tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
-		fmt.Println("  worktree branch you review afterward. It spends Claude quota across many turns.")
+		var rosterEngines []string
+		for _, st := range subtasks {
+			rosterEngines = append(rosterEngines, taskBindings[st.ID].Agent)
+		}
+		printFanoutConfirm(rosterEngines, [3]string{
+			fmt.Sprintf("\ncommandem: this runs %d UNATTENDED claude agents (up to %d at once), auto-approving every", len(subtasks), fanout),
+			"  tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated",
+			"  worktree branch you review afterward. It spends Claude quota across many turns.",
+		}, len(subtasks), fanout, "")
 		if allowWeb {
 			fmt.Println("  WEB ACCESS ENABLED (--allow-web): agents MAY fetch the web (can also send data out).")
 		}
@@ -787,24 +797,25 @@ type orchestrateAcrossOpts struct {
 	// theater composes (intersects) with all/group/tag/projects per the
 	// theater-synergies design survey section 3; a bare theater with none of
 	// those set is its own standalone selector. See selectExecProjectsList.
-	theater       string
-	projects      []string // explicit name list (the app's "Pinned" set)
-	fanout        int
-	execute       bool
-	maxTurns      int
-	maxBudget     float64
-	agent         string
-	account       string
-	model, effort string
-	verifyCmd     string
-	allowWeb      bool
-	allow         []string
-	yes, force    bool
-	jsonOut       bool
-	readOnly      bool
-	onLimit       string
-	waitQuota     time.Duration
-	waitQuotaSet  bool
+	theater        string
+	projects       []string // explicit name list (the app's "Pinned" set)
+	fanout         int
+	execute        bool
+	maxTurns       int
+	maxBudget      float64
+	budgetExplicit bool // --max-budget-usd was typed (D1 refuses it for a cost-less engine)
+	agent          string
+	account        string
+	model, effort  string
+	verifyCmd      string
+	allowWeb       bool
+	allow          []string
+	yes, force     bool
+	jsonOut        bool
+	readOnly       bool
+	onLimit        string
+	waitQuota      time.Duration
+	waitQuotaSet   bool
 	// taskFor, when set, computes the PER-PROJECT task instead of broadcasting
 	// `goal` verbatim -- the seam that lets `recipe run --all/--group/--tag`
 	// render a recipe with each project's own context and dispatch it through
@@ -925,7 +936,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 				"projects": names, "fanout": fanout, "dry_run": true, "read_only": o.readOnly, "mission_ref": missionRef,
 			})
 		}
-		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated, denylist floor).")
+		fmt.Println("\ncommandem: dry run. Re-run with --execute to fan out (worktree-isolated; each engine runs under its own limits, named in the confirmation).")
 		return 0
 	}
 	if agents.StopRequested() {
@@ -941,9 +952,15 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 
 	if !o.yes {
-		fmt.Printf("\ncommandem: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving\n", len(targets), fanout)
-		fmt.Println("  every tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated")
-		fmt.Println("  worktree branch in its own repo, which you review afterward. It spends Claude quota.")
+		var rosterEngines []string
+		for _, tp := range targets {
+			rosterEngines = append(rosterEngines, executionRole(resolveTaskRunRole(tp, "implement", "", o.agent, o.model, o.role)).Agent)
+		}
+		printFanoutConfirm(rosterEngines, [3]string{
+			fmt.Sprintf("\ncommandem: this runs %d UNATTENDED claude agents (up to %d at once), one per project, auto-approving", len(targets), fanout),
+			"  every tool (bypassPermissions) under the egress denylist floor. Each runs in an isolated",
+			"  worktree branch in its own repo, which you review afterward. It spends Claude quota.",
+		}, len(targets), fanout, ", one per project")
 		if o.allowWeb {
 			fmt.Println("  WEB ACCESS ENABLED (--allow-web): agents MAY fetch the web (can also send data out).")
 		}
@@ -976,7 +993,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Printf("\ncommandem: %s across %d project(s) (fan-out %d)...\n", kind, len(targets), fanout)
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
-		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget, missionRef: missionRef,
+		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget, budgetExplicit: o.budgetExplicit, missionRef: missionRef,
 		agent: o.agent, account: o.account, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
 		onLimit: o.onLimit, waitQuota: o.waitQuota, waitQuotaSet: o.waitQuotaSet,
@@ -1108,6 +1125,7 @@ type acrossRunOpts struct {
 	fanout               int
 	maxTurns             int
 	maxBudget            float64
+	budgetExplicit       bool
 	agent                string
 	account              string
 	accountSource        string // flag|role|stored|env|default (attribution, not selection)
@@ -1219,7 +1237,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
 			if _, err := admitEngine(engineAdmission{Agent: b.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
-				AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor}); err != nil {
+				AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor, BudgetCapUSD: o.explicitBudgetUSD()}); err != nil {
 				return fmt.Errorf("%s: %w", a.proj.Name, err)
 			}
 		} else {
@@ -1234,7 +1252,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
 			if _, err := admitEngine(engineAdmission{Agent: b.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
-				AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor}); err != nil {
+				AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor, BudgetCapUSD: o.explicitBudgetUSD()}); err != nil {
 				return fmt.Errorf("%s: %w", a.proj.Name, err)
 			}
 
@@ -1843,4 +1861,12 @@ func runHaltedAt(path, runID string) bool {
 		return false
 	}
 	return r.Phase == agents.Done || r.Phase == agents.Failed || r.Phase == agents.Killed
+}
+
+// explicitBudgetUSD is the dollar cap the owner actually asked for, or 0.
+func (o acrossRunOpts) explicitBudgetUSD() float64 {
+	if o.budgetExplicit {
+		return o.maxBudget
+	}
+	return 0
 }
