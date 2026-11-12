@@ -26392,9 +26392,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-8ec6871c"
   title = "Plan pane redesign: from a cluttered list to a polished view"
-  status = "next"
+  status = "now"
   note = "Trigger: owner 2026-11-06, 'the roadmap in general looks extremely cluttered rather than polished'. Evidence: real captures show every Mission row with progress dots, id, edit and move icons, Comments, Work in Chat, Launch, Tracker and delete always visible, plus several lines of raw agent notes; Commandem has 100+ open Missions. Plan: one or two line rows with status, title, real task progress and whether a check is set; actions on hover or selection with Launch and Work in Chat prominent; notes in a detail panel; a compact summary strip; Now and Next sections, Done collapsed; Overview card style. Constraint: this pane became a document to stop freezes, so measure scroll cost and idle rate against the current pane before landing, and write the affordance ledger first. Show the owner a real-data render before building. Screenshots use Kanban until this lands."
   issue = 0
+
+  [[mission.comment]]
+    text = "Shipped 2026-11-11 in batch7 (98f6158f4 default Missions document list, c43508bbb column/scroll/toggle fixes; landed 760f54e24, installed). One line per Mission as a single text document, Now/Next/Later sections, Done behind Show Done, details panel with Work in Chat/Launch/Rename/Tracker/Delete; 2,000-Mission scale test. Roadmap was not updated at landing (gap closed here). Open: owner's verdict after use; no live soak run on the Plan pane yet."
+    at = "2026-11-12T10:51:25Z"
 
 [[mission]]
   id = "m-c6f5e422"
