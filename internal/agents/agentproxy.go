@@ -326,6 +326,15 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	if resumeID == ResumeLatest {
 		resumeID = ""
 	}
+	if agent.Name() == "antigravity" && opts.PersonaNewConversation && opts.Persona != nil && resumeID != "" {
+		// The owner chose a new conversation for a persona pick: Antigravity
+		// applies --agent only at creation, so drop the resume id. History is
+		// NOT carried; the notice says so.
+		if rec, _ := LookupPersonaRecord("antigravity", resumeID); rec.Hash != personaHash(opts.Persona) {
+			resumeID = ""
+			resumeNotice = "Started a new Antigravity conversation so the persona applies. The earlier conversation's history is not carried into it."
+		}
+	}
 	isAPIProfile := strings.HasPrefix(strings.ToLower(agent.Name()), "api:")
 	if isAPIProfile {
 		// An OpenAI-compatible HTTP endpoint has no provider-owned resume id.
@@ -836,7 +845,38 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local", privacyRecoveryNonChat); err != nil {
 		return "", err
 	}
-	return runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+	return runAgentTurnPersona(ctx, agent, opts, resumeID, text, emit)
+}
+
+// runAgentTurnPersona wraps a turn for the engines whose persona is a file in
+// the project (Antigravity): write the agent file for the conversation-creation
+// turn, pass --agent, remove the file afterwards, and record what the new
+// conversation carries. Every other engine passes straight through.
+func runAgentTurnPersona(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	if agent.Name() != "antigravity" {
+		return runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+	}
+	plan := PersonaDeliveryFor("antigravity", personaRouteFor("antigravity", opts, resumeID), opts.Persona)
+	if plan.Refusal != "" {
+		return "", errors.New(plan.Refusal)
+	}
+	if len(plan.ProjectFiles) > 0 {
+		cleanup, err := writeProjectFiles(opts.WorkingDir, plan.ProjectFiles)
+		if err != nil {
+			return "", err
+		}
+		defer cleanup()
+		opts.personaArgs = plan.Args
+	}
+	sid, err := runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+	if err == nil && resumeID == "" && sid != "" && opts.Persona != nil {
+		// A conversation was created with this persona: remember it so a later
+		// pick is recognized as a change (Antigravity cannot apply it).
+		if rerr := SavePersonaRecord("antigravity", sid, opts.Persona); rerr != nil {
+			log.Warnf("persona record: %v", rerr)
+		}
+	}
+	return sid, err
 }
 
 func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
@@ -927,6 +967,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		}
 	}
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	if len(opts.personaArgs) > 0 {
+		cmd.Args = insertBeforePrompt(cmd.Args, opts.personaArgs)
+	}
 	if len(codexPersona.Args) > 0 {
 		cmd.Args = insertBeforeMarker(cmd.Args, "--", codexPersona.Args)
 	}
