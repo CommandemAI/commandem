@@ -1335,8 +1335,12 @@ enum TranscriptDoc {
         NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 8)])
     }
 
-    static func optionChips(_ body: String, style: Style, multi: Bool = false) -> NSAttributedString {
-        let out = NSMutableAttributedString()
+    /// The ONE parser for an options / options-multi fence body: one option
+    /// per non-empty line, a leading bullet or "1." / "a)" marker stripped.
+    /// Shared by the document renderer (`optionChips`) and the SwiftUI row
+    /// path (`ChatOptionChoices`) so the two can never disagree on what the
+    /// choices are.
+    static func optionLines(_ body: String) -> [String] {
         var opts: [String] = []
         for raw in body.split(separator: "\n", omittingEmptySubsequences: false) {
             var line = raw.trimmingCharacters(in: .whitespaces)
@@ -1346,6 +1350,12 @@ enum TranscriptDoc {
             }
             if !line.isEmpty { opts.append(line) }
         }
+        return opts
+    }
+
+    static func optionChips(_ body: String, style: Style, multi: Bool = false) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let opts = optionLines(body)
         guard !opts.isEmpty else { return out }
 
         // The header SAYS what to do. "Pick one" alone described the situation

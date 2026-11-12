@@ -658,7 +658,10 @@ struct ChatMessageRow: View, Equatable {
                                         in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                     } else {
                         MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
-                                     menu: { AnyView(self.menuItems) })
+                                     menu: { AnyView(self.menuItems) },
+                                     options: ChatOptionActions(
+                                        load: actions.copyToComposer,
+                                        selectionChanged: actions.onOptionsSelectionChanged))
                             .font(chatFont)
                             .padding(EdgeInsets(top: Space.sm, leading: Space.md,
                                                 bottom: Space.sm, trailing: Space.md))
