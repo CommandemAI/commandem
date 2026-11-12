@@ -40,6 +40,80 @@ enum SeededDemoWorkspace {
         return context != nil
     }
 
+    /// Explicit DEBUG-only replay admission. It does not relax ordinary demo guards.
+    struct Simulation: Sendable {
+        let root: URL
+        let manifestSHA256: String
+        let simulators: [String: String]
+        var stateRelative: String { "projects/harbor-desk/.simulation/state" }
+
+        static let providers = ["claude", "codex", "gemini"]
+        // These are runtime wire keys, not selected-provider display copy.
+        // Derive them from the same fixed roster used to validate the manifest.
+        static let environmentKeys = Set([
+            "COMMANDEM_SEEDED_DEMO_SIMULATION", "COMMANDEM_SEEDED_DEMO_SIMULATION_SHA256"
+        ] + providers.map { "COMMANDEM_" + $0.uppercased() + "_BIN" })
+        static func requested(_ env: [String: String]) -> Bool {
+            !environmentKeys.isDisjoint(with: env.keys)
+        }
+        static func validate(environment env: [String: String], root: URL, uid: uid_t) throws -> Simulation? {
+            guard requested(env) else { return nil }
+            #if DEBUG
+            guard env["COMMANDEM_SEEDED_DEMO_SIMULATION"] == "1",
+                  let pin = env["COMMANDEM_SEEDED_DEMO_SIMULATION_SHA256"], validDigest(pin) else {
+                throw Refusal(reason: "seeded simulation requires an exact pinned opt-in")
+            }
+            let result = Simulation(root: root, manifestSHA256: pin,
+                simulators: Dictionary(uniqueKeysWithValues: providers.map {
+                    ($0, root.appendingPathComponent("simulators/" + $0).path)
+                }))
+            try result.revalidate(environment: env, uid: uid, includeApp: true)
+            return result
+            #else
+            throw Refusal(reason: "seeded simulation requires a DEBUG application")
+            #endif
+        }
+        private static func validDigest(_ value: String) -> Bool {
+            value.utf8.count == 64 && value.allSatisfy { "0123456789abcdef".contains($0) }
+        }
+        func revalidate(environment env: [String: String], uid: uid_t = getuid(), includeApp: Bool = false) throws {
+            let data = try read(root.appendingPathComponent("SIMULATION.json"), maximum: 65536, uid: uid)
+            guard SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == manifestSHA256 else {
+                throw Refusal(reason: "seeded simulation manifest changed")
+            }
+            var scanner = MarkerKeys(bytes: Array(data))
+            let values = try scanner.validate()
+            guard Set(values.keys) == ["schema_version", "app", "simulators"], values["schema_version"] == Data("1".utf8),
+                  let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let app = object["app"] as? [String: String],
+                  let providers = object["simulators"] as? [String: [String: String]],
+                  Set(providers.keys) == Set(Self.providers) else {
+                throw Refusal(reason: "seeded simulation exact manifest schema refused")
+            }
+            func check(_ record: [String: String], relative: String, maximum: Int, hash: Bool = true) throws {
+                guard Set(record.keys) == ["path", "sha256"], record["path"] == relative,
+                      let expected = record["sha256"], Self.validDigest(expected) else {
+                    throw Refusal(reason: "seeded simulation artifact binding refused")
+                }
+                let path = root.appendingPathComponent(relative)
+                try admit(path, directory: false, mode: 0o700, uid: uid, maximum: maximum)
+                if hash, try SeededDemoWorkspace.digestArtifact(path, maximum: maximum) != expected {
+                    throw Refusal(reason: "seeded simulation executable changed")
+                }
+            }
+            try check(app, relative: "application/Commandem Demo.app/Contents/MacOS/CommandemDemo",
+                      maximum: 536870912, hash: includeApp)
+            try admit(root.appendingPathComponent("simulators"), directory: true, mode: 0o700, uid: uid)
+            for provider in Self.providers {
+                guard let record = providers[provider],
+                      env["COMMANDEM_" + provider.uppercased() + "_BIN"] == simulators[provider] else {
+                    throw Refusal(reason: "seeded simulation exact provider override refused")
+                }
+                try check(record, relative: "simulators/" + provider, maximum: 1048576)
+            }
+        }
+    }
+
     struct Context: Sendable {
         let root: URL
         let cli: URL
@@ -47,8 +121,33 @@ enum SeededDemoWorkspace {
         let cliSHA256: String
         let backendSHA256: String
         let bundleIdentifier: String
+        let simulation: Simulation?
+        var stateDirectory: URL { root.appendingPathComponent(simulation?.stateRelative ?? "state", isDirectory: true) }
         var title: String { "Demo workspace" }
         var temporaryDirectory: URL { root.appendingPathComponent("tmp", isDirectory: true) }
+
+        /// Only the three explicit fresh replay sessions may pass the central
+        /// start guard. Normal pane auto-start, privacy and execution guards stay.
+        func admitSimulationStart(commandemPath: String?, project: String, preferenceKey: String,
+                                  agent: String, registeredAgent: String, mode: String, resume: String?,
+                                  fork: Bool, model: String, effort: String, account: String,
+                                  workbench: Bool, noSeed: Bool, ephemeral: Bool, handoff: Bool,
+                                  environment: [String: String] = ProcessInfo.processInfo.environment) throws {
+            guard let simulation, project == "Harbor Desk", agent == registeredAgent,
+                  Simulation.providers.contains(agent), commandemPath == cli.path,
+                  mode == "default", resume == nil, !fork, ["", "default"].contains(model),
+                  ["", "default"].contains(effort), account == "default", !workbench, noSeed,
+                  !ephemeral, !handoff, preferenceKey.utf8.count <= 4096,
+                  (preferenceKey == project || preferenceKey.hasPrefix(project + "\u{1}")),
+                  !preferenceKey.unicodeScalars.contains(where: { ($0.value < 32 && $0.value != 1) || $0.value == 127 }) else {
+                throw Refusal(reason: "seeded simulation requires an exact fresh registered Harbor replay tab")
+            }
+            guard try SeededDemoWorkspace.digest(cli) == cliSHA256,
+                  try SeededDemoWorkspace.digest(backend) == backendSHA256 else {
+                throw Refusal(reason: "seeded simulation CLI changed before start")
+            }
+            try simulation.revalidate(environment: environment)
+        }
 
         static let projects = [
             (slug: "harbor-desk", name: "Harbor Desk"),
@@ -63,6 +162,24 @@ enum SeededDemoWorkspace {
                 .map { String(format: "%02x", $0) }.joined()
         }
 
+        #if DEBUG
+        /// Capture is a separate paired opt-in. Normal demo launch stays unchanged.
+        /// Never permit a general snapshot driver or an output outside this seed.
+        static func captureDirectory(environment env: [String: String], root: URL) throws -> URL? {
+            guard env["COMMANDEM_SEEDED_DEMO_CAPTURE"] != nil || env["COMMANDEM_LIVE_SNAPSHOT"] != nil || env["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] != nil || env["COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"] != nil else { return nil }
+            let destination = root.appendingPathComponent("captures", isDirectory: true)
+            guard env["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1",
+                  env["COMMANDEM_LIVE_SNAPSHOT"] == destination.path,
+                  ["light", "dark"].contains(env["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] ?? "") else {
+                throw Refusal(reason: "seeded capture requires its exact paired opt-in and output directory")
+            }
+            if let probe = env["COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"], probe != "1" {
+                throw Refusal(reason: "seeded capture probe requires exact opt-in")
+            }
+            return destination
+        }
+        #endif
+
         /// All external inputs are explicit, including Foundation's actual roots.
         /// The digest seam lets tests use small owned files, never a live CLI.
         static func validate(environment env: [String: String], foundationHome: String,
@@ -70,13 +187,18 @@ enum SeededDemoWorkspace {
                              bundlePath: String, info: [String: Any], uid: uid_t = getuid(),
                              cliDigest: (URL) throws -> String = SeededDemoWorkspace.digest) throws -> Context {
             func refuse(_ reason: String) throws -> Never { throw Refusal(reason: reason) }
-            let allowed: Set<String> = [
+            var allowed: Set<String> = [
                 "PATH", "HOME", "CFFIXED_USER_HOME", "TMPDIR", "LANG", "LC_ALL", "__CF_USER_TEXT_ENCODING",
                 "COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "COMMANDEM_NO_DOTENV", "COMMANDEM_NO_WEEK_BG",
                 "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME",
                 "COMMANDEM_SEEDED_DEMO", "COMMANDEM_SEEDED_DEMO_ROOT",
                 "COMMANDEM_SEEDED_DEMO_CLI_SHA256", "COMMANDEM_SEEDED_DEMO_BACKEND_SHA256"
             ]
+            #if DEBUG
+            allowed.formUnion(Simulation.environmentKeys)
+            allowed.insert(SeededDemoSimulationProbe.environmentKey)
+            allowed.formUnion(["COMMANDEM_SEEDED_DEMO_CAPTURE", "COMMANDEM_LIVE_SNAPSHOT", "COMMANDEM_SEEDED_DEMO_CAPTURE_THEME", "COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"])
+            #endif
             guard Set(env.keys).isSubset(of: allowed) else {
                 try refuse("seeded demo inherited environment keys refused: " + Set(env.keys).subtracting(allowed).sorted().joined(separator: ","))
             }
@@ -115,6 +237,22 @@ enum SeededDemoWorkspace {
             }
             let root = URL(fileURLWithPath: path, isDirectory: true)
             func child(_ relative: String) -> URL { root.appendingPathComponent(relative) }
+            try admit(root, directory: true, mode: 0o700, uid: uid)
+            let simulation = try Simulation.validate(environment: env, root: root, uid: uid)
+            let stateRelative = simulation?.stateRelative ?? "state"
+            #if DEBUG
+            if let probe = env[SeededDemoSimulationProbe.environmentKey] {
+                guard probe == "1", simulation != nil, env["COMMANDEM_SEEDED_DEMO_CAPTURE"] == nil else {
+                    try refuse("seeded simulation probe requires admitted replay and no capture")
+                }
+            }
+            if let capture = try captureDirectory(environment: env, root: root) {
+                try admit(capture, directory: true, mode: 0o700, uid: uid)
+                guard try FileManager.default.contentsOfDirectory(atPath: capture.path).isEmpty else {
+                    try refuse("seeded capture output must start empty")
+                }
+            }
+            #endif
             let expectedID = expectedBundleIdentifier(rootPath: path)
             guard bundleIdentifier == expectedID,
                   bundlePath == child("application/Commandem Demo.app").path,
@@ -127,7 +265,7 @@ enum SeededDemoWorkspace {
             }
             for (key, relative) in [
                 ("HOME", "home"), ("CFFIXED_USER_HOME", "home"), ("TMPDIR", "tmp"),
-                ("COMMANDEM_HOME", "state"), ("COMMANDEM_SUPPORT_DIR", "state"),
+                ("COMMANDEM_HOME", stateRelative), ("COMMANDEM_SUPPORT_DIR", stateRelative),
                 ("CLAUDE_CONFIG_DIR", "providers/claude"), ("CODEX_HOME", "providers/codex"),
                 ("GEMINI_CLI_HOME", "providers/gemini")
             ] {
@@ -142,7 +280,8 @@ enum SeededDemoWorkspace {
                 "projects", "providers", "providers/claude", "providers/codex", "providers/gemini", "bin",
                 "application", "application/Commandem Demo.app", "application/Commandem Demo.app/Contents",
                 "application/Commandem Demo.app/Contents/MacOS"] + projects.map { "projects/" + $0.slug }
-            for relative in directories { try admit(child(relative), directory: true, mode: 0o700, uid: uid) }
+            let simulationDirectories = simulation == nil ? [] : ["simulators", "projects/harbor-desk/.simulation", stateRelative, stateRelative + "/projects"]
+            for relative in directories + simulationDirectories { try admit(child(relative), directory: true, mode: 0o700, uid: uid) }
             for relative in ["providers/claude", "providers/codex", "providers/gemini"] {
                 guard try FileManager.default.contentsOfDirectory(atPath: child(relative).path).isEmpty else {
                     try refuse("seeded demo provider directory must be empty")
@@ -159,10 +298,10 @@ enum SeededDemoWorkspace {
                   (try? JSONDecoder().decode(String.self, from: purpose)) == "seeded-demo-workspace" else {
                 try refuse("seeded demo marker schema or purpose refused")
             }
-            guard try read(child("state/agents.runner.stop"), maximum: 16, uid: uid) == Data("stop\n".utf8) else {
+            guard try read(child(stateRelative + "/agents.runner.stop"), maximum: 16, uid: uid) == Data("stop\n".utf8) else {
                 try refuse("seeded demo runner must remain stopped")
             }
-            let registry = child("state/projects")
+            let registry = child(stateRelative + "/projects")
             guard Set(try FileManager.default.contentsOfDirectory(atPath: registry.path)) == Set(projects.map { $0.slug + ".toml" }) else {
                 try refuse("seeded demo registry must contain exactly five projects")
             }
@@ -191,7 +330,7 @@ enum SeededDemoWorkspace {
             }
             try validateTree(root, uid: uid)
             return Context(root: root, cli: cli, backend: backend, cliSHA256: pins[0],
-                backendSHA256: pins[1], bundleIdentifier: expectedID)
+                backendSHA256: pins[1], bundleIdentifier: expectedID, simulation: simulation)
         }
     }
 
@@ -267,18 +406,21 @@ enum SeededDemoWorkspace {
         }
     }
     static func digest(_ url: URL) throws -> String {
+        try digestArtifact(url, maximum: 268435456)
+    }
+    private static func digestArtifact(_ url: URL, maximum: Int) throws -> String {
         let fd = url.path.withCString { Darwin.open($0, O_RDONLY | O_NOFOLLOW | O_NONBLOCK) }
         guard fd >= 0 else { throw Refusal(reason: "seeded demo executable open refused") }
         defer { Darwin.close(fd) }
         var info = stat()
         guard fstat(fd, &info) == 0, (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
               info.st_uid == getuid(), (info.st_mode & 0o777) == 0o700, info.st_nlink == 1,
-              info.st_size > 0, info.st_size <= 268435456 else { throw Refusal(reason: "seeded demo executable descriptor refused") }
+              info.st_size > 0, info.st_size <= maximum else { throw Refusal(reason: "seeded demo executable descriptor refused") }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
         var hash = SHA256(), count = 0
         while let bytes = try handle.read(upToCount: 1048576), !bytes.isEmpty {
             count += bytes.count
-            guard count <= 268435456 else { throw Refusal(reason: "seeded demo executable byte bound exceeded") }
+            guard count <= maximum else { throw Refusal(reason: "seeded demo executable byte bound exceeded") }
             hash.update(data: bytes)
         }
         guard count == info.st_size else { throw Refusal(reason: "seeded demo executable changed while reading") }
