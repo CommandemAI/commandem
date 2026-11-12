@@ -558,7 +558,7 @@ enum TranscriptDoc {
             let isLongUser = isUser && displayText.count > 500
             let align: NSTextAlignment =
                 (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
-                : (isUser && Self.isSingleLineShort(displayText) ? .right : .natural)
+                : (isUser && Self.isSingleLineShort(displayText, font: style.body) ? .right : .natural)
             // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
             // how it says who sent the message repeatedly"). Three rules:
             //   - GROUPED turns (same speaker, inside the window) carry NO
@@ -1943,9 +1943,20 @@ enum TranscriptDoc {
     /// in a user bubble is ragged on the wrong edge and strands bullets away
     /// from their text. The bubble stays on the trailing side (head indent);
     /// only a single short line keeps the iMessage-style right alignment.
-    static func isSingleLineShort(_ text: String) -> Bool {
+    ///
+    /// "Short" is MEASURED, not a character count: a fixed 80-char cutoff made
+    /// a one-line 87-char message fall to natural alignment under a trailing
+    /// head indent, so it floated mid-pane (neither left nor right). A single
+    /// paragraph that fits `singleLineMaxWidth` points sits on one line in any
+    /// realistic pane, so it keeps right alignment; wrapped or multi-paragraph
+    /// text stays natural-aligned.
+    static let singleLineMaxWidth: CGFloat = 600
+
+    static func isSingleLineShort(_ text: String, font: NSFont) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.count <= 80 && !t.contains("\n")
+        guard !t.isEmpty, !t.contains("\n") else { return false }
+        let w = (t as NSString).size(withAttributes: [.font: font]).width
+        return w <= singleLineMaxWidth
     }
 
     /// How much of a thinking row shows WITHOUT expanding -- enough to read
