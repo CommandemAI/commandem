@@ -375,7 +375,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			r.QuotaResetAt = firstNonEmpty(resetAt, r.QuotaResetAt)
 		}
 		_ = store.PutRun(r) // best-effort; execute error returned below
-		_ = agents.AppendReceipt(agents.Receipt{Posture: r.Posture,
+		_ = agents.AppendReceipt(agents.Receipt{OriginSignal: r.OriginSignal, Posture: r.Posture,
 			Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
 			FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
@@ -392,7 +392,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	if err := store.PutRun(r); err != nil {
 		return err
 	}
-	return agents.AppendReceipt(agents.Receipt{Posture: r.Posture,
+	return agents.AppendReceipt(agents.Receipt{OriginSignal: r.OriginSignal, Posture: r.Posture,
 		Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
 		FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
@@ -434,6 +434,11 @@ func planExecutionTask(task, plan string, humanApproved bool) string {
 // verb) is what actually executes queued runs; until then this is a
 // durable cross-project agent todo and nothing autonomous happens.
 func cmdEnqueue(cmd *cobra.Command, args []string) int {
+	originSignal, originErr := originSignalFlag(cmd)
+	if originErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", originErr)
+		return 2
+	}
 	role, roleErr := commandRole(cmd, roles.Worker)
 	if roleErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", roleErr)
@@ -511,7 +516,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		if !cmd.Flags().Changed("role") {
 			role = ""
 		}
-		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force, string(role), verifyCmd, accountName, cmd.Flags().Changed("account"))
+		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force, string(role), verifyCmd, accountName, cmd.Flags().Changed("account"), originSignal)
 	}
 
 	if len(args) < 2 {
@@ -541,7 +546,11 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 					return 2
 				}
 				task := strings.Join(args[1:], " ")
-				return enqueueManaged(n, project, task)
+				return enqueueManaged(n, project, task, originSignal)
+			}
+			if originSignal != "" {
+				fmt.Fprintln(os.Stderr, "commandem: --origin-signal is not yet carried by fleet-node enqueue; refusing to drop it")
+				return 2
 			}
 			if gateID != "" {
 				fmt.Fprintln(os.Stderr, "commandem: --gate is not yet carried by the fleet-node enqueue contract; refusing to drop it")
@@ -669,6 +678,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
 	r := &agents.AgentRun{
+		OriginSignal:   originSignal,
 		Agent:          runAgent,
 		Account:        runAccount,
 		Role:           string(role),
@@ -710,7 +720,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 // way an Outpost node does, so commandem's local store IS its queue for the
 // run's entire pre-dispatch lifetime, exactly like an ordinary local
 // project's queued run.
-func enqueueManaged(n fleet.Node, project, task string) int {
+func enqueueManaged(n fleet.Node, project, task, originSignal string) int {
 	project = strings.TrimSpace(project)
 	task = strings.TrimSpace(task)
 	if project == "" {
@@ -730,13 +740,14 @@ func enqueueManaged(n fleet.Node, project, task string) int {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
 	r := &agents.AgentRun{
-		RunID:      agents.NewRunID(),
-		Node:       n.Name,
-		Project:    project,
-		Task:       task,
-		Phase:      agents.Queued,
-		Unattended: true,
-		EnqueuedAt: time.Now().UTC(),
+		OriginSignal: originSignal,
+		RunID:        agents.NewRunID(),
+		Node:         n.Name,
+		Project:      project,
+		Task:         task,
+		Phase:        agents.Queued,
+		Unattended:   true,
+		EnqueuedAt:   time.Now().UTC(),
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: enqueue failed: %v\n", err)
@@ -749,7 +760,7 @@ func enqueueManaged(n fleet.Node, project, task string) int {
 // enqueueMany stages the same plan-only task for every project matching the
 // tag/group filter -- the "queue work for the whole group" path. Still
 // plan-only: nothing executes until the runner is started.
-func enqueueMany(tag, group, task, mode, model, effort string, force bool, role, verifyCmd, accountName string, accountExplicit bool) int {
+func enqueueMany(tag, group, task, mode, model, effort string, force bool, role, verifyCmd, accountName string, accountExplicit bool, originSignal string) int {
 	set, err := projectsMatchingTagGroup(tag, group)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -808,19 +819,20 @@ func enqueueMany(tag, group, task, mode, model, effort string, force bool, role,
 			}
 		}
 		r := &agents.AgentRun{
-			Agent:      accounts[name].Agent,
-			Account:    accounts[name].Account,
-			Role:       projectRole,
-			RunID:      agents.NewRunID(),
-			Project:    name,
-			Task:       task,
-			Mode:       mode,
-			Model:      model,
-			VerifyCmd:  verifyCmd,
-			Effort:     effort,
-			Phase:      agents.Queued,
-			Unattended: true,
-			EnqueuedAt: time.Now().UTC(),
+			OriginSignal: originSignal,
+			Agent:        accounts[name].Agent,
+			Account:      accounts[name].Account,
+			Role:         projectRole,
+			RunID:        agents.NewRunID(),
+			Project:      name,
+			Task:         task,
+			Mode:         mode,
+			Model:        model,
+			VerifyCmd:    verifyCmd,
+			Effort:       effort,
+			Phase:        agents.Queued,
+			Unattended:   true,
+			EnqueuedAt:   time.Now().UTC(),
 		}
 		if err := agentStore.PutRun(r); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem:   skip %s: %v\n", name, err)
