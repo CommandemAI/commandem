@@ -63,6 +63,17 @@ final class MentionSuggestionSourceTests: XCTestCase {
         XCTAssertEqual(dir.tabEntries(project: "Acme").map(\.handle), ["new-name"])
     }
 
+    func testRoleIsFromTheSevenIdSetAndDisplaysCapitalized() {
+        XCTAssertEqual(MentionRole.allCases.map(\.rawValue),
+            ["orchestrator", "developer", "debugger", "reviewer", "planner", "tester", "researcher"])
+        XCTAssertEqual(MentionRole.developer.displayName, "Developer")
+        let target = OpenChatTabName(project: "Acme", preferenceKey: "Acme\u{1}1", agent: "claude", commandemPath: "/bin/c")
+        let none = MentionDirectory.build(names: [("lane", "Acme\u{1}1")], targets: [target])
+        XCTAssertNil(none.first?.role, "no role source wired: role stays nil")
+        let wired = MentionDirectory.build(names: [("lane", "Acme\u{1}1")], targets: [target], role: { _ in .tester })
+        XCTAssertEqual(wired.first?.role, .tester)
+    }
+
     func testFrequencyOrderingThenAlphabetical() {
         let entries = [tab("alpha"), tab("bravo"), tab("charlie"), tab("delta")]
         let ranked = MentionSuggestionRanker.rank(entries, query: "",
@@ -131,7 +142,7 @@ final class ComposerMentionListTests: XCTestCase {
         let dir = MentionDirectory()
         dir.setTabEntries([
             MentionEntry(handle: "harbor-build", kind: .tab, agent: "codex", detail: "Codex tab"),
-            MentionEntry(handle: "reviewer", kind: .tab, agent: "claude", role: "review", detail: "Claude tab"),
+            MentionEntry(handle: "reviewer", kind: .tab, agent: "claude", role: .reviewer, detail: "Claude tab"),
         ], project: "Acme")
         let lock = NSLock()
         nonisolated(unsafe) var n = 0

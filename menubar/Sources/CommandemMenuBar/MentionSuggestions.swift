@@ -16,12 +16,20 @@ import SwiftUI
 //  - The list is a plain short SwiftUI view in its own child panel, not part
 //    of any pane body, so it adds no invalidation to the chat pane.
 
+/// The fixed role set (docs: exactly seven ids). Values only; this file owns no
+/// role source. The per-tab role setting (claude-1's "Role" tab menu, exported
+/// as COMMANDEM_CHAT_ROLE) is wired via `MentionDirectory.roleProvider`.
+enum MentionRole: String, CaseIterable, Equatable, Sendable {
+    case orchestrator, developer, debugger, reviewer, planner, tester, researcher
+    var displayName: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+}
+
 struct MentionEntry: Equatable, Sendable, Identifiable {
     enum Kind: Sendable { case tab, command }
     let handle: String          // without the leading "@"
     let kind: Kind
     var agent: String = ""      // provider id for the icon (tabs)
-    var role: String? = nil
+    var role: MentionRole? = nil
     var detail: String = ""
     /// Commander and adapter addresses only route at the start of a message.
     var leadingOnly = false
@@ -138,6 +146,10 @@ final class MentionDirectory: @unchecked Sendable {
     private var lastRefresh: [String: Date] = [:]
     private var inFlight = Set<String>()
     private let reader: ChatTabNameReader?
+    /// INTEGRATION POINT: set to read a tab's role from the per-tab Role
+    /// setting, keyed by the tab's preferenceKey. Nil today (no source yet), so
+    /// rows carry no role chip.
+    var roleProvider: (@Sendable (_ preferenceKey: String) -> MentionRole?)?
 
     init(reader: ChatTabNameReader? = nil) { self.reader = reader }
 
@@ -154,7 +166,7 @@ final class MentionDirectory: @unchecked Sendable {
     /// already excluded by the reader.
     static func build(names: [(name: String, preferenceKey: String)],
                       targets: [OpenChatTabName],
-                      role: (String) -> String? = { _ in nil }) -> [MentionEntry] {
+                      role: (String) -> MentionRole? = { _ in nil }) -> [MentionEntry] {
         var out: [MentionEntry] = []
         var seen = Set<String>()
         for n in names {
@@ -178,7 +190,8 @@ final class MentionDirectory: @unchecked Sendable {
         let reader = self.reader ?? .shared
         guard let names = await reader.projectNames(commandemPath: first.commandemPath, project: project,
                                                     forceRefresh: force) else { return }
-        let entries = Self.build(names: names, targets: newTargets)
+        let entries = Self.build(names: names, targets: newTargets,
+                                 role: roleProvider ?? { _ in nil })
         lock.lock(); tabs[project] = entries; lastRefresh[project] = Date(); lock.unlock()
     }
 
@@ -246,8 +259,8 @@ struct MentionSuggestionRow: View, Equatable {
             }
             .frame(width: 16)
             Text("@" + entry.handle).font(.system(size: 12, weight: .medium)).lineLimit(1)
-            if let role = entry.role, !role.isEmpty {
-                Text(role).font(.system(size: 10)).foregroundStyle(.secondary)
+            if let role = entry.role {
+                Text(role.displayName).font(.system(size: 10)).foregroundStyle(.secondary)
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.15)))
             }
