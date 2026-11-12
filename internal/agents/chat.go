@@ -413,9 +413,12 @@ type ChatOpts struct {
 	// clients. Only the CLI entry translates the exact environment version;
 	// direct library callers never inherit this display capability implicitly.
 	PagedHistoryDisplay bool
-	Fork                bool   // with ResumeID: branch into a NEW session (--fork-session)
-	Model               string // claude --model; "" / "default" -> claude default
-	Effort              string // claude --effort low|medium|high; "" -> default
+	Fork                bool // with ResumeID: branch into a NEW session (--fork-session)
+	// Persona is the agent definition applied to this tab (claude only; see
+	// ChatPersona). nil = the exact prior argv.
+	Persona *ChatPersona
+	Model   string // claude --model; "" / "default" -> claude default
+	Effort  string // claude --effort low|medium|high; "" -> default
 	// HandoffFromSession records the source conversation when this fresh chat's
 	// first turn succeeds. The context itself remains an ordinary, visible user
 	// message; these fields only preserve graph provenance locally.
@@ -1654,6 +1657,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		if opts.Incognito {
 			argv = append(argv, "--no-session-persistence")
 		}
+		argv = append(argv, personaArgs(opts.Persona)...)
 		argv, hookErr := watermarkChatArgs(opts, TierHookArgs(argv, tierCommand))
 		if hookErr != nil {
 			return nil, nil, nil, false, hookErr
