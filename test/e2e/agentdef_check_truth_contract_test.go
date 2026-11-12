@@ -59,7 +59,7 @@ func checkTruthContractDecode778(t *testing.T, out string) checkTruthContractRes
 	if err := json.Unmarshal(outer["check"], &check); err != nil {
 		t.Fatal("CHECK_ERROR_SCHEMA_778: check is not an object", err)
 	}
-	checkTruthExactKeys778(t, check, []string{"ok", "drift", "inspection_errors"})
+	checkTruthExactKeys778(t, check, []string{"ok", "drift", "inspection_errors", "skipped"})
 	var ok *bool
 	if err := json.Unmarshal(check["ok"], &ok); err != nil || ok == nil {
 		t.Fatal("CHECK_ERROR_SCHEMA_778: ok is not a Boolean", err)
@@ -119,10 +119,26 @@ func checkTruthContractErrors778(t *testing.T, create func(*testing.T) checkTrut
 		t.Run(kind, func(t *testing.T) {
 			f := create(t)
 			checkTruthSeedFailure778(t, f, kind)
-			stage, reason := "load", "definition_load_failed"
 			if kind == "compile-refusal" {
-				stage, reason = "compile", "definition_compile_failed"
+				// A Claude-pinned definition cannot compile for Codex. That is a
+				// reported skip, never a failed or silently-passing check.
+				code, out, diagnostic := checkTruthInvokeWitness778(t, f, "agents", "Check Truth 778", "--check", "--json")
+				got := checkTruthContractDecode778(t, out)
+				var wrapper struct {
+					Check struct {
+						Skipped []struct{ Slug, Target, Reason string } `json:"skipped"`
+					} `json:"check"`
+				}
+				if err := json.Unmarshal([]byte(out), &wrapper); err != nil {
+					t.Fatal(err)
+				}
+				if code != 0 || !got.OK || len(got.Errors) != 0 || len(got.Drift) != 0 || diagnostic != "" ||
+					len(wrapper.Check.Skipped) != 1 || wrapper.Check.Skipped[0].Slug != "check-fixture" || wrapper.Check.Skipped[0].Target != "codex" || wrapper.Check.Skipped[0].Reason == "" {
+					t.Fatal("CHECK_SKIP_CONTRACT_778", code, out, diagnostic)
+				}
+				return
 			}
+			stage, reason := "load", "definition_load_failed"
 			expected := []checkTruthContractError778{{Slug: "check-fixture", Stage: stage, Reason: reason}}
 			code, out, diagnostic := checkTruthInvokeWitness778(t, f, "agents", "Check Truth 778", "--check", "--json")
 			got := checkTruthContractDecode778(t, out)
@@ -173,7 +189,7 @@ func checkTruthContractMixed778(t *testing.T, create func(*testing.T) checkTruth
 			checkTruthWriteNamed778(t, f, "zeta-compile", compileRaw)
 			checkTruthWriteNamed778(t, f, "omega-load", strings.Replace(checkTruthLiteral778, "slug = \"check-fixture\"", "slug = \"wrong-stored-slug\"", 1))
 			checkTruthWriteNamed778(t, f, "alpha-load", "schema = [\n")
-			expected := []checkTruthContractError778{{"alpha-load", "load", "definition_load_failed"}, {"omega-load", "load", "definition_load_failed"}, {"zeta-compile", "compile", "definition_compile_failed"}}
+			expected := []checkTruthContractError778{{"alpha-load", "load", "definition_load_failed"}, {"omega-load", "load", "definition_load_failed"}}
 			code, out, diagnostic := checkTruthInvokeWitness778(t, f, "agents", "Check Truth 778", "--check", "--json")
 			got := checkTruthContractDecode778(t, out)
 			if code != 1 || got.OK || !reflect.DeepEqual(got.Errors, expected) || diagnostic != checkTruthFixedDiagnostics778(expected) {
@@ -237,7 +253,7 @@ func checkTruthContractDetails778(t *testing.T, create func(*testing.T) checkTru
 	if _, err := agentcompile.CompileMany(doc.Definition, nil, f.project); err == nil || !strings.Contains(err.Error(), modelCanary) {
 		t.Fatal("INVALID_DETAIL_DELIVERY_CHECK_778: compile error lacks model canary", err)
 	}
-	expected := []checkTruthContractError778{{"alpha-source", "load", "definition_load_failed"}, {"beta-path", "load", "definition_load_failed"}, {"gamma-model", "compile", "definition_compile_failed"}}
+	expected := []checkTruthContractError778{{"alpha-source", "load", "definition_load_failed"}, {"beta-path", "load", "definition_load_failed"}}
 	code, out, diagnostic := checkTruthInvokeWitness778(t, f, "agents", "Check Truth 778", "--check", "--json")
 	got := checkTruthContractDecode778(t, out)
 	if code != 1 || got.OK || len(got.Drift) != 0 || !reflect.DeepEqual(got.Errors, expected) || diagnostic != checkTruthFixedDiagnostics778(expected) {
