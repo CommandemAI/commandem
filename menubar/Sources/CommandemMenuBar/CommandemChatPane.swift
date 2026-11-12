@@ -233,9 +233,27 @@ struct ChatPaneView: View {
     @AppStorage(TranscriptLookPrefs.lineSpacingKey) var transcriptLineSpacingRaw = ""
     @AppStorage(TranscriptLookPrefs.wrapCodeKey) var transcriptWrapCode = false
     @AppStorage(TranscriptLookPrefs.densityKey) var transcriptDensityRaw = ""
+    // Design review 11/14: the structural look and the colour level. Read here
+    // and handed to BOTH renderers inside the same environment value, so the
+    // settled document and the live SwiftUI rows cannot disagree.
+    @AppStorage(TranscriptLookPrefs.userFillKey) var transcriptUserFillRaw = ""
+    @AppStorage(TranscriptLookPrefs.agentFillKey) var transcriptAgentFillRaw = ""
+    @AppStorage(TranscriptLookPrefs.measureKey) var transcriptMeasure = 0.0
+    @AppStorage(TranscriptLookPrefs.columnKey) var transcriptColumnRaw = ""
+    @AppStorage(TranscriptLookPrefs.colourKey) var transcriptColourRaw = ""
+    @Environment(\.colorScheme) private var paneColorScheme
+    @ThemeGeneration private var paneThemeGeneration
     var transcriptLook: TranscriptLookPrefs.Values {
         .init(familyRaw: transcriptFamilyRaw, lineSpacingRaw: transcriptLineSpacingRaw,
-              wrapCode: transcriptWrapCode, densityRaw: transcriptDensityRaw)
+              wrapCode: transcriptWrapCode, densityRaw: transcriptDensityRaw,
+              userFillRaw: transcriptUserFillRaw, agentFillRaw: transcriptAgentFillRaw,
+              measure: transcriptMeasure, columnRaw: transcriptColumnRaw,
+              colourRaw: transcriptColourRaw)
+    }
+    /// Colour tokens for the live rows, resolved for this pane's appearance.
+    var transcriptPalette: TranscriptPalette {
+        _ = paneThemeGeneration
+        return TranscriptPalette.current(dark: paneColorScheme == .dark, accentName: composerAccentName)
     }
     // Sender-name header (Settings > Chat). Threaded to the transcript so the
     // SwiftUI live rows honor it EXACTLY like the settled document renderer --
@@ -1275,7 +1293,7 @@ struct ChatPaneView: View {
         if noticeSetupIsEligible {
             result.append(.init(id: noticeSetupID(context), kind: .firstChatSetup,
                 title: "Set up \(ChatAgentPrefs.label(context.provider)) for this chat",
-                primaryActionTitle: "Set up", hasDetails: true,
+                primaryActionTitle: "Review setup", hasDetails: true,
                 hasAvailableDetailAction: true))
         }
         return result
@@ -2146,6 +2164,7 @@ struct ChatPaneView: View {
         // (pendingResend set) restarts immediately to deliver the retry.
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
         .environment(\.transcriptLook, transcriptLook)
+        .environment(\.transcriptPalette, transcriptPalette)
         .environment(\.openChatAppearanceSettings, { model.openSettings(.appearance) })
         .environment(\.chatHistoryContextMenuRoutes, chatHistoryMenuRoutes)
         .onChange(of: chatModel) { _ in queueModelSwitch() }

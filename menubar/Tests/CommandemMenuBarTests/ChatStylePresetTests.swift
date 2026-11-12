@@ -52,6 +52,13 @@ final class ChatStylePresetTests: XCTestCase {
             (ChatAppearancePrefs.inlineActionsKey, true),
             (ChatAppearancePrefs.thinkingIconKey, "custom"),
             (ChatAppearancePrefs.longUserStyleKey, "pills"),
+            // Values no preset uses, so the change is a real departure from each.
+            (TranscriptLookPrefs.userFillKey, "custom-fill"),
+            (TranscriptLookPrefs.agentFillKey, "custom-fill"),
+            (TranscriptLookPrefs.measureKey, 555.0),
+            (TranscriptLookPrefs.columnKey, "custom-column"),
+            (TranscriptLookPrefs.lineSpacingKey, "spacious"),
+            (TranscriptLookPrefs.densityKey, "relaxed"),
         ]
         XCTAssertEqual(Set(edits.map(\.0)), Set(ChatStylePreset.managedKeys))
         for preset in ChatStylePreset.allCases {
@@ -63,6 +70,41 @@ final class ChatStylePresetTests: XCTestCase {
                                "detecting Custom must not rewrite the user's change")
             }
         }
+    }
+
+    func testTheOriginalThreePresetsKeepTheirExactValues() {
+        // Adding the three new looks must not move today's presets.
+        var b = ChatStylePreset.Values()
+        XCTAssertEqual(ChatStylePreset.bubbles.values, b)
+        b.color = "None"; b.design = "Monospaced"; b.radius = 0; b.longUserStyle = "document"
+        XCTAssertEqual(ChatStylePreset.vsCode.values, b)
+        var c = ChatStylePreset.Values(); c.size = "90"; c.speed = "Fast"
+        XCTAssertEqual(ChatStylePreset.compact.values, c)
+        XCTAssertEqual(ChatStylePreset.allCases.prefix(3).map(\.rawValue), ["bubbles", "vsCode", "compact"])
+    }
+
+    func testTheNewLooksAreDistinctAndOnlyChangeTheStructuralKeysTheyOwn() {
+        let looks: [ChatStylePreset] = [.page, .conversation, .console]
+        for p in looks {
+            p.apply(to: defaults)
+            XCTAssertEqual(ChatStylePreset.current(in: defaults), p, p.name)
+            let v = TranscriptLookPrefs.Values.read(from: defaults)
+            XCTAssertEqual(v.measure, CGFloat(p.values.measure), p.name)
+            XCTAssertGreaterThan(v.measure, 0)
+        }
+        ChatStylePreset.page.apply(to: defaults)
+        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults).userFill, .stripe)
+        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults).column, .centered)
+        ChatStylePreset.conversation.apply(to: defaults)
+        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults).userFill, .tint)
+        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults).agentFill, .soft)
+        ChatStylePreset.console.apply(to: defaults)
+        XCTAssertEqual(defaults.string(forKey: ChatAppearancePrefs.designKey), "Monospaced")
+        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults).density, .compact)
+        // Applying the default look afterwards clears every structural key.
+        ChatStylePreset.bubbles.apply(to: defaults)
+        XCTAssertNil(defaults.object(forKey: TranscriptLookPrefs.densityKey))
+        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults), TranscriptLookPrefs.Values(familyRaw: "", lineSpacingRaw: "", wrapCode: false, densityRaw: "", colourRaw: ""))
     }
 
     func testAppearanceDoesNotChangeRendererProviderBackgroundOrScrollSettings() {

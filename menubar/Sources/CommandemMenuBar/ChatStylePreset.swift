@@ -5,6 +5,8 @@ import SwiftUI
 /// of truth; adjusting a control never causes a preset to reassert itself.
 enum ChatStylePreset: String, CaseIterable, Identifiable {
     case bubbles, vsCode, compact
+    /// Design review 11: three looks, selectable (the default is unchanged).
+    case page, conversation, console
 
     var id: String { rawValue }
     var name: String {
@@ -12,6 +14,9 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         case .bubbles: return "Bubbles"
         case .vsCode: return "VS Code"
         case .compact: return "Compact"
+        case .page: return "Page"
+        case .conversation: return "Conversation"
+        case .console: return "Console"
         }
     }
 
@@ -20,6 +25,9 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         case .bubbles: return "Blue bubbles with the standard font and size."
         case .vsCode: return "Flat, left-aligned text with sender labels and a monospaced font."
         case .compact: return "90% text, fast animation and condensed steps."
+        case .page: return "No bubbles: a centred 640pt column that reads like a document, your turns as a tinted block with a stripe."
+        case .conversation: return "Soft bubbles: your turns tinted on the right, replies on a quiet neutral bubble on the left."
+        case .console: return "A log: monospaced, left-anchored, no fills, a stripe marks your turns."
         }
     }
 
@@ -36,6 +44,14 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         var inlineActions = false
         var thinkingIcon = ""
         var longUserStyle = "block"
+        // Review 11: the structural look. Presets own these too, so applying
+        // one cannot leave a stale line spacing or measure behind.
+        var userFill = "solid"
+        var agentFill = "none"
+        var measure = 0.0
+        var column = "leading"
+        var lineSpacing = ""
+        var density = ""
 
         static func read(from defaults: UserDefaults) -> Self {
             .init(color: defaults.string(forKey: ChatAppearancePrefs.colorKey) ?? "Blue",
@@ -49,7 +65,13 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
                   radius: defaults.object(forKey: ChatAppearancePrefs.bubbleRadiusKey) as? Double ?? 14,
                   inlineActions: defaults.object(forKey: ChatAppearancePrefs.inlineActionsKey) as? Bool ?? false,
                   thinkingIcon: defaults.string(forKey: ChatAppearancePrefs.thinkingIconKey) ?? "",
-                  longUserStyle: defaults.string(forKey: ChatAppearancePrefs.longUserStyleKey) ?? "block")
+                  longUserStyle: defaults.string(forKey: ChatAppearancePrefs.longUserStyleKey) ?? "block",
+                  userFill: defaults.string(forKey: TranscriptLookPrefs.userFillKey) ?? "solid",
+                  agentFill: defaults.string(forKey: TranscriptLookPrefs.agentFillKey) ?? "none",
+                  measure: (defaults.object(forKey: TranscriptLookPrefs.measureKey) as? NSNumber)?.doubleValue ?? 0,
+                  column: defaults.string(forKey: TranscriptLookPrefs.columnKey) ?? "leading",
+                  lineSpacing: defaults.string(forKey: TranscriptLookPrefs.lineSpacingKey) ?? "",
+                  density: defaults.string(forKey: TranscriptLookPrefs.densityKey) ?? "")
         }
     }
 
@@ -65,6 +87,15 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         case .compact:
             v.size = "90" // A supported zoom choice; step folding is already on by default.
             v.speed = "Fast"
+        case .page:
+            v.userFill = "stripe"; v.measure = 640; v.column = "centered"
+            v.lineSpacing = "comfortable"
+        case .conversation:
+            v.userFill = "tint"; v.agentFill = "soft"; v.measure = 680; v.column = "centered"
+        case .console:
+            v.color = "None"; v.design = "Monospaced"; v.radius = 0; v.longUserStyle = "document"
+            v.userFill = "stripe"; v.measure = 780; v.column = "leading"
+            v.density = "compact"
         }
         return v
     }
@@ -76,6 +107,9 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         ChatAppearancePrefs.showThinkingKey, ChatAppearancePrefs.foldStepsKey,
         ChatAppearancePrefs.bubbleRadiusKey, ChatAppearancePrefs.inlineActionsKey,
         ChatAppearancePrefs.thinkingIconKey, ChatAppearancePrefs.longUserStyleKey,
+        TranscriptLookPrefs.userFillKey, TranscriptLookPrefs.agentFillKey,
+        TranscriptLookPrefs.measureKey, TranscriptLookPrefs.columnKey,
+        TranscriptLookPrefs.lineSpacingKey, TranscriptLookPrefs.densityKey,
     ]
 
     static func current(in defaults: UserDefaults = TestPrefsOverride.defaults) -> Self? {
@@ -100,6 +134,15 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         defaults.set(v.inlineActions, forKey: ChatAppearancePrefs.inlineActionsKey)
         defaults.set(v.thinkingIcon, forKey: ChatAppearancePrefs.thinkingIconKey)
         defaults.set(v.longUserStyle, forKey: ChatAppearancePrefs.longUserStyleKey)
+        defaults.set(v.userFill, forKey: TranscriptLookPrefs.userFillKey)
+        defaults.set(v.agentFill, forKey: TranscriptLookPrefs.agentFillKey)
+        defaults.set(v.measure, forKey: TranscriptLookPrefs.measureKey)
+        defaults.set(v.column, forKey: TranscriptLookPrefs.columnKey)
+        // Empty means "the default": remove the key so the file stays minimal.
+        for (key, value) in [(TranscriptLookPrefs.lineSpacingKey, v.lineSpacing),
+                             (TranscriptLookPrefs.densityKey, v.density)] {
+            if value.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(value, forKey: key) }
+        }
     }
 }
 
@@ -128,7 +171,9 @@ struct ChatStylePresetControls: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityLabel("Current conversation style: \(current?.name ?? "Custom")")
             }
-            HStack {
+            // Six presets do not fit one row: wrap.
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: Space.sm)],
+                      alignment: .leading, spacing: Space.sm) {
                 ForEach(ChatStylePreset.allCases) { preset in
                     Button(preset.name) { applyPreset(preset) }
                         .buttonStyle(.bordered)
