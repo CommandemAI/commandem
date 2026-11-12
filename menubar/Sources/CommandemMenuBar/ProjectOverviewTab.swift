@@ -24,7 +24,7 @@ enum OverviewExtrasLoader {
                              onAttribution: (@MainActor (String?) -> Void)? = nil) async -> OverviewSource<[OverviewReceipt]> {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                             ["queue", "--receipts", "--json", "--period", "30d", "--all-workspaces"], timeout: 30)
-        guard r.ok else { return .unavailable("run receipts could not be read") }
+        guard r.ok else { return .unavailable("Run receipts could not be read.") }
         let text = r.output
         let selection = await Task.detached(priority: .utility) { () -> OverviewReceiptSelection? in
             guard let data = text.data(using: .utf8),
