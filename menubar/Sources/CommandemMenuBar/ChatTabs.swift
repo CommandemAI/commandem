@@ -623,6 +623,7 @@ enum ChatTabStore {
     /// True when `key` contains `namespace` as a whole tab id, so purging tab
     /// 1 never touches tab 12 ("...tab:1" is a prefix of "...tab:12").
     nonisolated static func key(_ key: String, belongsTo namespace: String) -> Bool {
+        if key == ChatTabCaptionPrefs.key(namespace) { return true }
         if ChatRegistry.splitChatTabKey(namespace) == nil {
             return rootConversationKey(key, belongsTo: namespace)
         }
