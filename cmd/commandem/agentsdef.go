@@ -120,6 +120,7 @@ var agentsModes = []agentsModeFlag{
 	{name: "import"},
 	{name: "export"},
 	{name: "convert"},
+	{name: "check-name"},
 }
 
 // agentsSelectedModes returns the flag names, in agentsModes order, of every
@@ -207,6 +208,9 @@ func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
 	}
 	if name, _ := cmd.Flags().GetString("convert"); name != "" {
 		return cmdAgentsConvert(cmd, args, name)
+	}
+	if name, _ := cmd.Flags().GetString("check-name"); name != "" {
+		return cmdAgentsCheckName(cmd, args, name)
 	}
 	if createName, _ := cmd.Flags().GetString("create"); createName != "" {
 		if templateSlug, _ := cmd.Flags().GetString("template"); templateSlug != "" {
@@ -393,6 +397,9 @@ type agentGateResult struct {
 	Valid  bool   `json:"valid"`
 	Error  string `json:"error,omitempty"`
 	Claims int    `json:"claims,omitempty"`
+	// Missing (additive): the declared gate file does not exist yet. Not an
+	// error; see agentValidateResult.OutcomeCheck.
+	Missing bool `json:"missing,omitempty"`
 }
 
 type agentValidateResult struct {
@@ -400,6 +407,13 @@ type agentValidateResult struct {
 	Valid bool             `json:"valid"`
 	Error string           `json:"error,omitempty"`
 	Gate  *agentGateResult `json:"gate,omitempty"`
+	// OutcomeCheck (additive): "none" (no outcome gate declared), "ready"
+	// (the declared gate file parses), "not_set_up" (declared but the file
+	// does not exist yet: non-fatal, Valid stays true) or "invalid" (the file
+	// exists but is not a valid contract).
+	OutcomeCheck string `json:"outcome_check,omitempty"`
+	// NextStep (additive): the command that sets up a not_set_up outcome check.
+	NextStep string `json:"next_step,omitempty"`
 }
 
 // validateAgentGate is a read-only parse of the referenced gate contract
@@ -410,6 +424,10 @@ func validateAgentGate(workingDir, gatePath string) agentGateResult {
 	result := agentGateResult{Path: gatePath}
 	data, err := os.ReadFile(filepath.Join(workingDir, gatePath))
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			result.Missing = true
+			return result
+		}
 		result.Error = err.Error()
 		return result
 	}
@@ -503,10 +521,18 @@ func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
 		result.Error = err.Error()
 	} else {
 		result.Valid = true
+		result.OutcomeCheck = "none"
 		if o := doc.Definition.Properties.Outcome; o != nil && o.Gate != "" {
 			gateResult := validateAgentGate(hit.WorkingDir, o.Gate)
 			result.Gate = &gateResult
-			if !gateResult.Valid {
+			switch {
+			case gateResult.Valid:
+				result.OutcomeCheck = "ready"
+			case gateResult.Missing:
+				result.OutcomeCheck = "not_set_up"
+				result.NextStep = fmt.Sprintf("commandem agents %s --export %s --to outcome-gate", hit.Name, slug)
+			default:
+				result.OutcomeCheck = "invalid"
 				result.Valid = false
 			}
 		}
@@ -521,6 +547,10 @@ func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
 		return 1
 	}
 	if result.Valid {
+		if result.OutcomeCheck == "not_set_up" {
+			fmt.Printf("%s: valid (outcome check not set up yet). Next step: %s (prints a draft to review).\n", slug, result.NextStep)
+			return 0
+		}
 		fmt.Printf("%s: valid\n", slug)
 		return 0
 	}
@@ -551,6 +581,10 @@ type agentCompileTarget struct {
 	Target   string                `json:"target"`
 	Files    []agentCompileFile    `json:"files,omitempty"`
 	Warnings []agentCompileWarning `json:"warnings,omitempty"`
+	// Skipped (additive): the agent is incompatible with this engine, so
+	// nothing was compiled for it; SkipReason is the plain-language why.
+	Skipped    bool   `json:"skipped,omitempty"`
+	SkipReason string `json:"skip_reason,omitempty"`
 }
 
 type agentCompileResult struct {
@@ -619,8 +653,22 @@ func cmdAgentsCompile(cmd *cobra.Command, args []string, name string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	plans, err := compile.CompileMany(doc.Definition, targets, hit.WorkingDir)
+	// "all" (no explicit list) compiles every compatible engine and reports
+	// each incompatible one as a skip; an explicitly requested engine that
+	// cannot work is an error, in plain words.
+	var plans []compile.Plan
+	var skips []compile.Skip
+	if len(targets) == 0 {
+		plans, skips, err = compile.CompileTolerant(doc.Definition, nil, hit.WorkingDir)
+	} else {
+		plans, err = compile.CompileMany(doc.Definition, targets, hit.WorkingDir)
+	}
 	if err != nil {
+		var inc *compile.IncompatibleError
+		if errors.As(err, &inc) {
+			fmt.Fprintf(os.Stderr, "commandem: %s can't be compiled for %s: %s Compile it for another engine instead, or leave the engine unspecified to skip it.\n", slug, compile.TargetLabel(inc.Target), inc.PlainReason())
+			return 1
+		}
 		fmt.Fprintf(os.Stderr, "commandem: compile %s: %v\n", slug, err)
 		return 1
 	}
@@ -656,6 +704,10 @@ func cmdAgentsCompile(cmd *cobra.Command, args []string, name string) int {
 		}
 		result.Targets = append(result.Targets, tr)
 	}
+	for _, sk := range skips {
+		result.Targets = append(result.Targets, agentCompileTarget{Target: string(sk.Target), Skipped: true, SkipReason: sk.Reason})
+	}
+	sortCompileTargets(result.Targets)
 	exit := 0
 	if refused {
 		exit = 1
@@ -677,6 +729,10 @@ func printAgentCompileResult(result agentCompileResult) {
 	fmt.Printf("Compile plan for %s:\n", result.Slug)
 	for _, t := range result.Targets {
 		fmt.Printf("  [%s]\n", t.Target)
+		if t.Skipped {
+			fmt.Printf("    skipped: %s\n", t.SkipReason)
+			continue
+		}
 		if len(t.Files) == 0 {
 			fmt.Println("    (no file for this target)")
 		}
@@ -719,6 +775,17 @@ type agentInspectionError struct {
 	Slug   string `json:"slug"`
 	Stage  string `json:"stage"`
 	Reason string `json:"reason"`
+	// Cause (additive, closed vocabulary) says why a compile-stage inspection
+	// failed: "definition_invalid" or "render_failed".
+	Cause string `json:"cause,omitempty"`
+}
+
+// agentCheckSkip is an engine --check left out because the agent is
+// incompatible with it. Informational: it never fails the check.
+type agentCheckSkip struct {
+	Slug   string `json:"slug"`
+	Target string `json:"target"`
+	Reason string `json:"reason"`
 }
 
 func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
@@ -739,6 +806,7 @@ func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
 	}
 	drift := make([]agentDriftEntry, 0)
 	inspectionErrors := make([]agentInspectionError, 0)
+	skipped := make([]agentCheckSkip, 0)
 	for _, slug := range slugs {
 		doc, err := defStore.LoadProject(slug)
 		if err != nil {
@@ -746,11 +814,18 @@ func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: agent check could not load definition %q (definition_load_failed).\n", slug)
 			continue
 		}
-		plans, err := compile.CompileMany(doc.Definition, nil, hit.WorkingDir)
+		plans, planSkips, err := compile.CompileTolerant(doc.Definition, nil, hit.WorkingDir)
 		if err != nil {
-			inspectionErrors = append(inspectionErrors, agentInspectionError{Slug: slug, Stage: "compile", Reason: "definition_compile_failed"})
-			fmt.Fprintf(os.Stderr, "commandem: agent check default all-target compile attempt failed for %q (definition_compile_failed).\n", slug)
+			cause := "render_failed"
+			if strings.Contains(err.Error(), "invalid definition") {
+				cause = "definition_invalid"
+			}
+			inspectionErrors = append(inspectionErrors, agentInspectionError{Slug: slug, Stage: "compile", Reason: "definition_compile_failed", Cause: cause})
+			fmt.Fprintf(os.Stderr, "commandem: agent check default all-target compile attempt failed for %q (definition_compile_failed: %s).\n", slug, cause)
 			continue
+		}
+		for _, sk := range planSkips {
+			skipped = append(skipped, agentCheckSkip{Slug: slug, Target: string(sk.Target), Reason: sk.Reason})
 		}
 		for _, plan := range plans {
 			for _, f := range plan.Files {
@@ -772,11 +847,14 @@ func cmdAgentsCheck(cmd *cobra.Command, args []string) int {
 	}
 	ok := len(drift) == 0 && len(inspectionErrors) == 0
 	if asJSON {
-		if code := emitJSON(map[string]any{"check": map[string]any{"ok": ok, "drift": drift, "inspection_errors": inspectionErrors}}); code != 0 {
+		if code := emitJSON(map[string]any{"check": map[string]any{"ok": ok, "drift": drift, "inspection_errors": inspectionErrors, "skipped": skipped}}); code != 0 {
 			return code
 		}
 	} else if ok {
 		fmt.Println("agents: no drift.")
+		for _, sk := range skipped {
+			fmt.Printf("note: %s (%s) skipped: %s\n", sk.Slug, sk.Target, sk.Reason)
+		}
 	} else {
 		for _, d := range drift {
 			fmt.Printf("drifted: %s (%s) %s (hand-edited since the last compile)\n", d.Slug, d.Target, d.Path)
@@ -801,6 +879,9 @@ type agentImportResult struct {
 	Name    string                  `json:"name"`
 	Applied bool                    `json:"applied"`
 	Mapping []agentImportMappingRow `json:"mapping"`
+	// Exists (additive): an agent with this slug is already in the project;
+	// --apply refuses without --force.
+	Exists bool `json:"exists,omitempty"`
 }
 
 // managedModeledTopLevelKeys names the Managed Agents wire object's
@@ -891,9 +972,15 @@ func cmdAgentsImport(cmd *cobra.Command, args []string, source string) int {
 	}
 
 	result := agentImportResult{Slug: def.Slug, Name: def.Name, Mapping: buildManagedImportMapping(data, format)}
+	result.Exists, _ = agentNameTaken(hit.WorkingDir, def.Slug)
+	force, _ := cmd.Flags().GetBool("force")
 
 	if apply {
 		if agentDefSelfGateRefused("--import --apply") {
+			return 1
+		}
+		if result.Exists && !force {
+			fmt.Fprintf(os.Stderr, "commandem: an agent named %q already exists in %s; importing would replace it. Use --name to pick another name, or --force to replace it.\n", def.Slug, hit.Name)
 			return 1
 		}
 		encFmt, err := resolveAgentCreateEncoding(encodingRaw)
@@ -921,6 +1008,9 @@ func cmdAgentsImport(cmd *cobra.Command, args []string, source string) int {
 		fmt.Printf("Imported %q as %s (saved).\n", def.Name, def.Slug)
 	} else {
 		fmt.Printf("Imported %q as %s (dry run; use --apply to save).\n", def.Name, def.Slug)
+		if result.Exists {
+			fmt.Printf("Note: an agent named %s already exists; --apply will refuse unless you add --force or pick another --name.\n", def.Slug)
+		}
 	}
 	for _, m := range result.Mapping {
 		fmt.Printf("  %-14s %-12s %s\n", m.Field, m.Class, m.Note)
@@ -959,9 +1049,13 @@ func cmdAgentsExport(cmd *cobra.Command, args []string, name string) int {
 	if useYAML {
 		format = agentdef.FormatYAML
 	}
+	if doc.Definition.Managed.Raw == "" {
+		fmt.Fprintf(os.Stderr, "commandem: %s\n", plainManagedError(doc.Definition, false, errors.New("lacks an explicit modeled configuration")))
+		return 1
+	}
 	data, err := agentdef.ExportManaged(doc.Definition, format)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: export %s: %v\n", slug, err)
+		fmt.Fprintf(os.Stderr, "commandem: %s\n", plainManagedError(doc.Definition, false, err))
 		return 1
 	}
 	printManagedExportWarnings(doc.Definition)
@@ -1012,7 +1106,11 @@ func cmdAgentsDeploy(cmd *cobra.Command, def agentdef.Definition) int {
 
 	object, err := agentdef.OriginateManaged(def)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: deploy %s: %v\n", def.Slug, err)
+		if def.Managed.Raw != "" {
+			fmt.Fprintf(os.Stderr, "commandem: %s was imported from Managed Agents, so it can't be deployed as a new agent. Export it instead (without --deploy) to get its updated definition.\n", def.Slug)
+			return 1
+		}
+		fmt.Fprintf(os.Stderr, "commandem: %s\n", plainManagedError(def, true, err))
 		return 1
 	}
 	preview, err := json.MarshalIndent(object, "", "  ")
@@ -1176,9 +1274,20 @@ func cmdAgentsCreateFromTemplate(cmd *cobra.Command, args []string, rawName, tem
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	if def.Routing.Engine != "" {
+		// An engine override the agent can never compile for would write an
+		// agent that fails every later --compile; refuse it here instead.
+		if _, cerr := compile.Compile(def, agentdef.CompileTarget(def.Routing.Engine), hit.WorkingDir); cerr != nil {
+			var inc *compile.IncompatibleError
+			if errors.As(cerr, &inc) {
+				fmt.Fprintf(os.Stderr, "commandem: can't create %q for %s: %s Create it without --engine, or pick a template that doesn't pin a Claude model.\n", def.Name, compile.TargetLabel(inc.Target), inc.PlainReason())
+				return 1
+			}
+		}
+	}
 
 	defStore := agentdef.OpenProject(hit.WorkingDir)
-	if _, _, err := agentdef.ResolveSource(defStore.Dir(), def.Slug); err == nil {
+	if taken, kind := agentNameTaken(hit.WorkingDir, def.Slug); taken && kind == "definition" {
 		fmt.Fprintf(os.Stderr, "commandem: an agent named %q already exists in %s; use --compile/--convert to change it.\n", def.Slug, hit.Name)
 		return 1
 	}
