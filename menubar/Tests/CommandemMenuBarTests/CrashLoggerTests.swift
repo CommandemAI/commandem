@@ -75,3 +75,24 @@ final class RenderLogAppendTests: XCTestCase {
         XCTAssertEqual(seen.count, threads * perThread, "no line lost or duplicated")
     }
 }
+
+final class RenderLogTagTests: XCTestCase {
+    func testLineTagFormat() {
+        XCTAssertEqual(RenderWatch.lineTag(pid: 7141, commit: "abc1234", debug: false), "[pid=7141 build=abc1234]")
+        XCTAssertEqual(RenderWatch.lineTag(pid: 9, commit: "abc1234", debug: true), "[pid=9 build=abc1234+debug]")
+        XCTAssertEqual(RenderWatch.lineTag(pid: 9, commit: nil, debug: false), "[pid=9 build=unknown]")
+        XCTAssertEqual(RenderWatch.lineTag(pid: 9, commit: "", debug: false), "[pid=9 build=unknown]")
+    }
+
+    func testPersistedLinesCarryPidAndBuildTag() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("renderlog-tag-\(UUID().uuidString)")
+        let log = dir.appendingPathComponent("render_storms.log")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        RenderWatch.persistForTesting("STALL probe", to: log)
+        let text = try String(contentsOf: log, encoding: .utf8)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        XCTAssertNotNil(text.range(of: "^\\S+ \\[pid=\(pid) build=\\S+\\] STALL probe\n$",
+                                   options: .regularExpression), text)
+    }
+}

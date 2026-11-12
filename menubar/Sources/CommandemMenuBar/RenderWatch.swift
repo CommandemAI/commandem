@@ -1787,10 +1787,30 @@ enum RenderWatch {
     /// Shared: ISO8601DateFormatter is thread-safe, and persist is on the hot-ish path of every wedge line.
     private static let stampFormatter = ISO8601DateFormatter()
 
+    /// "[pid=7141 build=1a2b3c4d]" (+debug on a debug build). render_storms.log is
+    /// shared by every process that resolves the same support dir (the owner's
+    /// app, harness runs, other lanes' debug builds) and lines carried no origin,
+    /// so a log excerpt could not be attributed (2026-11-12 investigation).
+    static func lineTag(pid: Int32, commit: String?, debug: Bool) -> String {
+        let c = (commit?.isEmpty == false ? commit! : "unknown")
+        return "[pid=\(pid) build=\(c)\(debug ? "+debug" : "")]"
+    }
+
+    private static let processTag: String = {
+        #if DEBUG
+        let debug = true
+        #else
+        let debug = false
+        #endif
+        return lineTag(pid: ProcessInfo.processInfo.processIdentifier,
+                       commit: Bundle.main.infoDictionary?["CommandemGitCommit"] as? String,
+                       debug: debug)
+    }()
+
     private static func persist(_ line: String, to dest: URL? = nil) {
         let target = dest ?? stormLog
         let stamp = stampFormatter.string(from: Date())
-        guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+        guard let data = "\(stamp) \(processTag) \(line)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: target.deletingLastPathComponent(),
                                 withIntermediateDirectories: true)
