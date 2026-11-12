@@ -1311,6 +1311,36 @@ enum Snapshot {
         }
     }
 
+    /// Mission m-c34c201d: the composer's @ suggestion list (this project's
+    /// tab names with provider icon + role, then commands), light and dark.
+    /// The panel itself is a child window the off-screen harness cannot host,
+    /// so this renders its exact SwiftUI content above a composer-shaped field.
+    static func renderMentionSuggestionSamples(into dir: String) {
+        let entries: [MentionEntry] = [
+            MentionEntry(handle: "harbor-build", kind: .tab, agent: "codex", role: "builder", detail: ChatAgentPrefs.label("codex") + " tab"),
+            MentionEntry(handle: "reviewer", kind: .tab, agent: "claude", role: "review", detail: ChatAgentPrefs.label("claude") + " tab"),
+            MentionEntry(handle: "scout", kind: .tab, agent: "gemini", detail: ChatAgentPrefs.label("gemini") + " tab"),
+            MentionEntry(handle: "super", kind: .command, detail: "Run this turn on the super model"),
+            MentionEntry(handle: "Commander", kind: .command, detail: "Summon the fleet orchestrator", leadingOnly: true),
+            MentionEntry(handle: "codex", kind: .command, agent: "codex", detail: "Send this message to " + ChatAgentPrefs.label("codex"), leadingOnly: true),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("mention-suggestions-\(suffix)", into: dir, size: CGSize(width: 380, height: 270)) {
+                VStack(alignment: .leading, spacing: 6) {
+                    MentionSuggestionList(entries: entries, selected: 0)
+                    Text("@")
+                        .font(.system(size: 13))
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(nsColor: .separatorColor)))
+                }
+                .padding(12)
+                .background(Color(nsColor: .underPageBackgroundColor))
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     /// Owner screenshot (user-bubble-code-overflow): a long USER message with
     /// fenced shell blocks, inline code and a long path. Code cards must stay
     /// inside the bubble and read left-aligned.
@@ -1825,6 +1855,7 @@ enum Snapshot {
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
+        renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)

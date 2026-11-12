@@ -112,6 +112,9 @@ struct OpenChatTabNameRegistration: View {
                     if let register { _ = await register(target) }
                     else { _ = await ChatTabNameRegistrar.shared.ensure(target) }
                 }
+                // Feed the composer's @ list: current names for these open tabs,
+                // read off the main thread through the cached directory.
+                if register == nil, productionAllowed { await MentionDirectory.shared.refresh(targets: targets) }
             }
     }
 }

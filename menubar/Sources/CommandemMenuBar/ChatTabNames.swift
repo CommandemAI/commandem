@@ -113,17 +113,36 @@ actor ChatTabNameReader {
         guard let path = commandemPath, !path.isEmpty, !project.isEmpty, !preferenceKey.isEmpty else {
             return .unavailable
         }
+        let directory = await loadDirectory(path: path, forceRefresh: forceRefresh)
+        return directory.lookup(project: project, preferenceKey: preferenceKey)
+    }
+
+    /// Every CURRENT (non-alias) name of one project, as (name, preferenceKey).
+    /// Same cached/single-flight passive read as `lookup`; nil when the
+    /// directory is unavailable. Renamed aliases are never returned.
+    func projectNames(commandemPath: String?, project: String,
+                      forceRefresh: Bool = false) async -> [(name: String, preferenceKey: String)]? {
+        guard let path = commandemPath, !path.isEmpty, !project.isEmpty else { return nil }
+        let directory = await loadDirectory(path: path, forceRefresh: forceRefresh)
+        guard case .available(let bindings) = directory else { return nil }
+        let projectBytes = Data(project.utf8)
+        return bindings.filter {
+            ($0.aliasFor == nil || $0.aliasFor == "") && Data($0.project.utf8) == projectBytes
+        }.map { ($0.name, $0.preferenceKey) }
+    }
+
+    private func loadDirectory(path: String, forceRefresh: Bool) async -> Directory {
         let key = Data(path.utf8)
         let now = clock()
         // Explicit Copy refresh bypasses a completed cache, while concurrent
         // hover/copy demands share the same current passive read.
         if let flight = flights[key] {
-            return await flight.task.value.lookup(project: project, preferenceKey: preferenceKey)
+            return await flight.task.value
         }
         if !forceRefresh, let cached = cache[key] {
             let age = now.timeIntervalSince(cached.completedAt)
             if age >= 0, age < Self.cacheTTL {
-                return cached.directory.lookup(project: project, preferenceKey: preferenceKey)
+                return cached.directory
             }
         }
         let capture = self.capture
@@ -143,7 +162,7 @@ actor ChatTabNameReader {
                 cache[oldest] = nil
             }
         }
-        return directory.lookup(project: project, preferenceKey: preferenceKey)
+        return directory
     }
 
     /// A bounded mutation for an explicitly registered open tab. Hover/list
