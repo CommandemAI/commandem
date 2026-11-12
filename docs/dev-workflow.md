@@ -66,6 +66,15 @@ For an always-on queue drainer independent of the app, install the launchd
 runner: `commandem runner --install` (RunAtLoad, `KeepAlive=false`, kill-switch
 safe).
 
+## Keep Spotlight out of build folders
+
+Workbenches and build output churn many thousands of files, and macOS
+re-indexes each change. Put an empty `.metadata_never_index` file in the
+workbench parent folder and other heavy folders so Spotlight skips them. The
+list of folders, the full switch-off, and what Commandem loses with indexing
+off are in `docs/known-limitations.md`, "Spotlight and Finder indexing can
+slow builds and the app".
+
 ## The recommended loop
 
 1. **Keep the app running.** Do Go/CLI work freely — it hot-swaps underneath.

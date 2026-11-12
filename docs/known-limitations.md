@@ -480,6 +480,51 @@ miss.
   see the verdicts; (6) the original-window-disappearing handback case and
   some wording that assumes 5 hours are unchanged.
 
+## Spotlight and Finder indexing can slow builds and the app
+
+Observed 2026-11-12. After a day of heavy file churn (about 100 GB of
+workbench folders removed, a 41 GB container build cache cleared, many Swift
+builds), Finder sat near 190% of a core and Spotlight's indexers stayed busy
+for a long time. Load average reached about 50 on 16 cores while only one of
+two build slots was in use, so builds and commit hooks ran slowly through no
+fault of their own. Commandem cannot control macOS indexing; this is a
+property of the machine it runs on.
+
+What causes it: every agent workbench is a full repository copy with its own
+build output, and SwiftPM, Go and the snapshot harnesses write and delete many
+thousands of files. Spotlight re-indexes each change unless the folder is
+excluded.
+
+What helps, cheapest first:
+
+- **Exclude the churning folders.** An empty file named
+  `.metadata_never_index` in a folder makes Spotlight skip it and everything
+  under it. No admin rights needed. Worth excluding: the workbench parent
+  folder (`~/Code/worktrees` by default), `menubar/.build`,
+  `menubar/.snapshots`, `menubar/.live-snapshots`, `~/go/pkg`, and the
+  support directory's `orchestration/evidence`, `research-archive` and
+  `hang_samples` folders. The marker in `menubar/.build` does not survive a
+  build that wipes that folder, so the workbench parent is the one that
+  matters most.
+- **Turn indexing off entirely:** `sudo mdutil -a -i off` (back on with
+  `sudo mdutil -a -i on`). This needs an admin password, so Commandem never
+  runs it for you. It costs Spotlight, Finder, Mail and Notes search.
+
+What changes in Commandem when indexing is off or a folder is excluded:
+
+- Screenshot detection loses its Spotlight backstop and relies on watching
+  the configured screenshot folder. It reports this plainly rather than
+  reading an empty Spotlight answer as "no screenshots"; see
+  `docs/screenshot-detection.md`, "When Spotlight cannot answer".
+- Nothing else in Commandem reads the Spotlight index. Code search
+  (`commandem search`, `context`) uses git and its own index.
+
+Not established: how much of the slowdown on that day was indexing rather
+than the builds themselves. The CPU figures above are one observation from
+`ps`, not a controlled measurement. Before a timing-sensitive run such as
+`make soak`, check that Finder and the `mds` processes are quiet as well as
+the load average.
+
 ## How to use this doc
 
 - Add an entry when you hit a real "huh, that doesn't do what I assumed"
