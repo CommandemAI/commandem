@@ -26835,7 +26835,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   design = "docs/design-teams.md"
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
   status = "next"
-  note = "Design ready for owner choices; no implementation or activation approved. Trigger: reusable persona chat tabs that coordinate through operator notes. Source evidence: pending Persona commits 10a606bfd/c3e7d940e, announce roles/names and versioned swarm templates. Recommendation: reuse the template store with a chat kind, exact tab membership, zero-send Open and reviewed coordination. Claude prompt/tools versus other engines Role-only is disclosed; definition drift and delivery admission are explicit prerequisites. Runtime, UI and spend behavior remain unverified."
+  note = "Owner decisions 2026-11-12 resolved: reuse template store, design bounded background coordination first, cross-project v1, full persona support on every engine. Revised design and two companions specify typed one-session Start, shared member/project/total reservations, kill/pause/loop/privacy gates, truthful unknown-cost limits and Debrief. Slice 0 requires next-turn persona instructions plus enforced tools on exact history; unsupported engines refuse. Historical a2a evidence does not qualify new channels; scope evolution and fake RED controls precede any separately approved provider sample. Design only; no implementation, runtime validation, landing or installation."
   issue = 0
 
 [[mission]]
