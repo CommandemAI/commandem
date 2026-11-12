@@ -1,7 +1,7 @@
 import Foundation
 
 /// Previous-live recovery is independent of auto-continue arming and mailbox
-/// authority. The private frame is consumed before any asynchronous startup.
+/// authority. Unstarted frame records survive until explicit disposition.
 @MainActor
 final class LiveChatRelaunchRecovery {
     static var active: LiveChatRelaunchRecovery?
@@ -19,8 +19,12 @@ final class LiveChatRelaunchRecovery {
         self.journal = journal; self.trace = trace
     }
     func prepare() { journal.prepare() }
-    func cancelAutomaticRecovery() {
+    func cancelAutomaticRecovery(discardPending: Bool = false) {
         cancelled = true; recoveryTask?.cancel()
+        if discardPending && !frozen {
+            journal.discardAll()
+            note("CHAT-RELAUNCH-SKIP reason=global_stop_pending_discarded")
+        }
     }
     static func preparePrimaryLaunch() {
         guard NSClassFromString("XCTestCase") == nil, !LiveSoak.enabled, !SeededDemoWorkspace.active else { return }
@@ -31,14 +35,25 @@ final class LiveChatRelaunchRecovery {
         if let tab = chat.relaunchObservation {
             guard !frozen || observedTabs[key] != nil else { return }
             guard observedTabs[key] != nil || observedTabs.count < 128 else { return }
+            if recoveryTask == nil {
+                journal.discard(project: tab.project, namespace: tab.namespace)
+            }
             observedTabs[key] = tab
         } else if !frozen || chat.relaunchPrivacyForbidsRetention {
+            if chat.relaunchPrivacyForbidsRetention {
+                journal.discard(project: chat.registryProject, namespace: chat.registryPreferenceKey)
+            }
             observedTabs.removeValue(forKey: key)
         }
         publish()
     }
     func stopped(_ chat: CommandemChat, preserveForQuit: Bool) {
         guard !(frozen && preserveForQuit) else { return }
+        if preserveForQuit, let tab = observedTabs[ObjectIdentifier(chat)] {
+            journal.retain(tab)
+        } else if !preserveForQuit {
+            journal.discard(project: chat.registryProject, namespace: chat.registryPreferenceKey)
+        }
         observedTabs.removeValue(forKey: ObjectIdentifier(chat)); publish()
     }
     func freezeForQuit(_ chats: [CommandemChat]) {
@@ -78,18 +93,27 @@ final class LiveChatRelaunchRecovery {
         attempted = true
         recoveryTask = Task {
             defer { recoveryTask = nil }
-            guard let previous = await journal.take(), previous.count <= 128,
-                  !Task.isCancelled, model.commandemPath == path, !KillSentinel.active else { return }
+            guard let previous = await journal.take(), previous.count <= 128 else {
+                note("CHAT-RELAUNCH-SKIP reason=journal_read_failed_state_preserved"); return
+            }
+            guard !Task.isCancelled, model.commandemPath == path, !KillSentinel.active else {
+                note("CHAT-RELAUNCH-SKIP reason=startup_cancelled_or_gated"); return
+            }
             let registry = ChatRegistry.shared
             let visible = ChatStartupHistory.visible(projects: Set(model.projects.map(\.name)))
             await registry.waitForStartupHistoryBeforeAutomaticStart(model: model)
-            guard !Task.isCancelled, model.commandemPath == path, !KillSentinel.active else { return }
+            guard !Task.isCancelled, model.commandemPath == path, !KillSentinel.active else {
+                note("CHAT-RELAUNCH-SKIP reason=history_wait_cancelled_or_gated"); return
+            }
             var configurations: [[Data]: (CommandemChat, ChatTabStartupConfiguration)] = [:]
             var current: [LiveChatRelaunchPlan.Current] = []
             let projects = Set(model.projects.map { Data($0.name.utf8) })
             for tab in previous {
                 guard projects.contains(Data(tab.project.utf8)), ChatTabStore.isOpen(namespace: tab.namespace),
-                      Data(ChatRegistry.projectName(forPaneKey: ChatRegistry.basePaneKey(tab.namespace)).utf8) == Data(tab.project.utf8) else { continue }
+                      Data(ChatRegistry.projectName(forPaneKey: ChatRegistry.basePaneKey(tab.namespace)).utf8) == Data(tab.project.utf8) else {
+                    skip(tab, reason: "project_or_tab_closed")
+                    journal.discard(project: tab.project, namespace: tab.namespace); continue
+                }
                 _ = registry.viewState(project: tab.project, key: tab.namespace)
                 let descriptor = OpenChatTabMount(project: tab.project, preferenceKey: tab.namespace,
                     agent: tab.agent, chatStarted: false, ephemeral: false, fileTab: false, commandemPath: path)
@@ -99,8 +123,13 @@ final class LiveChatRelaunchRecovery {
                       let chat = registry.relaunchIdleChat(project: tab.project, key: tab.namespace, agent: tab.agent),
                       Data(chat.registryPreferenceKey.utf8) == Data(tab.namespace.utf8),
                       Data(chat.registryProject.utf8) == Data(tab.project.utf8),
-                      Data(chat.registryAgent.utf8) == Data(tab.agent.utf8) else { continue }
+                      Data(chat.registryAgent.utf8) == Data(tab.agent.utf8) else {
+                    skip(tab, reason: "settings_privacy_or_account_changed")
+                    journal.discard(project: tab.project, namespace: tab.namespace); continue
+                }
                 if chat.isRunning {
+                    journal.discard(project: tab.project, namespace: tab.namespace)
+                    publish()
                     note("CHAT-RELAUNCH project=\(tab.project.debugDescription) namespace=\(tab.namespace.debugDescription) reason=existing_process_preserved")
                     continue
                 }
@@ -114,16 +143,31 @@ final class LiveChatRelaunchRecovery {
             }
             let decisions = LiveChatRelaunchPlan.select(observed: previous, current: current,
                 restartMode: ChatAutoContinuePrefs.restartMode, killed: KillSentinel.active)
+            let selected = Set(decisions.map { decision in
+                switch decision {
+                case .resume(let value): return value.observation.identity
+                case .interrupted(let value): return value.identity
+                }
+            })
+            for tab in previous where configurations[tab.identity] != nil && !selected.contains(tab.identity) {
+                skip(tab, reason: "policy_or_ambiguous_identity_refused_pending_retained")
+            }
             var targets: [Target] = []
             for decision in decisions {
                 switch decision {
                 case .interrupted(let tab):
+                    skip(tab, reason: "exact_saved_session_missing")
                     configurations[tab.identity]?.0.showRelaunchInterruption("There is no exact saved session for the previous live chat. Select a conversation to reconnect; no latest session was guessed.")
                 case .resume(let resume):
                     guard let (chat, config) = configurations[resume.observation.identity],
-                          Self.permits(config, exact: resume.exactSessionID) else { continue }
+                          Self.permits(config, exact: resume.exactSessionID) else {
+                        skip(resume.observation, reason: "saved_session_selection_mismatch")
+                        configurations[resume.observation.identity]?.0.showRelaunchInterruption("The saved conversation differs from this tab's selection. No automatic start was attempted.")
+                        journal.discard(project: resume.observation.project, namespace: resume.observation.namespace); continue
+                    }
                     if let candidate = visible.first(where: { Data($0.namespace.utf8) == Data(config.key.utf8) }),
                        !chat.admitsRelaunchHistory(candidate, path: path) {
+                        skip(resume.observation, reason: "saved_history_scope_refused_pending_retained")
                         chat.showRelaunchInterruption("Saved history could not be admitted for the exact previous conversation. Reconnect manually.")
                         continue
                     }
@@ -142,6 +186,9 @@ final class LiveChatRelaunchRecovery {
         }
     }
 
+    private func skip(_ tab: LiveChatRelaunchPlan.Observed, reason: String) {
+        note("CHAT-RELAUNCH-SKIP project=\(tab.project.debugDescription) namespace=\(tab.namespace.debugDescription) reason=\(reason)")
+    }
     private static func permits(_ config: ChatTabStartupConfiguration, exact: String) -> Bool {
         if Data((config.resume ?? "").utf8) == Data(exact.utf8) { return true }
         return config.pick == ["auto"] && (config.resume == nil || config.resume == "@latest")
@@ -161,17 +208,33 @@ final class LiveChatRelaunchRecovery {
     private func run(_ target: Target, model: CommandemModel) async {
         let chat = target.chat, config = target.configuration
         guard isCurrent(target, model: model), chat.generation == target.generation,
-              chat.canStartMountedNamedAnnounce else { return }
+              chat.canStartMountedNamedAnnounce else {
+            skip(target.resume.observation, reason: "prestart_state_changed"); return
+        }
         config.start(chat, exactResume: target.resume.exactSessionID, expectedGeneration: target.generation)
+        defer {
+            // Window/quit preservation and explicit Stop own their disposition
+            // after cancellation. A late attempt completion must not undo it.
+            if !cancelled && !frozen {
+                journal.discard(project: config.project, namespace: config.key)
+                publish()
+            } else {
+                skip(target.resume.observation, reason: "attempt_cancelled_teardown_owns_disposition")
+            }
+        }
         let startedGeneration = target.generation &+ 1
         for _ in 0..<150 {
-            guard isCurrent(target, model: model), chat.generation == startedGeneration else { return }
+            guard isCurrent(target, model: model), chat.generation == startedGeneration else {
+                skip(target.resume.observation, reason: "started_state_changed"); return
+            }
             guard chat.isRunning else {
                 chat.showRelaunchInterruption("Automatic recovery could not confirm the exact previous conversation. Reconnect manually; the recovery attempt will not be repeated.")
+                skip(target.resume.observation, reason: "process_exited_before_ready")
                 return
             }
             if chat.canAcceptNamedAnnounce {
                 guard chat.exactResumedSessionReady(target.resume.exactSessionID) else {
+                    skip(target.resume.observation, reason: "exact_session_not_confirmed")
                     chat.showRelaunchInterruption("The previous live session was not confirmed. No continuation was sent."); return
                 }
                 let mode = ChatAutoContinuePrefs.restartMode
@@ -182,11 +245,14 @@ final class LiveChatRelaunchRecovery {
                 // Claude hello follows only a bounded refusal peek. It permits
                 // reattachment, not an automatic input before native init.
                 if wantsContinuation, config.agent == "claude", chat.sessionID == nil {
+                    skip(target.resume.observation, reason: "native_session_unconfirmed_no_message")
                     chat.showRelaunchInterruption("Session reattached, but \(ChatAgentPrefs.label(config.agent)) has not confirmed its session. No automatic message was sent. Reconnect manually.")
                     return
                 }
                 let claimed = wantsContinuation ? await journal.claimContinuation(target.resume.observation) : false
-                guard isCurrent(target, model: model), chat.generation == startedGeneration else { return }
+                guard isCurrent(target, model: model), chat.generation == startedGeneration else {
+                    skip(target.resume.observation, reason: "started_state_changed"); return
+                }
                 let continued = claimed && chat.sendRelaunchContinuation(
                     session: target.resume.exactSessionID, expectedGeneration: startedGeneration)
                 if wantsContinuation && !continued {
@@ -196,8 +262,11 @@ final class LiveChatRelaunchRecovery {
                 note("CHAT-RELAUNCH project=\(config.project.debugDescription) namespace=\(config.key.debugDescription) reason=\(continued ? "mid_turn_continuation_attempted" : "exact_session_reattached")")
                 return
             }
-            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(200)) } catch {
+                skip(target.resume.observation, reason: "readiness_wait_cancelled"); return
+            }
         }
+        skip(target.resume.observation, reason: "readiness_timeout")
         chat.showRelaunchInterruption("The exact previous conversation did not become ready. Reconnect manually; the recovery attempt will not be repeated.")
     }
     func waitForCompletion() async { await recoveryTask?.value }

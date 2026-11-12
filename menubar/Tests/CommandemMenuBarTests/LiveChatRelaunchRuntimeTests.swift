@@ -176,6 +176,59 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         }
     }
 
+    func testWindowCloseDuringRecoveryWaitPreservesItsRecord() async throws {
+        try await fixture { f in
+            f.seed([f.observed(0, midTurn: true)])
+            XCTAssertTrue(FileManager.default.createFile(atPath: f.root.appendingPathComponent("hold-ready").path, contents: Data()))
+            let recovery = f.recovery()
+            LiveChatRelaunchRecovery.active = recovery
+            recovery.resume(model: f.model)
+            let started = await wait {
+                ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "codex")?.sessionID == "owned-relaunch-0"
+            }
+            XCTAssertTrue(started)
+            ChatRegistry.shared.stopAll(preserveForRelaunch: true)
+            await recovery.waitForCompletion()
+            await withCheckedContinuation { continuation in recovery.finishQuit { continuation.resume() } }
+            XCTAssertEqual(LiveChatRelaunchFile.take(directory: f.directory)?.first?.sessionID, "owned-relaunch-0")
+            XCTAssertEqual(LiveChatRelaunchFile.take(directory: f.directory)?.first?.midTurn, true,
+                "a reattachment with no sent turn cannot clear the original interruption")
+            XCTAssertTrue(f.calls("turns").isEmpty)
+        }
+    }
+
+    func testLastWindowClosePreservesRecoveryButExplicitStopDiscardsIt() async throws {
+        try await fixture { f in
+            let recovery = f.recovery()
+            LiveChatRelaunchRecovery.active = recovery
+            let chat = ChatRegistry.shared.chat(project: f.project, key: f.keys[0], agent: "codex")
+            chat.start(commandemPath: f.cli.path, project: f.project, mode: "default", resume: "owned-relaunch-0",
+                agent: "codex", allowResumeContinuation: false, requireExactResume: true)
+            let ready = await wait { chat.canAcceptNamedAnnounce }
+            XCTAssertTrue(ready)
+            ChatRegistry.shared.stopAll(preserveForRelaunch: true)
+            await withCheckedContinuation { continuation in recovery.finishQuit { continuation.resume() } }
+            XCTAssertEqual(LiveChatRelaunchFile.take(directory: f.directory)?.first?.sessionID, "owned-relaunch-0")
+            chat.stop()
+            await withCheckedContinuation { continuation in recovery.finishQuit { continuation.resume() } }
+            XCTAssertEqual(LiveChatRelaunchFile.take(directory: f.directory), [], "explicit Stop must still discard the saved record")
+        }
+    }
+    func testSessionSelectionMismatchIsExplainedWithoutStarting() async throws {
+        try await fixture { f in
+            f.seed([f.observed(0)])
+            ChatRegistry.shared.viewState(project: f.project, key: f.keys[0]).chatPick = .providerResume("codex", "owned-relaunch-1")
+            var events: [String] = []
+            let recovery = LiveChatRelaunchRecovery(journal: LiveChatRelaunchJournal(directory: f.directory), trace: { events.append($0) })
+            recovery.resume(model: f.model)
+            await recovery.waitForCompletion()
+            XCTAssertTrue(f.calls().isEmpty)
+            XCTAssertTrue(events.contains { $0.contains("saved_session_selection_mismatch") })
+            let chat = try XCTUnwrap(ChatRegistry.shared.existingChat(project: f.project, key: f.keys[0], agent: "codex"))
+            XCTAssertTrue(chat.interruptedNotice)
+        }
+    }
+
     func testStoredLiveTabsResumeExactSessionsOnceWhileIdleAndClosedRemainUnstarted() async throws {
         try await fixture { f in
             let calibration = await HistoryPageCapture.read(executable: f.cli.path,
@@ -341,6 +394,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                     await withCheckedContinuation { continuation in
                         ChatRegistry.shared.stopAllForQuit(boundSeconds: 0) { continuation.resume() }
                     }
+                    ChatRegistry.shared.stopAll() // termination's safety net must not erase the frozen frame
                 } else {
                     chat.stop()
                     let closed = expectation(description: "explicit stop snapshot flush")
@@ -358,7 +412,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
                     XCTAssertEqual(frame.first?.account, "default")
                     let consumedFrame = await LiveChatRelaunchJournal(directory: f.directory).take()
                     let consumed = try XCTUnwrap(consumedFrame)
-                    XCTAssertTrue(consumed.isEmpty, "a new process cannot replay the consumed recovery")
+                    XCTAssertEqual(consumed, frame, "reading alone must preserve unstarted recovery; continuation claims fence sending")
                 }
             }
         }
@@ -375,6 +429,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
     }
     func testGlobalStopCancelsRecoveryWhileSnapshotReadIsPending() async throws {
         try await fixture { f in
+            ChatRegistry.shared.stopAll() // no mounted controllers may exist yet
             f.seed([f.observed(0, midTurn: true)])
             let gate = ReadGate()
             let journal = LiveChatRelaunchJournal(directory: f.directory, reader: { await gate.take(f.directory) })
@@ -392,6 +447,8 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
             await recovery.waitForCompletion()
             XCTAssertTrue(f.calls().isEmpty)
             XCTAssertTrue(f.calls("turns").isEmpty)
+            await withCheckedContinuation { continuation in recovery.finishQuit { continuation.resume() } }
+            XCTAssertEqual(LiveChatRelaunchFile.take(directory: f.directory), [], "global Stop must discard pending, unstarted recovery too")
         }
     }
 

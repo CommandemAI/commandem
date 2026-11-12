@@ -26760,6 +26760,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Review follow-up: actual Makefile merge target now runs original12 runtime methods plus new Claude safety control, all13 non-skipped green; verdict controls refuse zero selection/skips/missing/failed exits. Existing transcript audit has7 Claude and8 Codex same-file/session post-resume witnesses. Older pane continuation is disabled by recovered start. Red-first guard now refuses automatic Claude input without native session event, preserving reattach but conservatively disabling pre-input automatic continuation. Markers intentionally retained forever to preserve once-per-session semantics; metadata count unbounded. Earlier invalid fixture and empty-selection run retained. Item5/full qualification/independent review/install open."
     at = "2026-11-11T23:22:06Z"
 
+  [[mission.comment]]
+    text = "Finding5 private follow-up on released main2d92e1d56: original red controls reproduced consumed unstarted frame and repeated unchanged writes. Retain records until per-tab disposition; preserve last-window/quit state, explicit Stop still discards even before controllers exist. Explain refusal/read errors with traces and mismatch card. Final Makefile runtime gate16 methods and persistence8 passed without skips. Draft negatives for age renewal, late completion, lost interruption, ambiguity collapse, empty-registry Stop and capacity poisoning retained and corrected. Pending records keep original frame age; no TTL renewal by unrelated live activity. Normal private hook result belongs to its commit receipt; independent review/full qualification/install remain open; no real provider or owner App action."
+    at = "2026-11-12T01:19:08Z"
+
 [[mission]]
   id = "m-125fcef3"
   title = "Keep mission task notes across roadmap writes"

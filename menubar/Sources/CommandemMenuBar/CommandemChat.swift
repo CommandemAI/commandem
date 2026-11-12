@@ -7772,10 +7772,10 @@ final class ChatRegistry: ObservableObject {
 
     // Window/app teardown: stop every live chat so no orphan `commandem
     // chat` / claude processes survive. Idempotent.
-    func stopAll() {
-        LiveChatRelaunchRecovery.active?.cancelAutomaticRecovery()
+    func stopAll(preserveForRelaunch: Bool = false) {
+        LiveChatRelaunchRecovery.active?.cancelAutomaticRecovery(discardPending: !preserveForRelaunch)
         startupHistoryTaskID = nil; startupHistoryTask?.cancel(); startupHistoryTask = nil
-        for c in chats.values { c.stop() }
+        for c in chats.values { c.stop(preserveRelaunchSnapshot: preserveForRelaunch) }
         chats.removeAll()
     }
 

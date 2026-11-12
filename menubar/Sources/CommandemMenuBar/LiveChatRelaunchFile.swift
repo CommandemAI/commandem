@@ -3,8 +3,8 @@ import Foundation
 import CryptoKit
 
 /// Private metadata only; all callers execute these filesystem operations off
-/// the main actor. A successful take durably consumes the old frame before any
-/// provider start. A stalled kernel call has no promised filesystem deadline.
+/// the main actor. A read retains the old frame until each tab receives an explicit
+/// disposition. A stalled kernel call has no promised filesystem deadline.
 enum LiveChatRelaunchFile {
     struct Frame: Codable {
         let version: Int
@@ -15,10 +15,13 @@ enum LiveChatRelaunchFile {
     private static let name = "previous-live.json"
 
     static func take(directory: URL, now: Date = Date()) -> [LiveChatRelaunchPlan.Observed]? {
+        load(directory: directory, now: now)?.tabs
+    }
+    static func load(directory: URL, now: Date = Date()) -> Frame? {
         guard let dir = openDirectory(directory) else { return nil }
         defer { close(dir) }
         let file = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        if file < 0 { return errno == ENOENT ? [] : nil }
+        if file < 0 { return errno == ENOENT ? Frame(version: 1, recordedAt: now, tabs: []) : nil }
         defer { close(file) }
         var attrs = stat()
         guard fstat(file, &attrs) == 0, safe(attrs), attrs.st_size <= byteLimit else { return nil }
@@ -33,9 +36,8 @@ enum LiveChatRelaunchFile {
         guard bytes.count <= byteLimit, let frame = try? JSONDecoder().decode(Frame.self, from: bytes),
               frame.version == 1, frame.tabs.count <= 128,
               frame.recordedAt <= now.addingTimeInterval(60),
-              now.timeIntervalSince(frame.recordedAt) <= 7 * 24 * 3600,
-              replace([], dir: dir, now: now) else { return nil }
-        return frame.tabs
+              now.timeIntervalSince(frame.recordedAt) <= 7 * 24 * 3600 else { return nil }
+        return frame
     }
 
     static func write(_ tabs: [LiveChatRelaunchPlan.Observed], directory: URL, now: Date = Date()) -> Bool {
