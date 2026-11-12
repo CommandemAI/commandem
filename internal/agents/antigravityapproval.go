@@ -445,6 +445,9 @@ func antigravityApprovalCommand(ctx context.Context, opts ChatOpts, resumeID, pr
 	if opts.Effort != "" && opts.Effort != "default" {
 		args = append(args, "--effort", opts.Effort)
 	}
+	// Tab Persona: --agent applies only on conversation creation
+	// (personadelivery_antigravity.go); empty on a resume.
+	args = append(args, opts.personaArgs...)
 	args = append(args, "-p", prompt)
 	cmd := antigravitybin.Command(ctx, args...)
 	cmd.Dir = opts.WorkingDir
@@ -606,6 +609,9 @@ func runAntigravityPlanTurn(ctx context.Context, opts ChatOpts, resumeID, text s
 	go gate.serve(gateCtx)
 
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, "plan", opts.Effort)
+	if len(opts.personaArgs) > 0 {
+		cmd.Args = insertBeforePrompt(cmd.Args, opts.personaArgs)
+	}
 	env := cmd.Env
 	if env == nil {
 		env = os.Environ()
