@@ -16,6 +16,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     let from_project: String?
     // Sender tab's permanent @name (additive; stamped Go-side at stage time).
     var from_name: String? = nil
+    // Sender tab's declared role id (additive; stamped Go-side).
+    var role: String? = nil
     var options: [String]?
     let created_at: String
     let expires_at: String
@@ -61,7 +63,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
               expiry.timeIntervalSince(created) == 7 * 24 * 60 * 60,
               from.map({ Self.lane($0, exact: false) }) ?? true,
               from_project.map({ Self.text($0, max: 512) }) ?? true,
-              from_name.map({ AnnounceWatch.permanentName($0) != nil }) ?? true else { return false }
+              from_name.map({ AnnounceWatch.permanentName($0) != nil }) ?? true,
+              role.map({ AnnounceWatch.knownRole($0) != nil }) ?? true else { return false }
         switch outcome {
         case .stored:
             guard let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
