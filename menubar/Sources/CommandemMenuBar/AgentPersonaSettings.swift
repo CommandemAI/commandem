@@ -325,9 +325,15 @@ struct AgentPersonaSettingsPane: View {
                                   model: model, request: request)
         }
         .sheet(isPresented: $showBuilder) {
-            AgentBuilderSheet(project: project, commandemPath: commandemPath,
-                             existingAgents: model.agents) {
-                Task { await model.reload(path: commandemPath, project: project) }
+            if LiveSnapshot.enabled && LiveSnapshot.agentBuilderEditFixture {
+                // Live harness only: the real assembled window with the Edit
+                // tab open on an unsaved change (fixture data, no CLI writes).
+                LiveSnapshot.agentBuilderEditSheet()
+            } else {
+                AgentBuilderSheet(project: project, commandemPath: commandemPath,
+                                 existingAgents: model.agents) {
+                    Task { await model.reload(path: commandemPath, project: project) }
+                }
             }
         }
         .alert("Delete persona?", isPresented: Binding(

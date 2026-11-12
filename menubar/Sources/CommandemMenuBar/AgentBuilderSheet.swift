@@ -791,18 +791,6 @@ struct AgentBuilderSheet: View {
             HStack {
                 Text("Inspecting \(focus.name)").font(.subheadline.weight(.medium))
                 Spacer()
-                if editor.isDirty && inspectorTab == .edit {
-                    Text("Unsaved changes").font(.caption).foregroundStyle(StatusPalette.warn)
-                    Button("Revert") { editor.revert() }.disabled(editor.saving)
-                    Button("Save") {
-                        Task {
-                            if await editor.save(path: commandemPath, project: project) {
-                                inspectorTab = .compile
-                                onCreated()
-                            }
-                        }
-                    }.disabled(!editor.canSave)
-                }
                 Menu {
                     Button("Rename\u{2026}") { renameText = focus.name; renameTarget = focus }
                     Button("Delete\u{2026}", role: .destructive) { deleteTarget = focus }
@@ -816,11 +804,11 @@ struct AgentBuilderSheet: View {
                 Picker("", selection: $inspectorTab) {
                     Text("Edit").tag(AgentBuilderInspectorTab.edit)
                     Text("Raw").tag(AgentBuilderInspectorTab.raw)
-                    Text("Compile preview").tag(AgentBuilderInspectorTab.compile)
+                    Text("Compile").tag(AgentBuilderInspectorTab.compile)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 300)
+                .frame(width: 260)
                 .onChange(of: inspectorTab) { _, new in
                     // Leaving Edit with unsaved changes would hide them; stay.
                     if new != .edit && editor.isDirty { inspectorTab = .edit }
@@ -843,6 +831,23 @@ struct AgentBuilderSheet: View {
             // render doctrine -- see `body`'s own scroll-to-top fix) is
             // what carries any overflow, exactly as it already did for
             // U2's compile preview before this review.
+            if editor.isDirty && inspectorTab == .edit {
+                // Own row: beside the title, menu and tab picker it overflowed
+                // the 880pt sheet (seen in the live capture).
+                HStack(spacing: 8) {
+                    Text("Unsaved changes").font(.caption).foregroundStyle(StatusPalette.warn)
+                    Spacer()
+                    Button("Revert") { editor.revert() }.disabled(editor.saving)
+                    Button("Save") {
+                        Task {
+                            if await editor.save(path: commandemPath, project: project) {
+                                inspectorTab = .compile
+                                onCreated()
+                            }
+                        }
+                    }.disabled(!editor.canSave)
+                }
+            }
             if !model.lifecycleError.isEmpty {
                 Text(model.lifecycleError).font(.caption).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
