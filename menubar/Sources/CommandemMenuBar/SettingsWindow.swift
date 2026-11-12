@@ -309,7 +309,7 @@ struct SettingsWindowView: View {
     private var sendAtReset = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
-    @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
+    @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "off"
     // Layout (mirrors the sidebar/menu live controls -- same key, so no drift).
     @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
@@ -644,16 +644,16 @@ struct SettingsWindowView: View {
                 // already spells out each mode in full, so the option text does
                 // not have to carry the explanation as well; it only has to
                 // distinguish the three, which it now does at any width.
-                Picker("Guarded auto after restart", selection: $fullAutoRestartMode) {
-                    Text("Continue all armed").tag("all")
-                    Text("Only what I open").tag("current")
-                    Text("Resume, don't continue").tag("off")
+                Picker("Send a message after restart", selection: $fullAutoRestartMode) {
+                    Text("Armed chats").tag("all")
+                    Text("Visible armed chats").tag("current")
+                    Text("No message").tag("off")
                 }
                 Text(fullAutoRestartMode == "all"
-                    ? "Aggressive: on every launch/reboot, EVERY chat that had full auto armed auto-resumes in the background and fires one continuation, so work picks back up with no clicks (staggered spawns; bounded by the turn cap + no-work halt). Best for frequent restarts; spawns one opus session per armed project."
+                    ? "Previously live, still-open tabs resume their exact saved sessions, at most two starts at a time. Only explicitly armed chats interrupted mid-turn may send one continuation, at most once per conversation. Privacy, Stop, account and usage-limit gates still apply."
                     : (fullAutoRestartMode == "current"
-                        ? "Conservative: only the project you actually open resumes and continues; others wait until you visit them."
-                        : "Sessions reattach when you open them but never auto-continue on their own \u{2014} you press go."))
+                        ? "Previously live, still-open tabs reattach to their exact sessions. Only explicitly armed, interrupted chats visible at startup may send a continuation, at most once per conversation; background chats reattach without one."
+                        : "Previously live, still-open tabs reattach to their exact saved sessions without sending a continuation. Idle and closed tabs stay unstarted."))
                     .font(.caption)
                     .foregroundStyle(fullAutoRestartMode == "all" ? .orange : .secondary)
             }
