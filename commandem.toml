@@ -22332,6 +22332,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-04 UTC: the operation in-flight and completion-cache unit was landed, normally installed and pushed as 036d80639f7ef04770cb1665191e51fc06e9fca1. The fresh full Go suite passed all 198 test packages (12 additional packages had no tests), with all 39 required operation and roadmap identities passing, and canonical verify-install returned 0 with no residual. The ordinary push full-Go hook and exact remote target were independently accepted; the existing App, actual producer, guides and owner endpoint were preserved without relaunch. Earlier full-run failures and the original expected-child-log classifier refusal remain recorded; no flake cause or real-provider/physical-UI proof is claimed. Evidence: codex-op155-demo-20261103/joint-final-push-actual-r1/FINAL.json."
     at = "2026-11-04T04:20:02Z"
 
+  [[mission.comment]]
+    text = "2026-11-12 live-snapshot fix: real Plan 0.509s and op plan 0.362s (11 lanes) refute a slow/empty registry as the measured failure. Mounted RED: two loaded Table rows, zero selectable AX controls. Bounded window-scoped AX hit testing restores them; a second collision was the inspector and row sharing an identifier, now distinct. Explicit loading/failed/ready catalog permits a captured empty state and a one-Mission selection; absent/failed/never-finishing reads still fail. Original RED, interrupted compile and failed matching attempts retained; the native-wrapper hypothesis was refuted. Final 36 focused/adjacent methods pass, empty/selected offscreen captures inspected. No full live-snapshots, Release, install or owner App action claimed."
+    at = "2026-11-12T21:53:31Z"
+
 [[mission]]
   id = "m-9a41596e"
   title = "Core: Recover unlanded work from the 2026-10-15 workbench cleanup"
@@ -26865,8 +26869,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 
 [[mission]]
   id = "m-ff91ecf0"
+  design = "docs/design-teams.md"
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
   status = "next"
+  note = "Owner decisions 2026-11-12 resolved: reuse template store, design bounded background coordination first, cross-project v1, full persona support on every engine. Revised design and two companions specify typed one-session Start, shared member/project/total reservations, kill/pause/loop/privacy gates, truthful unknown-cost limits and Debrief. Slice 0 requires next-turn persona instructions plus enforced tools on exact history; unsupported engines refuse. Historical a2a evidence does not qualify new channels; scope evolution and fake RED controls precede any separately approved provider sample. Design only; no implementation, runtime validation, landing or installation."
   issue = 0
 
   [[mission.comment]]

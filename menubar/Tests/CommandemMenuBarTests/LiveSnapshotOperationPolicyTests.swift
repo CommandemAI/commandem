@@ -44,4 +44,29 @@ final class LiveSnapshotOperationPolicyTests: XCTestCase {
         }
         XCTAssertEqual(LiveSnapshotOperationResponse.classify(status: ["Reading a fresh preview. Nothing is being saved."], issue: []), .waiting)
     }
+    func testEmptyIsOnlyAdmittedByExplicitCompletedCatalog() {
+        XCTAssertEqual(LiveSnapshotOperationCatalog(value: "ready:0"), .ready(0))
+        XCTAssertEqual(LiveSnapshotOperationCatalog(value: "ready:1"), .ready(1))
+        XCTAssertEqual(LiveSnapshotOperationCatalog(value: "ready:2"), .ready(2))
+        XCTAssertEqual(LiveSnapshotOperationCatalog(value: "loading"), .loading)
+        XCTAssertEqual(LiveSnapshotOperationCatalog(value: "failed"), .failed)
+        for bad in ["", "ready:-1", "ready:01", "ready:unknown", "no controls", "ready:999999999999999999999"] {
+            XCTAssertNil(LiveSnapshotOperationCatalog(value: bad), "Unknown observation must not become empty: \(bad)")
+        }
+    }
+
+    func testNeverCompletingLoadTimesOutAndKeepsFinalVerdictFailed() async {
+        var ledger = LiveSnapshotStateLedger()
+        let started = ProcessInfo.processInfo.systemUptime
+        await ledger.runState(.operationPlan) {
+            try await LiveSnapshotOperationWait.until(timeout: 0.01) { false }
+        }
+        XCTAssertTrue(ledger.mustFail(incompleteCount: 0, allowIncomplete: true))
+        XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - started, 1)
+        await ledger.runState(.operationPlan) {
+            try await LiveSnapshotOperationWait.until(timeout: 1) { true }
+        }
+        XCTAssertEqual(ledger.failedStates, [.operationPlan])
+    }
+
 }
