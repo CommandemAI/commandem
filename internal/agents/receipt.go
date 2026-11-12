@@ -56,7 +56,22 @@ func (e EvaluationReceipt) MarshalJSON() ([]byte, error) {
 	})
 }
 
+const (
+	BranchOpen     = "open"
+	BranchMerged   = "merged"
+	BranchRejected = "rejected"
+	BranchGone     = "gone"
+)
+
+func ReceiptBranchStates() []string {
+	return []string{BranchOpen, BranchMerged, BranchRejected, BranchGone}
+}
+
 type Receipt struct {
+	// BranchState is an optional branch disposition. On read, open/merged/gone
+	// are projected from local Git; durable merged/rejected decisions survive cleanup.
+	BranchState string `json:"branch_state,omitempty"`
+
 	// OriginSignal identifies the health signal this work was staged to fix.
 	OriginSignal string `json:"origin_signal,omitempty"`
 	// Posture is the engine posture the run actually used (additive).

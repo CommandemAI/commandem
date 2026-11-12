@@ -28,17 +28,19 @@ import (
 // strings are compared as literals across independently-built binaries,
 // so silent drift mis-buckets projects, hides Approve buttons, etc.
 type wireVocab struct {
-	Buckets           []string `json:"buckets"`
-	AgentPhases       []string `json:"agent_phases"`
-	CheckStatuses     []string `json:"check_statuses"`
-	MonitorStatuses   []string `json:"monitor_statuses"`
-	StreamEvents      []string `json:"stream_events"`
-	ChatLaneStates    []string `json:"chat_lane_states"`
-	ChatPrivacyPhases []string `json:"chat_privacy_phases"`
-	LaunchEnforcedBy  []string `json:"launch_enforced_by"`
-	LaunchDoneStates  []string `json:"launch_done_states"`
-	LaunchHistory     []string `json:"launch_history_states"`
-	OutcomeCheck      []string `json:"agentdef_outcome_check_states"`
+	ReceiptBranchStates []string `json:"receipt_branch_states"`
+	BridgeFixStates     []string `json:"bridge_fix_states"`
+	Buckets             []string `json:"buckets"`
+	AgentPhases         []string `json:"agent_phases"`
+	CheckStatuses       []string `json:"check_statuses"`
+	MonitorStatuses     []string `json:"monitor_statuses"`
+	StreamEvents        []string `json:"stream_events"`
+	ChatLaneStates      []string `json:"chat_lane_states"`
+	ChatPrivacyPhases   []string `json:"chat_privacy_phases"`
+	LaunchEnforcedBy    []string `json:"launch_enforced_by"`
+	LaunchDoneStates    []string `json:"launch_done_states"`
+	LaunchHistory       []string `json:"launch_history_states"`
+	OutcomeCheck        []string `json:"agentdef_outcome_check_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -78,6 +80,8 @@ func assertSetEqual(t *testing.T, name string, got, want []string) {
 
 func TestGoVocabMatchesContract(t *testing.T) {
 	v := loadVocab(t)
+	assertSetEqual(t, "receipt_branch_states", agents.ReceiptBranchStates(), v.ReceiptBranchStates)
+	assertSetEqual(t, "bridge_fix_states", observeFixStates(), v.BridgeFixStates)
 
 	assertSetEqual(t, "buckets",
 		[]string{rules.BucketAttention, rules.BucketActive, rules.BucketQuiet},
