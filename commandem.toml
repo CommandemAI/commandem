@@ -26832,9 +26832,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 
 [[mission]]
   id = "m-ff91ecf0"
+  design = "docs/design-teams.md"
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
   status = "next"
+  note = "Design ready for owner choices; no implementation or activation approved. Trigger: reusable persona chat tabs that coordinate through operator notes. Source evidence: pending Persona commits 10a606bfd/c3e7d940e, announce roles/names and versioned swarm templates. Recommendation: reuse the template store with a chat kind, exact tab membership, zero-send Open and reviewed coordination. Claude prompt/tools versus other engines Role-only is disclosed; definition drift and delivery admission are explicit prerequisites. Runtime, UI and spend behavior remain unverified."
   issue = 0
+
 [[mission]]
   id = "m-983e9ee8"
   title = "Meta Muse chat agent (experimental, MSP over muse serve)"
