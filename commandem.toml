@@ -26797,4 +26797,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner 2026-11-12: name is Guardrails (not 'Security posture', rejected as sounding terrible). Task 1 now means: rename the security persona to Guardrails in app, CLI help and docs, e.g. 'Guardrails: Balanced'; keep the persona verb as an alias."
     at = "2026-11-12T10:30:50Z"
+
+[[mission]]
+  id = "m-ff91ecf0"
+  title = "Teams: saved sets of persona tabs that coordinate through operator notes"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
