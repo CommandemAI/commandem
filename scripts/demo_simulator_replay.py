@@ -1,5 +1,6 @@
 """Generate sealed stdio replay programs; no network/model implementation."""
 import hashlib
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -85,20 +86,27 @@ def run(config):
             pieces.append(block["text"])
         return "\n".join(pieces)
 
-    def record(kind, value):
+    def directory():
         directory = workspace / ".simulation"
         if not directory.exists():
             directory.mkdir(mode=0o700)
         info = directory.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
             reject()
-        path = directory / (provider + "-" + kind + ".jsonl")
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        return directory
+
+    configuration_pin = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+
+    def record(kind, value):
+        path = directory() / (provider + "-" + kind + ".jsonl")
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
         with os.fdopen(fd, "a") as output:
             info = os.fstat(output.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 65536:
                 reject()
             output.write(json.dumps(value) + "\n")
+            output.flush()
+            os.fsync(output.fileno())
 
     def act(action):
         operations = config["operations"]
@@ -142,24 +150,68 @@ def run(config):
         nonlocal index
         if index >= len(config["steps"]) or config["steps"][index]["input"] not in value:
             reject()
-        record("received", {"step": index, "bytes": len(value.encode()),
+        record("received", {"step": index, "configuration_sha256": configuration_pin, "bytes": len(value.encode()),
                             "input_sha256": hashlib.sha256(value.encode()).hexdigest(),
                             "process_id": os.getpid(), "session": session})
         step = config["steps"][index]
         if "action" in step:
             act(step["action"])
+        # Consume the fixed action once before returning its protocol success.
+        # A crash with an uncompleted input instead refuses the next process.
+        record("completed", {"step": index, "configuration_sha256": configuration_pin,
+                             "input_sha256": hashlib.sha256(value.encode()).hexdigest()})
         index += 1
         return step["reply"]
 
     if sys.argv[1:] == ["--version"]:
         print("Harbor " + provider + " simulator 1.0.0 (no model)")
         return
+    def journal(kind):
+        path = directory() / (provider + "-" + kind + ".jsonl")
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return []
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                    or stat.S_IMODE(info.st_mode) != 0o600 or info.st_size > 65536):
+                reject()
+            packet = stream.read(65537)
+        try:
+            rows = [json.loads(line) for line in packet.splitlines()]
+        except (ValueError, UnicodeError):
+            reject()
+        if len(rows) > len(config["steps"]):
+            reject()
+        for ordinal, row in enumerate(rows):
+            if (not isinstance(row, dict) or row.get("step") != ordinal
+                    or row.get("configuration_sha256") != configuration_pin):
+                reject()
+        return rows
+
+    lock_path = directory() / (provider + "-replay.lock")
+    lock_fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    lock_info = os.fstat(lock_fd)
+    if (not stat.S_ISREG(lock_info.st_mode) or lock_info.st_uid != os.getuid() or lock_info.st_nlink != 1
+            or stat.S_IMODE(lock_info.st_mode) != 0o600 or lock_info.st_size != 0):
+        reject()
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        reject()
+    completed, received_before = journal("completed"), journal("received")
+    if (len(completed) != len(received_before)
+            or any(a.get("input_sha256") != b.get("input_sha256") for a, b in zip(completed, received_before))):
+        reject()  # Unknown prior action/response is not a retry authority.
+    index = len(completed)
+    initial_index = index
     if provider == "claude":
         send({"type": "system", "subtype": "init", "session_id": session, "tools": [], "model": "simulated"})
     for _ in range(64):
         raw = sys.stdin.buffer.readline(65537)
         if not raw:
-            if index != len(config["steps"]):
+            if index == initial_index:
                 reject()
             return
         if len(raw) > 65536:

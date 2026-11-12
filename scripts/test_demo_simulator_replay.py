@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import selectors
 import tempfile
 import unittest
 
@@ -122,6 +123,79 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(record["announce_exit"], 9)
         self.assertEqual(record["outcome"], "refused")
         self.assertFalse(any(x.get("method") == "turn/completed" for x in rows))
+
+    def test_codex_replay_continues_across_actual_per_turn_server_processes(self):
+        self.steps = [{"input": "HARBOR_FIXED_HANDOFF", "reply": "Initial turn received."},
+                      {"input": "HARBOR_SECOND_NOTE", "reply": "The actual follow-up arrived."}]
+        def handshake(method):
+            return [{"id":1,"method":"initialize","params":{}},{"method":"initialized"},
+                    {"id":2,"method":method,"params":{"threadId":"harbor-sim-codex"}}]
+        def turn(value):
+            return {"id":3,"method":"turn/start","params":{"threadId":"harbor-sim-codex","input":[{"type":"text","text":value}]}}
+        first, _ = self.run_protocol("codex", handshake("thread/start") + [turn("HARBOR_FIXED_HANDOFF")])
+        self.assertEqual(first.returncode, 0, first.stderr.decode())
+        second, rows = self.run_protocol("codex", handshake("thread/resume") + [turn("HARBOR_SECOND_NOTE")])
+        self.assertEqual(second.returncode, 0, second.stderr.decode())
+        self.assertTrue(any(x.get("method") == "item/completed" and x["params"]["item"].get("text") == self.steps[1]["reply"] for x in rows))
+        received = [json.loads(x) for x in (self.root / ".simulation/codex-received.jsonl").read_text().splitlines()]
+        self.assertEqual([x["step"] for x in received], [0, 1])
+        self.assertNotEqual(received[0]["process_id"], received[1]["process_id"])
+
+    def test_uncompleted_failed_action_refuses_a_new_process_without_repeating_it(self):
+        self.action_fixture(failing=True)
+        first, _ = self.action_protocol()
+        self.assertEqual(first.returncode, 64)
+        second, rows = self.action_protocol()
+        self.assertEqual(second.returncode, 64)
+        self.assertIn(b"Harbor simulator refused unexpected protocol/input", second.stderr)
+        self.assertEqual(len((self.root / ".simulation/codex-actions.jsonl").read_text().splitlines()), 1)
+        self.assertEqual(len((self.root / ".simulation/codex-received.jsonl").read_text().splitlines()), 1)
+        self.assertFalse((self.root / "announced.json").exists())
+        self.assertFalse(any(x.get("method") == "turn/completed" for x in rows))
+
+    def test_changed_configuration_cannot_adopt_an_older_replay_cursor(self):
+        result, _ = self.run_protocol("claude", [{"type":"user", "message":{"content":"HARBOR_FIXED_HANDOFF"}}])
+        self.assertEqual(result.returncode, 0)
+        self.steps[0]["reply"] = "Different replay configuration."
+        result, rows = self.run_protocol("claude", [{"type":"user", "message":{"content":"HARBOR_FIXED_HANDOFF"}}])
+        self.assertEqual(result.returncode, 64)
+        self.assertIn(b"Harbor simulator refused unexpected protocol/input", result.stderr)
+        self.assertFalse(any(x.get("type") == "result" for x in rows))
+
+    def test_wrong_followup_after_process_restart_does_not_advance_cursor(self):
+        self.steps.append({"input":"HARBOR_SECOND_NOTE", "reply":"Second note received."})
+        message = {"type":"user", "message":{"content":"HARBOR_FIXED_HANDOFF"}}
+        first, _ = self.run_protocol("claude", [message])
+        self.assertEqual(first.returncode, 0)
+        second, rows = self.run_protocol("claude", [message])
+        self.assertEqual(second.returncode, 64)
+        self.assertIn(b"Harbor simulator refused unexpected protocol/input", second.stderr)
+        self.assertEqual(len((self.root / ".simulation/claude-received.jsonl").read_text().splitlines()), 1)
+        self.assertFalse(any(x.get("type") == "result" for x in rows))
+
+    def test_only_one_process_can_own_a_provider_replay_cursor(self):
+        script = self.root / "claude"
+        script.write_bytes(replay.source("claude", self.steps, self.root)); script.chmod(0o700)
+        process = subprocess.Popen([str(script)], cwd=self.root,
+            env={"HOME":str(self.root),"PATH":"/usr/bin:/bin:/usr/sbin:/sbin"},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
+        try:
+            process.stdin.write(b'{"type":"user","message":{"content":"HARBOR_FIXED_HANDOFF"}}\n')
+            with selectors.DefaultSelector() as watch:
+                watch.register(process.stdout, selectors.EVENT_READ)
+                while True:
+                    self.assertTrue(watch.select(3), "healthy owner must complete its real turn")
+                    row = json.loads(process.stdout.readline())
+                    if row.get("type") == "result": break
+            second, rows = self.run_protocol("claude", [{"type":"user","message":{"content":"HARBOR_FIXED_HANDOFF"}}])
+            self.assertEqual(second.returncode, 64)
+            self.assertIn(b"Harbor simulator refused unexpected protocol/input", second.stderr)
+            self.assertFalse(any(x.get("type") == "result" for x in rows))
+            self.received("claude")
+        finally:
+            process.stdin.close(); process.stdin = None
+            process.communicate(timeout=3)
+        self.assertEqual(process.returncode, 0)
 
     def test_claude_stream_json_round_trip(self):
         result, rows = self.run_protocol("claude", [{"type":"user", "message":{"role":"user", "content":"HARBOR_FIXED_HANDOFF"}}])

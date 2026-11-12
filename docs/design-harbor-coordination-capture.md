@@ -95,3 +95,9 @@ The ordinary offline CLI still refuses chat and announce mutation. A separately 
 The native app start, automatic watcher, actual live recipient and role/card rendering remain open. No real provider or capture ran.
 
 The first normal commit hook remained failed:56 of57 checks passed, while AgentCopyGuardTests treated the literal provider override wire key as display copy. The allowed keys are now derived from the same fixed provider roster used for validation, without adding or widening a copy-guard exception. All seven focused copy/admission checks pass after that source correction.
+
+## Provider-process restart correction
+
+The first real app exchange started all three private proxy sessions and staged Plan's note, but Codex's second turn refused. Source and received-process records show that the real Codex adapter creates a new app-server child per turn; a memory-only replay index restarted at zero. The matching two-process control was red on that behavior. The replay now holds a private nonblocking per-provider process lock, records a configuration-bound received claim, and fsyncs a completion cursor after its fixed action succeeds. A new provider child may continue only from matching completed evidence. An unresolved prior action, changed configuration, wrong follow-up or concurrent process refuses; it cannot replay an action to fill an unknown result. All29 combined Python admission/replay controls pass, including18 replay controls. The actual app also shows Gemini using separate receiver processes while Claude keeps one, so the correction applies to the lifecycle class rather than a provider-name exception.
+
+This does not make an uncertain transport success durable or invent a delivered receipt. The ordinary watcher remains the only delivery/acknowledgement path. App integration and its separate timing, socket and role limits are recorded in the native probe unit.
