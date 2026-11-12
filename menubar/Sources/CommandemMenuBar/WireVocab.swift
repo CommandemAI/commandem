@@ -244,6 +244,11 @@ enum AgentDefOutcomeCheckVocab: String, CaseIterable {
     case notSetUp = "not_set_up"
 }
 
+/// Mirrors agentdef.PersonaRole (`persona.role`, the declared team role).
+enum AgentDefPersonaRoleVocab: String, CaseIterable {
+    case orchestrator, developer, debugger, reviewer, planner, tester, researcher
+}
+
 /// Mirrors agentdef.MappingClass: the import/export fidelity classes section
 /// 1.3's field-by-field map uses (exact/mapped/lossy-export/lossy-import/
 /// cmd-only/passthrough).

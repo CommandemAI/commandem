@@ -123,10 +123,13 @@ enum AgentBuilderFocus {
 enum AgentBuilderRawMode { case local, managed, deploy }
 
 /// Inspector tab: Raw source, or the compile dry-run preview.
-enum AgentBuilderInspectorTab { case raw, compile }
+enum AgentBuilderInspectorTab { case edit, raw, compile }
 
 /// U3: which "New agent" starting point the create section currently shows
 /// -- the existing template gallery, or importing a Managed Agents file.
+/// What the "Discard unsaved changes?" prompt will do once confirmed.
+enum AgentBuilderPendingNav { case focus(AgentBuilderFocus?), close }
+
 enum AgentBuilderCreationMode { case template, importFile }
 
 struct AgentBuilderSheet: View {
@@ -145,6 +148,10 @@ struct AgentBuilderSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var model = AgentBuilderModel()
+    // Round 2: the field editor for the focused agent, and the "discard
+    // unsaved changes?" guard when focus would move away from a dirty draft.
+    @State private var editor = AgentEditorModel()
+    @State private var pendingNav: AgentBuilderPendingNav? = nil
     @State private var selectedTemplate: AgentTemplateInfo? = nil
     @State private var name = ""
     @State private var engine = "all"
@@ -153,7 +160,7 @@ struct AgentBuilderSheet: View {
     // which definition it is currently showing.
     @State private var focus: AgentBuilderFocus? = nil
     @State private var rawMode: AgentBuilderRawMode = .local
-    @State private var inspectorTab: AgentBuilderInspectorTab = .raw
+    @State private var inspectorTab: AgentBuilderInspectorTab = .edit
     // U2 Raw/Managed export: which wire format is currently requested.
     @State private var managedExportYAML = false
 
@@ -170,6 +177,10 @@ struct AgentBuilderSheet: View {
     @State private var deleteTarget: AgentBuilderFocus? = nil
 
     private let fixture: Bool
+    /// 760 in the app; a taller value only for the off-screen snapshot of the
+    /// editor, which cannot scroll to show its lower fields.
+    private var sheetHeight: CGFloat = 760
+    private var editingFocused: Bool { focus != nil && inspectorTab == .edit }
 
     init(project: String, commandemPath: String?, existingAgents: [AgentPersonaFile],
         onCreated: @escaping () -> Void = {}) {
@@ -208,8 +219,14 @@ struct AgentBuilderSheet: View {
         deployPreviewText: String? = nil,
         nameCheck: AgentNameCheck? = nil,
         gateDraft: String? = nil,
-        lifecycleError: String = "") {
+        lifecycleError: String = "",
+        editorFields: AgentEditorFields? = nil,
+        editorDraft: AgentEditorFields? = nil,
+        editorVerdict: AgentSetResult? = nil,
+        editorSaveError: String = "",
+        sheetHeight: CGFloat = 760) {
         project = fixtureProject
+        self.sheetHeight = sheetHeight
         commandemPath = nil
         self.existingAgents = existingAgents
         onCreated = {}
@@ -247,6 +264,11 @@ struct AgentBuilderSheet: View {
         }
         if let gateDraft, let slug = resolvedFocus?.slug ?? created?.0.slug {
             seeded.seedGateDraft(gateDraft, slug: slug)
+        }
+        if let editorFields, let slug = resolvedFocus?.slug {
+            let e = AgentEditorModel()
+            e.seedLoaded(editorFields, slug: slug, draft: editorDraft, verdict: editorVerdict, saveError: editorSaveError)
+            _editor = State(initialValue: e)
         }
         _model = State(initialValue: seeded)
         _selectedTemplate = State(initialValue: preselect)
@@ -318,15 +340,23 @@ struct AgentBuilderSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Color.clear.frame(height: 0).id(Self.scrollTopAnchor)
-                    HSplitView {
-                        existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
-                        newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
+                    if editingFocused {
+                        // While the field editor is open the create form steps
+                        // aside so Save and the fields sit near the top, not
+                        // below a 360pt split. Tapping the agent again closes
+                        // the editor and brings the create form back.
+                        existingSection.frame(height: 110, alignment: .top)
+                    } else {
+                        HSplitView {
+                            existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
+                            newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
+                        }
+                        // A FIXED height, not a `minHeight` floor: inside a
+                        // vertical ScrollView the parent offers unbounded
+                        // height, so a bare floor has nothing to measure
+                        // against and the split can collapse unpredictably.
+                        .frame(height: 360)
                     }
-                    // A FIXED height, not a `minHeight` floor: inside a
-                    // vertical ScrollView the parent offers unbounded
-                    // height, so a bare floor has nothing to measure
-                    // against and the split can collapse unpredictably.
-                    .frame(height: 360)
 
                     if let created = model.created {
                         createdSummary(created)
@@ -380,7 +410,23 @@ struct AgentBuilderSheet: View {
             }
             }
         }
-        .frame(width: 880, height: 760)
+        .frame(width: 880, height: sheetHeight)
+        .alert("Discard unsaved changes?", isPresented: Binding(
+            get: { pendingNav != nil }, set: { if !$0 { pendingNav = nil } })) {
+            Button("Keep editing", role: .cancel) { pendingNav = nil }
+            Button("Discard", role: .destructive) {
+                let nav = pendingNav
+                editor.revert()
+                pendingNav = nil
+                switch nav {
+                case .focus(let next): focus = next
+                case .close: dismiss()
+                case nil: break
+                }
+            }
+        } message: {
+            Text("The edits to \(editor.draft.name) have not been saved.")
+        }
         .task {
             guard !fixture else { return }
             await model.loadTemplates(path: commandemPath)
@@ -392,7 +438,9 @@ struct AgentBuilderSheet: View {
             HStack {
                 Text("Agent Builder").font(.headline)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Done") {
+                    if editor.isDirty { pendingNav = .close } else { dismiss() }
+                }.keyboardShortcut(.cancelAction)
             }
             Text(project.isEmpty ? "Create an agent from a template, or import one from Managed Agents."
                 : "Create an agent for \(project) from a template, or import one from Managed Agents.")
@@ -400,6 +448,12 @@ struct AgentBuilderSheet: View {
         }
         .padding(20)
         .padding(.bottom, 12)
+    }
+
+    /// Moves the inspector to another agent (or none), asking first when the
+    /// editor holds unsaved changes.
+    private func requestFocus(_ next: AgentBuilderFocus?) {
+        if editor.isDirty { pendingNav = .focus(next) } else { focus = next }
     }
 
     private func isFocused(_ agent: AgentPersonaFile) -> Bool {
@@ -418,7 +472,7 @@ struct AgentBuilderSheet: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(existingAgents) { agent in
                             Button {
-                                if isFocused(agent) { focus = nil } else { focus = .existing(agent) }
+                                requestFocus(isFocused(agent) ? nil : .existing(agent))
                             } label: {
                                 HStack(alignment: .top, spacing: 6) {
                                     VStack(alignment: .leading, spacing: 1) {
@@ -737,6 +791,18 @@ struct AgentBuilderSheet: View {
             HStack {
                 Text("Inspecting \(focus.name)").font(.subheadline.weight(.medium))
                 Spacer()
+                if editor.isDirty && inspectorTab == .edit {
+                    Text("Unsaved changes").font(.caption).foregroundStyle(StatusPalette.warn)
+                    Button("Revert") { editor.revert() }.disabled(editor.saving)
+                    Button("Save") {
+                        Task {
+                            if await editor.save(path: commandemPath, project: project) {
+                                inspectorTab = .compile
+                                onCreated()
+                            }
+                        }
+                    }.disabled(!editor.canSave)
+                }
                 Menu {
                     Button("Rename\u{2026}") { renameText = focus.name; renameTarget = focus }
                     Button("Delete\u{2026}", role: .destructive) { deleteTarget = focus }
@@ -748,12 +814,17 @@ struct AgentBuilderSheet: View {
                 .disabled(model.renaming || model.deleting)
                 .help("Rename or delete this agent")
                 Picker("", selection: $inspectorTab) {
+                    Text("Edit").tag(AgentBuilderInspectorTab.edit)
                     Text("Raw").tag(AgentBuilderInspectorTab.raw)
                     Text("Compile preview").tag(AgentBuilderInspectorTab.compile)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 220)
+                .frame(width: 300)
+                .onChange(of: inspectorTab) { _, new in
+                    // Leaving Edit with unsaved changes would hide them; stay.
+                    if new != .edit && editor.isDirty { inspectorTab = .edit }
+                }
             }
             // NO height cap here, and deliberately NOT a nested ScrollView.
             // Measured finding (U3 coordinator review, re-tested twice):
@@ -776,7 +847,13 @@ struct AgentBuilderSheet: View {
                 Text(model.lifecycleError).font(.caption).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if inspectorTab == .edit, editor.isDirty, let verdict = editor.verdict,
+               case .invalid(let detail) = verdict.status {
+                Text("Cannot save yet: \(detail)").font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             switch inspectorTab {
+            case .edit: editSection(focus)
             case .raw: rawSection(focus.slug)
             case .compile: compileSection(focus.slug)
             }
@@ -817,6 +894,25 @@ struct AgentBuilderSheet: View {
         } message: {
             Text("This removes \(deleteTarget?.name ?? "this agent")'s definition and every file Commandem "
                 + "generated from it. Files written by hand are left in place. This cannot be undone.")
+        }
+    }
+
+    /// Edit tab (round 2): the field form for the focused agent. Loads its
+    /// fields from the CLI; Save writes through `--set --apply`.
+    private func editSection(_ focus: AgentBuilderFocus) -> some View {
+        let slug = focus.slug
+        return AgentBuilderEditorView(
+            model: editor, project: project, commandemPath: commandemPath, fixture: fixture,
+            onDraftGate: { Task { await model.loadGateDraft(path: commandemPath, project: project, slug: slug) } },
+            gateDraft: model.gateDraftSlug == slug ? model.gateDraft : "",
+            drafting: model.loadingGateDraft,
+            onSaved: {
+                inspectorTab = .compile
+                onCreated()
+            })
+        .task(id: slug) {
+            guard !fixture else { return }
+            await editor.load(path: commandemPath, project: project, slug: slug)
         }
     }
 
