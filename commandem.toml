@@ -26821,11 +26821,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
   status = "next"
   issue = 0
+
 [[mission]]
   id = "m-983e9ee8"
+  design = "docs/design-muse-adapter.md"
   title = "Meta Muse chat agent (experimental, MSP over muse serve)"
   status = "next"
-  design = "docs/design-muse-adapter.md"
   note = "Trigger: owner installed Muse Code CLI 1.4.15 and asked for it as a chat agent. Evidence: the schema the binary exports (internal/agents/testdata/muse/schema) and an offline echo-provider handshake show `muse serve` carries approvals (server approval/request answered by approval/decide) while `muse exec` has none, so serve is the only transport that can route approvals through Commandem's gate. Built and tested against a fake host validated against that exported schema; NO signed-in Muse turn has been run, so every behaviour claim is unverified until the live check task. Largest open risk: Muse's own LLM approval judge and saved rules can settle a request before Commandem sees it, and `muse serve` has no known flag to disable them (the exec-only --approval-judge flag is not accepted by serve; guessed -c keys were refused). Overlaps the older later-status Mission m-4384d1e9; reconcile when the live check lands."
   issue = 0
 
@@ -26884,11 +26885,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-fa4efbb6"
     title = "Update the bundled workbench brief module (internal/brief/modules_extra.go) to the pool wording so fresh installs match"
 
+  [[mission.task]]
+    id = "t-4842fc67"
+    title = "Fix workbench rm leaving the folder behind: 'Directory not empty' deregisters the workbench but keeps its folder (and a .git file pointing at a removed worktree). Seen 5 times on 2026-11-12 (claude-modelpicker, claude-notecards, claude-releasegate, claude-u2, codex-research). Make rm finish the folder removal, or keep the registry entry and report the leftover, never half-remove."
+
 [[mission]]
   id = "m-7b1edd07"
   title = "iOS UI tests: green suite and crash-free simulator runs"
   status = "next"
   issue = 0
+
 [[mission]]
   id = "m-3dc1eb60"
   title = "Validate receipt failures and audit gate provenance"
