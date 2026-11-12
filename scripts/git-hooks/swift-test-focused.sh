@@ -75,7 +75,7 @@ cd "$ROOT" || exit 1
 # missing or predates the `slot` verb.
 slot_run() {
     _slot_bin="$(command -v commandem 2>/dev/null || true)"
-    if [ -z "$_slot_bin" ] && [ -x "$HOME/go/bin/commandem" ]; then
+    if [ -z "$_slot_bin" ] && [ -n "${HOME:-}" ] && [ -x "$HOME/go/bin/commandem" ]; then
         _slot_bin="$HOME/go/bin/commandem"
     fi
     if [ -n "$_slot_bin" ] && "$_slot_bin" slot --help >/dev/null 2>&1; then
