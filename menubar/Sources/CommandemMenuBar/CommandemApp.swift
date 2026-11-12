@@ -811,7 +811,9 @@ struct CommandemApp: App {
                     Label("Harbor · Demo workspace", systemImage: "theatermasks")
                         .font(.callout.weight(.semibold))
                     Spacer()
-                    Text("Fictional projects · Real local planning and Git · Providers disabled")
+                    Text(SeededDemoWorkspace.context?.simulation == nil
+                        ? "Fictional projects · Real local planning and Git · Providers disabled"
+                        : "Simulated agents · no provider usage")
                         .font(.caption)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 7)
@@ -974,7 +976,12 @@ struct CommandemApp: App {
                         s.start()
                         stream = s
                         CommandemStream.active = s
-                        return // no notifications, note delivery, automation or login item
+                        #if DEBUG
+                        if let demo = SeededDemoWorkspace.context, demo.simulation != nil {
+                            Task { await SeededDemoSimulationProbe.run(model: model, demo: demo) }
+                        }
+                        #endif
+                        return // no notifications, automation or login item; probe is separately admitted
                     }
                     // Ask for notification permission once + register the click
                     // handler, so attention notifications open Commandem instead
