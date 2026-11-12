@@ -4,7 +4,7 @@ Usage:
   commandem trace [flags] <pattern>
 
 Flags:
-      --account string   Named Profile for Claude, Codex, or Gemini (empty = default).
+      --account string   Named Profile for Claude, Codex, or Gemini CLI (empty = default).
       --agent string     Session provider: claude, codex, gemini, or local. (default "claude")
       --all              Show the full trace, not just the last -n events.
   -h, --help             help for trace
