@@ -129,13 +129,12 @@ struct ComposerProviderPill: View {
             .filter { !$0.isEmpty }.joined(separator: "\n"))
         .popover(isPresented: $editingModel) { customModelPopover }
         .task(id: agent + "|" + account) { await syncCatalogs() }
+        .task(id: commandemPath ?? "") { await AgentInstallCache.shared.refreshIfStale(commandemPath: commandemPath) }
     }
 
     private func menuItems() -> [DeferredMenu.Item] {
         var items: [DeferredMenu.Item] = [.init(title: "Agent", isHeader: true)]
-        for a in AgentModelPreferences.visibleAgents(raw: preferencesRaw, selected: agent) {
-            items.append(.init(title: ChatAgentPrefs.label(a), checked: a == agent) { agent = a })
-        }
+        items.append(contentsOf: AgentPickerMenu.items(preferencesRaw: preferencesRaw, selected: agent) { agent = $0 })
         if showsProfiles, let profileItems {
             items.append(.separator)
             items.append(.init(title: "Profile", isHeader: true))
