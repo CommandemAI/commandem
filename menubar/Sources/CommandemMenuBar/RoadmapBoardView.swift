@@ -480,6 +480,12 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
+            if !inProject {
+                Text(operationCatalogState.label)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("operation.catalog-state")
+                    .accessibilityValue(operationCatalogState.value)
+            }
             if !inProject, planContextState == .available && !activeNow.isEmpty {
                 ActiveNowSection(items: activeNow, onAction: openActive)
             }
@@ -1276,6 +1282,12 @@ struct RoadmapBoardView: View {
         if issue != operationCatalogIssue { operationCatalogIssue = issue }
     }
 
+    private var operationCatalogState: LiveSnapshotOperationCatalog {
+        if loading { return .loading }
+        if cards.isEmpty, loadError != nil { return .failed }
+        return .ready(scopedCards.compactMap { OperationPlanSelection.item(for: $0) }.count)
+    }
+
     private var operationSelectionIssue: String? {
         guard !operationSelection.isEmpty else { return "Select at least one Mission first." }
         if let operationCatalogIssue { return operationCatalogIssue }
@@ -1912,7 +1924,7 @@ struct RoadmapBoardView: View {
                 .disabled(working)
                 if let a = action(.operation) {
                     HStack(spacing: Space.xs) {
-                        OperationMissionToggle(card: card, selected: isOperationSelected(card)) {
+                        OperationMissionToggle(card: card, selected: isOperationSelected(card), inspector: true) {
                             setOperationSelection(card, selected: $0)
                         }
                         Text("Include in Operation preview").font(.callout)
@@ -3426,6 +3438,7 @@ private func dueIsOverdue(_ due: String) -> Bool {
 struct OperationMissionToggle: View {
     let card: CommandemRoadmapBoard.Mission
     let selected: Bool
+    var inspector = false
     let onSelect: (Bool) -> Void
 
     var body: some View {
@@ -3434,7 +3447,7 @@ struct OperationMissionToggle: View {
             get: { selected }, set: onSelect))
             .toggleStyle(.checkbox).labelsHidden()
             .accessibilityLabel("Select \(card.title) for Operation")
-            .accessibilityIdentifier(item.map { "operation.select.\($0.ref)" }
+            .accessibilityIdentifier(item.map { (inspector ? "operation.inspector.select." : "operation.select.") + $0.ref }
                                      ?? "operation.unavailable.\(card.id)")
             .disabled(item == nil)
             .help(item == nil
