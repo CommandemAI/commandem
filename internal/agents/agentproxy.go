@@ -1085,15 +1085,27 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		if len(evts) > 0 {
 			heard.Store(true)
 		}
-		if sid != "" && sid != announcedID {
+		announcing := sid != "" && sid != announcedID
+		if announcing {
 			sessionID = sid
 			announcedID = sid
 			// The desktop tracks session ownership from session events, not
 			// result accounting. Without this, a model-switch restart has no
 			// resume ID and sends the queued message into a fresh conversation.
-			emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+			header := ChatEvent{Event: "session", Ts: nowRFC(), Session: sid}
+			for _, e := range evts {
+				if e.Event == "session" && e.Session == sid {
+					header.Model = e.Model
+				}
+			}
+			emit(header)
 		}
 		for _, e := range evts {
+			// Local turns report their resolved model on the session row.
+			// Fold it into the canonical announcement, never duplicate ownership.
+			if announcing && e.Event == "session" && e.Session == sid {
+				continue
+			}
 			if e.Event == "result" && e.Session == "" {
 				e.Session = sessionID
 			}

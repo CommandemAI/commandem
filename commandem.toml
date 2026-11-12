@@ -27024,6 +27024,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Harbor capture-4aghgtxe now supplies eight inspected 1500x900 composited PNGs; six final frames are owner-review candidates. Light app and capture checks passed but its parent census retained two activity children, so overall light closure remains failed. Local/custom icon raster controls were red on both letter fallbacks, then processor/terminal templates passed 27 focused and adjacent guards plus three icon/render methods; both theme snapshots inspected. Local caption/catalog integration remains in progress; no site publication, install or provider turn."
     at = "2026-11-12T23:40:25Z"
 
+  [[mission.comment]]
+    text = "Local tab model identity: the real local-turn engine omitted the resolved model, and the per-turn canonical session adapter dropped it even when present. Fake-server and real stdout-adapter controls were red at both boundaries (after correcting an exec.Command fixture prerequisite). Model is now additive on the existing session shape and folded into exactly one canonical session event; focused Local/RunTurn/resume controls pass. No real model request or new pricing/permission behavior."
+    at = "2026-11-12T23:42:44Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
