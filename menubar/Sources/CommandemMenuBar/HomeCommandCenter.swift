@@ -747,7 +747,7 @@ struct PostureChip: View {
     private var lifted: Bool { posture.lifts > 0 || posture.floorMode == "disclosed" }
     private var text: String {
         var parts: [String] = []
-        parts.append(posture.persona.isEmpty ? "custom" : posture.persona)
+        parts.append("Guardrails: " + (posture.persona.isEmpty ? "custom" : posture.persona.prefix(1).uppercased() + posture.persona.dropFirst()))
         parts.append(posture.floorMode == "disclosed" ? "floor disclosed" : "floor intact")
         parts.append(posture.lifts == 0 ? "no lifts"
                      : "\(posture.lifts) lift\(posture.lifts == 1 ? "" : "s")")

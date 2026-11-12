@@ -44,3 +44,36 @@ func TestPersonaNeverTouchesTheDenyWall(t *testing.T) {
 		t.Fatal("same-session resume flag must remain from chatArgs")
 	}
 }
+
+// Switching persona mid-chat restarts claude on the SAME session: the argv the
+// restart builds keeps --resume <id> (history) AND carries the new persona,
+// and switching to a different persona changes only the persona flags.
+func TestPersonaSwitchKeepsTheResumedSession(t *testing.T) {
+	build := func(p *ChatPersona) []string {
+		a := chatArgs(policy.EffectiveFor(""), "default", "sess-42", false, "", "", "", false, false, AutonomyStandard)
+		return append(a, personaArgs(p)...)
+	}
+	before := build(&ChatPersona{System: "You are the Developer."})
+	after := build(&ChatPersona{System: "You are the Reviewer.", Tools: []string{"Read"}})
+	for _, argv := range [][]string{before, after} {
+		i := argIndex(argv, "--resume")
+		if i < 0 || argv[i+1] != "sess-42" {
+			t.Fatalf("same session id must be resumed: %v", argv)
+		}
+		if contains(argv, "--fork-session") {
+			t.Fatalf("a persona switch must not fork the session: %v", argv)
+		}
+	}
+	if !contains(after, "You are the Reviewer.") || contains(after, "You are the Developer.") {
+		t.Fatalf("new persona must replace the old: %v", after)
+	}
+}
+
+func argIndex(a []string, s string) int {
+	for i, v := range a {
+		if v == s {
+			return i
+		}
+	}
+	return -1
+}
