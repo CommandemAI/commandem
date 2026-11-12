@@ -32,18 +32,19 @@ enum CommandemInbox {
         // notify=false newly excludes an item from the notification surface.
         var notify: Bool = true
         var episode: String = ""
+        var recovery: PrivacyRecoveryEpisode? = nil
 
         // Stable identity for ForEach + focus tracking across refreshes.
-        var id: String { kind + ":" + project + ":" + ref }
+        var id: String { recovery.map { "privacy_recovery:" + $0.descriptor.id } ?? (kind + ":" + project + ":" + ref) }
 
         enum CodingKeys: String, CodingKey {
             case kind, urgency, project, title, detail, ref, action, url, age, node,
-                 notify, episode
+                 notify, episode, recovery = "privacy_recovery"
         }
 
         init(kind: String, urgency: Int, project: String, title: String, detail: String?,
              ref: String, action: String, url: String?, age: String?, node: String?,
-             notify: Bool = true, episode: String = "") {
+             notify: Bool = true, episode: String = "", recovery: PrivacyRecoveryEpisode? = nil) {
             self.kind = kind
             self.urgency = urgency
             self.project = project
@@ -56,6 +57,7 @@ enum CommandemInbox {
             self.node = node
             self.notify = notify
             self.episode = episode
+            self.recovery = recovery
         }
 
         init(from decoder: Decoder) throws {
@@ -72,12 +74,35 @@ enum CommandemInbox {
             node = try v.decodeIfPresent(String.self, forKey: .node)
             notify = try v.decodeIfPresent(Bool.self, forKey: .notify) ?? true
             episode = try v.decodeIfPresent(String.self, forKey: .episode) ?? ""
+            recovery = try v.decodeIfPresent(PrivacyRecoveryEpisode.self, forKey: .recovery)
         }
     }
 
     struct Report: Decodable {
         let items: [Item]
         let total: Int
+        let complete: Bool?
+        let sourceHealth: [String: String]?
+        enum CodingKeys: String, CodingKey { case items, total, complete, sourceHealth = "source_health" }
+        var isComplete: Bool {
+            total >= 0 && total == items.count && complete != false
+                && !(sourceHealth?.values.contains(where: { $0 != "available" }) ?? false)
+        }
+        init(items: [Item], total: Int, complete: Bool? = nil, sourceHealth: [String: String]? = nil) {
+            self.items = items; self.total = total; self.complete = complete; self.sourceHealth = sourceHealth
+        }
+    }
+
+    enum FetchResult {
+        case report(Report)
+        case unavailable
+        var isComplete: Bool { if case .report(let report) = self { return report.isComplete }; return false }
+    }
+
+    static func read(_ result: CommandemExec.Result) -> FetchResult {
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let report = try? JSONDecoder().decode(Report.self, from: data), report.isComplete else { return .unavailable }
+        return .report(report)
     }
 
     /// `inbox --json` fans out `gh` across every registered repo to find PRs
@@ -87,10 +112,9 @@ enum CommandemInbox {
         includePRs ? ["inbox", "--json"] : ["inbox", "--json", "--no-prs"]
     }
 
-    static func fetch(commandemPath: String?, includePRs: Bool = true) async -> Report? {
+    static func fetch(commandemPath: String?, includePRs: Bool = true) async -> FetchResult {
         let r = await CommandemExec.capture(commandemPath: commandemPath, arguments(includePRs: includePRs))
-        guard let data = r.output.data(using: .utf8) else { return nil }
-        return decodeJSON(Report.self, from: data, context: "inbox")
+        return read(r)
     }
 }
 
@@ -114,9 +138,19 @@ struct InboxView: View {
     // unchanged -- the render doctrine's "the inbox... remains row-based,
     // deliberately not converted" applies exactly as before.
     var embedded: Bool = false
+    // Injected mounted controls can render the live projection without polling.
+    var refreshOnMount: Bool = true
     @Environment(\.dismiss) private var dismiss
 
-    @State private var items: [CommandemInbox.Item] = []
+    @State private var previewItems: [CommandemInbox.Item] = []
+    @State private var locallyRemoved: Set<String> = []
+    private var items: [CommandemInbox.Item] {
+        (preview == nil ? model.effectiveReviewProjection.items : previewItems).filter { !locallyRemoved.contains($0.id) }
+    }
+    private var recoveryStatus: String? { preview == nil ? model.effectiveReviewProjection.statusText : nil }
+    private var countLabel: String {
+        preview == nil ? model.effectiveReviewProjection.countLabel : "\(items.count)"
+    }
     @State private var loading = true
     @State private var highlight = 0
 
@@ -129,17 +163,29 @@ struct InboxView: View {
                 header
                 Divider()
             }
+            if let recoveryStatus {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(recoveryStatus).font(.caption).foregroundStyle(StatusPalette.warn)
+                    if model.privacyRecoveryInbox.mutationUnresolved {
+                        Button("Check review status") {
+                            Task { _ = await model.checkPrivacyRecoveryReviewStatus() }
+                        }
+                        .disabled(model.privacyRecoveryInbox.checkingReviewStatus)
+                    }
+                }
+                .padding(.horizontal).padding(.vertical, Space.sm)
+            }
             content
         }
         .frame(width: embedded ? nil : 580, height: embedded ? nil : 480)
         .frame(maxWidth: embedded ? .infinity : nil, maxHeight: embedded ? .infinity : nil)
-        .task { await refresh() }
+        .task { if refreshOnMount { await refresh() } }
     }
 
     private var embeddedActionBar: some View {
         HStack(spacing: 8) {
             if !items.isEmpty {
-                Text("\(items.count)")
+                Text(countLabel)
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.2)))
@@ -161,7 +207,7 @@ struct InboxView: View {
             Label("Review inbox", systemImage: "tray.full")
                 .font(.headline)
             if !items.isEmpty {
-                Text("\(items.count)")
+                Text(countLabel)
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.2)))
@@ -196,7 +242,7 @@ struct InboxView: View {
             Image(systemName: "checkmark.circle")
                 .font(.largeTitle)
                 .foregroundStyle(StatusPalette.good)
-            Text("Review inbox is clear")
+            Text(recoveryStatus == nil ? "Review inbox is clear" : "Review inbox is unavailable")
                 .foregroundStyle(.secondary)
             Text("Approvals, agent plans, finished runs, and PRs land here.")
                 .font(.caption)
@@ -245,7 +291,7 @@ struct InboxView: View {
 
     private func itemActions(_ it: CommandemInbox.Item,
                              isCurrent: @escaping () -> Bool) -> [InboxFocusedAction] {
-        InboxFocusedActions.actions(kind: it.kind, isCurrent: isCurrent) { id in
+        InboxFocusedActions.actions(kind: it.kind, recovery: it.recovery != nil, isCurrent: isCurrent) { id in
             switch id {
             case .deny: deny(it)
             case .allow: allow(it)
@@ -253,6 +299,7 @@ struct InboxView: View {
             case .openProject: openProject(it.project)
             case .openPR: openReview(it)
             case .reviewChanges: openChangeSurface(it)
+            case .reviewed: Task { _ = await model.reviewPrivacyRecovery(it.ref) }
             }
         }
     }
@@ -397,21 +444,21 @@ struct InboxView: View {
     // Optimistic removal so an acted item vanishes immediately; the next
     // refresh reconciles the authoritative list from the CLI.
     private func removeAndReindex(_ it: CommandemInbox.Item) {
-        items.removeAll { $0.id == it.id }
+        if preview == nil { model.privacyRecoveryInbox.removeOrdinaryItem(id: it.id) }
+        locallyRemoved.insert(it.id)
         if highlight >= items.count { highlight = max(0, items.count - 1) }
     }
 
     private func refresh() async {
         if let preview {
-            items = preview
+            previewItems = preview
             loading = false
             return
         }
         loading = true
-        if let report = await CommandemInbox.fetch(commandemPath: model.commandemPath) {
-            items = report.items
-            if highlight >= items.count { highlight = max(0, items.count - 1) }
-        }
+        await model.refreshEffectiveInbox(includePRs: true)
+        locallyRemoved = []
+        if highlight >= items.count { highlight = max(0, items.count - 1) }
         loading = false
     }
 }
@@ -453,7 +500,7 @@ private struct InboxRow: View, Equatable {
                     Text(d)
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(item.recovery == nil ? 1 : nil)
                         .truncationMode(.middle)
                 }
             }
@@ -472,6 +519,7 @@ private struct InboxRow: View, Equatable {
     }
 
     private var kindLabel: String {
+        if item.recovery != nil { return "PRIVACY" }
         switch item.kind {
         case "approval": return "APPROVAL"
         case "plan": return "PLAN"
@@ -482,6 +530,7 @@ private struct InboxRow: View, Equatable {
     }
 
     private var glyph: String {
+        if item.recovery != nil { return "hand.raised.slash.fill" }
         switch item.kind {
         case "approval": return "hand.raised.fill"
         case "plan": return "checklist"
@@ -495,6 +544,7 @@ private struct InboxRow: View, Equatable {
     // in the middle, blue for review/finished, matching the status palette
     // semantics used elsewhere.
     private var tint: Color {
+        if item.recovery != nil { return StatusPalette.warn }
         switch item.kind {
         case "approval": return StatusPalette.bad
         case "plan", "killed": return StatusPalette.warn

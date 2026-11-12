@@ -17,6 +17,30 @@ launcher = module("demo_workspace_launch")
 
 
 class DemoWorkspaceLaunchTests(unittest.TestCase):
+    def test_simulation_chat_is_exact_without_expanding_offline_demo(self):
+        for provider in ("claude", "codex", "gemini"):
+            args = ["chat", "--agent", provider, "--mode", "default", "Harbor Desk"]
+            self.assertFalse(cli.permitted(args))
+            self.assertTrue(cli.permitted(args, simulation=True))
+            for changed in [args + ["--workbench"], args[:-1] + ["Harbor Ops"],
+                            args[:4] + ["bypassPermissions", "Harbor Desk"],
+                            args[:-1] + ["--resume", "owner-session", "Harbor Desk"]]:
+                self.assertFalse(cli.permitted(changed, simulation=True), changed)
+        self.assertFalse(cli.permitted(["chat", "--agent", "grok", "--mode", "default", "Harbor Desk"], simulation=True))
+        self.assertFalse(cli.permitted(["model", "--sign-in"], simulation=True))
+        self.assertFalse(cli.permitted(["open", "--terminal", "Harbor Desk"], simulation=True))
+
+    def test_simulation_names_are_confined_to_the_actual_harbor_tab_namespace(self):
+        for provider in ("claude", "codex", "gemini"):
+            args = ["announce", "name", "ensure", "Harbor Desk", provider, "Harbor Desk\x01" + provider, "--json"]
+            self.assertTrue(cli.permitted(args, simulation=True))
+            self.assertFalse(cli.permitted(args))
+            for changed in [args[:3] + ["Owner Project"] + args[4:],
+                            args[:5] + ["Owner Project\x01" + provider, "--json"], args + ["--from", "claude"]]:
+                self.assertFalse(cli.permitted(changed, simulation=True))
+        self.assertTrue(cli.permitted(["announce", "name", "ls", "--json"], simulation=True))
+        self.assertFalse(cli.permitted(["announce", "--to", "@owner", "--yes", "Harbor Desk", "hello"], simulation=True))
+
     def test_real_local_reads_and_scoped_edits_are_admitted(self):
         for args in [["stream", "--interval", "3s"], ["projects", "dashboard", "Harbor Desk", "--json"],
                      ["roadmap", "--board", "--json"], ["week", "--json"],
@@ -24,6 +48,35 @@ class DemoWorkspaceLaunchTests(unittest.TestCase):
                      ["week", "--commit", "Harbor API@m-12345678"]]:
             with self.subTest(args=args):
                 self.assertTrue(cli.permitted(args))
+
+    def test_capture_readers_remain_read_only_and_scoped(self):
+        self.assertTrue(cli.permitted(["plan", "--json"]))
+        self.assertTrue(cli.permitted(["setup", "agents", "--json"]))
+        for args in [["plan", "--execute"], ["setup", "agents", "--install", "codex"],
+                     ["setup", "agents", "--smoke", "codex"], ["setup", "agents", "--sign-in", "claude"],
+                     ["setup", "--json"], ["setup", "agents", "--json", "Owner Project"]]:
+            with self.subTest(args=args):
+                self.assertFalse(cli.permitted(args))
+
+    def test_capture_history_reader_is_exact_and_has_no_provider_authority(self):
+        args = ["sessions", "--view", "--page", "--json", "--agent", "codex",
+                "--account", "default", "--session", "harbor-capture-history", "--limit", "40", "--", "Harbor Desk"]
+        self.assertTrue(cli.permitted(args))
+        for index, replacement in [(5, "claude"), (7, "work"), (9, "owner-session"),
+                                   (11, "5000"), (13, "Owner Project")]:
+            changed = list(args); changed[index] = replacement
+            with self.subTest(index=index):
+                self.assertFalse(cli.permitted(changed))
+        self.assertFalse(cli.permitted(args + ["--execute"]))
+
+    def test_overview_receipts_read_is_exact_and_cannot_dispatch(self):
+        args = ["queue", "--receipts", "--json", "--period", "30d", "--all-workspaces"]
+        self.assertTrue(cli.permitted(args))
+        for changed in [args + ["--execute"], args + ["Owner Project"],
+                        ["queue", "--receipts", "--json", "--period", "all", "--all-workspaces"],
+                        ["queue", "--json", "--period", "30d", "--all-workspaces"]]:
+            with self.subTest(args=changed):
+                self.assertFalse(cli.permitted(changed))
 
     def test_native_overview_and_news_use_the_actual_read_routes(self):
         self.assertTrue(cli.permitted(["projects", "dashboard", "Harbor Desk", "--json"]))

@@ -20236,6 +20236,16 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-0e31438d"
     title = "agents verb: mode flags now mutually exclusive (agentsModes table, agentsdef.go); exit 2 precise two-flag diagnostic (e.g. --source and --export are separate modes) instead of silently running the first-checked mode (coordinator probe 2026-10-21). check-findings/template-gate/outcome-gate/schedule-rule exports keep their existing Visit-based protections, byte-identical."
+    done = true
+
+  [[mission.task]]
+    id = "t-0cb48b55"
+    title = "U4 (claude, Swift): app consumes round 1 CLI fixes (skip rows, outcome not set up, import overwrite prompt, rename/delete, --check-name, verbatim errors)"
+    done = true
+
+  [[mission.task]]
+    id = "t-34b27636"
+    title = "U5 (claude, Go+Swift): Agent Builder field editor: agents --set (dry-run validate, --apply write via PatchProject), Edit tab, Save/Revert, design docs/design-agent-builder-editor.md"
 
   [[mission.comment]]
     text = "Root25: owner relaunch handoff explicitly authorizes A1 core, F1 TOML/YAML/JSON codec with maintained YAML dependency, and A2 Managed Agents fixture import/export. Source-only reviews complete; A1 applied in isolated workbench on 878496b9, runtime RED/GREEN and full Go gates pending. General D1-D10 approval, D7 permission edit mapping, provider execution and native UI remain outside this authorization."
@@ -22175,6 +22185,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-2839e151"
     title = "Publish exact admitted Operation lane/run state before provider entry"
+    done = true
+
+  [[mission.task]]
+    id = "t-bd148e93"
+    title = "Distinguish op draft preview from stored plans in staged, show and report text"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
@@ -22315,6 +22331,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-12 live-snapshot fix: real Plan 0.509s and op plan 0.362s (11 lanes) refute a slow/empty registry as the measured failure. Mounted RED: two loaded Table rows, zero selectable AX controls. Bounded window-scoped AX hit testing restores them; a second collision was the inspector and row sharing an identifier, now distinct. Explicit loading/failed/ready catalog permits a captured empty state and a one-Mission selection; absent/failed/never-finishing reads still fail. Original RED, interrupted compile and failed matching attempts retained; the native-wrapper hypothesis was refuted. Final 36 focused/adjacent methods pass, empty/selected offscreen captures inspected. No full live-snapshots, Release, install or owner App action claimed."
     at = "2026-11-12T21:53:31Z"
+
+  [[mission.comment]]
+    text = "2026-11-04 UTC: the operation in-flight and completion-cache unit was landed, normally installed and pushed as 036d80639f7ef04770cb1665191e51fc06e9fca1. The fresh full Go suite passed all 198 test packages (12 additional packages had no tests), with all 39 required operation and roadmap identities passing, and canonical verify-install returned 0 with no residual. The ordinary push full-Go hook and exact remote target were independently accepted; the existing App, actual producer, guides and owner endpoint were preserved without relaunch. Earlier full-run failures and the original expected-child-log classifier refusal remain recorded; no flake cause or real-provider/physical-UI proof is claimed. Evidence: codex-op155-demo-20261103/joint-final-push-actual-r1/FINAL.json."
+    at = "2026-11-04T04:20:02Z"
 
 [[mission]]
   id = "m-9a41596e"
@@ -26129,6 +26149,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-03 preview units U1-U4 built (not landed): definition key, read-only resolver, pure Project, swarm run preview + execute refusal. Review fixes: empty definition slot refused, role/account shown, conditional wording, engine never guessed, quarantined-newer library refused, content-free load errors, codex effort claims narrowed to minimal..high (xhigh/max/ultra unverifiable without a model call). Execution (U5+), S0 spike and the paid canary remain unapproved."
     at = "2026-11-03T23:30:13Z"
 
+  [[mission.comment]]
+    text = "Source-only readiness review at 661f8cedb: existing preview U1-U4 and approved design already present; execution U5+ and paid canary remain unapproved. Found source-traced model/effort precedence mismatch: merged template defaults reach ProjectContext as worker-explicit overrides, contrary to design section4.1. No runtime reproduction or fix claimed. Added docs/review-swarm-agent-teams-readiness.md with exact sources, eight preregistered opposition/healthy cases and execution-boundary checklist. No test/build/provider/app/land/push; independent review and runtime confirmation pending."
+    at = "2026-11-10T00:46:13Z"
+
 [[mission]]
   id = "m-3e8cf49c"
   title = "Work loop: plan, launch, watch, debrief (units 1-13)"
@@ -26813,26 +26837,35 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-97c5dc85"
     title = "Per-tab Persona picker in the chat tab menu: list agent definitions with persona.role; apply instructions/tools/role; next-turn effect with same-session restart for claude"
+    done = true
 
   [[mission.task]]
     id = "t-24f9d257"
     title = "Persona default Loadout: optional; Loadout stays separately switchable"
+    done = true
 
   [[mission.task]]
     id = "t-46bf6105"
     title = "Tests + live snapshot: switch persona mid-chat keeps history, role robot changes, no spend beyond the next turn"
+    done = true
 
   [[mission.task]]
     id = "t-ed8b5296"
     title = "Rename the security persona to Guardrails across app, CLI help and docs (e.g. 'Guardrails: Balanced'; keep the persona verb as an alias)"
+    done = true
 
   [[mission.task]]
     id = "t-7d7f6c23"
     title = "@ suggestions in the composer: list this project's chat tab names (announce names, with agent icon and role) and commands like @super, ordered by frequent use then the rest, filtered as you type; never auto-commit (Tab/Return/click accepts, Escape dismisses). Owner request 2026-11-12; build on the @ typing fix from batch 11."
+    done = true
 
   [[mission.comment]]
     text = "Owner 2026-11-12: name is Guardrails (not 'Security posture', rejected as sounding terrible). Task 1 now means: rename the security persona to Guardrails in app, CLI help and docs, e.g. 'Guardrails: Balanced'; keep the persona verb as an alias."
     at = "2026-11-12T10:30:50Z"
+
+  [[mission.comment]]
+    text = "claude-4 2026-11-12: built per-tab Persona (COMMANDEM_CHAT_PERSONA -> claude --append-system-prompt + --tools, next-turn same-session restart via pendingModelSwitch), Guardrails rename (persona verb kept, guardrails alias, gate extended), @ suggestions verified already complete. Open: persona default Loadout (task 2) and a live-snapshot capture (off-screen snapshots only); not landed."
+    at = "2026-11-12T16:18:45Z"
 
 [[mission]]
   id = "m-ff91ecf0"
@@ -26846,11 +26879,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-12 independent-audit revision, design only: owner allows bounded peer tasking, normal app/CLI confirm-once Start with --yes, and labelled Role-only members. Integrated three reviewer drafts after verifying pinned code. Chose per-turn unattended dispatch, output-stream sender attribution and Go session authority; ordinary-record bypass requires delivery fences, not env trust. Retained whole-Team pause and member/project/total budgets against contrary draft recommendations. Updated engine grades from agent/claude-4 live evidence, preserving negative resume results and open Claude/MCP/empty-list gaps. Contracts revised across findings 1-11; finding 3 containment and finding 11 usability remain partly open; known-red owner-marking/PTY Start, same-UID/wrapper containment, provider budget slack and route/reattach validation remain explicit. No Teams code, real turns, qualification or installation claimed."
     at = "2026-11-12T22:05:17Z"
 
+  [[mission.comment]]
+    text = "2026-11-12 owner decisions on the Teams design (docs/design-teams*.md on agent/codex-idle-tab-delivery, b7dd4e86c, under revision after an independent audit, /tmp/teams-audit): (1) store Teams in the existing swarm template store; (2) bounded background coordination, designed before any build; members may task each other inside an owner-started session (the old 'Tier-3 permanently refused' text is not an owner rule and gets reworded); (3) cross-project Teams in v1; (4) any engine may be a member: Claude gets the full persona (close the seam gaps first), other engines are Role-only with a visible 'instructions only, not enforced' label; (5) no Touch ID: Start is a confirmed app action or typed command, refused inside unattended runs and plugins. Audit findings still to close in the revision: bypass through plain announce, member spawn posture, one transport with pinned delivered bytes, enforceable limits (RunBudget.Reserve does not reserve, so a new ledger is needed), privacy relay, relaunch binding, missing controls. A separate investigation is checking Codex, Gemini CLI and Antigravity persona delivery."
+    at = "2026-11-12T19:37:52Z"
+
 [[mission]]
   id = "m-983e9ee8"
+  design = "docs/design-muse-adapter.md"
   title = "Meta Muse chat agent (experimental, MSP over muse serve)"
   status = "next"
-  design = "docs/design-muse-adapter.md"
   note = "Trigger: owner installed Muse Code CLI 1.4.15 and asked for it as a chat agent. Evidence: the schema the binary exports (internal/agents/testdata/muse/schema) and an offline echo-provider handshake show `muse serve` carries approvals (server approval/request answered by approval/decide) while `muse exec` has none, so serve is the only transport that can route approvals through Commandem's gate. Built and tested against a fake host validated against that exported schema; NO signed-in Muse turn has been run, so every behaviour claim is unverified until the live check task. Largest open risk: Muse's own LLM approval judge and saved rules can settle a request before Commandem sees it, and `muse serve` has no known flag to disable them (the exec-only --approval-judge flag is not accepted by serve; guessed -c keys were refused). Overlaps the older later-status Mission m-4384d1e9; reconcile when the live check lands."
   issue = 0
 
@@ -26909,6 +26946,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-fa4efbb6"
     title = "Update the bundled workbench brief module (internal/brief/modules_extra.go) to the pool wording so fresh installs match"
 
+  [[mission.task]]
+    id = "t-4842fc67"
+    title = "Fix workbench rm leaving the folder behind: 'Directory not empty' deregisters the workbench but keeps its folder (and a .git file pointing at a removed worktree). Seen 5 times on 2026-11-12 (claude-modelpicker, claude-notecards, claude-releasegate, claude-u2, codex-research). Make rm finish the folder removal, or keep the registry entry and report the leftover, never half-remove."
+
+  [[mission.task]]
+    id = "t-79b430c6"
+    title = "Make slot run wait in arrival order: on 2026-11-12 a Codex check waited through several openings while later submissions took the free slot (flock wakeups are not FIFO). Add a queue ticket so the earliest waiter gets the next slot, and show queue position in the wait line."
+
   [[mission.comment]]
     text = "Owner follow-up: six half-removals and older slot waiters bypassed by newcomers. Controlled real-Git late-write removal reproduces false success with directory left behind (red). Permission-denied ignored-output control already returns an error; Finder/Spotlight attribution remains unknown. Prepare folder-absence postcondition before registry/branch deletion, plus kernel-lock-owned FIFO tickets, real-process opposed ordering and wrapper lifecycle controls. No land, push or install."
     at = "2026-11-12T16:31:08Z"
@@ -26934,4 +26979,225 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Verified private fix: all UI-test app constructions use the scoped logging helper, and gesture setup now merges its launch environment. The unchanged 11-method gesture cohort passed with 0 failures/skips, XCTest records fell to zero (408 other records retained), actual app environment confirmed disable, and no new or changed crash reports appeared. Earlier full iPhone suite remains 42 passed, 0 failed, 1 regular-width sidebar skip; it is not relabelled as zero-volume. Paired unchanged method: 94567 XCTest records to zero, both passed. Historical 312387-record crash window is separate. Apple Feedback draft saved at docs/apple-feedback-xctest-ax-logging.md; not filed. No production logging change, owner-app install, land or push. Open limitations: regular-width check unverified on this phone destination, six earlier SwiftUI warnings unresolved, Apple callback root cause unknown. Evidence: codex-ios-ui-20261112-side-r1."
     at = "2026-11-12T16:14:17Z"
+
+[[mission]]
+  id = "m-3dc1eb60"
+  title = "Validate receipt failures and audit gate provenance"
+  status = "now"
+  note = "Owner approved 2026-11-05 after mutable receipt and unsupported gate claims. Literature: engineering validation. Census 177 registrations, 24 distinct gate contents, 29 inaccessible/invalid; Textem agent write traced, independent owner review unknown. Qualified healthy GREEN and acquittal overlay RED. S2 reader faults: 16/21 silent-or-success cells under broad disclosure metric. S1 raw JSONL forgery: 8/8 passing cells on four attacks and two readers; actual 500-line append silently evicts oldest. Evidence and invalid pilots retained in external research-receipts; no product fixes. Full matrix/UI and paid phases remain unrun; commit-only lane."
+  issue = 0
+
+[[mission]]
+  id = "m-a9021174"
+  title = "Use configured Gemini API keys and report rejected account evidence"
+  status = "done"
+  note = "WIP handed to coordinator: actual fake-receiver RED reproduced key route loss for unwatched default and named alias; watched route healthy. Shared key-only system-settings overlay passes focused agents controls. Account-status correction not implemented; JSONC policy refusal and non-Darwin/Linux read support remain explicit limitations. No real provider use or delivery. 2026-11-12 coordinator: closed as superseded by the working private-home Gemini route on main; the branch was backed up to /tmp/wb-audit and retired. The account-status correction was never built; reopen as new work if it is still wanted."
+  issue = 0
+
+[[mission]]
+  id = "m-2b6b315d"
+  title = "Refresh family-site media with isolated Harbor captures and current feature limits"
+  status = "now"
+  note = "Simulation outer admission committed18e115c6e; seven controls show zero owned-provider census before refused app launches, with a healthy owned-process opposite. Three Go resolver controls then reproduced accepting an unbound override without executing it. Simulation-only manifest/path/hash/mode/owner checks now precede all Claude/Codex/Gemini resolution and refuse installed fallback; four focused Go packages including14 invalid cases and ordinary behavior pass, with scoped vet. Three protocol replay programs now pass direct controls and actual isolated Claude/Codex/Gemini CLI turns. Fixed Build check/announce actions have red-first checks and13 replay controls;20 Python admission/replay controls pass. Native simulation admission and ordinary demo entry guards pass23 controls. A separate generated CLI wrapper passes24 admission/replay and11 route controls plus three real local proxy samples with actual Build checks and stored notes. A real app attempt then convicted the memory-only replay cursor: Codex starts a new app-server per turn. Bound completion journals and a nonblocking per-provider owner now pass29 combined Python controls, including18 replay controls. The no-capture native app probe now has one proper display-awake short-root pass: three genuine watcher deliveries, exact receiver digests/sessions and an actual two-test Build result. Native scope/read controls29 and adjacent announce controls57 pass. Earlier per-hop latency remains unexplained. A long-root approval-socket fallback is reported for a separate product fix; the fixture uses a short owned root and rejects fallback. Role/card/name adoption, visual readiness, captures and site approval remain open. Product per-tab Role and role color will be used after landed-build signal. No real provider or capture."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-2b6b31a1"
+    title = "Determine whether the project-header ghost strip affects the ordinary app"
+    note = "Open product question. Seeded terminal-sc2qa5kl shows the strip over both Chat and Overview headers in light and dark hero images and light saved history. Cause and ordinary-app reachability are unknown. Approved header omission is DEBUG capture-only; Same-build ordinary comparison attempted once after correcting a prelaunch packaging error: ordinary-live-0o8e9gf5 exited1 at the existing readiness predicate before capture, so ordinary-app presence remains unknown; no product rendering fix is claimed. Evidence and limits: docs/experiments/family-media-ghost-strip-question.md."
+
+  [[mission.task]]
+    id = "t-2b6b31a2"
+    title = "Restore options-choice parity in short and live-tail SwiftUI chat"
+    done = true
+    note = "Coordinator saw OPTIONS code card in terminal-ys340v52 hero. Source confirms assistant ChatMessageRow uses MarkdownText, whose code branch always uses CodeBlockView; the document renderer explicitly uses tappable optionChips. Four-message hero is entirely in the ordinary six-message SwiftUI tail. This is not an intentional non-latest policy or a special demo renderer. Upstream bc83802e6 now supplies shared-parser choices in the real SwiftUI row; adopted via2d92e1d56 and42 focused native controls pass. New hero pixel review and owner site approval remain pending. Evidence: codex-family-media-20261111-r1/OPTIONS_RENDERER_FINDING.md."
+
+  [[mission.task]]
+    id = "t-2b6b31a3"
+    title = "Keep requested interactive approval from degrading after socket setup failure"
+    note = "Product dependency discovered during the real simulated app exchange: a148-byte TMPDIR makes the derived permission socket exceed100 bytes, and the proxy emits a system notice then continues without its interactive hook. Short owned fixture root and explicit refusal close only the demo configuration. Source report also names the earlier guarded/power-mode branch for red/green review; no real outward tool or provider was run. Coordinator assigned product disposition. Evidence: codex-family-media-20261111-r1/CLAUDE_APPROVAL_SOCKET_FALLBACK.md."
+
+  [[mission.task]]
+    id = "t-2b6b31a4"
+    title = "Adopt current sender names and role cards before coordination media"
+    note = "The real sender metadata selected the alphabetically first old alias after Rename. Coordinator accepted this as a NameForPreferenceKey product bug and assigned the fix; old aliases must still route. Await the landed-build signal, then use actual per-tab planner/developer/reviewer settings and optional announce role propagation. No role, tab color, sender card or successful receipt is painted in the fixture. No capture yet."
+
+[[mission]]
+  id = "m-fd33d2a9"
+  title = "Retest live Antigravity approvals and conversation boundaries"
+  status = "done"
+  note = "Completed eight of twelve authorized real Antigravity turns. Default opposed deny/allow, exact-session history recall, inside/outside edit contrast and recognized SSH version-command denial passed. Plan write was auto-denied with no file, but vendor reports Plan flag inert: FAIL as a Plan-specific guarantee; native headless permission denial caused this result. All proxy exits zero/groups absent; no account or quota errors. CLI confirmation events only, no native App pixels or general security-readiness claim. Evidence: docs/antigravity-live-retest-20261110.md and codex-antigravity-live-retest-20261110-r1/RESULT.json."
+  issue = 0
+
+[[mission]]
+  id = "m-e9df65c8"
+  title = "Clarify privacy and tool-approval recovery"
+  status = "now"
+  note = "Privacy recovery: Go backend privately committed 3e8e497; native lifetime/counts/Reviewed follow-up prepared. Original Inbox assertions now pass unchanged with a measured host-scoped test reader; matching light/dark detail captures show full guidance. Normal native hooks pending; full qualification, install, historical Drive diagnosis and soak remain open."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner further reports no Inbox notification when privacy prevents project work. Source trace confirms typed chat privacy events are not directly gathered by Inbox; no pending approval is required for this failure class. Design now prioritizes one request-scoped blocked-action Inbox episode, actionable badge and exact-chat recovery, with deduplication, explicit resolution, private retention and no automatic grant/resend. First end-to-end RED must deliver a typed refusal and fail on missing Inbox entry; implementation and runtime checks remain pending."
+    at = "2026-11-10T00:56:53Z"
+
+  [[mission.comment]]
+    text = "Development checkpoint: original three-method sample stopped at private Foundation-home equality guard (instrument invalid; native1 retained). Bounded Foundation diagnostic reproduced path-spelling alias and an exact owned home. Identical-test corrected caller reached UI: two expected missing visible explanation assertions failed, existing privacy banner control passed, no unexpected failure/native1. Applied private explanation-only patch preserving all seven eligibility gates and byte-identical owner authorization method. Matching sample is prepared but UNRUN pending direct compiler scheduling. Inbox producer placement review found audit receipts precede saved override admission; final typed failure, not raw audit decision, must source actionable blockers. No installed fix, full suite, provider call, land or push."
+    at = "2026-11-10T01:15:17Z"
+
+  [[mission.comment]]
+    text = "Matching development result: identical three mounted methods allPASS/native0 (166.453s including compilation), same command/home/testbytes as valid RED2 plus healthy1. Busy and missing-connection explanations now visible; original running reply, draft and no implicit restart/resend checks pass. All seven eligibility predicates retained and authorization method byte-identical. Original invalid-home run and semanticRED retained. Private code only; normal source-commit hooks pending, no Inbox producer implemented, no full qualification/real-window capture/install/land/push or Ambulettes runtime acceptance."
+    at = "2026-11-10T01:20:44Z"
+
+  [[mission.comment]]
+    text = "Inbox development result: the reviewed three-method Go sample ran once with count1, jobs2/parallel2, test120s and parent900s. Literal exit1/16.489s: one expected PRIVACY_INBOX_BLOCKER_MISSING assertion after actual authenticated typed chat refusal, plus two healthy PASS (ordinary Allow and saved override with original RequireAck raw audit). No provider tripwire, signal, source drift or live App action. Original process/group absent; compiler window released. This convicts the missing final-refusal Inbox source, not the historical Drive rejection. Eligibility explanation separately committed as 0e942df35 with normal hooks PASS; still private/uninstalled. Concrete Inbox publisher/storage/lifetime/Reviewed proposal prepared for independent source review; no Inbox product treatment applied or next run queued. Full qualification, capture, privacy-mode lifecycle and delivery remain open."
+    at = "2026-11-10T01:43:16Z"
+
+  [[mission.comment]]
+    text = "Independent treatment review found three pre-adoption design blockers: Codex held-steer strips top-level recovery metadata, private native lifetime/count ownership was incomplete, and synchronous store operations lacked finite bounds. Original proposal/review and three exact RED controls retained unchanged. Revised source contract routes the typed failure to final steer emission, captures all constructor context, fixes one immutable episode per combined dispatch, names one native owner with lifetime/generation fences and merged native-only review counts, and specifies nonblocking storage plus a finite worker boundary with unknown persistence retained. Revision2 is under source review, not accepted or implemented; the worker and private lifetime bridge require opposing controls. No compiler job queued, Inbox product treatment, full suite, provider call, installed fix or delivery action."
+    at = "2026-11-10T01:54:22Z"
+
+  [[mission.comment]]
+    text = "Revision2 source review cleared typed steering delivery and native episode lifetime/count ownership; revision3 explicitly limits active/unknown worker slots to one per parent process and discloses unconfirmed reparenting/reaping after startup exit, without adding a supervisor. Reviewed design permits pure source preparation only. Added internal/privacyrecovery immutable descriptor, captured private/unknown retention, separate publication state and pure exact-ID ephemeral Reviewed reducer with eight opposing source controls. Independent model source review clear; all runtime remains UNRUN pending concrete caller review and peer window. No store, worker, publisher, wire or native consumer is implemented; original three-method missing-Inbox RED unchanged. Source formatted and diff-check clean, not compiled or installed. No full suite, provider call, land or push."
+    at = "2026-11-10T02:09:27Z"
+
+  [[mission.comment]]
+    text = "Pure recovery model development sample closed naturally: literal Go0/0.762s, eight top-level controls plus17 subcases (25 unique IDs) allPASS, noFAIL/SKIP/signals, reviewed config byte-exact, source/HEAD unchanged, original process/group absent, private support/profile unchanged. Original assert-based caller remained UNRUN; narrow explicit optimization refusal was independently bound before the sole invocation. This validates descriptor/retention/pure ephemeral Reviewed only, not the missing Inbox behavior. Original chat-to-Inbox RED remains unchanged and unrepaired. Compiler released/no next run queued. Store, worker, final publisher, wire, native lifetime/count/action integration, captures, full qualification and delivery remain open; no installed fix/provider action."
+    at = "2026-11-10T02:20:10Z"
+
+  [[mission.comment]]
+    text = "The working privacy-to-Inbox integration now matches the original missing-entry regression: all three unchanged controls and five receiver/health controls PASS in16.35s, including admitted-override and ordinary-allow opposites. Package store/process controls PASS35 methods92 IDs in2.33s: unsafe sources, strict JSON, idempotent review, capacity and finite unknown-slot ownership. Typed final-only publication preserves Codex handoffs and mixed-input identity; private native lifetime, merged counts and Reviewed/status actions are source-prepared, native verification still OPEN. No grants or resends; original negatives retained. No full qualification, installation or owner App action. Evidence: inbox-refusal-controls-r1/working-integration-go-r1."
+    at = "2026-11-10T03:09:52Z"
+
+  [[mission.comment]]
+    text = "Private working integration: store35methods/92IDs, originalInbox3+receiver5, publisher18/46IDs, contract25/214events and40generatedartifacts plus scopedvet pass. Additional Next named-health RED and strict timing-key negative are retained; matching9methods/11events pass. Native initial169PASS+3captureguardFAIL retained, corrected caller+modern observer gives Home/unknownreviewPASS; Inbox still2 AX assertionsFAIL. All6 light/dark captures inspected; title+Reviewed visible. One owned nonkey/nonmain offscreen diagnostic actualframe(-10000,-10000,720,600) passed guards but same2FAIL, refuting simplevisibility; no productguess/assertionwaiver/retry. Investigating measured AXgetter/treeboundary next. Private/uncommitted integration, fullqualification/install/soak and historicalDriveprompt remain unverified."
+    at = "2026-11-10T04:22:25Z"
+
+  [[mission.comment]]
+    text = "Private checkpoint separates verified Go backend from native presentation: store35/92 IDs, Inbox8, publisher18/46 IDs, Next9 and contract/vet pass. Original missing-Inbox negative retained. Synthetic720-point matching captures show full286-character recovery guidance and ordinary-row density; shared stock pure ScrollView healthy control fails, so no Inbox AX cause/fix is claimed. Native source, full qualification, installation, historical Drive diagnosis and soak remain open."
+    at = "2026-11-10T05:07:07Z"
+
+  [[mission.comment]]
+    text = "Native source follow-up preserves private lifetime and unknown saved-review ownership, shares merged Inbox/NeedsYou/Home counts and fixed Go transitions, and wraps only typed recovery details. Original Inbox method passes after fixture-only scoped hit-test reader correction; no product accessibility treatment, full navigation or owner-App claim. Prior failed captures/AX/control runs retained. Backend normal hooks passed at 3e8e497; native normal hooks and delivery remain separate."
+    at = "2026-11-10T05:42:00Z"
+
+[[mission]]
+  id = "m-0195dde5"
+  title = "Handle MCP input requests with explicit typed consent"
+  status = "now"
+  note = "Owner trigger: missing Accept/Deny prevented a tool action and isolated demo access. The real adapter control reproduced JSON-RPC method-not-found for four MCP cases while ordinary command approval passed. Add bounded schema-bound input, explicit Accept/Decline/Cancel, no standing or Full-autonomy consent, and lifecycle cleanup. Actual production requestedSchema was not retained; device verification remains unsupported rather than fabricating proof."
+  issue = 0
+
+  [[mission.comment]]
+    text = "The adapter reproduced unsupported MCP interactions before command approval. Typed consent now supports bounded flat forms and explicit URL acknowledgement with Accept/Decline/Cancel; scopes and Full autonomy cannot substitute for consent. Fifty selected Go methods and seventy-four subcases, generated-client parity and scoped vet passed. Native card renders were inspected; the original native failure remains recorded. An owned two-arm calibration proved its live-pipe reader withheld bytes until EOF; the four failed methods then passed with only the fixture reader and expectation bookkeeping corrected. Normal private hooks and release qualification remain separate. Open: integration/install and original tool recovery, device-authenticated proof requests, and remote typed-form interaction. No production request schema or live recovery is claimed."
+    at = "2026-11-10T14:55:40Z"
+
+  [[mission.comment]]
+    text = "Batch 13 regression: recovery store required a 0700 shared support root, rejecting ordinary 0755 installs and missing read roots; TestMain root creation also broke two empty-HOME subprocess controls. Red controls reproduced 0755/missing reads, add-to-inbox exit one and both HOME failures. Parent validation now requires current uid, a real directory and no group/world write; missing read roots are empty without creation. Store subdirectory remains 0700 and files 0600 with descriptor-relative checks unchanged. All privacyrecovery tests, fresh add/inbox, six named Inbox regressions and both HOME lifecycle tests pass. Original red and stale missing-root expectation failures retained. Private source fix only; full batch qualification and installed recovery remain coordinator-owned."
+    at = "2026-11-12T17:34:49Z"
+
+[[mission]]
+  id = "m-a78cf336"
+  title = "One consistent needs-you count across Home, sidebar, bell, Overview and Monitor; Settings layout"
+  status = "now"
+  note = "Trigger: five surfaces showed 8/10/8/nothing/82 for what needs the owner. Evidence and mapping: docs/design-needs-you-count.md."
+  issue = 0
+
+[[mission]]
+  id = "m-90238485"
+  title = "Run any agent through the runner, conductor, operations and swarms under one seam"
+  status = "now"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-acb7b1a4"
+    title = "S1 refuse tool-less local on every execute seam"
+    done = true
+
+  [[mission.task]]
+    id = "t-c61ec473"
+    title = "S2 shared newEngineTurn seam, Claude argv byte-identical"
+    done = true
+
+  [[mission.task]]
+    id = "t-8c801b46"
+    title = "S3 record the real posture in run, queue, receipt, debrief"
+    done = true
+
+  [[mission.task]]
+    id = "t-17a1ffab"
+    title = "S4 truthful confirmation and disclosure text per engine"
+    done = true
+
+  [[mission.task]]
+    id = "t-83e37ab3"
+    title = "S5 D1 budget refusal, D2 goose/antigravity refusal, D3 approve keeps gate, D4 op lane gate"
+    done = true
+
+  [[mission.task]]
+    id = "t-2163b031"
+    title = "S6 CLAUDE.md and design doc"
+    done = true
+
+  [[mission.task]]
+    id = "t-7d201ee6"
+    title = "S7 real-engine canary plan (not run)"
+    done = true
+
+[[mission]]
+  id = "m-f7807ca9"
+  title = "Chat tab Persona on Gemini CLI, Codex and Antigravity"
+  status = "now"
+  note = "Trigger: the tab Persona reached only Claude; Teams needs instructions and tool limits on every member. Evidence: docs/data-persona-live-checks.md (18 real turns) and docs/design-persona-engines-spike.md. Build: per-engine delivery seam (internal/agents/personadelivery.go), enforcement label on the chat hello, Swift notice and tooltip. Gemini enforced on the API-key route only; Codex app-server new-thread instructions plus inject_items swaps; Codex exec persona at creation only; Antigravity persona only at conversation creation."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-ffc7c567"
+    title = "Gemini CLI: overlay GEMINI.md plus generated --policy on the API-key route; OAuth stays Role-only"
+    done = true
+
+  [[mission.task]]
+    id = "t-0333b828"
+    title = "Codex app-server: developerInstructions on new threads, inject_items swaps, config limits, untrusted approvals"
+    done = true
+
+  [[mission.task]]
+    id = "t-102526e9"
+    title = "Codex exec: persona at session creation via -c, features limits on resume, change refused"
+    done = true
+
+  [[mission.task]]
+    id = "t-b64700f5"
+    title = "Antigravity: agent file plus --agent at conversation creation; open-chat pick offers a new conversation"
+    done = true
+
+  [[mission.task]]
+    id = "t-e715cb6f"
+    title = "Claude: refuse unresolved slug, no Bash(pattern) widening, empty allow-list is no tools, strip MCP"
+    done = true
+
+  [[mission.task]]
+    id = "t-ccc42c2b"
+    title = "Docs: live-check data, spike report, CLAUDE.md multi-agent proxy persona facts"
+    done = true
+
+[[mission]]
+  id = "m-fdb0c46e"
+  title = "Make Gemini CLI and Antigravity distinguishable in agent pickers"
+  status = "now"
+  note = "Trigger: owner reports users confuse Gemini (google gemini terminal CLI) with Antigravity (google agy app). Change: label 'Gemini CLI' from one display source, Go-catalog summary per agent (clis --catalog --json), pickers hide uninstalled agents with a Show all toggle."
+  issue = 0
+
+[[mission]]
+  id = "m-a560eb17"
+  title = "Stop the announce history prune burning a core; make the render log trustworthy"
+  status = "now"
+  issue = 0
+# <<< commandem roadmap <<<
+
+[[mission]]
+  id = "m-0050bb9d"
+  title = "Runs and health on one screen: Go groundwork"
+  status = "now"
+  note = "Owner-approved step 1 of /tmp/design-review/06-runs-monitor-one-screen.md: regrade observe hygiene, reconcile Go/Swift action counts with batch 15 f83beed42, and preserve origin health-signal provenance across enqueue/launch/approve/retry/receipts. Go-first source and red/green focused checks only; no land, push, installation or UI redesign."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -19,6 +19,7 @@ package claudebin
 
 import (
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/simulation"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -131,6 +132,12 @@ var candidates = func() []string {
 // A set-but-nonexistent value falls THROUGH to the normal search rather than
 // hard-failing, so a stale override can't silently break chat.
 func Path() string {
+	if path, enabled, err := simulation.Resolve("claude"); enabled {
+		if err != nil {
+			return ""
+		}
+		return path
+	}
 	if p := strings.TrimSpace(os.Getenv("COMMANDEM_CLAUDE_BIN")); p != "" && isExecutable(p) {
 		return p
 	}

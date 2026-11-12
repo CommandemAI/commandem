@@ -144,19 +144,15 @@ func runnerRole(cfg registry.ProjectConfig, run *agents.AgentRun, autoExec bool)
 	return resolveTaskRunRole(cfg, kind, run.Task, run.Agent, run.Model, "")
 }
 func roleWorkerTurn(r roleRow, project, dir, effort string, mem int, allowWeb bool, allow []string) func(context.Context, string, string) (string, string, float64, error) {
-	if effort == "" {
-		effort = r.Effort
-	}
 	return func(ctx context.Context, task, resume string) (string, string, float64, error) {
-		ctx = autopilotProviderBudget(ctx, r.Agent)
-		if r.Agent == "claude" {
-			return agents.RunTurnWithAccount(ctx, dir, task, "bypassPermissions", r.Model, effort, resume, mem, allowWeb, allow, r.Account, r.accountHome)
-		}
-		a, err := resolveAutopilotAgent(r.Agent)
+		// Callers admitted this exact route (with its real verifier) before any
+		// worktree or run record existed; here we only resolve the engine.
+		et, err := newEngineTurn(engineTurnSpec{Row: r, Project: project, Surface: engineSurfaceFanout, Phase: engineExecute,
+			AllowWeb: allowWeb, Allow: allow, Preadmitted: true}, "bypassPermissions")
 		if err != nil {
 			return "", "", 0, err
 		}
-		return agents.UnattendedTurnWithAccount(ctx, a, project, dir, r.Model, effort, task, resume, r.Account, r.accountHome)
+		return et.Worker(dir, effort, mem)(ctx, task, resume)
 	}
 }
 
@@ -239,7 +235,8 @@ func roleEscalation(cfg registry.ProjectConfig, dir, verify string, mem int, all
 		if err != nil {
 			return "", "", 0, fmt.Errorf("super Profile: %w", err)
 		}
-		if err := validateAgentFlags(r.Agent, false, allowWeb, allow, nil, verify, false); err != nil {
+		if _, err := admitEngine(engineAdmission{Agent: r.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
+			AllowWeb: allowWeb, Allow: allow, Verify: verify}); err != nil {
 			return "", "", 0, err
 		}
 		fmt.Fprintln(os.Stderr, "commandem: worker requested escalation; running one super turn, then returning to worker")

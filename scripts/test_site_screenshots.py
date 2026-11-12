@@ -122,6 +122,25 @@ class ScreenshotTests(unittest.TestCase):
             shots.copy_screenshots(self.root, self.urls)
         self.assertTrue(unknown.exists(), "build must not delete an unknown output to hide the failure")
 
+    def test_retired_capture_archives_are_not_published_or_accepted_as_urls(self):
+        # Keep the originals locally without reopening publication by tree glob.
+        retired = [stem + suffix for stem in (
+            "20261105-usage", "20261105-launch-card", "20261105-debrief")
+            for suffix in (".png", ".webp")]
+        for name in retired:
+            (self.root / "gallery/shots" / name).write_bytes(b"retained archive:" + name.encode())
+        self.publish()
+        for name in retired:
+            self.assertEqual((self.root / "gallery/shots" / name).read_bytes(),
+                             b"retained archive:" + name.encode())
+            self.assertNotIn(name, self.urls, "retired capture must not enter publication aliases")
+            self.assertFalse((self.root / "dist/shots" / name).exists())
+            with self.assertRaises(ValueError):
+                shots.version_screenshots(self.root, '<img src="./shots/' + name + '">')
+        self.assertTrue((self.root / "dist/shots" / self.png).is_file(),
+                        "the active Plan opposite remains published")
+        self.assertEqual(self.errors(), [])
+
     def test_source_and_destination_symlinks_are_refused(self):
         other = self.root / "private-file"
         other.write_bytes(b"private fixture")
@@ -219,7 +238,9 @@ class ScreenshotAppearanceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.metadata = json.loads(CAPTURE_METADATA_PATH.read_text())["assets"]
-        cls.published = sorted(p.name for p in SHOTS_DIR.glob("*.png"))
+        # Publication follows the explicit allowlist, not all locally retained
+        # archive files. Pipeline tests separately reject unreviewed URLs/outputs.
+        cls.published = sorted(name for name in shots.SCREENSHOTS if name.endswith(".png"))
 
     def test_metadata_covers_exactly_the_published_png_set(self):
         # A non-vacuous gate needs an entry for every real file -- a missing

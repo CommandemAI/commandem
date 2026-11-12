@@ -532,9 +532,7 @@ struct CommandemWindowView: View {
     }
     // needsYouBadgeCount: the ONE titlebar/overflow-menu/Home badge number
     // (NeedsYouCount.badge's doc comment has the full trigger/mechanism).
-    private var needsYouBadgeCount: Int {
-        NeedsYouCount.badge(pendingApprovals: model.pendingApprovals.count, reviewTotal: model.reviewTotal)
-    }
+    private var needsYouBadgeCount: Int { model.needsYouBadgeCount }
     @State private var initialReviewID: String?
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
     @State private var workPane: WorkPane?
@@ -1794,12 +1792,13 @@ struct CommandemWindowView: View {
                    AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
                    AnyHashable(homeActive), AnyHashable(selectMode)]
         key.append(contentsOf: Self.titlebarNotificationKey(
-            count: needsYouBadgeCount, active: needsYouActive))
+            count: needsYouBadgeCount, active: needsYouActive,
+            complete: model.effectiveReviewProjection.isComplete))
         key.append(contentsOf: [
             AnyHashable(sidebarActivity.rawValue),
             AnyHashable(roadmapCompanionProject != nil),
             AnyHashable(model.pendingApprovals.count),
-            AnyHashable(model.reviewTotal ?? -1),
+            AnyHashable(model.effectiveReviewTotal ?? -1),
             AnyHashable(hostAccentName), AnyHashable(hostThemeGen),
             AnyHashable(savedViews.revision),
             AnyHashable(showSavedViews),
@@ -1811,8 +1810,8 @@ struct CommandemWindowView: View {
     /// new root when its key changes. Keep the Notifications values explicit so
     /// clearing the count or opening/closing the center cannot leave stale bell
     /// chrome until some unrelated project/window change occurs.
-    static func titlebarNotificationKey(count: Int, active: Bool) -> [AnyHashable] {
-        [AnyHashable(active), AnyHashable(count)]
+    static func titlebarNotificationKey(count: Int, active: Bool, complete: Bool = true) -> [AnyHashable] {
+        [AnyHashable(active), AnyHashable(count), AnyHashable(complete)]
     }
 
     // The primary pane's identity/value key: reassign the isolated rootView
@@ -2383,8 +2382,10 @@ struct CommandemWindowView: View {
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             Divider()
+            // 190pt nav + a 720pt form: wide enough that no label wraps and no
+            // popup value truncates, narrow enough to stay readable.
             SettingsWindowView(model: model)
-                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: 920, alignment: .leading)
                 .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2923,7 +2924,7 @@ struct CommandemWindowView: View {
         settingsActive = false
         needsYouTab = tab ?? NeedsYouTab.defaultTab(
             pendingApprovals: model.pendingApprovals.count,
-            reviewTotal: model.reviewTotal,
+            reviewTotal: model.effectiveReviewTotal,
             notificationCount: model.notificationCount)
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = true }
     }
@@ -3126,7 +3127,7 @@ struct CommandemWindowView: View {
             Picker("", selection: $filter) {
                 Text("All").tag(SidebarFilter.all)
                     .accessibilityIdentifier("commandcenter.sidebar.filter.all")
-                Text("Attn (\(visible(model.attentionProjects).count))").tag(SidebarFilter.attention)
+                Text("Needs you").tag(SidebarFilter.attention)
                     .accessibilityIdentifier("commandcenter.sidebar.filter.attention")
                 Text("Active (\(visible(model.activeProjects).count))").tag(SidebarFilter.active)
                     .accessibilityIdentifier("commandcenter.sidebar.filter.active")
@@ -3268,6 +3269,20 @@ struct CommandemWindowView: View {
         // Same token as the list below it (themedListBackground(.sidebar)), so
         // the skin now reads as one continuous column.
         .background(windowDragArea.themedSurface(.sidebar, fallback: .bar))
+    }
+
+    /// One line under the filter naming BOTH numbers (items and projects), read
+    /// from the same `model.needsYou` value as Home's card and the badge.
+    @ViewBuilder private var sidebarNeedsYouLine: some View {
+        if let line = model.needsYou.sidebarLine {
+            Text(line)
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+                .padding(.horizontal, Space.md).padding(.bottom, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(NeedsYouSummary.windowNote)
+                .accessibilityIdentifier("commandcenter.sidebar.needsyou-line")
+        }
     }
 
     // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
@@ -3504,12 +3519,14 @@ struct CommandemWindowView: View {
             } label: {
                 NotificationBadgeIcon(
                     count: needsYouBadgeCount,
-                    active: needsYouActive)
+                    active: needsYouActive,
+                    countIsLowerBound: !model.effectiveReviewProjection.isComplete)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(needsYouActive ? Color.accentColor : .secondary)
             .accessibilityIdentifier("commandcenter.toolbar.needsyou")
-            .help("Inbox: approvals, review, and notification history in one ranked, inline-actionable stream. Cmd-Shift-B")
+            .help(model.effectiveReviewProjection.statusText
+                ?? "Inbox: approvals, review, and notification history in one ranked, inline-actionable stream. Cmd-Shift-B")
             .contextMenu {
                 Button("Open Inbox") { openNeedsYou() }
                 Button("Approvals") { openNeedsYou(.approvals) }
@@ -3696,8 +3713,8 @@ struct CommandemWindowView: View {
                         }, dropPinned: false))
                 }
                 if filter == .all || filter == .attention {
-                    section("Needs attention",
-                            arrange(visible(model.attentionProjects), dropPinned: true))
+                    section("Needs you",
+                            arrange(visible(model.needsYouProjects), dropPinned: true))
                 }
                 if filter == .all || filter == .active {
                     section("Active",
@@ -3736,7 +3753,9 @@ struct CommandemWindowView: View {
         }
         // The sidebar's own menu (controls + filter field) at the top of its
         // column.
-        .safeAreaInset(edge: .top, spacing: 0) { sidebarMenu }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) { sidebarMenu; sidebarNeedsYouLine }
+        }
         .themedListBackground(.sidebar)
         .safeAreaInset(edge: .bottom) {
             if selectMode { bulkBar }
@@ -4414,6 +4433,16 @@ struct CommandemWindowView: View {
                 }
             case "add": showingAdd = true
             case "project:next": stepSelection(1)
+#if DEBUG
+            // Existing live-snapshot driver: these commands affect only its
+            // isolated seeded window, never an ordinary app or owner state.
+            case "seededCapture:split" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
+                homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
+                closeWorkPane()
+                if let sel = selection { pinSecondPane(sel) }
+            case "seededCapture:single" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
+                hideSecondPane()
+#endif
             case "toggleSecondPane": toggleSecondPane()
             case "newChatTab": addNewChatTab()
             case "chatTab:close": CloseTabShortcut.performCurrent()
@@ -6599,6 +6628,7 @@ struct ProjectDetailView: View {
     /// Passive global name list; never guess from caption, provider or session.
     private func chatTabNameLookup(_ id: Int) async -> ChatTabNameLookup? {
         guard let before = chatTabNameIdentity(id) else { return nil }
+        ChatPersonaCatalog.shared.refreshIfStale(path: model.commandemPath, project: project.name)
         let result = await ChatTabNameReader.shared.lookup(commandemPath: model.commandemPath,
             project: project.name, preferenceKey: chatNamespace(id), forceRefresh: true)
         guard chatTabNameIdentity(id) == before else { return nil }
@@ -6640,7 +6670,31 @@ struct ProjectDetailView: View {
             id == tabs.selected ? selectedEffort
                 : ChatEffortPrefs.effort(for: project.name, agent: agentFor(id),
                                         preferenceKey: chatNamespace(id))
-        }, label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
+        }, personaDetail: chatTabPersonaDetail,
+        label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
+    }
+
+    /// Tab chip tooltip lines for the tab's Persona: the picked persona and the
+    /// enforcement label its engine reported on its last hello (kept out of
+    /// chatTabItems' expression to stay under the type-check ceiling).
+    private func chatTabPersonaDetail(_ id: Int) -> String? {
+        guard let slug = ChatTabPersonaPrefs.slug(project: project.name, preferenceKey: chatNamespace(id)) else { return nil }
+        let title = ChatPersonaCatalog.shared.options.first { $0.slug == slug }?.title ?? slug
+        let chat = chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))
+        // Only a hello for THIS slug describes the persona the tab now shows.
+        let label = chat?.personaSlug == slug ? chat?.personaLabel : nil
+        return ChatTabPersonaMenu.chipDetail(title: title, label: label)
+    }
+
+    /// Approved capture-only omission while the ghost-strip cause is unknown.
+    /// The normal app and ordinary seeded demo retain this complete row.
+    private var captureOmitsProjectHeader: Bool {
+        #if DEBUG
+        return SeededDemoWorkspace.context != nil
+            && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1"
+        #else
+        return false
+        #endif
     }
 
     var body: some View {
@@ -6656,49 +6710,51 @@ struct ProjectDetailView: View {
             // the title's trailing space was otherwise empty, and a path
             // shown permanently was lower value than one hover away). The
             // path survives as a tooltip and remains text-selectable there.
-            HStack(spacing: Space.md) {
-                Text(project.name).font(.title2).bold()
-                    .lineLimit(1).layoutPriority(1)
-                    .projectTitleReserve(project.name)
-                    .help(project.workingDir)
-                    .accessibilityValue(project.workingDir)
-                // Layout priority 2, with the name holding a reserved minimum
-                // (projectTitleReserve): the bar steps down to icons rather than
-                // squeeze the name hard, and the other header controls' minimum
-                // widths come off what the bar is proposed.
-                ProjectTabBar(chat: activeChat, project: project.name, tab: $state.tab)
-                    .layoutPriority(2)
-                Spacer()
-                LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
-                                   targetLabel: project.name) {
-                    localCommentTarget = .project(project.name)
+            if !captureOmitsProjectHeader {
+                HStack(spacing: Space.md) {
+                    Text(project.name).font(.title2).bold()
+                        .lineLimit(1).layoutPriority(1)
+                        .projectTitleReserve(project.name)
+                        .help(project.workingDir)
+                        .accessibilityValue(project.workingDir)
+                    // Layout priority 2, with the name holding a reserved minimum
+                    // (projectTitleReserve): the bar steps down to icons rather than
+                    // squeeze the name hard, and the other header controls' minimum
+                    // widths come off what the bar is proposed.
+                    ProjectTabBar(chat: activeChat, project: project.name, tab: $state.tab)
+                        .layoutPriority(2)
+                    Spacer()
+                    LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
+                                       targetLabel: project.name) {
+                        localCommentTarget = .project(project.name)
+                    }
+                    // All-passing checks are non-actionable status, so they ride
+                    // in the header's empty right side rather than burning a row
+                    // above the tabs. Failing checks get their own row below.
+                    if let checks = project.checkResults, !checks.isEmpty,
+                       checks.allSatisfy({ $0.ok }) {
+                        // Icon-only: the count + names live in the hover tooltip, not
+                        // a text label.
+                        Image(systemName: "checkmark.seal.fill")
+                            .foregroundStyle(StatusPalette.good)
+                            .font(.caption)
+                            .contentShape(Rectangle())
+                            .help("\(checks.count) passing: " + checks.map(\.name).joined(separator: ", "))
+                            .accessibilityLabel("\(checks.count) checks passing: "
+                                + checks.map(\.name).joined(separator: ", "))
+                    }
+                    if let trailing { trailing }
                 }
-                // All-passing checks are non-actionable status, so they ride
-                // in the header's empty right side rather than burning a row
-                // above the tabs. Failing checks get their own row below.
-                if let checks = project.checkResults, !checks.isEmpty,
-                   checks.allSatisfy({ $0.ok }) {
-                    // Icon-only: the count + names live in the hover tooltip, not
-                    // a text label.
-                    Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(StatusPalette.good)
-                        .font(.caption)
-                        .contentShape(Rectangle())
-                        .help("\(checks.count) passing: " + checks.map(\.name).joined(separator: ", "))
-                        .accessibilityLabel("\(checks.count) checks passing: "
-                            + checks.map(\.name).joined(separator: ", "))
-                }
-                if let trailing { trailing }
+                // Owner, 2026-10-06: "too much wasted spacing... should be much
+                // tighter... same height as the sidebar menu." The unqualified
+                // .padding() applied SwiftUI's full default inset on all four
+                // sides (~16-20pt); the sidebar's own ProjectRow carries NO
+                // extra padding of its own at all. This does not fully close the
+                // gap on its own -- .title2 is an inherently taller glyph than
+                // the sidebar's row text -- but it removes the padding most of
+                // the excess height actually was.
+                .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             }
-            // Owner, 2026-10-06: "too much wasted spacing... should be much
-            // tighter... same height as the sidebar menu." The unqualified
-            // .padding() applied SwiftUI's full default inset on all four
-            // sides (~16-20pt); the sidebar's own ProjectRow carries NO
-            // extra padding of its own at all. This does not fully close the
-            // gap on its own -- .title2 is an inherently taller glyph than
-            // the sidebar's row text -- but it removes the padding most of
-            // the excess height actually was.
-            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
 
 			if let budget = project.tokenBudget, budget.limit > 0 {
 				VStack(alignment: .leading, spacing: 5) {

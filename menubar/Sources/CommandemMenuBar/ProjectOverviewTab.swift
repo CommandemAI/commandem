@@ -24,7 +24,7 @@ enum OverviewExtrasLoader {
                              onAttribution: (@MainActor (String?) -> Void)? = nil) async -> OverviewSource<[OverviewReceipt]> {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
                                             ["queue", "--receipts", "--json", "--period", "30d", "--all-workspaces"], timeout: 30)
-        guard r.ok else { return .unavailable("run receipts could not be read") }
+        guard r.ok else { return .unavailable("Run receipts could not be read.") }
         let text = r.output
         let selection = await Task.detached(priority: .utility) { () -> OverviewReceiptSelection? in
             guard let data = text.data(using: .utf8),
@@ -179,6 +179,17 @@ struct ProjectOverviewTab: View {
         .frame(height: 36)
     }
 
+    /// The page's Needs you rows ARE this project's rows of the one shared list
+    /// (model.needsYou), so it can never say "Nothing needs you" while the
+    /// sidebar, Home and the badge count this project. The saved dashboard's
+    /// own list only stands in until the shared list is known.
+    private func liveNeeds(_ m: ProjectOverviewModel) -> ProjectOverviewModel {
+        guard let rows = OverviewNeeds.live(model.needsYou, project: project) else { return m }
+        var out = m
+        out.needsYou = rows
+        return out
+    }
+
     // MARK: body
 
     @ViewBuilder private var content: some View {
@@ -191,7 +202,7 @@ struct ProjectOverviewTab: View {
                         .padding(.horizontal, Space.lg).padding(.top, Space.sm)
                 }
                 ScrollView {
-                    ProjectOverviewContent(model: built.filtered(by: query), width: width, open: open)
+                    ProjectOverviewContent(model: liveNeeds(built).filtered(by: query), width: width, open: open)
                         .equatable()
                         .padding(Space.lg)
                 }

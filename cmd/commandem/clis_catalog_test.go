@@ -113,3 +113,37 @@ func TestClisCatalogExecuteBypassesStartup(t *testing.T) {
 		t.Fatal("ordinary startup control did not migrate preferences", err)
 	}
 }
+
+// The catalog exposes the additive display fields the pickers render:
+// "Gemini CLI" as the agent label and a non-empty summary for every agent,
+// with routing ids untouched.
+func TestClisCatalogCarriesLabelAndSummary(t *testing.T) {
+	root := newRootCmd()
+	var out, diagnostics bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&diagnostics)
+	root.SetArgs([]string{"clis", "--catalog", "--json"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Catalog []struct {
+			ID      string `json:"id"`
+			Label   string `json:"label"`
+			Summary string `json:"summary"`
+		} `json:"catalog"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &wire); err != nil {
+		t.Fatal(err)
+	}
+	labels := map[string]string{}
+	for _, agent := range wire.Catalog {
+		if agent.Summary == "" {
+			t.Errorf("%s: empty summary", agent.ID)
+		}
+		labels[agent.ID] = agent.Label
+	}
+	if labels["gemini"] != "Gemini CLI" || labels["antigravity"] != "Antigravity" {
+		t.Fatalf("labels = %v", labels)
+	}
+}

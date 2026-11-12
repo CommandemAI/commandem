@@ -46,6 +46,7 @@ struct NextItemWire: Decodable, Equatable {
     var tier: String? = nil
     /// For an approval this holds the command; never rendered.
     var detail: String? = nil
+    var privacy_recovery: PrivacyRecoveryEpisode? = nil
 }
 
 /// One input to the list (`sources.approvals`, `runs`, `snapshot`, `stalled`).
@@ -176,6 +177,8 @@ struct NeedsYouItem: Identifiable, Equatable {
     var sessionID: String? = nil
     /// nil = unknown. Only an owned session may be resumed.
     var owned: Bool? = nil
+    var isPrivacyRecovery = false
+    var primaryLabel: String { isPrivacyRecovery ? "Review in Inbox" : kind.primaryLabel }
 }
 
 /// A project that is in the attention bucket, reduced to what a row needs.
@@ -204,7 +207,7 @@ enum NeedsYouBuilder {
         case "conflict": return .conflict
         case "reminder": return .reminder
         case "stalled": return .stalled
-        case "check": return .check
+        case "check", "attention": return .check
         case "run":
             // nextitem words a failed run "run failed: ..." and a finished one
             // "run finished, needs your review". The kind field alone cannot
@@ -245,7 +248,7 @@ enum NeedsYouBuilder {
                             age: (w.age ?? "").isEmpty ? nil : w.age,
                             agent: (agent ?? "").isEmpty ? nil : agent,
                             ref: w.ref, url: w.url, node: w.node, sessionID: session,
-                            owned: w.owned)
+                            owned: w.owned, isPrivacyRecovery: w.privacy_recovery != nil)
     }
 
     /// Merge. ORDER-PRESERVING by default (the `--next` path): live approvals
@@ -325,6 +328,7 @@ enum NeedsYouRoute: Equatable {
     case url(String)
 
     static func route(for item: NeedsYouItem) -> NeedsYouRoute {
+        if item.isPrivacyRecovery { return .windowCommand("inbox") }
         switch item.kind {
         case .approval: return .windowCommand("approvals")
         case .plan, .reminder: return .windowCommand("inbox")
@@ -430,7 +434,7 @@ struct NeedsYouRow: View, Equatable {
                                 .opacity(hovering ? 1 : 0)
                                 .accessibilityLabel("More actions for \(item.project)")
                         }
-                        Button(item.kind.primaryLabel, action: onPrimary)
+                        Button(item.primaryLabel, action: onPrimary)
                             .buttonStyle(.borderedProminent).controlSize(.small)
                     }
                 })
@@ -458,9 +462,8 @@ struct NeedsYouPanel: View {
     /// Snapshot harness / tests: renders this source and never polls.
     var preview: NeedsYouSource? = nil
 
-    @State private var source: NeedsYouSource
-    @State private var nextUnsupported = false
-    @State private var hidden: Set<String> = []
+    /// The shared app-wide store, or a private fixture store for a preview.
+    private let store: NeedsYouStore
 
     init(model: CommandemModel, onSelect: @escaping (String) -> Void,
          due: HomeDueSummary? = nil,
@@ -471,48 +474,15 @@ struct NeedsYouPanel: View {
         self.due = due
         self.onTally = onTally
         self.preview = preview
-        _source = State(initialValue: preview ?? .loading)
+        store = preview.map { NeedsYouStore(preview: $0) } ?? model.needsYouStore
     }
 
-    private var wire: [NextItemWire] {
-        switch source {
-        case .loading: return []
-        case .ok(let w), .fallback(let w), .next(let w, _, _, _): return w
-        case .failed(let last, _, _): return last ?? []
-        }
-    }
-
-    private var items: [NeedsYouItem] {
-        let approvals = model.pendingApprovals.map {
-            NeedsYouApprovalInput(id: $0.id, project: $0.project, tool: $0.tool)
-        }
-        let attention = model.attentionProjects.map {
-            NeedsYouAttentionInput(name: $0.name, reason: summary(of: $0))
-        }
-        // On a real --next read Go already folds checks in and ranks, so the
-        // shell adds no attention rows and does not reorder.
-        var isNext = false
-        if case .next = source { isNext = true }
-        return NeedsYouBuilder.merged(wire: wire, approvals: approvals,
-                                      attention: isNext ? [] : attention, tiered: isFallback)
-            .filter { !hidden.contains($0.id) }
-    }
-
-    private var isFallback: Bool {
-        if case .fallback = source { return true }
-        if case .failed = source, nextUnsupported { return true }
-        return false
-    }
+    private var source: NeedsYouSource { store.source }
+    private var items: [NeedsYouItem] { store.items(model: model) }
+    private var isFallback: Bool { store.isFallback }
 
     private var tally: NeedsYouTally {
-        let n = items.count
-        switch source {
-        case .loading: return NeedsYouTally(total: n, phase: .loading)
-        case .ok, .fallback: return NeedsYouTally(total: n, phase: .ok)
-        case .next(_, let failed, _, _):
-            return NeedsYouTally(total: n, phase: failed.isEmpty ? .ok : .failed)
-        case .failed: return NeedsYouTally(total: n, phase: .failed)
-        }
+        NeedsYouTally(total: items.count, phase: store.currentSummary(model: model).phase)
     }
 
     private var mutedCount: Int {
@@ -544,13 +514,19 @@ struct NeedsYouPanel: View {
         let list = items
         let fail = failure
         VStack(alignment: .leading, spacing: Space.sm) {
+            if preview == nil, let status = model.effectiveReviewProjection.statusText {
+                Text(status).font(HomeType.secondary).foregroundStyle(HomeTone.failed.color)
+            }
             if list.isEmpty && fail == nil {
                 if case .loading = source {
                     HomeEmptyLine(title: "Checking what needs you", detail: "", systemImage: "ellipsis.circle",
                                   tone: .neutral)
+                } else if preview == nil && !model.effectiveReviewProjection.isComplete {
+                    HomeEmptyLine(title: "Review coverage is incomplete", detail: "Open Inbox to inspect known items.",
+                                  systemImage: "exclamationmark.triangle", tone: .failed)
                 } else {
                     HomeEmptyLine(title: Self.quietTitle(fallback: isFallback, repos: model.projects.count,
-                                                         reviewTotal: model.reviewTotal,
+                                                         reviewTotal: model.effectiveReviewTotal,
                                                          otherWorkspaces: otherWorkspaces),
                                   detail: [Self.otherWorkspacesLine(otherWorkspaces).map { $0 + "." },
                                            Self.mutedLine(mutedCount), Self.dueLine(due)]
@@ -581,6 +557,10 @@ struct NeedsYouPanel: View {
                     if let m = Self.mutedLine(mutedCount) {
                         Text(m).font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
                     }
+                    let summary = store.currentSummary(model: model)
+                    Text("\(items.count) items across \(Set(items.map(\.project)).count) projects. " + NeedsYouSummary.windowNote)
+                        .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+                        .accessibilityIdentifier("needsyou.window-note.\(summary.itemCount)")
                 }
             }
         }
@@ -649,14 +629,14 @@ struct NeedsYouPanel: View {
     }
 
     private func snooze(_ item: NeedsYouItem) {
-        hidden.insert(item.id)
+        store.hidden.insert(item.id)
         CommandemDispatch.snooze(commandemPath: model.commandemPath, project: item.project,
                                  duration: SnoozePrefs.defaultDuration)
         model.flash("Snoozed \(item.project) 24h")
     }
 
     private func dismiss(_ item: NeedsYouItem) {
-        hidden.insert(item.id)
+        store.hidden.insert(item.id)
         if let p = model.projects.first(where: { $0.name == item.project }) {
             model.dismissAttention(p)
         } else {
@@ -666,64 +646,5 @@ struct NeedsYouPanel: View {
 
     // MARK: data
 
-    private func refresh() async {
-        guard preview == nil else { return }
-        // No resolved binary yet: still loading, not failed.
-        guard model.commandemPath != nil else { return }
-        var next: NeedsYouSource
-        if nextUnsupported {
-            next = await fallbackRead()
-        } else {
-            let r = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                                ["inbox", "--next", "--json", "--no-prs"], timeout: 20)
-            if r.ok, let d = r.output.data(using: .utf8),
-               let env = try? JSONDecoder().decode(NextItemEnvelope.self, from: d) {
-                next = NeedsYouSource.read(env)
-            } else if !r.ok, (r.stderr + r.output).lowercased().contains("unknown flag") {
-                // An older binary without `inbox --next`: remember, and use the
-                // two older verbs from now on.
-                nextUnsupported = true
-                next = await fallbackRead()
-            } else {
-                next = failed(r.ok ? "the list could not be read" : firstLine(r.stderr, fallback: "the command failed"))
-            }
-        }
-        guard !Task.isCancelled else { return }
-        if next != source { source = next }
-        // Optimistic mutes are only needed until the next read lands.
-        if !hidden.isEmpty { hidden = [] }
-    }
-
-    private func failed(_ message: String) -> NeedsYouSource {
-        switch source {
-        case .ok(let w), .fallback(let w), .next(let w, _, _, _):
-            return .failed(last: w, lastAt: Date(), message: message)
-        case .failed(let last, let at, _): return .failed(last: last, lastAt: at, message: message)
-        case .loading: return .failed(last: nil, lastAt: nil, message: message)
-        }
-    }
-
-    private func fallbackRead() async -> NeedsYouSource {
-        let i = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            ["inbox", "--json", "--no-prs"])
-        let s = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            ["stalled", "--json"], timeout: 10)
-        let inbox = i.ok ? i.output.data(using: .utf8).flatMap {
-            try? JSONDecoder().decode(InboxWidgetEnvelope.self, from: $0)
-        } : nil
-        let stalled = s.ok ? s.output.data(using: .utf8).flatMap {
-            try? JSONDecoder().decode(StalledWidgetEnvelope.self, from: $0)
-        } : nil
-        // Either half failing is a failure: a list built from half the
-        // sources would read as "nothing else needs you".
-        guard let inbox, let stalled else {
-            return failed(inbox == nil ? "the inbox could not be read" : "stalled sessions could not be read")
-        }
-        return .fallback(NeedsYouBuilder.fallbackWire(inbox: inbox.items ?? [], stalled: stalled.stalled ?? []))
-    }
-
-    private func firstLine(_ s: String, fallback: String) -> String {
-        let l = s.split(separator: "\n").first.map(String.init) ?? ""
-        return l.isEmpty ? fallback : String(l.prefix(120))
-    }
+    private func refresh() async { await store.refresh(model: model) }
 }

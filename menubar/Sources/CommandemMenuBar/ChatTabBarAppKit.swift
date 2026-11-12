@@ -1325,6 +1325,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             item.target = self
         }
         appendRoleMenu(to: menu, in: bar)
+        appendPersonaMenu(to: menu, in: bar)
         return menu
     }
 
@@ -1343,6 +1344,45 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             ChatTabRolePrefs.setRole(role, project: project, preferenceKey: key)
             report?((role.map { "Role: " + ChatTabRoleMenu.title(for: $0) } ?? "Role cleared")
                     + ". Notes this tab sends from its next chat process carry it.")
+        }], to: menu)
+    }
+
+    /// "Persona" submenu beside Role: agent definitions that declare persona.role.
+    /// Picking one stores it for the tab, sets the tab Role to match, and queues
+    /// the next-turn same-session restart (see ChatTabPersona.swift).
+    private func appendPersonaMenu(to menu: NSMenu, in bar: ChatTabBarView) {
+        guard item.filePath == nil, let identity = bar.tabNameIdentity?(item.id),
+              identity.count >= 2 else { return }
+        let project = String(decoding: identity[0], as: UTF8.self)
+        let key = String(decoding: identity[1], as: UTF8.self)
+        let path = identity.count >= 4 && identity[2].first == 1 ? String(data: identity[3], encoding: .utf8) : nil
+        let report = bar.nameCopyFeedback
+        let catalog = ChatPersonaCatalog.shared
+        catalog.refreshIfStale(path: path, project: project)
+        ContextMenuPresentation.append([ChatTabPersonaMenu.entry(
+            current: ChatTabPersonaPrefs.slug(project: project, preferenceKey: key),
+            options: catalog.options) { option in
+            ChatTabPersonaPrefs.apply(option, project: project, preferenceKey: key)
+            let engine = ChatAgentPrefs.agent(for: project, preferenceKey: key)
+            // Antigravity applies a persona only at conversation creation: offer
+            // the explicit new conversation instead of pretending it applied.
+            if let option, ChatTabPersonaMenu.fixesPersonaAtCreation(engine: engine),
+               ChatRegistry.shared.hasLiveSession(project: project, preferenceKey: key) {
+                let alert = NSAlert()
+                alert.messageText = ChatTabPersonaMenu.newConversationTitle
+                alert.informativeText = ChatTabPersonaMenu.newConversationDetail(personaTitle: option.title, engine: engine)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newConversationStart)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newConversationKeep)
+                if alert.runModal() == .alertFirstButtonReturn {
+                    ChatTabPersonaPrefs.setNewConversation(true, project: project, preferenceKey: key)
+                }
+            }
+            let queued = ChatRegistry.shared.queuePersonaSwitch(project: project, preferenceKey: key)
+            let loadout = option.flatMap {
+                ChatTabPersonaLoadout.request(for: $0, project: project, preferenceKey: key)
+            }
+            report?(ChatTabPersonaMenu.feedback(option, queued: queued, loadout: loadout,
+                                                engine: engine))
         }], to: menu)
     }
 

@@ -14,6 +14,8 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/mcpelicitation"
 	"github.com/Scarcrux/commandem/internal/policy"
 )
 
@@ -90,6 +92,7 @@ type codexPendingApproval struct {
 	elicitationPaused bool
 	evidence          *interactionevents.ApprovalLifecycle
 	presented         bool
+	replied           bool // a successful response or provider resolution must not receive a second reply
 }
 type codexStderr struct {
 	mu   sync.Mutex
@@ -235,7 +238,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			}
 		}
 	}
-	if _, err = rpc("initialize", map[string]any{"clientInfo": map[string]string{"name": "commandem", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": true}}); err != nil {
+	if _, err = rpc("initialize", map[string]any{"clientInfo": map[string]string{"name": "commandem", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": true, "mcpServerOpenaiFormElicitation": true}}); err != nil {
 		return sid, err
 	}
 	tlog("initialize ack")
@@ -263,16 +266,32 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if codexFullAuto(opts) {
 		approvalPolicy, threadSandbox, turnSandbox = "untrusted", "danger-full-access", map[string]any{"type": "dangerFullAccess"}
 	}
+	// Tab Persona (personadelivery_codex.go). Persona turns use the stricter
+	// "untrusted" policy: under on-request a write inside the sandbox ran with
+	// no approval request (live check, spike 1a), so a persona's command
+	// allow-list would never see it.
+	persona := PersonaDeliveryFor("codex", personaRouteFor("codex", opts, sid), opts.Persona)
+	if persona.ApprovalPolicy != "" {
+		approvalPolicy = persona.ApprovalPolicy
+	}
 	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandbox": threadSandbox}
 	if opts.Model != "" && opts.Model != "default" {
 		params["model"] = opts.Model
+	}
+	if persona.ThreadConfig != nil {
+		// Tool limits ride thread/start AND thread/resume (verified on both).
+		params["config"] = persona.ThreadConfig
 	}
 	method := "thread/start"
 	if sid != "" {
 		method = "thread/resume"
 		params["threadId"] = sid
 		params["excludeTurns"] = true
+	} else if persona.DeveloperInstructions != "" {
+		// Only a NEW thread takes developerInstructions; thread/resume ignores it.
+		params["developerInstructions"] = persona.DeveloperInstructions
 	}
+	newThread := sid == ""
 	result, err := rpc(method, params)
 	if err != nil {
 		return sid, err
@@ -295,6 +314,23 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	actualModel := thread.Model
 	tlog(method + " ack") // thread/start or thread/resume -- the resume-latency analog
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+	if len(persona.InjectItems) > 0 {
+		// A persona CHANGE on an existing thread: thread/resume ignores the
+		// instruction field, so the new persona is appended as a developer
+		// message. The old persona text stays in history (additive, disclosed
+		// in the label). A failed inject refuses the turn rather than running
+		// it under the wrong persona.
+		if _, err := rpc("thread/inject_items", map[string]any{"threadId": sid, "items": persona.InjectItems}); err != nil {
+			return sid, fmt.Errorf("Codex did not accept the persona change, so this turn was not sent: %w", err)
+		}
+	}
+	if newThread || len(persona.InjectItems) > 0 {
+		if opts.Persona != nil || len(persona.InjectItems) > 0 {
+			if err := SavePersonaRecord("codex", sid, opts.Persona); err != nil {
+				log.Warnf("persona record: %v", err)
+			}
+		}
+	}
 	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandboxPolicy": turnSandbox, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
 	if opts.Model != "" && opts.Model != "default" {
 		turnParams["model"] = opts.Model
@@ -307,7 +343,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// leaving Commandem's thinking surface silent for the whole turn.
 	turnParams["summary"] = "detailed"
 	if opts.PrivacyAuthorization != nil {
-		if err := privacyPreflight(opts, "codex", prompt, true); err != nil {
+		if err := privacyPreflight(opts, "codex", prompt, true, privacyRecoveryTurnScope(opts)); err != nil {
 			return sid, err
 		}
 	}
@@ -341,7 +377,20 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	var pending []codexPendingApproval
 	defer func() {
 		for _, p := range pending {
-			recordApproval(p.evidence, "resolved", "cancelled", "session_end", "", "provider")
+			// Teardown owns only this process pipe. Do not start an unbounded write
+			// or manufacture consent when a turn ends with an unanswered MCP form.
+			if p.card.Elicitation != nil && !p.replied {
+				if pipe, ok := stdin.(interface{ SetWriteDeadline(time.Time) error }); ok {
+					if pipe.SetWriteDeadline(time.Now().Add(250*time.Millisecond)) == nil {
+						_ = enc.Encode(map[string]any{"id": p.rpcID, "result": map[string]any{"action": "cancel", "content": nil}})
+					}
+				}
+			}
+			outcome := "cancelled"
+			if p.replied {
+				outcome = "unknown"
+			} // wire reply sent; retirement acknowledgement failed
+			recordApproval(p.evidence, "resolved", outcome, "session_end", "", "provider")
 			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
 		}
 	}()
@@ -396,11 +445,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		pending[index].presented = true
 		emit(pending[index].card)
 	}
-	resolve := func(index int, decision, stage, outcome, source, scope string) error {
+	retire := func(index int, stage, outcome, source, scope string) error {
 		p := pending[index]
-		if err := reply(p.rpcID, decision); err != nil {
-			return err
-		}
 		if p.elicitationPaused {
 			stillPaused := false
 			for i, other := range pending {
@@ -424,6 +470,29 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			present(0)
 		}
 		return nil
+	}
+	// Typed MCP replies never pass through command grants or decision-shaped RPCs.
+	resolve := func(index int, decision, stage, outcome, source, scope string, content json.RawMessage) error {
+		p := pending[index]
+		if p.card.Elicitation != nil {
+			action := decision
+			if stage == "expired" {
+				action = "cancel"
+			}
+			if err := mcpelicitation.ValidateResponse(*p.card.Elicitation, action, content); err != nil {
+				return err
+			}
+			if len(content) == 0 {
+				content = json.RawMessage("null")
+			}
+			if err := enc.Encode(map[string]any{"id": p.rpcID, "result": map[string]any{"action": action, "content": content}}); err != nil {
+				return err
+			}
+		} else if err := reply(p.rpcID, decision); err != nil {
+			return err
+		}
+		pending[index].replied = true
+		return retire(index, stage, outcome, source, scope)
 	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
@@ -451,11 +520,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			case <-ctx.Done():
 				return sid, ctx.Err()
 			case request := <-opts.codexSteers:
-				if err := privacyPreflight(privacyTurnOpts(opts, request.message, "steer"), "codex", request.message.Text, true); err != nil {
+				if err := privacyPreflight(privacyTurnOpts(opts, request.message, "steer"), "codex", request.message.Text, true, privacyRecoverySteer); err != nil {
 					captureDeniedContext(opts, "codex", opts.approvalConversation, sid, request.message.Text, request.sequence)
 					request.reply <- codexSteerResult{disposition: codexSteerHeld,
-						privacy: privacyChatEvent(ChatEvent{}, err, "steer").Privacy,
-						message: "Codex steering was blocked by the privacy gate. The correction remains in your transcript and was not sent."}
+						privacyFailure: err,
+						message:        "Codex steering was blocked by the privacy gate. The correction remains in your transcript and was not sent."}
 					continue
 				}
 				result, steerErr := rpc("turn/steer", map[string]any{
@@ -485,6 +554,24 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			case d := <-opts.approvalDecisions:
 				if len(pending) == 0 || pending[0].card.ConfirmID != d.ConfirmID {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval reply did not match the pending request; ignored."})
+					continue
+				}
+				if request := pending[0].card.Elicitation; request != nil {
+					action := map[string]string{"allow": "accept", "deny": "decline", "cancel": "cancel"}[d.Decision]
+					if d.Scope != "" || d.Pattern != "" || mcpelicitation.ValidateResponse(*request, action, d.ElicitationContent) != nil {
+						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "MCP response was not sent: answer this request once using its supported fields, Decline or Cancel. Standing permissions do not apply."})
+						// Keep the card live after a stale/malformed/retained-scope answer.
+						presentAgain := pending[0].card
+						emit(presentAgain)
+						continue
+					}
+					outcome := d.Decision
+					if outcome == "cancel" {
+						outcome = "cancelled"
+					}
+					if err := resolve(0, action, "resolved", outcome, d.Source, "", d.ElicitationContent); err != nil {
+						return sid, err
+					}
 					continue
 				}
 				decision := "decline"
@@ -522,16 +609,20 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				if decision == "accept" {
 					outcome = "allow"
 				}
-				if err := resolve(0, decision, "resolved", outcome, d.Source, d.Scope); err != nil {
+				if err := resolve(0, decision, "resolved", outcome, d.Source, d.Scope, nil); err != nil {
 					return sid, err
 				}
 				continue
 			case <-ticker.C:
 				if len(pending) > 0 && time.Now().After(pending[0].expires) {
-					if err := resolve(0, "decline", "expired", "timeout", "timeout", ""); err != nil {
+					text := "Codex approval timed out and was denied."
+					if pending[0].card.Elicitation != nil {
+						text = "MCP input timed out and was cancelled."
+					}
+					if err := resolve(0, "decline", "expired", "timeout", "timeout", "", nil); err != nil {
 						return sid, err
 					}
-					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval timed out and was denied."})
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text})
 				}
 				continue
 			case m, ok := <-incoming:
@@ -544,6 +635,50 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		if msg.Method == "" {
 			if msg.Error != nil {
 				return sid, fmt.Errorf("Codex app-server: %s", msg.Error.Message)
+			}
+			continue
+		}
+		// RPC identifiers are shared by all server requests. Reject a collision
+		// before any method-specific error/cancel response can retire the wrong one.
+		if len(msg.ID) > 0 {
+			for _, old := range pending {
+				if string(old.rpcID) == string(msg.ID) {
+					return sid, fmt.Errorf("Codex repeated a pending approval request ID")
+				}
+			}
+		}
+		if len(msg.ID) > 0 && msg.Method == "mcpServer/elicitation/request" {
+			parsed, parseErr := mcpelicitation.ParseParams(msg.Params)
+			if parseErr != nil || parsed.ThreadID != sid || (parsed.TurnID != "" && parsed.TurnID != turnID) {
+				if err := enc.Encode(map[string]any{"id": msg.ID, "result": map[string]any{"action": "cancel", "content": nil}}); err != nil {
+					return sid, err
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "An MCP input request had invalid parameters or did not belong to this chat turn. It was cancelled without granting permission."})
+				continue
+			}
+			for _, old := range pending {
+				if string(old.rpcID) == string(msg.ID) {
+					return sid, fmt.Errorf("Codex repeated a pending approval request ID")
+				}
+			}
+			if len(pending) >= 16 {
+				return sid, fmt.Errorf("Codex pending approval limit exceeded")
+			}
+			evidenceID := "codex-" + interactionevents.NewID()
+			evidence := newApprovalEvidence(evidenceID, opts.Project, sid, "codex", opts.Account, "MCP", opts.Incognito)
+			recordApproval(evidence, "requested", "", "provider", "", "provider")
+			card := ChatEvent{Event: "confirm", Ts: nowRFC(), ConfirmID: evidenceID, Tool: "MCP", Elicitation: &parsed.Request}
+			paused, pauseErr := setElicitationPaused(true)
+			// Own the request before any failure so teardown can cancel it and retire UI.
+			pending = append(pending, codexPendingApproval{rpcID: msg.ID, card: card, expires: time.Now().Add(approvalTimeout), elicitationPaused: paused, evidence: evidence})
+			if pauseErr != nil {
+				return sid, fmt.Errorf("pause Codex for MCP input: %w", pauseErr)
+			}
+			if !paused {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex did not pause its provider deadline while waiting for MCP input."})
+			}
+			if len(pending) == 1 {
+				present(0)
 			}
 			continue
 		}
@@ -791,11 +926,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			if resolved.ThreadID == sid {
 				for i, old := range pending {
 					if string(old.rpcID) == string(resolved.RequestID) {
-						recordApproval(old.evidence, "resolved", "unknown", "provider", "", "provider")
-						emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: old.card.ConfirmID})
-						pending = append(pending[:i], pending[i+1:]...)
-						if i == 0 && len(pending) > 0 {
-							present(0)
+						pending[i].replied = true // provider already resolved this request
+						if err := retire(i, "resolved", "unknown", "provider", ""); err != nil {
+							return sid, err
 						}
 						break
 					}

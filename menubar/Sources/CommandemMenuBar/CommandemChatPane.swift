@@ -1019,10 +1019,15 @@ struct ChatPaneView: View {
                         .equatable()
                     Spacer(minLength: 6)
                     if !compact {
-                        ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
-                                                 claudeUsage: usage, codexQuota: codexQuota,
-                                                 claudeDetail: { AnyView(usageDetailPopover) },
-                                                 model: model)
+                        if SeededDemoWorkspace.active {
+                            Text("Demo · no provider usage")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        } else {
+                            ComposerWeeklyQuotaMeter(chat: chat, agent: chatAgent,
+                                                     claudeUsage: usage, codexQuota: codexQuota,
+                                                     claudeDetail: { AnyView(usageDetailPopover) },
+                                                     model: model)
+                        }
                     }
                     // Quota, text size/zoom, and find all fold into the SAME
                     // glyph's popover (ChatHeaderTelemetry's `extra`) -- the
@@ -1381,12 +1386,16 @@ struct ChatPaneView: View {
         }
 
         if source == .privacyIssue, let issue = chat.privacyIssue {
+            if let warning = chat.recoveryCoverageWarning {
+                Text(warning).font(.caption).foregroundStyle(StatusPalette.warn)
+            }
             ChatPrivacyIssueBanner(
                 issue: issue,
                 onSettings: { guard canAct() else { return }; model.openSettings(.security) },
                 onDismiss: { guard canAct() else { return }; chat.dismissPrivacyIssue(id: issue.id) },
                 onStartOwnerSession: { guard canAct() else { return }; chat.startProjectPrivacyOwnerSession() },
-                canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession)
+                canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession,
+                ownerSessionUnavailableReason: chat.projectPrivacyOwnerSessionUnavailableReason)
                 .equatable()
         }
 
@@ -1892,6 +1901,9 @@ struct ChatPaneView: View {
             _ = addClipboardImages()
         }
         .task(id: chatKey) {
+            // Demo providers are disabled. Do not retire a loaded fictional
+            // transcript before the lower-level explicit-start gate refuses.
+            guard !SeededDemoWorkspace.active else { return }
             // Reattach, don't restart: the chat is owned by
             // ChatRegistry and survives tab AND project switches. If
             // it's already the same conversation running, leave it
@@ -1968,6 +1980,7 @@ struct ChatPaneView: View {
         // session never auto-resumed. When the path resolves, retry the same
         // start; start()'s `process == nil` guard makes this spawn-once-safe.
         .onChange(of: model.commandemPath) { path in
+            guard !SeededDemoWorkspace.active else { return }
             guard path != nil, chat.controlKey == chatKey,
                   chat.everStarted, !chat.isRunning else { return }
             if let handoff = pendingAgentHandoff, handoff.targetAgent == chatAgent,
@@ -2235,6 +2248,7 @@ struct ChatPaneView: View {
                 loadedDraftKey = key
             }
             consumePendingDraft()
+            if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
@@ -2313,6 +2327,7 @@ struct ChatPaneView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
             privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
         }
@@ -2484,7 +2499,7 @@ struct ChatPaneView: View {
     }
 
     /// Pane scope deliberately changes only conversation-owned settings. App
-    /// chrome, audio, shortcuts, security persona, and fleet role mappings are
+    /// chrome, audio, shortcuts, Guardrails (security persona), and fleet role mappings are
     /// left alone; those require the explicit scope control in Settings.
     private func applyWorkModeToPane(_ workMode: WorkMode) {
         guard workMode.supportsPaneApplication else {
@@ -2506,6 +2521,9 @@ struct ChatPaneView: View {
         }
         TestPrefsOverride.defaults.set(workMode.integrations, forKey: WorkModeStore.integrationPaneKey(key))
         TestPrefsOverride.defaults.set(workMode.id, forKey: WorkModeStore.paneActiveKey(key))
+        if privacyMode.usesEphemeralRetention && !workMode.privacyMode.usesEphemeralRetention {
+            chat.endRecoveryLifetime(reason: "private-mode-ended")
+        }
         PrivacyModePrefs.set(workMode.privacyMode, paneKey: key)
         privacyMode = workMode.privacyMode
         activeWorkModeID = workMode.id
@@ -2521,6 +2539,9 @@ struct ChatPaneView: View {
         if value.usesEphemeralRetention {
             pick = .fresh
             ChatDraftPrefs.setDraft("", for: key)
+        }
+        if privacyMode.usesEphemeralRetention && !value.usesEphemeralRetention {
+            chat.endRecoveryLifetime(reason: "private-mode-ended")
         }
         PrivacyModePrefs.set(value, paneKey: key)
         privacyMode = value

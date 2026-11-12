@@ -6,6 +6,8 @@ package registrysrc
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -199,6 +201,16 @@ func stampAttentionExclusion(ps []project.Project, configs []registry.ProjectCon
 		if excluded, tag := registry.ResolveAttentionExcluded(configs[i], ps[i].Tags, globalExclude); excluded {
 			ps[i].AttentionExcluded = true
 			ps[i].AttentionExcludedTag = tag
+			continue
+		}
+		// A scratch registration (a folder under the system temp dirs) or
+		// one whose folder is gone is not work a person is waiting on.
+		// Excluded from attention like a fixture, so it shows in the quiet
+		// group (with this reason in its status line) instead of inflating
+		// "needs you". Opt out with COMMANDEM_TEMP_ATTENTION=1.
+		if reason := EphemeralReason(ps[i].WorkingDir, ps[i].DirMissing); reason != "" {
+			ps[i].AttentionExcluded = true
+			ps[i].AttentionExcludedTag = reason
 		}
 	}
 }
@@ -292,4 +304,24 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 func Available() bool {
 	configs, err := registry.Load()
 	return err == nil && len(configs) > 0
+}
+
+// EphemeralReason names why a registration is not real, ongoing work, or ""
+// when it is: its working_dir sits under a system temp location (/tmp,
+// /private/tmp, /var/folders, /private/var/folders) or the folder no longer
+// exists. Pure (the missing flag is passed in) so it is testable without disk.
+func EphemeralReason(workingDir string, missing bool) string {
+	if os.Getenv("COMMANDEM_TEMP_ATTENTION") == "1" {
+		return ""
+	}
+	dir := filepath.Clean(workingDir)
+	for _, root := range []string{"/tmp", "/private/tmp", "/var/folders", "/private/var/folders"} {
+		if dir == root || strings.HasPrefix(dir, root+"/") {
+			return "temporary folder"
+		}
+	}
+	if missing {
+		return "missing folder"
+	}
+	return ""
 }

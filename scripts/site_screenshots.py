@@ -2,7 +2,8 @@
 
 Source HTML keeps its human-readable file-preview URLs. The built site uses a
 byte-derived filename alias, without depending on an edge cache's query key.
-Original filenames remain published for existing full-size links/bookmarks.
+Allowlisted original filenames remain published for existing full-size links/bookmarks.
+Retired originals can remain local archives without entering the built site.
 """
 from collections import Counter
 from hashlib import sha256
@@ -23,12 +24,11 @@ from urllib.parse import unquote, urlsplit
 # path showed a permanent "Connecting... (resolving the commandem binary)"
 # state with no source capture in this repo to regenerate it from -- see
 # docs/website-media-status.md's prior disclosure of the same defect.
+# November 11: Usage, Launch and Debrief real-data originals are retired from
+# publication. Their local archive bytes stay; source HTML must not reference them.
 SCREENSHOTS = (
     "20261105-seven-button-bar.png", "20261105-seven-button-bar.webp",
     "20261105-project-overview.png", "20261105-project-overview.webp",
-    "20261105-usage.png", "20261105-usage.webp",
-    "20261105-launch-card.png", "20261105-launch-card.webp",
-    "20261105-debrief.png", "20261105-debrief.webp",
 
     "01-command-center-current.png", "01-command-center-current.webp",
     "01-overview.png", "01-overview.webp",

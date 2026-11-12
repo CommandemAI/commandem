@@ -411,7 +411,8 @@ struct HomeCommandBar: View {
         var a = ["announce"]
         a += scopeArgs()
         a.append(msg)
-        a += ["--draft", "--yes", "--json"]
+        // The owner typed this in the app: state it explicitly (the app has no tty).
+        a += ["--draft", "--yes", "--json", "--as-owner"]
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, a)
         if r.ok {
             text = ""
@@ -747,7 +748,7 @@ struct PostureChip: View {
     private var lifted: Bool { posture.lifts > 0 || posture.floorMode == "disclosed" }
     private var text: String {
         var parts: [String] = []
-        parts.append(posture.persona.isEmpty ? "custom" : posture.persona)
+        parts.append("Guardrails: " + (posture.persona.isEmpty ? "custom" : posture.persona.prefix(1).uppercased() + posture.persona.dropFirst()))
         parts.append(posture.floorMode == "disclosed" ? "floor disclosed" : "floor intact")
         parts.append(posture.lifts == 0 ? "no lifts"
                      : "\(posture.lifts) lift\(posture.lifts == 1 ? "" : "s")")
@@ -1135,17 +1136,22 @@ struct HomeFleetFeed: View {
     @ViewBuilder
     private func homeSection(_ id: String) -> some View {
         switch id {
-        case "inbox": InboxWidget(rows: inboxRows,
+        case "inbox": VStack(alignment: .leading, spacing: Space.xs) {
+            if fixture == nil, let status = model.effectiveReviewProjection.statusText {
+                Text(status).font(.caption).foregroundStyle(StatusPalette.warn).padding(.horizontal, 12)
+            }
+            InboxWidget(rows: fixture == nil ? model.effectiveReviewProjection.items : inboxRows,
             onOpen: { model.pendingWindowCommand = "inbox" },
             onAction: { arguments in
                 if arguments.count == 3, arguments[0] == "approve", arguments[1] == "--run",
-                   let row = inboxRows?.first(where: { $0.ref == arguments[2] }) {
+                   let row = (fixture == nil ? model.effectiveReviewProjection.items : (inboxRows ?? [])).first(where: { $0.ref == arguments[2] }) {
                     Task { _ = await model.approveAgentRun(runID: row.ref, project: row.project) }
                 } else {
                     CommandemDispatch.homeWidgetAction(
                         commandemPath: model.commandemPath, arguments: arguments)
                 }
             })
+        }
         case "nextaction": NextActionWidget(rows: nextActionRows,
             onOpen: { model.pendingWindowCommand = "roadmapBoard" },
             onWork: { row in
@@ -1195,7 +1201,8 @@ struct HomeFleetFeed: View {
         case "branches": if !reviewRows.isEmpty || failed.contains("receipts") { branchesSection }
         // The pieces the redesign took off the default page, kept as opt-in
         // widgets (see HomeWidgetRegistry for where each one went).
-        case "reviewqueue": ReviewQueueSummary(count: model.reviewTotal, onOpen: onReviewQueue).equatable()
+        case "reviewqueue": PrivacyRecoveryReviewSummary(countLabel: model.effectiveReviewCountLabel,
+            status: model.effectiveReviewProjection.statusText, onOpen: onReviewQueue)
         case "buckets": HomeBucketTiles(model: model, onSelect: onSelect ?? { model.navigate(to: $0) })
         case "usageblock": HomeUsageBlock(model: model, onUsage: onUsage)
         case "connectphone": HomeConnectPhoneButton(model: model)
@@ -1650,9 +1657,9 @@ struct HomeFleetFeed: View {
     // doesn't ride the fast queue/approvals cadence.
     private func refreshInbox() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "inbox" }) else { return }
-        let env = await fetch(["inbox", "--json", "--no-prs"], as: InboxWidgetEnvelope.self)
-        let next = env.map { $0.items ?? [] }
+        await model.refreshEffectiveInbox()
         guard !Task.isCancelled else { return }
+        let next = model.effectiveReviewProjection.items
         if next != inboxRows { inboxRows = next }
     }
     private func refreshNextAction() async {

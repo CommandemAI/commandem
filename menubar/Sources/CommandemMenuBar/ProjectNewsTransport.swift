@@ -37,10 +37,13 @@ enum ProjectNewsTransport {
         static let shared = Admission()
         private let lock = NSLock()
         private var leases = Set<UUID>()
+        private let limit: Int
+
+        init(limit: Int = 2) { self.limit = max(1, limit) }
 
         func acquire() -> UUID? {
             lock.lock(); defer { lock.unlock() }
-            guard leases.count < 2 else { return nil }
+            guard leases.count < limit else { return nil }
             let id = UUID(); leases.insert(id)
             return id
         }
@@ -71,6 +74,9 @@ enum ProjectNewsTransport {
         var didObserveCancellation: (@Sendable () -> Void)?
         var finishGate: (@Sendable (@escaping @Sendable () -> Void) -> Void)?
         var cleanupUnresolved: (@Sendable () -> Void)?
+        // Only the fixed recovery receiver opts into a finite unknown return.
+        // Its lease remains held until the actual child and pipes close.
+        var unresolvedReturnAfter: TimeInterval?
         var terminate: @Sendable (Process) -> Bool = { process in
             guard process.isRunning else { return true }
             return Darwin.kill(process.processIdentifier, SIGKILL) == 0 || errno == ESRCH
@@ -132,12 +138,115 @@ enum ProjectNewsTransport {
         }
     }
 
+    private static let recoveryAdmission = Admission(limit: 1)
+    static var recoveryWorkerIsClosed: Bool { recoveryAdmission.activeCount == 0 }
+
+    // Runs independently of Capture's serial I/O queue: Process.run itself can
+    // stall in the kernel. Returning an unknown result must still be bounded,
+    // while the capture and its admission lease remain owned until closure.
+    private final class RecoveryCompletion: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Result, Never>?
+        private var task: Task<Void, Never>?
+        private var resolved = false
+        private var cancelled = false
+
+        func install(_ continuation: CheckedContinuation<Result, Never>, duration: TimeInterval,
+                     work: @escaping @Sendable () async -> Result) {
+            lock.lock()
+            self.continuation = continuation
+            let alreadyCancelled = cancelled
+            lock.unlock()
+            let child = Task { self.finish(await work()) }
+            lock.lock()
+            if resolved || cancelled { child.cancel() } else { task = child }
+            lock.unlock()
+            if alreadyCancelled { expire() }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + duration) { self.expire() }
+        }
+
+        func cancel() {
+            lock.lock(); cancelled = true; let child = task; lock.unlock()
+            child?.cancel()
+            expire()
+        }
+
+        func finish(_ result: Result) {
+            lock.lock()
+            guard !resolved, let continuation else { lock.unlock(); return }
+            resolved = true; self.continuation = nil; task = nil
+            lock.unlock()
+            continuation.resume(returning: result)
+        }
+
+        private func expire() {
+            lock.lock()
+            guard !resolved, let continuation else { lock.unlock(); return }
+            resolved = true; self.continuation = nil
+            let child = task; task = nil
+            lock.unlock()
+            child?.cancel()
+            continuation.resume(returning: Result(output: Data(), exitCode: nil, failure: .deadline,
+                launched: true, childTerminated: false, descriptorsClosed: false))
+        }
+    }
+
+    enum RecoveryOperation: String { case list, review, reviewEphemeral = "review-ephemeral" }
+
+    // Fixed recovery protocol, never a general argv or shell interface. The
+    // pure operation receives no HOME, support path or inherited environment.
+    static func reviewPrivacyRecovery(executable: String, operation: RecoveryOperation,
+                                      request: Data, root: String?) async -> Result {
+        var configuration = Configuration()
+        configuration.duration = operation == .reviewEphemeral ? 0.25 : 2
+        configuration.stdoutCap = 512 * 1024
+        configuration.stderrCap = 1024
+        configuration.admission = recoveryAdmission
+        configuration.unresolvedReturnAfter = 0.25
+        return await reviewPrivacyRecovery(executable: executable, operation: operation,
+            request: request, root: root, configuration: configuration)
+    }
+
+    static func reviewPrivacyRecovery(executable: String, operation: RecoveryOperation,
+                                      request: Data, root: String?, configuration: Configuration) async -> Result {
+        guard executable.hasPrefix("/"), !executable.contains("\0"),
+              !request.isEmpty, request.count <= 4096,
+              configuration.duration.isFinite, configuration.duration > 0, configuration.duration <= 2,
+              (1...512 * 1024).contains(configuration.stdoutCap),
+              (1...1024).contains(configuration.stderrCap),
+              let cleanup = configuration.unresolvedReturnAfter,
+              cleanup.isFinite, cleanup > 0, cleanup <= 0.25 else { return .refused(.invalidRequest) }
+        var environment = ["PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"]
+        if operation != .reviewEphemeral {
+            guard let root, root.hasPrefix("/"), !root.contains("\0") else { return .refused(.invalidRequest) }
+            environment["COMMANDEM_PRIVACY_RECOVERY_ROOT"] = root
+        }
+        guard !Task.isCancelled else { return .refused(.cancelled) }
+        guard let lease = configuration.admission.acquire() else { return .refused(.busy) }
+        let capture = Capture(executable: executable,
+            arguments: ["__privacy-recovery", operation.rawValue],
+            configuration: configuration, lease: lease, input: request, environment: environment)
+        let completion = RecoveryCompletion()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                completion.install(continuation, duration: configuration.duration + cleanup) {
+                    await withTaskCancellationHandler {
+                        await withCheckedContinuation { capture.start($0) }
+                    } onCancel: { capture.cancel() }
+                }
+            }
+        } onCancel: { completion.cancel() }
+    }
+
     private final class Capture: @unchecked Sendable {
         let queue = DispatchQueue(label: "commandem.project-news.capture")
         let executable: String
         let arguments: [String]
         let configuration: Configuration
         let lease: UUID
+        let input: Data?
+        let environment: [String: String]?
+        let inputPipe: Pipe?
         let process = Process()
         let stdout = Pipe()
         let stderr = Pipe()
@@ -159,10 +268,17 @@ enum ProjectNewsTransport {
         var diagnosticClosing = false
         var gateStarted = false
         var gatePassed = false
+        var unresolvedDeadline: DispatchWorkItem?
+        var released = false
+        var inputClosed = true
 
-        init(executable: String, arguments: [String], configuration: Configuration, lease: UUID) {
+        init(executable: String, arguments: [String], configuration: Configuration, lease: UUID,
+             input: Data? = nil, environment: [String: String]? = nil) {
             self.executable = executable; self.arguments = arguments
             self.configuration = configuration; self.lease = lease
+            self.input = input; self.environment = environment
+            self.inputPipe = input == nil ? nil : Pipe()
+            self.inputClosed = input == nil
         }
 
         func start(_ continuation: CheckedContinuation<Result, Never>) {
@@ -170,12 +286,17 @@ enum ProjectNewsTransport {
                 self.continuation = continuation
                 if self.cancelled {
                     self.failure = .cancelled
+                    self.closeInput()
                     self.closeWriters(); self.closeReaders(); self.finish()
                     return
                 }
                 self.process.executableURL = URL(fileURLWithPath: self.executable)
                 self.process.arguments = self.arguments
-                self.process.standardInput = FileHandle.nullDevice
+                self.process.standardInput = self.inputPipe?.fileHandleForReading ?? FileHandle.nullDevice
+                if let environment = self.environment {
+                    self.process.environment = environment
+                    self.process.currentDirectoryURL = URL(fileURLWithPath: "/")
+                }
                 self.process.standardOutput = self.stdout
                 self.process.standardError = self.stderr
                 self.configuration.didPreparePipes?(self.stdout.fileHandleForWriting, self.stderr.fileHandleForWriting)
@@ -189,6 +310,7 @@ enum ProjectNewsTransport {
                     try self.process.run()
                     self.launched = true
                     self.closeWriters()
+                    if !self.writeInput() { self.fail(.read); return }
                     self.configuration.didLaunch?(self.process)
                     self.installReader(output: true)
                     self.installReader(output: false)
@@ -198,6 +320,7 @@ enum ProjectNewsTransport {
                     self.queue.asyncAfter(deadline: .now() + self.configuration.duration, execute: watchdog)
                 } catch {
                     self.failure = .launch
+                    self.closeInput()
                     self.process.terminationHandler = nil
                     self.closeWriters(); self.closeReaders(); self.finish()
                 }
@@ -217,6 +340,36 @@ enum ProjectNewsTransport {
         func closeWriters() {
             try? stdout.fileHandleForWriting.close()
             try? stderr.fileHandleForWriting.close()
+        }
+
+        func writeInput() -> Bool {
+            guard let pipe = inputPipe, let input else { return true }
+            let readClosed = close(pipe.fileHandleForReading)
+            let fd = pipe.fileHandleForWriting.fileDescriptor
+            var ok = fcntl(fd, F_SETNOSIGPIPE, 1) != -1
+                && fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) != -1
+            if ok {
+                ok = input.withUnsafeBytes { buffer in
+                    var offset = 0
+                    while offset < buffer.count {
+                        let n = Darwin.write(fd, buffer.baseAddress!.advanced(by: offset), buffer.count - offset)
+                        if n < 0 && errno == EINTR { continue }
+                        if n <= 0 { return false }
+                        offset += n
+                    }
+                    return true
+                }
+            }
+            let writeClosed = close(pipe.fileHandleForWriting)
+            inputClosed = readClosed && writeClosed
+            return ok && inputClosed
+        }
+
+        func closeInput() {
+            guard let pipe = inputPipe, !inputClosed else { return }
+            let readClosed = close(pipe.fileHandleForReading)
+            let writeClosed = close(pipe.fileHandleForWriting)
+            inputClosed = readClosed && writeClosed
         }
 
         func installReader(output isOutput: Bool) {
@@ -298,6 +451,7 @@ enum ProjectNewsTransport {
             guard continuation != nil else { return }
             if failure == nil { failure = reason }
             output.removeAll(keepingCapacity: false)
+            closeInput()
             closeReaders()
             if launched && !childTerminated && process.isRunning,
                !configuration.terminate(process) {
@@ -305,12 +459,35 @@ enum ProjectNewsTransport {
                 // owned until the actual termination callback arrives.
                 configuration.cleanupUnresolved?()
             }
+            if let delay = configuration.unresolvedReturnAfter, unresolvedDeadline == nil {
+                let watchdog = DispatchWorkItem { [self] in
+                    guard let continuation else { return }
+                    self.continuation = nil
+                    continuation.resume(returning: Result(output: Data(), exitCode: nil,
+                        failure: failure ?? .deadline, launched: launched,
+                        childTerminated: childTerminated,
+                        descriptorsClosed: outputClosed && diagnosticClosed && inputClosed))
+                    configuration.cleanupUnresolved?()
+                }
+                unresolvedDeadline = watchdog
+                queue.asyncAfter(deadline: .now() + delay, execute: watchdog)
+            }
             finish()
         }
 
         func finish() {
-            guard continuation != nil, (!launched || childTerminated),
-                  outputClosed, diagnosticClosed else { return }
+            guard !released, (!launched || childTerminated),
+                  outputClosed, diagnosticClosed, inputClosed else { return }
+            // A bounded unknown return does not release the worker slot. Only
+            // this later actual closure may do that; it never applies a review.
+            if continuation == nil {
+                released = true
+                deadline?.cancel(); unresolvedDeadline?.cancel()
+                process.terminationHandler = nil
+                outputSource = nil; diagnosticSource = nil
+                configuration.admission.release(lease)
+                return
+            }
             if !gatePassed, let gate = configuration.finishGate {
                 guard !gateStarted else { return }
                 gateStarted = true
@@ -319,7 +496,9 @@ enum ProjectNewsTransport {
             }
             guard let continuation else { return }
             self.continuation = nil
+            released = true
             deadline?.cancel(); deadline = nil
+            unresolvedDeadline?.cancel(); unresolvedDeadline = nil
             process.terminationHandler = nil
             let status: Int32? = launched ? process.terminationStatus : nil
             // Both EOFs are required for ordinary success/nonzero evidence.

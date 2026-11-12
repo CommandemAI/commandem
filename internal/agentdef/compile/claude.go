@@ -164,3 +164,70 @@ func claudePermissionMode(mode agentdef.PermissionMode) string {
 		return ""
 	}
 }
+
+// PersonaToolSet is a definition's tool limit in portable terms, for the chat
+// tab Persona on every engine. Declared is true whenever tools.allow names
+// anything at all, even if nothing in it translates: an allow-list whose
+// entries are all unknown is an EMPTY set (no tools), never "no limit".
+type PersonaToolSet struct {
+	Declared     bool
+	Capabilities []string // portable names (read, grep, glob, edit, write, bash, web_fetch, web_search), deduped, in order
+	BashPatterns []string // Bash(cmd:*) entries: not expressible as a tool set on any persona engine
+	Unknown      []string // entries that map to nothing
+}
+
+// PersonaTools splits def.Tools.Allow for per-engine persona delivery.
+func PersonaTools(def agentdef.Definition) PersonaToolSet {
+	set := PersonaToolSet{Declared: len(def.Tools.Allow) > 0}
+	seen := map[string]bool{}
+	for _, c := range def.Tools.Allow {
+		switch {
+		case strings.HasPrefix(c, "Bash("):
+			set.BashPatterns = append(set.BashPatterns, c)
+		case claudeCapability[c] != "":
+			if !seen[c] {
+				seen[c] = true
+				set.Capabilities = append(set.Capabilities, c)
+			}
+		default:
+			set.Unknown = append(set.Unknown, c)
+		}
+	}
+	return set
+}
+
+// GeminiToolNames maps portable capabilities to Gemini CLI built-in tool names.
+func GeminiToolNames(caps []string) []string { return mapCaps(geminiCapability, caps) }
+
+// GeminiAllToolNames is every Gemini built-in tool a persona limit can name.
+func GeminiAllToolNames() []string {
+	var out []string
+	for _, c := range []string{"read", "grep", "glob", "edit", "write", "bash", "web_fetch", "web_search"} {
+		out = append(out, geminiCapability[c])
+	}
+	return out
+}
+
+func mapCaps(m map[string]string, caps []string) []string {
+	var out []string
+	for _, c := range caps {
+		if n, ok := m[c]; ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// ClaudeBuiltinTools returns the claude built-in tool names a definition's
+// tools.allow maps to, for `claude --tools` (the chat tab Persona). A
+// "Bash(cmd:*)" pattern is NOT widened to bare "Bash": `--tools` selects the
+// built-in SET and has no pattern syntax, so a pattern-only Bash grant yields
+// no Bash at all (narrower than declared, never wider; PersonaTools reports
+// the dropped pattern so the label can say so). Agent entries and unknown
+// capabilities are dropped. The result is empty both for "no limit declared"
+// and for "declared but nothing translates": callers must consult
+// PersonaTools(def).Declared to tell them apart, and an empty declared set
+// means NO tools, not unlimited.
+func ClaudeBuiltinTools(def agentdef.Definition) []string {
+	return mapCaps(claudeCapability, PersonaTools(def).Capabilities)
+}

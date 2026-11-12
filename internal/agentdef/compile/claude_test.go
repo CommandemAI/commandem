@@ -91,3 +91,39 @@ func TestClaudeSubagentAllowlistDisclosed(t *testing.T) {
 		t.Fatal("expected a multiagent.subagents warning disclosing the Agent(...) limitation")
 	}
 }
+
+func TestClaudeBuiltinToolsKeepsExplicitBashAndSkipsAgent(t *testing.T) {
+	def := agentdef.Definition{Tools: agentdef.Tools{Allow: []string{"read", "Bash(git show:*)", "bash", "bogus"}}}
+	got := ClaudeBuiltinTools(def)
+	if strings.Join(got, ",") != "Read,Bash" {
+		t.Fatalf("got %v", got)
+	}
+	if len(ClaudeBuiltinTools(agentdef.Definition{})) != 0 {
+		t.Fatal("no tools.allow means no limit")
+	}
+}
+
+// Red control for the audit finding: a Bash(cmd:*) pattern must never be
+// widened to bare Bash. Pattern-only means no Bash in the set.
+func TestClaudeBuiltinToolsNeverWidensBashPattern(t *testing.T) {
+	def := agentdef.Definition{Tools: agentdef.Tools{Allow: []string{"read", "Bash(git show:*)"}}}
+	if got := strings.Join(ClaudeBuiltinTools(def), ","); got != "Read" {
+		t.Fatalf("pattern-only Bash must not become bare Bash, got %q", got)
+	}
+	set := PersonaTools(def)
+	if !set.Declared || len(set.BashPatterns) != 1 {
+		t.Fatalf("pattern must be reported, got %+v", set)
+	}
+}
+
+// A declared allow-list whose entries all fail to translate is an EMPTY set,
+// distinguishable from "no limit declared".
+func TestPersonaToolsDeclaredButEmptyIsNotNoLimit(t *testing.T) {
+	declared := PersonaTools(agentdef.Definition{Tools: agentdef.Tools{Allow: []string{"bogus"}}})
+	if !declared.Declared || len(declared.Capabilities) != 0 || len(declared.Unknown) != 1 {
+		t.Fatalf("got %+v", declared)
+	}
+	if PersonaTools(agentdef.Definition{}).Declared {
+		t.Fatal("no tools.allow must not be declared")
+	}
+}

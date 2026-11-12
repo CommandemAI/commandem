@@ -81,9 +81,12 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 	ctx, hiddenN := withInboxHiddenCounter(ctx)
 	raw, errs := src.inbox(ctx, cutoff, noPRs)
 	res.OutOfWorkspace = *hiddenN
-	approvalRows, runRows := 0, 0
+	approvalRows, runRows, recoveryRows := 0, 0, 0
 	inbox := []nextitem.Item{}
 	for _, it := range raw {
+		if it.PrivacyRecovery != nil {
+			recoveryRows++
+		}
 		switch it.Kind {
 		case "approval":
 			approvalRows++
@@ -112,10 +115,12 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 			Age: it.Age, Detail: detail, Ref: it.Ref, Action: it.Action, URL: it.URL, Node: it.Node,
 		})
 	}
-	for _, name := range []string{"approvals", "runs"} {
+	for _, name := range []string{"approvals", "runs", "privacy_recovery"} {
 		n := approvalRows
 		if name == "runs" {
 			n = runRows
+		} else if name == "privacy_recovery" {
+			n = recoveryRows
 		}
 		if err := errs[name]; err != nil {
 			res.Sources[name] = errSource(err)
@@ -131,7 +136,7 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 		}
 	}
 
-	others, checks := []nextitem.Item{}, []nextitem.Item{}
+	others, checks, attn := []nextitem.Item{}, []nextitem.Item{}, []nextitem.Item{}
 	prTotal, stalledRows := 0, 0
 	snap, err := src.snapshot(ctx)
 	if err != nil {
@@ -166,6 +171,13 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 				}
 				continue
 			}
+			// A project excluded from attention (a research fixture, or a
+			// registration in a temp or missing folder) never needs you:
+			// raw FailingChecks used to ignore that, so the Needs you list
+			// disagreed with the attention bucket the sidebar reads.
+			if p.AttentionExcluded {
+				continue
+			}
 			if rules.FailingChecks(p) {
 				n := 0
 				for _, c := range p.CheckResults {
@@ -181,6 +193,17 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 			}
 			if p.GH != nil {
 				prTotal += p.GH.AwaitingMyReview
+			}
+			// Every project the attention bucket flags is a Needs you row,
+			// so the sidebar, Home and the badge are one set. Failing checks
+			// have their own row above; the rest (an error, broken links, a
+			// workbench to land, a down monitor ...) were invisible here.
+			if reason := rules.AttentionReason(p); reason != rules.ReasonNone && reason != rules.ReasonKilled && !rules.FailingChecks(p) {
+				attn = append(attn, nextitem.Item{
+					ID: "attention:" + p.Name, Source: "snapshot", Kind: "attention", Tier: nextitem.TierCheck,
+					Project: p.Name, Urgency: rules.Urgency(p), Reason: attentionSentence(reason),
+					ReasonKind: nextitem.ReasonWaitingOnYou, Action: "commandem status",
+				})
 			}
 		}
 		res.Sources["snapshot"] = okSource(len(snap.Projects))
@@ -217,7 +240,22 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 		}
 		inbox = kept
 	}
-	res.Items = nextitem.FoldChecks(nextitem.Merge(inbox, others), checks)
+	merged := nextitem.Merge(inbox, others)
+	// An attention row stands only for a project with no other row: a stalled
+	// session, an approval or a failing check already says why it needs you.
+	listed := map[string]bool{}
+	for _, it := range merged {
+		listed[it.Project] = true
+	}
+	for _, c := range checks {
+		listed[c.Project] = true
+	}
+	for _, a := range attn {
+		if !listed[a.Project] {
+			checks = append(checks, a)
+		}
+	}
+	res.Items = nextitem.FoldChecks(merged, checks)
 	return res
 }
 
@@ -291,4 +329,33 @@ func nextLineWithHidden(line string, total, hidden int) string {
 		return fmt.Sprintf("Nothing waiting in this workspace (%d more in other workspaces).", hidden)
 	}
 	return fmt.Sprintf("%s (%d more in other workspaces)", line, hidden)
+}
+
+// attentionSentence words an attention reason as a plain sentence (the
+// Needs you row's text). Closed set: an unknown reason reads generically.
+func attentionSentence(r rules.Reason) string {
+	switch r {
+	case rules.ReasonMonitorDown:
+		return "a monitored endpoint is down"
+	case rules.ReasonVulnCritical:
+		return "a critical dependency vulnerability was found"
+	case rules.ReasonCodeScan:
+		return "a high-severity code issue was found"
+	case rules.ReasonLinks:
+		return "broken links were found"
+	case rules.ReasonBudget:
+		return "an agent run is near or over its budget"
+	case rules.ReasonAgentPlan:
+		return "an agent plan is waiting for approval"
+	case rules.ReasonReview:
+		return "a pull request is waiting for your review"
+	case rules.ReasonError:
+		return "the last run ended with an error"
+	case rules.ReasonFinishedRun:
+		return "a run finished and needs your review"
+	case rules.ReasonWorkbench:
+		return "finished workbench work is waiting to be landed"
+	default:
+		return "needs your attention"
+	}
 }

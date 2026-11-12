@@ -414,7 +414,7 @@ struct SpeechPlaybackSettingsSection: View {
         case .loading(previous: .some(_)):
             return "Refreshing voice list. Showing the last loaded list."
         case .loaded(let voices):
-            return voices.isEmpty ? "The last completed check returned no voices." : "Voice list loaded."
+            return voices.isEmpty ? "The last completed check returned no voices." : "Voices found."
         }
     }
 

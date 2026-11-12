@@ -27,7 +27,8 @@ data class AgentCatalog (
 data class Catalog (
     val id: String? = null,
     val label: String? = null,
-    val models: Models? = null
+    val models: Models? = null,
+    val summary: String? = null
 )
 
 @Serializable

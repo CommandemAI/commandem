@@ -19,8 +19,9 @@ struct BackupExportSection: View {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
             }
-            Text("Export ALL commandem state (registry, roadmaps, memory, settings) to a portable .tar.gz. Restore from a terminal with `commandem backup --restore <file>`.")
+            Text("Saves your project registry, roadmaps, memory and settings to one archive file you can move to another Mac.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .help("To restore, run in a terminal: commandem backup --restore <file>")
 
             Divider()
 

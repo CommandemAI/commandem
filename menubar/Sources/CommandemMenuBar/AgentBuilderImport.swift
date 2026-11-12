@@ -193,20 +193,27 @@ enum AgentImportDoc {
 /// click does something other than what the words above it say), and the
 /// explicit Save action.
 ///
-/// `collisionName`, when non-nil, is an EXISTING agent's display name whose
-/// slug matches this import's derived slug -- there is no `--force` on
-/// `--import --apply` (unlike `--compile --apply`), so a same-slug import
-/// silently overwrites that file. Rather than invent a force flag the CLI
-/// doesn't have, the single Save confirmation states the overwrite
-/// explicitly when this is set, naming the agent that would be replaced.
+/// OVERWRITE PROMPT (Round 1): the CLI now refuses `--import --apply` over an
+/// existing agent unless `--force` is passed, and reports `exists` in the
+/// preview. When `result.exists` (the CLI's own answer) or `collisionName`
+/// (the already-loaded list, a fallback for an older binary) says an agent
+/// would be replaced, Save opens a "Replace the existing agent?" prompt and
+/// `onApply(true)` (-> `--force`) fires ONLY from its confirm button. A plain
+/// Save on a free name always calls `onApply(false)`.
 struct AgentImportPreviewView: View {
     let result: AgentImportResult
     var collisionName: String? = nil
     var applying: Bool = false
     var applyError: String = ""
-    var onApply: () -> Void = {}
+    /// `force` is true only after the owner confirmed replacing an existing agent.
+    var onApply: (_ force: Bool) -> Void = { _ in }
 
     @State private var confirmingSave = false
+
+    /// Would saving replace an existing agent?
+    static func replaces(_ result: AgentImportResult, collisionName: String?) -> Bool {
+        !result.applied && (result.exists || collisionName != nil)
+    }
 
     /// The plain-words outcome stated above the button. Pure + static so
     /// it's unit-testable without mounting a view, the AgentCompilePreviewView
@@ -216,12 +223,15 @@ struct AgentImportPreviewView: View {
             return "Saved \u{201c}\(result.name)\u{201d} as \(result.slug)."
         }
         var text = "Saves \u{201c}\(result.name)\u{201d} as a new agent definition (slug \(result.slug))."
-        if let collisionName {
-            text += " This OVERWRITES the existing agent named \u{201c}\(collisionName)\u{201d} -- there is no undo from here."
+        if replaces(result, collisionName: collisionName) {
+            let who = collisionName.map { "\u{201c}\($0)\u{201d}" } ?? "\u{201c}\(result.slug)\u{201d}"
+            text = "An agent named \(who) already exists. Saving would OVERWRITE it with this import. "
+                + "Nothing is replaced unless you confirm."
         }
         return text
     }
 
+    private var replaces: Bool { Self.replaces(result, collisionName: collisionName) }
     private var outcomeText: String { Self.outcomeText(result, collisionName: collisionName) }
 
     var body: some View {
@@ -242,27 +252,25 @@ struct AgentImportPreviewView: View {
                 Text(applyError).font(.caption).foregroundStyle(.red)
             }
 
-            Text(outcomeText).font(.caption2).foregroundStyle(collisionName != nil ? .orange : .secondary)
+            Text(outcomeText).font(.caption2).foregroundStyle(replaces ? .orange : .secondary)
 
             HStack {
                 if applying { ProgressView().controlSize(.small) }
                 Spacer()
-                Button(result.applied ? "Saved" : "Save") { confirmingSave = true }
-                    .disabled(applying || result.applied)
+                Button(result.applied ? "Saved" : (replaces ? "Replace\u{2026}" : "Save")) {
+                    if replaces { confirmingSave = true } else { onApply(false) }
+                }
+                .disabled(applying || result.applied)
             }
         }
-        .confirmationDialog(collisionName != nil ? "Overwrite the existing agent?" : "Save this agent?",
+        .confirmationDialog("Replace the existing agent?",
                             isPresented: $confirmingSave, titleVisibility: .visible) {
-            Button(collisionName != nil ? "Overwrite and save" : "Save") { onApply() }
+            Button("Replace and save", role: .destructive) { onApply(true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            if let collisionName {
-                Text("An agent named \u{201c}\(collisionName)\u{201d} already exists with the slug \u{201c}\(result.slug)\u{201d}. "
-                    + "Saving replaces its definition file with this import. This cannot be undone from here.")
-            } else {
-                Text("Nothing has been written yet. This saves \u{201c}\(result.name)\u{201d} as a new agent "
-                    + "definition (slug \(result.slug)) in this project's .commandem/agents/.")
-            }
+            Text("An agent with the slug \u{201c}\(result.slug)\u{201d} already exists"
+                + (collisionName.map { " (\u{201c}\($0)\u{201d})" } ?? "")
+                + ". Saving replaces its definition with this import. This cannot be undone from here.")
         }
     }
 }

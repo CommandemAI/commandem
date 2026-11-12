@@ -63,6 +63,12 @@
     "profile_switch",
     "compaction"
   ],
+  "persona_enforcement": [
+    "enforced",
+    "partial",
+    "instructed",
+    "unsupported"
+  ],
   "tool_failure_kinds": [
     "exit",
     "blocked",
@@ -219,6 +225,12 @@
     "antigravity",
     "local",
     "managed-agents"
+  ],
+  "agentdef_outcome_check_states": [
+    "none",
+    "ready",
+    "not_set_up",
+    "invalid"
   ],
   "agentdef_mapping_classes": [
     "exact",

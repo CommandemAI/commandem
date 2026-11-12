@@ -66,25 +66,26 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		return nil, func() {}, fmt.Errorf("%s", geminibin.NotFoundMsg)
 	}
 	if !sandbox.Available() {
-		return nil, func() {}, fmt.Errorf("Gemini ACP approvals require the macOS sandbox; refusing to run the bidirectional process unconfined")
+		return nil, func() {}, fmt.Errorf("Gemini CLI ACP approvals require the macOS sandbox; refusing to run the bidirectional process unconfined")
 	}
 	home := opts.AgentHome
 	if home == "" {
 		var err error
 		home, err = os.UserHomeDir()
 		if err != nil {
-			return nil, func() {}, fmt.Errorf("Gemini ACP home: %w", err)
+			return nil, func() {}, fmt.Errorf("Gemini CLI ACP home: %w", err)
 		}
 	}
 	geminiDir := filepath.Join(home, ".gemini")
 	if err := os.MkdirAll(geminiDir, 0700); err != nil {
-		return nil, func() {}, fmt.Errorf("Gemini ACP state directory: %w", err)
+		return nil, func() {}, fmt.Errorf("Gemini CLI ACP state directory: %w", err)
 	}
 	proxy, err := egressproxy.New([]string{".googleapis.com"})
 	if err != nil {
-		return nil, func() {}, fmt.Errorf("Gemini ACP egress proxy: %w", err)
+		return nil, func() {}, fmt.Errorf("Gemini CLI ACP egress proxy: %w", err)
 	}
 	var authOverrideDir string
+	var persona PersonaDelivery
 	env := geminiEnvAt(opts.AgentHome)
 	writable := []string{opts.WorkingDir, geminiDir}
 	if GeminiKeyReady() {
@@ -93,7 +94,8 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		// The previous system-settings override is rejected by Gemini CLI 0.66
 		// unless root-owned. The user's settings are only read; sessions still
 		// land in the real archive through symlinks.
-		authOverrideDir, _, err = geminiKeyAuthHome(opts.AgentHome)
+		persona = PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts, ""), opts.Persona)
+		authOverrideDir, _, err = geminiKeyAuthHomeWith(opts.AgentHome, persona.OverlayFiles)
 		if err != nil {
 			_ = proxy.Close()
 			return nil, func() {}, err
@@ -101,11 +103,15 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		env = withEnvVar(env, "GEMINI_CLI_HOME", authOverrideDir)
 		writable = append(writable, authOverrideDir)
 	}
-	name, args, ok := sandbox.WrapConfined(bin, geminiACPArgs(opts), writable)
+	launch := geminiACPArgs(opts)
+	if authOverrideDir != "" {
+		launch = append(launch, persona.ResolveArgs(authOverrideDir)...)
+	}
+	name, args, ok := sandbox.WrapConfined(bin, launch, writable)
 	if !ok {
 		_ = proxy.Close()
 		_ = os.RemoveAll(authOverrideDir)
-		return nil, func() {}, fmt.Errorf("Gemini ACP sandbox could not be applied")
+		return nil, func() {}, fmt.Errorf("Gemini CLI ACP sandbox could not be applied")
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = opts.WorkingDir
@@ -138,17 +144,17 @@ func geminiACPRequestError(method, message string) (err error) {
 		// clientInfo that the CLI accepts at initialize; neither is the
 		// cause, and upgrading the CLI does not lift it.
 		if GeminiKeyReady() {
-			return fmt.Errorf("Gemini rejected the consumer Google sign-in even though an API key is set, so the key route was not used for this turn. This is not a Commandem or CLI-version problem; check that the key is valid and run `commandem model --agent gemini --check-account --json` (%s)", detail)
+			return fmt.Errorf("Gemini CLI rejected the consumer Google sign-in even though an API key is set, so the key route was not used for this turn. This is not a Commandem or CLI-version problem; check that the key is valid and run `commandem model --agent gemini --check-account --json` (%s)", detail)
 		}
-		return fmt.Errorf("Gemini rejected the consumer Google sign-in: Google no longer supports it for Gemini CLI. This is not a Commandem or CLI-version problem; set GEMINI_API_KEY (Commandem then selects the key route), or use Antigravity for consumer access (%s)", detail)
+		return fmt.Errorf("Gemini CLI rejected the consumer Google sign-in: Google no longer supports it for Gemini CLI. This is not a Commandem or CLI-version problem; set GEMINI_API_KEY (Commandem then selects the key route), or use Antigravity for consumer access (%s)", detail)
 	case strings.Contains(lower, "unsupported_client") || strings.Contains(lower, "unsupported client"):
-		return fmt.Errorf("Gemini authentication failed: Google rejected the consumer OAuth client. Use Antigravity for consumer access, or configure GEMINI_API_KEY/Vertex credentials for Gemini CLI (%s)", detail)
+		return fmt.Errorf("Gemini CLI authentication failed: Google rejected the consumer OAuth client. Use Antigravity for consumer access, or configure GEMINI_API_KEY/Vertex credentials for Gemini CLI (%s)", detail)
 	case strings.Contains(lower, "authentication required") || strings.Contains(lower, "api key is missing"):
-		return fmt.Errorf("Gemini authentication is required. Configure GEMINI_API_KEY/Vertex credentials, or use Antigravity for consumer access (%s)", detail)
+		return fmt.Errorf("Gemini CLI authentication is required. Configure GEMINI_API_KEY/Vertex credentials, or use Antigravity for consumer access (%s)", detail)
 	case strings.Contains(lower, "rate limit") || strings.Contains(lower, "quota"):
-		return fmt.Errorf("Gemini quota is unavailable for this turn; retry after the provider limit resets (%s)", detail)
+		return fmt.Errorf("Gemini CLI quota is unavailable for this turn; retry after the provider limit resets (%s)", detail)
 	default:
-		return fmt.Errorf("Gemini ACP %s: %s", method, detail)
+		return fmt.Errorf("Gemini CLI ACP %s: %s", method, detail)
 	}
 }
 
@@ -159,7 +165,7 @@ func geminiACPRequestError(method, message string) (err error) {
 func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (string, error) {
 	sid, err := runACPApprovalTurn(ctx, acpConfig{
 		provider:             "gemini",
-		display:              "Gemini",
+		display:              "Gemini CLI",
 		buildCommand:         geminiACPCommand,
 		mapRequestError:      geminiACPRequestError,
 		firstResponseTimeout: geminiFirstResponseTimeout,

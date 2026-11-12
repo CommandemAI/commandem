@@ -91,6 +91,13 @@ type Record struct {
 	// display-only like FromName: it rides the delivered header as
 	// "[operator from @name as developer]" and never affects routing.
 	Role string `json:"role,omitempty"`
+	// FromOwner marks a note the HUMAN OWNER sent (additive, display-only,
+	// omitted when false). It is set only by a sender the CLI could confirm
+	// as a person at a terminal (or an explicit --as-owner from the app) and
+	// is never combined with an agent sender (From) or a Role: a marker beside
+	// an agent identity is refused at stage time. Delivered as the header
+	// "[operator from the owner]". Absent = the old output, byte for byte.
+	FromOwner bool `json:"from_owner,omitempty"`
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`

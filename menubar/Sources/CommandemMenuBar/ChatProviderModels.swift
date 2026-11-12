@@ -524,6 +524,15 @@ struct ChatProviderPicker: View {
                                   choices: AgentModelPreferences.visibleAgents(raw: preferencesRaw,
                                                                                selected: agent),
                                   label: ChatAgentPrefs.label,
+                                  choicesWhenOpened: {
+                                      AgentPickerMenu.visible(
+                                          AgentModelPreferences.visibleAgents(raw: preferencesRaw, selected: agent),
+                                          selected: agent, showAll: AgentPickerPrefs.showAll,
+                                          installed: { AgentInstallCache.shared.isInstalled($0) })
+                                  },
+                                  primaryItemsWhenOpened: {
+                                      AgentPickerMenu.items(preferencesRaw: preferencesRaw, selected: agent) { agent = $0 }
+                                  },
                                   handoffAction: canHandoff ? onHandoff : nil,
                                   settingsActionTitle: "Agents & Models Settings…",
                                   onSettingsAction: onOpenSettings,
@@ -607,6 +616,11 @@ struct ChatProviderPicker: View {
                 await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath)
             }
         }
+        // Install evidence for the agent list: single-flight, 5-minute TTL,
+        // off the render path. The menu only ever reads the cached answer.
+        .task(id: commandemPath ?? "") {
+            await AgentInstallCache.shared.refreshIfStale(commandemPath: commandemPath)
+        }
     }
 
     private var modelRefreshAction: (() -> Void)? {
@@ -667,6 +681,9 @@ private struct ProviderSelectionMenu: View {
     // Resolve the in-memory catalog when the deferred menu opens, so a mounted
     // picker does not retain its pre-discovery list. This must never perform IO.
     var choicesWhenOpened: (() -> [String])? = nil
+    // Replaces the plain one-row-per-choice list (agent picker: subtitles,
+    // not-installed marks, the Show all toggle). Built at open, never IO.
+    var primaryItemsWhenOpened: (() -> [DeferredMenu.Item])? = nil
     var contextActionTitle: String? = nil
     var onContextAction: (() -> Void)? = nil
     var handoffAction: ((String) -> Void)? = nil
@@ -696,7 +713,7 @@ private struct ProviderSelectionMenu: View {
                      tint: ComposerChip.foreground,
                      contextItems: contextItems) {
             let currentChoices = choicesWhenOpened?() ?? choices
-            var items = currentChoices.map { value -> DeferredMenu.Item in
+            var items = primaryItemsWhenOpened?() ?? currentChoices.map { value -> DeferredMenu.Item in
                 var item = DeferredMenu.Item(title: label(value), checked: value == selection) {
                     selection = value
                 }

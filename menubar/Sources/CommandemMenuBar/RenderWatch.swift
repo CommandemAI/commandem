@@ -412,10 +412,11 @@ enum RenderWatch {
         return cpuDelta / wallDelta < starvedCPURatio
     }
 
-    /// True when 1-minute loadavg exceeds 0.6/core -- the SAME threshold the
-    /// loadNote SATURATED marker uses (calibrated from the 2026-07-17
-    /// incident), so the log annotation and the restart deferral can never
-    /// disagree about what "saturated" means.
+    /// True when 1-minute loadavg exceeds 0.6/core (calibrated from the
+    /// 2026-07-17 incident; the same threshold `commandem pressure` uses).
+    /// This governs the restart-deferral rule only. The log label SATURATED
+    /// uses the stricter `loadLabelSaturatedPerCore`, because 0.6 is the
+    /// ordinary state of this machine and labelled every line.
     static func machineSaturated() -> Bool {
         var la = [Double](repeating: 0, count: 3)
         guard getloadavg(&la, 3) == 3 else { return false }
@@ -775,10 +776,24 @@ enum RenderWatch {
     static func loadNote() -> String {
         var la = [Double](repeating: 0, count: 3)
         guard getloadavg(&la, 3) == 3 else { return "" }
-        let cores = ProcessInfo.processInfo.activeProcessorCount
-        let perCore = la[0] / Double(max(cores, 1))
-        return String(format: " load=%.2f/%dc%@", la[0], cores,
-                      perCore > 0.6 ? " SATURATED" : "")
+        return loadNote(load: la[0], cores: ProcessInfo.processInfo.activeProcessorCount)
+    }
+
+    /// Load per core above which a log line is labelled SATURATED. This is
+    /// deliberately NOT the 0.6 that `commandem pressure` and
+    /// `machineSaturated()` (the restart-deferral rule) use: on the owner's
+    /// 16-core Mac the ordinary working load is 15-16 (about 1.0/core, with
+    /// hours at several times that), so 0.6 labelled essentially every line
+    /// of a 1448-line day SATURATED and discriminated nothing (2026-11-12).
+    /// 1.5 means more than one and a half runnable tasks per core, i.e. real
+    /// queueing for CPU; the raw load=X/Nc is still printed on every line, so
+    /// nothing is lost to the label.
+    static let loadLabelSaturatedPerCore = 1.5
+
+    static func loadNote(load: Double, cores: Int) -> String {
+        let perCore = load / Double(max(cores, 1))
+        return String(format: " load=%.2f/%dc%@", load, cores,
+                      perCore > loadLabelSaturatedPerCore ? " SATURATED" : "")
     }
 
     private static func beacon(_ now: Date) {
@@ -1784,10 +1799,33 @@ enum RenderWatch {
         .appendingPathComponent("render_storms.log")
     private static let stormLogMaxBytes = 256 * 1024
 
+    /// Shared: ISO8601DateFormatter is thread-safe, and persist is on the hot-ish path of every wedge line.
+    private static let stampFormatter = ISO8601DateFormatter()
+
+    /// "[pid=7141 build=1a2b3c4d]" (+debug on a debug build). render_storms.log is
+    /// shared by every process that resolves the same support dir (the owner's
+    /// app, harness runs, other lanes' debug builds) and lines carried no origin,
+    /// so a log excerpt could not be attributed (2026-11-12 investigation).
+    static func lineTag(pid: Int32, commit: String?, debug: Bool) -> String {
+        let c = (commit?.isEmpty == false ? commit! : "unknown")
+        return "[pid=\(pid) build=\(c)\(debug ? "+debug" : "")]"
+    }
+
+    private static let processTag: String = {
+        #if DEBUG
+        let debug = true
+        #else
+        let debug = false
+        #endif
+        return lineTag(pid: ProcessInfo.processInfo.processIdentifier,
+                       commit: Bundle.main.infoDictionary?["CommandemGitCommit"] as? String,
+                       debug: debug)
+    }()
+
     private static func persist(_ line: String, to dest: URL? = nil) {
         let target = dest ?? stormLog
-        let stamp = ISO8601DateFormatter().string(from: Date())
-        guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
+        let stamp = stampFormatter.string(from: Date())
+        guard let data = "\(stamp) \(processTag) \(line)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: target.deletingLastPathComponent(),
                                 withIntermediateDirectories: true)
@@ -1797,12 +1835,27 @@ enum RenderWatch {
            let size = attrs[.size] as? Int, size > stormLogMaxBytes {
             try? fm.removeItem(at: target)
         }
-        if let h = try? FileHandle(forWritingTo: target) {
-            defer { try? h.close() }
-            h.seekToEndOfFile()
-            h.write(data)
-        } else {
-            try? data.write(to: target)
+        appendAtomically(data, to: target)
+    }
+
+    /// ONE write(2) of the whole line on an O_APPEND descriptor. The previous
+    /// FileHandle open + seekToEndOfFile + write was three steps with no lock:
+    /// concurrent appends (the global-queue HOST reassign blocks, the sampler,
+    /// main's recovery path, other processes) overwrote each other's offsets,
+    /// leaving 47 blank lines and ~70 fragments in one day's log (2026-11-12).
+    /// With O_APPEND the kernel positions every write atomically at the end of
+    /// file, so a complete line is never interleaved with another.
+    static func appendAtomically(_ data: Data, to target: URL) {
+        let fd = open(target.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress, raw.count > 0 else { return }
+            while true {
+                let n = write(fd, base, raw.count)
+                if n < 0 && errno == EINTR { continue }
+                break   // a short write on a regular file is not retried: a retry would split the line
+            }
         }
     }
 

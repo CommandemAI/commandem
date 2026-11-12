@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/Scarcrux/commandem/internal/announce"
 	"github.com/Scarcrux/commandem/internal/chatlanes"
@@ -115,8 +117,15 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	if rc != 0 {
 		return rc
 	}
+	asOwner, _ := cmd.Flags().GetBool("as-owner")
+	notOwner, _ := cmd.Flags().GetBool("not-owner")
+	fromOwner, err := announceOwnerDecision(asOwner, notOwner, from, role, os.Getenv, announceStdinIsTerminal())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v. No note staged.\n", err)
+		return 2
+	}
 	if strings.HasPrefix(to, "@") {
-		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName, role)
+		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName, role, fromOwner)
 	}
 	for _, address := range []string{to, from} {
 		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
@@ -179,11 +188,11 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 
 	if dryRun {
 		if jsonOut {
-			return emitJSON(withOptionalRole(map[string]any{
+			return emitJSON(withOptionalOwner(withOptionalRole(map[string]any{
 				"message": message, "projects": projectNames(projects),
 				"draft": draft, "dry_run": true,
 				"to": to, "from": from, "from_project": fromProject, "options": options,
-			}, "role", role))
+			}, "role", role), fromOwner))
 		}
 		fmt.Printf("Would stage an operator note for %d project(s):\n  %q\n", len(projects), message)
 		for _, p := range projects {
@@ -222,6 +231,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			FromProject: fromProject,
 			FromName:    fromName,
 			Role:        role,
+			FromOwner:   fromOwner,
 			Options:     options,
 		}
 		if err := announce.Write(rec); err != nil {
@@ -232,7 +242,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	}
 
 	if jsonOut {
-		return emitJSON(withOptionalRole(map[string]any{
+		return emitJSON(withOptionalOwner(withOptionalRole(map[string]any{
 			"message":      message,
 			"projects":     projectNames(projects),
 			"draft":        draft,
@@ -242,7 +252,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			"from":         from,
 			"from_project": fromProject,
 			"options":      options,
-		}, "role", role))
+		}, "role", role), fromOwner))
 	}
 	fmt.Printf("Staged an operator note for %d project(s).\n", len(ids))
 	for i, id := range ids {
@@ -283,6 +293,61 @@ func resolveAnnounceRole(cmd *cobra.Command, from string, inferredSender bool) (
 		}
 	}
 	return "", 0
+}
+
+// announceStdinIsTerminal is the "a person is at a terminal" half of owner
+// detection. A var so tests can pin it; forgeable like any tty check, which is
+// why it is never the only condition (see announceOwnerDecision).
+var announceStdinIsTerminal = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+
+// announceOwnerEnv lists the environment markers of a non-owner sender: an
+// unattended run or plugin, and every variable a chat tab exports to its agent
+// (the agent's shell commands inherit them). Any one present means the sender
+// is not a confirmed human.
+var announceOwnerEnv = []string{
+	"COMMANDEM_CHAT_AGENT", "COMMANDEM_CHAT_ADDRESS", "COMMANDEM_CHAT_PROJECT",
+	"COMMANDEM_CHAT_PREFERENCE_KEY", "COMMANDEM_CHAT_ROLE",
+}
+
+// announceOwnerDecision decides whether a note is stamped from_owner.
+//
+// Rule: automatic ONLY when a person is confirmed: stdin is a terminal AND no
+// agent identity is present (no --from/inherited sender, no role, not inside
+// COMMANDEM_AGENT_RUN / COMMANDEM_PLUGIN, no COMMANDEM_CHAT_* tab variable).
+// Triggers, daemons, cron and scripts have no tty and so stay unsigned.
+// --as-owner states it explicitly (the app's own UI sends with it, since the
+// app has no tty) but is REFUSED where an agent identity is present, because
+// the sender cannot be confirmed there; --not-owner forces unsigned.
+func announceOwnerDecision(asOwner, notOwner bool, from, role string, getenv func(string) string, interactive bool) (bool, error) {
+	if asOwner && notOwner {
+		return false, errors.New("--as-owner and --not-owner are mutually exclusive")
+	}
+	agentContext := from != "" || role != "" ||
+		getenv("COMMANDEM_AGENT_RUN") == "1" || getenv("POLARIS_AGENT_RUN") == "1" || getenv("COMMANDEM_PLUGIN") == "1"
+	for _, k := range announceOwnerEnv {
+		if strings.TrimSpace(getenv(k)) != "" {
+			agentContext = true
+		}
+	}
+	if notOwner {
+		return false, nil
+	}
+	if asOwner {
+		if agentContext {
+			return false, errors.New("--as-owner cannot be confirmed from an agent, plugin or chat-tab context (or with --from/--role)")
+		}
+		return true, nil
+	}
+	return !agentContext && interactive, nil
+}
+
+// withOptionalOwner adds "from_owner" to machine output only when set, so an
+// unmarked note leaves the JSON byte-identical to before.
+func withOptionalOwner(m map[string]any, owner bool) map[string]any {
+	if owner {
+		m["from_owner"] = true
+	}
+	return m
 }
 
 // withOptionalRole adds "role" to machine output only when one is set, so an

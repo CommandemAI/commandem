@@ -156,6 +156,9 @@ type InboxItem struct {
 	// condition is never re-announced.
 	Notify  bool   `json:"notify"`
 	Episode string `json:"episode,omitempty"`
+	// PrivacyRecovery discriminates exact Reviewed actions from generic blocked
+	// runs. Its opaque identity grants no permission to dispatch anything.
+	PrivacyRecovery *PrivacyRecoveryEpisode `json:"privacy_recovery,omitempty"`
 	// Risk orders items WITHIN their urgency tier (never across tiers --
 	// the tier chain mirrors rules.Urgency and stays authoritative).
 	// Derived deterministically from the run's own receipt: no model, no
@@ -199,4 +202,9 @@ type InboxResponse struct {
 	Items  []InboxItem    `json:"items"`
 	Total  int            `json:"total"`
 	ByKind map[string]int `json:"by_kind"`
+	// Complete is false when a local source could not be read. Total then
+	// describes known rows only; clients retain their last complete snapshot.
+	// Nil preserves compatibility with reports predating explicit health.
+	Complete     *bool             `json:"complete,omitempty"`
+	SourceHealth map[string]string `json:"source_health,omitempty"`
 }

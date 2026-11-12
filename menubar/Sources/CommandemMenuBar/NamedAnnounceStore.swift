@@ -18,6 +18,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     var from_name: String? = nil
     // Sender tab's declared role id (additive; stamped Go-side).
     var role: String? = nil
+    // Sent by the human owner (additive; Go-stamped). Never with a sender/role.
+    var from_owner: Bool? = nil
     var options: [String]?
     let created_at: String
     let expires_at: String
@@ -30,16 +32,41 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     var createdDate: Date? { Self.date(created_at) }
     var expiryDate: Date? { Self.date(expires_at) }
 
+    // One shared pair of formatters. Constructing an ISO8601DateFormatter is
+    // expensive and the prune sort used to build two per comparison (2026-11-12
+    // live sample: 83% of a background thread burning a core). The formatters
+    // are guarded by a lock because the same instance is reused across threads.
+    private final class Formatters: @unchecked Sendable {
+        let lock = NSLock()
+        var creations = 0
+        let fractional: ISO8601DateFormatter
+        let plain: ISO8601DateFormatter
+        init() {
+            fractional = ISO8601DateFormatter()
+            fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            plain = ISO8601DateFormatter()
+            creations = 2
+        }
+    }
+    private static let formatters = Formatters()
+
+    /// Test-visible count of ISO8601DateFormatter constructions by this type
+    /// (a constant 2 in production; it used to grow per call).
+    static var formatterCreations: Int {
+        formatters.lock.lock(); defer { formatters.lock.unlock() }
+        return formatters.creations
+    }
+
     static func date(_ value: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
+        let f = formatters
+        f.lock.lock(); defer { f.lock.unlock() }
+        return f.fractional.date(from: value) ?? f.plain.date(from: value)
     }
 
     static func stamp(_ value: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: value)
+        let f = formatters
+        f.lock.lock(); defer { f.lock.unlock() }
+        return f.fractional.string(from: value)
     }
 
     // Terminal observation is quantized upward to milliseconds. Original Go
@@ -64,7 +91,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
               from.map({ Self.lane($0, exact: false) }) ?? true,
               from_project.map({ Self.text($0, max: 512) }) ?? true,
               from_name.map({ AnnounceWatch.permanentName($0) != nil }) ?? true,
-              role.map({ AnnounceWatch.knownRole($0) != nil }) ?? true else { return false }
+              role.map({ AnnounceWatch.knownRole($0) != nil }) ?? true,
+              from_owner != true || ((from ?? "").isEmpty && role == nil) else { return false }
         switch outcome {
         case .stored:
             guard let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -135,6 +163,30 @@ enum NamedAnnounceStore {
     static let maxFiles = 1024
     static let maxPending = 512
     static let maxHistory = 512
+
+    struct DirectorySignature: Equatable {
+        let device: dev_t, inode: ino_t, sec: Int, nsec: Int
+        init?(_ descriptor: Int32) {
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { return nil }
+            device = info.st_dev; inode = info.st_ino
+            sec = info.st_mtimespec.tv_sec; nsec = info.st_mtimespec.tv_nsec
+        }
+    }
+    nonisolated(unsafe) private static var cleanSignatures: [String: DirectorySignature] = [:]
+    private static func cleanSignature(for directory: URL) -> DirectorySignature? {
+        scanLock.lock(); defer { scanLock.unlock() }
+        return cleanSignatures[directory.path]
+    }
+    private static func rememberClean(_ signature: DirectorySignature, for directory: URL) {
+        scanLock.lock(); cleanSignatures[directory.path] = signature; scanLock.unlock()
+    }
+
+    // Test-visible number of full history scans performed by pruneHistory.
+    nonisolated(unsafe) private static var scanTotal = 0
+    private static let scanLock = NSLock()
+    static var pruneScanCount: Int { scanLock.lock(); defer { scanLock.unlock() }; return scanTotal }
+    private static func noteScan() { scanLock.lock(); scanTotal += 1; scanLock.unlock() }
     nonisolated(unsafe) static var dirOverride: URL?
 
     static var dir: URL {
@@ -192,15 +244,23 @@ enum NamedAnnounceStore {
                        lockSystemCalls: LockSystemCalls = .system) throws {
         let descriptor = try openDirectory(directory)
         defer { Darwin.close(descriptor) }
-        let terminal = try readRecords(in: descriptor).filter { $0.outcome != .stored }.sorted {
-            let left = $0.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
-            let right = $1.resolved_at.flatMap(NamedAnnounceRecord.date) ?? .distantPast
-            return left == right ? $0.id > $1.id : left > right
-        }
+        // Skip the whole scan when the directory is byte-for-byte the one the
+        // last clean scan saw. Every record transition is a rename into the
+        // directory (and every enqueue a create), both of which bump the
+        // directory mtime, so an unchanged signature means no record changed.
+        // The signature is read BEFORE the scan: a write racing the scan
+        // changes it and forces the next tick to rescan.
+        let signature = DirectorySignature(descriptor)
+        if !alwaysLock, let signature, cleanSignature(for: directory) == signature { return }
+        noteScan()
+        let terminal = historyOrder(try readRecords(in: descriptor).filter { $0.outcome != .stored })
         let excess = Array(terminal.dropFirst(maxHistory))
         // `alwaysLock` is a test seam: lock-contention controls need the lock
         // path exercised even on a directory with nothing to remove.
-        guard !excess.isEmpty || alwaysLock else { return }
+        guard !excess.isEmpty || alwaysLock else {
+            if let signature { rememberClean(signature, for: directory) }
+            return
+        }
         let lock = try exclusiveLock(directory: descriptor, operation: .pruneHistory, recorder: lockObservations,
                                      systemCalls: lockSystemCalls)
         defer { lock.release() }
@@ -214,6 +274,18 @@ enum NamedAnnounceStore {
             removed = true
         }
         if removed, fsync(descriptor) != 0 { throw Refusal.io }
+    }
+
+    // Newest resolution first; ties break by id descending; an unparsable or
+    // missing resolved_at sorts as distantPast.
+    static func historyOrder(_ records: [NamedAnnounceRecord]) -> [NamedAnnounceRecord] {
+        // Decorate once: each date is parsed once per record, not per comparison.
+        let decorated = records.map {
+            (record: $0, resolved: $0.resolved_at.flatMap(NamedAnnounceRecord.date) ?? Date.distantPast)
+        }
+        return decorated.sorted {
+            $0.resolved == $1.resolved ? $0.record.id > $1.record.id : $0.resolved > $1.resolved
+        }.map(\.record)
     }
 
     private static func readRecords(in descriptor: Int32) throws -> [NamedAnnounceRecord] {

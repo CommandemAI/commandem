@@ -137,7 +137,7 @@ func newRootCmd() *cobra.Command {
 	// Commands". Also attach the rm/ls aliases here (cobra resolves them
 	// to the canonical verb; the real names are unchanged).
 	root.AddGroup(verbGroups()...)
-	aliases := map[string][]string{"remove": {"rm"}, "projects": {"ls"}}
+	aliases := map[string][]string{"remove": {"rm"}, "projects": {"ls"}, "persona": {"guardrails"}}
 	for _, c := range root.Commands() {
 		if g, ok := verbGroupID[c.Name()]; ok {
 			c.GroupID = g
@@ -402,7 +402,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("preview", false, "Print the rendered directive text for the enabled modules.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdOnboard),
-		leafCobra("persona [ls | show <name> | apply <name>]", "Security personas: bundle directives + policy floor + autonomy into one posture.",
+		leafCobra("persona [ls | show <name> | apply <name>]", "Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "With apply: preview the changes, write nothing.")
 				fs.Bool("yes", false, "With apply: skip the confirmation prompt.")
@@ -547,6 +547,8 @@ func subcommands() []*cobra.Command {
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 				fs.String("role", "", "Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.")
+				fs.Bool("as-owner", false, "Mark the note as sent by you, the owner (header \"[operator from the owner]\"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.")
+				fs.Bool("not-owner", false, "Never mark the note as the owner's, even from an interactive terminal.")
 				fs.String("when", "", "With --to @name: hold the note until this agent's own usage frees up, e.g. \"codex-available\" (claude|codex). Never delivered until then.")
 				fs.Float64("threshold", 95, "With --when: release only once every reported usage window for that agent is strictly below this percent.")
 				fs.String("idempotency-key", "", "With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one.")
@@ -1141,13 +1143,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill. Meaningless with --install (a launchd job already survives independently).")
 				fs.Bool("yes", false, "Required alongside --detach (a backgrounded run can't show a confirmation prompt).")
 			}, cmdRunner),
-		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
+		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("view", false, "Show recent conversation turns of a session.")
 				fs.Bool("page", false, "With --view --json --agent claude or codex and an exact --session: load one local display-history page without a model turn.")
 				fs.String("before", "", "With --page: opaque continuation returned by the preceding page; omitted loads the recent page.")
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local (listing/view only).")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
 				fs.Bool("all-accounts", false, "List sessions across every configured account profile.")
 				fs.Bool("ledger", false, "Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session.")
 				fs.String("session", "", "With --view/--ledger: target this session id (default: most recent).")
@@ -1179,7 +1181,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Trace one provider-owned session with explicit message, tool, and result fidelity.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local.")
-				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini (empty = default).")
+				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini CLI (empty = default).")
 				fs.String("session", "", "Trace this session id (prefix ok; default: most recent).")
 				fs.Bool("stats", false, "Claude tool-frequency histogram (across the selected Profile, or one session).")
 				fs.Bool("all", false, "Show the full trace, not just the last -n events.")
@@ -1189,7 +1191,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
 				fs.Bool("fork", false, "With --resume: branch into a NEW session (leaves the original).")
@@ -1424,6 +1426,7 @@ func subcommands() []*cobra.Command {
 				fs.String("template-gate", "", "Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler.")
 				fs.String("evidence-path", "", "With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler.")
 				fs.String("check-name", "", "Check whether this typed agent name is usable and free (normalized the same way --create does: \"My Reviewer\" and my-reviewer are one agent). Read-only.")
+				fs.String("set", "", "Edit these fields of an agent definition from a JSON patch on stdin ({\"description\":\"...\",\"tools.allow\":[\"read\"]}), keeping the source file's comments and encoding. Previews and validates by default; --apply writes.")
 				fs.String("validate", "", "Validate this agent definition's schema, fleet policy, and outcome gate (if any).")
 				fs.String("source", "", "Print this agent definition's exact stored TOML/YAML/JSON source, read-only (the Raw-toggle backend).")
 				fs.String("compile", "", "Compile this agent definition for its engine target(s); dry-run preview unless --apply.")
@@ -1483,7 +1486,7 @@ func subcommands() []*cobra.Command {
 				fs.String("expect", "", "Plan hash printed by the replacement preview; rejects stale files/options.")
 			}, cmdSearch),
 		leafCobra("chatsearch [flags] <query>",
-			"Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
+			"Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.BoolP("i", "i", false, "Case-insensitive match (mirrors `search`).")
@@ -1493,7 +1496,7 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Restrict to projects in this group.")
 				fs.String("tag", "", "Restrict to projects with this tag.")
 				fs.String("project", "", "Restrict to one project (name match).")
-				fs.String("session", "", "Search an exact Claude/Codex/Gemini session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.")
+				fs.String("session", "", "Search an exact Claude/Codex/Gemini CLI session ID across its readable transcript; missing/ambiguous IDs and read errors fail. Skips oversized records with positions; retains at most 1000 snippets, including --max=0, and reports truncation.")
 			}, cmdChatsearch),
 		leafCobra("repos",
 			"Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.",
@@ -1837,7 +1840,7 @@ func subcommands() []*cobra.Command {
 			"Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h, or today for since local midnight). Empty = all time.")
-				fs.Bool("all-agents", false, "Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini, "+
+				fs.Bool("all-agents", false, "Add an all_agents object: what the project really used across Claude (main + subagent transcripts), every registered Codex home and Gemini CLI, "+
 					"windowed by event timestamp, de-duplicated by message/cumulative-counter identity and attributed to the base project by working directory "+
 					"(git common dir, registry, pruned-workbench naming; the rest is reported unattributed). Per-agent/Profile rows, cache-read share, per-source coverage "+
 					"(not_read/unknown, never zero) and the size of each double-counting effect. Dollars are Claude-only. The first run reads every transcript (tens of seconds for 30 days) "+
@@ -2141,7 +2144,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("embedded", false, "With --sign-in: run native login in the current terminal instead of opening Terminal.app.")
 				fs.Bool("check-account", false, "With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists).")
 				fs.String("agent", "", "List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages.")
-				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
+				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini CLI (empty = default).")
 				fs.String("url", "", "The OpenAI-compatible server URL (default: auto-discover).")
 				fs.String("tier", "", "Override the inferred capability tier: low|medium|high.")
 				fs.Bool("clear", false, "Stop using a local model.")

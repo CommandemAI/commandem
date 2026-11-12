@@ -1345,6 +1345,164 @@ enum Snapshot {
     /// fenced shell blocks, inline code and a long path. Code cards must stay
     /// inside the bubble and read left-aligned.
     /// Role persona mascots: 7 roles + unknown at 20/32/64 px, light and dark.
+    /// Per-tab Persona (Mission m-c34c201d). (1) The tab context menu with the
+    /// REAL Role + Persona descriptors, Persona expanded, one persona checked.
+    /// (2) A tab after a persona switch: the tab chip, the system notice that
+    /// states the next-turn contract, and operator notes through the real
+    /// transcript pipeline showing the role robot BEFORE (developer) and AFTER
+    /// (reviewer) the switch.
+    static func renderChatTabPersonaSamples(into dir: String) {
+        let options = [
+            ChatPersonaOption(slug: "orchestrator", name: "Orchestrator", role: "orchestrator", source: "template"),
+            ChatPersonaOption(slug: "developer", name: "Developer", role: "developer", source: "template"),
+            ChatPersonaOption(slug: "debugger", name: "Debugger", role: "debugger", source: "template"),
+            ChatPersonaOption(slug: "strict-reviewer", name: "Strict Reviewer", role: "reviewer", source: "project"),
+            ChatPersonaOption(slug: "planner", name: "Planner", role: "planner", source: "template"),
+            ChatPersonaOption(slug: "researcher", name: "Researcher", role: "researcher", source: "template"),
+        ]
+        func rows<ID: ContextMenuActionID>(_ entries: [ContextMenuEntry<ID>]) -> [(String, Bool, Bool)] {
+            entries.compactMap { e in
+                if case .action(let a) = e { return (a.title, a.checked == true, a.isEnabled) }
+                return nil
+            }
+        }
+        func menuColumn(_ title: String, _ items: [(String, Bool, Bool)], dark: Bool) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: 6) {
+                        Text(item.1 ? "\u{2713}" : " ").frame(width: 12)
+                        Text(item.0).foregroundStyle(item.2 ? Color.primary : Color.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 3)
+                }
+            }
+            .frame(width: 250, alignment: .leading).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(dark ? Color(white: 0.2) : Color.white)
+                .shadow(radius: 4, y: 2))
+        }
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-menu-\(suffix)", into: dir, size: CGSize(width: 800, height: 330)) {
+                var roleItems: [(String, Bool, Bool)] = []
+                if case .submenu(_, let items) = ChatTabRoleMenu.entry(current: "reviewer", select: { _ in }) {
+                    roleItems = rows(items)
+                }
+                var personaItems: [(String, Bool, Bool)] = []
+                if case .submenu(_, let items) = ChatTabPersonaMenu.entry(
+                    current: "strict-reviewer", options: options, select: { _ in }) {
+                    personaItems = rows(items)
+                }
+                return HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(["Rename Tab\u{2026}", "Copy Name", "Close Tab"], id: \.self) {
+                            Text($0).font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 3)
+                        }
+                        Divider().padding(.vertical, 4)
+                        Text("Role  \u{25B8}").font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 3)
+                        Text("Persona  \u{25B8}").font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.25)))
+                    }
+                    .frame(width: 170, alignment: .leading).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(dark ? Color(white: 0.2) : Color.white)
+                        .shadow(radius: 4, y: 2))
+                    menuColumn("Persona", personaItems, dark: dark)
+                    menuColumn("Role (set by the persona)", roleItems, dark: dark)
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(dark ? Color(white: 0.11) : Color(white: 0.96))
+                .environment(\.colorScheme, dark ? .dark : .light)
+            }
+        }
+
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let wire = ChatAutomaticReason.operatorNote.wirePrefix
+        let now = Date()
+        func note(_ header: String, _ body: String, _ minutes: Double) -> CommandemChat.ChatMessage {
+            CommandemChat.ChatMessage(role: "user", text: wire + "[operator from " + header + "] " + body
+                + "\n\n(To reply to @side-lane only: commandem announce --to @side-lane --yes -- Commandem \"<your reply>\"; its current lane address is codex@8a60477f-1111-2222-3333-444455556666)",
+                timestamp: now.addingTimeInterval(-minutes * 60), automaticReason: .operatorNote)
+        }
+        let system = CommandemChat.ChatMessage(role: "system",
+            text: ChatTabPersonaMenu.feedback(options[3], queued: true), timestamp: now.addingTimeInterval(-300))
+        let messages: [CommandemChat.ChatMessage] = [
+            note("@side-lane as developer", "Implemented the parser change. Tests pass.", 20),
+            system,
+            note("@side-lane as reviewer", "Reviewing the parser diff now. Two findings, both with repros.", 2),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-switched-\(suffix)", into: dir, size: CGSize(width: 640, height: 520)) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        AgentIcon(agentIdentifier: "claude", size: 14)
+                        Text("side-lane").font(.system(size: 12, weight: .medium))
+                        Image(nsImage: MascotPersona.image(roleID: "reviewer", px: 18, dark: dark))
+                        Text("Strict Reviewer \u{00B7} Reviewer").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(dark ? Color(white: 0.16) : Color(white: 0.92))
+                    AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: messages.count, onShowAllHistory: {})
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
+    /// A Gemini CLI tab with a Persona and the enforcement label its hello
+    /// carries (Go: PersonaDeliveryFor), as the tab tooltip and the start notice
+    /// show it. The label strings are the Go engine's own sentences.
+    static func renderChatTabPersonaGeminiSamples(into dir: String) {
+        let enforced = "Persona: enforced. Gemini removes the tools the persona does not allow (whole tools only; commands inside an allowed tool and Gemini's other built-in tools are not limited), and the instructions can still be ignored by the model."
+        let oauth = "Persona: Role only. Gemini applies a persona only on the API-key route (set GEMINI_API_KEY); the Google sign-in route was rejected with Commandem's overlay, so the instructions and tool limits are not sent."
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let now = Date()
+        var tab = ChatTabStrip.Item(id: 1, title: "Gemini CLI", agent: "gemini", busy: false)
+        tab.personaDetail = ChatTabPersonaMenu.chipDetail(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced)
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "system",
+                text: ChatTabPersonaMenu.startNotice(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced),
+                timestamp: now.addingTimeInterval(-120)),
+            CommandemChat.ChatMessage(role: "system",
+                text: "Second tab, signed in with Google: " + oauth, timestamp: now.addingTimeInterval(-60)),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-gemini-\(suffix)", into: dir, size: CGSize(width: 640, height: 470)) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        AgentIcon(agentIdentifier: "gemini", size: 14)
+                        Text("Gemini CLI").font(.system(size: 12, weight: .medium))
+                        Image(nsImage: MascotPersona.image(roleID: "reviewer", px: 18, dark: dark))
+                        Text("Strict Reviewer \u{00B7} Reviewer").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(dark ? Color(white: 0.16) : Color(white: 0.92))
+                    // The tab chip tooltip, drawn as the system tooltip shows it.
+                    Text(tab.helpText).font(.system(size: 11)).padding(8)
+                        .frame(maxWidth: 420, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(dark ? Color(white: 0.24) : Color.white).shadow(radius: 3, y: 1))
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: messages.count, onShowAllHistory: {})
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderMascotPersonaSamples(into dir: String) {
         let roles = MascotPersona.roleIDs + ["unknown"]
         for dark in [false, true] {
@@ -1444,6 +1602,55 @@ enum Snapshot {
                                      windowBase: messages.count, onShowAllHistory: {})
                     .preferredColorScheme(dark ? .dark : .light)
             }
+        }
+        // One role-avatar card at the 30 px size (robot + ring + provider badge).
+        let single = [messages[0]]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("operator-note-avatar30-\(suffix)", into: dir, size: CGSize(width: 640, height: 150)) {
+                AppKitTranscriptView(messages: single, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: 1, onShowAllHistory: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+        // Owner cards: a profile with emoji, a name-only profile (initials),
+        // and no profile (person glyph), each beside an agent card for contrast.
+        let ownerBody = "Hold the land until I have looked at the diff."
+        let ownerMsg = CommandemChat.ChatMessage(role: "user",
+            text: wire + "[operator from the owner] " + ownerBody,
+            timestamp: now.addingTimeInterval(-120), automaticReason: .operatorNote)
+        let agentMsg = note("@build-lane as developer", "Acknowledged, holding.", 1,
+                            hint("build-lane", "codex@8a60477f-1111-2222-3333-444455556666"))
+        let suite = "snapshot-owner-" + UUID().uuidString
+        // Synthetic stand-in for the macOS profile picture (a two-tone disc).
+        let fakePicture = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
+            NSColor.systemTeal.setFill(); r.fill()
+            NSColor.systemIndigo.setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 16, dy: 8).offsetBy(dx: 0, dy: 10)).fill()
+            return true
+        }
+        let profiles: [(String, [String: String], NSImage?)] = [
+            ("profile", [UserProfilePrefs.nameKey: "Alex Rivera"], fakePicture),
+            ("initials", [UserProfilePrefs.nameKey: "Alex Rivera", UserProfilePrefs.colorKey: "#10B981"], nil),
+            ("none", [:], nil),
+        ]
+        OwnerMacProfile.nameOverride = ""
+        defer { OwnerMacProfile.nameOverride = nil; OwnerMacProfile.setForTesting(nil) }
+        for (label, values, picture) in profiles {
+            OwnerMacProfile.setForTesting(picture)
+            let d = UserDefaults(suiteName: suite)!
+            d.removePersistentDomain(forName: suite)
+            for (k, v) in values { d.set(v, forKey: k) }
+            TestPrefsOverride.active = d
+            for (suffix, dark) in [("light", false), ("dark", true)] {
+                shot("operator-note-owner-\(label)-\(suffix)", into: dir, size: CGSize(width: 640, height: 260)) {
+                    AppKitTranscriptView(messages: [ownerMsg, agentMsg], fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: 2, onShowAllHistory: {})
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+            TestPrefsOverride.active = nil
+            d.removePersistentDomain(forName: suite)
         }
     }
 
@@ -1878,6 +2085,57 @@ enum Snapshot {
         }
     }
 
+    /// One needs-you list, three surfaces (Mission: one consistent needs-you
+    /// count). A project with a failing check appears in the sidebar line,
+    /// Home's card and its own Overview, all from one NeedsYouSummary. The
+    /// sidebar strip is a faithful copy of the window's filter + line (the
+    /// assembled window cannot render off-screen; make live-snapshots does).
+    static func renderNeedsYouConsistencySamples(into dir: String) {
+        let items = [
+            NextItemWire(id: "stalled:Pathem:claude:1", source: "stalled", kind: "stalled", project: "Pathem",
+                         reason: "stopped mid-job: the agent finished a step and nothing moved", age: "3h"),
+            NextItemWire(id: "check:Data Pipeline", source: "snapshot", kind: "check", project: "Data Pipeline",
+                         reason: "2 checks failing"),
+            NextItemWire(id: "attention:Relay-api", source: "snapshot", kind: "attention", project: "Relay-api",
+                         reason: "the last run ended with an error"),
+        ]
+        let source = NeedsYouSource.next(items, failed: [], muted: 0)
+        let m = fixtureModel()
+        let summary = NeedsYouStore(preview: source).currentSummary(model: m)
+        guard var overview = ProjectOverviewSnapshotData.samples(now: Date()).first.map({
+            ProjectOverviewModel.make($0.inputs, now: Date()) }),
+              let rows = OverviewNeeds.live(summary, project: "Data Pipeline") else { return }
+        overview.needsYou = rows
+        for dark in [true, false] {
+            let tag = dark ? "dark" : "light"
+            withAppearancePref(dark: dark) {
+                func page() -> AnyView {
+                    AnyView(VStack(alignment: .leading, spacing: Space.md) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("All").padding(.horizontal, 8)
+                                Text("Needs you").fontWeight(.semibold).padding(.horizontal, 8)
+                                Text("Active (4)").padding(.horizontal, 8)
+                            }
+                            if let line = summary.sidebarLine {
+                                Text(line).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(width: 260, alignment: .leading)
+                        NeedsYouPanel(model: m, onSelect: { _ in }, preview: source)
+                        ProjectOverviewContent(model: overview, width: 900)
+                    }
+                    .padding(Space.lg).frame(width: 940, alignment: .topLeading)
+                    .preferredColorScheme(dark ? .dark : .light))
+                }
+                let probe = NSHostingView(rootView: page())
+                probe.frame = CGRect(x: 0, y: 0, width: 940, height: 10)
+                shot("needsyou-consistency-\(tag)", into: dir,
+                     size: CGSize(width: 940, height: max(400, ceil(probe.fittingSize.height) + 24))) { page() }
+            }
+        }
+    }
+
     static func renderAll(into dir: String) {
 #if DEBUG
         renderGuidedCreatedDestination(into: dir)
@@ -1894,12 +2152,16 @@ enum Snapshot {
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderMascotPersonaSamples(into: dir)
+        renderChatTabPersonaSamples(into: dir)
+        renderChatTabPersonaGeminiSamples(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
         renderNextWaitingLine(into: dir)
         renderAgentInstallSamples(into: dir)
+        renderAgentPickerSamples(into: dir)
         renderProjectOverviewSamples(into: dir)
+        renderNeedsYouConsistencySamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)
@@ -2785,6 +3047,14 @@ enum Snapshot {
         }
         if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
         else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
+        // The settings pane at its real in-window width (nav 190 + a 720 form):
+        // no label wraps and no popup value truncates.
+        for tab in ["agents", "chat", "appearance", "layout", "audio", "notifications", "system"] {
+            UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
+            shot("26g-settings-wide-\(tab)", into: dir, size: CGSize(width: 920, height: 900)) {
+                SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+            }
+        }
         UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
         trace("26a-settings-appearance")
         shot("26a-settings-appearance", into: dir, size: CGSize(width: 640, height: 900)) {
@@ -7659,6 +7929,129 @@ enum Snapshot {
                               inspectorTab: .raw, rawMode: .deploy,
                               deployPreviewText: longestDeployPreviewText)
         }
+        // Agent Builder round 1 (Mission m-ad137ec2, owner's-eye fixes). Four
+        // states the Go-side fixes made reachable: a compile preview with
+        // per-engine SKIP rows, the "outcome check not set up yet" status
+        // (not a red INVALID) with its draft next step, the import overwrite
+        // prompt state, and the inline name-collision message.
+        // The one real skip reason today (compile/codex.go): a Claude-pinned
+        // model on the Codex target, verbatim from the CLI.
+        let skipCompile = AgentCompileResult(slug: "code-reviewer", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/code-reviewer.md", status: "current")]),
+            .init(target: "codex", skipped: true,
+                  skipReason: "this agent is pinned to a Claude model, which Codex cannot run."),
+            .init(target: "gemini", files: [.init(path: ".gemini/agents/code-reviewer.md", status: "new")]),
+            .init(target: "antigravity", files: [.init(path: ".agents/agents/code-reviewer/agent.md", status: "new")]),
+            .init(target: "local", files: []),
+        ])
+        trace("58r-agent-builder-compile-skips")
+        shot("58r-agent-builder-compile-skips", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .compile,
+                              compilePreview: skipCompile)
+        }
+        trace("58s-agent-builder-outcome-not-set-up")
+        shot("58s-agent-builder-outcome-not-set-up", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Deep researcher",
+                              created: (
+                                AgentCreatedDefinition(slug: "deep-researcher", name: "Deep researcher",
+                                                       template: "deep-researcher", project: "Commandem"),
+                                AgentValidateResult(slug: "deep-researcher", valid: true,
+                                    gate: .init(path: ".commandem/gates/deep-researcher.json", valid: false, missing: true),
+                                    outcomeCheck: "not_set_up",
+                                    nextStep: "commandem agents Commandem --export deep-researcher --to outcome-gate"),
+                                deepResearcherCompile
+                              ),
+                              inspectorTab: .compile,
+                              gateDraft: """
+                              {
+                                "schema_version": 1,
+                                "note": "DRAFT, unreviewed. Fill in each control before relying on it.",
+                                "claims": []
+                              }
+                              """)
+        }
+        trace("58t-agent-builder-import-overwrite")
+        shot("58t-agent-builder-import-overwrite", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              creationMode: .importFile,
+                              importFileName: "blank-agent.json",
+                              importPreview: AgentImportResult(
+                                slug: "untitled-agent", name: "Untitled agent", applied: false,
+                                mapping: blankAgentImportPreview.mapping, exists: true))
+        }
+        trace("58u-agent-builder-name-collision")
+        shot("58u-agent-builder-name-collision", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Code  Reviewer",
+                              nameCheck: AgentNameCheck(name: "Code  Reviewer", slug: "code-reviewer",
+                                                        valid: true, exists: true, kind: "definition"))
+        }
+        // Agent Builder round 2 (Mission m-ad137ec2): the field editor. Three
+        // states: loaded and clean, unsaved edits that Go judged valid (Save
+        // enabled), and an edit Go refused (inline error, Save disabled).
+        var editorBase = AgentEditorFields()
+        editorBase.name = "code-reviewer"
+        editorBase.description = "Reviews changes for bugs and risk before they land."
+        editorBase.system = "You review a diff.\n\nReport only bugs you can prove, each cited by file and line."
+        editorBase.modelID = "claude-opus-5-5"
+        editorBase.modelEffort = "high"
+        editorBase.routingEngine = "claude"
+        editorBase.personaRole = "reviewer"
+        editorBase.toolsAllow = ["read", "grep", "glob"]
+        editorBase.permissionMode = "ask"
+        editorBase.outcomeGoal = "Every finding is cited"
+        editorBase.outcomeGate = ".commandem/gates/code-reviewer.json"
+        editorBase.mcpServers = [.init(name: "commandem", commandem: true)]
+        trace("58v-agent-builder-editor")
+        shot("58v-agent-builder-editor", into: dir, size: CGSize(width: 880, height: 960)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .edit,
+                              editorFields: editorBase,
+                              sheetHeight: 960)
+        }
+        var editorDraft = editorBase
+        editorDraft.description = "Reviews a diff and reports only provable bugs."
+        editorDraft.toolsAllow = ["read", "grep", "glob", "bash"]
+        editorDraft.scheduleCron = "0 9 * * 1"
+        var validVerdict = AgentSetResult()
+        validVerdict.slug = "code-reviewer"; validVerdict.valid = true; validVerdict.changed = true
+        validVerdict.fields = ["description", "tools.allow", "properties.schedule.cron"]
+        validVerdict.outcomeCheck = "ready"
+        validVerdict.gate = .init(path: ".commandem/gates/code-reviewer.json", valid: true, claims: 2)
+        trace("58w-agent-builder-editor-unsaved")
+        shot("58w-agent-builder-editor-unsaved", into: dir, size: CGSize(width: 880, height: 960)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .edit,
+                              editorFields: editorBase, editorDraft: editorDraft,
+                              editorVerdict: validVerdict,
+                              sheetHeight: 960)
+        }
+        var badDraft = editorBase
+        badDraft.toolsAllow = ["read", "teleport"]
+        var badVerdict = AgentSetResult()
+        badVerdict.slug = "code-reviewer"; badVerdict.valid = false
+        badVerdict.error = "unknown agent capability \"teleport\""
+        trace("58x-agent-builder-editor-error")
+        shot("58x-agent-builder-editor-error", into: dir, size: CGSize(width: 880, height: 960)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .edit,
+                              editorFields: editorBase, editorDraft: badDraft,
+                              editorVerdict: badVerdict,
+                              sheetHeight: 960)
+        }
         // Mission 662: realistic long titles must remain one compact row. The
         // pane's own tab has no close button; overflow never hides the add control.
         let captionItems: [ChatTabStrip.Item] = [
@@ -9455,6 +9848,57 @@ private struct ChatTabRedesignSnapshot: NSViewRepresentable {
 extension Snapshot {
     /// Settings > Agents install wizard: the row list and the confirm sheet
     /// body, from fixture rows (no CLI, no network).
+    /// The agent picker's rows, built by the SAME `AgentPickerMenu.items` the
+    /// composer menus open with, drawn as a panel. An NSMenu cannot render
+    /// off-screen, so this is the row data and wording (labels, subtitles,
+    /// "not installed", the Show all toggle), not a capture of the native
+    /// menu chrome. Fixture install evidence: Gemini CLI missing, the rest
+    /// present, Claude selected.
+    static func renderAgentPickerSamples(into dir: String) {
+        let installed: (String) -> Bool? = { $0 == "gemini" ? false : true }
+        func panel(_ title: String, showAll: Bool, selected: String) -> some View {
+            let rows = AgentPickerMenu.items(preferencesRaw: "", selected: selected, showAll: showAll,
+                                             installed: installed) { _ in }
+            return VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Agent").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
+                        if item.isSeparator {
+                            Divider().padding(.vertical, 4)
+                        } else {
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(item.checked ? "\u{2713}" : " ").frame(width: 14)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(item.title).font(.system(size: 13))
+                                    if let sub = item.subtitle {
+                                        Text(sub).font(.system(size: 11)).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 3)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(width: 380, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+            }
+            .padding(16)
+        }
+        shot("00z-agent-picker-default", into: dir, size: CGSize(width: 420, height: 330)) {
+            panel("Default: installed agents only", showAll: false, selected: "claude")
+        }
+        shot("00z-agent-picker-show-all", into: dir, size: CGSize(width: 420, height: 380)) {
+            panel("Show all agents on (Gemini CLI marked not installed)", showAll: true, selected: "claude")
+        }
+        shot("00z-agent-picker-current-missing", into: dir, size: CGSize(width: 420, height: 380)) {
+            panel("Tab already uses Gemini CLI: shown even though missing", showAll: false, selected: "gemini")
+        }
+    }
+
     static func renderAgentInstallSamples(into dir: String) {
         func row(_ id: String, _ label: String, _ support: String, _ note: String, _ method: String,
                  installed: Bool, version: String? = nil, onPath: Bool = true, account: String = "not_applicable",

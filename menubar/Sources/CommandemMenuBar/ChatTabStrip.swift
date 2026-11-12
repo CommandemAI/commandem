@@ -104,6 +104,8 @@ struct ChatTabStrip: View {
         var effort: String = "default"
         /// Derived presentation only; original metadata remains in detail.
         var shortTitle: String? = nil
+        /// Persona tooltip lines (ChatTabPersonaMenu.chipDetail), nil = no persona.
+        var personaDetail: String? = nil
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
@@ -122,6 +124,7 @@ struct ChatTabStrip: View {
                     let requested = effort == "default" || effort.isEmpty ? "Provider default" : effort
                     detail += "\nRequested effort: " + requested + ". Effective effort is not reported."
                 }
+                if let personaDetail { detail += "\n" + personaDetail }
                 if busy { detail += "\nWorking" }
                 return detail
             }
@@ -259,6 +262,7 @@ struct ChatTabStrip: View {
                       agent: (Int) -> String, busy: (Int) -> Bool,
                       modelLabel: (Int) -> String? = { _ in nil },
                       effort: (Int) -> String = { _ in "default" },
+                      personaDetail: (Int) -> String? = { _ in nil },
                       label: (Int, String) -> String = { _, fallback in fallback },
                       name: ((Int) -> ChatTabShortLabel.Name)? = nil) -> [Item] {
         var chatNumber = 0
@@ -279,7 +283,7 @@ struct ChatTabStrip: View {
             if case let .custom(raw)? = explicitName { title = raw }
             else { title = label(id, fallback) }
             return Item(id: id, title: title, agent: agent(id), busy: busy(id),
-                        modelLabel: modelLabel(id), effort: effort(id))
+                        modelLabel: modelLabel(id), effort: effort(id), personaDetail: personaDetail(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in

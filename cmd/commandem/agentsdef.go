@@ -121,6 +121,7 @@ var agentsModes = []agentsModeFlag{
 	{name: "export"},
 	{name: "convert"},
 	{name: "check-name"},
+	{name: "set"},
 }
 
 // agentsSelectedModes returns the flag names, in agentsModes order, of every
@@ -211,6 +212,9 @@ func cmdAgentsDispatch(cmd *cobra.Command, args []string) int {
 	}
 	if name, _ := cmd.Flags().GetString("check-name"); name != "" {
 		return cmdAgentsCheckName(cmd, args, name)
+	}
+	if name, _ := cmd.Flags().GetString("set"); name != "" {
+		return cmdAgentsSet(cmd, args, name)
 	}
 	if createName, _ := cmd.Flags().GetString("create"); createName != "" {
 		if templateSlug, _ := cmd.Flags().GetString("template"); templateSlug != "" {
@@ -347,9 +351,11 @@ type agentTemplateSummary struct {
 	Engine      string `json:"engine,omitempty"`
 	// PersonaRole is the declared team role (persona.role), "" when none.
 	PersonaRole string `json:"persona_role,omitempty"`
-	HasOutcome  bool   `json:"has_outcome,omitempty"`
-	HasSchedule bool   `json:"has_schedule,omitempty"`
-	HasArtifact bool   `json:"has_artifact,omitempty"`
+	// PersonaLoadout is the optional persona.loadout default, "" when none.
+	PersonaLoadout string `json:"persona_loadout,omitempty"`
+	HasOutcome     bool   `json:"has_outcome,omitempty"`
+	HasSchedule    bool   `json:"has_schedule,omitempty"`
+	HasArtifact    bool   `json:"has_artifact,omitempty"`
 }
 
 func cmdAgentsTemplates(cmd *cobra.Command) int {
@@ -370,11 +376,12 @@ func cmdAgentsTemplates(cmd *cobra.Command) int {
 		d := doc.Definition
 		rows = append(rows, agentTemplateSummary{
 			Slug: d.Slug, Name: d.Name, Description: d.Description,
-			Engine:      string(d.Routing.Engine),
-			PersonaRole: string(agentdef.PersonaRoleOf(d)),
-			HasOutcome:  d.Properties.Outcome != nil,
-			HasSchedule: d.Properties.Schedule != nil,
-			HasArtifact: d.Properties.Artifact != nil,
+			Engine:         string(d.Routing.Engine),
+			PersonaRole:    string(agentdef.PersonaRoleOf(d)),
+			PersonaLoadout: agentdef.PersonaLoadoutOf(d),
+			HasOutcome:     d.Properties.Outcome != nil,
+			HasSchedule:    d.Properties.Schedule != nil,
+			HasArtifact:    d.Properties.Artifact != nil,
 		})
 	}
 	if asJSON {
@@ -408,6 +415,15 @@ type agentGateResult struct {
 	// error; see agentValidateResult.OutcomeCheck.
 	Missing bool `json:"missing,omitempty"`
 }
+
+// Outcome-check states for `agents --validate --json` (contract/vocab.json
+// `agentdef_outcome_check_states`, mirrored by Swift's AgentDefOutcomeCheckVocab).
+const (
+	outcomeCheckNone     = "none"
+	outcomeCheckReady    = "ready"
+	outcomeCheckNotSetUp = "not_set_up"
+	outcomeCheckInvalid  = "invalid"
+)
 
 type agentValidateResult struct {
 	Slug  string           `json:"slug"`
@@ -465,6 +481,65 @@ type agentSourceResult struct {
 	Path   string `json:"path"`
 	Format string `json:"format"`
 	Data   string `json:"data"`
+	// Fields (additive, round 2): the editor's view of the definition, so the
+	// app never parses TOML/YAML/JSON itself. Keys are the same dotted names
+	// `--set` accepts.
+	Fields *agentEditFields `json:"fields,omitempty"`
+}
+
+// agentEditFields is the editable projection of a definition. Every
+// `--set`-able key is present (empty when unset), so the form can tell "unset"
+// from "missing"; MCPServers is read-only context (the editor does not change
+// them).
+type agentEditFields struct {
+	Name           string         `json:"name"`
+	Description    string         `json:"description"`
+	System         string         `json:"system"`
+	ModelID        string         `json:"model.id"`
+	ModelEffort    string         `json:"model.effort"`
+	RoutingEngine  string         `json:"routing.engine"`
+	RoutingRole    string         `json:"routing.role"`
+	PersonaRole    string         `json:"persona.role"`
+	ToolsAllow     []string       `json:"tools.allow"`
+	PermissionMode string         `json:"permissions.mode"`
+	AllowWeb       bool           `json:"permissions.allow_web"`
+	OutcomeGoal    string         `json:"properties.outcome.goal"`
+	OutcomeGate    string         `json:"properties.outcome.gate"`
+	ScheduleCron   string         `json:"properties.schedule.cron"`
+	ScheduleMode   string         `json:"properties.schedule.mode"`
+	MCPServers     []agentEditMCP `json:"mcp_servers"`
+	Managed        bool           `json:"imported_from_managed,omitempty"`
+}
+
+type agentEditMCP struct {
+	Name      string `json:"name"`
+	Type      string `json:"type,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Commandem bool   `json:"commandem,omitempty"`
+}
+
+func editFieldsOf(def agentdef.Definition) *agentEditFields {
+	f := &agentEditFields{
+		Name: def.Name, Description: def.Description, System: def.System,
+		ModelID: def.Model.ID, ModelEffort: def.Model.Effort,
+		RoutingEngine: string(def.Routing.Engine), RoutingRole: def.Routing.Role,
+		ToolsAllow:     append([]string{}, def.Tools.Allow...),
+		PermissionMode: string(def.Permissions.Mode), AllowWeb: def.Permissions.AllowWeb,
+		MCPServers: []agentEditMCP{}, Managed: def.Managed.Raw != "",
+	}
+	if def.Persona != nil {
+		f.PersonaRole = string(def.Persona.Role)
+	}
+	if o := def.Properties.Outcome; o != nil {
+		f.OutcomeGoal, f.OutcomeGate = o.Goal, o.Gate
+	}
+	if sc := def.Properties.Schedule; sc != nil {
+		f.ScheduleCron, f.ScheduleMode = sc.Cron, sc.Mode
+	}
+	for _, m := range def.MCPServers {
+		f.MCPServers = append(f.MCPServers, agentEditMCP{Name: m.Name, Type: m.Type, URL: m.URL, Commandem: m.Commandem})
+	}
+	return f
 }
 
 func cmdAgentsSource(cmd *cobra.Command, args []string, name string) int {
@@ -502,12 +577,35 @@ func cmdAgentsSource(cmd *cobra.Command, args []string, name string) int {
 	if rel, err := filepath.Rel(root, doc.Path); err == nil {
 		path = rel
 	}
-	result := agentSourceResult{Slug: slug, Path: path, Format: string(format), Data: string(doc.Data)}
+	result := agentSourceResult{Slug: slug, Path: path, Format: string(format), Data: string(doc.Data), Fields: editFieldsOf(doc.Definition)}
 	if asJSON {
 		return emitJSON(map[string]any{"source": result})
 	}
 	os.Stdout.Write(doc.Data)
 	return 0
+}
+
+// evaluateAgentDefinition is the shared verdict for a definition that already
+// parsed and passed schema + fleet policy: it adds the outcome-check state.
+// `--validate` runs it over the saved file; `--set` runs it over the
+// would-be result of an edit, so an unsaved draft is judged by the same code.
+func evaluateAgentDefinition(hit *project.Project, slug string, def agentdef.Definition) agentValidateResult {
+	result := agentValidateResult{Slug: slug, Valid: true, OutcomeCheck: outcomeCheckNone}
+	if o := def.Properties.Outcome; o != nil && o.Gate != "" {
+		gateResult := validateAgentGate(hit.WorkingDir, o.Gate)
+		result.Gate = &gateResult
+		switch {
+		case gateResult.Valid:
+			result.OutcomeCheck = outcomeCheckReady
+		case gateResult.Missing:
+			result.OutcomeCheck = outcomeCheckNotSetUp
+			result.NextStep = fmt.Sprintf("commandem agents %s --export %s --to outcome-gate", hit.Name, slug)
+		default:
+			result.OutcomeCheck = outcomeCheckInvalid
+			result.Valid = false
+		}
+	}
+	return result
 }
 
 func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
@@ -527,22 +625,7 @@ func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
 	if err != nil {
 		result.Error = err.Error()
 	} else {
-		result.Valid = true
-		result.OutcomeCheck = "none"
-		if o := doc.Definition.Properties.Outcome; o != nil && o.Gate != "" {
-			gateResult := validateAgentGate(hit.WorkingDir, o.Gate)
-			result.Gate = &gateResult
-			switch {
-			case gateResult.Valid:
-				result.OutcomeCheck = "ready"
-			case gateResult.Missing:
-				result.OutcomeCheck = "not_set_up"
-				result.NextStep = fmt.Sprintf("commandem agents %s --export %s --to outcome-gate", hit.Name, slug)
-			default:
-				result.OutcomeCheck = "invalid"
-				result.Valid = false
-			}
-		}
+		result = evaluateAgentDefinition(hit, slug, doc.Definition)
 	}
 	if asJSON {
 		if code := emitJSON(map[string]any{"validate": result}); code != 0 {
@@ -554,7 +637,7 @@ func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
 		return 1
 	}
 	if result.Valid {
-		if result.OutcomeCheck == "not_set_up" {
+		if result.OutcomeCheck == outcomeCheckNotSetUp {
 			fmt.Printf("%s: valid (outcome check not set up yet). Next step: %s (prints a draft to review).\n", slug, result.NextStep)
 			return 0
 		}

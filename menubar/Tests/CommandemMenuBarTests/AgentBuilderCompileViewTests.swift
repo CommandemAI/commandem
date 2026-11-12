@@ -152,4 +152,33 @@ final class AgentBuilderCompileViewTests: XCTestCase {
         XCTAssertEqual(AgentCompilePreviewView.outcomeText(result),
             "Apply wrote 1 file. 1 file is hand-authored and stayed as is, unless you choose Overwrite.")
     }
+
+    // MARK: - Round 1: per-engine skip rows
+
+    func testSkippedTargetRendersItsPlainReasonNotAFileLine() {
+        let result = AgentCompileResult(slug: "a", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/a.md", status: "new")]),
+            .init(target: "codex", skipped: true,
+                  skipReason: "this agent is pinned to a Claude model, which Codex cannot run."),
+        ])
+        let text = String(AgentCompileDoc.build(result).characters)
+        XCTAssertTrue(text.contains("[codex]"))
+        XCTAssertTrue(text.contains("skipped"))
+        XCTAssertTrue(text.contains("pinned to a Claude model, which Codex cannot run."))
+        XCTAssertFalse(text.contains("(no file for this target)"), "a skip is not an empty target")
+    }
+
+    func testSkipChangesDocKeyAndIsCountedInOutcomeText() {
+        let base = AgentCompileResult(slug: "a", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: "p", status: "new")]),
+            .init(target: "codex", files: []),
+        ])
+        let skipped = AgentCompileResult(slug: "a", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: "p", status: "new")]),
+            .init(target: "codex", skipped: true, skipReason: "r"),
+        ])
+        XCTAssertNotEqual(AgentCompileDoc.docKey(base), AgentCompileDoc.docKey(skipped))
+        XCTAssertTrue(AgentCompilePreviewView.outcomeText(skipped).contains("1 engine is skipped"))
+        XCTAssertEqual(AgentCompilePreviewView.outcomeText(base), "Apply writes 1 file.")
+    }
 }

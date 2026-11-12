@@ -153,7 +153,16 @@ type Routing struct {
 // from Routing.Role, which selects a model binding.
 type Persona struct {
 	Role PersonaRole `toml:"role,omitempty" yaml:"role,omitempty" json:"role,omitempty"`
+	// Loadout optionally names a Loadout (its id or its name) the desktop app
+	// applies to a chat tab when this persona is picked there, and only when
+	// the tab has no Loadout the owner chose. A Commandem-only app hint: it is
+	// never exported or compiled, and an unknown value is simply ignored by
+	// the app. Additive; absent keeps every existing definition unchanged.
+	Loadout string `toml:"loadout,omitempty" yaml:"loadout,omitempty" json:"loadout,omitempty"`
 }
+
+// MaxPersonaLoadoutChars bounds persona.loadout (a short id or display name).
+const MaxPersonaLoadoutChars = 64
 
 type Tools struct {
 	Allow  []string         `toml:"allow,omitempty" yaml:"allow,omitempty" json:"allow,omitempty"`

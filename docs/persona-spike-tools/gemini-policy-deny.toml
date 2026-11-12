@@ -1,0 +1,9 @@
+[[rule]]
+toolName = "run_shell_command"
+decision = "deny"
+priority = 900
+deny_message = "persona denies shell"
+[[rule]]
+toolName = "write_file"
+decision = "deny"
+priority = 900

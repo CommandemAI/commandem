@@ -192,7 +192,7 @@
     },
     {
       "name": "chatsearch",
-      "short": "Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.",
+      "short": "Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": false
@@ -668,7 +668,7 @@
     },
     {
       "name": "persona",
-      "short": "Security personas: bundle directives + policy floor + autonomy into one posture.",
+      "short": "Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": false
@@ -934,7 +934,7 @@
     },
     {
       "name": "sessions",
-      "short": "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
+      "short": "List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.",
       "group": "status",
       "group_title": "Status \u0026 observation",
       "takes_project": true
@@ -962,9 +962,9 @@
     },
     {
       "name": "slot",
-      "short": "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
+      "short": "Hold one of this machine's build slots while a heavy command runs (`slot run -- \u003ccmd\u003e`), or show who holds them (`slot status`).",
       "group": "registry",
-      "group_title": "Registry & hygiene",
+      "group_title": "Registry \u0026 hygiene",
       "takes_project": false
     },
     {

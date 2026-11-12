@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -325,6 +326,15 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	if resumeID == ResumeLatest {
 		resumeID = ""
 	}
+	if agent.Name() == "antigravity" && opts.PersonaNewConversation && opts.Persona != nil && resumeID != "" {
+		// The owner chose a new conversation for a persona pick: Antigravity
+		// applies --agent only at creation, so drop the resume id. History is
+		// NOT carried; the notice says so.
+		if rec, _ := LookupPersonaRecord("antigravity", resumeID); rec.Hash != personaHash(opts.Persona) {
+			resumeID = ""
+			resumeNotice = "Started a new Antigravity conversation so the persona applies. The earlier conversation's history is not carried into it."
+		}
+	}
 	isAPIProfile := strings.HasPrefix(strings.ToLower(agent.Name()), "api:")
 	if isAPIProfile {
 		// An OpenAI-compatible HTTP endpoint has no provider-owned resume id.
@@ -332,8 +342,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// id as if the remote service owned a durable conversation.
 		resumeID = ""
 	}
+	personaPlan := PersonaDeliveryFor(agent.Name(), personaRouteFor(agent.Name(), opts, resumeID), opts.Persona)
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
 		Mode: agent.Name(), Provider: agent.Name(), Account: opts.Account,
+		PersonaSlug: personaSlug(opts.Persona), PersonaEnforcement: personaPlan.Enforcement, PersonaLabel: personaPlan.Label,
 		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID, SkippedResume: skippedResume,
 		// ContinuityReason: resume-per-turn agents have no --fork-session
 		// concept, so only the caller's hint applies here (mission
@@ -516,8 +528,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				Session: result.sessionID, TurnID: result.turnID})
 		case codexSteerHeld:
 			popPending()
-			emit(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: request.message.ID,
-				Message: result.message, Privacy: result.privacy})
+			emit(privacyRecoveryChatEvent(ChatEvent{Event: "steer_failed", Ts: nowRFC(), UserMessageID: request.message.ID,
+				Message: result.message}, result.privacyFailure, "steer"))
 		default:
 			steerDeferred = true
 			emit(ChatEvent{Event: "steer_queued", Ts: nowRFC(), UserMessageID: request.message.ID})
@@ -600,7 +612,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				var next string
 				var err error
 				if turnOpts.PrivacyAuthorization == nil {
-					err = privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local")
+					err = privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local", privacyRecoveryTurnScope(turnOpts))
 				}
 				if err != nil {
 					captureDeniedContext(turnOpts, agent.Name(), turnOpts.approvalConversation, sid, prompt, sequence)
@@ -701,7 +713,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if result.err != nil {
 				var capacity *CapacityError
 				isCapacity := errors.As(result.err, &capacity)
-				emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity}, result.err, "turn"))
+				emit(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC(), Message: result.err.Error(), Capacity: isCapacity, Transient: isCapacity}, result.err, "turn"))
 			} else if result.terminal != nil {
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)
@@ -827,10 +839,44 @@ func captureDeniedContext(opts ChatOpts, agentName, owner, sessionID, prompt str
 // to the client, and return the session id to resume next turn. The session id
 // is stamped onto the turn's result event so the client tracks it.
 func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
-	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local"); err != nil {
+	// Production uses this single-turn wrapper for headless runs. Their
+	// existing run Inbox owns refusal recovery, including later ACP checks.
+	opts.privacyRecoveryNonChat = true
+	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local", privacyRecoveryNonChat); err != nil {
 		return "", err
 	}
-	return runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+	return runAgentTurnPersona(ctx, agent, opts, resumeID, text, emit)
+}
+
+// runAgentTurnPersona wraps a turn for the engines whose persona is a file in
+// the project (Antigravity): write the agent file for the conversation-creation
+// turn, pass --agent, remove the file afterwards, and record what the new
+// conversation carries. Every other engine passes straight through.
+func runAgentTurnPersona(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	if agent.Name() != "antigravity" {
+		return runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+	}
+	plan := PersonaDeliveryFor("antigravity", personaRouteFor("antigravity", opts, resumeID), opts.Persona)
+	if plan.Refusal != "" {
+		return "", errors.New(plan.Refusal)
+	}
+	if len(plan.ProjectFiles) > 0 {
+		cleanup, err := writeProjectFiles(opts.WorkingDir, plan.ProjectFiles)
+		if err != nil {
+			return "", err
+		}
+		defer cleanup()
+		opts.personaArgs = plan.Args
+	}
+	sid, err := runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+	if err == nil && resumeID == "" && sid != "" && opts.Persona != nil {
+		// A conversation was created with this persona: remember it so a later
+		// pick is recognized as a change (Antigravity cannot apply it).
+		if rerr := SavePersonaRecord("antigravity", sid, opts.Persona); rerr != nil {
+			log.Warnf("persona record: %v", rerr)
+		}
+	}
+	return sid, err
 }
 
 func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
@@ -849,7 +895,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	defer release()
 	if opts.PrivacyAuthorization != nil {
-		if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local"); err != nil {
+		if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local", privacyRecoveryTurnScope(opts)); err != nil {
 			return "", err
 		}
 	}
@@ -909,7 +955,24 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 
 	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)
+	// Codex exec: the persona is fixed when the session is created (-c
+	// developer_instructions is ignored on resume); tool limits ride every
+	// turn. A persona CHANGE on an existing session is refused before any
+	// process starts (personadelivery_codex.go).
+	var codexPersona PersonaDelivery
+	if agent.Name() == "codex" {
+		codexPersona = PersonaDeliveryFor("codex", personaRouteFor("codex", opts, resumeID), opts.Persona)
+		if codexPersona.Refusal != "" {
+			return "", errors.New(codexPersona.Refusal)
+		}
+	}
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	if len(opts.personaArgs) > 0 {
+		cmd.Args = insertBeforePrompt(cmd.Args, opts.personaArgs)
+	}
+	if len(codexPersona.Args) > 0 {
+		cmd.Args = insertBeforeMarker(cmd.Args, "--", codexPersona.Args)
+	}
 	if agent.Name() == "codex" && opts.AgentHome != "" {
 		cmd.Env = codexbin.EnvAt(cmd.Path, opts.AgentHome)
 	}
@@ -918,8 +981,11 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if agent.Name() == "gemini" && GeminiKeyReady() {
 		// A configured API key must select the key route even when the user's
-		// own settings say oauth-personal (geminikeyhome.go).
-		keyHome, cleanup, err := geminiKeyAuthHome(opts.AgentHome)
+		// own settings say oauth-personal (geminikeyhome.go). The same overlay
+		// carries the tab Persona (personadelivery.go): GEMINI.md instructions
+		// re-read on every run, and a generated --policy deny file.
+		persona := PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts, ""), opts.Persona)
+		keyHome, cleanup, err := geminiKeyAuthHomeWith(opts.AgentHome, persona.OverlayFiles)
 		if err != nil {
 			return "", err
 		}
@@ -929,6 +995,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 			base = os.Environ()
 		}
 		cmd.Env = withEnvVar(base, "GEMINI_CLI_HOME", keyHome)
+		cmd.Args = insertBeforePrompt(cmd.Args, persona.ResolveArgs(keyHome))
 	}
 	if opts.Unattended {
 		// The child inherits the unattended marker exactly as a claude child
@@ -941,7 +1008,15 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(cmd.Environ())
-	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	sid, err := runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	if err == nil && agent.Name() == "codex" && resumeID == "" && sid != "" && opts.Persona != nil {
+		// A new exec session was created with this persona: remember it so a
+		// later pick is recognized as a change (and refused), not re-sent.
+		if rerr := SavePersonaRecord("codex", sid, opts.Persona); rerr != nil {
+			log.Warnf("persona record: %v", rerr)
+		}
+	}
+	return sid, err
 }
 
 // runResumePerTurnCmd starts cmd (a fully-configured resume-per-turn agent

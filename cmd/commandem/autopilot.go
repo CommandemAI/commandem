@@ -1024,7 +1024,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if rec != nil {
 		preparedNearLimit = rec.NearLimitRoute
 	}
+	var runPosture *agents.EnginePosture
+	if rec != nil {
+		runPosture = rec.Posture
+	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
+		Posture:         runPosture,
 		RunID:           steerRunID(),
 		Role:            string(roles.Worker),
 		Account:         failover.Account,
