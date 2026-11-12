@@ -93,6 +93,7 @@ type observeSignal struct {
 	CorrelationKey    string                   `json:"correlation_key,omitempty"`
 	References        []observeReference       `json:"references"`
 	Actions           []string                 `json:"actions"`
+	NeedsAction       bool                     `json:"needs_action"`
 	Gate              *gatecontract.GateResult `json:"gate,omitempty"`
 }
 
@@ -115,6 +116,7 @@ type observeSourceStatus struct {
 
 type observeSnapshot struct {
 	SchemaVersion int                            `json:"schema_version"`
+	NeedsAction   int                            `json:"needs_action"`
 	Generation    string                         `json:"generation"`
 	GeneratedAt   time.Time                      `json:"generated_at"`
 	Signals       []observeSignal                `json:"signals"`
@@ -122,6 +124,7 @@ type observeSnapshot struct {
 }
 
 type observeDelta struct {
+	NeedsAction    int                            `json:"needs_action"`
 	SchemaVersion  int                            `json:"schema_version"`
 	BaseGeneration string                         `json:"base_generation"`
 	Generation     string                         `json:"generation"`
@@ -129,6 +132,13 @@ type observeDelta struct {
 	Upsert         []observeSignal                `json:"upsert"`
 	Remove         []string                       `json:"remove"`
 	Sources        map[string]observeSourceStatus `json:"sources"`
+}
+
+// observeNeedsAction is the producer-owned business rule. Consumers may age
+// out an event locally, but must not independently regrade current signals.
+func observeNeedsAction(s observeSignal) bool {
+	return !s.Stale && (s.Severity == "critical" || s.Severity == "warning") &&
+		s.Kind != "project-health" && s.State != "unknown"
 }
 
 type observeClass int
@@ -337,6 +347,9 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 
 	for i := range out.Signals {
 		sig := &out.Signals[i]
+		if (sig.Kind == "capacity" || sig.Kind == "quota") && sig.State == "unknown" {
+			sig.Severity = "info"
+		}
 		sig.EffectiveSeverity = sig.Severity
 		pastDeadline := !sig.AgeUnknown && now.After(sig.FreshUntil)
 		switch observeClassOf(*sig) {
@@ -353,6 +366,13 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 			// A condition stays true until a newer sample contradicts it. Past
 			// its recheck deadline it is "last known", never demoted or calm.
 			sig.Unconfirmed = pastDeadline
+		}
+	}
+	for i := range out.Signals {
+		sig := &out.Signals[i]
+		sig.NeedsAction = observeNeedsAction(*sig)
+		if sig.NeedsAction {
+			out.NeedsAction++
 		}
 	}
 	severityRank := map[string]int{"critical": 0, "warning": 1, "info": 2, "healthy": 3}
@@ -420,7 +440,7 @@ func diffObserve(previous, next observeSnapshot) observeDelta {
 	if remove == nil {
 		remove = []string{}
 	}
-	return observeDelta{SchemaVersion: next.SchemaVersion, BaseGeneration: previous.Generation,
+	return observeDelta{NeedsAction: next.NeedsAction, SchemaVersion: next.SchemaVersion, BaseGeneration: previous.Generation,
 		Generation: next.Generation, GeneratedAt: next.GeneratedAt, Upsert: upsert, Remove: remove, Sources: next.Sources}
 }
 
@@ -638,7 +658,10 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 }
 
 func collectCapacitySignals(ctx context.Context, now time.Time) ([]observeSignal, error) {
-	report := readFleetUsageContext(ctx, now)
+	return observeCapacityRows(readFleetUsageContext(ctx, now), now), nil
+}
+
+func observeCapacityRows(report fleetUsageReport, now time.Time) []observeSignal {
 	out := make([]observeSignal, 0, len(report.Rows))
 	for _, row := range report.Rows {
 		state, severity := "observed", "info"
@@ -679,7 +702,7 @@ func collectCapacitySignals(ctx context.Context, now time.Time) ([]observeSignal
 			Actions:        signalActions("open"),
 		})
 	}
-	return out, nil
+	return out
 }
 
 func collectServiceSignals(_ context.Context, now time.Time) ([]observeSignal, error) {
@@ -755,14 +778,14 @@ func collectHealthSignals(ctx context.Context, now time.Time) ([]observeSignal, 
 			if finding.ResolvedAt != nil {
 				continue
 			}
-			severity := "warning"
+			severity := "info"
 			if finding.Status == health.StatusFail {
-				severity = "critical"
+				severity = "warning"
 			}
 			counts[finding.Check]++
 			if i, exists := byCheck[finding.Check]; exists {
-				// Keep the first representative at the worst severity encountered.
-				if severity == "critical" && out[i].Severity != "critical" {
+				// Keep the first representative at the worst hygiene grade.
+				if severity == "warning" && out[i].Severity != "warning" {
 					out[i].Severity = severity
 					out[i].State = string(finding.Status)
 					out[i].Evidence = finding.Message
@@ -793,6 +816,10 @@ func collectNotificationSignals(ctx context.Context, now time.Time) ([]observeSi
 	if err != nil {
 		return nil, err
 	}
+	return observeNotificationRows(current, now), nil
+}
+
+func observeNotificationRows(current *snapshot.Snapshot, now time.Time) []observeSignal {
 	var out []observeSignal
 	for _, project := range current.Projects {
 		if project.BoardUnread > 0 {
@@ -810,15 +837,19 @@ func collectNotificationSignals(ctx context.Context, now time.Time) ([]observeSi
 		if reason == rules.ReasonNone {
 			continue
 		}
+		severity := "warning"
+		if reason == rules.ReasonFailingChecks || reason == rules.ReasonMonitorDown {
+			severity = "critical"
+		}
 		out = append(out, observeSignal{
 			ID: "attention:" + project.Name + ":" + string(reason), Source: "notifications", Kind: "attention",
-			State: "needs-action", Severity: "warning", Summary: project.Name + " needs attention",
+			State: "needs-action", Severity: severity, Summary: project.Name + " needs attention",
 			Evidence: "current attention projection: " + string(reason), ObservedAt: now.UTC(), FreshUntil: now.Add(observeSourceTTL("notifications")),
 			Project: project.Name, CorrelationKey: "project:" + project.Name,
 			References: signalRefs(observeReference{Kind: "project", ID: project.Name}), Actions: signalActions("open", "snooze"),
 		})
 	}
-	return out, nil
+	return out
 }
 
 func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]observeSignal, error) {

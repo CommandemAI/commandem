@@ -173,7 +173,9 @@ type NearLimitWindowSnapshot struct {
 }
 
 type AgentRun struct {
-	Agent string `json:"agent,omitempty"`
+	// OriginSignal identifies the health signal this work was staged to fix.
+	OriginSignal string `json:"origin_signal,omitempty"`
+	Agent        string `json:"agent,omitempty"`
 	// Account is the non-secret named provider Profile selected for this run.
 	// It is resolved and validated before a provider process starts so queue,
 	// privacy, and usage surfaces never have to infer an identity afterward.

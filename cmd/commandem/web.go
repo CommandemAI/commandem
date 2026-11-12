@@ -995,7 +995,8 @@ func isTerminalRunPhase(p agents.Phase) bool {
 // empty for a local run.
 func runToWebJSON(run *agents.AgentRun, node, live string) webRunJSON {
 	return webRunJSON{
-		RunID: run.RunID, Project: run.Project,
+		OriginSignal: run.OriginSignal,
+		RunID:        run.RunID, Project: run.Project,
 		Task: shorten(run.Task, 80), Phase: string(run.Phase),
 		Kind: run.Kind, Account: run.Account, Err: shorten(run.Err, webQueueErrCap),
 		OutTokens: run.OutTokens, Node: node, Live: live,

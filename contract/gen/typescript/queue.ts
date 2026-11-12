@@ -23,6 +23,7 @@ export interface CommandemApiQueueV1 {
         finished_at: string;
         graded?: string;
         kind: string;
+        origin_signal?: string;
         project: string;
         reason: string;
         task: string;
@@ -40,6 +41,7 @@ export interface CommandemApiQueueV1 {
         live?: string;
         mission_ref?: string;
         node?: string;
+        origin_signal?: string;
         out_tokens?: number;
         phase: string;
         project: string;
