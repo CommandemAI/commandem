@@ -64,6 +64,7 @@ Available Commands:
 
 Flags:
       --all                      Announce to every registered project (in the active workspace).
+      --as-owner                 Mark the note as sent by you, the owner (header "[operator from the owner]"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.
       --draft                    Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
       --dry-run                  List the target projects; stage nothing.
       --from string              Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.
@@ -74,6 +75,7 @@ Flags:
       --json                     Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).
       --lanes                    Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.
   -n, --n int                    With --history: maximum recent outcomes (0 = all). (default 20)
+      --not-owner                Never mark the note as the owner's, even from an interactive terminal.
       --options string           Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
       --projects string          Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
       --role string              Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.
