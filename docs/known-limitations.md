@@ -192,6 +192,16 @@ miss.
   (codex write-protects the workspace's own gitdir unless named); older codex
   versions are unmeasured. Re-check with a real codex turn before dropping
   the "verified on stand-in engines only" label for codex.
+- **Fan-out claude workers get the per-invocation $5 `--max-budget-usd`, not
+  the template/`--max-budget-usd` cap, on each turn.** Seen in a swarm worker
+  argv (engine canary finding 7, 2026-11-12): with a 0.5 cap the argv still
+  said 5. The cap is enforced only on the loop's cumulative total between
+  turns, so one turn can overshoot it by up to $5. A fix was tried (install
+  the autopilot `TurnContext` budget ledger on the orchestrate/conduct/swarm
+  hooks) and reverted: that ledger fails closed on any turn that reports no
+  cost, which halted a quota failover to a fallback account
+  (TestOpRouteFrozenOrderedFallbackIgnoresLaterPolicyAndRole). A correct fix
+  needs the ledger to tolerate a failed, quota-refused turn first.
 - **`autopilot --sandbox` confines directly-spawned tools, not claude's own
   detached transcript helper.** The seatbelt profile is real (kernel-level,
   measured), but that one caveat means it is not a total process-tree
