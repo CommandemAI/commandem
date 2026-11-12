@@ -541,6 +541,7 @@ func subcommands() []*cobra.Command {
 				fs.String("to", "", "Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).")
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
+				fs.String("role", "", "Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.")
 				fs.String("when", "", "With --to @name: hold the note until this agent's own usage frees up, e.g. \"codex-available\" (claude|codex). Never delivered until then.")
 				fs.Float64("threshold", 95, "With --when: release only once every reported usage window for that agent is strictly below this percent.")
 				fs.String("idempotency-key", "", "With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one.")

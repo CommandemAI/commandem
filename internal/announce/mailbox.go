@@ -39,6 +39,7 @@ type NamedRecord struct {
 	From             string             `json:"from,omitempty"`
 	FromProject      string             `json:"from_project,omitempty"`
 	FromName         string             `json:"from_name,omitempty"`
+	Role             string             `json:"role,omitempty"`
 	Options          []string           `json:"options,omitempty"`
 	CreatedAt        time.Time          `json:"created_at"`
 	ExpiresAt        time.Time          `json:"expires_at"`
@@ -80,7 +81,7 @@ func stageNamedWithTrace(name string, r Record, now time.Time, trace *mailboxLoc
 	}
 	now = now.UTC()
 	n := NamedRecord{SchemaVersion: NamedSchemaVersion, ID: r.ID, Name: b.Name, Project: b.Project,
-		PreferenceKey: b.PreferenceKey, Message: r.Message, From: r.From, FromProject: r.FromProject, FromName: r.FromName,
+		PreferenceKey: b.PreferenceKey, Message: r.Message, From: r.From, FromProject: r.FromProject, FromName: r.FromName, Role: r.Role,
 		Options: r.Options, CreatedAt: now, ExpiresAt: now.Add(NamedTTL), Outcome: OutcomeStored,
 		IdempotencyKey: r.IdempotencyKey}
 	if err := ValidateNamedRecord(n); err != nil {
@@ -262,6 +263,9 @@ func ValidateNamedRecord(n NamedRecord) error {
 	}
 	if n.FromName != "" && !ValidName(n.FromName) {
 		return errors.New("announce: invalid named note sender name")
+	}
+	if n.Role != "" && !ValidRole(n.Role) {
+		return errors.New("announce: invalid named note sender role")
 	}
 	if n.IdempotencyKey != "" && !validBoundedToken(n.IdempotencyKey, maxReceiptIDBytes) {
 		return errors.New("announce: invalid named note idempotency key")

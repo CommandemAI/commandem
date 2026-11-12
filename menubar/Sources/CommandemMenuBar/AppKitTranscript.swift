@@ -570,6 +570,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 guard let card = OperatorNoteCard.card(for: m), card.replyCommand != nil
                 else { return false }
                 a.copyToComposer(card.replyDraft)
+            case "notetab":
+                // Resolved at click time: only a tab that is open right now.
+                guard let tab = MainActor.assumeIsolated({ OperatorNoteSender.resolve(for: m)?.tab }),
+                      let open = a.openSenderTab else { return false }
+                open(tab)
             case "edit": a.editRewind(m)
             case "resend": a.resend(m.text)
             case "retry": a.retry()
