@@ -347,16 +347,25 @@ Xcode toolchain/SDK and the repository's local packages.
 
 | Capability | macOS | Linux / Unix | Windows / WSL |
 | --- | --- | --- | --- |
-| CLI core | Native build and local Go/e2e verified | Linux amd64 cross-build verified; full-suite portability remains Mission 589 | Native Windows compile fails on Unix APIs; WSL runtime certification remains open |
+| CLI core | Native build and local Go/e2e verified | Linux amd64 cross-build verified; full-suite portability remains Mission 589 | `GOOS=windows go build ./...` passes (amd64, arm64); Windows runtime is not certified (a partial native Windows 11 ARM64 run exists) and many surfaces are explicit-error stubs; WSL runtime certification remains open |
 | Desktop app | macOS 14+ target; full Xcode and repository-owned RelaunchSupport | No native shell released | No native shell released |
 | Terminal/app dispatch, launchd, VS Code focus | Native integrations, subject to tool/permission readiness | Mac-specific integrations degrade or return no-op/empty state | Not certified |
 | Commandem `autopilot --sandbox` | Seatbelt when `sandbox-exec` is available; detached helpers remain a caveat | Requested protection refuses without the OS sandbox; not a Linux isolation guarantee | Not available/certified |
 | Managed plugin `network = false` | Deny-network sandbox when available | Refuses without sandbox support unless the explicit logged `COMMANDEM_NO_SANDBOX=1` override is chosen | Not available/certified |
 | CapBroker Touch ID factor | Requires enrolled Secure Enclave helper and live fingerprint; no hostile-same-user guarantee | No Touch ID helper; terminal/passphrase presence is not an equivalent unforgeable factor | Not available/certified |
 
-Compile evidence is from 2026-10-03 source `20d8323e`, Go 1.27.1, CGO disabled:
-Linux/amd64 succeeds; Windows/amd64 fails on Flock, process groups, priority and
-platform integrations. Cross-compilation does **not** prove runtime behavior,
+Compile evidence: Linux/amd64 succeeded at 2026-10-03 source `20d8323e`, Go 1.27.1,
+CGO disabled. Windows was re-checked on 2026-11-03 at source `e8e060179`, Go 1.27.3,
+CGO disabled: `GOOS=windows go build ./...` passes for amd64 and arm64 (an earlier
+2026-10-03 failure on Flock, process groups and priority was fixed by commit
+`e8193643`). Not certified: Windows runtime. A first native run on Windows 11 ARM64 (2026-10-15)
+passed the `internal/store`, `filelock`, `registry`, `stream` and `contract`
+test suites and a `commandem.exe` version/projects/status smoke test, and
+`internal/support` except four pre-existing macOS-shape tests; it also found
+and fixed real Windows-only bugs. That is not a usable agent runtime. Agent spawning, check
+execution, service install, notifications and terminal dispatch return explicit
+"not supported on Windows yet" errors; see
+[known limitations](docs/known-limitations.md). Cross-compilation does **not** prove runtime behavior,
 the full Ubuntu CI suite, paired devices or a provider's native sandbox.
 Provider-native isolation differs by agent/transport; do not transfer one
 provider's safety claims to another. See [known limitations](docs/known-limitations.md).

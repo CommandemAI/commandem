@@ -31,7 +31,7 @@ func TestRenderShowsStagesLanesWarningsAndTotal(t *testing.T) {
 		"Warnings:",
 		"cycle",
 		"Estimated total",
-		"DRY-RUN",
+		"DRAFT. Nothing authorized or spent.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("Render() missing %q in:\n%s", want, out)
