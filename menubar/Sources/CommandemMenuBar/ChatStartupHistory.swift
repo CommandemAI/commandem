@@ -35,7 +35,7 @@ enum ChatStartupHistory {
             workbench: ChatWorkbenchPrefs.enabled(for: project, prefKey: namespace, agent: provider))
     }
     @MainActor
-    static func plan(projects: Set<String>) -> [Candidate] {
+    private static func visiblePanes(projects: Set<String>) -> [(String, String)] {
         let defaults = TestPrefsOverride.defaults
         var visible: [(String, String)] = []
         if let project = defaults.string(forKey: "commandem.lastSelection"), projects.contains(project) {
@@ -62,11 +62,30 @@ enum ChatStartupHistory {
            !defaults.bool(forKey: "commandem.roadmapCompanionHidden") {
             visible.append((primary, ChatRegistry.storageKey(for: primary, secondary: true)))
         }
+        return visible
+    }
+    @MainActor
+    static func visibleNamespaces(projects: Set<String>) -> [String] {
+        visiblePanes(projects: projects).compactMap { _, pane in
+            let state = ChatTabStore.state(for: pane)
+            guard state.fileTab(state.selected) == nil else { return nil }
+            return ChatTabStore.resolvedNamespace(forLocalID: state.selected, inPane: pane)
+        }
+    }
+    @MainActor
+    static func visible(projects: Set<String>) -> [Candidate] {
+        let visible = visiblePanes(projects: projects)
         var result: [Candidate] = [], seen = Set<String>()
         for (project, pane) in visible {
             if let value = candidate(project: project, pane: pane, id: ChatTabStore.state(for: pane).selected),
                seen.insert(value.namespace).inserted { result.append(value) }
         }
+        return result
+    }
+    @MainActor
+    static func plan(projects: Set<String>) -> [Candidate] {
+        var result = visible(projects: projects)
+        var seen = Set(result.map(\.namespace))
         var remaining = backgroundPages
         for pane in ChatTabModel.shared.states.keys.sorted() {
             let project = ChatRegistry.projectName(forPaneKey: pane)

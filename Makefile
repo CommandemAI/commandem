@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -238,7 +238,12 @@ menubar-test:
 # tests at commit, full suite at the merge batch"). Same target as
 # menubar-test today; kept as its own name so the merge-batch step reads
 # as what it is, independent of whatever the commit-time hook does next.
+# Keep this hermetic process cohort separate: other native tests retain shared
+# registry state. The account-using zero-turn Claude probe is not selected.
+menubar-relaunch-test:
+	python3 scripts/test-live-relaunch.py
 swift-test-full: menubar-test
+	$(MAKE) menubar-relaunch-test
 	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made

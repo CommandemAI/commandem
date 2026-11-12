@@ -356,6 +356,7 @@ final class CommandemChat {
             if oldValue != busy {
                 composerRecallActivityEpoch &+= 1
                 laneLifecycle?.observedBusy(busy)
+                LiveChatRelaunchRecovery.active?.observed(self)
             }
             if busy && !oldValue {
                 turnStartedAt = Date()
@@ -494,7 +495,10 @@ final class CommandemChat {
     private(set) var sessionID: String? = nil {
         // Forward repeated assignments too: a new process can observe the
         // same provider ID, while its binding must begin with no session.
-        didSet { laneLifecycle?.observedSession(sessionID) }
+        didSet {
+            laneLifecycle?.observedSession(sessionID)
+            LiveChatRelaunchRecovery.active?.observed(self)
+        }
     }
     // A gated tool is awaiting the user's Allow/Deny. Non-nil drives
     // the inline approval card; cleared the instant a decision is sent
@@ -504,6 +508,7 @@ final class CommandemChat {
         didSet {
             if (oldValue != nil) != (pendingConfirm != nil) {
                 laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
+                LiveChatRelaunchRecovery.active?.observed(self)
             }
         }
     }
@@ -534,6 +539,7 @@ final class CommandemChat {
         didSet {
             if (oldValue != nil) != (pendingPlan != nil) {
                 laneLifecycle?.observedApproval(pendingConfirm != nil || pendingPlan != nil)
+                LiveChatRelaunchRecovery.active?.observed(self)
             }
         }
     }
@@ -682,6 +688,7 @@ final class CommandemChat {
     // session; cleared on stop(). Drives the header banner.
     var rateLimit: RateLimit? = nil {
         didSet {
+            LiveChatRelaunchRecovery.active?.observed(self)
             // A visible severity class is one episode. Repeated snapshots and
             // reset-time enrichment preserve dismissal; escalation is new.
             if oldValue?.severity != rateLimit?.severity {
@@ -744,6 +751,7 @@ final class CommandemChat {
     // Cleared on the next send()/stop().
     var flaggedTurn: FlaggedTurn? = nil {
         didSet {
+            LiveChatRelaunchRecovery.active?.observed(self)
             if oldValue == nil, flaggedTurn != nil {
                 noticeOccurrenceRevisions.beganEpisode(.flaggedTurn)
             } else if oldValue != nil, flaggedTurn == nil {
@@ -891,6 +899,7 @@ final class CommandemChat {
         // its reset or send-at-reset choice while messages are held rewrites
         // the record. A repeated limit hit (hits += 1) does not.
         didSet {
+            LiveChatRelaunchRecovery.active?.observed(self)
             if oldValue == nil, quotaHold != nil {
                 noticeOccurrenceRevisions.beganEpisode(.quotaHold)
             } else if oldValue != nil, quotaHold == nil {
@@ -1311,7 +1320,10 @@ final class CommandemChat {
     // composer can therefore distinguish a requested private start from the
     // provider actually accepting the no-retention contract.
     var incognitoActive = false {
-        didSet { laneLifecycle?.observedPrivacy(ephemeral: incognitoActive) }
+        didSet {
+            laneLifecycle?.observedPrivacy(ephemeral: incognitoActive)
+            LiveChatRelaunchRecovery.active?.observed(self)
+        }
     }
 
     // The launch parameters of the CURRENT start, so the hello handler can
@@ -1386,6 +1398,8 @@ final class CommandemChat {
     }
 
     @ObservationIgnored private var process: Process?
+    @ObservationIgnored private var relaunchSnapshotStopping = false
+    @ObservationIgnored private var relaunchContinuationGeneration: Int?
     // One receipt/projection per successfully spawned proxy generation.
     // Keep the thread-safe binding separate so nonisolated deinit can close
     // it without entering the main-actor projection.
@@ -1488,6 +1502,7 @@ final class CommandemChat {
     // double-restart class, mission m-b8e348b0). Write stays internal to this
     // instance; only stop()/start() mutate it.
     private(set) var generation = 0
+    @ObservationIgnored private var confirmedResumeSession: String?
     @ObservationIgnored private var exactResumeGeneration: Int?
     // Serial queue for writes to the proxy's stdin. FileHandle.write is a
     // BLOCKING write: a small text turn fits the OS pipe buffer and returns
@@ -2390,10 +2405,12 @@ final class CommandemChat {
                                 resume: resume, fork: fork, privacyMode: privacyMode) else { return }
         retireSavedHistory()
         generation &+= 1
+        confirmedResumeSession = nil
         exactResumeGeneration = requireExactResume ? generation : nil
         privacyOwnerClientGeneration = nil
         privacyOverrideUse = nil
         everStarted = true
+        relaunchSnapshotStopping = false
         privacyIssue = nil
         // Owner spec (notice consolidation): "the session is no longer
         // resumable" clears the interrupted-session banner too. By this
@@ -2703,6 +2720,7 @@ final class CommandemChat {
         bindLaneLedger(process: p, project: project, agent: agent,
                        address: laneAddress, ephemeral: privacyMode.usesEphemeralRetention)
         process = p
+        LiveChatRelaunchRecovery.active?.observed(self)
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
         stdoutRead = readHandle
@@ -2796,6 +2814,7 @@ final class CommandemChat {
                 self.busy = false
                 self.loading = false
                 self.mentionEvent?("eof")
+                LiveChatRelaunchRecovery.active?.observed(self)
             }
         }
         // Resilience against an older `commandem` binary that doesn't
@@ -2857,6 +2876,7 @@ final class CommandemChat {
         // ordinary lifecycle event would otherwise wipe transportDir.
         laneLifecycle?.observedTransport(dir: transportDir, generation: transportGeneration)
         process = p
+        LiveChatRelaunchRecovery.active?.observed(self)
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
         stdoutRead = readHandle
@@ -4577,7 +4597,9 @@ final class CommandemChat {
         let generation: ReplyGenerationEvidence?
     }
 
-    func stop() {
+    func stop(preserveRelaunchSnapshot: Bool = false) {
+        relaunchSnapshotStopping = true
+        LiveChatRelaunchRecovery.active?.stopped(self, preserveForQuit: preserveRelaunchSnapshot)
         if !limitResumeInternalLifecycle {
             cancelLimitResume()
             holdReleaseItem?.cancel(); holdReleaseItem = nil
@@ -4949,7 +4971,7 @@ final class CommandemChat {
     /// before this task.
     private func teardownForQuit(forRelaunch: Bool) {
         if forRelaunch, detachForRelaunchIfTransportCapable() { return }
-        stop()
+        stop(preserveRelaunchSnapshot: true)
     }
 
     private func finishPauseForQuit(forRelaunch: Bool = false, completion: @escaping () -> Void) {
@@ -5485,6 +5507,9 @@ final class CommandemChat {
     // (revived) instead of reattaching to a dead pane.
     var isRunning: Bool { process?.isRunning == true }
 
+#if DEBUG
+    @ObservationIgnored var handshakeForTesting: ((Data) -> Void)?
+#endif
     // handle is internal (not private) so @testable can reach it
     // for the chat-state-machine unit tests. The pipe reader is the
     // Strip Claude Code internal XML tags that leak into chat text.
@@ -5529,6 +5554,9 @@ final class CommandemChat {
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data) {
+#if DEBUG
+        handshakeForTesting?(data)
+#endif
         // Mission m-60289f3a: the unix-v1 attach bridge (cmd/commandem/
         // chat_transport_attach.go) interleaves its OWN sideband lines on
         // the same stdout as ordinary ChatEvent NDJSON -- deliberately
@@ -5636,6 +5664,13 @@ final class CommandemChat {
             }
             connected = true
             lastError = nil
+            if let requestedResume, !requestedResume.isEmpty, requestedResume != "@latest",
+               ev.provider == lastStartArgs?.agent, ev.incognito != true,
+               lastStartArgs?.privacyMode.usesEphemeralRetention != true,
+               Data((ev.resumed ?? "").utf8) == Data(requestedResume.utf8) {
+                confirmedResumeSession = requestedResume
+                LiveChatRelaunchRecovery.active?.observed(self)
+            }
             if exactResumeGeneration == generation,
                ev.provider != lastStartArgs?.agent
                 || (requestedResume.map { !$0.isEmpty && $0 != "@latest" && ev.resumed != $0 } ?? false) {
@@ -5644,7 +5679,7 @@ final class CommandemChat {
                 resumeContinuationPending = false
                 stop()
                 interruptedNotice = true
-                notice = "Automatic startup could not confirm the selected provider conversation. Reconnect manually; the named note will not be replayed."
+                notice = "Automatic startup could not confirm the selected provider conversation. Reconnect manually; no automatic message was sent."
                 return
             }
             if let intent = limitResumeSpec,
@@ -7541,6 +7576,23 @@ final class ChatRegistry: ObservableObject {
         return chat
     }
 
+    func relaunchIdleChat(project: String, key namespace: String, agent: String) -> CommandemChat? {
+        guard ChatTabStore.isOpen(namespace: namespace) else { return nil }
+        let key = Self.chatStorageKey(key: namespace, agent: agent)
+        if let existing = chats[key] { return existing }
+        let chat = CommandemChat()
+        chat.registryProject = project; chat.registryPreferenceKey = namespace; chat.registryAgent = agent
+        chats[key] = chat
+        return chat
+    }
+
+    /// Production asynchronous barrier; task completion alone does not admit
+    /// an individual page. Each visible target is checked through its scope.
+    func waitForStartupHistoryBeforeAutomaticStart(model: CommandemModel) async {
+        restoreRetainedHistoryOnLaunch(model: model)
+        await startupHistoryTask?.value
+    }
+
     func chat(for project: String, secondary: Bool = false,
               agent: String? = nil) -> CommandemChat {
         chat(project: project, key: Self.storageKey(for: project, secondary: secondary),
@@ -7721,6 +7773,7 @@ final class ChatRegistry: ObservableObject {
     // Window/app teardown: stop every live chat so no orphan `commandem
     // chat` / claude processes survive. Idempotent.
     func stopAll() {
+        LiveChatRelaunchRecovery.active?.cancelAutomaticRecovery()
         startupHistoryTaskID = nil; startupHistoryTask?.cancel(); startupHistoryTask = nil
         for c in chats.values { c.stop() }
         chats.removeAll()
@@ -7753,8 +7806,13 @@ final class ChatRegistry: ObservableObject {
         startupHistoryTaskID = nil; startupHistoryTask?.cancel(); startupHistoryTask = nil
         let policy = ChatLifecyclePrefs.pauseOnQuit
         let live = Array(chats.values)
+        LiveChatRelaunchRecovery.active?.freezeForQuit(live)
         chats.removeAll()
-        guard !live.isEmpty else { completion(); return }
+        let afterSnapshot: () -> Void = {
+            if let recovery = LiveChatRelaunchRecovery.active { recovery.finishQuit(completion) }
+            else { completion() }
+        }
+        guard !live.isEmpty else { afterSnapshot(); return }
         var remaining = live.count
         var waiting = live.filter { $0.busy && policy != .never }
         pausingForQuit = waiting
@@ -7768,7 +7826,7 @@ final class ChatRegistry: ObservableObject {
                     onWaiting?(waiting.count)
                 }
                 remaining -= 1
-                if remaining == 0 { completion() }
+                if remaining == 0 { afterSnapshot() }
             }
         }
     }
@@ -7844,3 +7902,56 @@ extension CommandemChat {
     var testProcessIsSet: Bool { process != nil }
 }
 #endif
+
+// Exact launch-recovery observations remain owned by this controller. Ledger
+// strings and passive open-tab reports never become process authority here.
+extension CommandemChat {
+    var relaunchPrivacyForbidsRetention: Bool {
+        incognitoActive || lastStartArgs?.privacyMode.usesEphemeralRetention == true
+    }
+    var relaunchObservation: LiveChatRelaunchPlan.Observed? {
+        guard !relaunchSnapshotStopping, process?.isRunning == true, !isMentionTurn,
+              !relaunchPrivacyForbidsRetention, let args = lastStartArgs,
+              !registryPreferenceKey.isEmpty,
+              Data(args.project.utf8) == Data(registryProject.utf8),
+              Data(args.agent.utf8) == Data(registryAgent.utf8) else { return nil }
+        return .init(project: args.project, namespace: registryPreferenceKey, agent: args.agent,
+            account: args.account, sessionID: sessionID ?? confirmedResumeSession, live: true, midTurn: busy, privacy: "standard",
+            awaitingDecision: pendingConfirm != nil || pendingPlan != nil || flaggedTurn != nil,
+            quotaBlocked: quotaHold != nil || Self.autoContinueQuotaHalt(rateLimit?.severity))
+    }
+    func showRelaunchInterruption(_ detail: String) {
+        interruptedNotice = true; notice = detail
+    }
+    /// Claude can confirm exact resume in hello and ready without init/session
+    /// until input. History-only fallback is deliberately not confirmation.
+    func exactResumedSessionReady(_ session: String) -> Bool {
+        guard exactResumeGeneration == generation, canAcceptNamedAnnounce,
+              Data((confirmedResumeSession ?? "").utf8) == Data(session.utf8) else { return false }
+        if let sessionID { return Data(sessionID.utf8) == Data(session.utf8) }
+        return lastStartArgs?.agent == "claude"
+    }
+    func admitsRelaunchHistory(_ candidate: ChatStartupHistory.Candidate, path: String) -> Bool {
+        guard ChatStartupHistory.isCurrent(candidate), let executable = ChatHistoryExecutableIdentity.inspect(path),
+              let scope = savedHistoryScope(presentationGeneration: 0, commandemIdentity: executable.identity) else { return false }
+        return [scope.project, scope.provider, scope.account, scope.session].map { Data($0.utf8) }
+            == [candidate.project, candidate.provider, candidate.account, candidate.session].map { Data($0.utf8) }
+    }
+    @discardableResult
+    func sendRelaunchContinuation(session: String, expectedGeneration: Int) -> Bool {
+        guard generation == expectedGeneration, exactResumeGeneration == generation,
+              relaunchContinuationGeneration != generation, canAcceptNamedAnnounce,
+              exactResumedSessionReady(session), !busy,
+              lastStartArgs?.agent != "claude" || sessionID != nil,
+              ChatAutoContinuePrefs.isArmed(for: registryProject),
+              ["all", "current"].contains(ChatAutoContinuePrefs.restartMode),
+              !KillSentinel.active, quotaHold == nil, !Self.autoContinueQuotaHalt(rateLimit?.severity),
+              pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
+              heldSends.isEmpty, pendingResend == nil, !relaunchPrivacyForbidsRetention else { return false }
+        // Consume before send: a failed or uncertain write cannot be retried by
+        // another ready event. The prior snapshot was already durably claimed.
+        relaunchContinuationGeneration = generation
+        send(Self.autoContinuePrompt, auto: true, automaticReason: .reconnect)
+        return true
+    }
+}

@@ -888,19 +888,17 @@ enum ChatAutoContinuePrefs {
             .sorted()
     }
 
-    // How full auto behaves across an app relaunch / reboot:
-    //   "all"     -> on launch, background-resume + continue EVERY armed project
-    //                (aggressive; default -- the user restarts constantly during
-    //                dev and wants work to pick back up with no clicks).
-    //   "current" -> only the project you actually open resumes + continues.
-    //   "off"     -> sessions reattach when opened but never auto-continue.
+    // Previously live open tabs reattach to exact sessions independently of
+    // arming. "all" continues interrupted turns, "current" only the visible
+    // interrupted chats, and "off" reattaches without a continuation. Fresh,
+    // idle, closed, private, stopped and quota-blocked tabs do not gain a start.
     static let restartModeKey = "commandem.fullAutoRestartMode"
     static var restartMode: String {
-        TestPrefsOverride.defaults.string(forKey: restartModeKey) ?? "all"
+        TestPrefsOverride.defaults.string(forKey: restartModeKey) ?? "off"
     }
     // Fire a continuation on resume unless the user chose resume-only.
     static var shouldContinueOnRestart: Bool { restartMode != "off" }
-    // Background-start every armed session at launch (the aggressive mode).
+    // Legacy armed-launch selector; production uses the live snapshot plan.
     static var shouldResumeAllOnLaunch: Bool { restartMode == "all" }
 }
 

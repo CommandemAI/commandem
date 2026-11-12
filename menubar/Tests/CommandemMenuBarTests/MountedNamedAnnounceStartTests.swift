@@ -549,4 +549,52 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
         restoreTabs()
         await f.close()
     }
+    func testClaudePickedHistoryCannotAuthorizeDeliveryToAFreshFallbackSession() async throws {
+        for exact in [false, true] {
+            let f = try Fixture()
+            f.scenario = exact ? "claude-exact-healthy" : "claude-picked-history-fresh-fallback"
+            do {
+                ChatAgentPrefs.setAgent("claude", for: f.key)
+                let state = ChatRegistry.shared.viewState(project: f.project, key: f.key)
+                state.chatAgent = "claude"
+                state.chatPick = .providerResume("claude", "owned-mounted-session")
+                AgentAccountPrefs.set("default", agent: "claude", for: f.project, preferenceKey: f.key)
+                let original = try String(contentsOf: f.executable, encoding: .utf8)
+                var receiver = original.replacingOccurrences(of: "'provider':'codex'", with: "'provider':'claude'")
+                receiver = receiver.replacingOccurrences(of: "'incognito':False",
+                    with: "'incognito':False,'project':sys.argv[-1],'account':'default'")
+                if exact {
+                    // Real Claude emits init/session only after the first input.
+                    receiver = receiver.replacingOccurrences(of: "print(json.dumps({'event':'session','session_id':'owned-mounted-session'}),flush=True)", with: "# no init/session before input")
+                }
+                if !exact {
+                    receiver = receiver.replacingOccurrences(of: "'resumed':'owned-mounted-session'",
+                        with: "'resumed':'','history_session':'owned-mounted-session'")
+                    receiver = receiver.replacingOccurrences(of: "'session_id':'owned-mounted-session'",
+                        with: "'session_id':'owned-fresh-fallback'")
+                }
+                XCTAssertNotEqual(receiver, original)
+                try receiver.write(to: f.executable, atomically: false, encoding: .utf8)
+                f.mounts.update(f.lease, tabs: [.init(project: f.project, preferenceKey: f.key,
+                    agent: "claude", chatStarted: false, ephemeral: false, fileTab: false,
+                    commandemPath: f.executable.path)])
+                try f.stage(f.record(name: "harbor-claude"))
+                await NamedAnnounceWatch.tick(mounts: f.mounts)
+                for _ in 0..<150 {
+                    if exact ? (try f.read()).outcome == .delivered
+                        : ChatRegistry.shared.existingChat(project: f.project, key: f.key,
+                            agent: "claude")?.interruptedNotice == true { break }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                XCTAssertEqual(f.calls().count, 1)
+                XCTAssertEqual(try f.read().outcome, exact ? .delivered : .uncertain)
+                XCTAssertEqual(FileManager.default.fileExists(atPath:
+                    f.root.appendingPathComponent("received.jsonl").path), exact)
+                await NamedAnnounceWatch.tick(mounts: f.mounts)
+                XCTAssertEqual(f.calls().count, 1, "a display-history fallback cannot retry a claimed note")
+            } catch { await f.close(); throw error }
+            await f.close()
+        }
+    }
+
 }
