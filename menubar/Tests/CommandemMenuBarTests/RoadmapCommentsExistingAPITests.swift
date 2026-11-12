@@ -123,7 +123,31 @@ final class RoadmapCommentsExistingAPITests: XCTestCase {
         _ = target.perform(action, with: item)
     }
 
-    private func roadmap(_ tab: RoadmapTab) -> Fixture {
+    private func missionsList(in root: NSView) -> PlanMissionsTextView? {
+        if let list = root as? PlanMissionsTextView { return list }
+        for child in root.subviews { if let found = missionsList(in: child) { return found } }
+        return nil
+    }
+
+    private func missionRightClick(_ list: PlanMissionsTextView, window: NSWindow) throws -> NSEvent {
+        list.layoutSubtreeIfNeeded()
+        let storage = try XCTUnwrap(list.textStorage), layout = try XCTUnwrap(list.layoutManager)
+        let container = try XCTUnwrap(list.textContainer)
+        var location: Int?
+        storage.enumerateAttribute(PlanMissionsDoc.missionIDAttr, in: NSRange(location: 0, length: storage.length)) {
+            value, range, stop in
+            if value is String { location = range.location; stop.pointee = true }
+        }
+        let at = try XCTUnwrap(location, "INSTRUMENT_INVALID: no Mission line in the document")
+        let rect = layout.boundingRect(forGlyphRange: NSRange(location: layout.glyphIndexForCharacter(at: at), length: 1),
+                                       in: container)
+        let point = NSPoint(x: list.textContainerOrigin.x + rect.midX, y: list.textContainerOrigin.y + rect.midY)
+        return try XCTUnwrap(NSEvent.mouseEvent(with: .rightMouseDown, location: list.convert(point, to: nil),
+            modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: 1))
+    }
+
+    private func roadmap(_ tab: RoadmapTab, select: Int? = nil) -> Fixture {
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
         model.commandemPath = nil
@@ -132,25 +156,26 @@ final class RoadmapCommentsExistingAPITests: XCTestCase {
             passed: 0, total: 0, failing: [],
             campaigns: [RoadmapCampaign(stableID: "c-synthetic", title: "Synthetic campaign", status: "next")])
         return Fixture(AnyView(RoadmapView(project: "synthetic-project", model: model,
-            preview: preview, previewTab: tab).defaultAppStorage(defaults)))
+            preview: preview, previewSelect: select, previewTab: tab).defaultAppStorage(defaults)))
     }
 
-    func testMissionPinOnlyBaselineKeepsNativeRowsButLacksComments() throws {
-        let fixture = roadmap(.missions); defer { fixture.close() }
-        let copy = NSMenuItem(title: "Native Copy sentinel", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        let services = NSMenuItem(title: "Services sentinel", action: nil, keyEquivalent: "")
-        services.submenu = NSMenu()
-        let native = NSMenu(); native.addItem(copy); native.addItem(services)
-        let menu = try request(fixture, native: native)
+    /// The per-project Missions tab is the shared Missions document list: its
+    /// per-Mission right-click menu (the real PlanMissionsTextView) keeps Pin and
+    /// offers Comments. (Before the redesign this tab was composed inline rows
+    /// with a Pin-only native menu; see docs/design-plan-missions-list.md.)
+    func testMissionListMenuKeepsPinAndOffersComments() throws {
+        let fixture = roadmap(.missions, select: 0); defer { fixture.close() }
+        let list = try XCTUnwrap(missionsList(in: fixture.host),
+                                 "INSTRUMENT_INVALID: no actual Missions document list")
+        let menu = try XCTUnwrap(list.menu(for: try missionRightClick(list, window: fixture.window)),
+                                 "INSTRUMENT_INVALID: Mission line must produce a menu")
         let pin = try item("Pin", in: menu)
         XCTAssertTrue(pin.isEnabled)
         XCTAssertNotNil(pin.target); XCTAssertNotNil(pin.action)
-        XCTAssertTrue(menu.items.contains { $0 === copy })
-        XCTAssertTrue(menu.items.contains { $0 === services })
-        XCTAssertEqual(copy.action, #selector(NSText.copy(_:)))
-        XCTAssertNil(copy.target)
-        // Select neither production Pin nor Comments: no CLI or thread startup.
-        _ = try item(ConversationLanguage.comments, in: menu)
+        let comments = try item(ConversationLanguage.comments, in: menu)
+        XCTAssertTrue(comments.isEnabled)
+        XCTAssertNotNil(comments.target); XCTAssertNotNil(comments.action)
+        XCTAssertEqual(menu.items.filter { $0.title == ConversationLanguage.comments }.count, 1)
     }
 
     func testCampaignPinOnlyBaselineHasInstalledPinAndLacksComments() throws {

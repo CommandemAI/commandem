@@ -72,6 +72,8 @@ enum ChatAutomaticReason: String, Codable, Hashable {
         let caption: String?
         let body: String
         let reportedByReplayMarker: Bool
+        /// The recognised reason (known live, or reported by a history marker).
+        var reason: ChatAutomaticReason? = nil
     }
 
     static func presentation(role: String, known: ChatAutomaticReason?, historical: Bool,
@@ -82,11 +84,11 @@ enum ChatAutomaticReason: String, Codable, Hashable {
         if let known {
             return Presentation(caption: known.caption,
                 body: displayBody(payloadBody(text, known: known), reason: known),
-                reportedByReplayMarker: false)
+                reportedByReplayMarker: false, reason: known)
         }
         if historical, let marker = reportedMarker(text) {
             return Presentation(caption: marker.reason.caption + " (reported, unverified)",
-                body: marker.body, reportedByReplayMarker: true)
+                body: marker.body, reportedByReplayMarker: true, reason: marker.reason)
         }
         return Presentation(caption: nil, body: text, reportedByReplayMarker: false)
     }
