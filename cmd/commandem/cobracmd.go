@@ -212,7 +212,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -498,6 +498,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
+		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
+			func(fs *pflag.FlagSet) {
+				fs.String("label", "", "With run: a name shown to waiters and in status.")
+				fs.Bool("json", false, "With status: emit machine-readable slot state.")
+			}, cmdSlot),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")
