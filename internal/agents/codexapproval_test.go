@@ -81,8 +81,10 @@ func TestCodexAppServerFixture(t *testing.T) {
 				Summary       string
 				ThreadID      string
 				SandboxPolicy struct {
-					Type          string
-					NetworkAccess bool
+					Type                string
+					NetworkAccess       bool
+					ExcludeSlashTmp     bool
+					ExcludeTmpdirEnvVar bool
 				}
 				Input []struct{ Text string }
 			}
@@ -90,6 +92,10 @@ func TestCodexAppServerFixture(t *testing.T) {
 			wantPolicy := "workspaceWrite"
 			if os.Getenv("COMMANDEM_TEST_EXPECT_FULL_ACCESS") == "1" {
 				wantPolicy = "dangerFullAccess"
+			}
+			// workspaceWrite must exclude /tmp and $TMPDIR (canary R3, 2026-11-12).
+			if p.SandboxPolicy.Type == "workspaceWrite" && !(p.SandboxPolicy.ExcludeSlashTmp && p.SandboxPolicy.ExcludeTmpdirEnvVar) {
+				os.Exit(10)
 			}
 			if p.ThreadID != "owned-thread" || p.SandboxPolicy.Type != wantPolicy || p.SandboxPolicy.NetworkAccess || p.Summary != "detailed" {
 				os.Exit(4)
