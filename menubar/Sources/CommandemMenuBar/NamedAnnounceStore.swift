@@ -18,6 +18,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
     var from_name: String? = nil
     // Sender tab's declared role id (additive; stamped Go-side).
     var role: String? = nil
+    // Sent by the human owner (additive; Go-stamped). Never with a sender/role.
+    var from_owner: Bool? = nil
     var options: [String]?
     let created_at: String
     let expires_at: String
@@ -64,7 +66,8 @@ struct NamedAnnounceRecord: Codable, Equatable, Sendable {
               from.map({ Self.lane($0, exact: false) }) ?? true,
               from_project.map({ Self.text($0, max: 512) }) ?? true,
               from_name.map({ AnnounceWatch.permanentName($0) != nil }) ?? true,
-              role.map({ AnnounceWatch.knownRole($0) != nil }) ?? true else { return false }
+              role.map({ AnnounceWatch.knownRole($0) != nil }) ?? true,
+              from_owner != true || ((from ?? "").isEmpty && role == nil) else { return false }
         switch outcome {
         case .stored:
             guard let message, !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

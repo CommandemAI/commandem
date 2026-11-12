@@ -411,7 +411,8 @@ struct HomeCommandBar: View {
         var a = ["announce"]
         a += scopeArgs()
         a.append(msg)
-        a += ["--draft", "--yes", "--json"]
+        // The owner typed this in the app: state it explicitly (the app has no tty).
+        a += ["--draft", "--yes", "--json", "--as-owner"]
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, a)
         if r.ok {
             text = ""
