@@ -9,7 +9,7 @@ import (
 
 var defaultOnHeadings = []string{
 	"Ask with options, never prose questions",
-	"Isolate concurrent repository work in agent workbenches",
+	"Isolate concurrent repository work in a small pool of workbenches",
 	"Keep the roadmap current",
 	"Scope board posts to the project they're about",
 	"Repository visibility: never publish without approval",
@@ -147,5 +147,29 @@ func TestPersonaCoreIgnoresBundled(t *testing.T) {
 	}
 	if got := b.WithCore(a); got.Workbench.Enabled {
 		t.Errorf("WithCore must leave bundled modules alone")
+	}
+}
+
+// The bundled workbench module teaches the pool workflow (take / land / keep,
+// builds through slot run, rm only via commandem) and no longer the
+// per-task `land --rm` habit that produced 102 registered workbenches.
+func TestWorkbenchModuleTeachesPoolWorkflow(t *testing.T) {
+	isolate(t)
+	out := LoadModuleConfig().Render()
+	i := strings.Index(out, "## Isolate concurrent repository work in a small pool of workbenches")
+	if i < 0 {
+		t.Fatal("workbench module missing")
+	}
+	sec := out[i:]
+	if j := strings.Index(sec[3:], "\n## "); j >= 0 {
+		sec = sec[:j+3]
+	}
+	for _, want := range []string{"commandem workbench take <provider> <project>", "commandem slot run --", "commandem workbench land", "commandem workbench rm", "no `--rm`"} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("pool wording missing %q", want)
+		}
+	}
+	if strings.Contains(sec, "land with `--rm`") || strings.Contains(sec, "durable workbench rather") {
+		t.Errorf("old per-task wording survived:\n%s", sec)
 	}
 }
