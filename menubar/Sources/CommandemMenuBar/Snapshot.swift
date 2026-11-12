@@ -126,7 +126,13 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         try? FileManager.default.createDirectory(
             atPath: dir, withIntermediateDirectories: true)
         MainActor.assumeIsolated {
-            Snapshot.renderAll(into: dir)
+            // The chat-look choice set is its own route: it touches no real
+            // preference and renders only the long-exchange fixture.
+            if ProcessInfo.processInfo.environment["COMMANDEM_CHATLOOK"] == "1" {
+                Snapshot.renderChatLooks(into: dir)
+            } else {
+                Snapshot.renderAll(into: dir)
+            }
         }
         FileHandle.standardError.write(
             Data("commandem: wrote UI snapshots to \(dir)\n".utf8))
@@ -9369,9 +9375,9 @@ enum Snapshot {
             chrome: nil)
     }
 
-    private static func shot(_ name: String, into dir: String,
-                             size: CGSize,
-                             @ViewBuilder _ view: () -> some View) {
+    static func shot(_ name: String, into dir: String,
+                     size: CGSize,
+                     @ViewBuilder _ view: () -> some View) {
         // Dev knob: render only the cases whose name starts with this prefix
         // (COMMANDEM_SNAPSHOT_ONLY=home-redesign), skipping the rest before any
         // window or settle time is paid.
