@@ -87,6 +87,7 @@ func agentsOwnedTestHelper(args []string, getenv func(string) string) bool {
 		"TestPrivacyContextReceivingProcess":        "COMMANDEM_TEST_CONTEXT_RECEIVER",
 		"TestCodexCapacityAdmissionProviderFixture": "COMMANDEM_CAPACITY_ADMISSION_FIXTURE",
 		"TestGrokACPFixture":                        "COMMANDEM_GROK_QUAL_PEER",
+		"TestMuseFixture":                           "COMMANDEM_MUSE_FIXTURE",
 		"TestCodexNoticeCountFixtureProcess":        "COMMANDEM_NOTICE_COUNT_RPC_FIXTURE",
 		"TestRuntimeAuthProviderFixture":            "COMMANDEM_G7_FIXTURE",
 		"TestCodexSteeringProviderFixture":          "COMMANDEM_CODEX_STEERING_FIXTURE",

@@ -67,6 +67,7 @@ func enumTypes() map[reflect.Type][]string {
 		reflect.TypeOf(Engine("")):         schemaEnumStrings(Engines()),
 		reflect.TypeOf(PermissionMode("")): schemaEnumStrings(PermissionModes()),
 		reflect.TypeOf(ArtifactKind("")):   schemaEnumStrings(ArtifactKinds()),
+		reflect.TypeOf(PersonaRole("")):    schemaEnumStrings(PersonaRoles()),
 	}
 }
 

@@ -399,6 +399,7 @@ extension ChatPaneView {
                           // Adapter mentions route one turn; Commander retains its Claude summon.
                           agentMention: AgentIdentityPrefs.name,
                           agentMentions: MentionRoute.agents,
+                          mentionProject: project,
                           onSend: submit,
                           onManualClear: chat.abandonSuggestionOnManualDraftClear,
                           onFocusChange: { composerFocused = $0 },

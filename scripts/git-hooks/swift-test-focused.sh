@@ -68,6 +68,24 @@ DRYRUN="${COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN:-}"
 ROOT="${COMMANDEM_SWIFT_TEST_FOCUSED_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 cd "$ROOT" || exit 1
 
+# Run a heavy command under one of this machine's build slots
+# (`commandem slot run`, internal/buildslot) so parallel hooks and builds
+# cannot pile up (2026-11-12: eight parallel Swift builds, load ~400 on 16
+# cores). Falls back to running the command directly when commandem is
+# missing or predates the `slot` verb.
+slot_run() {
+    _slot_bin="$(command -v commandem 2>/dev/null || true)"
+    if [ -z "$_slot_bin" ] && [ -n "${HOME:-}" ] && [ -x "$HOME/go/bin/commandem" ]; then
+        _slot_bin="$HOME/go/bin/commandem"
+    fi
+    if [ -n "$_slot_bin" ] && "$_slot_bin" slot --help >/dev/null 2>&1; then
+        "$_slot_bin" slot run --label "${SLOT_LABEL:-build}" -- "$@"
+    else
+        "$@"
+    fi
+}
+SLOT_LABEL="swift-test-focused"
+
 # Same GIT_* scrub as go-test-all / post-commit / pre-push: git exports an
 # absolute GIT_DIR into hook environments, which overrides -C/cwd repo
 # discovery in every child -- SwiftPM's own git subprocesses AND the test
@@ -95,8 +113,9 @@ if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
         exit 0
     fi
     echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- running the full suite (escape hatch)."
-    ./swiftpm.sh build --build-tests --jobs 2 || exit 1
-    exec ./swiftpm.sh test --jobs 2
+    slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+    slot_run ./swiftpm.sh test --jobs 2
+    exit $?
 fi
 
 # Changed files: whatever pre-commit (or a manual caller) passed us,
@@ -342,7 +361,7 @@ done < <(printf '%s\n' "${FOCUSED[@]+"${FOCUSED[@]}"}" | LC_ALL=C sort -u)
 
 if [ "$DRYRUN" != "1" ]; then
     echo "swift-test-focused: building (package + test targets)..."
-    ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+    slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
 fi
 
 if [ "${#FOCUSED[@]}" -eq 0 ]; then
@@ -373,4 +392,4 @@ if [ "$DRYRUN" = "1" ]; then
     exit 0
 fi
 
-./swiftpm.sh test --jobs 2 --filter "$FILTER"
+slot_run ./swiftpm.sh test --jobs 2 --filter "$FILTER"

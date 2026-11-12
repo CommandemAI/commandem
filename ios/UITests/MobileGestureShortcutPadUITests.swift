@@ -215,7 +215,12 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
             tap("shortcuts.close")
 
             let list = element("status.list")
-            let row = element("status.project.commandem")
+            // The Status home is attention-first now (no status.project.* rows
+            // in the demo's first screen). Use a row that is visible there: the
+            // demo approval card's title text.
+            let row = app.staticTexts.matching(NSPredicate(
+                format: "identifier == %@ AND label == %@",
+                "needsyou.approval:demo-approval", "Bash wants to run")).firstMatch
             XCTAssertTrue(list.waitForExistence(timeout: 3))
             XCTAssertTrue(row.waitForExistence(timeout: 3))
             let beforeFrame = row.frame
@@ -255,8 +260,9 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
             }
             assertRoot("chat", dispatches: 0)
             XCTAssertTrue(element("chat.transcript").waitForExistence(timeout: 5))
-            let field = app.textFields["Message…"]
-            let composer = field.exists ? field : app.textViews["Message…"]
+            // The composer is addressed by its identifier; its "Message…" text is
+            // only the placeholder, which XCUI does not match by subscript.
+            let composer = element("chat.composer").firstMatch
             XCTAssertTrue(composer.waitForExistence(timeout: 3))
             composer.tap()
             composer.typeText("Unsent shortcut control")
@@ -293,7 +299,7 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
         launch()
         let baseline = try preferenceBaseline(presented: false, phase: "settings-baseline")
 
-        let settings = app.buttons["Appearance and accessibility"]
+        let settings = app.buttons["status.settings"]
         try preferenceRequire(settings.waitForExistence(timeout: 3) && settings.isHittable,
                               "Settings entry is not delivered.")
         settings.tap()
@@ -442,7 +448,7 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
             count == 0 ? "missing" : (count == 1 ? "unique" : "ambiguous")
         }
 
-        let paletteLabel = "Appearance and accessibility"
+        let paletteLabel = "status.settings" // the Status gear (label "Settings"); the old "Appearance and accessibility" palette entry no longer exists
         let paletteMatches = app.buttons.matching(NSPredicate(
             format: "identifier == %@ OR label == %@", paletteLabel, paletteLabel
         ))
@@ -761,7 +767,13 @@ final class MobileGestureShortcutPadUITests: XCTestCase {
     }
 
     private func element(_ identifier: String) -> XCUIElement {
-        app.descendants(matching: .any)[identifier]
+        // On iOS 18 a toolbar Button is exposed as an Other wrapper AND the
+        // Button, both carrying the identifier, so an any-type query for it is
+        // ambiguous and never reports hittable (observed 2026-11-11: the sheet
+        // was up and Close at {324,75,53,44} while every any-type probe read
+        // false). Query the actual Button type for that one control.
+        if identifier == "shortcuts.close" { return app.buttons[identifier] }
+        return app.descendants(matching: .any)[identifier]
     }
 
     private func tap(_ identifier: String) {

@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/grokbin"
+	"github.com/Scarcrux/commandem/internal/musebin"
 )
 
 // runCombined is the seam through which dispatch primitives spawn a
@@ -378,6 +379,12 @@ func providerSignInExecutable(provider string, opts SignInOptions) (string, []st
 		// re-authenticate entry point -- same shape as codex's single-arg
 		// `login`.
 		bin = grokbin.Path()
+		args = []string{"login"}
+	case "muse":
+		// EXPERIMENTAL: `muse login` approves a code in the browser (verified
+		// against the installed 1.4.15 --help). Muse has no named-profile
+		// root Commandem supports, so there is no profile home to isolate.
+		bin = musebin.Path()
 		args = []string{"login"}
 	default:
 		return "", nil, fmt.Errorf("sign-in is unavailable for %s", provider)

@@ -441,6 +441,44 @@ miss.
   everywhere (no fixture, no provider canary). Android, the sessions CLI and
   the TUI have no step renderer. No cell is runtime-verified. See
   docs/design-mobile-transcript-grouping.md.
+- **Intermittent full-run native animation test failures: under
+  investigation, cause not identified** (task t-32ca8987, recorded
+  2026-10-30 to 2026-11-01). Eight Swift test methods failed in full native
+  runs: 19 assertions across the same eight methods in both an unmodified
+  base run and a candidate run, so the failures are not attributable to the
+  candidate. Isolated runs of the same methods passed (72 of 72 on one
+  occasion), and a later unfiltered full native run on 2026-11-01 passed
+  with zero failures (5,528 methods: 5,394 pass, 134 skipped), including all
+  eight. That pass does not show the problem is fixed or explain it. Machine
+  load or test order was suspected, and a display-off hypothesis is being
+  tested; neither is established. The task is open and the tests are NOT
+  quarantined, so a full native run can still fail on them. Treat a failure
+  in those eight methods as unexplained, not as proof of a regression or of
+  flakiness.
+- **Weekly-only Claude accounts: a missing 5-hour window is excused only on
+  account-bound evidence, and that evidence has real gaps** (behaviour of
+  `internal/agents/windowshape.go` on main; see
+  `docs/design-usage-window-shape.md`). Some Claude plans report a 7-day window
+  and no 5-hour window. Commandem records, per account, the `unifiedWindows`
+  key sets from live turns and treats `five_hour` as not applicable only after
+  10 distinct complete observations spanning at least 24 hours all lack it.
+  Until then, or with no evidence, the state is unknown and a failover
+  destination missing `five_hour` is refused. Plan, sign-in or CLI-build
+  changes start a new evidence epoch, and evidence expires (14 days; a claim
+  older than 6 hours relative to the usage signal is not honored). Known
+  limits: (1) the 10-observation / 24-hour bar is a conservative engineering
+  choice, not a measured false-positive rate, because no real `unifiedWindows`
+  key set from a plan that has a 5-hour window was captured to test it;
+  (2) a sign-in or sign-out done outside Commandem (`claude auth login` in a
+  plain terminal, `/login` inside a session), an expired or revoked token, or
+  swapped credentials are not seen immediately, only by the next
+  `--check-account` or the freshness bounds; (3) the interactive statusLine
+  `rate_limits` is not yet an input; (4) Codex window shape is not modeled, so
+  a Codex destination missing a window is refused; (5) the app still requires
+  both windows for an exact refresh success, so a weekly-only success can show
+  a "no exact percentage / possibly logged out" message, and Swift does not yet
+  see the verdicts; (6) the original-window-disappearing handback case and
+  some wording that assumes 5 hours are unchanged.
 
 ## How to use this doc
 

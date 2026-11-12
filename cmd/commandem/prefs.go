@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
+	"github.com/Scarcrux/commandem/internal/buildslot"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
@@ -84,6 +85,14 @@ var knownPrefs = []struct {
 	{
 		Key:  "attention_decay_hours",
 		Desc: "auto-snooze projects in attention for longer than this (default 24, 0 = disabled)",
+	},
+	{
+		Key:  "build_slots",
+		Desc: "heavy builds allowed at once on this machine for `commandem slot run` (1-64; unset derives 1 under 24 GB RAM or under 10 performance cores, else 2; COMMANDEM_BUILD_SLOTS wins)",
+	},
+	{
+		Key:  "workbench_pool_size",
+		Desc: "workbenches per provider for `commandem workbench take` (1-16; unset means 4)",
 	},
 	{
 		Key:  "max_fanout",
@@ -497,6 +506,16 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
 		}
 		return ""
+	case "build_slots":
+		if prefs.BuildSlots > 0 {
+			return fmt.Sprintf("%d", prefs.BuildSlots)
+		}
+		return ""
+	case "workbench_pool_size":
+		if prefs.WorkbenchPoolSize > 0 {
+			return fmt.Sprintf("%d", prefs.WorkbenchPoolSize)
+		}
+		return ""
 	case "max_fanout":
 		if prefs.MaxFanout > 0 {
 			return strconv.Itoa(prefs.MaxFanout)
@@ -728,6 +747,18 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.AttentionDecayHours = n
+	case "build_slots":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > buildslot.MaxSlots {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to %d)", value, key, buildslot.MaxSlots)
+		}
+		prefs.BuildSlots = n
+	case "workbench_pool_size":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > maxWorkbenchPool {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to %d)", value, key, maxWorkbenchPool)
+		}
+		prefs.WorkbenchPoolSize = n
 	case "max_fanout":
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > support.MaxFanoutLimit {
@@ -883,6 +914,10 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.WorkerMemLimitMB = 0
 	case "attention_decay_hours":
 		prefs.AttentionDecayHours = 0
+	case "build_slots":
+		prefs.BuildSlots = 0
+	case "workbench_pool_size":
+		prefs.WorkbenchPoolSize = 0
 	case "max_fanout":
 		prefs.MaxFanout = 0
 	case "plan_human_hours_week":
@@ -1042,6 +1077,10 @@ func prefsTemplateExample(key string) string {
 		return "true"
 	case "worker_mem_limit_mb", "attention_decay_hours":
 		return "0"
+	case "build_slots":
+		return "2"
+	case "workbench_pool_size":
+		return "4"
 	case "max_fanout":
 		return "6"
 	case "attention_exclude_tags":

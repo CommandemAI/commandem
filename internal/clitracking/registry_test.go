@@ -12,7 +12,7 @@ import (
 
 func TestRegistryCoversDispatchAndModelDeclarations(t *testing.T) {
 	registry := clitracking.Registry()
-	want := []string{"claude", "codex", "gemini", "grok", "copilot", "aider", "goose", "gh", "antigravity", "local"}
+	want := []string{"claude", "codex", "gemini", "grok", "copilot", "aider", "goose", "gh", "antigravity", "muse", "local"}
 	var got []string
 	seen := map[string]bool{}
 	for _, target := range registry {

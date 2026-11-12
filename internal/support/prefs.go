@@ -78,6 +78,13 @@ type Preferences struct {
 	DefaultMode         string `json:"default_mode,omitempty" toml:"default_mode,omitempty"`
 	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty" toml:"worker_mem_limit_mb,omitzero"`
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty" toml:"attention_decay_hours,omitzero"`
+	// BuildSlots is how many heavy builds may run at once on this machine
+	// (`commandem slot run`). Zero derives a default from RAM and performance
+	// cores; see internal/buildslot.
+	BuildSlots int `json:"build_slots,omitempty" toml:"build_slots,omitzero"`
+	// WorkbenchPoolSize is the per-provider workbench pool cap used by
+	// `commandem workbench take`. Zero means the built-in default of 4.
+	WorkbenchPoolSize int `json:"workbench_pool_size,omitempty" toml:"workbench_pool_size,omitzero"`
 	// MaxFanout is the global worker-pool ceiling, not the requested worker
 	// count or a process-global admission cap. Zero inherits the built-in
 	// ceiling of 6. ApplyEnv seeds COMMANDEM_MAX_FANOUT; explicit env wins.
@@ -883,6 +890,8 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("default_mode", p.DefaultMode, cur.DefaultMode)
 	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
+	setInt("build_slots", p.BuildSlots, cur.BuildSlots)
+	setInt("workbench_pool_size", p.WorkbenchPoolSize, cur.WorkbenchPoolSize)
 	// Clearing must also remove a hand-written zero; setInt skips equal values.
 	if p.MaxFanout == 0 {
 		if currentMetadata.IsDefined("max_fanout") {

@@ -174,6 +174,27 @@ struct ChatPaneView: View {
         }
     }
 
+    /// Whether the header's `.headroom` notice ("Usage needs your attention")
+    /// should appear, once the composer's own inline usage indicator is
+    /// accounted for.
+    ///
+    /// Owner report (2026-10-3x): "the 'usage needs your attention' notice
+    /// seems kinda redundant if we have usage notices within the message
+    /// input area." `composerWeeklyQuotaVisible` must be computed with the
+    /// EXACT SAME predicate the composer's own meter renders on
+    /// (`ComposerWeeklyQuotaPresentation.select(...) != nil`, the gate
+    /// `ComposerWeeklyQuotaMeter.body` itself uses) so the header and the
+    /// composer can never disagree about whether a weekly-quota value is
+    /// showing. The remaining legacy exclusivity (an active quota hold or a
+    /// pending limit-resume already masks headroom) and the raw rate-limit
+    /// read are unchanged; this only adds one more suppressing condition.
+    /// EXTRACTED for the same reason as `rateLimitBanner` above: pure and
+    /// testable without a live chat/usage fetch.
+    static func headerHasHeadroom(hasNonSilentRateLimit: Bool, quotaHoldActive: Bool,
+                                  limitResumeActive: Bool, composerWeeklyQuotaVisible: Bool) -> Bool {
+        !quotaHoldActive && !limitResumeActive && !composerWeeklyQuotaVisible && hasNonSilentRateLimit
+    }
+
     let model: CommandemModel
     // chat is owned by ProjectDetailView (persists across tab
     // switches); the view is recreated on every tab toggle but the
@@ -206,6 +227,16 @@ struct ChatPaneView: View {
     @AppStorage(ChatAppearancePrefs.colorKey) var bubbleColorName = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) var fontDesignName = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) var fontSizeName = "100"
+    // U2 global transcript values (TranscriptLookPrefs): read here, handed to
+    // both renderers as ONE environment value. Never written from this pane.
+    @AppStorage(TranscriptLookPrefs.familyKey) var transcriptFamilyRaw = ""
+    @AppStorage(TranscriptLookPrefs.lineSpacingKey) var transcriptLineSpacingRaw = ""
+    @AppStorage(TranscriptLookPrefs.wrapCodeKey) var transcriptWrapCode = false
+    @AppStorage(TranscriptLookPrefs.densityKey) var transcriptDensityRaw = ""
+    var transcriptLook: TranscriptLookPrefs.Values {
+        .init(familyRaw: transcriptFamilyRaw, lineSpacingRaw: transcriptLineSpacingRaw,
+              wrapCode: transcriptWrapCode, densityRaw: transcriptDensityRaw)
+    }
     // Sender-name header (Settings > Chat). Threaded to the transcript so the
     // SwiftUI live rows honor it EXACTLY like the settled document renderer --
     // the fix for names showing on old messages but not the newest ~6.
@@ -1063,8 +1094,19 @@ struct ChatPaneView: View {
         let headerHasError = !headerHasReconnect && !headerHasLimitResume && !headerHasQuotaHold && chat.lastError != nil
         let headerHasGeneric = !headerHasReconnect && !headerHasLimitResume && !headerHasQuotaHold
             && !headerHasError && chat.paneNoticeOccurrence != nil
-        let headerHasHeadroom = !headerHasQuotaHold && !headerHasLimitResume
-            && (chat.rateLimit.map { $0.severity != .silent } ?? false)
+        // Same windows + the same `select` the composer's own meter renders
+        // on (ComposerWeeklyQuotaMeter.body), so the two can never disagree
+        // about whether a weekly-quota value is visible in the input area.
+        let claudeWindowsForHeadroom = chatAgent == "claude"
+            ? ClaudeQuotaPresentation.windows(usage: usage, rateLimit: chat.rateLimit) : []
+        let codexWindowsForHeadroom = codexQuota?.presentationWindows(now: Date()) ?? []
+        let composerWeeklyQuotaVisible = ComposerWeeklyQuotaPresentation.select(
+            agent: chatAgent, claudeWindows: claudeWindowsForHeadroom,
+            codexWindows: codexWindowsForHeadroom, hasCodexReport: codexQuota != nil) != nil
+        let headerHasHeadroom = Self.headerHasHeadroom(
+            hasNonSilentRateLimit: chat.rateLimit.map { $0.severity != .silent } ?? false,
+            quotaHoldActive: headerHasQuotaHold, limitResumeActive: headerHasLimitResume,
+            composerWeeklyQuotaVisible: composerWeeklyQuotaVisible)
         return ChatNoticeHeaderEligibility.legacySources(.init(
             flaggedRefusal: chat.flaggedTurn != nil,
             restoredUnsent: !chat.restoredUnsent.isEmpty,
@@ -2090,6 +2132,7 @@ struct ChatPaneView: View {
         // (no instant restart + history replay). The flagged-retry flow
         // (pendingResend set) restarts immediately to deliver the retry.
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
+        .environment(\.transcriptLook, transcriptLook)
         .environment(\.openChatAppearanceSettings, { model.openSettings(.appearance) })
         .environment(\.chatHistoryContextMenuRoutes, chatHistoryMenuRoutes)
         .onChange(of: chatModel) { _ in queueModelSwitch() }

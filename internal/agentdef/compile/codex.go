@@ -63,7 +63,11 @@ func compileCodex(def agentdef.Definition, workingDir string) (Plan, error) {
 		// (section 2.2's "a claude id is refused: engine mismatch"),
 		// because there is no sane file to emit, not because the field is
 		// merely unsupported.
-		return Plan{}, fmt.Errorf("compile codex: model %q looks like a claude model id; codex is an OpenAI-provider engine and cannot use it (engine mismatch)", def.Model.ID)
+		return Plan{}, &IncompatibleError{
+			Target: agentdef.CompileCodex,
+			Reason: "this agent is pinned to a Claude model, which Codex cannot run",
+			cause:  fmt.Errorf("compile codex: model %q looks like a claude model id; codex is an OpenAI-provider engine and cannot use it (engine mismatch)", def.Model.ID),
+		}
 	}
 
 	plan := Plan{Target: agentdef.CompileCodex}

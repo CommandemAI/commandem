@@ -41,6 +41,10 @@ id = "claude-sonnet-5"
 effort = "medium"
 [routing]
 engine = "claude"
+
+[persona]
+role = "tester"
+
 [tools]
 allow = ["Bash(commandem doctor --owner-eye --json:*)"]
 [permissions]

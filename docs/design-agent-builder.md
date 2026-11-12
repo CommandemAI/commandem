@@ -216,6 +216,11 @@ role    = "research"          # resolves through `roles` (agent/model@effort;acc
 engine  = "claude"            # claude|codex|gemini|antigravity|local; overrides role's agent
 account = "console"           # named Profile (agentaccount); never a credential
 
+[persona]                     # COMMANDEM-ONLY, optional, additive (never exported)
+role = "researcher"           # orchestrator|developer|debugger|reviewer|planner|tester|researcher
+                              # TEAM ROLE shown on operator-note cards. NOT routing.role
+                              # (that picks a model binding). Unknown id is refused.
+
 [tools]                       # capabilities, engine-neutral (2.3)
 allow = ["read", "grep", "glob", "web_fetch", "web_search", "write"]
 custom = []                   # Managed custom tools: preserved, not runnable locally
@@ -314,7 +319,7 @@ Classes:
 | `multiagent.advisor {type,model}` | `multiagent.advisor` + `model` in raw | lossy-export | Locally the advisor is `roles.super` reached via ESCALATE / Summon super (a turn, not a mid-turn consult). Export emits the bound super model id, or the imported model if unchanged |
 | `metadata` (<=16 keys) | `metadata` | exact | `template` preserved byte-for-byte |
 | server fields `id`, `version`, `created_at`, ... | `provenance.managed` | mapped | Never sent on create |
-| none | `routing.*`, `permissions.policy/allow_web`, `properties.*`, `provenance.*`, `mcp_servers[].projects/tools` | cmd-only | |
+| none | `routing.*`, `persona.role`, `permissions.policy/allow_web`, `properties.*`, `provenance.*`, `mcp_servers[].projects/tools` | cmd-only | |
 
 **Round-trip contract.**
 - The two owner fixtures (Appendix A) are the goldens. The gate is

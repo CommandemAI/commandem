@@ -25,6 +25,15 @@ func resolveAutopilotAgent(name string) (agents.TurnAgent, error) {
 		// shown for a run that is guaranteed to fail on its first turn.
 		return nil, fmt.Errorf("--agent grok: Grok Build is experimental and interactive-only; it has no unattended/autopilot binding (every tool call requires a live watching human over ACP). Use `commandem chat <project> --agent grok --approve` instead")
 	}
+	if n == "muse" {
+		// EXPERIMENTAL: refused by default. Muse can settle an approval itself
+		// (its LLM judge or saved rules) before Commandem's gate sees it, and
+		// no flag in `muse serve` is known to disable that, so there is no
+		// verified floor an unattended run could stand on. museAdmission
+		// refuses an unattended caller too; refuse here so the misleading
+		// auto-approve confirmation is never shown. See docs/design-muse-adapter.md.
+		return nil, fmt.Errorf("--agent muse: Meta Muse is experimental and watched-chat only; it has no unattended/autopilot binding (Muse may settle approvals itself before Commandem's gate sees them). Use `commandem chat <project> --agent muse --approve` instead")
+	}
 	a, ok := agents.LookupTurnAgent(n)
 	if !ok {
 		return nil, fmt.Errorf("--agent %q: no unattended adapter (claude|codex|gemini|antigravity|goose|local)", name)

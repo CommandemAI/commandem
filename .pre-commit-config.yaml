@@ -78,7 +78,7 @@ repos:
         entry: bash -c 'if [ "${COMMANDEM_SKIP_SECRET_SCAN:-}" = "1" ]; then echo "secret scan SKIPPED (COMMANDEM_SKIP_SECRET_SCAN=1)" >&2; elif command -v commandem >/dev/null 2>&1; then commandem redact --check "$@"; else echo "(commandem not on PATH; skipping secret scan)"; fi' --
         language: system
         types: [text]
-        exclude: ^(internal/secrets/secrets_test\.go|test/e2e/hooksdist_test\.go)$
+        exclude: ^(internal/secrets/secrets_test\.go|test/e2e/hooksdist_test\.go|internal/codescan/corpus_test\.go)$
       # FIRST, before any build check: refuse the primary-checkout split that
       # made the build checks below fail on other agents' half-finished work.
       - id: roadmap-guard

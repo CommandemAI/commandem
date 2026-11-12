@@ -505,6 +505,25 @@ func prepareDir(dir, path string) error {
 	}
 	return nil
 }
+
+// ensureLockIgnore drops a one-line .gitignore beside the definitions the
+// first time a lock is taken. Lock files must stay on disk (removing one
+// while another process waits on it would break mutual exclusion), so they
+// are hidden from git instead of left as untracked noise. Best effort and
+// never overwrites an existing file; the lock itself does not depend on it.
+func ensureLockIgnore(dir string) {
+	path := filepath.Join(dir, ".gitignore")
+	if support.GuardTestWrite(path) != nil {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return
+	}
+	_, _ = f.WriteString("# Commandem agent store lock files (not part of any definition)\n*.lck\n")
+	_ = f.Close()
+}
+
 func strictRecordLock(path string) (func(), error) {
 	lockPath := path + ".lck"
 	if err := validateDirectoryPath(filepath.Dir(path)); err != nil {
@@ -517,6 +536,7 @@ func strictRecordLock(path string) (func(), error) {
 	if err == nil && !initial.Mode().IsRegular() {
 		return nil, fmt.Errorf("agent lock must be a regular file")
 	}
+	ensureLockIgnore(filepath.Dir(path))
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("open agent lock: %w", err)

@@ -64,6 +64,26 @@ func ArtifactKinds() []ArtifactKind {
 	return []ArtifactKind{ArtifactMarkdown, ArtifactJSON, ArtifactCSV, ArtifactPNG}
 }
 
+// PersonaRole is the declared TEAM ROLE of an agent definition: who the agent
+// is on the team (what an operator-note card draws), as opposed to
+// routing.role, which picks a model binding in `commandem roles`. The ids are
+// the exact lowercase role ids the app's role mascots and note cards use.
+type PersonaRole string
+
+const (
+	PersonaOrchestrator PersonaRole = "orchestrator"
+	PersonaDeveloper    PersonaRole = "developer"
+	PersonaDebugger     PersonaRole = "debugger"
+	PersonaReviewer     PersonaRole = "reviewer"
+	PersonaPlanner      PersonaRole = "planner"
+	PersonaTester       PersonaRole = "tester"
+	PersonaResearcher   PersonaRole = "researcher"
+)
+
+func PersonaRoles() []PersonaRole {
+	return []PersonaRole{PersonaOrchestrator, PersonaDeveloper, PersonaDebugger, PersonaReviewer, PersonaPlanner, PersonaTester, PersonaResearcher}
+}
+
 type CompileTarget string
 
 const (
@@ -103,6 +123,7 @@ type Definition struct {
 	System      string         `toml:"system,omitempty" yaml:"system,omitempty" json:"system,omitempty"`
 	Model       Model          `toml:"model,omitempty" yaml:"model,omitempty" json:"model,omitempty"`
 	Routing     Routing        `toml:"routing,omitempty" yaml:"routing,omitempty" json:"routing,omitempty"`
+	Persona     *Persona       `toml:"persona,omitempty" yaml:"persona,omitempty" json:"persona,omitempty"`
 	Tools       Tools          `toml:"tools,omitempty" yaml:"tools,omitempty" json:"tools,omitempty"`
 	Permissions Permissions    `toml:"permissions,omitempty" yaml:"permissions,omitempty" json:"permissions,omitempty"`
 	MCPServers  []MCPServer    `toml:"mcp_servers,omitempty" yaml:"mcp_servers,omitempty" json:"mcp_servers,omitempty"`
@@ -125,6 +146,13 @@ type Routing struct {
 	Role    string `toml:"role,omitempty" yaml:"role,omitempty" json:"role,omitempty"`
 	Engine  Engine `toml:"engine,omitempty" yaml:"engine,omitempty" json:"engine,omitempty"`
 	Account string `toml:"account,omitempty" yaml:"account,omitempty" json:"account,omitempty"`
+}
+
+// Persona declares the agent's team role (additive, commandem-only: it has no
+// Managed Agents or engine-file counterpart and is never exported). Distinct
+// from Routing.Role, which selects a model binding.
+type Persona struct {
+	Role PersonaRole `toml:"role,omitempty" yaml:"role,omitempty" json:"role,omitempty"`
 }
 
 type Tools struct {

@@ -42,10 +42,15 @@ func TestClisCatalogDeclaresClaudeFableAndDiscovery(t *testing.T) {
 		for _, m := range e.Models.Static {
 			ids[m.ID] = m.Label
 		}
-		for _, want := range []string{"sonnet", "opus", "haiku", "fable", "claude-fable-5-1"} {
+		for _, want := range []string{"sonnet", "opus", "haiku", "claude-fable-5-1"} {
 			if _, ok := ids[want]; !ok {
 				t.Fatalf("claude static models lack %q: %v", want, ids)
 			}
+		}
+		// The bare fable alias is catalog-conditional (offered only when
+		// Claude's local catalog lists it), never a static declaration.
+		if _, ok := ids["fable"]; ok {
+			t.Fatalf("bare fable alias must not be static: %v", ids)
 		}
 		if !slices.Equal(e.Models.DiscoverCmd, []string{"model", "--agent", "claude", "--json"}) {
 			t.Fatalf("discover_cmd = %v", e.Models.DiscoverCmd)
@@ -105,5 +110,20 @@ func TestModelAgentClaudeMissingCacheIsEmptyNotError(t *testing.T) {
 	}
 	if json.Unmarshal([]byte(out), &got) != nil || got.Models == nil || len(got.Models) != 0 {
 		t.Fatalf("want explicit empty list: %s", out)
+	}
+}
+
+func TestModelAgentClaudeJSONReportsCatalogStatus(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	out, _, code := c.run("model", "--agent", "claude", "--json")
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	var got struct {
+		Status string `json:"catalog_status"`
+	}
+	if json.Unmarshal([]byte(out), &got) != nil || got.Status != "empty" {
+		t.Fatalf("missing cache want catalog_status empty: %s", out)
 	}
 }

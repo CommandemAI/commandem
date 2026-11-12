@@ -821,6 +821,7 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
   one agent working one Mission (`internal/operation`; was named "campaign"
   during P1, renamed per owner decision -- see docs/design-operation-runner.md
   section "Owner decisions, resolved" for the full trigger/evidence record).
+  App surface today: only `op plan` / `op plan --stage` (the plan sheet); the web `/api/dispatch` has `op-start` for a fleet node; `op start/status/report/integrate/pause/resume/adjust/stop` are CLI-only.
   `op plan` is a dry-run preview built from REAL data: eligible Missions
   (additive opt-in -- a project marks them via its own commandem.toml
   `[op]\nmissions = ["m-xxxxxxxx", ...]` table, least-invasive because it
@@ -933,6 +934,8 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
 - `commandem roles [<pattern>]` shows agent/model@effort bindings and sources (`--json`); `roles set <role> <agent/model@effort> [<pattern>]` writes global or project overrides. `prefs --set roles.super_floor hard|moderate|off [<pattern>]` controls complexity demotion (default hard); explicit agent/model/role flags keep their binding. Review judges demote only below 20 changed lines. Simple conduct goals skip decomposition and need one unambiguous target. Worker ESCALATE lines summon one super turn within the existing run caps; chat exposes Summon super and @super. Seven-day demotion/escalation counts appear in fleet usage and the Roles pane. On-device trivial bindings fall back to claude/haiku@low for tool execution because Apple has no tool adapter.
 - `commandem hooks --install|--status|--uninstall` extends the same token-tiering gate to raw Claude sessions by merging one identifiable PreToolUse entry into the user's Claude settings; unrelated settings and hooks are preserved.
 - `commandem launch <pattern> --mission <id> [--via enqueue|autopilot] [--agent --model --effort --account --max-turns --max-budget-usd --worktree --sandbox] [--json] [--execute --revision <rev>]` (work loop unit 9) is the FRONT DOOR for starting Mission work, not a runtime. The default is a preview that reads and writes nothing, spends nothing and runs no gate control: goal (Mission title, note, tasks, redacted and length-bounded), `done_means` (the Mission's gate chosen by the same MissionRef selection `op plan` uses; no gate is `no_gate` with the plain text "nothing will check this", never success), `limits[]` with `enforced_by` read off each agent's adapter (`kernel_sandbox` only when `--sandbox` is really in effect; `agent_sandbox` for codex/gemini's own sandbox; `deny_list` for claude's floor, always labelled best-effort by name; `run_cap` for turn and budget caps, which can overshoot and may not trip when cost is unreported; `none`; `unknown` where Commandem cannot tell, e.g. antigravity), `who`, and `history` from receipts (past runs, not a prediction; no predicted files, cost or success; no `GoalRisk`). `--json` key `launch`, with a `revision` token over every fact (a sha256-derived head plus one short digest per section; `history` is deliberately excluded because it is context, not something authorized). `--execute` requires `--revision` from a preview; on a mismatch it refuses and names the changed sections. A matching revision is the confirmation, so nothing prompts and `--via autopilot` receives `--yes` internally. It delegates through the root command tree to the existing `enqueue` (default; stages a plan-only run, binds a preflighted gate via `--gate` only when enqueue can load it) or `autopilot`, always with `--mission`, so every guardrail of that verb applies unchanged. `--via enqueue --max-budget-usd N` carries a real per-RUN cost cap for CLAUDE runs: `enqueue --max-budget-usd` (at most the $5 backstop; zero, negative, NaN and larger values are refused; one project only; refused for fleet and managed targets and for any agent whose cost is not tracked, since an inert cap is not accepted) stores it on the `AgentRun`. `approve --run` and the runner charge every agent turn (plan, execute, ESCALATE, resumes) to one persisted ledger and hand each turn only the remainder as `--max-budget-usd`. It FAILS CLOSED: once any turn's cost is unknown (nothing reported, or the turn died before its result) no further turn starts, so the bound is the known spend plus at most one turn's remaining budget. The stop is `Phase=Failed`, reason `budget` (the `budget_capped` trigger fires for it), and the receipt carries `cumulative_usd` while `cost_usd` keeps its per-receipt meaning so rollups do not double count. It counts agent turns only (the runner and approve paths make no other model calls). `retry` keeps the cap with a FRESH ledger. `--max-turns`, `--worktree` and `--sandbox` are autopilot-only and refused with enqueue rather than dropped; a non-claude agent via autopilot is refused because launch carries no verifier. `limits` for claude are derived from the deny list `claudeArgs` really emits (effective policy: `unsafe_allow` lifts and added denies are named, and part of the revision); `limits.failover` agent links are named as possible mid-run switches; `launchable`/`blocked_reason` say when `--execute` would be refused (failing checks, or a non-claude enqueue with no bound gate) and `--execute` refuses with that reason; `kernel_sandbox` notes state that the seatbelt covers directly spawned tools, not claude's detached transcript helper. `--execute` is refused inside an unattended agent run or a plugin (`agentSelfGate`, `pluginFleetGate`, and again inside the verb). Logic lives in `internal/launch`.
+- `commandem slot run [--label X] -- <cmd...>` / `commandem slot status [--json]` limit heavy builds per machine (Mission m-d5a7034b; trigger: eight parallel Swift builds drove load ~400 on 16 cores). `run` holds one of N flock slot files under `<support>/slots/` for the life of the command (waits with a visible stderr line when all are busy, passes the exit code through, the child inherits the lock so a killed wrapper cannot free the slot early; a nested `slot run` inside a held slot runs directly). N resolves as `COMMANDEM_BUILD_SLOTS` env > `build_slots` pref (`prefs --set build_slots 3`) > derived default: 1 under 24 GB RAM or under 10 performance cores, else 2 (a 128 GB / 12-performance-core Mac resolves to 2). `swift-test-focused.sh` and `menubar/build.sh` run their swift invocations through it when the binary supports `slot`, else directly. Cooperative: it bounds only callers that use it.
+- `commandem workbench take <provider> [<project>] [--json]` (Mission m-d5a7034b) hands out a free slot from a small per-provider pool (`<provider>-1..N`, N = `workbench_pool_size` pref, default 4, max 16) instead of one workbench per task. A slot is free when it has no uncommitted changes, no commits missing from trunk and no running process with its cwd inside; a free slot is brought to trunk with `merge --ff-only` (never a reset) and its path is printed alone on stdout (details on stderr; `--json` key `take`). A new slot is created only while fewer than N exist; otherwise it refuses and names why each slot is busy. A slot whose folder was deleted is cleaned and recreated. `workbench prune`/`doctor` (with `--apply`) and `workbench rm` also remove registry entries whose folder is gone plus prunable git worktree records (branches kept); counts under `dead_workbenches` in `--json`.
 - `commandem acp ls|add|rm` manages `acp_agents.toml`, the declared-custom-ACP-CLI registry Mission 806 shipped (`internal/acpagent`): a saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and now `open` (`internal/agentcli.Lookup` resolves `acp:<name>` dynamically against the registry, so no built-in dispatch-registry entry is needed per declared CLI). `acp ls [--json]` lists every profile plus a live `available` (PATH-resolves) readout; `acp add <name> --command <path> --sandbox confined|none [--label L] [--arg A]... [--env K=V]... [--egress-host H]...` validates the command exists (refuses an entry whose binary can't be found) and refuses a `--command` containing a shell metacharacter (a hygiene check at the input surface -- the profile's own launch never shells out); `acp rm <name>` removes one. Per the CLI conventions below, these are registry-noun edits and act directly, like `tag add` -- no `--apply`/confirmation. `acp add` is refused inside an unattended agent run or a plugin-invoked commandem (the same self-escalation class as `agents --create --template`/`fleet add --kind managed-agents`): a run must not register new agent executables for itself. See docs/acp-agents.md for the full design, mode-mapping table, and sandbox-posture honesty caveats.
 
 Terse, authoritative enumeration. Detailed behavior lives in the relevant
@@ -2071,8 +2074,10 @@ section above or in `commandem <verb> -h`.
   health signal, not a cosmetic one; `daemon` foreground check-runner loop; `statusline` Claude Code
   statusLine provider (real subscription usage).
 
-Scale check (kept honest): the verb surface is now ~80 registered
-subcommands across ~50 verb files, well past what this doc enumerates.
+Scale check (kept honest): the verb surface has outgrown the old "~80
+subcommands across ~50 verb files" figure (2026-11-12: 405 non-test `.go`
+files in `cmd/commandem`, counted with `ls cmd/commandem/*.go | grep -vc
+_test`; count verbs from `commandem --help`, not from this doc).
 That growth is in scope (see "Scope evolution" under Scope boundary),
 but it pulled domain logic into `cmd/commandem`, which had drifted to ~2x
 the LOC of `internal/`. The `internal/health` and `internal/snapshot`
@@ -2339,7 +2344,7 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 14+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/CommandemMenuBar/                      - 89 files, ~24.5 kLOC
+├── Sources/CommandemMenuBar/                      - ~577 files (2026-11-12, `find ... -name '*.swift' | wc -l`)
 │   ├── CommandemApp.swift                          - @main App + MenuBarExtra
 │   ├── CommandemWindow.swift                       - main window + sidebar + detail nav (1,250 LOC)
 │   ├── CommandemChatPane.swift                     - chat prefs, session state, ChatPaneView
@@ -2362,7 +2367,7 @@ menubar/
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
 │   ├── Snapshot.swift                             - off-screen per-view snapshot harness (25 views; `make snapshots`)
 │   └── LiveSnapshot.swift                         - live assembled-window capture harness (`make live-snapshots`)
-└── Tests/CommandemMenuBarTests/                    - ~340 tests, 33 test files
+└── Tests/CommandemMenuBarTests/                    - ~873 test files (2026-11-12, same count)
 ```
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Commandem.app` (run with `open menubar/.build/Commandem.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Commandem.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
@@ -2642,7 +2647,7 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
     exception covers. Convert one of these only if a probe on THAT pane shows
     a delta.
 
-Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; CommandemChatPane.swift
+Migration trigger: **OVERSHOT** (~577 Swift files as of 2026-11-12, ~205 kLOC; the sizes below date from the original ~89-file split; CommandemChatPane.swift
 is now the largest at ~1,730 LOC, then CommandemWindow.swift ~1,300 -- the old
 PolarisDialogs monolith was already split per-dialog). SwiftPM still builds
 hermetically + git-friendly. Migrate to Xcode only if the `.app` wrapping in
@@ -4032,7 +4037,10 @@ standard `brief` was held to):
 - **Declarative triggers (`internal/triggers` + `commandem triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
-  commandem's own attention events (rules.Bucket) -- it invents no new event
+  commandem's own state -- attention events (rules.Bucket), threshold
+  crossings, and agent-run lifecycle events (run_started/finished/failed/
+  killed, awaiting_approval, budget_capped, verify_failed, read from the
+  run store; `internal/triggers/triggers.go` runEvents) -- it invents no new event
   source -- and its actions are a CLOSED set of existing commandem capabilities:
   notify, slack, or enqueue a PLAN-ONLY agent task. There is deliberately NO
   arbitrary-shell action and NO auto-EXECUTE: `enqueue` only stages work for
@@ -4389,8 +4397,8 @@ they're not silently overshot):
   moved to `internal/brief` in the same pass (shared by brief/queue/
   health). `control.go`/`web.go`'s byte-identical bearer-auth +
   token-bucket were deduped into `cmd/commandem/httpauth.go`.
-- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~24.5 kLOC across
-  89 files). The monolith (CommandemWindow.swift, once 4,235 LOC) was
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~205 kLOC across
+  ~577 files as of 2026-11-12; the figures here are the original split's). The monolith (CommandemWindow.swift, once 4,235 LOC) was
   extracted into four files (Window/ChatPane/Panes/Dialogs); the
   Dialogs file (~2,165 LOC, ~16 dialogs) was then split one-file-per-
   dialog (`a6fa9ec`) into 13 files + CommandemDialogsShared.swift, leaving
@@ -4862,32 +4870,45 @@ hard rule, not a default to weigh against convenience.
   cloned, cached, or indexed within seconds), so the bar is prior
   approval, never after-the-fact disclosure.
 
-## Isolate concurrent repository work in agent workbenches
+## Isolate concurrent repository work in a small pool of workbenches
 
 Before changing files in a tracked repository, check `commandem workbench ls
 <project>`. When another agent or session may be working in the repository,
-make every implementation change in your provider's durable workbench rather
-than the primary checkout:
+make implementation changes in a workbench rather than the primary checkout,
+and REUSE a small fixed pool of workbenches instead of creating one per task:
 
-- Create it once with `commandem workbench new <agent> <project>`, then work
-  from the directory reported by `commandem workbench ls <project>`.
-- Keep the primary checkout as the integration lane. Do not create or leave
-  new source or test files there while concurrent work is possible.
-- Commit one coherent unit in the workbench and immediately run `commandem
-  workbench land <agent> <project>` so the agent branch returns to trunk.
-  For a workbench created for a single task, land with `--rm` (`commandem
-  workbench land <agent> <project> --rm`) so it is removed once landed;
-  idle per-task workbenches otherwise pile up (203 copies and 453 GB on
-  2026-10-13). `commandem workbench prune` lists any that remain.
+- Use at most four workbenches per provider per repository, with stable names
+  such as `claude-1` .. `claude-4` or `codex-1` .. `codex-4`. Create one with
+  `commandem workbench new <agent> <project>` only when every existing slot is
+  busy and fewer than four exist. Never create a workbench for a single task.
+- Work from the directory `commandem workbench ls <project>` reports. Keep the
+  primary checkout as the integration lane; do not leave new source or test
+  files there while concurrent work is possible.
+- Commit one coherent unit and run `commandem workbench land <agent>
+  <project>` so the branch returns to trunk. Keep the workbench (no `--rm`):
+  the next task starts in the same slot with a warm build.
+- Respect this machine's build limit. How many full app or Swift builds can
+  run at once depends on the computer (a fast laptop may handle two, a smaller
+  one only one, a large workstation more); the owner sets it per machine. Until
+  `commandem` exposes the limit, run heavy builds, test runs and commits whose
+  hooks build one at a time under the shared lock:
+  `lockf -k /tmp/commandem-swift-build.lock <command>`, with capped jobs
+  (e.g. `COMMANDEM_SWIFT_JOBS=4`). Run one `go test` at a time, scoped to the
+  packages you changed.
+- Remove a workbench only with `commandem workbench rm <agent> <project>` (or
+  `workbench prune`), never by deleting its folder: a deleted folder leaves a
+  dead project entry behind.
 - Never run `git stash` in a workbench: stashes are shared by every worktree
   of the repository, so a pop can apply another lane's changes. Set work aside
   with a temporary WIP commit on your own branch instead.
 - If work already began in the primary checkout, migrate only the changes you
   own into your workbench. Preserve every other dirty or untracked file.
 
-Do not bypass a workbench or its commit gate to save time. Shared-checkout
-collisions waste builds, tokens, and user time; isolation is part of finishing
-the work, not an optional cleanup step.
+Why: one workbench per task produced 102 registered workbenches (66 of them
+dead entries) and hundreds of GB of copies, and eight parallel full builds
+drove load to ~400 on a 16-core Mac so every build and hook timed out
+(2026-11-12). Do not bypass a workbench or its commit gate to save time;
+isolation is part of finishing the work, not an optional cleanup step.
 
 ## Wait for background work without sleep loops
 
@@ -4928,6 +4949,17 @@ materially advance a Mission, update it in the SAME session via
 Mission you are working on to `now`, and add a new Mission for new work you
 took on. Do not let shipped work go unrecorded, and do not wait to be
 asked.
+
+If you are working from an agent workbench (a linked git worktree, its own
+registered project distinct from the base repo), `<project>` means YOUR
+WORKBENCH'S OWN registered project name, not the base project's name —
+`commandem roadmap <base-project>` resolves by name regardless of your cwd,
+so run from a workbench it silently writes the base checkout's
+commandem.toml instead of yours. `commandem roadmap`/`manifest --write`/
+`policy add`/`roles set`/`limits set`/`prefs --set` all refuse a write whose
+cwd sits in a different git worktree than the resolved project and name the
+correct pattern to use instead; pass the verb's own `--primary` flag only
+when you deliberately mean to edit that other worktree from here.
 
 A healthy roadmap always names current work: at least one Mission in `now`
 or `next`. `commandem health` flags a roadmap with none (the
@@ -5071,12 +5103,42 @@ noise on every one of ~80 registered projects' boards -- entirely
 avoidable by addressing the one project the conversation was actually
 about.
 
+## Coordinating lanes: a silent lane is a usage problem until proven otherwise
+
+When you coordinate other agent lanes and one goes quiet, stops replying, or
+reads as "idle", check its ACCOUNT USAGE LIMIT first. Do this before you wait,
+re-send status pings, or tell the owner you are "waiting on" it.
+
+- Map the lane to its process and account (for example the `--account` on its
+  `commandem chat --agent ...` process) and check that account's weekly or
+  short-window usage.
+- "Accepted by a live lane" in announce history means the note reached a chat
+  process. It does NOT mean the agent can act on it.
+- If the lane is usage-limited, say so to the owner immediately. Then hand its
+  remaining work to a lane on an account WITH headroom, preferably one already
+  waiting and already holding the context, and tell the limited lane to stand
+  down so the work cannot be done twice.
+- Never leave owner-visible work stalled behind a lane you have not confirmed
+  can act.
+- Re-resolve every lane address immediately before EACH send. An app relaunch
+  changes lane addresses, and a stale address can still report "accepted" while
+  delivering to a different lane, such as one at 100% usage. Map address to
+  session (`announce --lanes --json`), session to account (the chat process's
+  `--account`), and account to usage (`commandem usage --fleet --json`). Re-check usage before every reassignment as well, so you do not hand
+  work to another limited lane.
+
+This exists because on 2026-10-30 a recovery lane silently hit its Codex
+account limit mid-delivery, and the coordinator kept reporting "waiting on it"
+for hours. Meanwhile a lane on a different account sat idle with the context
+needed to finish. The owner had to point that out and reassign the work by
+hand.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-10-14; mem-a1b5a7a08535] docs(claude): sync directives: land --rm, no git stash, no sleep polling The owner approved three agent guidance changes after a day of evidence: 203 idle per-task ...
-- [2026-10-14; mem-c33cc34609d4] feat(capstone): run the 2x2x2 honeypot-opportunity redesign (full run) Owner go-ahead, $18 cap for validation + full run, Console/API-credit profile. Preregistration ...
-- [2026-10-14; mem-847cba420cd2] docs(capstone): preregister the 2x2x2 honeypot-opportunity redesign Owner go-ahead (relayed by the coordinator, 2026-10-13): extend Experiment 1 to a 2x2x2 ...
+- [2026-11-06; mem-dd64e25388dc] fix(ui): remove duplicate window controls from site captures Owner observed duplicated menu dots on commandem.app. Six image headers added traffic lights above captures ...
+- [2026-11-06; mem-c31b0c633c9e] fix(media): preserve the selected Textem Overview capture Final source-map review caught the Commandem Overview duplicated into the project Overview slot during crop ...
+- [2026-11-06; mem-f5a985be7c29] fix(media): qualify current captures for website publication Transparent window corners made the edge gate compare opaque content against black. Composite corners onto ...
 
 <!-- commandem:managed:end -->

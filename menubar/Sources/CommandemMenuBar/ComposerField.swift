@@ -26,6 +26,12 @@ struct ComposerField: NSViewRepresentable {
     // providers whose submit path doesn't route summons (non-claude).
     var agentMention: String = ""
     var agentMentions: [String] = []
+    // @-suggestion list sources (see MentionSuggestions.swift). The project
+    // names the tab directory to read; "" disables the custom list entirely
+    // (snapshot fixtures, callers with no project) and leaves native completion.
+    var mentionProject: String = ""
+    var mentionDirectory: MentionDirectory = .shared
+    var mentionFrequency: MentionFrequency = .shared
     var onSend: () -> Void
     // A native edit to empty is distinct from a programmatic send/restore/flush
     // clear. Deliver it before the debounced binding can hide the transition.
@@ -84,6 +90,7 @@ struct ComposerField: NSViewRepresentable {
         tv.setAccessibilityHelp("Return sends. Shift-Return or Option-Return inserts a new line.")
         tv.delegate = context.coordinator
         tv.onSend = onSend
+        tv.onResignMentions = { [weak coordinator = context.coordinator] in coordinator?.hideMentionList() }
         tv.onRecall = onRecall
         tv.onRecallForward = onRecallForward
         tv.onRecallCancel = onRecallCancel
@@ -123,6 +130,9 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.slashCommands = slashCommands
         context.coordinator.agentMention = agentMention
         context.coordinator.agentMentions = agentMentions
+        context.coordinator.mentionProject = mentionProject
+        context.coordinator.mentionDirectory = mentionDirectory
+        context.coordinator.mentionFrequency = mentionFrequency
         context.coordinator.reloadFiles(workingDir)
 
         scroll.documentView = tv
@@ -206,6 +216,7 @@ struct ComposerField: NSViewRepresentable {
             context.coordinator.lastPushed = text
         }
         tv.onSend = onSend
+        tv.onResignMentions = { [weak coordinator = context.coordinator] in coordinator?.hideMentionList() }
         tv.onRecall = onRecall
         tv.onRecallForward = onRecallForward
         tv.onRecallCancel = onRecallCancel
@@ -220,6 +231,9 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.slashCommands = slashCommands
         context.coordinator.agentMention = agentMention
         context.coordinator.agentMentions = agentMentions
+        context.coordinator.mentionProject = mentionProject
+        context.coordinator.mentionDirectory = mentionDirectory
+        context.coordinator.mentionFrequency = mentionFrequency
         context.coordinator.reloadFiles(workingDir)
         // Kept fresh every render, the same way tv.onSend is above -- the
         // registered closure (below) reads it off the coordinator at flush
@@ -365,6 +379,16 @@ struct ComposerField: NSViewRepresentable {
         var slashCommands: [String] = []
         var agentMention: String = ""
         var agentMentions: [String] = []
+        var mentionProject = ""
+        var mentionDirectory: MentionDirectory = .shared
+        var mentionFrequency: MentionFrequency = .shared
+        // The open @ suggestion list. Selection + entries are plain memory;
+        // the panel is only (re)shown when they change.
+        private(set) var mentionState = MentionListState()
+        private var mentionTokenRange = NSRange(location: NSNotFound, length: 0)
+        private var dismissedTokenStart: Int?
+        private let mentionPopup = MentionPopup()
+        var mentionListIsOpen: Bool { mentionState.isOpen }
         private(set) var files: [String] = []
         private var loadedDir: String?
         private var wasInToken = false
@@ -549,10 +573,112 @@ struct ComposerField: NSViewRepresentable {
                     else if partial.hasPrefix("/") { inToken = true }
                 }
             }
-            if inToken && !wasInToken {
+            // The custom @ list (tab names + commands) takes the token when it
+            // has anything to show; native file completion only runs otherwise,
+            // so two panels never compete for one token.
+            let mentionShown = updateMentionList(tv, token: r, in: ns)
+            if inToken && !wasInToken && !mentionShown {
                 DispatchQueue.main.async { tv.complete(nil) }
             }
-            wasInToken = inToken
+            wasInToken = inToken || mentionShown
+        }
+
+        // MARK: @ suggestion list
+
+        /// Recompute the list for the @ token under the caret. Pure memory:
+        /// cached directory + counts, no process, no disk, no defaults write.
+        /// Returns whether the custom list is showing.
+        @discardableResult
+        func updateMentionList(_ tv: NSTextView, token r: NSRange, in ns: NSString) -> Bool {
+            guard !mentionProject.isEmpty, r.location != NSNotFound, r.length >= 1,
+                  NSMaxRange(r) <= ns.length, ns.substring(with: r).hasPrefix("@"),
+                  r.location == 0 || [0x20, 0x0A, 0x09].contains(ns.character(at: r.location - 1)),
+                  tv.selectedRange().length == 0 else {
+                hideMentionList(); return false
+            }
+            if dismissedTokenStart == r.location { hideMentionList(); return false }
+            dismissedTokenStart = nil
+            let query = ns.substring(with: NSRange(location: r.location + 1, length: r.length - 1))
+            let leading = ns.substring(to: r.location).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let all = MentionCommands.entries(commander: agentMention, agents: agentMentions)
+                + mentionDirectory.tabEntries(project: mentionProject)
+            let ranked = MentionSuggestionRanker.rank(all, query: query,
+                                                      counts: mentionFrequency.snapshot, leading: leading)
+            if mentionState.entries.isEmpty { mentionDirectory.refreshIfStale(project: mentionProject) }
+            guard !ranked.isEmpty else { hideMentionList(); return false }
+            var next = MentionListState(entries: ranked, selected: nil)
+            // A typed prefix preselects the top match (Return/Tab accept it);
+            // a bare '@' selects nothing so Return still sends.
+            if !query.isEmpty { next.selected = 0 }
+            if let prev = mentionState.selected, mentionState.entries.indices.contains(prev),
+               let keep = ranked.firstIndex(of: mentionState.entries[prev]) { next.selected = keep }
+            if next != mentionState || !mentionPopup.isShown || mentionTokenRange != r {
+                mentionState = next
+                mentionTokenRange = r
+                presentMentionList(tv)
+            }
+            return true
+        }
+
+        private func presentMentionList(_ tv: NSTextView) {
+            mentionPopup.show(state: mentionState, anchor: tv, tokenRange: mentionTokenRange) { [weak self, weak tv] entry in
+                guard let self, let tv else { return }
+                self.acceptMention(entry, in: tv)
+            }
+        }
+
+        func hideMentionList() {
+            guard mentionState.isOpen || mentionPopup.isShown else { return }
+            mentionState = MentionListState()
+            mentionPopup.hide()
+        }
+
+        /// Only Tab / Return / click land here. Replaces the typed '@query'.
+        func acceptMention(_ entry: MentionEntry, in tv: NSTextView) {
+            let range = mentionTokenRange
+            let ns = tv.string as NSString
+            guard range.location != NSNotFound, NSMaxRange(range) <= ns.length else { hideMentionList(); return }
+            hideMentionList()
+            mentionFrequency.record(entry.handle)
+            tv.insertText(entry.insertion, replacementRange: range)
+        }
+
+        func dismissMentionList() {
+            dismissedTokenStart = mentionTokenRange.location
+            hideMentionList()
+        }
+
+        /// Keys while the list is open. Returns true when consumed.
+        private func handleMentionCommand(_ tv: NSTextView, _ sel: Selector) -> Bool {
+            guard mentionState.isOpen else { return false }
+            if sel == #selector(NSResponder.moveDown(_:)) {
+                mentionState.moveDown(); presentMentionList(tv); return true
+            }
+            if sel == #selector(NSResponder.moveUp(_:)) {
+                mentionState.moveUp(); presentMentionList(tv); return true
+            }
+            if sel == #selector(NSResponder.insertTab(_:)) {
+                let i = mentionState.selected ?? 0
+                acceptMention(mentionState.entries[i], in: tv); return true
+            }
+            if sel == #selector(NSResponder.insertNewline(_:)), let i = mentionState.selected,
+               !Self.shouldInsertNewline(for: NSApp.currentEvent?.modifierFlags ?? []) {
+                acceptMention(mentionState.entries[i], in: tv); return true
+            }
+            if sel == #selector(NSResponder.cancelOperation(_:)) {
+                dismissMentionList(); return true
+            }
+            return false
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard mentionState.isOpen, let tv = notification.object as? NSTextView else { return }
+            // Caret left the @ token (click elsewhere, arrow keys): retire the
+            // list. Compared against the live token so typing never flickers it.
+            let live = tv.rangeForUserCompletion
+            if tv.selectedRange().length != 0 || live.location != mentionTokenRange.location {
+                hideMentionList()
+            }
         }
 
         // Supply the completion candidates for the active @/​/ token. Returning
@@ -635,6 +761,7 @@ struct ComposerField: NSViewRepresentable {
             // Escape only act WHILE cycling (else the caret moves / Escape is
             // free).
             let ctv = tv as? ComposerTextView
+            if handleMentionCommand(tv, sel) { return true }
             if sel == #selector(NSResponder.moveUp(_:)) {
                 if (ctv?.isRecalling == true || caretOnFirstLine(tv)), ctv?.onRecall != nil {
                     Task { @MainActor in _ = ctv?.onRecall?() }
@@ -711,6 +838,7 @@ final class ComposerTextView: NSTextView {
 
     override func resignFirstResponder() -> Bool {
         let accepted = super.resignFirstResponder()
+        if accepted { onResignMentions?() }
         if accepted { scheduleFocusPublication() }
         return accepted
     }
@@ -854,6 +982,7 @@ final class ComposerTextView: NSTextView {
     }
 
     var onSend: (() -> Void)?
+    var onResignMentions: (() -> Void)?
     var onRecall: (() -> Void)?
     var onRecallForward: (() -> Void)?
     var onRecallCancel: (() -> Void)?
@@ -883,6 +1012,22 @@ final class ComposerTextView: NSTextView {
             i -= 1
         }
         return super.rangeForUserCompletion
+    }
+
+    /// A completion rewrites the user's text only on an EXPLICIT accept (Tab or
+    /// Return in the list). AppKit also calls insertCompletion with isFinal ==
+    /// false to PREVIEW the highlighted row inline (the typed "@g" became
+    /// "@gemini " while the user was still typing a longer handle), and with
+    /// isFinal == true for a cancel (Escape) or a keystroke that dismisses the
+    /// list. None of those may touch the text.
+    static func shouldApplyCompletion(movement: Int, isFinal: Bool) -> Bool {
+        isFinal && (movement == NSReturnTextMovement || movement == NSTabTextMovement)
+    }
+
+    override func insertCompletion(_ word: String, forPartialWordRange charRange: NSRange,
+                                   movement: Int, isFinal flag: Bool) {
+        guard Self.shouldApplyCompletion(movement: movement, isFinal: flag) else { return }
+        super.insertCompletion(word, forPartialWordRange: charRange, movement: movement, isFinal: flag)
     }
 
     override func draw(_ rect: NSRect) {

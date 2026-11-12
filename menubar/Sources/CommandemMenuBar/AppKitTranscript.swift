@@ -117,8 +117,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
     // when its parent transcript's message/font/color inputs compare equal.
     @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
 
+    @Environment(\.transcriptLook) private var look
+
     private var style: TranscriptDoc.Style {
-        .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
+        var s = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName),
               designName: fontDesignName,
               bubbleName: bubbleColorName,
               showSender: ChatAppearancePrefs.showSender,
@@ -128,6 +130,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
               agentName: agentName,
               foldSteps: ChatAppearancePrefs.foldSteps,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
+        s.apply(look: look)
+        return s
     }
 
     /// Hard bound on `followInFlight`: glide duration (0.18s) + slack, measured
@@ -561,6 +565,16 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 guard let speak = a.readAloud else { return false }
                 speak(m.text)
             case "reply": a.reply(m.text)
+            case "notereply":
+                // Operator-note card: prefill the composer (never auto-send).
+                guard let card = OperatorNoteCard.card(for: m), card.replyCommand != nil
+                else { return false }
+                a.copyToComposer(card.replyDraft)
+            case "notetab":
+                // Resolved at click time: only a tab that is open right now.
+                guard let tab = MainActor.assumeIsolated({ OperatorNoteSender.resolve(for: m)?.tab }),
+                      let open = a.openSenderTab else { return false }
+                open(tab)
             case "edit": a.editRewind(m)
             case "resend": a.resend(m.text)
             case "retry": a.retry()
@@ -974,6 +988,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             htv.onOpenImage = { [weak c] url in c?.actions?.openImage?(url) }
         }
         (tv.layoutManager as? BubbleLayoutManager)?.bubbleRadius = ChatAppearancePrefs.bubbleRadius
+        (tv.layoutManager as? BubbleLayoutManager)?.bubbleVerticalPad = 5 * look.densityScale
         c.onShowAllHistory = onShowAllHistory
         c.onBrowseSavedHistory = onBrowseSavedHistory
         c.windowBase = windowBase

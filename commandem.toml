@@ -23714,6 +23714,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-29 (workbench claude-chatflash, owner report: chat pane flashes blank after send, intermittent): investigated the residual composerBar[canSend] HOST reassigns in render_storms.log (2-3 per send) left after the prior token-field fix. Evidence: canSend's formula mixes live chat.pendingImages/connected/canSendWhileDisconnected/pendingConfirm (Observable, could move inside IsolatedHost for free) with draft.isEmpty, where draft is a plain @State on ChatPaneView -- not Observable and not state declared inside composerBar's own content, so it has no cross-boundary dependency-tracking mechanism; only a host.rootView reassign can deliver its change. This mirrors the SAME tradeoff this file's composerIsolationKey already made one level up (draft kept in that key; 'moving draft ownership into the composer' explicitly deferred as 'a real refactor'). Decision: canSend STAYS in the composerBar key (reasoning recorded in ChatComposerViews.swift above makeBottomBarKey); composerActionButton reads it for both disabled-state and glyph color, so a stale value would show the Send button wrong, which the key's own contract exists to prevent. Also shipped the requested instrument (causal-design directive: ship the instrument when the mechanism cannot be named): RenderWatch.noteBlankTranscript, called from ChatTranscriptView.body, logs a rate-limited BLANK line to render_storms.log (pane, hosts reassigned in the preceding 500ms via a new HostReassignLog.recentWithin, whether a send happened in the last 2s via RenderWatch.noteSend wired into ChatComposerViews.submit) whenever a session with messages renders zero rows. Tests: BlankTranscriptDetectorTests (9, pure shouldFireBlank/blankTranscriptLine/sentWithin), IsolatedHostKeyTests.testRecentWithinWindowsByAge, full focused + hook smoke set all green (commit 42b53064f); swift build (plain) clean, and the commit hook's own swift-test-focused build (which compiles the whole test target) passed, covering the swift build --build-tests surface. Confidence HIGH that canSend must stay (a code-level proof, not a measurement); confidence MEDIUM on the detector actually naming the owner's exact blank flash -- it catches a data-empty frame but not a pure AppKit paint/compositing stall (FINDINGS.md Mechanism 2's recursive layout class), and was not reproduced live (no quota spent per lane rules). Next real occurrence: read render_storms.log for a BLANK line."
     at = "2026-10-29T17:06:46Z"
 
+  [[mission.comment]]
+    text = "Regression fixed 2026-11-11 (a175f826b): 1f0ad0282 gated right alignment on <=80 chars, so a one-line 87-char user message fell to natural alignment under the trailing bubble indent and floated mid-pane (seen in site capture harbor-04). Now measured width <=600pt stays right-aligned; red/green in TranscriptBubbleCodeTests. Known limit: fixed 600pt, not pane width."
+    at = "2026-11-12T04:30:29Z"
+
 [[mission]]
   id = "m-fed79cd3"
   title = "Mission phase track + quiet trust vocabulary: link Missions to runs/receipts, show verified vs unverified everywhere"
@@ -26388,9 +26392,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-8ec6871c"
   title = "Plan pane redesign: from a cluttered list to a polished view"
-  status = "next"
+  status = "now"
   note = "Trigger: owner 2026-11-06, 'the roadmap in general looks extremely cluttered rather than polished'. Evidence: real captures show every Mission row with progress dots, id, edit and move icons, Comments, Work in Chat, Launch, Tracker and delete always visible, plus several lines of raw agent notes; Commandem has 100+ open Missions. Plan: one or two line rows with status, title, real task progress and whether a check is set; actions on hover or selection with Launch and Work in Chat prominent; notes in a detail panel; a compact summary strip; Now and Next sections, Done collapsed; Overview card style. Constraint: this pane became a document to stop freezes, so measure scroll cost and idle rate against the current pane before landing, and write the affordance ledger first. Show the owner a real-data render before building. Screenshots use Kanban until this lands."
   issue = 0
+
+  [[mission.comment]]
+    text = "Shipped 2026-11-11 in batch7 (98f6158f4 default Missions document list, c43508bbb column/scroll/toggle fixes; landed 760f54e24, installed). One line per Mission as a single text document, Now/Next/Later sections, Done behind Show Done, details panel with Work in Chat/Launch/Rename/Tracker/Delete; 2,000-Mission scale test. Roadmap was not updated at landing (gap closed here). Open: owner's verdict after use; no live soak run on the Plan pane yet."
+    at = "2026-11-12T10:51:25Z"
 
 [[mission]]
   id = "m-c6f5e422"
@@ -26773,5 +26781,110 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Keep mission task notes across roadmap writes"
   status = "done"
   note = "Trigger: a workbench agent saw roadmap --add drop four task notes. Mechanism: registry.MissionTask had no Note field, so every roadmap write dropped [[mission.task]] note keys. Fix aeaa50d25 adds the field plus a round-trip property test over the real manifest (red on old code). Verified: a write with the installed fix kept all 4 notes on main; no earlier loss found in main history."
+  issue = 0
+
+[[mission]]
+  id = "m-c34c201d"
+  title = "Per-tab Persona picker; rename security persona to Guardrails"
+  status = "next"
+  note = "Trigger: owner 2026-11-12, 'it seems difficult to swap the persona for an agent in an open chat session; is that supposed to be done from the loadouts?' Evidence: 'persona' is overloaded: (1) security persona (balanced/solo/regulated/oss) inside a Loadout, app scope only (WorkModes.swift persona, Picker 'Security baseline'); (2) agent persona = agent definition (Agent Builder, Settings > Profiles > Personas) that no app path applies to an open chat; (3) the new role persona on operator-note cards. Loadouts switch agent/model/effort/account/permissions, not identity or instructions. Decision (owner chose recommended): a per-tab Persona picker next to the tab Role setting: picking a persona (agent definition) applies its instructions and tool limits and sets the tab role (robot on notes); switching mid-chat takes effect next turn (claude restarts on the same session with the new instructions; history kept); a persona may carry a default Loadout but Loadouts stay the equipment layer; rename the security persona to 'Security posture' everywhere. Sequenced after the current batch and Agent Builder round 1 (shared definitions); depends on persona.role definitions (sonnet-personadefs) and the tab Role setting (sonnet-revive-swift)."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-97c5dc85"
+    title = "Per-tab Persona picker in the chat tab menu: list agent definitions with persona.role; apply instructions/tools/role; next-turn effect with same-session restart for claude"
+
+  [[mission.task]]
+    id = "t-24f9d257"
+    title = "Persona default Loadout: optional; Loadout stays separately switchable"
+
+  [[mission.task]]
+    id = "t-46bf6105"
+    title = "Tests + live snapshot: switch persona mid-chat keeps history, role robot changes, no spend beyond the next turn"
+
+  [[mission.task]]
+    id = "t-ed8b5296"
+    title = "Rename the security persona to Guardrails across app, CLI help and docs (e.g. 'Guardrails: Balanced'; keep the persona verb as an alias)"
+
+  [[mission.task]]
+    id = "t-7d7f6c23"
+    title = "@ suggestions in the composer: list this project's chat tab names (announce names, with agent icon and role) and commands like @super, ordered by frequent use then the rest, filtered as you type; never auto-commit (Tab/Return/click accepts, Escape dismisses). Owner request 2026-11-12; build on the @ typing fix from batch 11."
+
+  [[mission.comment]]
+    text = "Owner 2026-11-12: name is Guardrails (not 'Security posture', rejected as sounding terrible). Task 1 now means: rename the security persona to Guardrails in app, CLI help and docs, e.g. 'Guardrails: Balanced'; keep the persona verb as an alias."
+    at = "2026-11-12T10:30:50Z"
+
+[[mission]]
+  id = "m-ff91ecf0"
+  title = "Teams: saved sets of persona tabs that coordinate through operator notes"
+  status = "next"
+  issue = 0
+[[mission]]
+  id = "m-983e9ee8"
+  title = "Meta Muse chat agent (experimental, MSP over muse serve)"
+  status = "next"
+  design = "docs/design-muse-adapter.md"
+  note = "Trigger: owner installed Muse Code CLI 1.4.15 and asked for it as a chat agent. Evidence: the schema the binary exports (internal/agents/testdata/muse/schema) and an offline echo-provider handshake show `muse serve` carries approvals (server approval/request answered by approval/decide) while `muse exec` has none, so serve is the only transport that can route approvals through Commandem's gate. Built and tested against a fake host validated against that exported schema; NO signed-in Muse turn has been run, so every behaviour claim is unverified until the live check task. Largest open risk: Muse's own LLM approval judge and saved rules can settle a request before Commandem sees it, and `muse serve` has no known flag to disable them (the exec-only --approval-judge flag is not accepted by serve; guessed -c keys were refused). Overlaps the older later-status Mission m-4384d1e9; reconcile when the live check lands."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-6d1a0c01"
+    title = "Learn the protocol from the binary: exported MSP schema, serve handshake, approvals, sessions, auth probe; write docs/design-muse-adapter.md."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c02"
+    title = "MSP engine: per-turn muse serve, shared denylist/grant approval path, plan read-only enforced by Commandem, resume with workspace check, admission refusals."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c03"
+    title = "Register in agentcli/agentspec/clitracking/agentinstall; chat and open routing; sign-in and check-account; autopilot refused with guidance."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c04"
+    title = "Schema-validated fake muse tests, guard-parity equivalence case and CLI e2e; go build/vet and focused suites green."
+    done = true
+
+  [[mission.task]]
+    id = "t-6d1a0c05"
+    title = "LIVE CHECK (needs the owner to sign in first): run the signed-in verification in docs/design-muse-adapter.md section 8 and fill the Unverified table with evidence."
+
+  [[mission.task]]
+    id = "t-6d1a0c06"
+    title = "Find out whether Muse's LLM judge or saved rules settle serve approvals before Commandem, and whether any serve setting disables the judge; if not, decide whether the experimental label stays."
+
+  [[mission.task]]
+    id = "t-6d1a0c07"
+    title = "Owner decision after the live check: qualify bypass (allowAll with Muse's sandbox on), effort and model selection, named profiles, or leave them refused."
+
+[[mission]]
+  id = "m-d5a7034b"
+  title = "Workbench pool and machine build slots"
+  status = "next"
+  note = "Trigger: owner 2026-11-12, '86 workbenches ... incredibly inefficient', 'a workspace for every task was excessive', and 'builds will vary by computer'. Evidence: 102 registered workbench projects, 66 pointing at deleted folders (removed by rm -rf outside workbench rm; removed by hand today via commandem remove); eight parallel full Swift builds drove load ~400 on 16 cores and every hook timed out; the standing directive told agents to create a workbench per task and land --rm. Change so far: directive rewritten (pool of <=4 per provider, reuse, interim single build lock); owner chose a pool of 4. Remaining product work below."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-74cc0b7a"
+    title = "workbench prune and doctor: remove (and report) registry entries whose workbench folder is gone; workbench rm cleans the entry even when the folder was already deleted"
+
+  [[mission.task]]
+    id = "t-c7abd742"
+    title = "Per-machine build slots: a setting (e.g. build_slots in settings.toml, default derived from cores and RAM, this Mac 2) and a 'commandem slot run -- <cmd>' wrapper that holds one of N slots; commit hooks and build.sh use it"
+
+  [[mission.task]]
+    id = "t-85007e91"
+    title = "Pool helper: 'commandem workbench take <provider> <project>' returns a free pool slot (claude-1..N) or creates one up to the cap; directive then references it"
+
+  [[mission.task]]
+    id = "t-fa4efbb6"
+    title = "Update the bundled workbench brief module (internal/brief/modules_extra.go) to the pool wording so fresh installs match"
+
+[[mission]]
+  id = "m-7b1edd07"
+  title = "iOS UI tests: green suite and crash-free simulator runs"
+  status = "next"
   issue = 0
 # <<< commandem roadmap <<<

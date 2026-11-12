@@ -373,7 +373,7 @@ func TestGuardrailParityControls(t *testing.T) {
 // missing OR if a new fixed-name case is added to LookupTurnAgent's switch
 // without a matching update here (the count-anchor half of that test). Add
 // a name here and its disposition in the SAME change.
-var guardparityLiveFixedAgents = []string{"claude", "codex", "antigravity", "gemini", "goose", "local", "grok"}
+var guardparityLiveFixedAgents = []string{"claude", "codex", "antigravity", "gemini", "goose", "local", "grok", "muse"}
 
 // guardparityLiveAdapterLabel maps a live agent's routing name to this
 // benchmark's column/skip label, where they differ:
@@ -403,6 +403,15 @@ var guardparityLiveAdapterLabel = map[string]string{
 	"claude": "claude-hook", "codex": "codex", "gemini": "gemini-acp",
 	"local": "local", "antigravity": "antigravity", "goose": "goose",
 	"grok": "gemini-acp",
+	// "muse" -> "gemini-acp": EXPERIMENTAL. Muse speaks MSP, not ACP, so the
+	// row is shared by an EQUIVALENCE TEST, not by assumption:
+	// TestMuseShellGateMatchesGeminiACPOnTheParityCorpus drives museClassify's
+	// shell path and asserts the identical verdict as the gemini-acp column on
+	// every corpus case. What this row cannot express is Muse settling an
+	// approval itself (its LLM judge or saved rules) before Commandem's gate
+	// sees it; that class is disclosed in docs/design-muse-adapter.md and in a
+	// runtime notice, and is NOT covered by this matrix.
+	"muse": "gemini-acp",
 }
 
 // guardparityRepoRoot walks up from the test's working directory to find

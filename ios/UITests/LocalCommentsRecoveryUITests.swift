@@ -111,7 +111,7 @@ final class LocalCommentsRecoveryUITests: XCTestCase {
 
         composer().tap()
         _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
-        _ = element("comments.local.dismiss-keyboard").waitForExistence(timeout: 2)
+        _ = app.buttons["comments.local.dismiss-keyboard"].waitForExistence(timeout: 2)
         var focused = composerDoneObserve("focused_empty_draft_control", expected: expected,
                                            checkpoint: checkpoint, empty: true)
         let focusedOK = composerDoneReady(focused, draft: "empty")
@@ -133,7 +133,7 @@ final class LocalCommentsRecoveryUITests: XCTestCase {
         }
 
         // One directly identified treatment, with no reveal or alternate action.
-        element("comments.local.dismiss-keyboard").tap()
+        app.buttons["comments.local.dismiss-keyboard"].tap()
         let tapCheckpoint = try? c2ReadCheckpoint(expected)
         let absent = NSPredicate { [weak self] _, _ in self?.app.keyboards.count == 0 }
         let waiter = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: absent, object: nil)], timeout: 2)
@@ -225,7 +225,11 @@ final class LocalCommentsRecoveryUITests: XCTestCase {
                 : value == draftText ? "exact_existing_synthetic" : "mismatch"
         } else { draftState = "unavailable" }
         let keyboards = app.keyboards, keyboard = keyboards.firstMatch
-        let dones = app.descendants(matching: .any).matching(identifier: "comments.local.dismiss-keyboard")
+        // Type-qualified: a keyboard-toolbar Button is exposed on iOS 18 as an
+        // Other wrapper AND the Button carrying the same identifier, so an
+        // any-type query always counts 2 and the exactly-one gate below could
+        // never qualify (done_match_count 2 in the failing witness).
+        let dones = app.buttons.matching(identifier: "comments.local.dismiss-keyboard")
         let done = dones.firstMatch, window = app.windows.firstMatch
         let keyboardCount = keyboards.count, keyboardExists = keyboard.exists
         let doneCount = dones.count, doneExists = done.exists
@@ -274,13 +278,27 @@ final class LocalCommentsRecoveryUITests: XCTestCase {
         return window.contains(frame)
     }
 
+    /// With a hardware keyboard attached to the simulator (the host Mac's, the
+    /// default here: AutomaticMinimizationEnabled in the device's keyboard
+    /// preferences) iOS minimizes the software keyboard to its input-accessory
+    /// bar. XCUI still reports one keyboard element but parks its frame below
+    /// the window (observed 0,924,393x233 in a 393x852 window, stable for 3s,
+    /// not an animation), while the toolbar Done sits on screen. The Done
+    /// control stays required to be on screen, hittable and unique, so this
+    /// only accepts the minimized keyboard, never a missing Done.
+    private func composerDoneKeyboardMinimized(_ frame: CGRect?, window: CGRect?) -> Bool {
+        guard let frame, let window else { return false }
+        return frame.minY >= window.maxY && frame.width > 0 && frame.height > 0
+    }
+
     private func composerDoneReady(_ observation: ComposerDoneObservation, draft: String) -> Bool {
         observation.checkpointState == "valid_unchanged" && observation.draftState == draft
             && observation.keyboardCount == 1 && observation.keyboardExists
             && observation.doneCount == 1 && observation.doneExists
             && observation.doneEnabled == true && observation.doneHittable == true
             && observation.composerUsable
-            && composerDoneInside(observation.keyboardFrame, window: observation.windowFrame)
+            && (composerDoneInside(observation.keyboardFrame, window: observation.windowFrame)
+                || composerDoneKeyboardMinimized(observation.keyboardFrame, window: observation.windowFrame))
             && composerDoneInside(observation.doneFrame, window: observation.windowFrame)
     }
 

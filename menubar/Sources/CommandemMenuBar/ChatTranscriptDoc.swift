@@ -194,15 +194,36 @@ enum TranscriptDoc {
         /// Read on each style construction, so one-shot presets take effect
         /// without a relaunch and fragment caches distinguish long-message styles.
         var longUserStyle: LongUserBubbleStyle = .current
+        /// U2 global transcript values (TranscriptLookPrefs). They ride Style so a
+        /// change re-keys the document and every cached fragment. Defaults are the
+        /// pre-U2 look so non-chat users of Style (roadmap) are unchanged.
+        var familyName: String? = nil
+        var lineSpacing: CGFloat = 0
+        var densityScale: CGFloat = 1
         var flat: Bool { bubbleName == "None" }
 
-        var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
+        var body: NSFont {
+            TranscriptDoc.nsFont(size: bodySize, designName: designName, family: familyName)
+        }
+
+        /// Apply the U2 look from the pane-supplied typed value.
+        mutating func apply(look: TranscriptLookPrefs.Values) {
+            familyName = look.family
+            lineSpacing = look.lineSpacingPoints
+            densityScale = look.densityScale
+        }
         var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
         var chrome: NSFont { NSFont.systemFont(ofSize: 10, weight: .semibold) }
     }
 
     static func nsFont(size: CGFloat, designName: String,
-                       weight: NSFont.Weight = .regular) -> NSFont {
+                       weight: NSFont.Weight = .regular, family: String? = nil) -> NSFont {
+        // A selected, installed family supersedes the font design; an
+        // unavailable one falls through to the design at the same size.
+        if let family, let f = TranscriptLookPrefs.FamilyResolver.nsFont(
+            family: family, size: size, bold: weight.rawValue >= NSFont.Weight.semibold.rawValue) {
+            return f
+        }
         let base = NSFont.systemFont(ofSize: size, weight: weight)
         let design: NSFontDescriptor.SystemDesign?
         switch designName {
@@ -282,9 +303,19 @@ enum TranscriptDoc {
     private static let fragLock = NSLock()
     private static let fragLimit = 2000
 
+    /// The note sender's identity (role, provider, profile, tab-open) folded
+    /// into the key so a change repaints the card. Main-thread only: off main
+    /// the live lookup is skipped and the card's own header facts still key it.
+    private static func operatorSenderToken(_ m: CommandemChat.ChatMessage) -> String {
+        guard Thread.isMainThread else { return "-" }
+        return MainActor.assumeIsolated { OperatorNoteSender.resolve(for: m)?.cacheToken ?? "-" }
+    }
+
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        let base = "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
+        let noteStamp = m.role == "user" && m.text.contains("[operator from ")
+            ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m) : ""
+        let base = noteStamp + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
         let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"
         // Fold the copy-confirmation state into the key ONLY for messages that
@@ -353,6 +384,33 @@ enum TranscriptDoc {
     }
 
     private static func buildFragment(_ m: CommandemChat.ChatMessage,
+                                      style: Style,
+                                      expandedBody: Bool = false,
+                                      expandedTool: Bool = false,
+                                      grouped: Bool = false) -> NSAttributedString {
+        applyLook(buildFragmentRaw(m, style: style, expandedBody: expandedBody,
+                                   expandedTool: expandedTool, grouped: grouped), style: style)
+    }
+
+    /// U2 post-pass over one finished fragment: the global line spacing on
+    /// every paragraph (prose and code alike) and the transcript density on the
+    /// inter-message gap (the first paragraph's leading space). Typography,
+    /// intra-block spacing and raw text are untouched, so Copy/Export bytes and
+    /// selection offsets cannot move. A no-op for the pre-U2 look.
+    static func applyLook(_ fragment: NSAttributedString, style: Style) -> NSAttributedString {
+        guard fragment.length > 0, style.lineSpacing != 0 || style.densityScale != 1 else { return fragment }
+        let out = NSMutableAttributedString(attributedString: fragment)
+        let full = NSRange(location: 0, length: out.length)
+        out.enumerateAttribute(.paragraphStyle, in: full) { v, r, _ in
+            let ps = ((v as? NSParagraphStyle) ?? NSParagraphStyle.default).mutableCopy() as! NSMutableParagraphStyle
+            if style.lineSpacing != 0 { ps.lineSpacing = max(ps.lineSpacing, style.lineSpacing) }
+            if r.location == 0 { ps.paragraphSpacingBefore *= style.densityScale }
+            out.addAttribute(.paragraphStyle, value: ps, range: r)
+        }
+        return out
+    }
+
+    private static func buildFragmentRaw(_ m: CommandemChat.ChatMessage,
                                       style: Style,
                                       expandedBody: Bool = false,
                                       expandedTool: Bool = false,
@@ -543,6 +601,16 @@ enum TranscriptDoc {
                     ]))
                 break
             }
+            // Operator notes paint as a compact card; the model input is
+            // untouched (display only). Unrecognised shapes fall through.
+            // Parse the FULL body: the reply hint ReplyRoute peels is what
+            // the card reads its Reply command from.
+            if isUser, presentation.reason == .operatorNote,
+               let card = OperatorNoteCard.parse(presentation.body) {
+                out.append(operatorNoteFragment(card, m: m, style: style, grouped: grouped,
+                                                expanded: expandedBody))
+                break
+            }
             let name = isUser ? (presentation.caption ?? "You") : style.agentName
             let nameColor: NSColor = isUser ? .controlAccentColor : .labelColor
             // Parity with ChatMessageRow: user turns sit on the TRAILING edge
@@ -558,7 +626,7 @@ enum TranscriptDoc {
             let isLongUser = isUser && displayText.count > 500
             let align: NSTextAlignment =
                 (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
-                : (isUser && Self.isSingleLineShort(displayText) ? .right : .natural)
+                : (isUser && Self.isSingleLineShort(displayText, font: style.body) ? .right : .natural)
             // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
             // how it says who sent the message repeatedly"). Three rules:
             //   - GROUPED turns (same speaker, inside the window) carry NO
@@ -785,7 +853,9 @@ enum TranscriptDoc {
                     ]))
             }
         }
-        if m.role == "user", let route = ReplyRoute.split(
+        // A recognised operator-note card already carries its own reply-route
+        // disclosure; the generic "Reply route" line would double it.
+        if m.role == "user", OperatorNoteCard.card(for: m) == nil, let route = ReplyRoute.split(
             ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
                                              historical: m.historical, text: m.text).body).route {
             let dim = NSColor.tertiaryLabelColor
@@ -895,7 +965,7 @@ enum TranscriptDoc {
                 out.append(NSAttributedString(string: "\n"))
             case .heading(let level, let s):
                 let f = nsFont(size: MarkdownText.headingSize(level, scale: 1),
-                               designName: style.designName, weight: .bold)
+                               designName: style.designName, weight: .bold, family: style.familyName)
                 let hd = NSMutableAttributedString(
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: f))
                 // A heading needs air ABOVE it (it opens a section) and less
@@ -1943,9 +2013,20 @@ enum TranscriptDoc {
     /// in a user bubble is ragged on the wrong edge and strands bullets away
     /// from their text. The bubble stays on the trailing side (head indent);
     /// only a single short line keeps the iMessage-style right alignment.
-    static func isSingleLineShort(_ text: String) -> Bool {
+    ///
+    /// "Short" is MEASURED, not a character count: a fixed 80-char cutoff made
+    /// a one-line 87-char message fall to natural alignment under a trailing
+    /// head indent, so it floated mid-pane (neither left nor right). A single
+    /// paragraph that fits `singleLineMaxWidth` points sits on one line in any
+    /// realistic pane, so it keeps right alignment; wrapped or multi-paragraph
+    /// text stays natural-aligned.
+    static let singleLineMaxWidth: CGFloat = 600
+
+    static func isSingleLineShort(_ text: String, font: NSFont) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return t.count <= 80 && !t.contains("\n")
+        guard !t.isEmpty, !t.contains("\n") else { return false }
+        let w = (t as NSString).size(withAttributes: [.font: font]).width
+        return w <= singleLineMaxWidth
     }
 
     /// How much of a thinking row shows WITHOUT expanding -- enough to read
@@ -2884,6 +2965,9 @@ final class BubbleLayoutManager: NSLayoutManager {
     var hoveredRange: NSRange?
     /// One radius for every bubble, from the ChatAppearancePrefs slider.
     var bubbleRadius: CGFloat = 14
+    /// Vertical bubble expansion (the message-container padding); scaled by the
+    /// U2 transcript density. 5 is the pre-U2 value.
+    var bubbleVerticalPad: CGFloat = 5
     /// Character range to flash after a find/jump lands.
     var flashRange: NSRange?
     /// Draw origin captured in drawBackground, so fillBackgroundRectArray can
@@ -3020,7 +3104,7 @@ final class BubbleLayoutManager: NSLayoutManager {
                 // short bubble. Right-aligned bodies share one right edge, so the
                 // per-line rects step only on the LEFT and read as one bubble.
                 guard let path = self.bubblePath(for: range, in: tc, origin: origin,
-                                                 dx: -9, dy: -5) else { return }
+                                                 dx: -9, dy: -bubbleVerticalPad) else { return }
                 self.drawBubble(path, deco: deco)
             }
 
@@ -3113,7 +3197,7 @@ final class BubbleLayoutManager: NSLayoutManager {
 
             // Pass 3: the find flash, over everything.
             if let f = flashRange, NSIntersectionRange(f, chars).length > 0,
-               let rect = rect(for: f, in: tc, origin: origin, dx: -9, dy: -5) {
+               let rect = rect(for: f, in: tc, origin: origin, dx: -9, dy: -bubbleVerticalPad) {
                 NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
                 NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10).fill()
             }
@@ -3811,6 +3895,7 @@ struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
+    @Environment(\.transcriptLook) private var look
     // Observe the setting here: the enclosing transcript can compare equal
     // after a long-message-only edit, while this existing document must repaint.
     @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
@@ -3897,7 +3982,7 @@ struct TranscriptDocView: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
-        .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
+        var s = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName),
               designName: fontDesignName,
               bubbleName: bubbleColorName,
               showSender: ChatAppearancePrefs.showSender,
@@ -3906,6 +3991,8 @@ struct TranscriptDocView: NSViewRepresentable {
               agentName: agentName,
               foldSteps: !historyUnfoldToolRuns,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
+        s.apply(look: look)
+        return s
     }
 
     /// Created only at this representable's actual write sites. A copied
@@ -4550,6 +4637,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // setAtBottom), so it can still read latched-true for up to ~100ms
         // after a real scroll-up.
         let coordinator = context.coordinator
+        (tv.layoutManager as? BubbleLayoutManager)?.bubbleVerticalPad = 5 * style.densityScale
         let styleChanged = coordinator.lastStyle != nil && coordinator.lastStyle != style
         let anchor: TranscriptReaderOracle.Anchor? = {
             guard !historyOwnsAnchor, styleChanged, !coordinator.ranges.isEmpty,

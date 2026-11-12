@@ -24,6 +24,19 @@ final class AgentBuilderGalleryTests: XCTestCase {
         XCTAssertEqual(t.category, "Claude")
     }
 
+    func testCategoryGroupsTeamPersonasFirst() throws {
+        let t = AgentTemplateInfo(slug: "developer", name: "Developer",
+                                   engine: "claude", hasSchedule: true, personaRole: "developer")
+        XCTAssertEqual(t.category, "Team personas",
+            "a declared persona.role outranks schedule and engine grouping")
+        let json = #"{"slug":"debugger","name":"Debugger","persona_role":"debugger"}"#
+        let decoded = try JSONDecoder().decode(AgentTemplateInfo.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.personaRole, "debugger")
+        XCTAssertEqual(AgentTemplateGallery.filter([decoded], query: "debugger").count, 1)
+        let none = try JSONDecoder().decode(AgentTemplateInfo.self, from: Data(#"{"slug":"blank","name":"Blank"}"#.utf8))
+        XCTAssertEqual(none.personaRole, "", "an absent persona_role decodes to empty, not a failure")
+    }
+
     func testCategoryFallsBackToGeneralPurposeWithNoEngineOrSchedule() {
         let t = AgentTemplateInfo(slug: "blank", name: "Blank")
         XCTAssertEqual(t.category, "General purpose")

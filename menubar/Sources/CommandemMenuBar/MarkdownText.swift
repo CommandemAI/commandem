@@ -12,6 +12,9 @@ import SwiftUI
 // with whitespace preserved. No markdown-engine dependency (stdlib-first
 // doctrine intact).
 struct MarkdownText: View {
+    /// U2: chat-pane supplied line spacing; the neutral default (0) leaves every
+    /// other surface (Files viewer, roadmap docs) exactly as before.
+    @Environment(\.transcriptLook) private var look
     let text: String
     // Base directory for resolving relative/local image paths (the doc's
     // own folder in the Files viewer). nil in chat (only remote images).
@@ -70,6 +73,7 @@ struct MarkdownText: View {
                 switch seg {
                 case .text(let a):
                     withMenu(Text(a)
+                        .lineSpacing(look.lineSpacingPoints)
                         .textSelection(.enabled))
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -536,6 +540,7 @@ struct MarkdownText: View {
     /// A code block with a language label, copy button, and syntax
     /// highlighting. Replaces the old inline ScrollView.
     struct CodeBlockView: View {
+        @Environment(\.transcriptLook) private var look
         let code: String
         let language: String?
         @State private var copied = false
@@ -636,7 +641,8 @@ struct MarkdownText: View {
                 registration.bodyInputFingerprint = CodeContextMenu.BodyInputFingerprint.boundedSynthetic(code)
             }
             #endif
-            return Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1)
+            return Self.codeBody(code: code, language: language, showLineNumbers: lineCount > 1,
+                                 wrap: look.wrapCode, lineSpacing: look.lineSpacingPoints)
                 // Room for the header's chrome even when the code is a short
                 // one-liner (the overlay cannot widen the block).
                 .frame(minWidth: 170, alignment: .leading)
@@ -694,22 +700,40 @@ struct MarkdownText: View {
         // line-number gutter (the gutter stays put while the code scrolls
         // horizontally). Shared by the inline block and the expanded sheet.
         @ViewBuilder
-        static func codeBody(code: String, language: String?, showLineNumbers: Bool) -> some View {
+        static func codeBody(code: String, language: String?, showLineNumbers: Bool,
+                             wrap: Bool = false, lineSpacing: CGFloat = 0) -> some View {
             let mono = Font.system(.callout, design: .monospaced)
             HStack(alignment: .top, spacing: Space.sm) {
-                if showLineNumbers {
+                // The gutter assumes one visual row per source line, so it is
+                // not drawn while code wraps. Wrapping is display-only: the
+                // Text is built from the same raw `code`, so Copy/Export bytes
+                // are identical and the expanded sheet still scrolls.
+                if showLineNumbers && !wrap {
                     let n = code.split(separator: "\n", omittingEmptySubsequences: false).count
                     Text((1...max(n, 1)).map(String.init).joined(separator: "\n"))
+                        .lineSpacing(lineSpacing)
                         .font(mono).foregroundStyle(.tertiary)
                         .multilineTextAlignment(.trailing)
                         .padding(.leading, Space.sm).padding(.vertical, Space.sm)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
+                if wrap {
                     Text(SyntaxHighlight.highlight(code: code, language: language))
+                        .lineSpacing(lineSpacing)
                         .font(mono)
                         .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.trailing, Space.sm).padding(.vertical, Space.sm)
-                        .padding(.leading, showLineNumbers ? 0 : Space.sm)
+                        .padding(.leading, Space.sm)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(SyntaxHighlight.highlight(code: code, language: language))
+                            .lineSpacing(lineSpacing)
+                            .font(mono)
+                            .textSelection(.enabled)
+                            .padding(.trailing, Space.sm).padding(.vertical, Space.sm)
+                            .padding(.leading, showLineNumbers ? 0 : Space.sm)
+                    }
                 }
             }
         }

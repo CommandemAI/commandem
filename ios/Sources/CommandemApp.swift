@@ -564,20 +564,37 @@ struct RootView: View {
     // roadmap note). Gate the entire entry bar out of release builds so an
     // in-progress feature never ships visible; the DEBUG build (and its
     // UI tests) keeps the full, working surface unchanged.
+    #if DEBUG
+    // The bar is a bottom safeAreaInset on each root tab. Pushed pages and a
+    // focused composer do NOT inherit that inset, so while it was always on it
+    // sat over the bottom ~90pt of every pushed screen and over the chat
+    // composer/Send button with the keyboard up (measured 2026-11-11: it hid
+    // the Local Comments fixture's release button and the steering composer,
+    // failing both UI test classes). Show it only when the shortcut UI tests
+    // arm it or a developer opts in with COMMANDEM_IOS_SHORTCUTS_ENTRY=1.
+    private static let shortcutEntryVisible: Bool = {
+        let env = ProcessInfo.processInfo.environment
+        return env["COMMANDEM_IOS_SHORTCUTS_UI_TEST"] == "1"
+            || env["COMMANDEM_IOS_SHORTCUTS_ENTRY"] == "1"
+    }()
+    #endif
+
     @ViewBuilder
     private var shortcutEntry: some View {
         #if DEBUG
-        HStack {
-            Spacer()
-            Button("Shortcuts", systemImage: "hand.draw", action: openShortcuts)
-                .frame(minHeight: 44)
-                .accessibilityIdentifier("shortcuts.open")
-            if !showShortcuts { shortcutRootWitness }
-        }
-        .padding(.horizontal)
-        .background(.thinMaterial)
-        .overlay(alignment: .bottomLeading) {
-            if !showShortcuts { shortcutPreferenceWitness }
+        if Self.shortcutEntryVisible {
+            HStack {
+                Spacer()
+                Button("Shortcuts", systemImage: "hand.draw", action: openShortcuts)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("shortcuts.open")
+                if !showShortcuts { shortcutRootWitness }
+            }
+            .padding(.horizontal)
+            .background(.thinMaterial)
+            .overlay(alignment: .bottomLeading) {
+                if !showShortcuts { shortcutPreferenceWitness }
+            }
         }
         #else
         EmptyView()
