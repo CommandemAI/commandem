@@ -110,3 +110,22 @@ func TestGrokSignInPreservesProfile(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+// TestMuseSignInIsTheNativeLoginWithNoProfileEnv pins `muse login` (verified
+// against the installed 1.4.15 --help) and that no profile variable is
+// invented: Muse has no named-profile root Commandem supports.
+func TestMuseSignInIsTheNativeLoginWithNoProfileEnv(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "muse")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_MUSE_BIN", bin)
+	got, err := ProviderSignInCommand("muse")
+	if want := shellQuote(bin) + " 'login'"; err != nil || got != want {
+		t.Fatal(got, err)
+	}
+	t.Setenv("COMMANDEM_MUSE_BIN", filepath.Join(t.TempDir(), "absent"))
+	if _, err := ProviderSignInCommand("muse"); err == nil {
+		t.Fatal("a missing muse must be an error, not a guessed command")
+	}
+}

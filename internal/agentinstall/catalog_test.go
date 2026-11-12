@@ -46,7 +46,7 @@ func TestCatalogNPMPackagesMatchTracker(t *testing.T) {
 		t.Fatal("grok entry changed")
 	}
 	muse, _ := Lookup("MUSE")
-	if muse.ScriptURL != "https://dev.meta.ai/install.sh" || !reflect.DeepEqual(muse.ScriptEnv, []string{"MUSE_NO_MODIFY_PATH=1"}) || muse.Support != SupportNone {
+	if muse.ScriptURL != "https://dev.meta.ai/install.sh" || !reflect.DeepEqual(muse.ScriptEnv, []string{"MUSE_NO_MODIFY_PATH=1"}) || muse.Support != SupportExperimental {
 		t.Fatal("muse entry changed")
 	}
 }
