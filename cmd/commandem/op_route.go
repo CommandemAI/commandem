@@ -381,6 +381,9 @@ func opValidateRouteAgent(agent string) error {
 	if _, err := resolveAutopilotAgent(agent); err != nil {
 		return opRouteFailure("unknown_agent", "select a registered unattended agent before authorizing")
 	}
+	if err := refuseToollessUnattended(agent); err != nil {
+		return opRouteFailure("toolless_agent", err.Error())
+	}
 	if strings.HasPrefix(strings.ToLower(agent), "api:") {
 		name, valid := provider.AgentProfileName(agent)
 		if !valid {

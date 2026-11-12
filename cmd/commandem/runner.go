@@ -688,14 +688,16 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
 		binding.FallbackAccount, binding.fallbackHome = "", ""
 	}
-	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
 	effectiveVerify := run.VerifyCmd
 	if effectiveVerify == "" {
 		effectiveVerify = globalVerify
 	}
-	if roleErr == nil && autoExec {
-		roleErr = validateAgentFlags(binding.Agent, false, false, nil, nil, runVerificationFloor(run, globalVerify), false)
+	runnerPhase := enginePlan
+	if autoExec {
+		runnerPhase = engineExecute
 	}
+	adapter, roleErr := admitEngine(engineAdmission{Agent: binding.Agent, Surface: engineSurfaceRunner, Phase: runnerPhase,
+		Verify: runVerificationFloor(run, globalVerify)})
 	if roleErr != nil {
 		run.Phase = agents.Failed
 		run.Err = roleErr.Error()

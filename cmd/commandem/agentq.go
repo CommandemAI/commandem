@@ -216,6 +216,35 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		_ = store.PutRun(r) // best-effort; already returning failure
 		return fmt.Errorf("execute failed: %s", r.Err)
 	}
+	// Admission runs before any worktree exists: a refused engine must leave
+	// nothing behind (D3: approval does not waive the non-Claude verify gate).
+	binding := runnerRole(*cfg, r, true)
+	binding = executionRole(binding)
+	binding, xerr := bindStoredDispatchAccount(binding, r.Account)
+	if xerr != nil {
+		r.Phase = agents.Failed
+		r.Err = xerr.Error()
+		r.EndedAt = time.Now().UTC()
+		_ = store.PutRun(r)
+		return xerr
+	}
+	if _, err := admitEngine(engineAdmission{Agent: binding.Agent, Surface: engineSurfaceApprove, Phase: engineExecute,
+		Verify: runVerificationFloor(r, "")}); err != nil {
+		r.Phase, r.Err, r.EndedAt = agents.Failed, err.Error(), time.Now().UTC()
+		_ = store.PutRun(r)
+		return err
+	}
+	if err := validateRunBudgetRoute(r, binding.Agent, r.LimitFailover); err != nil {
+		r.Phase, r.Err, r.Reason, r.EndedAt = agents.Failed, err.Error(), "budget", time.Now().UTC()
+		_ = store.PutRun(r)
+		return err
+	}
+	discloseRole(binding)
+	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
+	r.FallbackAccount = binding.FallbackAccount
+	if err := store.PutRun(r); err != nil {
+		return err
+	}
 	runDir := cfg.WorkingDir
 	var wt *worktree.Worktree
 	if isolate {
@@ -249,39 +278,16 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		wt = nil
 	}
 	defer finishWorktree()
-	binding := runnerRole(*cfg, r, true)
-	binding = executionRole(binding)
-	binding, xerr := bindStoredDispatchAccount(binding, r.Account)
-	if xerr != nil {
-		r.Phase = agents.Failed
-		r.Err = xerr.Error()
-		r.EndedAt = time.Now().UTC()
-		_ = store.PutRun(r)
-		return xerr
-	}
-	if err := validateRunBudgetRoute(r, binding.Agent, r.LimitFailover); err != nil {
-		r.Phase, r.Err, r.Reason, r.EndedAt = agents.Failed, err.Error(), "budget", time.Now().UTC()
-		_ = store.PutRun(r)
-		return err
-	}
-	discloseRole(binding)
-	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
-	r.FallbackAccount = binding.FallbackAccount
-	if err := store.PutRun(r); err != nil {
-		return err
-	}
 	var out, sessionID string
 	var cost float64
 	makeTurn := func(active roleRow) autopilot.TurnFunc {
 		return func(ctx context.Context, task, resume string) (string, string, float64, error) {
-			adapter, err := resolveAutopilotAgent(active.Agent)
+			adapter, err := admitEngine(engineAdmission{Agent: active.Agent, Surface: engineSurfaceApprove, Phase: engineExecute,
+				Verify: runVerificationFloor(r, "")})
 			if err != nil {
 				return "", "", 0, err
 			}
 			if adapter != nil {
-				if err := validateAgentFlags(active.Agent, false, false, nil, nil, runVerificationFloor(r, ""), false); err != nil {
-					return "", "", 0, err
-				}
 				return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir,
 					active.Model, r.Effort, task, resume, active.Account, active.accountHome)
 			}
