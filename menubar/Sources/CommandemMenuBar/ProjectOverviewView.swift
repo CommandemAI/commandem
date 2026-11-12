@@ -102,7 +102,7 @@ struct ProjectOverviewContent: View, Equatable {
                               detail: "Not available. " + why, tone: .neutral)
         case .ok(let rows) where rows.isEmpty:
             OverviewQuietLine(systemImage: "checkmark.circle", title: "Nothing needs you",
-                              detail: "No approvals, plans or runs are waiting.", tone: .good)
+                              detail: "Nothing is waiting on you in this project. Run results count from the last 48 hours.", tone: .good)
         case .ok(let rows):
             HomeCard("Needs you", systemImage: "hand.raised.fill", count: rows.count, tone: .needsYou) {
                 VStack(alignment: .leading, spacing: Space.xs) {

@@ -96,9 +96,19 @@ final class MonitorStaleRankingTests: XCTestCase {
         ])
         let now = try XCTUnwrap(ISODateCache.parse("2026-11-04T12:00:00Z"))
         XCTAssertEqual(CommandemMonitor.scoped(snap.signals, scope: .action, now: now).map(\.id),
-                       ["h1", "h4", "run:new-failed"])
+                       ["run:new-failed"],
+                       "hygiene findings are not actionable needs; they stay in the Projects scope")
         XCTAssertEqual(CommandemMonitor.scoped(snap.signals, scope: .projects, now: now).count, 5,
                        "every finding stays reachable in its own scope")
+    }
+
+    func testUnknownCapacityIsNeutralNotNeedsAction() throws {
+        let snap = try snapshot([
+            signal("capacity:local", kind: "capacity", state: "unknown", severity: "warning", stale: false),
+            signal("run:new-failed", kind: "run", stale: false),
+        ])
+        let now = try XCTUnwrap(ISODateCache.parse("2026-11-04T12:00:00Z"))
+        XCTAssertEqual(CommandemMonitor.scoped(snap.signals, scope: .action, now: now).map(\.id), ["run:new-failed"])
     }
 
     func testSourceStatusDecodesHiddenWorkbenchCount() throws {

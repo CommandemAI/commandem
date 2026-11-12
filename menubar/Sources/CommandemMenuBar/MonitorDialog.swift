@@ -285,14 +285,26 @@ struct MonitorView: View {
     }
 
     private var metricStrip: some View {
-        HStack(spacing: Space.sm) {
-            metric("Running", counts.running, .running, "bolt.fill", StatusPalette.info)
-            metric("Queued", counts.queued, .queued, "clock", .secondary)
-            metric("Approval", counts.approval, .approval, "person.crop.circle.badge.exclamationmark", StatusPalette.warn)
-            metric("Failed", counts.failed, .failed, "xmark.octagon.fill", StatusPalette.bad)
-            metric("Offline", counts.offline, .offline, "wifi.slash", StatusPalette.bad)
-            metric("Down", counts.down, .down, "heart.slash", StatusPalette.bad)
-            metric("Limited", counts.limited, .limited, "gauge.with.dots.needle.67percent", StatusPalette.warn)
+        // Only what is non-zero gets a chip; the real failure number is the
+        // heaviest. All zero reads as one quiet line, not six zeros.
+        let chips: [(String, Int, CommandemMonitor.QuickFilter, String, Color)] = [
+            ("Failed", counts.failed, .failed, "xmark.octagon.fill", StatusPalette.bad),
+            ("Down", counts.down, .down, "heart.slash", StatusPalette.bad),
+            ("Offline", counts.offline, .offline, "wifi.slash", StatusPalette.bad),
+            ("Approval", counts.approval, .approval, "person.crop.circle.badge.exclamationmark", StatusPalette.warn),
+            ("Limited", counts.limited, .limited, "gauge.with.dots.needle.67percent", StatusPalette.warn),
+            ("Running", counts.running, .running, "bolt.fill", StatusPalette.info),
+            ("Queued", counts.queued, .queued, "clock", .secondary),
+        ].filter { $0.1 > 0 }
+        return HStack(spacing: Space.sm) {
+            if chips.isEmpty {
+                Text("Nothing running, queued or waiting.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("monitor.strip.quiet")
+                Spacer()
+            } else {
+                ForEach(chips, id: \.0) { c in metric(c.0, c.1, c.2, c.3, c.4) }
+            }
         }
         .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
     }
@@ -307,6 +319,7 @@ struct MonitorView: View {
                 Text("\(count)").font(.caption.monospacedDigit()).fontWeight(.semibold)
                 Text(label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
+            .fontWeight(filter == .failed ? .bold : .regular)
             .padding(.horizontal, Space.sm).padding(.vertical, 6)
             .frame(maxWidth: .infinity)
             .background(RoundedRectangle(cornerRadius: Radius.sm)
@@ -315,7 +328,7 @@ struct MonitorView: View {
                 .strokeBorder(quickFilterRaw == filter.rawValue ? color.opacity(0.45) : Color.clear))
         }
         .buttonStyle(.plain)
-        .help("Show \(label.lowercased()) signals")
+        .help("Show \(label.lowercased()) signals" + (filter == .failed || filter == .running || filter == .queued ? ". Runs: every run the queue still keeps (no time window)." : ""))
     }
 
     @ViewBuilder private var sourceLine: some View {
