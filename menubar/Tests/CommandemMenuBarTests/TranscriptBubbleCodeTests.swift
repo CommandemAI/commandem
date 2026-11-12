@@ -84,12 +84,12 @@ final class TranscriptBubbleCodeTests: XCTestCase {
         }
     }
 
-    func testSingleLineShortUserMessageStaysRightAligned() {
+    func testShortUserProseReadsNaturallyInsideTrailingLane() {
         let m = CommandemChat.ChatMessage(role: "user", text: "keep cracking the 404")
         let frag = TranscriptDoc.fragment(m, style: style)
         let r = (frag.string as NSString).range(of: "keep")
         let ps = frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle
-        XCTAssertEqual(ps?.alignment, .right)
+        XCTAssertEqual(ps?.alignment, .natural)
     }
 
     private func alignment(of needle: String, in text: String) -> NSTextAlignment? {
@@ -99,14 +99,14 @@ final class TranscriptBubbleCodeTests: XCTestCase {
         return (frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle)?.alignment
     }
 
-    /// Regression (harbor saved-history capture): an 87-char one-line message
-    /// exceeded the old 80-char cutoff and floated mid-pane, unaligned.
-    func testLongerSingleLineUserMessageStaysRightAligned() {
+    /// Historical 87-character regression: placement is now measured by the
+    /// real pane/container snapshot; prose itself keeps natural alignment.
+    func testLongerSingleLineUserProseLeavesPlacementToContainer() {
         let t = "Could we sketch the reservation expiry rule? This is a fictional saved conversation."
         XCTAssertGreaterThan(t.count, 80)
-        XCTAssertEqual(alignment(of: "Could", in: t), .right)
+        XCTAssertEqual(alignment(of: "Could", in: t), .natural)
         let t2 = "Keep those as proposed cases until we choose to implement them, nothing else yet please."
-        XCTAssertEqual(alignment(of: "Keep", in: t2), .right)
+        XCTAssertEqual(alignment(of: "Keep", in: t2), .natural)
     }
 
     func testGenuinelyWrappedSingleParagraphStaysNatural() {
