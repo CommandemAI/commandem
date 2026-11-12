@@ -1457,6 +1457,39 @@ enum Snapshot {
         }
     }
 
+    /// The Claude persona swap on an open chat: the plain notice (the new
+    /// instructions are a message; the earlier ones remain in history) and the
+    /// two-choice prompt, as the tab context menu presents them.
+    static func renderChatTabPersonaSwapByMessageSamples(into dir: String) {
+        let title = "Strict Reviewer \u{00B7} Reviewer"
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-swap-by-message-\(suffix)", into: dir, size: CGSize(width: 520, height: 330)) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(ChatTabPersonaMenu.newChatTitle).font(.system(size: 14, weight: .semibold))
+                    Text(ChatTabPersonaMenu.newChatDetail(personaTitle: title))
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Text(ChatTabPersonaMenu.newChatStart)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor))
+                            .foregroundStyle(.white)
+                        Text(ChatTabPersonaMenu.newChatKeep)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary))
+                    }
+                    Divider()
+                    Text("Notice after choosing \u{201C}\(ChatTabPersonaMenu.newChatKeep)\u{201D}")
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text(ChatTabPersonaMenu.feedback(ChatPersonaOption(slug: "strict-reviewer", name: "Strict Reviewer", role: "reviewer", source: "project"), queued: true))
+                        .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(20)
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     /// A Gemini CLI tab with a Persona and the enforcement label its hello
     /// carries (Go: PersonaDeliveryFor), as the tab tooltip and the start notice
     /// show it. The label strings are the Go engine's own sentences.
@@ -2154,6 +2187,7 @@ enum Snapshot {
         renderMascotPersonaSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
         renderChatTabPersonaGeminiSamples(into: dir)
+        renderChatTabPersonaSwapByMessageSamples(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
