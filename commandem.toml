@@ -26790,10 +26790,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-24f9d257"
     title = "Persona default Loadout: optional; Loadout stays separately switchable"
+    done = true
 
   [[mission.task]]
     id = "t-46bf6105"
     title = "Tests + live snapshot: switch persona mid-chat keeps history, role robot changes, no spend beyond the next turn"
+    done = true
 
   [[mission.task]]
     id = "t-ed8b5296"
