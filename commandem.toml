@@ -7454,6 +7454,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: owner 2026-09-17, 'why doesn't our local claude model list show more?'. Evidence: ChatModelPrefs.all was a static list labeled when written; probing claude 2.1.269 via modelUsage showed opus->claude-opus-5 (labeled Opus 4.8), sonnet->claude-sonnet-5 (labeled Sonnet 4.6), and the fable alias (Fable 5.1) absent because it did not exist when the list was made. Mechanism: the claude CLI has no list-models command, so the list is static and its re-verify-on-upgrade comment was never acted on. Change: offer the fable alias, keep claude-fable-5 as a pinned compat entry, correct labels, record the one-line verification command (1cc13515). Not done: deriving each alias's label from the last observed resolution in session transcripts (free, always current) -- the durable fix; queue with phase 469's copy work."
   issue = 0
 
+  [[mission.comment]]
+    text = "Owner follow-up: Go removed the static fable alias (49cb61405), but the Swift picker still offers it. Source confirms ChatModelPrefs.all supplies a hardcoded list while ClaudeModelCatalog only refreshes labels. Preparing catalog-backed choices via the existing Go declaration and discovery paths, preserving stored selections. A fake-catalog rejection test is queued through the build slots; no paid turn, install or owner App action."
+    at = "2026-11-12T17:03:55Z"
+
+  [[mission.comment]]
+    text = "Private picker fix: the old hardcoded fable list failed against a supplied Go catalog. Choices now combine the validated clis declaration with local model discovery, while stored selections stay intact. Fake catalog, declared-alias opposite, malformed-response, label, refresh-throttle, model-nudge and caption tests pass. No provider turn or install; normal private hooks follow. Evidence: codex-picker-bubbles-20261112-side-r1."
+    at = "2026-11-12T17:14:28Z"
+
 [[mission]]
   id = "m-a661fd71"
   title = "Codex autopilot: prompt after -- terminator"
