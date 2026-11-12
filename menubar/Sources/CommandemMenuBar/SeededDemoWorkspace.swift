@@ -126,6 +126,29 @@ enum SeededDemoWorkspace {
         var title: String { "Demo workspace" }
         var temporaryDirectory: URL { root.appendingPathComponent("tmp", isDirectory: true) }
 
+        /// Only the three explicit fresh replay sessions may pass the central
+        /// start guard. Normal pane auto-start, privacy and execution guards stay.
+        func admitSimulationStart(commandemPath: String?, project: String, preferenceKey: String,
+                                  agent: String, registeredAgent: String, mode: String, resume: String?,
+                                  fork: Bool, model: String, effort: String, account: String,
+                                  workbench: Bool, noSeed: Bool, ephemeral: Bool, handoff: Bool,
+                                  environment: [String: String] = ProcessInfo.processInfo.environment) throws {
+            guard let simulation, project == "Harbor Desk", agent == registeredAgent,
+                  Simulation.providers.contains(agent), commandemPath == cli.path,
+                  mode == "default", resume == nil, !fork, ["", "default"].contains(model),
+                  ["", "default"].contains(effort), account == "default", !workbench, noSeed,
+                  !ephemeral, !handoff, preferenceKey.utf8.count <= 4096,
+                  (preferenceKey == project || preferenceKey.hasPrefix(project + "\u{1}")),
+                  !preferenceKey.unicodeScalars.contains(where: { ($0.value < 32 && $0.value != 1) || $0.value == 127 }) else {
+                throw Refusal(reason: "seeded simulation requires an exact fresh registered Harbor replay tab")
+            }
+            guard try SeededDemoWorkspace.digest(cli) == cliSHA256,
+                  try SeededDemoWorkspace.digest(backend) == backendSHA256 else {
+                throw Refusal(reason: "seeded simulation CLI changed before start")
+            }
+            try simulation.revalidate(environment: environment)
+        }
+
         static let projects = [
             (slug: "harbor-desk", name: "Harbor Desk"),
             (slug: "harbor-api", name: "Harbor API"),
@@ -173,6 +196,7 @@ enum SeededDemoWorkspace {
             ]
             #if DEBUG
             allowed.formUnion(Simulation.environmentKeys)
+            allowed.insert(SeededDemoSimulationProbe.environmentKey)
             allowed.formUnion(["COMMANDEM_SEEDED_DEMO_CAPTURE", "COMMANDEM_LIVE_SNAPSHOT", "COMMANDEM_SEEDED_DEMO_CAPTURE_THEME", "COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"])
             #endif
             guard Set(env.keys).isSubset(of: allowed) else {
@@ -217,6 +241,11 @@ enum SeededDemoWorkspace {
             let simulation = try Simulation.validate(environment: env, root: root, uid: uid)
             let stateRelative = simulation?.stateRelative ?? "state"
             #if DEBUG
+            if let probe = env[SeededDemoSimulationProbe.environmentKey] {
+                guard probe == "1", simulation != nil, env["COMMANDEM_SEEDED_DEMO_CAPTURE"] == nil else {
+                    try refuse("seeded simulation probe requires admitted replay and no capture")
+                }
+            }
             if let capture = try captureDirectory(environment: env, root: root) {
                 try admit(capture, directory: true, mode: 0o700, uid: uid)
                 guard try FileManager.default.contentsOfDirectory(atPath: capture.path).isEmpty else {

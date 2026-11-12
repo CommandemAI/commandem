@@ -160,6 +160,34 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         XCTAssertThrowsError(try context.simulation?.revalidate(environment: fixture.environment), "Admission is rechecked before startup")
     }
 
+    func testSimulationStartRequiresTheExactFreshRegisteredReplayScope() throws {
+        let fixture = try Fixture()
+        try fixture.enableSimulation()
+        let context = try fixture.validate()
+        func start(_ change: [String: String] = [:]) throws {
+            let values = ["project": "Harbor Desk", "key": "Harbor Desk\u{1}tab:1", "agent": "codex",
+                "registered": "codex", "mode": "default", "model": "default", "effort": "default", "account": "default"]
+                .merging(change) { _, replacement in replacement }
+            try context.admitSimulationStart(commandemPath: change["cli"] ?? context.cli.path,
+                project: values["project"]!, preferenceKey: values["key"]!, agent: values["agent"]!,
+                registeredAgent: values["registered"]!, mode: values["mode"]!, resume: change["resume"],
+                fork: change["fork"] != nil, model: values["model"]!, effort: values["effort"]!,
+                account: values["account"]!, workbench: change["workbench"] != nil,
+                noSeed: change["seed"] == nil, ephemeral: change["ephemeral"] != nil,
+                handoff: change["handoff"] != nil, environment: fixture.environment)
+        }
+        try start()
+        for change in [["project": "Harbor API"], ["key": "Owner Project"], ["agent": "grok"],
+                       ["registered": "claude"], ["mode": "bypassPermissions"], ["model": "another"],
+                       ["effort": "high"], ["account": "work"], ["cli": "/usr/bin/true"],
+                       ["resume": "harbor-sim-codex"], ["fork": "1"], ["workbench": "1"],
+                       ["seed": "1"], ["ephemeral": "1"], ["handoff": "1"]] {
+            XCTAssertThrowsError(try start(change), String(describing: change))
+        }
+        try fixture.write("simulators/gemini", "changed after admission\n", mode: 0o700)
+        XCTAssertThrowsError(try start(), "Any changed simulator refuses before the first provider starts")
+    }
+
     func testSimulationRefusesChangedMissingAndWrongReplayBeforeAnyStart() throws {
         for mutation in ["changed", "missing", "wrong"] {
             let fixture = try Fixture()
