@@ -452,7 +452,23 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 		applyFailed int
 	)
 
+	// Registered workbenches whose folder is gone are reported (and, with
+	// --apply, removed) as dead workbench entries, not as ordinary missing
+	// working_dir issues.
+	deadWB := scanDeadWorkbenches(projects, "")
+	deadNames := map[string]bool{}
+	for _, e := range deadWB.Entries {
+		deadNames[e.Project] = true
+	}
+	deadWBFailed := 0
+	if apply && !asJSON { // --json stays report-only
+		deadWBFailed = applyDeadWorkbenches(&deadWB)
+	}
+
 	for _, p := range projects {
+		if deadNames[p.Name] {
+			continue
+		}
 		issue := classify(p)
 		if issue == nil {
 			okCount++
@@ -522,6 +538,7 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 			},
 			"stale_fleet_nodes": staleFleetNodes,
 			"push_audit":        pushAuditResults,
+			"dead_workbenches":  deadWB,
 		}, "", "  ")
 		fmt.Println(string(out))
 		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
@@ -624,6 +641,8 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 		fmt.Println("   fix:  commandem workbench prune --apply")
 	}
 
+	printDeadWorkbenches(deadWB, apply)
+
 	if len(staleFleetNodes) > 0 {
 		fmt.Println()
 		fmt.Printf("Stale fleet node(s): %d unreachable on %d+ consecutive pulls -- not failing, but worth removing:\n",
@@ -639,7 +658,7 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 		fmt.Println()
 		fmt.Println("Re-run with --apply to write the suggested fixes.")
 	}
-	if applyFailed > 0 {
+	if applyFailed > 0 || deadWBFailed > 0 {
 		return 1
 	}
 	if hadInvalid {
