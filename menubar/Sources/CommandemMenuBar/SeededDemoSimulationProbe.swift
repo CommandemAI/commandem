@@ -63,6 +63,9 @@ enum SeededDemoSimulationProbe {
             for index in 0..<3 {
                 let namespace = ChatTabStore.resolvedNamespace(forLocalID: ids[index], inPane: pane)
                 ChatTabRolePrefs.setRole(roles[index], project: project, preferenceKey: namespace)
+                guard ChatTabCaptionPrefs.set(["Plan", "Build", "Review"][index], for: namespace) else {
+                    throw SeededDemoWorkspace.Refusal(reason: "local caption assignment refused")
+                }
                 let state = ChatRegistry.shared.viewState(project: project, key: namespace)
                 state.chatAgent = providers[index]
                 state.chatMode = "default"; state.chatModel = "default"; state.chatEffort = "default"
@@ -273,6 +276,7 @@ enum SeededDemoSimulationProbe {
                     "bounds": NSStringFromRect(view.bounds), "hidden": view.isHiddenOrHasHiddenAncestor,
                     "alpha": view.alphaValue, "needs_layout": view.needsLayout, "needs_display": view.needsDisplay,
                     "z_path": path, "layer_z": view.layer?.zPosition ?? 0]
+                if let chip = view as? ChatTabChipView { row["caption"] = chip.item.displayTitle }
                 if let effect = view as? NSVisualEffectView {
                     row["material"] = effect.material.rawValue
                     row["blending_mode"] = effect.blendingMode.rawValue
@@ -289,6 +293,9 @@ enum SeededDemoSimulationProbe {
                 "content_layout": NSStringFromRect(window.contentLayoutRect), "content_bounds": NSStringFromRect(window.contentView?.bounds ?? .zero),
                 "style_mask": window.styleMask.rawValue, "window_key": window.isKeyWindow, "window_main": window.isMainWindow, "app_active": NSApp.isActive, "layout_variant": env["COMMANDEM_HARBOR_LAYOUT_COMPARISON"] ?? "legacy", "views": views]
             try JSONSerialization.data(withJSONObject: geometry, options: [.prettyPrinted, .sortedKeys]).write(to: output.appendingPathComponent(stage.1 + "-geometry.json"), options: .atomic)
+            guard Set(views.compactMap { $0["caption"] as? String }).isSuperset(of: ["Plan", "Build", "Review"]) else {
+                throw SeededDemoWorkspace.Refusal(reason: "actual custom tab captions missing")
+            }
             let chrome = WindowChromeOcclusion.inspect(window.contentView!)
             let audit: [String: Any] = ["chips": chrome.chipCount, "backdrops": chrome.backdropCount,
                 "complete": chrome.complete, "overlaps": chrome.findings.map { ["chip": $0.chip, "backdrop": $0.backdrop,
