@@ -26798,6 +26798,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-ed8b5296"
     title = "Rename the security persona to Guardrails across app, CLI help and docs (e.g. 'Guardrails: Balanced'; keep the persona verb as an alias)"
 
+  [[mission.task]]
+    id = "t-7d7f6c23"
+    title = "@ suggestions in the composer: list this project's chat tab names (announce names, with agent icon and role) and commands like @super, ordered by frequent use then the rest, filtered as you type; never auto-commit (Tab/Return/click accepts, Escape dismisses). Owner request 2026-11-12; build on the @ typing fix from batch 11."
+
   [[mission.comment]]
     text = "Owner 2026-11-12: name is Guardrails (not 'Security posture', rejected as sounding terrible). Task 1 now means: rename the security persona to Guardrails in app, CLI help and docs, e.g. 'Guardrails: Balanced'; keep the persona verb as an alias."
     at = "2026-11-12T10:30:50Z"
@@ -26869,4 +26873,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-fa4efbb6"
     title = "Update the bundled workbench brief module (internal/brief/modules_extra.go) to the pool wording so fresh installs match"
+
+[[mission]]
+  id = "m-7b1edd07"
+  title = "iOS UI tests: green suite and crash-free simulator runs"
+  status = "next"
+  issue = 0
 # <<< commandem roadmap <<<
