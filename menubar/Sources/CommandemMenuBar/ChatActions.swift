@@ -231,6 +231,7 @@ extension ChatPaneView {
     // most recent session, so "try again" normally reattaches to the very
     // transcript that was refused; this is the explicit escape from it.
     func startFreshAfterRefusal() {
+        chat.endRecoveryLifetime(reason: "new-conversation")
         chat.flaggedTurn = nil
         chat.lastError = nil
         chat.stop()

@@ -7,6 +7,7 @@ export interface CommandemApiInboxV1 {
   by_kind: {
     [k: string]: unknown;
   } | null;
+  complete?: boolean;
   items:
     | {
         action: string;
@@ -17,6 +18,24 @@ export interface CommandemApiInboxV1 {
         kind: string;
         node?: string;
         notify: boolean;
+        privacy_recovery?: {
+          descriptor: {
+            audit_failed: boolean;
+            created_at: string;
+            id: string;
+            kind: string;
+            project: string;
+            retention: string;
+            schema_version: number;
+            scope: string;
+            [k: string]: unknown;
+          };
+          publication: string;
+          reason: string;
+          review_state: string;
+          reviewed_at: string | null;
+          [k: string]: unknown;
+        };
         project: string;
         ref: string;
         risk?: number;
@@ -28,6 +47,9 @@ export interface CommandemApiInboxV1 {
         [k: string]: unknown;
       }[]
     | null;
+  source_health?: {
+    [k: string]: unknown;
+  };
   total: number;
   [k: string]: unknown;
 }

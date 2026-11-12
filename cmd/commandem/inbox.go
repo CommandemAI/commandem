@@ -298,9 +298,11 @@ func cmdInbox(cmd *cobra.Command, args []string) int {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		payload := map[string]any{
-			"items":   items,
-			"total":   len(items),
-			"by_kind": byKind,
+			"items":         items,
+			"total":         len(items),
+			"by_kind":       byKind,
+			"complete":      len(readErrors) == 0,
+			"source_health": inboxSourceHealth(readErrors),
 			// Additive: items hidden because they belong to projects outside the
 			// active workspace (0 with no workspace active).
 			"out_of_workspace": *hiddenN,
@@ -470,6 +472,13 @@ func gatherInboxStatus(ctx context.Context, cutoff time.Time, kind string, noPRs
 	}
 	items = append(items, runs...)
 	recordInboxElapsed(ctx, "runs", started)
+	started = time.Now()
+	recovery, err := inboxPrivacyRecoveryErr(ctx)
+	if err != nil {
+		errs["privacy_recovery"] = err
+	}
+	items = append(items, recovery...)
+	recordInboxElapsed(ctx, "privacy_recovery", started)
 	started = time.Now()
 	items = append(items, inboxRemoteRuns(ctx, cutoff)...)
 	recordInboxElapsed(ctx, "remote_runs", started)

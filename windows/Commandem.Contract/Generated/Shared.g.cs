@@ -14,6 +14,51 @@ using System.Text.Json.Serialization;
 
 namespace Commandem.Contract;
 
+public sealed record Descriptor
+{
+    [JsonPropertyName("schema_version")]
+    public int SchemaVersion { get; init; }
+
+    [JsonPropertyName("id")]
+    public string Id { get; init; } = "";
+
+    [JsonPropertyName("project")]
+    public string Project { get; init; } = "";
+
+    [JsonPropertyName("created_at")]
+    public DateTimeOffset CreatedAt { get; init; }
+
+    [JsonPropertyName("kind")]
+    public string Kind { get; init; } = "";
+
+    [JsonPropertyName("scope")]
+    public string Scope { get; init; } = "";
+
+    [JsonPropertyName("audit_failed")]
+    public bool AuditFailed { get; init; }
+
+    [JsonPropertyName("retention")]
+    public string Retention { get; init; } = "";
+}
+
+public sealed record Episode
+{
+    [JsonPropertyName("descriptor")]
+    public Descriptor Descriptor { get; init; } = new();
+
+    [JsonPropertyName("publication")]
+    public string Publication { get; init; } = "";
+
+    [JsonPropertyName("reason")]
+    public string Reason { get; init; } = "";
+
+    [JsonPropertyName("review_state")]
+    public string ReviewState { get; init; } = "";
+
+    [JsonPropertyName("reviewed_at")]
+    public DateTimeOffset? ReviewedAt { get; init; }
+}
+
 public sealed record FleetAttentionItem
 {
     [JsonPropertyName("run")]
