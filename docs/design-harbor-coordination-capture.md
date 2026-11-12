@@ -1,6 +1,6 @@
 # Harbor coordination capture plan
 
-Status: revised plan only, following the owner-approved simulated-agent direction on November12. No implementation, simulator process, fixture command, app launch or capture has run for this extension. This supersedes the earlier scripted-card/storage-only proposal. Wait for the coordinator to name the landed sender-card, toolbar-pill and bubble-alignment build before adopting it and running readiness. Existing candidates stay retained.
+Status: private simulation foundations implemented following the owner-approved direction on November12. Three real CLI proxy turns have reached the admitted local protocol simulators; app integration, real watcher delivery and capture remain pending. This supersedes the earlier scripted-card/storage-only proposal. Wait for the coordinator to name the landed sender-card, toolbar-pill and bubble-alignment build before adopting it and running readiness. Existing candidates stay retained.
 
 ## Three real tab identities, fictional conversations
 
@@ -79,3 +79,9 @@ All four focused Go packages pass, including a healthy cross-provider binding an
 The three healthy protocol controls were first red while the untreated program refused input. Generated local replay executables now implement the needed Claude stream-json, Codex app-server and Gemini ACP envelopes, with bounded sequential expected input and receiver digest records. Seven direct process controls pass: three healthy protocol round trips plus wrong input, unknown method, duplicate input and wrong Codex session opposites. An intermediate source-generator marker split produced invalid Python and remained failed; generated source is now compiled before publication and negative tests require the runtime refusal reason, so a syntax failure cannot count as an opposing success.
 
 No real proxy/app turn or announce exchange is proven by this unit. Local check and announce actions are not yet part of the replay implementation. Next validate through the actual Commandem chat leaf with the admitted executables, then implement the remaining private app/producer/watcher path.
+
+## Fixed local action boundary
+
+The generated replay now admits only three named, provider-specific actions. Build revalidates the pinned CLI, checks.py and harbor.py, runs the actual isolated Python two-test command, and stages the fixed Review note only after exit zero, both named tests and the two-test OK summary. Failed or changed checks cannot emit that note or a successful turn response. Every action requires actual inherited provider/address/project/preference-key metadata, uses argv rather than a shell, and omits --from so the real CLI resolves sender identity normally. Its staged outcome is explicitly not a delivered receipt. Role propagation will use the landed product API, still pending.
+
+The two new positive/failing-check tests were first red because the replay had no action interface. Thirteen replay controls now pass, including runtime artifact mutation, missing inherited identity, wrong-provider action and announce failure. Together with the unchanged outer-admission controls, twenty Python methods pass. Action tests run real Python checks with an owned recording CLI opposite; real announce staging and watcher delivery are not proven by these controls. Earlier seven direct protocol controls and the corrected three-provider real CLI proxy sample remain separate evidence.

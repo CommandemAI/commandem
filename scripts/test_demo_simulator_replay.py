@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 import os
@@ -21,14 +22,106 @@ class ProtocolTests(unittest.TestCase):
 
     def run_protocol(self, provider, messages):
         script = self.root / provider
-        script.write_bytes(replay.source(provider, self.steps, self.root))
+        script.write_bytes(replay.source(provider, self.steps, self.root, operations=self.operations) if hasattr(self, "operations") else replay.source(provider, self.steps, self.root))
         script.chmod(0o700)
-        env = {"HOME": str(self.root), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
+        env = {"HOME": str(self.root), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+               "COMMANDEM_CHAT_AGENT": provider, "COMMANDEM_CHAT_PROJECT": "Harbor Desk",
+               "COMMANDEM_CHAT_PREFERENCE_KEY": "Harbor Desk::" + provider,
+               "COMMANDEM_CHAT_ADDRESS": provider + "@11111111-2222-3333-4444-555555555555"}
+        if getattr(self, "omit_identity", False):
+            env.pop("COMMANDEM_CHAT_ADDRESS")
+        if hasattr(self, "before_run"):
+            self.before_run()
         result = subprocess.run([str(script)], cwd=self.root, env=env,
             input=''.join(json.dumps(x)+'\n' for x in messages).encode(),
             capture_output=True, timeout=5)
         rows = [json.loads(line) for line in result.stdout.splitlines()]
         return result, rows
+
+    def action_fixture(self, failing=False):
+        cli = self.root / "commandem-core"
+        cli.write_text("#!" + os.sys.executable + " -I\nfrom pathlib import Path\nimport json, sys\nPath('announced.json').write_text(json.dumps(sys.argv[1:]))\n")
+        cli.chmod(0o700)
+        (self.root / "harbor.py").write_text("def allowed(value): return value > 0\n")
+        (self.root / "checks.py").write_text(
+            "import unittest\nclass Rules(unittest.TestCase):\n"
+            " def test_healthy(self): self.assertTrue(" + ("False" if failing else "True") + ")\n"
+            " def test_opposite(self): self.assertFalse(False)\n"
+            "if __name__ == '__main__': unittest.main()\n")
+        for name in ("harbor.py", "checks.py"):
+            (self.root / name).chmod(0o600)
+        def digest(path): return hashlib.sha256(path.read_bytes()).hexdigest()
+        self.operations = {"cli": {"path": str(cli), "sha256": digest(cli)},
+                           "checks": {name: digest(self.root / name) for name in ("checks.py", "harbor.py")}}
+        self.steps[0]["action"] = "check-and-announce-build"
+
+    def action_protocol(self):
+        return self.run_protocol("codex", [
+            {"id":1,"method":"initialize","params":{}},{"method":"initialized"},
+            {"id":2,"method":"thread/start","params":{}},
+            {"id":3,"method":"turn/start","params":{"threadId":"harbor-sim-codex","input":[{"type":"text","text":"HARBOR_FIXED_HANDOFF"}]}}])
+
+    def test_build_checks_really_run_before_note_is_staged(self):
+        self.action_fixture()
+        result, rows = self.action_protocol()
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
+        args = json.loads((self.root / "announced.json").read_text())
+        self.assertEqual(args[:6], ["announce", "--to", "@harbor-review", "--yes", "--", "Harbor Desk"])
+        self.assertNotIn("--from", args)
+        self.assertIn("2 tests, 0 failures", args[-1])
+        record = json.loads((self.root / ".simulation/codex-actions.jsonl").read_text())
+        self.assertEqual(record["check_exit"], 0)
+        self.assertIn("Ran 2 tests", record["check_output"])
+        self.assertEqual(record["announce_exit"], 0)
+        self.assertEqual(record["outcome"], "staged")
+        self.assertNotIn("delivered", record)
+
+    def test_failed_check_never_stages_passed_note_or_reply(self):
+        self.action_fixture(failing=True)
+        result, rows = self.action_protocol()
+        self.assertEqual(result.returncode, 64)
+        self.assertIn(b"local fixture check refused", result.stderr)
+        self.assertFalse((self.root / "announced.json").exists())
+        self.assertFalse(any(x.get("method") == "turn/completed" for x in rows))
+        record = json.loads((self.root / ".simulation/codex-actions.jsonl").read_text())
+        self.assertNotEqual(record["check_exit"], 0)
+        self.assertEqual(record["outcome"], "check_failed")
+
+    def test_changed_check_refuses_at_use_before_running_or_staging(self):
+        self.action_fixture()
+        self.before_run = lambda: (self.root / "checks.py").write_text("raise SystemExit(0)\n")
+        result, rows = self.action_protocol()
+        self.assertEqual(result.returncode, 64)
+        self.assertIn(b"bound action artifact changed or unsafe", result.stderr)
+        self.assertFalse((self.root / "announced.json").exists())
+        self.assertFalse(any(x.get("method") == "turn/completed" for x in rows))
+
+    def test_missing_actual_chat_identity_never_stages(self):
+        self.action_fixture()
+        self.omit_identity = True
+        result, rows = self.action_protocol()
+        self.assertEqual(result.returncode, 64)
+        self.assertIn(b"actual inherited chat identity required", result.stderr)
+        self.assertFalse((self.root / "announced.json").exists())
+
+    def test_wrong_provider_action_is_rejected_before_generation(self):
+        self.action_fixture()
+        with self.assertRaisesRegex(ValueError, "fixed provider action"):
+            replay.source("claude", self.steps, self.root, operations=self.operations)
+
+    def test_announce_failure_never_reports_staged_or_turn_success(self):
+        self.action_fixture()
+        cli = self.root / "commandem-core"
+        cli.write_text("#!/bin/sh\nexit 9\n")
+        self.operations["cli"]["sha256"] = hashlib.sha256(cli.read_bytes()).hexdigest()
+        result, rows = self.action_protocol()
+        self.assertEqual(result.returncode, 64)
+        self.assertIn(b"local note staging refused", result.stderr)
+        record = json.loads((self.root / ".simulation/codex-actions.jsonl").read_text())
+        self.assertEqual(record["check_exit"], 0)
+        self.assertEqual(record["announce_exit"], 9)
+        self.assertEqual(record["outcome"], "refused")
+        self.assertFalse(any(x.get("method") == "turn/completed" for x in rows))
 
     def test_claude_stream_json_round_trip(self):
         result, rows = self.run_protocol("claude", [{"type":"user", "message":{"role":"user", "content":"HARBOR_FIXED_HANDOFF"}}])
