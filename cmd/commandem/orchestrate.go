@@ -616,6 +616,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		var failoverHistory []agents.FailoverTransition
 		var nearLimitRoute *agents.NearLimitRoute
 		var limitAction, limitSource, limitRevision, quotaWindow, missionRef string
+		var posture *agents.EnginePosture
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
 			agentVal, effortVal = recorded.Agent, recorded.Effort
@@ -624,8 +625,10 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
 			nearLimitRoute = recorded.NearLimitRoute
 			missionRef = recorded.MissionRef
+			posture = recorded.Posture
 		}
 		if rerr := agents.AppendReceipt(agents.Receipt{
+			Posture:         posture,
 			Role:            string(roles.Worker),
 			Account:         r.Account,
 			FallbackAccount: r.FallbackAccount, FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
@@ -1716,7 +1719,12 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		return nil, nil
 	}
 	now := time.Now().UTC()
+	// Record the posture the worker really runs under: claude under
+	// bypassPermissions behind the deny-list floor, every other engine under
+	// its native unattended mode. Never a blanket "bypassPermissions".
+	posture := agents.PostureFor(o.agent, false, "bypassPermissions")
 	r := &agents.AgentRun{
+		Posture:         &posture,
 		Role:            string(roles.Worker),
 		Agent:           o.agent,
 		Account:         o.account,
@@ -1728,7 +1736,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		Kind:            o.kind,
 		SwarmID:         o.swarmID,
 		SwarmWorker:     o.swarmWorker,
-		Mode:            "bypassPermissions",
+		Mode:            posture.ModeUsed,
 		Model:           o.model,
 		Effort:          o.effort,
 		Phase:           agents.Executing,

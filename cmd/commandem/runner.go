@@ -709,6 +709,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return false
 	}
 	adapter := primaryTurn.adapter
+	run.Posture = &primaryTurn.Posture
 	if adapter != nil || binding.accountHome != "" {
 		plan = primaryTurn.Plan
 		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
@@ -728,7 +729,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			if err != nil {
 				reason = runStopReason(err, "plan-error")
 			}
-			if receiptErr := agents.AppendReceipt(agents.Receipt{
+			if receiptErr := agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 				RunID: run.RunID, Project: cfg.Name, MissionRef: run.MissionRef,
 				Task: run.Task, Kind: "runner-plan", Role: string(active.Role),
 				Agent: active.Agent, Account: active.Account, Model: active.Model,
@@ -960,7 +961,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		}
 		_ = store.PutRun(run) // best-effort; plan error already logged below
 		logf("run %s: plan failed: %v", run.RunID, perr)
-		_ = agents.AppendReceipt(agents.Receipt{
+		_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 			Role: run.Role, Account: run.Account, FallbackAccount: run.FallbackAccount,
 			FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
@@ -1145,7 +1146,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		}
 		_ = store.PutRun(run) // best-effort; execute error already logged below
 		logf("run %s: execute failed: %v", run.RunID, xerr)
-		_ = agents.AppendReceipt(agents.Receipt{
+		_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 			Role:     run.Role,
 			Account:  run.Account,
 			MCPTools: agents.MCPToolsForSession(sessionID),
@@ -1181,7 +1182,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			run.Err = "evidence-backed gate " + string(result.Status)
 			_ = store.PutRun(run)
 			logf("run %s: gate %s revision %s -> %s", run.RunID, result.ContractID, result.ContractRevision, result.Status)
-			_ = agents.AppendReceipt(agents.Receipt{Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
+			_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture, Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
 				Kind: "runner", Model: run.Model, Agent: run.Agent, Effort: run.Effort, Reason: run.Reason, DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run),
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
@@ -1205,7 +1206,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			run.EndedAt = time.Now().UTC()
 			_ = store.PutRun(run)
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
-			_ = agents.AppendReceipt(agents.Receipt{
+			_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 				Role:     run.Role,
 				Account:  run.Account,
 				MCPTools: agents.MCPToolsForSession(sessionID),
@@ -1238,7 +1239,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		// SUCCEEDED run as failed and drops its output.
 		logf("run %s: WARNING could not persist done (%v); a restart may record it failed", run.RunID, perr)
 	}
-	_ = agents.AppendReceipt(agents.Receipt{
+	_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 		Role:     run.Role,
 		Account:  run.Account,
 		MCPTools: agents.MCPToolsForSession(sessionID),
