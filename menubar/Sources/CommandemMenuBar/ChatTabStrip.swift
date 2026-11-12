@@ -106,6 +106,8 @@ struct ChatTabStrip: View {
         var shortTitle: String? = nil
         /// Persona tooltip lines (ChatTabPersonaMenu.chipDetail), nil = no persona.
         var personaDetail: String? = nil
+        var customCaption = false
+        var roleID: String? = nil
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
@@ -264,7 +266,8 @@ struct ChatTabStrip: View {
                       effort: (Int) -> String = { _ in "default" },
                       personaDetail: (Int) -> String? = { _ in nil },
                       label: (Int, String) -> String = { _, fallback in fallback },
-                      name: ((Int) -> ChatTabShortLabel.Name)? = nil) -> [Item] {
+                      name: ((Int) -> ChatTabShortLabel.Name)? = nil,
+                      roleID: (Int) -> String? = { _ in nil }) -> [Item] {
         var chatNumber = 0
         var names: [ChatTabShortLabel.Name?] = []
         var items = ids.map { id in
@@ -283,7 +286,8 @@ struct ChatTabStrip: View {
             if case let .custom(raw)? = explicitName { title = raw }
             else { title = label(id, fallback) }
             return Item(id: id, title: title, agent: agent(id), busy: busy(id),
-                        modelLabel: modelLabel(id), effort: effort(id), personaDetail: personaDetail(id))
+                        modelLabel: modelLabel(id), effort: effort(id), personaDetail: personaDetail(id),
+                        customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in

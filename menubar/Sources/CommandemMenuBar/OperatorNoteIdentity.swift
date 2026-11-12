@@ -97,6 +97,7 @@ struct OperatorNoteSender: Equatable {
     struct TabTarget: Equatable {
         let project: String
         let preferenceKey: String
+        var caption: String? = nil
     }
 
     /// The owner's display identity, read from the profile prefs (see
@@ -145,14 +146,15 @@ struct OperatorNoteSender: Equatable {
             return n.isEmpty ? "You" : n + " (you)"
         }
         let h = handle ?? "Agent"
-        if let role { return role.title + " \u{00B7} " + h }
-        return h
+        let identity = tab?.caption.map { $0 + " · " + h } ?? h
+        if let role { return tab?.caption.map { $0 + " · " + role.title + " · " + h } ?? role.title + " · " + h }
+        return identity
     }
 
     /// Stable string folded into the document's fragment cache key, so a role,
     /// provider, profile or tab-open change repaints the card.
     var cacheToken: String {
-        "\(handle ?? ""):\(provider ?? ""):\(roleID ?? ""):\(tab?.preferenceKey ?? "")"
+        "\(handle ?? ""):\(provider ?? ""):\(roleID ?? ""):\(tab?.preferenceKey ?? ""):\(tab?.caption ?? "")"
             + (owner.map { ":owner:\($0.name):\($0.emoji):\($0.colorHex):\($0.picture == nil ? 0 : 1)" } ?? "")
     }
 
@@ -174,7 +176,8 @@ struct OperatorNoteSender: Equatable {
                 let ns = chat.registryPreferenceKey.isEmpty ? chat.registryProject : chat.registryPreferenceKey
                 var tab: TabTarget?
                 if !chat.registryProject.isEmpty, !ns.isEmpty, ChatTabStore.isOpen(namespace: ns) {
-                    tab = TabTarget(project: chat.registryProject, preferenceKey: ns)
+                    tab = TabTarget(project: chat.registryProject, preferenceKey: ns,
+                        caption: ChatTabCaptionPrefs.storedCaption(for: ns))
                 }
                 return (provider, tab)
             }, ownerProfile: {

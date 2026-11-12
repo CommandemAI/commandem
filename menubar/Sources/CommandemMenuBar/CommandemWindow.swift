@@ -6684,7 +6684,9 @@ struct ProjectDetailView: View {
                 : ChatEffortPrefs.effort(for: project.name, agent: agentFor(id),
                                         preferenceKey: chatNamespace(id))
         }, personaDetail: chatTabPersonaDetail,
-        label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
+        label: { id, _ in ChatAgentPrefs.label(agentFor(id)) },
+        name: { id in ChatTabCaptionPrefs.name(for: chatNamespace(id)) },
+        roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) })
     }
 
     /// Tab chip tooltip lines for the tab's Persona: the picked persona and the
