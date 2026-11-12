@@ -37,6 +37,17 @@ func geminiAuthBaseHome(agentHome string) (string, error) {
 // written (the CLI reads it from the environment) and the user's own
 // settings.json is only read.
 func geminiKeyAuthHome(agentHome string) (string, func(), error) {
+	return geminiKeyAuthHomeWith(agentHome, nil)
+}
+
+// geminiKeyAuthHomeWith is geminiKeyAuthHome plus a Persona delivery
+// (personadelivery.go): the persona's files are written into the overlay, and
+// the owner's own ~/.gemini/GEMINI.md, if any, is kept by prepending it to the
+// persona text instead of being symlinked. The overlay root is 0700 and every
+// file 0600; no credential file is ever copied (they stay symlinks to the real
+// archive), and nothing here logs file contents. The caller removes the
+// overlay when the turn ends.
+func geminiKeyAuthHomeWith(agentHome string, personaFiles map[string][]byte) (string, func(), error) {
 	base, err := geminiAuthBaseHome(agentHome)
 	if err != nil {
 		return "", func() {}, fmt.Errorf("Gemini API-key route home: %w", err)
@@ -64,6 +75,9 @@ func geminiKeyAuthHome(agentHome string) (string, func(), error) {
 	}
 	for _, e := range entries {
 		if e.Name() == "settings.json" {
+			continue
+		}
+		if _, replaced := personaFiles[filepath.ToSlash(filepath.Join(".gemini", e.Name()))]; replaced {
 			continue
 		}
 		if err := os.Symlink(filepath.Join(real, e.Name()), filepath.Join(dir, e.Name())); err != nil {
@@ -96,6 +110,26 @@ func geminiKeyAuthHome(agentHome string) (string, func(), error) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), out, 0o600); err != nil {
 		return fail(err)
+	}
+	if err := os.Chmod(overlay, 0o700); err != nil {
+		return fail(err)
+	}
+	for rel, data := range personaFiles {
+		if !safeOverlayRel(rel) {
+			return fail(fmt.Errorf("refusing persona overlay path %q", rel))
+		}
+		if rel == geminiPersonaFile {
+			if own, err := os.ReadFile(filepath.Join(real, "GEMINI.md")); err == nil && len(strings.TrimSpace(string(own))) > 0 {
+				data = append(append(append([]byte{}, own...), []byte("\n\n")...), data...)
+			}
+		}
+		dst := filepath.Join(overlay, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return fail(err)
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil {
+			return fail(err)
+		}
 	}
 	return overlay, cleanup, nil
 }

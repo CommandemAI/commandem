@@ -147,6 +147,23 @@ func TestContinuityReasonsMatchContract(t *testing.T) {
 	assertSetEqual(t, "continuity_reasons", got, v.ContinuityReasons)
 }
 
+// TestPersonaEnforcementMatchesContract pins the chat hello's
+// persona_enforcement values (internal/agents/personadelivery.go) against
+// contract/vocab.json; WireVocabTests asserts the same fixture Swift-side.
+func TestPersonaEnforcementMatchesContract(t *testing.T) {
+	var v struct {
+		PersonaEnforcement []string `json:"persona_enforcement"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "persona_enforcement", agents.PersonaEnforcements(), v.PersonaEnforcement)
+}
+
 // TestFailureKindsMatchContract pins agents.AllFailureKinds() (the
 // tool_result FailureKind classification -- see internal/agents/
 // toolfailure.go) against contract/vocab.json's tool_failure_kinds array;

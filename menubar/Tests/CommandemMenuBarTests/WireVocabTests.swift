@@ -19,6 +19,7 @@ final class WireVocabTests: XCTestCase {
         let floor_modes: [String]
         let policy_tiers: [String]
         let continuity_reasons: [String]
+        let persona_enforcement: [String]
         let tool_failure_kinds: [String]
         let suggestion_action_kinds: [String]
         let inbox_kinds: [String]
@@ -139,6 +140,7 @@ extension WireVocabTests {
         assertSetForExtension("autonomy_tiers", AutonomyTierVocab.allCases.map(\.rawValue), v.autonomy_tiers)
         assertSetForExtension("floor_modes", FloorModeVocab.allCases.map(\.rawValue), v.floor_modes)
         assertSetForExtension("policy_tiers", PolicyTierVocab.allCases.map(\.rawValue), v.policy_tiers)
+        assertSetForExtension("persona_enforcement", PersonaEnforcementVocab.allCases.map(\.rawValue), v.persona_enforcement)
         assertSetForExtension("continuity_reasons", ContinuityReasonVocab.allCases.map(\.rawValue), v.continuity_reasons)
         assertSetForExtension("tool_failure_kinds", ToolFailureKindVocab.allCases.map(\.rawValue), v.tool_failure_kinds)
         assertSetForExtension("suggestion_action_kinds", SuggestionActionKindVocab.allCases.map(\.rawValue), v.suggestion_action_kinds)
