@@ -14,6 +14,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/codexbin"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
+	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/mcpelicitation"
 	"github.com/CommandemAI/commandem/internal/policy"
 )
@@ -264,16 +265,32 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	if codexFullAuto(opts) {
 		approvalPolicy, threadSandbox, turnSandbox = "untrusted", "danger-full-access", map[string]any{"type": "dangerFullAccess"}
 	}
+	// Tab Persona (personadelivery_codex.go). Persona turns use the stricter
+	// "untrusted" policy: under on-request a write inside the sandbox ran with
+	// no approval request (live check, spike 1a), so a persona's command
+	// allow-list would never see it.
+	persona := PersonaDeliveryFor("codex", personaRouteFor("codex", opts, sid), opts.Persona)
+	if persona.ApprovalPolicy != "" {
+		approvalPolicy = persona.ApprovalPolicy
+	}
 	params := map[string]any{"cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandbox": threadSandbox}
 	if opts.Model != "" && opts.Model != "default" {
 		params["model"] = opts.Model
+	}
+	if persona.ThreadConfig != nil {
+		// Tool limits ride thread/start AND thread/resume (verified on both).
+		params["config"] = persona.ThreadConfig
 	}
 	method := "thread/start"
 	if sid != "" {
 		method = "thread/resume"
 		params["threadId"] = sid
 		params["excludeTurns"] = true
+	} else if persona.DeveloperInstructions != "" {
+		// Only a NEW thread takes developerInstructions; thread/resume ignores it.
+		params["developerInstructions"] = persona.DeveloperInstructions
 	}
+	newThread := sid == ""
 	result, err := rpc(method, params)
 	if err != nil {
 		return sid, err
@@ -296,6 +313,23 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	actualModel := thread.Model
 	tlog(method + " ack") // thread/start or thread/resume -- the resume-latency analog
 	emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+	if len(persona.InjectItems) > 0 {
+		// A persona CHANGE on an existing thread: thread/resume ignores the
+		// instruction field, so the new persona is appended as a developer
+		// message. The old persona text stays in history (additive, disclosed
+		// in the label). A failed inject refuses the turn rather than running
+		// it under the wrong persona.
+		if _, err := rpc("thread/inject_items", map[string]any{"threadId": sid, "items": persona.InjectItems}); err != nil {
+			return sid, fmt.Errorf("Codex did not accept the persona change, so this turn was not sent: %w", err)
+		}
+	}
+	if newThread || len(persona.InjectItems) > 0 {
+		if opts.Persona != nil || len(persona.InjectItems) > 0 {
+			if err := SavePersonaRecord("codex", sid, opts.Persona); err != nil {
+				log.Warnf("persona record: %v", err)
+			}
+		}
+	}
 	turnParams := map[string]any{"threadId": sid, "cwd": opts.WorkingDir, "approvalPolicy": approvalPolicy, "approvalsReviewer": "user", "sandboxPolicy": turnSandbox, "input": []any{map[string]any{"type": "text", "text": prompt, "text_elements": []any{}}}}
 	if opts.Model != "" && opts.Model != "default" {
 		turnParams["model"] = opts.Model
