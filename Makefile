@@ -355,11 +355,13 @@ snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug --jobs 2 --build-system native
 	mkdir -p "$(SNAPDIR)"
 	rm -f "$(SNAPDIR)"/*.png
-	@snapdir_abs="$$(cd "$(SNAPDIR)" && pwd)"; \
+	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
+	snapdir_abs="$$(cd "$(SNAPDIR)" && pwd)"; \
 	COMMANDEM_SNAPSHOT="$$snapdir_abs" menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
 	pid=$$!; killed=0; \
 	for i in $$(seq 1 $(SNAPHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
+	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
 	n=$$(ls -1 "$(SNAPDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	if [ $$killed = 1 ]; then \
 	  echo "commandem: TRUNCATED -- killed after $(SNAPHANG)s with $$n view(s) in $(SNAPDIR)."; \
@@ -401,7 +403,8 @@ live-snapshots:
 	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png
-	@livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
+	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
+	livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
 	logfile="$$livedir_abs/live-snapshots.log"; \
 	: > "$$logfile"; \
 	COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
@@ -410,6 +413,7 @@ live-snapshots:
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
 	status=0; \
 	if [ $$killed = 0 ]; then wait $$pid; status=$$?; fi; \
+	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
 	n=$$(ls -1 "$(LIVEDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	echo "commandem: --- CAPTURE SUMMARY ($$logfile) ---"; \
 	grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:" "$$logfile" || echo "commandem: no CAPTURE SUMMARY line found in $$logfile (did the app exit before reaching it?)"; \
@@ -508,10 +512,12 @@ soak-preflight:
 soak: soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	rm -rf "$(SOAKDIR)" && mkdir -p "$(SOAKDIR)"
-	@COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
+	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
+	COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
 	COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
 	COMMANDEM_SUPPORT_DIR="$(SOAKDIR)" COMMANDEM_RENDER_NO_NOTIFY=1 \
 	menubar/.build/debug/CommandemMenuBar >"$(SOAKDIR)/soak.log" 2>&1; st=$$?; \
+	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
 	grep -E "commandem-soak:" "$(SOAKDIR)/soak.log" || true; \
 	if [ $$st -eq 0 ] && grep -q "commandem-soak: PASS" "$(SOAKDIR)/soak.log"; then \
 		echo "commandem: soak PASS"; exit 0; \
