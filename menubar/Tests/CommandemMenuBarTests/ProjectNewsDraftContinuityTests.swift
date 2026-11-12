@@ -12,7 +12,6 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
         let draft: String
         let selection: NSRange
     }
-    private struct MissionTarget { let text: NSTextView; let url: URL; let range: NSRange }
 
     // RETIREMENT JUSTIFICATION (coordinator review, Mission: m-6719091c,
     // Phase B) -- for each retired draft-continuity test: the product
@@ -224,10 +223,13 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
         // race as plain async, confirmed empirically).
         try fixture.runSynchronously { [self] in
         do {
-            let captureDir = ProcessInfo.processInfo.environment["COMMANDEM_NEWS_FIELD_CAPTURE_DIR"]
-                .map { URL(fileURLWithPath: $0, isDirectory: true) }
-            try fixture.scrollMissionEditor(toRevealMission: 1)
-            let field = try await ProjectNewsTaskFieldOpener.open(fixture, opening: .initial, captureDir: captureDir)
+            // The project Missions tab is a one-line-per-Mission list; the
+            // selected Mission's tasks (and its "Add task…" field) live in the
+            // details panel. Select Mission 0 through the real list click.
+            try fixture.selectMissionInList(0)
+            try fixture.openInspectorAddTaskField()
+            try await fixture.settleUntil { (try? fixture.liveDraftField(placeholder: "Add task…")) != nil }
+            let field = try fixture.liveDraftField(placeholder: "Add task…")
             let editor = try beginEditing(field, in: fixture.window)
             let draft = "Keep the selected mission draft unsent"
             try await replace(draft, field: field, editor: editor, fixture: fixture)
@@ -236,16 +238,17 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
             try assertEditing(editing, placeholder: "Add task…", fixture: fixture)
 
             // A saved field alone cannot prove the per-mission backing draft.
-            // Leave mission0 through its installed document route, prove the
+            // Leave mission0 through the Missions list, prove the
             // old field detached, then return through the current mission0
             // link and require a new native field seeded from its binding.
-            try await selectInstalledMission(1, priorSelected: 0, fixture: fixture)
+            try fixture.selectMissionInList(1)
             try await fixture.settleUntil { !self.installed(field, in: fixture.window) }
             XCTAssertFalse(installed(field, in: fixture.window))
             XCTAssertNil(field.window)
-            try await selectInstalledMission(0, priorSelected: 1, fixture: fixture)
-            try fixture.scrollMissionEditor(toRevealMission: 1)
-            let restored = try await ProjectNewsTaskFieldOpener.open(fixture, opening: .afterMissionReturn, captureDir: captureDir)
+            try fixture.selectMissionInList(0)
+            try fixture.openInspectorAddTaskField()
+            try await fixture.settleUntil { (try? fixture.liveDraftField(placeholder: "Add task…")) != nil }
+            let restored = try fixture.liveDraftField(placeholder: "Add task…")
             XCTAssertFalse(restored === field, "Restoration must use a new native field, not the saved editor")
             XCTAssertEqual(restored.stringValue, draft, "Actual per-mission backing binding must restore exact unsent text")
             let restoredEditor = try beginEditing(restored, in: fixture.window)
@@ -253,7 +256,7 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
             XCTAssertTrue(restored.currentEditor() === restoredEditor)
             XCTAssertTrue(fixture.window.firstResponder === restoredEditor)
             XCTAssertFalse(installed(field, in: fixture.window))
-            try receipt(["placement": "primary", "backing_round_trip": "mission/1 then mission/0",
+            try receipt(["placement": "primary", "backing_round_trip": "list select mission 1 then mission 0",
                          "old_field_detached": !installed(field, in: fixture.window),
                          "new_field_identity": String(describing: ObjectIdentifier(restored)),
                          "old_field_identity": String(describing: ObjectIdentifier(field)),
@@ -269,50 +272,6 @@ final class ProjectNewsDraftContinuityTests: ProjectPaneFindFixture {
             throw primary
         }
         }
-    }
-
-    private func missionTargets(_ index: Int, fixture: ProjectNewsMountedFixture) -> [MissionTarget] {
-        var targets: [MissionTarget] = []
-        for text in fixture.missionTexts {
-            guard text.delegate is DecoratedDocInlineView.Coordinator,
-                  let storage = text.textStorage else { continue }
-            // The actual inline editor documents carry pdetail title links.
-            // Other documents may carry mission URLs with another handler.
-            var editorSignature = false
-            storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
-                if let url = value as? URL, url.scheme == "commandem", url.host == "pdetail" {
-                    editorSignature = true
-                }
-            }
-            guard editorSignature else { continue }
-            storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-                guard let url = value as? URL, url.scheme == "commandem", url.host == "mission",
-                      url.path == "/\(index)" else { return }
-                targets.append(MissionTarget(text: text, url: url, range: range))
-            }
-        }
-        return targets
-    }
-
-    private func selectInstalledMission(_ index: Int, priorSelected: Int,
-                                        fixture: ProjectNewsMountedFixture) async throws {
-        let target = try XCTUnwrap(missionTargets(index, fixture: fixture).first,
-                                   "Actual installed mission/\(index) link must exist")
-        XCTAssertTrue(target.text.window === fixture.window)
-        let coordinator = try XCTUnwrap(target.text.delegate as? DecoratedDocInlineView.Coordinator)
-        let handled = coordinator.textView(target.text, clickedOnLink: target.url, at: target.range.location)
-        XCTAssertTrue(handled)
-        // Re-discover the installed documents after selection. The selected
-        // mission leaves the document and becomes the live inline form.
-        try await fixture.settleUntil {
-            self.missionTargets(index, fixture: fixture).isEmpty
-                && !self.missionTargets(priorSelected, fixture: fixture).isEmpty
-        }
-        try receipt(["native_mission_link": target.url.absoluteString, "actual_attribute_range": NSStringFromRange(target.range),
-                     "coordinator_handled": handled, "editor_pdetail_signature": true,
-                     "selected_mission_link_removed": missionTargets(index, fixture: fixture).isEmpty,
-                     "prior_selected_mission_link_returned": !missionTargets(priorSelected, fixture: fixture).isEmpty,
-                     "no_cli_mutation_link": true])
     }
 
     private func initialNews(_ fixture: ProjectNewsMountedFixture) async throws -> ProjectNewsReader {
