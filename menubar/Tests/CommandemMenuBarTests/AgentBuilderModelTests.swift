@@ -69,13 +69,87 @@ final class AgentBuilderModelTests: XCTestCase {
                        "Agent definitions can only be created from this interactive session, not an automated run.")
     }
 
-    func testPlainLanguageErrorTranslatesAlreadyExists() {
-        let stderr = "commandem: an agent named \"reviewer\" already exists in Commandem;"
-            + " use --compile/--convert to change it."
+    // Round 1: the CLI's own refusal is already a plain sentence with its
+    // next step, so it is shown VERBATIM (only the wire prefix is dropped).
+    func testPlainLanguageErrorShowsTakenNameRefusalVerbatim() {
+        let stderr = "commandem: an agent named \"reviewer\" already exists in Commandem; use --compile/--convert to change it."
         let r = CommandemExec.Result(ok: false, output: "", stderr: stderr, exitCode: 1)
         XCTAssertEqual(AgentBuilderModel.plainLanguageError(r, fallback: "x"),
-                       "An agent with that name already exists in this project. Pick a different name, "
-                       + "or edit the existing one from Personas.")
+                       "an agent named \"reviewer\" already exists in Commandem; use --compile/--convert to change it.")
+    }
+
+    func testPlainLanguageErrorShowsImportReplaceRefusalVerbatim() {
+        let stderr = "commandem: an agent named \"x\" already exists in P; importing would replace it. Use --name to pick another name, or --force to replace it."
+        let r = CommandemExec.Result(ok: false, output: "", stderr: stderr, exitCode: 1)
+        XCTAssertTrue(AgentBuilderModel.plainLanguageError(r, fallback: "x").hasPrefix("an agent named \"x\" already exists in P"))
+    }
+
+    // MARK: - Round 1 wire additions (tolerant decode + states)
+
+    func testValidateNotSetUpDecodesAsItsOwnStatusNotInvalid() throws {
+        let json = """
+        {"slug":"deep-researcher","valid":true,"outcome_check":"not_set_up",
+         "next_step":"commandem agents P --export deep-researcher --to outcome-gate",
+         "gate":{"path":".commandem/gates/deep-researcher.json","missing":true}}
+        """
+        let v = try JSONDecoder().decode(AgentValidateResult.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(AgentValidationStatus(v),
+            .outcomeNotSetUp(nextStep: "commandem agents P --export deep-researcher --to outcome-gate"))
+    }
+
+    func testValidationStatusReadyInvalidAndOldBinary() throws {
+        let ready = try JSONDecoder().decode(AgentValidateResult.self,
+            from: #"{"slug":"a","valid":true,"outcome_check":"ready","gate":{"path":"g","valid":true,"claims":2}}"#.data(using: .utf8)!)
+        XCTAssertEqual(AgentValidationStatus(ready), .ready(checks: ["schema", "fleet policy", "outcome check"]))
+        let invalid = try JSONDecoder().decode(AgentValidateResult.self,
+            from: #"{"slug":"a","valid":false,"outcome_check":"invalid","gate":{"path":"g","error":"claims: bad"}}"#.data(using: .utf8)!)
+        XCTAssertEqual(AgentValidationStatus(invalid), .invalid("claims: bad"))
+        // A binary that predates outcome_check: the old shape still decodes.
+        let old = try JSONDecoder().decode(AgentValidateResult.self,
+            from: #"{"slug":"a","valid":true}"#.data(using: .utf8)!)
+        XCTAssertEqual(old.outcomeCheck, "")
+        XCTAssertEqual(AgentValidationStatus(old), .ready(checks: ["schema", "fleet policy"]))
+    }
+
+    func testCompileSkippedTargetDecodesWithReason() throws {
+        let json = """
+        {"slug":"a","applied":false,"targets":[
+          {"target":"claude","files":[{"path":"p","status":"new"}]},
+          {"target":"codex","skipped":true,"skip_reason":"this agent is pinned to a Claude model, which Codex cannot run."}]}
+        """
+        let r = try JSONDecoder().decode(AgentCompileResult.self, from: json.data(using: .utf8)!)
+        XCTAssertEqual(r.skippedTargets.map(\.target), ["codex"])
+        XCTAssertEqual(r.skippedTargets.first?.skipReason, "this agent is pinned to a Claude model, which Codex cannot run.")
+        XCTAssertFalse(r.targets[0].skipped)
+    }
+
+    func testImportExistsDecodesAndDefaultsFalse() throws {
+        let yes = try JSONDecoder().decode(AgentImportResult.self,
+            from: #"{"slug":"s","name":"n","applied":false,"mapping":[],"exists":true}"#.data(using: .utf8)!)
+        XCTAssertTrue(yes.exists)
+        let no = try JSONDecoder().decode(AgentImportResult.self,
+            from: #"{"slug":"s","name":"n","applied":false,"mapping":null}"#.data(using: .utf8)!)
+        XCTAssertFalse(no.exists)
+    }
+
+    func testNameCheckMessagesAndBlocking() throws {
+        let taken = try JSONDecoder().decode(AgentNameCheck.self,
+            from: #"{"name":"My Reviewer","slug":"my-reviewer","valid":true,"exists":true,"kind":"definition"}"#.data(using: .utf8)!)
+        XCTAssertTrue(taken.blocksCreate)
+        XCTAssertTrue(taken.message?.contains("my-reviewer") == true)
+        let free = AgentNameCheck(name: "Fresh", slug: "fresh", valid: true)
+        XCTAssertNil(free.message)
+        XCTAssertFalse(free.blocksCreate)
+        let junk = AgentNameCheck(name: "!!!", slug: "", valid: false)
+        XCTAssertTrue(junk.blocksCreate)
+        XCTAssertNotNil(junk.message)
+    }
+
+    @MainActor func testNameCheckAnswerOnlyAppliesToTheTextItAnswered() {
+        let m = AgentBuilderModel()
+        m.seedNameCheck(AgentNameCheck(name: "Alpha", slug: "alpha", valid: true, exists: true), text: "Alpha")
+        XCTAssertNotNil(m.nameCheck(for: "Alpha "))
+        XCTAssertNil(m.nameCheck(for: "Alphab"), "a stale answer must never apply to a newer keystroke")
     }
 
     // Every other CLI refusal is already written as a plain sentence

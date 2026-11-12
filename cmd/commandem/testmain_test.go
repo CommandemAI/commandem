@@ -19,6 +19,12 @@ import (
 // class of "fails only under pre-commit" flakes. Scrubbing once here keeps
 // every fixture and every in-process git child hermetic.
 func TestMain(m *testing.M) {
+	// Recovery workers re-exec this binary in CLI boundary tests. Preserve the
+	// same earliest receiver boundary as main, before any HOME/PATH mutation,
+	// support inspection or test fixture initialization.
+	if handled, code := tryPrivacyRecoveryReceiver(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	// internal/stashguard's generated `git`-wrapper directory, if this test
 	// binary's OWN process happens to be running inside a commandem-spawned
 	// agent (claudebin/codexbin/geminibin.CleanEnvAt all call

@@ -208,4 +208,69 @@ final class OperatorNoteIdentityTests: XCTestCase {
         XCTAssertNotNil(frag.attribute(.attachment, at: 0, effectiveRange: nil), "avatar leads the header")
         XCTAssertTrue(frag.string.contains("Reviewer \u{00B7} @side-lane"), frag.string)
     }
+
+    // MARK: owner cards
+
+    func testOwnerHeaderParsesAsOwnerCardAndAgentLabelsStayAgents() throws {
+        let c = try XCTUnwrap(OperatorNoteCard.parse("[operator from the owner] Hold the land."))
+        XCTAssertTrue(c.fromOwner)
+        XCTAssertEqual(c.message, "Hold the land.")
+        XCTAssertNil(c.roleID)
+        XCTAssertFalse(try XCTUnwrap(OperatorNoteCard.parse("[operator from @owner] x")).fromOwner)
+        XCTAssertFalse(try XCTUnwrap(OperatorNoteCard.parse("[operator from owner] x")).fromOwner)
+        // An owner header may not carry a role or a reply hint.
+        XCTAssertNil(OperatorNoteCard.parse("[operator from the owner as developer] x"))
+        XCTAssertNil(OperatorNoteCard.parse("[operator from the owner] x\n\n(To reply to @a only: commandem announce --to @a --yes -- P \"<your reply>\")"))
+    }
+
+    func testOwnerWireTextRoundTripAndUnsignedStaysAutomatic() throws {
+        var rec = AnnounceRecord(id: "1", project: "P", message: "hello", draft: nil, created_at: nil)
+        XCTAssertEqual(AnnounceWatch.composed(rec), "[operator] hello", "unsigned note unchanged")
+        rec.from_owner = true
+        let text = AnnounceWatch.composed(rec)
+        XCTAssertEqual(text, "[operator from the owner] hello")
+        XCTAssertTrue(try XCTUnwrap(OperatorNoteCard.parse(text)).fromOwner)
+        // A marker beside an agent sender is never honored.
+        rec.from = "codex"
+        XCTAssertFalse(AnnounceWatch.composed(rec).contains("the owner"))
+    }
+
+    func testUnsignedOperatorNoteIsNotAnOwnerCard() {
+        let m = CommandemChat.ChatMessage(role: "user", text: marker + "[operator] hello", automaticReason: .operatorNote)
+        XCTAssertNil(OperatorNoteCard.card(for: m))
+        XCTAssertEqual(ChatAutomaticReason.operatorNote.caption, "Automatic \u{00B7} operator note")
+    }
+
+    func testOwnerSenderUsesProfileNameInitialsOrYou() throws {
+        let card = try XCTUnwrap(OperatorNoteCard.parse("[operator from the owner] hi"))
+        func sender(_ p: OperatorNoteSender.OwnerProfile) -> OperatorNoteSender {
+            OperatorNoteSender.resolve(card: card, directory: .init(lookupAddress: { _ in nil }, ownerProfile: { p }))
+        }
+        XCTAssertEqual(sender(.init()).title, "You")
+        XCTAssertEqual(sender(.init(name: "Alex Rivera", emoji: "", colorHex: "")).title, "Alex Rivera (you)")
+        XCTAssertEqual(sender(.init(name: "Alex Rivera")).owner?.initials, "AR")
+        XCTAssertEqual(sender(.init(name: "alex")).owner?.initials, "A")
+        XCTAssertEqual(OperatorNoteAvatar.face(for: sender(.init())), .owner)
+        XCTAssertNotEqual(sender(.init()).cacheToken, sender(.init(name: "Alex")).cacheToken)
+    }
+
+    func testCardAvatarIsThirtyPointsAndCachedPerSize() throws {
+        XCTAssertEqual(OperatorNoteAvatar.cardSide, 30)
+        let s = OperatorNoteSender(handle: "@a", roleID: "developer")
+        let a = OperatorNoteAvatar.image(for: s, px: 30, dark: false)
+        let b = OperatorNoteAvatar.image(for: s, px: 30, dark: false)
+        XCTAssertTrue(a === b)
+        XCTAssertEqual(a.size.width, 30)
+        XCTAssertFalse(OperatorNoteAvatar.image(for: s, px: 26, dark: false) === a)
+    }
+
+    func testOwnerDocumentFragmentRendersHeaderWithoutAgentSender() throws {
+        defaults.set("Alex Rivera", forKey: UserProfilePrefs.nameKey)
+        let card = try XCTUnwrap(OperatorNoteCard.parse("[operator from the owner] hi"))
+        let m = CommandemChat.ChatMessage(role: "user", text: "x", automaticReason: .operatorNote)
+        let out = TranscriptDoc.operatorNoteFragment(card, m: m, style: .init(bodySize: 13, designName: "System"),
+                                                     grouped: false, expanded: false)
+        XCTAssertTrue(out.string.contains("Alex Rivera (you)"))
+        XCTAssertTrue(out.string.contains("you \u{00B7}"))
+    }
 }

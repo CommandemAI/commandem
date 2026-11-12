@@ -27,7 +27,8 @@ enum NamedAnnounceWatch {
         let legacy = AnnounceRecord(id: record.id, project: record.project, message: record.message ?? "",
                                    draft: nil, created_at: record.created_at, from: record.from,
                                    options: record.options, from_project: record.from_project,
-                                   from_name: record.from_name, role: record.role)
+                                   from_name: record.from_name, role: record.role,
+                                   from_owner: record.from_owner)
         return AnnounceWatch.composed(legacy)
             + "\n\nLane instructions: ~/Library/Application Support/commandem/orchestration/lane-rules.md"
     }
@@ -122,7 +123,8 @@ actor NamedAnnounceDrain {
         guard !draining else { return }
         draining = true
         defer { draining = false }
-        try? NamedAnnounceStore.pruneHistory(directory: directory)
+        // Once per tick, at the end: it also covers anything the previous tick
+        // left, and an unchanged directory is skipped inside pruneHistory.
         defer { try? NamedAnnounceStore.pruneHistory(directory: directory) }
         guard let records = try? NamedAnnounceStore.pending(directory: directory, now: now()) else { return }
         for record in records {

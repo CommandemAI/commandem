@@ -38,6 +38,7 @@ type wireVocab struct {
 	LaunchEnforcedBy  []string `json:"launch_enforced_by"`
 	LaunchDoneStates  []string `json:"launch_done_states"`
 	LaunchHistory     []string `json:"launch_history_states"`
+	OutcomeCheck      []string `json:"agentdef_outcome_check_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -100,6 +101,10 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		chatlanes.StateBusy, chatlanes.StateIdle, chatlanes.StateAwaitingApproval,
 	}, v.ChatLaneStates)
 
+	assertSetEqual(t, "agentdef_outcome_check_states", []string{
+		outcomeCheckNone, outcomeCheckReady, outcomeCheckNotSetUp, outcomeCheckInvalid,
+	}, v.OutcomeCheck)
+
 	assertSetEqual(t, "chat_privacy_phases", []string{
 		string(agents.ChatPrivacyPhaseStartup), string(agents.ChatPrivacyPhaseTurn),
 		string(agents.ChatPrivacyPhaseSteer), string(agents.ChatPrivacyPhaseContinuation),
@@ -140,6 +145,23 @@ func TestContinuityReasonsMatchContract(t *testing.T) {
 		got = append(got, string(r))
 	}
 	assertSetEqual(t, "continuity_reasons", got, v.ContinuityReasons)
+}
+
+// TestPersonaEnforcementMatchesContract pins the chat hello's
+// persona_enforcement values (internal/agents/personadelivery.go) against
+// contract/vocab.json; WireVocabTests asserts the same fixture Swift-side.
+func TestPersonaEnforcementMatchesContract(t *testing.T) {
+	var v struct {
+		PersonaEnforcement []string `json:"persona_enforcement"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "persona_enforcement", agents.PersonaEnforcements(), v.PersonaEnforcement)
 }
 
 // TestFailureKindsMatchContract pins agents.AllFailureKinds() (the

@@ -123,10 +123,13 @@ enum AgentBuilderFocus {
 enum AgentBuilderRawMode { case local, managed, deploy }
 
 /// Inspector tab: Raw source, or the compile dry-run preview.
-enum AgentBuilderInspectorTab { case raw, compile }
+enum AgentBuilderInspectorTab { case edit, raw, compile }
 
 /// U3: which "New agent" starting point the create section currently shows
 /// -- the existing template gallery, or importing a Managed Agents file.
+/// What the "Discard unsaved changes?" prompt will do once confirmed.
+enum AgentBuilderPendingNav { case focus(AgentBuilderFocus?), close }
+
 enum AgentBuilderCreationMode { case template, importFile }
 
 struct AgentBuilderSheet: View {
@@ -145,6 +148,10 @@ struct AgentBuilderSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var model = AgentBuilderModel()
+    // Round 2: the field editor for the focused agent, and the "discard
+    // unsaved changes?" guard when focus would move away from a dirty draft.
+    @State private var editor = AgentEditorModel()
+    @State private var pendingNav: AgentBuilderPendingNav? = nil
     @State private var selectedTemplate: AgentTemplateInfo? = nil
     @State private var name = ""
     @State private var engine = "all"
@@ -153,7 +160,7 @@ struct AgentBuilderSheet: View {
     // which definition it is currently showing.
     @State private var focus: AgentBuilderFocus? = nil
     @State private var rawMode: AgentBuilderRawMode = .local
-    @State private var inspectorTab: AgentBuilderInspectorTab = .raw
+    @State private var inspectorTab: AgentBuilderInspectorTab = .edit
     // U2 Raw/Managed export: which wire format is currently requested.
     @State private var managedExportYAML = false
 
@@ -164,7 +171,16 @@ struct AgentBuilderSheet: View {
     @State private var importNameOverride = ""
     @State private var importEncoding = ""
 
+    // Round 1: rename/delete of the focused agent (definition-level CLI).
+    @State private var renameTarget: AgentBuilderFocus? = nil
+    @State private var renameText = ""
+    @State private var deleteTarget: AgentBuilderFocus? = nil
+
     private let fixture: Bool
+    /// 760 in the app; a taller value only for the off-screen snapshot of the
+    /// editor, which cannot scroll to show its lower fields.
+    private var sheetHeight: CGFloat = 760
+    private var editingFocused: Bool { focus != nil && inspectorTab == .edit }
 
     init(project: String, commandemPath: String?, existingAgents: [AgentPersonaFile],
         onCreated: @escaping () -> Void = {}) {
@@ -200,8 +216,17 @@ struct AgentBuilderSheet: View {
         creationMode: AgentBuilderCreationMode = .template,
         importFileName: String? = nil,
         importPreview: AgentImportResult? = nil,
-        deployPreviewText: String? = nil) {
+        deployPreviewText: String? = nil,
+        nameCheck: AgentNameCheck? = nil,
+        gateDraft: String? = nil,
+        lifecycleError: String = "",
+        editorFields: AgentEditorFields? = nil,
+        editorDraft: AgentEditorFields? = nil,
+        editorVerdict: AgentSetResult? = nil,
+        editorSaveError: String = "",
+        sheetHeight: CGFloat = 760) {
         project = fixtureProject
+        self.sheetHeight = sheetHeight
         commandemPath = nil
         self.existingAgents = existingAgents
         onCreated = {}
@@ -214,6 +239,8 @@ struct AgentBuilderSheet: View {
         if let rawSource { seeded.seedSource(rawSource) }
         if let compilePreview { seeded.seedCompilePreview(compilePreview) }
         if let importPreview { seeded.seedImportPreview(importPreview) }
+        if let nameCheck { seeded.seedNameCheck(nameCheck, text: name.trimmingCharacters(in: .whitespaces)) }
+        if !lifecycleError.isEmpty { seeded.seedLifecycleError(lifecycleError) }
         // An import preview only becomes a real, on-disk definition the
         // Inspector (Raw/Compile) can read once `applied` is true -- a
         // not-yet-saved preview stays in the import form's own mapping
@@ -235,6 +262,14 @@ struct AgentBuilderSheet: View {
         if let deployPreviewText, let slug = resolvedFocus?.slug {
             seeded.seedDeployPreview(deployPreviewText, slug: slug)
         }
+        if let gateDraft, let slug = resolvedFocus?.slug ?? created?.0.slug {
+            seeded.seedGateDraft(gateDraft, slug: slug)
+        }
+        if let editorFields, let slug = resolvedFocus?.slug {
+            let e = AgentEditorModel()
+            e.seedLoaded(editorFields, slug: slug, draft: editorDraft, verdict: editorVerdict, saveError: editorSaveError)
+            _editor = State(initialValue: e)
+        }
         _model = State(initialValue: seeded)
         _selectedTemplate = State(initialValue: preselect)
         _name = State(initialValue: name)
@@ -250,8 +285,19 @@ struct AgentBuilderSheet: View {
         !trimmedName.isEmpty
             && existingAgents.contains { $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }
     }
+    /// The CLI's `--check-name` answer for exactly the text typed now (nil
+    /// until the debounced check lands, or on an older binary).
+    private var nameCheck: AgentNameCheck? { model.nameCheck(for: name) }
+    /// Inline message under the Name field: the CLI's normalized check wins;
+    /// the already-loaded list is the instant fallback while it is in flight.
+    private var nameMessage: String? {
+        if let nameCheck { return nameCheck.message }
+        if nameTaken { return "An agent named \u{201c}\(trimmedName)\u{201d} already exists in this project." }
+        return nil
+    }
     private var canCreate: Bool {
-        selectedTemplate != nil && !trimmedName.isEmpty && !nameTaken && !model.creating
+        selectedTemplate != nil && !trimmedName.isEmpty && !nameTaken
+            && !(nameCheck?.blocksCreate ?? false) && !model.creating
     }
 
     // Owner review (coordinator follow-up, same day): the Inspector's added
@@ -294,15 +340,23 @@ struct AgentBuilderSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Color.clear.frame(height: 0).id(Self.scrollTopAnchor)
-                    HSplitView {
-                        existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
-                        newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
+                    if editingFocused {
+                        // While the field editor is open the create form steps
+                        // aside so Save and the fields sit near the top, not
+                        // below a 360pt split. Tapping the agent again closes
+                        // the editor and brings the create form back.
+                        existingSection.frame(height: 110, alignment: .top)
+                    } else {
+                        HSplitView {
+                            existingSection.frame(minWidth: 220, idealWidth: 260, maxHeight: .infinity, alignment: .top)
+                            newFromTemplateSection.frame(minWidth: 440, idealWidth: 540, maxHeight: .infinity, alignment: .top)
+                        }
+                        // A FIXED height, not a `minHeight` floor: inside a
+                        // vertical ScrollView the parent offers unbounded
+                        // height, so a bare floor has nothing to measure
+                        // against and the split can collapse unpredictably.
+                        .frame(height: 360)
                     }
-                    // A FIXED height, not a `minHeight` floor: inside a
-                    // vertical ScrollView the parent offers unbounded
-                    // height, so a bare floor has nothing to measure
-                    // against and the split can collapse unpredictably.
-                    .frame(height: 360)
 
                     if let created = model.created {
                         createdSummary(created)
@@ -356,7 +410,23 @@ struct AgentBuilderSheet: View {
             }
             }
         }
-        .frame(width: 880, height: 760)
+        .frame(width: 880, height: sheetHeight)
+        .alert("Discard unsaved changes?", isPresented: Binding(
+            get: { pendingNav != nil }, set: { if !$0 { pendingNav = nil } })) {
+            Button("Keep editing", role: .cancel) { pendingNav = nil }
+            Button("Discard", role: .destructive) {
+                let nav = pendingNav
+                editor.revert()
+                pendingNav = nil
+                switch nav {
+                case .focus(let next): focus = next
+                case .close: dismiss()
+                case nil: break
+                }
+            }
+        } message: {
+            Text("The edits to \(editor.draft.name) have not been saved.")
+        }
         .task {
             guard !fixture else { return }
             await model.loadTemplates(path: commandemPath)
@@ -368,7 +438,9 @@ struct AgentBuilderSheet: View {
             HStack {
                 Text("Agent Builder").font(.headline)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Done") {
+                    if editor.isDirty { pendingNav = .close } else { dismiss() }
+                }.keyboardShortcut(.cancelAction)
             }
             Text(project.isEmpty ? "Create an agent from a template, or import one from Managed Agents."
                 : "Create an agent for \(project) from a template, or import one from Managed Agents.")
@@ -376,6 +448,12 @@ struct AgentBuilderSheet: View {
         }
         .padding(20)
         .padding(.bottom, 12)
+    }
+
+    /// Moves the inspector to another agent (or none), asking first when the
+    /// editor holds unsaved changes.
+    private func requestFocus(_ next: AgentBuilderFocus?) {
+        if editor.isDirty { pendingNav = .focus(next) } else { focus = next }
     }
 
     private func isFocused(_ agent: AgentPersonaFile) -> Bool {
@@ -394,7 +472,7 @@ struct AgentBuilderSheet: View {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(existingAgents) { agent in
                             Button {
-                                if isFocused(agent) { focus = nil } else { focus = .existing(agent) }
+                                requestFocus(isFocused(agent) ? nil : .existing(agent))
                             } label: {
                                 HStack(alignment: .top, spacing: 6) {
                                     VStack(alignment: .leading, spacing: 1) {
@@ -461,9 +539,17 @@ struct AgentBuilderSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             galleryArea
             TextField("Name", text: $name)
-            if nameTaken {
-                Text("An agent named \u{201c}\(trimmedName)\u{201d} already exists in this project.")
-                    .font(.caption2).foregroundStyle(.orange)
+                // Debounced (restarting the task cancels the sleep) and off
+                // the main thread (CommandemExec), never on a render path.
+                .task(id: trimmedName) {
+                    guard !fixture else { return }
+                    try? await Task.sleep(nanoseconds: 300_000_000)
+                    guard !Task.isCancelled else { return }
+                    await model.checkName(path: commandemPath, project: project, name: trimmedName)
+                }
+            if let nameMessage {
+                Text(nameMessage).font(.caption2).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Picker("Engine", selection: $engine) {
                 Text("Default (from template)").tag("all")
@@ -594,11 +680,12 @@ struct AgentBuilderSheet: View {
     /// `--force` of its own to gate that behind.
     private func importPreviewPanel(_ result: AgentImportResult) -> some View {
         AgentImportPreviewView(result: result, collisionName: importCollisionName(result),
-                               applying: model.applyingImport, applyError: model.applyImportError) {
+                               applying: model.applyingImport, applyError: model.applyImportError) { force in
             Task {
                 let ok = await model.applyImport(path: commandemPath, project: project,
                                                  file: importFileURL?.path ?? "",
-                                                 nameOverride: importNameOverride, encoding: importEncoding)
+                                                 nameOverride: importNameOverride, encoding: importEncoding,
+                                                 force: force)
                 if ok, let saved = model.importPreview {
                     focus = .imported(saved)
                     rawMode = .local
@@ -643,16 +730,15 @@ struct AgentBuilderSheet: View {
             Text("Created \(created.name).")
                 .font(.caption).foregroundStyle(.green)
             if let validation = model.validation {
-                if validation.valid {
-                    let checks = ["schema", "fleet policy"] + (validation.gate != nil ? ["outcome check"] : [])
-                    Text("Checks passed: \(checks.joined(separator: ", ")).")
-                        .font(.caption2).foregroundStyle(.secondary)
-                } else {
-                    let detail = validation.error.isEmpty
-                        ? (validation.gate?.error ?? "invalid") : validation.error
-                    Text("Checks failed: \(detail)")
-                        .font(.caption2).foregroundStyle(.red)
-                }
+                AgentValidationStatusView(
+                    status: AgentValidationStatus(validation),
+                    gatePath: validation.gate?.path ?? "",
+                    draft: model.gateDraftSlug == created.slug ? model.gateDraft : "",
+                    drafting: model.loadingGateDraft,
+                    draftError: model.gateDraftError,
+                    onDraft: {
+                        Task { await model.loadGateDraft(path: commandemPath, project: project, slug: created.slug) }
+                    })
             }
             Text("See the compile preview below for what every other engine would write.")
                 .font(.caption2).foregroundStyle(.secondary)
@@ -705,13 +791,28 @@ struct AgentBuilderSheet: View {
             HStack {
                 Text("Inspecting \(focus.name)").font(.subheadline.weight(.medium))
                 Spacer()
+                Menu {
+                    Button("Rename\u{2026}") { renameText = focus.name; renameTarget = focus }
+                    Button("Delete\u{2026}", role: .destructive) { deleteTarget = focus }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .disabled(model.renaming || model.deleting)
+                .help("Rename or delete this agent")
                 Picker("", selection: $inspectorTab) {
+                    Text("Edit").tag(AgentBuilderInspectorTab.edit)
                     Text("Raw").tag(AgentBuilderInspectorTab.raw)
-                    Text("Compile preview").tag(AgentBuilderInspectorTab.compile)
+                    Text("Compile").tag(AgentBuilderInspectorTab.compile)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 220)
+                .frame(width: 260)
+                .onChange(of: inspectorTab) { _, new in
+                    // Leaving Edit with unsaved changes would hide them; stay.
+                    if new != .edit && editor.isDirty { inspectorTab = .edit }
+                }
             }
             // NO height cap here, and deliberately NOT a nested ScrollView.
             // Measured finding (U3 coordinator review, re-tested twice):
@@ -730,10 +831,93 @@ struct AgentBuilderSheet: View {
             // render doctrine -- see `body`'s own scroll-to-top fix) is
             // what carries any overflow, exactly as it already did for
             // U2's compile preview before this review.
+            if editor.isDirty && inspectorTab == .edit {
+                // Own row: beside the title, menu and tab picker it overflowed
+                // the 880pt sheet (seen in the live capture).
+                HStack(spacing: 8) {
+                    Text("Unsaved changes").font(.caption).foregroundStyle(StatusPalette.warn)
+                    Spacer()
+                    Button("Revert") { editor.revert() }.disabled(editor.saving)
+                    Button("Save") {
+                        Task {
+                            if await editor.save(path: commandemPath, project: project) {
+                                inspectorTab = .compile
+                                onCreated()
+                            }
+                        }
+                    }.disabled(!editor.canSave)
+                }
+            }
+            if !model.lifecycleError.isEmpty {
+                Text(model.lifecycleError).font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if inspectorTab == .edit, editor.isDirty, let verdict = editor.verdict,
+               case .invalid(let detail) = verdict.status {
+                Text("Cannot save yet: \(detail)").font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             switch inspectorTab {
+            case .edit: editSection(focus)
             case .raw: rawSection(focus.slug)
             case .compile: compileSection(focus.slug)
             }
+        }
+        .alert("Rename agent", isPresented: Binding(
+            get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+            TextField("New name", text: $renameText)
+            Button("Cancel", role: .cancel) { renameTarget = nil }
+            Button("Rename") {
+                if let target = renameTarget {
+                    let newName = renameText.trimmingCharacters(in: .whitespaces)
+                    Task {
+                        if await model.rename(path: commandemPath, project: project, slug: target.slug, to: newName) {
+                            self.focus = nil
+                            onCreated()
+                        }
+                    }
+                }
+                renameTarget = nil
+            }
+        } message: {
+            Text("Renames the agent and moves the files Commandem generated for it. Files written by hand are left alone.")
+        }
+        .alert("Delete agent?", isPresented: Binding(
+            get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } })) {
+            Button("Cancel", role: .cancel) { deleteTarget = nil }
+            Button("Delete", role: .destructive) {
+                if let target = deleteTarget {
+                    Task {
+                        if await model.delete(path: commandemPath, project: project, slug: target.slug) {
+                            self.focus = nil
+                            onCreated()
+                        }
+                    }
+                }
+                deleteTarget = nil
+            }
+        } message: {
+            Text("This removes \(deleteTarget?.name ?? "this agent")'s definition and every file Commandem "
+                + "generated from it. Files written by hand are left in place. This cannot be undone.")
+        }
+    }
+
+    /// Edit tab (round 2): the field form for the focused agent. Loads its
+    /// fields from the CLI; Save writes through `--set --apply`.
+    private func editSection(_ focus: AgentBuilderFocus) -> some View {
+        let slug = focus.slug
+        return AgentBuilderEditorView(
+            model: editor, project: project, commandemPath: commandemPath, fixture: fixture,
+            onDraftGate: { Task { await model.loadGateDraft(path: commandemPath, project: project, slug: slug) } },
+            gateDraft: model.gateDraftSlug == slug ? model.gateDraft : "",
+            drafting: model.loadingGateDraft,
+            onSaved: {
+                inspectorTab = .compile
+                onCreated()
+            })
+        .task(id: slug) {
+            guard !fixture else { return }
+            await editor.load(path: commandemPath, project: project, slug: slug)
         }
     }
 
@@ -928,6 +1112,10 @@ struct AgentBuilderSheet: View {
                                                  slug: slug, engine: "all", force: force)
                     }
                 }
+            } else if !model.compileError.isEmpty {
+                // The CLI's plain refusal, verbatim, instead of a spinner.
+                Text(model.compileError).font(.caption).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 140)
             }

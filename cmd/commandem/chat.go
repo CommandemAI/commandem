@@ -219,6 +219,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: chat using %s at %s.\n", cfg.Name, cfg.WorkingDir)
 		}
 	}
+	chatPersona, personaErr := chatPersonaFromEnv(cfg.WorkingDir)
+	if personaErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: chat: %v\n", personaErr)
+		return 2
+	}
 	privacyAgent := agentName
 	if privacyAgent == "" {
 		privacyAgent = "claude"
@@ -406,31 +411,33 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Fprintf(os.Stderr, "commandem: chat --agent %s runs under %s.\n", agentName, posture)
 		opts := agents.ChatOpts{
-			CheckScopeID:          checkScopeID,
-			Project:               cfg.Name,
-			WorkingDir:            cfg.WorkingDir,
-			AgentHome:             agentHome,
-			Account:               accountName,
-			AccountSource:         accountSource,
-			Mode:                  mode,
-			ResumeID:              resume,
-			Model:                 model,
-			Effort:                effort,
-			MemLimitMB:            resolveMemLimit(cfg),
-			InteractiveApproval:   approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
-			AllowElevated:         allowElevated || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1"),
-			AllowOverride:         allowOverride || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1"),
-			Autonomy:              agents.ParseAutonomyTier(autonomy),
-			HandoffFromSession:    handoffFromSession,
-			HandoffFromAgent:      handoffFromAgent,
-			PrivacyAcknowledged:   privacyAck,
-			PrivacyAuthorization:  authorization,
-			PrivacyProfileHome:    accountIdentityHome,
-			PrivacyOverrideOrigin: origin,
-			Incognito:             incognitoMode,
-			PrivacyMode:           privacyMode,
-			ContinuityHint:        continuityHint,
-			PagedHistoryDisplay:   os.Getenv("COMMANDEM_CHAT_HISTORY_DISPLAY") == "pages-v1",
+			CheckScopeID:           checkScopeID,
+			Project:                cfg.Name,
+			WorkingDir:             cfg.WorkingDir,
+			AgentHome:              agentHome,
+			Account:                accountName,
+			AccountSource:          accountSource,
+			Mode:                   mode,
+			ResumeID:               resume,
+			Model:                  model,
+			Effort:                 effort,
+			Persona:                chatPersona,
+			PersonaNewConversation: os.Getenv("COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION") == "1",
+			MemLimitMB:             resolveMemLimit(cfg),
+			InteractiveApproval:    approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
+			AllowElevated:          allowElevated || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1"),
+			AllowOverride:          allowOverride || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_OVERRIDE") == "1"),
+			Autonomy:               agents.ParseAutonomyTier(autonomy),
+			HandoffFromSession:     handoffFromSession,
+			HandoffFromAgent:       handoffFromAgent,
+			PrivacyAcknowledged:    privacyAck,
+			PrivacyAuthorization:   authorization,
+			PrivacyProfileHome:     accountIdentityHome,
+			PrivacyOverrideOrigin:  origin,
+			Incognito:              incognitoMode,
+			PrivacyMode:            privacyMode,
+			ContinuityHint:         continuityHint,
+			PagedHistoryDisplay:    os.Getenv("COMMANDEM_CHAT_HISTORY_DISPLAY") == "pages-v1",
 		}
 		err := runChatWithTransport(ctx, cmd, chatTransportIdentity{
 			Provider: agentName, Account: accountName, WorkingDir: cfg.WorkingDir,
@@ -457,6 +464,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		Fork:          fork,
 		Model:         model,
 		Effort:        effort,
+		Persona:       chatPersona,
 		// Either the flag (explicit CLI use) or the env var. The
 		// desktop client uses the ENV var deliberately: an older
 		// commandem binary errors on an unknown --flag (Go's flag pkg

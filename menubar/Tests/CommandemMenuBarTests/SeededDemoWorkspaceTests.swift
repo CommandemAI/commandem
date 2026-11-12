@@ -1,3 +1,6 @@
+import AppKit
+import SwiftUI
+import CoreGraphics
 import CryptoKit
 import Darwin
 import Foundation
@@ -5,6 +8,46 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class SeededDemoWorkspaceTests: XCTestCase {
+    @MainActor
+    func testMountedDemoDoesNotRetireItsTranscriptForAnAutomaticProviderStart() async throws {
+        let previous = SeededDemoWorkspace.forceActiveForTesting
+        let previousDefaults = TestPrefsOverride.active
+        let suite = "seeded-demo-autostart-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        SeededDemoWorkspace.forceActiveForTesting = true
+        TestPrefsOverride.active = defaults
+        defer {
+            SeededDemoWorkspace.forceActiveForTesting = previous
+            TestPrefsOverride.active = previousDefaults
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let model = CommandemModel()
+        model.commandemPath = "/usr/bin/false"
+        let chat = CommandemChat()
+        chat.messages = [.init(role: "user", text: "A fictional saved message")]
+        let initialGeneration = chat.generation
+        var appeared = false
+        let pane = ChatPaneView(project: "Harbor isolated start control", model: model, chat: chat,
+            mode: .constant("default"), chatModel: .constant("default"),
+            chatEffort: .constant("high"), chatAgent: .constant("codex"),
+            chatWorkbench: .constant(false), pick: .constant(.fresh),
+            reloadNonce: .constant(0), findRequest: .constant(0))
+            .defaultAppStorage(defaults).onAppear { appeared = true }
+        let host = NSHostingView(rootView: pane)
+        host.frame = NSRect(x: 0, y: 0, width: 720, height: 700)
+        let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close(); chat.stop() }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertTrue(appeared, "The production pane must mount before testing its automatic task")
+        XCTAssertEqual(chat.generation, initialGeneration, "A disabled demo provider must not stop/retire saved-history ownership")
+        XCTAssertNil(chat.lastError, "A demo-disabled automatic connection is not an attention error")
+        XCTAssertFalse(chat.isRunning)
+        XCTAssertEqual(chat.messages.map(\.text), ["A fictional saved message"])
+    }
+
     private final class Fixture {
         let root: URL
         var environment: [String: String]
@@ -66,6 +109,36 @@ final class SeededDemoWorkspaceTests: XCTestCase {
             try write("state/projects/" + slug + ".toml", "name = " + quote(name) + "\nworking_dir = " +
                 quote(workingDirectory ?? child("projects/" + slug).path) + "\nforge = \"none\"\n")
         }
+        func enableSimulation() throws {
+            try directory("simulators")
+            try directory("projects/harbor-desk/.simulation")
+            try directory("projects/harbor-desk/.simulation/state")
+            try directory("projects/harbor-desk/.simulation/state/projects")
+            try write("projects/harbor-desk/.simulation/state/agents.runner.stop", "stop\n")
+            for project in SeededDemoWorkspace.Context.projects {
+                let text = try String(contentsOf: child("state/projects/" + project.slug + ".toml"), encoding: .utf8)
+                try write("projects/harbor-desk/.simulation/state/projects/" + project.slug + ".toml", text)
+            }
+            let app = "application/Commandem Demo.app/Contents/MacOS/CommandemDemo"
+            try write(app, "owned app fixture never executed\n", mode: 0o700)
+            func artifact(_ relative: String) throws -> [String: String] {
+                ["path": relative, "sha256": try SeededDemoWorkspace.digest(child(relative))]
+            }
+            var simulators: [String: [String: String]] = [:]
+            for provider in ["claude", "codex", "gemini"] {
+                let relative = "simulators/" + provider
+                try write(relative, "owned simulator fixture " + provider + " never executed\n", mode: 0o700)
+                simulators[provider] = try artifact(relative)
+                environment["COMMANDEM_" + provider.uppercased() + "_BIN"] = child(relative).path
+            }
+            let binding: [String: Any] = ["schema_version": 1, "app": try artifact(app), "simulators": simulators]
+            let bytes = try JSONSerialization.data(withJSONObject: binding, options: [.sortedKeys])
+            try write("SIMULATION.json", String(decoding: bytes, as: UTF8.self))
+            environment["COMMANDEM_SEEDED_DEMO_SIMULATION"] = "1"
+            environment["COMMANDEM_SEEDED_DEMO_SIMULATION_SHA256"] = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            environment["COMMANDEM_HOME"] = child("projects/harbor-desk/.simulation/state").path
+            environment["COMMANDEM_SUPPORT_DIR"] = environment["COMMANDEM_HOME"]
+        }
         func validate(uid: uid_t = getuid(), digest: (URL) throws -> String = SeededDemoWorkspace.digest) throws -> SeededDemoWorkspace.Context {
             try SeededDemoWorkspace.Context.validate(environment: environment, foundationHome: home,
                 foundationTemporary: temporary, bundleIdentifier: bundleID, bundlePath: bundlePath,
@@ -73,10 +146,188 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         }
     }
 
+    func testSimulationAdmitsOnlyPinnedReplayAndWorkspacePrivateState() throws {
+        let fixture = try Fixture()
+        try fixture.enableSimulation()
+        let context = try fixture.validate()
+        XCTAssertEqual(context.root.path, fixture.root.path)
+        XCTAssertNotNil(context.simulation)
+        XCTAssertEqual(context.stateDirectory.path, fixture.child("projects/harbor-desk/.simulation/state").path)
+        let ordinary = try Fixture().validate()
+        XCTAssertNil(ordinary.simulation)
+        XCTAssertEqual(ordinary.stateDirectory.lastPathComponent, "state")
+        try fixture.write("simulators/claude", "changed after admission\n", mode: 0o700)
+        XCTAssertThrowsError(try context.simulation?.revalidate(environment: fixture.environment), "Admission is rechecked before startup")
+    }
+
+    func testSimulationStartRequiresTheExactFreshRegisteredReplayScope() throws {
+        let fixture = try Fixture()
+        try fixture.enableSimulation()
+        let context = try fixture.validate()
+        func start(_ change: [String: String] = [:]) throws {
+            let values = ["project": "Harbor Desk", "key": "Harbor Desk\u{1}tab:1", "agent": "codex",
+                "registered": "codex", "mode": "default", "model": "default", "effort": "default", "account": "default"]
+                .merging(change) { _, replacement in replacement }
+            try context.admitSimulationStart(commandemPath: change["cli"] ?? context.cli.path,
+                project: values["project"]!, preferenceKey: values["key"]!, agent: values["agent"]!,
+                registeredAgent: values["registered"]!, mode: values["mode"]!, resume: change["resume"],
+                fork: change["fork"] != nil, model: values["model"]!, effort: values["effort"]!,
+                account: values["account"]!, workbench: change["workbench"] != nil,
+                noSeed: change["seed"] == nil, ephemeral: change["ephemeral"] != nil,
+                handoff: change["handoff"] != nil, environment: fixture.environment)
+        }
+        try start()
+        for change in [["project": "Harbor API"], ["key": "Owner Project"], ["agent": "grok"],
+                       ["registered": "claude"], ["mode": "bypassPermissions"], ["model": "another"],
+                       ["effort": "high"], ["account": "work"], ["cli": "/usr/bin/true"],
+                       ["resume": "harbor-sim-codex"], ["fork": "1"], ["workbench": "1"],
+                       ["seed": "1"], ["ephemeral": "1"], ["handoff": "1"]] {
+            XCTAssertThrowsError(try start(change), String(describing: change))
+        }
+        try fixture.write("simulators/gemini", "changed after admission\n", mode: 0o700)
+        XCTAssertThrowsError(try start(), "Any changed simulator refuses before the first provider starts")
+    }
+
+    func testSimulationRefusesChangedMissingAndWrongReplayBeforeAnyStart() throws {
+        for mutation in ["changed", "missing", "wrong"] {
+            let fixture = try Fixture()
+            try fixture.enableSimulation()
+            _ = try fixture.validate() // healthy precondition reaches the simulation boundary
+            if mutation == "changed" { try fixture.write("simulators/claude", "changed bytes\n", mode: 0o700) }
+            if mutation == "missing" { try FileManager.default.removeItem(at: fixture.child("simulators/codex")) }
+            if mutation == "wrong" { fixture.environment["COMMANDEM_GEMINI_BIN"] = "/usr/bin/true" }
+            XCTAssertThrowsError(try fixture.validate(), mutation)
+        }
+    }
+
+    func testSimulationRejectsOwnerStateAndMissingSelector() throws {
+        for mutation in ["state", "selector"] {
+            let fixture = try Fixture()
+            try fixture.enableSimulation()
+            _ = try fixture.validate()
+            if mutation == "state" { fixture.environment["COMMANDEM_SUPPORT_DIR"] = fixture.child("state").path }
+            if mutation == "selector" { fixture.environment.removeValue(forKey: "COMMANDEM_SEEDED_DEMO_SIMULATION") }
+            XCTAssertThrowsError(try fixture.validate(), mutation)
+        }
+    }
+
     private func refuses(_ fixture: Fixture, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertThrowsError(try fixture.validate(), file: file, line: line) { error in
             XCTAssertTrue(error is SeededDemoWorkspace.Refusal, "Expected explicit admission refusal", file: file, line: line)
         }
+    }
+
+    func testCaptureWindowRecordRequiresExactOwnerAndFullOnscreenBounds() {
+        let display = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let window = 177862
+        let pid = 6262
+        let base: [String: Any] = [kCGWindowNumber as String: window,
+            kCGWindowOwnerPID as String: pid, kCGWindowIsOnscreen as String: true,
+            kCGWindowAlpha as String: 1.0,
+            kCGWindowBounds as String: ["X": 100.0, "Y": 100.0, "Width": 900.0, "Height": 600.0]]
+        func accepts(_ row: [String: Any], display bounds: CGRect? = nil) -> Bool {
+            LiveSnapshot.seededWindowIsCapturable(row, processID: pid, windowID: window,
+                displayBounds: bounds ?? display)
+        }
+        XCTAssertTrue(accepts(base), "Exact visible owned window must qualify")
+        var row = base; row[kCGWindowAlpha as String] = 0.5
+        XCTAssertTrue(accepts(row), "Visible means positive alpha, not necessarily opaque")
+        row = base; row[kCGWindowBounds as String] = ["X": -0.5, "Y": 100.0, "Width": 900.0, "Height": 600.0]
+        XCTAssertTrue(accepts(row), "Subpoint rounding stays within the one-point tolerance")
+        for (key, value) in [(kCGWindowNumber as String, (window + 1) as Any),
+                             (kCGWindowOwnerPID as String, (pid + 1) as Any),
+                             (kCGWindowIsOnscreen as String, false as Any),
+                             (kCGWindowAlpha as String, 0.0 as Any),
+                             (kCGWindowAlpha as String, Double.infinity as Any)] {
+            row = base; row[key] = value; XCTAssertFalse(accepts(row), key)
+        }
+        for bounds in [
+            ["X": 100.0, "Y": 100.0, "Width": 0.0, "Height": 600.0],
+            ["X": 100.0, "Y": 100.0, "Width": 900.0, "Height": -1.0],
+            ["X": Double.infinity, "Y": 100.0, "Width": 900.0, "Height": 600.0],
+            ["X": 100.0, "Y": 100.0, "Width": Double.nan, "Height": 600.0],
+            ["X": 700.0, "Y": 100.0, "Width": 900.0, "Height": 600.0]
+        ] {
+            row = base; row[kCGWindowBounds as String] = bounds; XCTAssertFalse(accepts(row), "Invalid or off-display bounds")
+        }
+        row = base; row.removeValue(forKey: kCGWindowIsOnscreen as String)
+        XCTAssertFalse(accepts(row), "Missing visibility is unknown, not visible")
+        XCTAssertFalse(accepts(base, display: CGRect(x: 0, y: 0, width: 0, height: 900)))
+        XCTAssertFalse(accepts(base, display: CGRect(x: CGFloat.infinity, y: 0, width: 1440, height: 900)))
+    }
+
+    func testCaptureRequiresItsExactPairedOptInAndEmptyOwnedOutput() throws {
+        let fixture = try Fixture()
+        try fixture.directory("captures")
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = "dark"
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+        XCTAssertNoThrow(try fixture.validate())
+        try fixture.write("captures/old.png", "not a fresh capture")
+        refuses(fixture)
+    }
+
+    func testCaptureThemeRequiresOneFixedPairedAppearance() throws {
+        let fixture = try Fixture()
+        try fixture.directory("captures")
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+        for theme in ["light", "dark"] {
+            fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = theme
+            XCTAssertNoThrow(try fixture.validate())
+        }
+        for theme in ["", "system", "auto", "dark:light"] {
+            fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = theme
+            refuses(fixture)
+        }
+        fixture.environment.removeValue(forKey: "COMMANDEM_SEEDED_DEMO_CAPTURE_THEME")
+        refuses(fixture)
+    }
+
+    func testCaptureDoesNotRelaxNormalDemoEnvironmentOrOutputScope() throws {
+        let fixture = try Fixture()
+        try fixture.directory("captures")
+        let original = fixture.environment
+        for value in ["", "0", "true"] {
+            fixture.environment = original
+            fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = value
+            fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+            refuses(fixture)
+        }
+        fixture.environment = original
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] = "1"
+        fixture.environment["COMMANDEM_SEEDED_DEMO_CAPTURE_THEME"] = "dark"
+        refuses(fixture)
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.root.path
+        refuses(fixture)
+        fixture.environment["COMMANDEM_LIVE_SNAPSHOT"] = fixture.child("captures").path
+        for key in ["COMMANDEM_SOAK", "COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE", "POLARIS_LIVE_SNAPSHOT_ALLOW_INCOMPLETE"] {
+            fixture.environment[key] = "1"; refuses(fixture); fixture.environment.removeValue(forKey: key)
+        }
+        XCTAssertNoThrow(try fixture.validate())
+    }
+
+    @MainActor func testHeroHasFourShortAlternatingMessagesWithoutRunClaims() {
+        let rows = LiveSnapshot.seededHeroMessages()
+        XCTAssertEqual(rows.map(\.role), ["user", "assistant", "user", "assistant"])
+        XCTAssertTrue(rows[1].text.contains("```options"))
+        XCTAssertTrue(rows[2].text.contains("15 minutes"))
+        XCTAssertTrue(rows.last?.text.contains("No code or checks have run.") == true)
+        XCTAssertTrue(rows.allSatisfy { $0.sourceID.isEmpty })
+    }
+
+    @MainActor func testHeroSavedFixtureHasFourTurnsThreePartialCallOutputPairsAndNoOutcome() throws {
+        let records = LiveSnapshot.seededHeroSavedRecords(workingDirectory: "/fixture/harbor-desk")
+        XCTAssertEqual(records.count, 15)
+        XCTAssertEqual(records[0]["type"] as? String, "session_meta")
+        let payloads = records.dropFirst().compactMap { $0["payload"] as? [String: Any] }
+        XCTAssertEqual(payloads.filter { $0["type"] as? String == "message" }.count, 8)
+        XCTAssertEqual(payloads.filter { $0["type"] as? String == "function_call" }.count, 3)
+        XCTAssertEqual(payloads.filter { $0["type"] as? String == "function_call_output" }.count, 3)
+        for payload in payloads.filter({ $0["type"] as? String == "function_call_output" }) {
+            XCTAssertTrue((payload["output"] as? String)?.contains("No tool or check was executed") == true)
+        }
+        XCTAssertFalse(String(decoding: try JSONSerialization.data(withJSONObject: records), as: UTF8.self).contains("gate_passed"))
     }
 
     func testHealthyOwnedWorkspaceAndInjectableDigest() throws {

@@ -4,6 +4,22 @@ import XCTest
 
 @MainActor
 final class ChatSavedHistoryCopyTests: XCTestCase {
+    func testSavedReadingUsesItsHeaderExitWithoutAnOverlappingLatestPill() {
+        XCTAssertFalse(ChatTranscriptView.showsLatestPill(browsing: true, neverAutoScroll: false,
+            messageCount: 14, atBottom: false), "Saved reading already has Back to latest in its header")
+        XCTAssertTrue(ChatTranscriptView.showsLatestPill(browsing: false, neverAutoScroll: false,
+            messageCount: 14, atBottom: false), "Ordinary long chat keeps its jump action")
+        XCTAssertFalse(ChatTranscriptView.showsLatestPill(browsing: false, neverAutoScroll: false,
+            messageCount: 2, atBottom: true))
+    }
+
+    func testStrictCaptureDoesNotOverlayItsSettledFixtureWithLatest() {
+        XCTAssertFalse(ChatTranscriptView.showsLatestPill(browsing: false, neverAutoScroll: true,
+            messageCount: 6, atBottom: false, captureOnly: true))
+        XCTAssertTrue(ChatTranscriptView.showsLatestPill(browsing: false, neverAutoScroll: true,
+            messageCount: 6, atBottom: false), "Ordinary chat retains its recovery action")
+    }
+
     func testSavedActivityFragmentDoesNotClaimTheHistoryWasClipped() {
         var row = CommandemChat.ChatMessage(role: "history_activity", text: "Complete saved output text", historical: true)
         row.historyActivityKind = "tool_output"; row.historyPartial = true
