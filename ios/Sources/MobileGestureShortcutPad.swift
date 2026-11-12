@@ -247,7 +247,10 @@ struct MobileGestureShortcutPad: View {
             }
         }
         .presentationDetents([.large])
-        .accessibilityIdentifier("shortcuts.panel")
+        // A vertical drag on the pad (Up = Fleet, Down = Roadmap) is otherwise
+        // claimed by the sheet's own pan recognizer, which cancels the pad's
+        // touch (platformCancelled) before release. Close stays reachable.
+                .accessibilityIdentifier("shortcuts.panel")
         .onDisappear { session.retire(reason: .viewRemoved) }
         #if DEBUG
         .overlay(alignment: .bottomLeading) {
@@ -408,6 +411,20 @@ private final class MobileGestureShortcutTouchView: UIView {
         accessibilityValue = isUserInteractionEnabled ? "Standard Draw enabled. Direct touch only." : "Draw is off."
         if case .capturing = session.phase {} else { stopTimer() }
         render(force: true)
+    }
+
+    // Inside a sheet, the presentation's own pan recognizer (attached to an
+    // ancestor) claims a drag that starts on the pad and cancels its touches
+    // (platformCancelled) before release, so Up/Down strokes never reached the
+    // session. UIKit consults the touched view for ancestor recognizers; while
+    // direct-touch capture is armed, decline pans that are not ours. Close and
+    // the ordinary buttons remain available for dismissing the sheet.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if isUserInteractionEnabled, gestureRecognizer is UIPanGestureRecognizer,
+           gestureRecognizer.view !== self {
+            return false
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
     override func layoutSubviews() {
