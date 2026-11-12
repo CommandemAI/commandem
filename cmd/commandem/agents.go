@@ -56,6 +56,8 @@ type agentDefinitionRow struct {
 	Slug        string `json:"slug"`
 	Name        string `json:"name"`
 	PersonaRole string `json:"persona_role,omitempty"`
+	// PersonaLoadout is the optional persona.loadout default, "" when none.
+	PersonaLoadout string `json:"persona_loadout,omitempty"`
 	// RoutingRole is the model binding (`commandem roles`), NOT the persona.
 	RoutingRole string `json:"routing_role,omitempty"`
 	Engine      string `json:"engine,omitempty"`
@@ -89,9 +91,10 @@ func loadAgentDefinitionRows(workingDir string) []agentDefinitionRow {
 		d := doc.Definition
 		rows = append(rows, agentDefinitionRow{
 			Slug: d.Slug, Name: d.Name,
-			PersonaRole: string(agentdef.PersonaRoleOf(d)),
-			RoutingRole: d.Routing.Role,
-			Engine:      string(d.Routing.Engine),
+			PersonaRole:    string(agentdef.PersonaRoleOf(d)),
+			PersonaLoadout: agentdef.PersonaLoadoutOf(d),
+			RoutingRole:    d.Routing.Role,
+			Engine:         string(d.Routing.Engine),
 		})
 	}
 	return rows
