@@ -1200,7 +1200,7 @@
     },
     {
       "name": "workbench",
-      "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk; `prune` removes idle ones).",
+      "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": true
