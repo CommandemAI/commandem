@@ -18,7 +18,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -182,39 +181,16 @@ func tryAcquire(n int, rec Holder) (*Held, error) {
 	return nil, nil
 }
 
-// Acquire blocks until one of n slots is free or ctx ends. onWait is called
-// once, when every slot is busy, with the current holders so the caller can
-// print a visible line.
+// Acquire retains the original once-only wait callback for package callers.
+// Admission itself always participates in the shared arrival-order queue.
 func Acquire(ctx context.Context, n int, label, command string, onWait func([]SlotState)) (*Held, error) {
-	if n < 1 {
-		n = 1
-	}
-	cwd, _ := os.Getwd()
-	rec := Holder{PID: os.Getpid(), Label: label, Command: command, CWD: cwd, Since: time.Now()}
-	waited := false
-	for {
-		h, err := tryAcquire(n, rec)
-		if err != nil {
-			return nil, err
+	notified := false
+	return AcquireQueued(ctx, n, label, command, func(st []SlotState, position int) {
+		if !notified && onWait != nil {
+			notified = true
+			onWait(st)
 		}
-		if h != nil {
-			return h, nil
-		}
-		if !waited {
-			waited = true
-			if onWait != nil {
-				st, _ := Status(n)
-				onWait(st)
-			}
-		}
-		// Jittered poll: a fixed cadence can stay phase-locked to a periodic holder.
-		d := 150*time.Millisecond + time.Duration(rand.Int63n(int64(150*time.Millisecond)))
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(d):
-		}
-	}
+	})
 }
 
 // Status reports every slot up to max(n, existing slot files). Probing takes

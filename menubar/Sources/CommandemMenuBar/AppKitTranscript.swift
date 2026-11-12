@@ -744,7 +744,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         // out of TextKit 2 anyway, so being explicit keeps the intent readable.
         let storage = NSTextStorage()
         let layout = BubbleLayoutManager()   // rounded bubbles as a DRAWING attribute
-        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        let container = TranscriptBubbleTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0
         storage.addLayoutManager(layout)

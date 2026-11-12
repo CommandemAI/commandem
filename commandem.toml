@@ -7454,6 +7454,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: owner 2026-09-17, 'why doesn't our local claude model list show more?'. Evidence: ChatModelPrefs.all was a static list labeled when written; probing claude 2.1.269 via modelUsage showed opus->claude-opus-5 (labeled Opus 4.8), sonnet->claude-sonnet-5 (labeled Sonnet 4.6), and the fable alias (Fable 5.1) absent because it did not exist when the list was made. Mechanism: the claude CLI has no list-models command, so the list is static and its re-verify-on-upgrade comment was never acted on. Change: offer the fable alias, keep claude-fable-5 as a pinned compat entry, correct labels, record the one-line verification command (1cc13515). Not done: deriving each alias's label from the last observed resolution in session transcripts (free, always current) -- the durable fix; queue with phase 469's copy work."
   issue = 0
 
+  [[mission.comment]]
+    text = "Owner follow-up: Go removed the static fable alias (49cb61405), but the Swift picker still offers it. Source confirms ChatModelPrefs.all supplies a hardcoded list while ClaudeModelCatalog only refreshes labels. Preparing catalog-backed choices via the existing Go declaration and discovery paths, preserving stored selections. A fake-catalog rejection test is queued through the build slots; no paid turn, install or owner App action."
+    at = "2026-11-12T17:03:55Z"
+
+  [[mission.comment]]
+    text = "Private picker fix: the old hardcoded fable list failed against a supplied Go catalog. Choices now combine the validated clis declaration with local model discovery, while stored selections stay intact. Fake catalog, declared-alias opposite, malformed-response, label, refresh-throttle, model-nudge and caption tests pass. No provider turn or install; normal private hooks follow. Evidence: codex-picker-bubbles-20261112-side-r1."
+    at = "2026-11-12T17:14:28Z"
+
 [[mission]]
   id = "m-a661fd71"
   title = "Codex autopilot: prompt after -- terminator"
@@ -23738,6 +23746,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Regression fixed 2026-11-11 (a175f826b): 1f0ad0282 gated right alignment on <=80 chars, so a one-line 87-char user message fell to natural alignment under the trailing bubble indent and floated mid-pane (seen in site capture harbor-04). Now measured width <=600pt stays right-aligned; red/green in TranscriptBubbleCodeTests. Known limit: fixed 600pt, not pane width."
     at = "2026-11-12T04:30:29Z"
 
+  [[mission.comment]]
+    text = "Owner follow-up: replace fixed 600pt alignment and opposite-edge gutter with actual transcript width. Corrected owned document fixture observes all three bubbles: narrow control passes, but both wide bubbles measure 1079.66pt against an 858.5pt painted limit. Original zero-window-budget fixture is invalid and retained separately. Implementing TextKit container lanes with a pane fraction and clamp, without row views or source-history rebuilds. Separate 320pt and 1200pt snapshots required; no owner App action or install."
+    at = "2026-11-12T17:16:57Z"
+
+  [[mission.comment]]
+    text = "Private bubble unit verified: fixed 600pt alignment and 76pt opposite gutter replaced by actual TextKit pane lanes (78 percent, clamped 220-840pt text width). One cached attributed document remains; no per-row views or history-source rebuild on resize. Baseline: wide user/agent bounds 1079.66pt exceed 858.5pt limit; narrow control healthy. First width pass exposed ragged user fill ends up to 23.89pt apart; stricter one-point edge test and anchored whole-bubble paint now pass. Final 320/1200 snapshots show all four user edges at 295/1175pt and max painted widths 238/858pt, inspected. Eight focused methods and 57 adjacent methods pass; initial fixture, compile and caller failures retained. Parent live/soak task remains pending; no land, push, install or owner App action. Evidence: codex-picker-bubbles-20261112-side-r1."
+    at = "2026-11-12T17:47:50Z"
+
 [[mission]]
   id = "m-fed79cd3"
   title = "Mission phase track + quiet trust vocabulary: link Missions to runs/receipts, show verified vs unverified everywhere"
@@ -26896,7 +26912,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-d5a7034b"
   title = "Workbench pool and machine build slots"
-  status = "next"
+  status = "now"
   note = "Trigger: owner 2026-11-12, '86 workbenches ... incredibly inefficient', 'a workspace for every task was excessive', and 'builds will vary by computer'. Evidence: 102 registered workbench projects, 66 pointing at deleted folders (removed by rm -rf outside workbench rm; removed by hand today via commandem remove); eight parallel full Swift builds drove load ~400 on 16 cores and every hook timed out; the standing directive told agents to create a workbench per task and land --rm. Change so far: directive rewritten (pool of <=4 per provider, reuse, interim single build lock); owner chose a pool of 4. Remaining product work below."
   issue = 0
 
@@ -26923,6 +26939,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-79b430c6"
     title = "Make slot run wait in arrival order: on 2026-11-12 a Codex check waited through several openings while later submissions took the free slot (flock wakeups are not FIFO). Add a queue ticket so the earliest waiter gets the next slot, and show queue position in the wait line."
+
+  [[mission.comment]]
+    text = "Owner follow-up: six half-removals and older slot waiters bypassed by newcomers. Controlled real-Git late-write removal reproduces false success with directory left behind (red). Permission-denied ignored-output control already returns an error; Finder/Spotlight attribution remains unknown. Prepare folder-absence postcondition before registry/branch deletion, plus kernel-lock-owned FIFO tickets, real-process opposed ordering and wrapper lifecycle controls. No land, push or install."
+    at = "2026-11-12T16:31:08Z"
+
+  [[mission.comment]]
+    text = "Private fixes verified red then green: late-write real-Git removal now refuses success and preserves registry/branch; retry explains the leftover. Real-process FIFO preserves the paused oldest waiter, reaps killed tickets, and legacy control demonstrates three newcomer bypasses without FIFO. Regression counts {\"regression\": {\"pass\": 135, \"fail\": 0, \"skip\": 0}, \"cli-processes\": {\"pass\": 4, \"fail\": 0, \"skip\": 0}}. Scoped Go vet passed. CLI subprocess tests prove queue position, nesting, exit status and child lock survival after wrapper kill. Unknown remaining cause: which external writer caused owner incidents. FIFO requires upgrading old callers; shared capacity remains compatible. No land, push or install. Evidence: codex-pool-slots-20261112-side-r1."
+    at = "2026-11-12T16:45:09Z"
 
 [[mission]]
   id = "m-7b1edd07"

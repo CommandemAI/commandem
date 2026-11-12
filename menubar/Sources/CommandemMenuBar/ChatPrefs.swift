@@ -906,14 +906,9 @@ enum ChatAutoContinuePrefs {
 // claude --model and --effort selections: per-project choice,
 // global default fallback, "default" = let claude decide.
 enum ChatModelPrefs {
-    // Stored values are passed verbatim as `claude --model`. "default"
-    // lets claude decide; fable/opus/sonnet/haiku are claude's short aliases
-    // (the `fable` alias landed by claude 2.1.269; the bare full id
-    // "claude-fable-5" is kept as a compat entry for prefs written before it,
-    // and pins the older Fable 5 build rather than following the alias).
-    // RE-VERIFY on a claude upgrade: `claude -p ok --model <alias>
-    // --output-format json` reports the resolved id under modelUsage.
-    static let all = ["default", "fable", "opus", "sonnet", "haiku", "claude-fable-5"]
+    // Choices come from the Go declaration/discovery catalog. Keep stored
+    // selections verbatim; the preference overlay preserves explicit custom IDs.
+    static var all: [String] { ClaudeModelCatalog.choices }
     static let defaultKey = "commandem.defaultChatModel"
     private static func key(_ p: String) -> String { "commandem.chatModel.\(p)" }
     // Friendly dropdown label for a stored --model value; the value

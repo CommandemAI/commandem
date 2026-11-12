@@ -91,8 +91,8 @@ func slotRun(label string, argv []string) int {
 	if os.Getenv(slotHeldEnv) == "" {
 		n, _ := resolveBuildSlots()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		held, err := buildslot.Acquire(ctx, n, label, strings.Join(argv, " "), func(st []buildslot.SlotState) {
-			fmt.Fprintf(os.Stderr, "commandem: all %d build slot(s) busy; waiting", len(st))
+		held, err := buildslot.AcquireQueued(ctx, n, label, strings.Join(argv, " "), func(st []buildslot.SlotState, position int) {
+			fmt.Fprintf(os.Stderr, "commandem: waiting for a build slot; queue position %d", position)
 			for _, s := range st {
 				if s.Holder != nil {
 					l := s.Holder.Label

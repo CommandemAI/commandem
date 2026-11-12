@@ -144,10 +144,9 @@ enum TranscriptDoc {
 
     static let blockAttr = NSAttributedString.Key("commandemBlock")
 
-    /// How wide a bubble may get, as an inset from the opposite edge -- the
-    /// old row layout's `Spacer(minLength: 48)`, expressed as a paragraph
-    /// indent (free) instead of a view (not free).
-    static let bubbleInset: CGFloat = 76
+    /// Interior text padding. Pane-relative lane width and side placement
+    /// belong to TranscriptBubbleTextContainer, not a fixed opposite gutter.
+    static let bubbleInset: CGFloat = 12
 
     /// The pref palette, mirrored from ChatAppearancePrefs.color (SwiftUI
     /// side). Kept in the same order so the Settings picker maps 1:1.
@@ -624,9 +623,9 @@ enum TranscriptDoc {
             // threshold it gets a subtle treatment (style.longUserStyle);
             // `document` also LEFT-aligns it (a shared document, not a bubble).
             let isLongUser = isUser && displayText.count > 500
-            let align: NSTextAlignment =
-                (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
-                : (isUser && Self.isSingleLineShort(displayText, font: style.body) ? .right : .natural)
+            // Prose reads naturally inside its lane. The TextKit container
+            // anchors the lane, so short and wrapped user messages share an edge.
+            let align: NSTextAlignment = .natural
             // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
             // how it says who sent the message repeatedly"). Three rules:
             //   - GROUPED turns (same speaker, inside the window) carry NO
@@ -706,6 +705,8 @@ enum TranscriptDoc {
             let bodyRange = trimmedTrailingNewlines(
                 bodyBuf.string, NSRange(location: 0, length: bodyBuf.length))
             if bodyRange.length > 0 {
+                let constrained = !style.flat && !(isLongUser && style.longUserStyle == .document)
+                let intrinsicWidth: CGFloat? = constrained ? ceil(bodyBuf.size().width) : nil
                 if isUser {
                     // Long messages get a subtle treatment + normal label text
                     // (see isLongUser above); short ones keep the iMessage pop
@@ -715,14 +716,16 @@ enum TranscriptDoc {
                                                      isUser: true, messageID: m.id,
                                                      foldable: ChatMessageRow.shouldFold(m.text),
                                                      long: isLongUser,
-                                                     longUserStyle: style.longUserStyle),
+                                                     longUserStyle: style.longUserStyle,
+                                                     intrinsicTextWidth: intrinsicWidth),
                         .foregroundColor: style.flat || isLongUser ? NSColor.labelColor : NSColor.white,
                     ], range: bodyRange)
                 } else {
                     bodyBuf.addAttribute(bubbleAttr,
                                          value: BubbleDecoration(fill: .clear, isUser: false,
                                                                  messageID: m.id,
-                                                                 foldable: ChatMessageRow.shouldFold(m.text)),
+                                                                 foldable: ChatMessageRow.shouldFold(m.text),
+                                                                 intrinsicTextWidth: intrinsicWidth),
                                          range: bodyRange)
                 }
                 // Re-align every paragraph AND constrain the bubble's width to
@@ -808,7 +811,9 @@ enum TranscriptDoc {
                         // 640pt fixture.
                         ps.tailIndent = -12
                     } else {
-                        ps.tailIndent = -bubbleInset
+                        ps.headIndent = max(ps.headIndent, bubbleInset)
+                        ps.firstLineHeadIndent = max(ps.firstLineHeadIndent, bubbleInset)
+                        ps.tailIndent = -12
                     }
                     bodyBuf.addAttribute(.paragraphStyle, value: ps, range: r)
                 }
@@ -2009,26 +2014,6 @@ enum TranscriptDoc {
         return style.flat || (body.count > 500 && style.longUserStyle == .document)
     }
 
-    /// Design review 2026-11-11 (macOS #1): right-aligned multi-paragraph prose
-    /// in a user bubble is ragged on the wrong edge and strands bullets away
-    /// from their text. The bubble stays on the trailing side (head indent);
-    /// only a single short line keeps the iMessage-style right alignment.
-    ///
-    /// "Short" is MEASURED, not a character count: a fixed 80-char cutoff made
-    /// a one-line 87-char message fall to natural alignment under a trailing
-    /// head indent, so it floated mid-pane (neither left nor right). A single
-    /// paragraph that fits `singleLineMaxWidth` points sits on one line in any
-    /// realistic pane, so it keeps right alignment; wrapped or multi-paragraph
-    /// text stays natural-aligned.
-    static let singleLineMaxWidth: CGFloat = 600
-
-    static func isSingleLineShort(_ text: String, font: NSFont) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !t.contains("\n") else { return false }
-        let w = (t as NSString).size(withAttributes: [.font: font]).width
-        return w <= singleLineMaxWidth
-    }
-
     /// How much of a thinking row shows WITHOUT expanding -- enough to read
     /// the thought, small enough that reasoning-heavy turns don't dominate
     /// the transcript. Short thoughts render whole (no arrow, nothing hidden);
@@ -2901,14 +2886,17 @@ final class BubbleDecoration: NSObject {
     /// wall (owner, 2026-09-05). Short bubbles keep the iMessage pop.
     let long: Bool
     let longUserStyle: LongUserBubbleStyle
+    let intrinsicTextWidth: CGFloat?
     init(fill: NSColor, isUser: Bool, messageID: UUID? = nil, foldable: Bool = false,
-         long: Bool = false, longUserStyle: LongUserBubbleStyle = .block) {
+         long: Bool = false, longUserStyle: LongUserBubbleStyle = .block,
+         intrinsicTextWidth: CGFloat? = nil) {
         self.fill = fill
         self.isUser = isUser
         self.messageID = messageID
         self.foldable = foldable
         self.long = long
         self.longUserStyle = longUserStyle
+        self.intrinsicTextWidth = intrinsicTextWidth
     }
 }
 
@@ -3246,6 +3234,17 @@ final class BubbleLayoutManager: NSLayoutManager {
                             origin: NSPoint, dx: CGFloat, dy: CGFloat) -> NSBezierPath? {
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
         guard glyphs.length > 0 else { return nil }
+        // Natural prose keeps ragged line ends, but the whole user bubble
+        // shares its lane's trailing edge. Inner option/code subranges keep
+        // their own tight paths; flat/document styles have no constrained lane.
+        let trailingEdge: CGFloat?
+        if tc is TranscriptBubbleTextContainer,
+           let whole = bubbleRange(containing: charRange.location), NSEqualRanges(whole, charRange),
+           let deco = textStorage?.attribute(TranscriptDoc.bubbleAttr, at: charRange.location,
+               effectiveRange: nil) as? BubbleDecoration,
+           deco.isUser, deco.intrinsicTextWidth != nil {
+            trailingEdge = origin.x + tc.size.width - 12 - dx
+        } else { trailingEdge = nil }
         var rects: [NSRect] = []
         enumerateLineFragments(forGlyphRange: glyphs) { [weak self] _, usedRect, _, lineGlyphs, _ in
             // Clip the line's used rect to the glyphs actually in THIS range
@@ -3258,7 +3257,8 @@ final class BubbleLayoutManager: NSLayoutManager {
             if !NSEqualRanges(inRange, lineGlyphs) {
                 used = self.boundingRect(forGlyphRange: inRange, in: tc)
             }
-            let e = used.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
+            var e = used.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
+            if let trailingEdge { e.size.width = max(e.width, trailingEdge - e.minX) }
             if e.width > 1, e.height > 1 { rects.append(e) }
         }
         guard !rects.isEmpty else { return nil }
@@ -4420,7 +4420,7 @@ struct TranscriptDocView: NSViewRepresentable {
         let storage = NSTextStorage()
         let layout = BubbleLayoutManager()
         layout.bubbleRadius = ChatAppearancePrefs.bubbleRadius
-        let container = NSTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        let container = TranscriptBubbleTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0
         storage.addLayoutManager(layout)
@@ -4736,5 +4736,34 @@ struct TranscriptDocView: NSViewRepresentable {
                 reserve: extra > 0 ? reserve : nil, width: w, bodyHeight: h)
         }
         return CGSize(width: w, height: h + extra)
+    }
+}
+
+/// Width is a TextKit layout concern, not a stored-history render input.
+/// The same cached attributed document therefore reflows on pane resize without
+/// rebuilding the source projection or introducing per-message views.
+final class TranscriptBubbleTextContainer: NSTextContainer {
+    static func maximumTextWidth(for pane: CGFloat) -> CGFloat {
+        max(1, min(pane - 24, min(840, max(220, pane * 0.78))))
+    }
+
+    override func lineFragmentRect(forProposedRect proposedRect: NSRect,
+        at characterIndex: Int, writingDirection baseWritingDirection: NSWritingDirection,
+        remaining remainingRect: UnsafeMutablePointer<NSRect>?) -> NSRect {
+        guard let storage = layoutManager?.textStorage,
+              characterIndex < storage.length,
+              let bubble = storage.attribute(TranscriptDoc.bubbleAttr, at: characterIndex,
+                  effectiveRange: nil) as? BubbleDecoration,
+              let intrinsic = bubble.intrinsicTextWidth, size.width.isFinite, size.width > 24 else {
+            return super.lineFragmentRect(forProposedRect: proposedRect, at: characterIndex,
+                writingDirection: baseWritingDirection, remaining: remainingRect)
+        }
+        let textWidth = min(Self.maximumTextWidth(for: size.width), max(1, intrinsic))
+        let laneWidth = min(size.width, textWidth + 24)
+        let lane = NSRect(x: bubble.isUser ? size.width - laneWidth : 0,
+            y: proposedRect.minY, width: laneWidth, height: proposedRect.height)
+        let proposed = proposedRect.intersection(lane)
+        return super.lineFragmentRect(forProposedRect: proposed.width > 0 ? proposed : proposedRect,
+            at: characterIndex, writingDirection: baseWritingDirection, remaining: remainingRect)
     }
 }
