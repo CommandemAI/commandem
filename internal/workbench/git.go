@@ -288,3 +288,49 @@ func List(repo string) ([]State, error) {
 	}
 	return found, nil
 }
+
+// PrunableAdmin lists git's worktree administrative records for repo whose
+// working directory is gone (what `git worktree prune` would delete). It
+// writes nothing (read from `worktree list --porcelain`). Each element is git's own one-line reason.
+func PrunableAdmin(repo string) ([]string, error) {
+	out, err := gitRO(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, err
+	}
+	var found []string
+	var dir string
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "worktree "):
+			dir = strings.TrimPrefix(line, "worktree ")
+		case strings.HasPrefix(line, "prunable"):
+			found = append(found, dir+": "+strings.TrimSpace(strings.TrimPrefix(line, "prunable")))
+		}
+	}
+	return found, nil
+}
+
+// PruneAdmin deletes the prunable worktree administrative records (never a
+// branch, never a live worktree).
+func PruneAdmin(repo string) error {
+	_, err := git(repo, "worktree", "prune")
+	return err
+}
+
+// RemoveMissing finishes removal of a workbench whose directory is already
+// gone: prune git's record, then delete the branch only when it is fully
+// merged (-d). It reports whether the branch was kept (unmerged commits stay
+// recoverable) rather than failing the cleanup.
+func RemoveMissing(repo, branch string) (branchKept bool, err error) {
+	if err := PruneAdmin(repo); err != nil {
+		return false, err
+	}
+	if _, err := git(repo, "branch", "-d", branch); err != nil {
+		// Absent branch or unmerged: either way keep it, say so.
+		if _, verr := gitRO(repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); verr != nil {
+			return false, nil
+		}
+		return true, nil
+	}
+	return false, nil
+}
