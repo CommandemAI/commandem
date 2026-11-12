@@ -23726,6 +23726,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Regression fixed 2026-11-11 (a175f826b): 1f0ad0282 gated right alignment on <=80 chars, so a one-line 87-char user message fell to natural alignment under the trailing bubble indent and floated mid-pane (seen in site capture harbor-04). Now measured width <=600pt stays right-aligned; red/green in TranscriptBubbleCodeTests. Known limit: fixed 600pt, not pane width."
     at = "2026-11-12T04:30:29Z"
 
+  [[mission.comment]]
+    text = "Owner follow-up: replace fixed 600pt alignment and opposite-edge gutter with actual transcript width. Corrected owned document fixture observes all three bubbles: narrow control passes, but both wide bubbles measure 1079.66pt against an 858.5pt painted limit. Original zero-window-budget fixture is invalid and retained separately. Implementing TextKit container lanes with a pane fraction and clamp, without row views or source-history rebuilds. Separate 320pt and 1200pt snapshots required; no owner App action or install."
+    at = "2026-11-12T17:16:57Z"
+
+  [[mission.comment]]
+    text = "Private bubble unit verified: fixed 600pt alignment and 76pt opposite gutter replaced by actual TextKit pane lanes (78 percent, clamped 220-840pt text width). One cached attributed document remains; no per-row views or history-source rebuild on resize. Baseline: wide user/agent bounds 1079.66pt exceed 858.5pt limit; narrow control healthy. First width pass exposed ragged user fill ends up to 23.89pt apart; stricter one-point edge test and anchored whole-bubble paint now pass. Final 320/1200 snapshots show all four user edges at 295/1175pt and max painted widths 238/858pt, inspected. Eight focused methods and 57 adjacent methods pass; initial fixture, compile and caller failures retained. Parent live/soak task remains pending; no land, push, install or owner App action. Evidence: codex-picker-bubbles-20261112-side-r1."
+    at = "2026-11-12T17:47:50Z"
+
 [[mission]]
   id = "m-fed79cd3"
   title = "Mission phase track + quiet trust vocabulary: link Missions to runs/receipts, show verified vs unverified everywhere"
