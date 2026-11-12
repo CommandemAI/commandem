@@ -87,7 +87,7 @@ struct ProviderAccountView: View {
     static func connectionCaption(_ provider: String) -> String {
         switch provider {
         case "gemini":
-            return "Gemini owns sign-in inside this isolated terminal. The CLI does not expose a noninteractive account-status command. Codes never belong in the chat composer."
+            return "Gemini CLI owns sign-in inside this isolated terminal. The CLI does not expose a noninteractive account-status command. Codes never belong in the chat composer."
         case "grok":
             return "EXPERIMENTAL: Grok Build has no status/whoami command either, so \u{201c}check connection\u{201d} reports only whether its credential cache file exists -- never your codes or tokens, which never belong in the chat composer."
         default:

@@ -43,6 +43,8 @@ struct DeferredMenu: NSViewRepresentable {
         var symbolName: String? = nil
         var symbolAccessibilityLabel: String? = nil
         var toolTip: String? = nil
+        // Optional second line under the title (agent pickers). Additive.
+        var subtitle: String? = nil
         // Preserve the original initializer's closure vocabulary. A custom
         // NSView factory must never compete with ordinary trailing actions.
         init(title: String, checked: Bool = false, isSeparator: Bool = false,
@@ -334,6 +336,17 @@ struct DeferredMenu: NSViewRepresentable {
                                         accessibilityDescription: item.symbolAccessibilityLabel)
                 }
                 if let toolTip = item.toolTip { mi.toolTip = toolTip }
+                if let subtitle = item.subtitle, !subtitle.isEmpty {
+                    if #available(macOS 14.4, *) {
+                        mi.subtitle = subtitle
+                    } else {
+                        let text = NSMutableAttributedString(string: item.title + "\n")
+                        text.append(NSAttributedString(string: subtitle, attributes: [
+                            .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
+                            .foregroundColor: NSColor.secondaryLabelColor]))
+                        mi.attributedTitle = text
+                    }
+                }
                 if let customView = item.customView {
                     mi.view = customView()
                     mi.isEnabled = !item.disabled
