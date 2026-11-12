@@ -616,7 +616,7 @@ func swarmTemplateExecute(cmd *cobra.Command, compiled swarmTemplateCompiled) in
 	ref := p.Source
 	spec := newSwarmSpec(swarm.OriginTemplate, p.Source.Name, "", "template: "+p.Source.Name)
 	spec.template = &ref
-	results, err := runAcrossProjects(cmd.Context(), compiled.assignments, acrossRunOpts{swarm: spec, fanout: caps.Fanout, maxTurns: caps.MaxTurns, maxBudget: caps.MaxBudgetUSD, kind: "orchestrate", branchTag: "swarm-template", verifyGuard: true})
+	results, err := runAcrossProjects(cmd.Context(), compiled.assignments, acrossRunOpts{swarm: spec, fanout: caps.Fanout, maxTurns: caps.MaxTurns, maxBudget: caps.MaxBudgetUSD, budgetExplicit: caps.MaxBudgetUSD > 0, kind: "orchestrate", branchTag: "swarm-template", verifyGuard: true})
 	if err != nil {
 		return swarmError(cmd, err)
 	}

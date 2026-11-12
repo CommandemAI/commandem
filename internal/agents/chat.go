@@ -177,7 +177,14 @@ type ChatEvent struct {
 	providerTerminal bool // private native result origin; deliberately absent from JSON
 	ownerTerminal    bool // completes an accepted turn, not an unowned duplicate frame
 	// Capabilities describes implemented adapter actions, not vendor CLI features.
-	Capabilities        []string                 `json:"capabilities,omitempty"`
+	Capabilities []string `json:"capabilities,omitempty"`
+	// PersonaSlug / PersonaEnforcement / PersonaLabel ride the hello of a tab
+	// that picked a Persona (personadelivery.go): which persona, how well this
+	// engine on this route enforces it (vocab.json persona_enforcement), and
+	// the plain sentence the app shows. Additive: absent when no persona.
+	PersonaSlug         string                   `json:"persona,omitempty"`
+	PersonaEnforcement  string                   `json:"persona_enforcement,omitempty"`
+	PersonaLabel        string                   `json:"persona_label,omitempty"`
 	Provider            string                   `json:"provider,omitempty"`
 	Account             string                   `json:"account,omitempty"`
 	Event               string                   `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
@@ -422,8 +429,15 @@ type ChatOpts struct {
 	// Persona is the agent definition applied to this tab (claude only; see
 	// ChatPersona). nil = the exact prior argv.
 	Persona *ChatPersona
-	Model   string // claude --model; "" / "default" -> claude default
-	Effort  string // claude --effort low|medium|high; "" -> default
+	// PersonaNewConversation is the owner's explicit "start a new conversation
+	// with this persona" for engines that fix a persona at creation
+	// (Antigravity): a resume id whose conversation carries a different persona
+	// is dropped and history is not carried. Never inferred.
+	PersonaNewConversation bool
+	// personaArgs are the delivery flags a turn adds (set per turn, private).
+	personaArgs []string
+	Model       string // claude --model; "" / "default" -> claude default
+	Effort      string // claude --effort low|medium|high; "" -> default
 	// HandoffFromSession records the source conversation when this fresh chat's
 	// first turn succeeds. The context itself remains an ordinary, visible user
 	// message; these fields only preserve graph provenance locally.
@@ -2160,6 +2174,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// proxy's hello -- so the desktop's actual-provider attribution
 		// (395.1) covers every backend, and its silence means agreement.
 		Provider: "claude", Account: opts.Account,
+		PersonaSlug: personaSlug(opts.Persona), PersonaEnforcement: PersonaDeliveryFor("claude", PersonaRoute{}, opts.Persona).Enforcement,
+		PersonaLabel: PersonaDeliveryFor("claude", PersonaRoute{}, opts.Persona).Label,
 		// These names are the negotiated rich-action contract consumed by
 		// every client. Keep them explicit even though older desktop builds
 		// treated a missing Claude list as full legacy support.

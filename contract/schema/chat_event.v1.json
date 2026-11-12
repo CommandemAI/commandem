@@ -401,6 +401,15 @@
     "pending": {
       "type": "integer"
     },
+    "persona": {
+      "type": "string"
+    },
+    "persona_enforcement": {
+      "type": "string"
+    },
+    "persona_label": {
+      "type": "string"
+    },
     "policy_ask": {
       "type": "boolean"
     },

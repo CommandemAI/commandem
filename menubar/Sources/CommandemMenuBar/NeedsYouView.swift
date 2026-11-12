@@ -154,7 +154,7 @@ struct NeedsYouView: View {
 
     private var tabCounts: [NeedsYouTab: Int] {
         [.approvals: model.pendingApprovals.count,
-         .inbox: model.effectiveReviewTotal ?? 0,
+         .inbox: model.needsYou.isKnown ? model.needsYou.itemCount : (model.effectiveReviewTotal ?? 0),
          .notifications: model.notificationCount]
     }
 

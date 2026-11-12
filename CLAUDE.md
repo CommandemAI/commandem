@@ -3218,6 +3218,33 @@ and **no silent execution**:
   from the current process env, but autopilot is the parent that SETS it on
   its child, so an env read there would see it unset and let full access
   through (test-pinned: TestUnattendedTurn_NeverHandsTheAgentFullAccess).
+  ENGINE SEAM (2026-11-12, Mission m-90238485; docs/design-agent-agnostic-runtime.md):
+  the runner, `approve --run`, orchestrate, conduct, swarm, recipe fan-out and
+  op dispatch no longer carry private claude-or-adapter branches. They call
+  `admitEngine` (pre-spawn, before any worktree, run record or spend) and
+  `newEngineTurn` (cmd/commandem/engine_turn.go), which owns the
+  plan/execute mode per engine and returns the posture used
+  (`agents.EnginePosture`, one table in internal/agents/engine_posture.go).
+  Claude's argv is pinned byte-identical to the pre-seam calls
+  (TestEngineTurnClaudeArgvIsByteIdenticalToTheDirectCalls). Autopilot keeps
+  its own claude branch (quota-stall wrapping, `--sandbox`); folding it in is
+  open. Owner decisions 2026-11-12, all refusals happening before a run
+  record exists: a tool-less `local` run is refused on every execute seam;
+  an explicit dollar cap (`--max-budget-usd`, a template `max_budget_usd`) on
+  an engine that reports no cost is refused and names `--max-turns`; goose
+  and antigravity are refused in fan-outs, the runner and `approve --run`
+  until a sandbox is verified for each (autopilot unchanged); `approve --run`
+  does NOT waive the verify gate for a non-claude engine; `op start`
+  refuses a non-claude lane whose Mission has no gate (`reviewed_gate_required`,
+  already enforced, now test-pinned). The posture is
+  recorded additively on the run (`queue --json` `posture`), the receipt and
+  `debrief` (a `Ran under:` line; none/unknown enforcement reads
+  "unverified"), replacing the old blanket `mode: bypassPermissions` that
+  fleet workers recorded for every engine. Fan-out confirmations name the
+  engine's real mechanism instead of the claude deny-list floor. Verified
+  with fake engine binaries only; the paid real-engine check is planned in
+  docs/plan-real-engine-canary.md and has NOT run, so call this
+  "fake-engine verified".
 - `commandem orchestrate` (`internal/orchestrate`) is the DELIBERATE,
   BOUNDED parallel fan-out: when a goal genuinely decomposes into
   independent sub-tasks, it runs them concurrently instead of serially.
@@ -3783,12 +3810,14 @@ standard `brief` was held to):
   on-device model is never promoted this way -- only the variable-
   capability `local` server. NB: this multi-provider layer is the
   EVAL/REVIEW surface only -- the `autopilot` / `runner` UNATTENDED agent
-  runtime is claude-bound (claude stream-json + the PreToolUse hook +
-  the RiskyToolDenylist floor); switching `--model` (or `auto`) does not
+  runtime's CLAUDE path is claude stream-json + the PreToolUse hook +
+  the RiskyToolDenylist floor; switching `--model` (or `auto`) does not
   change those. The INTERACTIVE `chat` proxy is no longer claude-only,
-  and as of 2026-09-17 neither is `autopilot` (`--agent codex|gemini|local`,
-  see the agent runtime section); `runner`/`orchestrate`/`conduct` still
-  build claude turns at their own seams pending the same swap.
+  and neither is the unattended runtime: `autopilot`, `runner`, `approve
+  --run`, `orchestrate`, `conduct`, `swarm run` and `op` all route a
+  non-claude binding through one seam (`newEngineTurn`,
+  cmd/commandem/engine_turn.go; see "Engine seam" in the agent runtime
+  section and docs/design-agent-agnostic-runtime.md).
 - **Multi-agent chat proxy (`chat --agent codex|gemini`,
   `internal/agents/agentproxy.go`)** -- SANCTIONED, and a DELIBERATE
   refinement of the "interactive runtime is claude-bound" line (user
@@ -3831,8 +3860,8 @@ standard `brief` was held to):
   asymmetry is recorded honestly: the claude egress floor
   (`--disallowedTools`) is not portable, so commandem maps `--mode` to each
   agent's native sandbox or owns execution itself -- CROSS-AGENT GUARDRAIL
-  PARITY (interactive chat, and since 2026-09-17 `autopilot --agent`; the
-  runner/orchestrate/conduct seams are the remaining claude-bound ones).
+  PARITY (interactive chat, `autopilot --agent`, and the runner, approve,
+  orchestrate, conduct, swarm and op seams through `newEngineTurn`).
   codex: default `-s workspace-write`
   (a real macOS seatbelt sandbox -- confines writes to the workspace +
   BLOCKS NETWORK, verified via `codex sandbox curl`; arguably STRONGER
@@ -3871,6 +3900,56 @@ standard `brief` was held to):
   do. The README's "Agent safety
   model" carries the matching per-agent carve-out. See the
   multi-agent-proxy project memory for the derived contracts.
+  **Chat tab Persona per engine (Mission m-f7807ca9)** -- a Persona (agent
+  definition: instructions plus an optional tool limit) reaches every
+  resume-per-turn engine through ONE seam, `internal/agents/personadelivery.go`
+  (`PersonaDeliveryFor(engine, route, persona)`: args, overlay/project files,
+  injected items, an enforcement grade `enforced|partial|instructed|unsupported`
+  and a plain label). The grade and label ride the chat hello (`persona`,
+  `persona_enforcement`, `persona_label`; vocab.json `persona_enforcement`) and
+  the app shows them in the tab notice and tab tooltip; Swift never predicts
+  them. Evidence: 18 real turns, `docs/data-persona-live-checks.md` (criteria
+  written first), spike `docs/design-persona-engines-spike.md`. Per path:
+  - **Claude**: `--append-system-prompt` + `--tools`. An unresolved slug REFUSES
+    the chat start (it used to run with no persona). A `Bash(cmd:*)` grant is
+    dropped, never widened to bare Bash. A declared but empty allow-list is
+    `--tools ""` (no tools), never "no limit". `--tools` does not restrict MCP,
+    so a limited persona adds `--strict-mcp-config` with an empty config.
+  - **Gemini CLI** (API-key route ONLY): per-turn overlay `GEMINI_CLI_HOME`
+    (0700, files 0600, owner GEMINI.md kept first, credentials stay symlinks,
+    removed at turn end) with the persona as `.gemini/GEMINI.md`, re-read every
+    run incl. after `--resume` and ACP `session/load` (new persona applies,
+    history kept), plus a generated `--policy` deny file (engine refuses the
+    tool even under yolo) and `--allowed-mcp-server-names` of a name that
+    allows none. Grade enforced for WHOLE tools; instructions can be ignored;
+    commands inside an allowed tool and unlisted built-ins are not limited. The
+    Google sign-in was rejected with the overlay (UNSUPPORTED_CLIENT), so that
+    route stays Role-only with a label and the chat is not broken.
+  - **Codex app-server (watched)**: `developerInstructions` on a NEW thread only
+    (ignored on `thread/resume`); a persona change is appended with
+    `thread/inject_items` (instruction-only, the old text stays in history; a
+    rejected inject refuses the turn); `config` (`features.shell_tool`,
+    `web_search`, MCP servers named in the Codex config) on start AND resume;
+    persona turns use `approvalPolicy="untrusted"` (under on-request an
+    in-sandbox write ran with no approval request). Grade partial: image
+    viewing, sub-agents, other built-ins and project-level MCP servers are not
+    limited. `personarecord.go` remembers slug+hash per session (never text).
+  - **Codex exec (unwatched)**: persona only at session creation
+    (`-c developer_instructions`); `-c features.*`/`web_search` limits on every
+    resume; a persona CHANGE on an existing session is refused with a plain
+    reason before any process starts (a new session is the owner's action).
+  - **Antigravity**: `--agent` + a project-local agent file apply the persona
+    and `tools:` only when a conversation is CREATED; `--agent` is ignored on
+    `--conversation` resume (A3 and the disambiguating A6). So an open
+    conversation keeps what it has and the label says so; the app offers an
+    explicit "Start new conversation" (history not carried; one-shot env
+    `COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION`). The agent file is written for the
+    creation turn only and removed after it (never overwriting a file that is not
+    ours); a tool limit with nothing expressible refuses fail-closed.
+    NOT live-tested: that a conversation keeps its persona after the file is
+    removed, and the read/grep/edit tool names (bash and write are observed).
+  Everywhere: a hostile local program running as you can edit these files; this
+  is not protection against that.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved commandem

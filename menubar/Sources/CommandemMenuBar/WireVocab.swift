@@ -122,6 +122,13 @@ enum ContinuityReasonVocab: String, CaseIterable {
     case compaction
 }
 
+/// Mirrors internal/agents persona enforcement grades (personadelivery.go),
+/// carried on the chat hello as `persona_enforcement`. Asserted against
+/// contract/vocab.json's persona_enforcement by WireVocabTests.
+enum PersonaEnforcementVocab: String, CaseIterable {
+    case enforced, partial, instructed, unsupported
+}
+
 // Mirrors internal/agents.FailureKind (toolfailure.go): the closed
 // classification of a failed tool_result, carried on ChatEvent as
 // failure_kind. Asserted against contract/vocab.json's tool_failure_kinds

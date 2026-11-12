@@ -27086,6 +27086,91 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-12T17:34:49Z"
 
 [[mission]]
+  id = "m-a78cf336"
+  title = "One consistent needs-you count across Home, sidebar, bell, Overview and Monitor; Settings layout"
+  status = "now"
+  note = "Trigger: five surfaces showed 8/10/8/nothing/82 for what needs the owner. Evidence and mapping: docs/design-needs-you-count.md."
+  issue = 0
+
+[[mission]]
+  id = "m-90238485"
+  title = "Run any agent through the runner, conductor, operations and swarms under one seam"
+  status = "now"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-acb7b1a4"
+    title = "S1 refuse tool-less local on every execute seam"
+    done = true
+
+  [[mission.task]]
+    id = "t-c61ec473"
+    title = "S2 shared newEngineTurn seam, Claude argv byte-identical"
+    done = true
+
+  [[mission.task]]
+    id = "t-8c801b46"
+    title = "S3 record the real posture in run, queue, receipt, debrief"
+    done = true
+
+  [[mission.task]]
+    id = "t-17a1ffab"
+    title = "S4 truthful confirmation and disclosure text per engine"
+    done = true
+
+  [[mission.task]]
+    id = "t-83e37ab3"
+    title = "S5 D1 budget refusal, D2 goose/antigravity refusal, D3 approve keeps gate, D4 op lane gate"
+    done = true
+
+  [[mission.task]]
+    id = "t-2163b031"
+    title = "S6 CLAUDE.md and design doc"
+    done = true
+
+  [[mission.task]]
+    id = "t-7d201ee6"
+    title = "S7 real-engine canary plan (not run)"
+    done = true
+
+[[mission]]
+  id = "m-f7807ca9"
+  title = "Chat tab Persona on Gemini CLI, Codex and Antigravity"
+  status = "now"
+  note = "Trigger: the tab Persona reached only Claude; Teams needs instructions and tool limits on every member. Evidence: docs/data-persona-live-checks.md (18 real turns) and docs/design-persona-engines-spike.md. Build: per-engine delivery seam (internal/agents/personadelivery.go), enforcement label on the chat hello, Swift notice and tooltip. Gemini enforced on the API-key route only; Codex app-server new-thread instructions plus inject_items swaps; Codex exec persona at creation only; Antigravity persona only at conversation creation."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-ffc7c567"
+    title = "Gemini CLI: overlay GEMINI.md plus generated --policy on the API-key route; OAuth stays Role-only"
+    done = true
+
+  [[mission.task]]
+    id = "t-0333b828"
+    title = "Codex app-server: developerInstructions on new threads, inject_items swaps, config limits, untrusted approvals"
+    done = true
+
+  [[mission.task]]
+    id = "t-102526e9"
+    title = "Codex exec: persona at session creation via -c, features limits on resume, change refused"
+    done = true
+
+  [[mission.task]]
+    id = "t-b64700f5"
+    title = "Antigravity: agent file plus --agent at conversation creation; open-chat pick offers a new conversation"
+    done = true
+
+  [[mission.task]]
+    id = "t-e715cb6f"
+    title = "Claude: refuse unresolved slug, no Bash(pattern) widening, empty allow-list is no tools, strip MCP"
+    done = true
+
+  [[mission.task]]
+    id = "t-ccc42c2b"
+    title = "Docs: live-check data, spike report, CLAUDE.md multi-agent proxy persona facts"
+    done = true
+
+[[mission]]
   id = "m-fdb0c46e"
   title = "Make Gemini CLI and Antigravity distinguishable in agent pickers"
   status = "now"
@@ -27097,4 +27182,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Stop the announce history prune burning a core; make the render log trustworthy"
   status = "now"
   issue = 0
+
+[[mission]]
+  id = "m-67df6ce3"
+  title = "Screens follow Plan, Bridge, Review; naval naming set"
+  status = "next"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-12 owner decisions after a three-part design review (/tmp/design-review/01..06, to be committed under docs/). STRUCTURE: screens follow the loop Plan -> Bridge -> Review. Bridge is ONE dynamic screen for the run stage: waiting on you, trouble, running, queued, then one-line summaries; every health signal row carries its fix action in place ('Fix with an agent' only stages a run; approving is the one spend decision); a signal stays linked to the run fixing it (needs origin_signal on the run). Finished work moves to Review (to decide, failed or stopped, pull requests, decided) with Diff/Merge/Reject/Debrief on the row. Global Monitor is demoted to 'All signals'; hygiene findings stop counting as critical. Nodes become a 'Running on' strip on Bridge plus a Settings section; the Fleet window is removed. NAMES (naval set): Fleet = everything you command (one meaning); Bridge = the live screen; Outpost = a remote machine; Crew = a saved set of persona tabs (was Team); Squadron = a temporary group of agents on one job (was Swarm); Log = the activity feed. Kept: Mission, Campaign, Operation, Theater, Commander, Debrief, Review, Plan, run, Role. CLI verbs (swarm, fleet, team) keep working; labels change. Avoid franchise terms (no Starfleet). Still open: project bar middle button, where sessions go, when the layout may reorder, failed-run window, Stop-all placement, when a node problem alerts."
+    at = "2026-11-12T22:32:11Z"
 # <<< commandem roadmap <<<

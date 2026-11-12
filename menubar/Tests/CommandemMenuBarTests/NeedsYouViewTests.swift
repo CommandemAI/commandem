@@ -146,7 +146,9 @@ final class NeedsYouViewTests: XCTestCase {
         XCTAssertFalse(window.contains("Button { showApprovals = true }"))
         // Exactly one combined destination, carrying the de-duplicated badge.
         XCTAssertTrue(window.contains("commandcenter.toolbar.needsyou"))
-        XCTAssertTrue(window.contains("NeedsYouCount.badge(pendingApprovals:"))
+        // The badge reads the one shared value (model.needsYouBadgeCount), which
+        // falls back to NeedsYouCount.badge only until the list is known.
+        XCTAssertTrue(window.contains("model.needsYouBadgeCount"))
     }
 
     func testCoreStageDestinationNoLongerIncludesInbox() throws {

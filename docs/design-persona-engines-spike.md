@@ -1,5 +1,15 @@
 # Persona delivery to Codex, Gemini and Antigravity: investigation spike
 
+> Status (2026-11-12): the owner-approved live checks in
+> `docs/data-persona-live-checks.md` ran after this spike. They confirmed the
+> Codex and Gemini fake-receiver findings on real models, and CHANGED the
+> Antigravity plan: `--agent` is applied only when a conversation is created and
+> is ignored on `--conversation` resume, so a persona pick on an open Antigravity
+> chat starts a new conversation (owner-confirmed) or is left unchanged. Gemini's
+> overlay works only on the API-key route (the Google sign-in was rejected with
+> it). Sections 3 and 5 below are read with that correction; the build follows
+> the live results, not the READ-grade Antigravity rows.
+
 Mission `m-ff91ecf0`, 2026-11-12. Question: can Commandem deliver a full chat-tab
 persona (instructions plus enforced tool limits) to Codex, Gemini and
 Antigravity itself, without waiting on the vendors? Context: the Claude seam is

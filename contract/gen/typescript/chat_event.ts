@@ -124,6 +124,9 @@ export interface CommandemChatProxyNDJSONEventV1 {
   overage?: boolean;
   pattern?: string;
   pending?: number;
+  persona?: string;
+  persona_enforcement?: string;
+  persona_label?: string;
   policy_ask?: boolean;
   policy_ask_note?: string;
   privacy?: {

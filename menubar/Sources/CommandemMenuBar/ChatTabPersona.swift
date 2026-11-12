@@ -70,7 +70,32 @@ enum ChatTabPersonaPrefs {
     /// removed (a stale inherited value never leaks through).
     static func export(into env: inout [String: String], project: String, preferenceKey: String) {
         env.removeValue(forKey: envKey)
-        if let s = slug(project: project, preferenceKey: preferenceKey) { env[envKey] = s }
+        env.removeValue(forKey: newConversationEnvKey)
+        if let s = slug(project: project, preferenceKey: preferenceKey) {
+            env[envKey] = s
+            // The owner's explicit "start a new conversation" (Antigravity fixes
+            // a persona at creation): one-shot, consumed by this start.
+            if consumeNewConversation(project: project, preferenceKey: preferenceKey) { env[newConversationEnvKey] = "1" }
+        }
+    }
+
+    // MARK: new-conversation choice (engines that fix a persona at creation)
+
+    static let newConversationEnvKey = "COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION"
+    /// Under the persona prefix so the existing keep-on-reset class and the
+    /// purge-with-the-tab sweep (the key contains the tab namespace) cover it.
+    static func newConversationKey(project: String, preferenceKey: String) -> String {
+        prefix + "newconv." + (preferenceKey.isEmpty ? project : preferenceKey)
+    }
+    static func setNewConversation(_ on: Bool, project: String, preferenceKey: String) {
+        let k = newConversationKey(project: project, preferenceKey: preferenceKey)
+        if on { TestPrefsOverride.defaults.set(true, forKey: k) } else { TestPrefsOverride.defaults.removeObject(forKey: k) }
+    }
+    static func consumeNewConversation(project: String, preferenceKey: String) -> Bool {
+        let k = newConversationKey(project: project, preferenceKey: preferenceKey)
+        let on = TestPrefsOverride.defaults.bool(forKey: k)
+        if on { TestPrefsOverride.defaults.removeObject(forKey: k) }
+        return on
     }
 
     /// Applies a pick: stores/clears the slug and, for a persona, sets the tab
@@ -170,13 +195,65 @@ enum ChatTabPersonaMenu {
         return .submenu(title: "Persona", items: items)
     }
 
+    /// Engines whose proxy delivers a persona (Go: PersonaDeliveryFor). A pick
+    /// on any other engine changes the tab Role only. Restart-resume engines
+    /// are queued through the same deferred restart as Claude.
+    static let personaEngines: Set<String> = ["claude", "gemini", "codex", "antigravity"]
+
+    static func restartsForPersona(engine: String) -> Bool { personaEngines.contains(engine) }
+
+    /// Engines that apply a persona only when a conversation is CREATED. A pick on
+    /// an open conversation there cannot apply, so the owner is offered an
+    /// explicit new conversation (history not carried) or leaves it unchanged.
+    static func fixesPersonaAtCreation(engine: String) -> Bool { engine == "antigravity" }
+
+    static let newConversationTitle = "Start a new conversation with this persona?"
+    static func newConversationDetail(personaTitle: String, engine: String) -> String {
+        ChatAgentPrefs.label(engine) + " fixes a persona when a conversation is created, so \(personaTitle) cannot be applied to this one. "
+            + "Starting a new conversation applies it, but this conversation's history is not carried over. "
+            + "Keeping this conversation leaves its current persona as it is."
+    }
+    static let newConversationStart = "Start new conversation"
+    static let newConversationKeep = "Keep this conversation"
     /// What the user is told after a pick. The next-turn timing is the contract.
-    static func feedback(_ option: ChatPersonaOption?, queued: Bool, loadout: String? = nil) -> String {
-        guard let option else { return "Persona cleared. Applies on your next message." }
+    /// `engine` is the tab's engine: where the proxy cannot deliver a persona the
+    /// notice says the tab is Role-only instead of implying instructions apply.
+    /// The exact enforcement grade is the engine's own, shown from its next
+    /// hello (startNotice), never predicted here.
+    static func feedback(_ option: ChatPersonaOption?, queued: Bool, loadout: String? = nil,
+                         engine: String = "claude") -> String {
+        guard let option else {
+            if fixesPersonaAtCreation(engine: engine) {
+                return "Persona cleared. " + ChatAgentPrefs.label(engine)
+                    + " keeps the persona this conversation was created with; start a new conversation to drop it (history is not carried)."
+            }
+            return "Persona cleared. Applies on your next message."
+        }
+        if fixesPersonaAtCreation(engine: engine) {
+            return "Persona: " + option.title + ". " + ChatAgentPrefs.label(engine)
+                + " fixes a persona when a conversation is created. This conversation keeps what it has unless you start a new one (history is not carried)."
+        }
+        if !restartsForPersona(engine: engine) {
+            return "Persona: " + option.title + ". " + ChatAgentPrefs.label(engine)
+                + " receives the Role only; the persona's instructions and tool limits are not sent."
+        }
         return "Persona: " + option.title + ". "
             + (queued ? "Applies on your next message; history is kept."
                       : "Applies from this tab's next chat start.")
             + (loadout.map { " Loadout: " + $0 + " (change it any time)." } ?? "")
+    }
+
+    /// The notice shown when a chat process starts with a persona: the engine's
+    /// own plain enforcement label (Go-computed, carried on the hello).
+    static func startNotice(title: String, label: String) -> String {
+        (title.isEmpty ? "" : title + ". ") + label
+    }
+
+    /// The tab chip tooltip lines for a persona (nil when the tab has none).
+    static func chipDetail(title: String?, label: String?) -> String? {
+        guard let title, !title.isEmpty else { return nil }
+        guard let label, !label.isEmpty else { return "Persona: " + title + ". Applies when the chat starts." }
+        return "Persona: " + title + "\n" + label
     }
 }
 

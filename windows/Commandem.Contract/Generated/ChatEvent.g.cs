@@ -226,6 +226,15 @@ public sealed record ChatEvent
     [JsonPropertyName("continuity_reason")]
     public string? ContinuityReason { get; init; }
 
+    [JsonPropertyName("persona")]
+    public string? Persona { get; init; }
+
+    [JsonPropertyName("persona_enforcement")]
+    public string? PersonaEnforcement { get; init; }
+
+    [JsonPropertyName("persona_label")]
+    public string? PersonaLabel { get; init; }
+
     [JsonPropertyName("transient")]
     public bool? Transient { get; init; }
 

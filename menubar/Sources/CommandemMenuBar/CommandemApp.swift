@@ -995,6 +995,7 @@ struct CommandemApp: App {
                     // Notifications pane opens and while all windows are
                     // closed, so the Dock/menu-bar badges behave like Mail.
                     model.notificationCenter.start(model: model)
+                    model.needsYouStore.startPolling(model: model)
                     // Render-storm watchdog (POLARIS_TRACE_RENDERS=1; no-op
                     // otherwise). Real-time surface is a background osascript
                     // notification (fires even while main is pegged); the flash

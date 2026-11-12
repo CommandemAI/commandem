@@ -1457,6 +1457,52 @@ enum Snapshot {
         }
     }
 
+    /// A Gemini CLI tab with a Persona and the enforcement label its hello
+    /// carries (Go: PersonaDeliveryFor), as the tab tooltip and the start notice
+    /// show it. The label strings are the Go engine's own sentences.
+    static func renderChatTabPersonaGeminiSamples(into dir: String) {
+        let enforced = "Persona: enforced. Gemini removes the tools the persona does not allow (whole tools only; commands inside an allowed tool and Gemini's other built-in tools are not limited), and the instructions can still be ignored by the model."
+        let oauth = "Persona: Role only. Gemini applies a persona only on the API-key route (set GEMINI_API_KEY); the Google sign-in route was rejected with Commandem's overlay, so the instructions and tool limits are not sent."
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let now = Date()
+        var tab = ChatTabStrip.Item(id: 1, title: "Gemini CLI", agent: "gemini", busy: false)
+        tab.personaDetail = ChatTabPersonaMenu.chipDetail(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced)
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "system",
+                text: ChatTabPersonaMenu.startNotice(title: "Strict Reviewer \u{00B7} Reviewer", label: enforced),
+                timestamp: now.addingTimeInterval(-120)),
+            CommandemChat.ChatMessage(role: "system",
+                text: "Second tab, signed in with Google: " + oauth, timestamp: now.addingTimeInterval(-60)),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-gemini-\(suffix)", into: dir, size: CGSize(width: 640, height: 470)) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        AgentIcon(agentIdentifier: "gemini", size: 14)
+                        Text("Gemini CLI").font(.system(size: 12, weight: .medium))
+                        Image(nsImage: MascotPersona.image(roleID: "reviewer", px: 18, dark: dark))
+                        Text("Strict Reviewer \u{00B7} Reviewer").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(dark ? Color(white: 0.16) : Color(white: 0.92))
+                    // The tab chip tooltip, drawn as the system tooltip shows it.
+                    Text(tab.helpText).font(.system(size: 11)).padding(8)
+                        .frame(maxWidth: 420, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(dark ? Color(white: 0.24) : Color.white).shadow(radius: 3, y: 1))
+                        .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+                    AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: messages.count, onShowAllHistory: {})
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderMascotPersonaSamples(into dir: String) {
         let roles = MascotPersona.roleIDs + ["unknown"]
         for dark in [false, true] {
@@ -2039,6 +2085,57 @@ enum Snapshot {
         }
     }
 
+    /// One needs-you list, three surfaces (Mission: one consistent needs-you
+    /// count). A project with a failing check appears in the sidebar line,
+    /// Home's card and its own Overview, all from one NeedsYouSummary. The
+    /// sidebar strip is a faithful copy of the window's filter + line (the
+    /// assembled window cannot render off-screen; make live-snapshots does).
+    static func renderNeedsYouConsistencySamples(into dir: String) {
+        let items = [
+            NextItemWire(id: "stalled:Pathem:claude:1", source: "stalled", kind: "stalled", project: "Pathem",
+                         reason: "stopped mid-job: the agent finished a step and nothing moved", age: "3h"),
+            NextItemWire(id: "check:Data Pipeline", source: "snapshot", kind: "check", project: "Data Pipeline",
+                         reason: "2 checks failing"),
+            NextItemWire(id: "attention:Relay-api", source: "snapshot", kind: "attention", project: "Relay-api",
+                         reason: "the last run ended with an error"),
+        ]
+        let source = NeedsYouSource.next(items, failed: [], muted: 0)
+        let m = fixtureModel()
+        let summary = NeedsYouStore(preview: source).currentSummary(model: m)
+        guard var overview = ProjectOverviewSnapshotData.samples(now: Date()).first.map({
+            ProjectOverviewModel.make($0.inputs, now: Date()) }),
+              let rows = OverviewNeeds.live(summary, project: "Data Pipeline") else { return }
+        overview.needsYou = rows
+        for dark in [true, false] {
+            let tag = dark ? "dark" : "light"
+            withAppearancePref(dark: dark) {
+                func page() -> AnyView {
+                    AnyView(VStack(alignment: .leading, spacing: Space.md) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("All").padding(.horizontal, 8)
+                                Text("Needs you").fontWeight(.semibold).padding(.horizontal, 8)
+                                Text("Active (4)").padding(.horizontal, 8)
+                            }
+                            if let line = summary.sidebarLine {
+                                Text(line).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(width: 260, alignment: .leading)
+                        NeedsYouPanel(model: m, onSelect: { _ in }, preview: source)
+                        ProjectOverviewContent(model: overview, width: 900)
+                    }
+                    .padding(Space.lg).frame(width: 940, alignment: .topLeading)
+                    .preferredColorScheme(dark ? .dark : .light))
+                }
+                let probe = NSHostingView(rootView: page())
+                probe.frame = CGRect(x: 0, y: 0, width: 940, height: 10)
+                shot("needsyou-consistency-\(tag)", into: dir,
+                     size: CGSize(width: 940, height: max(400, ceil(probe.fittingSize.height) + 24))) { page() }
+            }
+        }
+    }
+
     static func renderAll(into dir: String) {
 #if DEBUG
         renderGuidedCreatedDestination(into: dir)
@@ -2056,6 +2153,7 @@ enum Snapshot {
         renderOperatorNoteCards(into: dir)
         renderMascotPersonaSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
+        renderChatTabPersonaGeminiSamples(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
@@ -2063,6 +2161,7 @@ enum Snapshot {
         renderAgentInstallSamples(into: dir)
         renderAgentPickerSamples(into: dir)
         renderProjectOverviewSamples(into: dir)
+        renderNeedsYouConsistencySamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)
@@ -2948,6 +3047,14 @@ enum Snapshot {
         }
         if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
         else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
+        // The settings pane at its real in-window width (nav 190 + a 720 form):
+        // no label wraps and no popup value truncates.
+        for tab in ["agents", "chat", "appearance", "layout", "audio", "notifications", "system"] {
+            UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
+            shot("26g-settings-wide-\(tab)", into: dir, size: CGSize(width: 920, height: 900)) {
+                SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+            }
+        }
         UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
         trace("26a-settings-appearance")
         shot("26a-settings-appearance", into: dir, size: CGSize(width: 640, height: 900)) {
