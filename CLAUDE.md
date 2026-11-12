@@ -821,6 +821,7 @@ authority of their own; the Go-core tree below (`cmd/commandem/` +
   one agent working one Mission (`internal/operation`; was named "campaign"
   during P1, renamed per owner decision -- see docs/design-operation-runner.md
   section "Owner decisions, resolved" for the full trigger/evidence record).
+  App surface today: only `op plan` / `op plan --stage` (the plan sheet); the web `/api/dispatch` has `op-start` for a fleet node; `op start/status/report/integrate/pause/resume/adjust/stop` are CLI-only.
   `op plan` is a dry-run preview built from REAL data: eligible Missions
   (additive opt-in -- a project marks them via its own commandem.toml
   `[op]\nmissions = ["m-xxxxxxxx", ...]` table, least-invasive because it
@@ -2071,8 +2072,10 @@ section above or in `commandem <verb> -h`.
   health signal, not a cosmetic one; `daemon` foreground check-runner loop; `statusline` Claude Code
   statusLine provider (real subscription usage).
 
-Scale check (kept honest): the verb surface is now ~80 registered
-subcommands across ~50 verb files, well past what this doc enumerates.
+Scale check (kept honest): the verb surface has outgrown the old "~80
+subcommands across ~50 verb files" figure (2026-11-12: 405 non-test `.go`
+files in `cmd/commandem`, counted with `ls cmd/commandem/*.go | grep -vc
+_test`; count verbs from `commandem --help`, not from this doc).
 That growth is in scope (see "Scope evolution" under Scope boundary),
 but it pulled domain logic into `cmd/commandem`, which had drifted to ~2x
 the LOC of `internal/`. The `internal/health` and `internal/snapshot`
@@ -2339,7 +2342,7 @@ menubar/
 ├── Package.swift                               - SwiftPM manifest (macOS 14+)
 ├── build.sh                                     - swift build + .app wrap
 ├── Resources/Info.plist                         - LSUIElement=true (no Dock icon)
-├── Sources/CommandemMenuBar/                      - 89 files, ~24.5 kLOC
+├── Sources/CommandemMenuBar/                      - ~577 files (2026-11-12, `find ... -name '*.swift' | wc -l`)
 │   ├── CommandemApp.swift                          - @main App + MenuBarExtra
 │   ├── CommandemWindow.swift                       - main window + sidebar + detail nav (1,250 LOC)
 │   ├── CommandemChatPane.swift                     - chat prefs, session state, ChatPaneView
@@ -2362,7 +2365,7 @@ menubar/
 │   ├── FSEventsWatcher.swift / LoginItem.swift    - fs watcher + launch-at-login
 │   ├── Snapshot.swift                             - off-screen per-view snapshot harness (25 views; `make snapshots`)
 │   └── LiveSnapshot.swift                         - live assembled-window capture harness (`make live-snapshots`)
-└── Tests/CommandemMenuBarTests/                    - ~340 tests, 33 test files
+└── Tests/CommandemMenuBarTests/                    - ~873 test files (2026-11-12, same count)
 ```
 
 Build: `./menubar/build.sh release` → produces `menubar/.build/Commandem.app` (run with `open menubar/.build/Commandem.app`). For daily use, `./menubar/build.sh release install` also copies it to `/Applications/Commandem.app` — the durable location, so the Launch-at-Login registration and Dock icon survive rebuilds (the `.build/` dir is wiped each build). `LoginItem` self-heals: if the bundle moves, it re-points the SMAppService registration on next launch.
@@ -2642,7 +2645,7 @@ action-bar storm, the typing-lag grind, the 199MB queue-parse):**
     exception covers. Convert one of these only if a probe on THAT pane shows
     a delta.
 
-Migration trigger: **OVERSHOT** (~24.5 kLOC, 89 files; CommandemChatPane.swift
+Migration trigger: **OVERSHOT** (~577 Swift files as of 2026-11-12, ~205 kLOC; the sizes below date from the original ~89-file split; CommandemChatPane.swift
 is now the largest at ~1,730 LOC, then CommandemWindow.swift ~1,300 -- the old
 PolarisDialogs monolith was already split per-dialog). SwiftPM still builds
 hermetically + git-friendly. Migrate to Xcode only if the `.app` wrapping in
@@ -4032,7 +4035,10 @@ standard `brief` was held to):
 - **Declarative triggers (`internal/triggers` + `commandem triggers`)** —
   SANCTIONED, guarded; this is the one nearest the automation-platform line, so
   it is constrained hardest and recorded most carefully. It reacts ONLY to
-  commandem's own attention events (rules.Bucket) -- it invents no new event
+  commandem's own state -- attention events (rules.Bucket), threshold
+  crossings, and agent-run lifecycle events (run_started/finished/failed/
+  killed, awaiting_approval, budget_capped, verify_failed, read from the
+  run store; `internal/triggers/triggers.go` runEvents) -- it invents no new event
   source -- and its actions are a CLOSED set of existing commandem capabilities:
   notify, slack, or enqueue a PLAN-ONLY agent task. There is deliberately NO
   arbitrary-shell action and NO auto-EXECUTE: `enqueue` only stages work for
@@ -4389,8 +4395,8 @@ they're not silently overshot):
   moved to `internal/brief` in the same pass (shared by brief/queue/
   health). `control.go`/`web.go`'s byte-identical bearer-auth +
   token-bucket were deduped into `cmd/commandem/httpauth.go`.
-- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~24.5 kLOC across
-  89 files). The monolith (CommandemWindow.swift, once 4,235 LOC) was
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~205 kLOC across
+  ~577 files as of 2026-11-12; the figures here are the original split's). The monolith (CommandemWindow.swift, once 4,235 LOC) was
   extracted into four files (Window/ChatPane/Panes/Dialogs); the
   Dialogs file (~2,165 LOC, ~16 dialogs) was then split one-file-per-
   dialog (`a6fa9ec`) into 13 files + CommandemDialogsShared.swift, leaving

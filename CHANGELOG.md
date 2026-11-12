@@ -11,19 +11,34 @@ bundle -- so it stays correct even when this heading lags._
 
 ---
 
-> **DRAFT release proposal (2026-10-12) -- pending the owner's version pick.**
-> 3,688 commits have landed since v1.1.0 (~4.5 months); the per-bullet
-> `### Added` / `### Fixed` lists below only cover the first few weeks of
-> that window and are far behind. The curated summary immediately below is
-> a highlights-only pass over the FULL v1.1.0..HEAD range, grouped by
-> user-facing area. Full evidence (commit counts, conventional-commit
-> breakdown, breaking-change audit, candidate versions) lives in
-> `docs/release-proposal-2026-10-12.md`. **Recommended target: v1.2.0**
-> (alternative: v2.0.0, if the 2026-07-24 CLI-verb removals below should
-> read as SemVer-breaking rather than a disclosed prune). Not finalized --
-> do not tag from this section until the owner has chosen a version and
-> reviewed the grouping. The older itemized lists further down are kept
-> for reference and may be folded or dropped when the release is finalized.
+> **Unreleased. No version has been chosen and no tag exists.** Counts below
+> were measured at `5049bc6ac` (2026-11-12): 5,687 commits since v1.1.0
+> (2026-05-31), of which 3,336 are feat/fix/perf/refactor and 977 are
+> `docs(roadmap)` bookkeeping. The rest are docs, tests, research and merges.
+> The tool-computed bump is a major one (`commandem release Commandem`), driven
+> by three `!`-marked UI commits; it misses the four removed verbs below, which
+> were not marked `!`. The choice of version belongs to the owner. Background
+> and earlier analysis: `docs/release-proposal-2026-10-12.md`.
+
+### Highlights by theme
+
+- **Breaking and removed.** Four CLI verbs were removed on 2026-07-24 (`testgap`, `changelog`, `eval`, `verify-visual`; `scripts/gen-changelog.sh` now exists for changelog generation). Regenerate was removed from chat (Edit still rewinds). The document-style transcript is now the default chat renderer. The `@Observable` migration changed internal view-model plumbing.
+- **Agents and runtime.** `autopilot --agent` and `nudge` work with non-Claude agents under their native sandboxes; an experimental Grok adapter and Grok sign-in; governed agent-to-agent messaging (`a2a`); `op` operations (plan, start, integrate) with gate checks; an independent evaluator for autopilot, and `stalled` to list stuck sessions.
+- **Chat.** Document-transcript renderer (the fix for the most-frozen pane), refusal diagnostics, resume-pick, rewind and fork, @-file mentions and slash autocomplete, and conversation search across Claude, Codex and Gemini transcripts.
+- **Fleet, planning and roadmap.** Inbox, Notifications and Approvals consolidated into one Inbox destination; theaters (cross-project groups) in operation routing; Missions | Campaigns tabs and a News tab in the roadmap pane; GitHub issue sync for roadmap Missions.
+- **Accounts and profiles.** Isolated named accounts for Claude, Codex and Gemini; sign-in for each supported agent; `clis` health checkup across agent CLIs.
+- **Collaboration, sync and import.** Notes and comments with filesystem collaboration sync, a Matrix provider-neutral chat lifecycle, and import from other agents' history.
+- **Privacy and security.** `privacy show|scan|evaluate`, secret and identity release gates, hook-based `codescan` advisories, sandbox and egress-floor hardening.
+- **Performance and stability.** Streaming-tail isolation, document-form diff, log, roadmap and history panes, and RenderWatch hang and stall diagnostics.
+- **Platforms.** Windows cross-builds for amd64 and arm64 (`GOOS=windows go build ./...` passes, re-checked 2026-11-12); Windows runtime is not certified: a partial native Windows 11 ARM64 run (2026-10-15) passed several package suites and a version/projects/status smoke test, but many surfaces return explicit not-supported errors (see `docs/known-limitations.md`). An iOS app, a web client and Android groundwork are in the tree.
+- **Toolchain.** The `toolchain` line moved to go1.27.3 to clear GO-2026-6809 (crypto/x509).
+- **Docs and site.** Website rebuild and gallery, plus many design and measurement documents.
+
+Known limitations that ship with this release are in `docs/known-limitations.md`, including the unexplained intermittent full-run animation test failures (t-32ca8987) and the weekly-only Claude account behaviour.
+
+**Proposed appendix (not yet generated).** A full machine list at `docs/changelog-<version>-full.md`, produced from `commandem release Commandem --json` and filtered to feat, fix, perf and refactor only (excluding docs, test, merge, research, `docs(roadmap)` and capstone commits), grouped by scope and linked from this section. The generator's unfiltered `changelog_markdown` is over 5,000 lines and should not be pasted here.
+
+The itemized sections below are the earlier curated pass, grouped by area. They predate parts of the window and are kept for reference.
 
 ### Agents & runtime
 - Cross-agent guardrail parity continued: `autopilot --agent codex|gemini|antigravity|goose|local` now generalizes `commandem nudge` to non-claude agents, times watched Codex app-server turns, and lets an app-started runner survive quit via `--detach`.

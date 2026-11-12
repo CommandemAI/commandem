@@ -713,6 +713,15 @@ separate, explicit authorization step, mirroring `conduct`'s
 preview-then-`--execute` split and `swarm run <template>`'s
 preview-then-`--execute` split exactly.
 
+**Draft preview and saved-plan wording (`t-bd148e93`).** A plain `op plan`
+preview creates no operation record and retains its explicit instruction to
+use `--stage` to persist the plan. `op plan --stage` saves a Draft and names
+its exact saved ID; `op show` and `op report` render that saved plan.
+Because `StatusDraft` describes authorization rather than persistence, the
+shared footer says `DRAFT. Nothing authorized or spent.` Saving a Draft
+neither authorizes execution nor spends budget, and this wording changes no
+storage, authorization, dispatch or status semantics.
+
 ## 5. Quota awareness per account and provider
 
 This section states plainly what the rest of the design can promise and
