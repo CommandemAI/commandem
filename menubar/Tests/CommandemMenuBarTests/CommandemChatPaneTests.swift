@@ -155,17 +155,15 @@ final class CommandemChatPaneTests: XCTestCase {
         }
     }
 
-    func testChatModelPrefsFableAliasAndPinnedID() {
-        // claude 2.1.269 resolves the bare `fable` alias (to Fable 5.1), so it is
-        // offered like opus/sonnet/haiku; the full id stays as a compat entry
-        // (prefs written before the alias existed) that pins the older build.
-        XCTAssertTrue(ChatModelPrefs.all.contains("fable"),
-                      "the `fable` alias resolves in current claude -- offer it")
-        XCTAssertTrue(ChatModelPrefs.all.contains("claude-fable-5"),
-                      "the pinned full id must survive for prefs that stored it")
-        XCTAssertLessThan(ChatModelPrefs.all.firstIndex(of: "fable")!,
-                          ChatModelPrefs.all.firstIndex(of: "claude-fable-5")!,
-                          "the live alias is offered ahead of the pinned build")
+    func testChatModelPrefsKeepPinnedFableSelectionVerbatim() {
+        // Picker choices now come from the Go catalog (ClaudeModelCatalogTests
+        // pins that the bare `fable` alias is not injected). A pref stored with
+        // the pinned full id must still round-trip and keep its label.
+        let p = projName()
+        defer { defaults.removeObject(forKey: "commandem.chatModel.\(p)") }
+        ChatModelPrefs.setModel("claude-fable-5", for: p)
+        XCTAssertEqual(ChatModelPrefs.model(for: p), "claude-fable-5")
+        XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "Fable 5 (pinned)")
     }
 
     func testChatModelPrefsLabel() {

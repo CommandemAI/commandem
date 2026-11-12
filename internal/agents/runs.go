@@ -222,6 +222,9 @@ type AgentRun struct {
 	Reason          string `json:"reason,omitempty"`
 	Err             string `json:"err,omitempty"`
 	Unattended      bool   `json:"unattended,omitempty"`
+	// Posture records how the engine was actually run (mode used, what
+	// enforces its limits). Additive/omitempty: absent on older runs.
+	Posture *EnginePosture `json:"posture,omitempty"`
 	// Kind tags where the run came from: "conduct" | "orchestrate" for a
 	// cross-project fleet worker (registered by runAcrossProjects so the
 	// dispatch is queue-visible); empty for enqueue/ask-originated runs.

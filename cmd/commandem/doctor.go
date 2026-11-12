@@ -210,7 +210,7 @@ func geminiDepCheck() depCheck {
 	if ineligible, at := agents.GeminiIneligibleObservation(); ineligible {
 		return dep("gemini", depWarn, false,
 			"observed IneligibleTierError at "+at.UTC().Format(time.RFC3339)+" (consumer Google OAuth rejected for this CLI's free tier)",
-			"migrate to Antigravity, or set GEMINI_API_KEY (Commandem selects it for its own turns without changing your Gemini settings)")
+			"migrate to Antigravity, or set GEMINI_API_KEY (Commandem selects it for its own turns without changing your Gemini CLI settings)")
 	}
 	if exhausted, at := agents.GeminiQuotaObservation(); exhausted {
 		return dep("gemini", depWarn, false,

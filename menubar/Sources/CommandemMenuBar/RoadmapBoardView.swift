@@ -29,6 +29,12 @@ final class OperationBoardSelectionProbe {
 #endif
 
 struct RoadmapBoardView: View {
+    nonisolated static func partialSourceMessage(_ errors: [String: String]) -> String {
+        let details = errors.sorted { $0.key < $1.key }
+            .map { "\($0.key): \($0.value)" }.joined(separator: " · ")
+        return "Plan is partial: \(details)"
+    }
+
     // The Table tab's Project column width, shared by the header and every
     // row so they can never drift out of alignment. Was a bare 72 (trigger:
     // owner visual review of gallery/shots/23-plan-current.png, 2026-10-21):
@@ -359,6 +365,12 @@ struct RoadmapBoardView: View {
             .background(RoundedRectangle(cornerRadius: Radius.sm)
                 .fill(Color.secondary.opacity(0.10)))
     }
+    private var demoPlan: Bool { SeededDemoWorkspace.active }
+    private var presentedSourceErrors: [String: String] {
+        PlanDemoPresentation.sourceErrors(sourceErrors, demo: demoPlan)
+    }
+    private var showStepColumn: Bool { !demoPlan }
+
     private var planSortMenu: some View {
         Group {
             if let project = projectScope {
@@ -371,7 +383,7 @@ struct RoadmapBoardView: View {
                 RoadmapSortMenuView(mode: Binding(
                     get: { planSort },
                     set: { planSortRaw = $0.rawValue }), iconOnly: true,
-                    stepUnavailable: !stepsAvailable)
+                    stepUnavailable: !stepsAvailable || !showStepColumn)
             }
         }
     }
@@ -489,7 +501,7 @@ struct RoadmapBoardView: View {
             if !inProject, planContextState == .available && !activeNow.isEmpty {
                 ActiveNowSection(items: activeNow, onAction: openActive)
             }
-            if !inProject, planContextState == .available && (!capacityRows.isEmpty || !resourceCapacityRows.isEmpty) { capacityStrip }
+            if !inProject, !demoPlan, planContextState == .available && (!capacityRows.isEmpty || !resourceCapacityRows.isEmpty) { capacityStrip }
 
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
@@ -796,11 +808,15 @@ struct RoadmapBoardView: View {
                             : "Plan context is updating. Roadmap items are available.",
                          color: StatusPalette.info, dismiss: nil)
         }
-        if commentCountStates.values.contains(.pending) {
+        if demoPlan {
+            statusBanner(icon: "info.circle", message: PlanDemoPresentation.notice,
+                         color: StatusPalette.info, dismiss: nil)
+        }
+        if !demoPlan && commentCountStates.values.contains(.pending) {
             statusBanner(icon: "text.bubble", message: "Comment counts are updating.",
                          color: StatusPalette.info, dismiss: nil)
         }
-        if commentCountStates.values.contains(.unavailable) {
+        if !demoPlan && commentCountStates.values.contains(.unavailable) {
             statusBanner(icon: "text.bubble", message: "Some comment counts could not refresh; retained counts are from the last successful check.",
                          color: StatusPalette.warn, dismiss: nil)
         }
@@ -819,12 +835,10 @@ struct RoadmapBoardView: View {
                             ? "Plan context is unavailable. The Week filter is not applied."
                             : "Plan context is unavailable; attention and capacity are not checked.",
                          color: StatusPalette.warn, dismiss: nil)
-        } else if planContextState == .available && !sourceErrors.isEmpty {
-            let details = sourceErrors.sorted { $0.key < $1.key }
-                .map { "\($0.key): \($0.value)" }.joined(separator: " · ")
+        } else if planContextState == .available && !presentedSourceErrors.isEmpty {
             statusBanner(
                 icon: "exclamationmark.triangle.fill",
-                message: "Plan is partial — \(details)", color: StatusPalette.warn,
+                message: Self.partialSourceMessage(presentedSourceErrors), color: StatusPalette.warn,
                 dismiss: nil)
         }
     }
@@ -1233,7 +1247,7 @@ struct RoadmapBoardView: View {
     private func tableRow(_ c: CommandemRoadmapBoard.Mission) -> some View {
         PlanTableLine(card: c, selected: selectedCardID == c.id,
                       operationSelected: isOperationSelected(c),
-                      commentCount: commentCount(c), actions: rowActions)
+                      commentCount: commentCount(c), actions: rowActions, showSteps: showStepColumn)
             .equatable()
     }
 
@@ -1632,7 +1646,9 @@ struct RoadmapBoardView: View {
             Text("Pri").frame(width: 26, alignment: .trailing)
             Text("Size").frame(width: 28, alignment: .leading)
             Text("Gate").frame(width: 52, alignment: .leading)
-            Text("Step").frame(width: PlanBoardSteps.columnWidth, alignment: .leading)
+            if showStepColumn {
+                Text("Step").frame(width: PlanBoardSteps.columnWidth, alignment: .leading)
+            }
             Text("Tasks").frame(width: 32, alignment: .trailing)
             Text("Due").frame(width: 48, alignment: .trailing)
         }
@@ -1704,13 +1720,13 @@ struct RoadmapBoardView: View {
                             .padding(.horizontal, Space.sm)
                     }
                 }
-                if planContextState == .available && !sourceErrors.isEmpty {
+                if planContextState == .available && !presentedSourceErrors.isEmpty {
                     Divider().padding(.vertical, Space.xs)
-                    Label("\(sourceErrors.count) source issue\(sourceErrors.count == 1 ? "" : "s")",
+                    Label("\(presentedSourceErrors.count) source issue\(presentedSourceErrors.count == 1 ? "" : "s")",
                           systemImage: "exclamationmark.triangle")
                         .font(.caption).foregroundStyle(StatusPalette.warn)
                         .padding(.horizontal, Space.sm)
-                        .help(sourceErrors.sorted { $0.key < $1.key }
+                        .help(presentedSourceErrors.sorted { $0.key < $1.key }
                             .map { "\($0.key): \($0.value)" }.joined(separator: "\n"))
                 }
             }
@@ -2464,6 +2480,13 @@ struct RoadmapBoardView: View {
         if !projects.isEmpty && taskDetailsUnavailable != unavailable { taskDetailsUnavailable = unavailable }
         ports.publish?(refreshPublication)
 
+        if demoPlan {
+            // Counts remain unknown; do not invoke an intentionally unavailable
+            // demo command or replace an unknown count with a fabricated zero.
+            if !commentCountStates.isEmpty { commentCountStates = [:] }
+            ports.publish?(refreshPublication)
+            return
+        }
         let targets = commentTargets(shown)
         let commentProjects = CommandemRoadmapBoard.commentProjects(
             missions: shown.missions, campaigns: shown.campaigns)
@@ -2670,10 +2693,11 @@ struct PlanTableLine: View, Equatable {
     let operationSelected: Bool
     let commentCount: Int?
     let actions: PlanRowActions
+    var showSteps = true
 
     static func == (l: PlanTableLine, r: PlanTableLine) -> Bool {
         l.card == r.card && l.selected == r.selected && l.operationSelected == r.operationSelected
-            && l.commentCount == r.commentCount && l.actions === r.actions
+            && l.commentCount == r.commentCount && l.actions === r.actions && l.showSteps == r.showSteps
     }
 
     var body: some View {
@@ -2683,7 +2707,7 @@ struct PlanTableLine: View, Equatable {
                     actions.setOperationSelection(card, $0)
                 }
                 .frame(width: 28)
-                PlanTableRow(card: card, selected: selected, commentCount: commentCount,
+                PlanTableRow(card: card, selected: selected, commentCount: commentCount, showSteps: showSteps,
                              onSelect: { actions.select(card.id) },
                              onComment: { actions.comment(card) },
                              onTogglePin: { actions.togglePin(card) })
@@ -2697,6 +2721,7 @@ private struct PlanTableRow: View {
     let card: CommandemRoadmapBoard.Mission
     let selected: Bool
     let commentCount: Int?
+    let showSteps: Bool
     let onSelect: () -> Void
     let onComment: () -> Void
     let onTogglePin: () -> Void
@@ -2731,10 +2756,12 @@ private struct PlanTableRow: View {
                     .frame(width: 52, alignment: .leading)
                 // One plain Text over a string built from constants: no
                 // AttributedString, no per-row view. Absent step = "—".
-                Text(PlanBoardSteps.label(card.step))
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .frame(width: PlanBoardSteps.columnWidth, alignment: .leading).lineLimit(1)
-                    .help(PlanBoardSteps.help(card.step))
+                if showSteps {
+                    Text(PlanBoardSteps.label(card.step))
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .frame(width: PlanBoardSteps.columnWidth, alignment: .leading).lineLimit(1)
+                        .help(PlanBoardSteps.help(card.step))
+                }
                 if let done = card.tasksDone, let total = card.tasksTotal, total > 0 {
                     Text("\(done)/\(total)").font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
@@ -3453,6 +3480,20 @@ struct OperationMissionToggle: View {
             .help(item == nil
                   ? "This Mission needs a stable ID and project root before it can be selected."
                   : "Include this Mission in an Operation preview. Nothing is queued or started.")
+    }
+}
+
+/// Presentation only: intentional demo omissions are named once; real source
+/// errors remain warnings, and ordinary Plan keeps every existing warning.
+enum PlanDemoPresentation {
+    static let notice = "Resources, account usage and comments are not available in this demo. Inbox excludes PR reviews. Seeded status is not a passed check."
+    static func sourceErrors(_ errors: [String: String], demo: Bool) -> [String: String] {
+        guard demo else { return errors }
+        return errors.filter { key, value in
+            if (key == "usage" || key == "resources") && value == "Not available in demo" { return false }
+            if key == "inbox" && value == "PR reviews omitted from Plan; use commandem inbox to request PR reviews." { return false }
+            return true
+        }
     }
 }
 

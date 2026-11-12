@@ -57,9 +57,11 @@ func (e EvaluationReceipt) MarshalJSON() ([]byte, error) {
 }
 
 type Receipt struct {
-	Agent   string `json:"agent,omitempty"`
-	Role    string `json:"role,omitempty"`
-	Account string `json:"account,omitempty"`
+	// Posture is the engine posture the run actually used (additive).
+	Posture *EnginePosture `json:"posture,omitempty"`
+	Agent   string         `json:"agent,omitempty"`
+	Role    string         `json:"role,omitempty"`
+	Account string         `json:"account,omitempty"`
 	// AccountSource is flag|role|stored|env|default: how the Profile above
 	// was selected. Additive/omitempty.
 	AccountSource string `json:"account_source,omitempty"`

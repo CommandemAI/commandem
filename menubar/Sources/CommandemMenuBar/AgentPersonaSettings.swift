@@ -325,9 +325,15 @@ struct AgentPersonaSettingsPane: View {
                                   model: model, request: request)
         }
         .sheet(isPresented: $showBuilder) {
-            AgentBuilderSheet(project: project, commandemPath: commandemPath,
-                             existingAgents: model.agents) {
-                Task { await model.reload(path: commandemPath, project: project) }
+            if LiveSnapshot.enabled && LiveSnapshot.agentBuilderEditFixture {
+                // Live harness only: the real assembled window with the Edit
+                // tab open on an unsaved change (fixture data, no CLI writes).
+                LiveSnapshot.agentBuilderEditSheet()
+            } else {
+                AgentBuilderSheet(project: project, commandemPath: commandemPath,
+                                 existingAgents: model.agents) {
+                    Task { await model.reload(path: commandemPath, project: project) }
+                }
             }
         }
         .alert("Delete persona?", isPresented: Binding(
@@ -340,7 +346,7 @@ struct AgentPersonaSettingsPane: View {
                 pendingDelete = nil
             }
         } message: {
-            Text("This removes \(pendingDelete?.name ?? "")'s .claude/agents file. This cannot be undone.")
+            Text("This removes \(pendingDelete?.name ?? "")'s .claude/agents file and, if it was built in the Agent Builder, its definition and every other file Commandem generated from it. Files written by hand are left in place. This cannot be undone.")
         }
     }
 

@@ -34,6 +34,9 @@ public sealed record AgentCatalogEntry
     [JsonPropertyName("label")]
     public string Label { get; init; } = "";
 
+    [JsonPropertyName("summary")]
+    public string? Summary { get; init; }
+
     [JsonPropertyName("models")]
     public AgentCatalogModels Models { get; init; } = new();
 }

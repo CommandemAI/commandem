@@ -119,14 +119,18 @@ struct AgentValidateResult: Decodable, Equatable {
         var valid: Bool = false
         var error: String = ""
         var claims: Int = 0
+        /// Round 1 (additive Go field `missing`): the declared gate file does
+        /// not exist yet. Not an error.
+        var missing: Bool = false
 
-        enum CodingKeys: String, CodingKey { case path, valid, error, claims }
+        enum CodingKeys: String, CodingKey { case path, valid, error, claims, missing }
 
-        init(path: String, valid: Bool = false, error: String = "", claims: Int = 0) {
+        init(path: String, valid: Bool = false, error: String = "", claims: Int = 0, missing: Bool = false) {
             self.path = path
             self.valid = valid
             self.error = error
             self.claims = claims
+            self.missing = missing
         }
 
         init(from decoder: Decoder) throws {
@@ -135,20 +139,33 @@ struct AgentValidateResult: Decodable, Equatable {
             valid = try c.decodeIfPresent(Bool.self, forKey: .valid) ?? false
             error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
             claims = try c.decodeIfPresent(Int.self, forKey: .claims) ?? 0
+            missing = try c.decodeIfPresent(Bool.self, forKey: .missing) ?? false
         }
     }
     let slug: String
     let valid: Bool
     var error: String = ""
     var gate: Gate? = nil
+    /// Round 1: `none|ready|not_set_up|invalid` (AgentDefOutcomeCheckVocab);
+    /// "" from a binary that predates the field.
+    var outcomeCheck: String = ""
+    /// Round 1: the command that sets up a not_set_up outcome check.
+    var nextStep: String = ""
 
-    enum CodingKeys: String, CodingKey { case slug, valid, error, gate }
+    enum CodingKeys: String, CodingKey {
+        case slug, valid, error, gate
+        case outcomeCheck = "outcome_check"
+        case nextStep = "next_step"
+    }
 
-    init(slug: String, valid: Bool, error: String = "", gate: Gate? = nil) {
+    init(slug: String, valid: Bool, error: String = "", gate: Gate? = nil,
+        outcomeCheck: String = "", nextStep: String = "") {
         self.slug = slug
         self.valid = valid
         self.error = error
         self.gate = gate
+        self.outcomeCheck = outcomeCheck
+        self.nextStep = nextStep
     }
 
     init(from decoder: Decoder) throws {
@@ -157,6 +174,27 @@ struct AgentValidateResult: Decodable, Equatable {
         valid = try c.decode(Bool.self, forKey: .valid)
         error = try c.decodeIfPresent(String.self, forKey: .error) ?? ""
         gate = try c.decodeIfPresent(Gate.self, forKey: .gate)
+        outcomeCheck = try c.decodeIfPresent(String.self, forKey: .outcomeCheck) ?? ""
+        nextStep = try c.decodeIfPresent(String.self, forKey: .nextStep) ?? ""
+    }
+}
+
+/// What the sheet shows for a validation: a distinct middle state so a gate
+/// file that simply has not been written yet is never painted as INVALID.
+/// Pure so the decision is unit-testable without a view.
+enum AgentValidationStatus: Equatable {
+    case ready(checks: [String])
+    case outcomeNotSetUp(nextStep: String)
+    case invalid(String)
+
+    init(_ v: AgentValidateResult) {
+        if !v.valid {
+            self = .invalid(v.error.isEmpty ? (v.gate?.error.isEmpty == false ? v.gate!.error : "invalid") : v.error)
+        } else if v.outcomeCheck == AgentDefOutcomeCheckVocab.notSetUp.rawValue || v.gate?.missing == true {
+            self = .outcomeNotSetUp(nextStep: v.nextStep)
+        } else {
+            self = .ready(checks: ["schema", "fleet policy"] + (v.gate != nil ? ["outcome check"] : []))
+        }
     }
 }
 
@@ -209,13 +247,23 @@ struct AgentCompileResult: Decodable, Equatable {
         let target: String
         var files: [File] = []
         var warnings: [Warning] = []
+        /// Round 1 (additive): the agent is incompatible with this engine, so
+        /// nothing was compiled for it. `skipReason` is the CLI's plain why.
+        var skipped: Bool = false
+        var skipReason: String = ""
 
-        enum CodingKeys: String, CodingKey { case target, files, warnings }
+        enum CodingKeys: String, CodingKey {
+            case target, files, warnings, skipped
+            case skipReason = "skip_reason"
+        }
 
-        init(target: String, files: [File] = [], warnings: [Warning] = []) {
+        init(target: String, files: [File] = [], warnings: [Warning] = [],
+            skipped: Bool = false, skipReason: String = "") {
             self.target = target
             self.files = files
             self.warnings = warnings
+            self.skipped = skipped
+            self.skipReason = skipReason
         }
 
         init(from decoder: Decoder) throws {
@@ -223,6 +271,8 @@ struct AgentCompileResult: Decodable, Equatable {
             target = try c.decode(String.self, forKey: .target)
             files = try c.decodeIfPresent([File].self, forKey: .files) ?? []
             warnings = try c.decodeIfPresent([Warning].self, forKey: .warnings) ?? []
+            skipped = try c.decodeIfPresent(Bool.self, forKey: .skipped) ?? false
+            skipReason = try c.decodeIfPresent(String.self, forKey: .skipReason) ?? ""
         }
     }
     let slug: String
@@ -233,6 +283,7 @@ struct AgentCompileResult: Decodable, Equatable {
     /// line -- the per-target DiffDoc breakdown is U2's job.
     var warningCount: Int { targets.reduce(0) { $0 + $1.warnings.count } }
     var fileCount: Int { targets.reduce(0) { $0 + $1.files.count } }
+    var skippedTargets: [Target] { targets.filter(\.skipped) }
 
     enum CodingKeys: String, CodingKey { case slug, applied, targets }
 
@@ -301,14 +352,19 @@ struct AgentImportResult: Decodable, Equatable {
     let name: String
     var applied: Bool = false
     var mapping: [AgentImportMappingRow] = []
+    /// Round 1 (additive): an agent with this slug already exists, so
+    /// `--import --apply` refuses unless `--force` is passed.
+    var exists: Bool = false
 
-    enum CodingKeys: String, CodingKey { case slug, name, applied, mapping }
+    enum CodingKeys: String, CodingKey { case slug, name, applied, mapping, exists }
 
-    init(slug: String, name: String, applied: Bool = false, mapping: [AgentImportMappingRow] = []) {
+    init(slug: String, name: String, applied: Bool = false, mapping: [AgentImportMappingRow] = [],
+        exists: Bool = false) {
         self.slug = slug
         self.name = name
         self.applied = applied
         self.mapping = mapping
+        self.exists = exists
     }
 
     init(from decoder: Decoder) throws {
@@ -317,7 +373,55 @@ struct AgentImportResult: Decodable, Equatable {
         name = try c.decode(String.self, forKey: .name)
         applied = try c.decodeIfPresent(Bool.self, forKey: .applied) ?? false
         mapping = try c.decodeIfPresent([AgentImportMappingRow].self, forKey: .mapping) ?? []
+        exists = try c.decodeIfPresent(Bool.self, forKey: .exists) ?? false
     }
+}
+
+/// `agents <project> --check-name <name> --json`'s `name_check` object. The
+/// CLI normalizes the typed name exactly like `--create` ("My Reviewer" and
+/// my-reviewer are one agent), so the app never re-implements the slug rules.
+struct AgentNameCheck: Decodable, Equatable {
+    let name: String
+    var slug: String = ""
+    var valid: Bool = false
+    var exists: Bool = false
+    /// "definition" or "legacy" when `exists`.
+    var kind: String = ""
+
+    init(name: String, slug: String = "", valid: Bool = false, exists: Bool = false, kind: String = "") {
+        self.name = name
+        self.slug = slug
+        self.valid = valid
+        self.exists = exists
+        self.kind = kind
+    }
+
+    enum CodingKeys: String, CodingKey { case name, slug, valid, exists, kind }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        slug = try c.decodeIfPresent(String.self, forKey: .slug) ?? ""
+        valid = try c.decodeIfPresent(Bool.self, forKey: .valid) ?? false
+        exists = try c.decodeIfPresent(Bool.self, forKey: .exists) ?? false
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? ""
+    }
+
+    /// The inline message shown under the Name field, nil when the name is
+    /// usable and free. Pure for unit tests.
+    var message: String? {
+        if !valid { return "\u{201c}\(name)\u{201d} is not a usable agent name. Use letters or digits." }
+        if exists {
+            return "An agent named \u{201c}\(slug)\u{201d} already exists in this project. Pick a different name."
+        }
+        return nil
+    }
+    var blocksCreate: Bool { !valid || exists }
+}
+
+private struct AgentNameCheckWire: Decodable {
+    let nameCheck: AgentNameCheck
+    enum CodingKeys: String, CodingKey { case nameCheck = "name_check" }
 }
 
 private struct AgentImportWire: Decodable {
@@ -389,6 +493,28 @@ final class AgentBuilderModel {
     /// Deploy tab.
     private(set) var deployPreviewSlug = ""
 
+    // Round 1 (owner's-eye review fixes).
+    /// The latest `--check-name` answer and the exact typed text it answers,
+    /// so a stale answer for an older keystroke is never shown for the new one.
+    private(set) var nameCheck: AgentNameCheck? = nil
+    private(set) var nameCheckedText = ""
+    private var nameCheckGeneration = 0
+
+    /// The draft `--export --to outcome-gate` prints (stdout-only, unreviewed).
+    private(set) var loadingGateDraft = false
+    private(set) var gateDraft = ""
+    private(set) var gateDraftSlug = ""
+    private(set) var gateDraftError = ""
+
+    /// The CLI's plain error for a compile preview that could not be built
+    /// (shown verbatim instead of an endless spinner).
+    private(set) var compileError = ""
+
+    private(set) var renaming = false
+    private(set) var deleting = false
+    private(set) var lifecycleError = ""
+
+    private var gateDraftGeneration = 0
     private var generation = 0
     private var sourceGeneration = 0
     private var managedExportGeneration = 0
@@ -412,6 +538,17 @@ final class AgentBuilderModel {
         self.validation = validation
         self.compilePreview = compilePreview
     }
+
+    /// Snapshot-harness seeding: a `--check-name` answer.
+    func seedNameCheck(_ check: AgentNameCheck, text: String) {
+        nameCheck = check
+        nameCheckedText = text
+    }
+    func seedGateDraft(_ text: String, slug: String) {
+        gateDraft = text
+        gateDraftSlug = slug
+    }
+    func seedLifecycleError(_ text: String) { lifecycleError = text }
 
     /// Snapshot-harness seeding: the Raw tab's two read-only texts, with no
     /// CLI round trip.
@@ -522,15 +659,23 @@ final class AgentBuilderModel {
     /// planned files without writing any engine target.
     func compile(path: String?, project: String, slug: String,
                 engine: String = "all") async -> AgentCompileResult? {
-        guard let path else { return nil }
+        await compileOutcome(path: path, project: project, slug: slug, engine: engine).result
+    }
+
+    /// `compile` plus the CLI's plain refusal text when it produced no plan
+    /// (an explicit engine the agent cannot compile for, an invalid
+    /// definition), so the Compile tab can show it verbatim.
+    func compileOutcome(path: String?, project: String, slug: String,
+                        engine: String = "all") async -> (result: AgentCompileResult?, error: String) {
+        guard let path else { return (nil, "") }
         var args = ["agents", project, "--compile", slug, "--json"]
         if !engine.isEmpty, engine != "all" { args += ["--engine", engine] }
         let result = await CommandemExec.capture(commandemPath: path, args)
         guard let data = result.output.data(using: .utf8),
               let wire = decodeJSON(AgentCompileWire.self, from: data, context: "agent-compile") else {
-            return nil
+            return (nil, Self.plainLanguageError(result, fallback: "Previewing the compile failed."))
         }
-        return wire.compile
+        return (wire.compile, "")
     }
 
     /// Loads the Raw tab's LOCAL definition text: the exact on-disk bytes of
@@ -697,12 +842,16 @@ final class AgentBuilderModel {
     /// calls it from an explicit confirmed action.
     @discardableResult
     func applyImport(path: String?, project: String, file: String,
-                     nameOverride: String = "", encoding: String = "") async -> Bool {
+                     nameOverride: String = "", encoding: String = "",
+                     force: Bool = false) async -> Bool {
         guard let path, !applyingImport else { return false }
         applyingImport = true
         applyImportError = ""
         defer { applyingImport = false }
         var args = ["agents", project, "--import", file, "--apply", "--json"]
+        // `--force` only ever rides along after the owner confirmed replacing
+        // an existing agent in the overwrite prompt; the CLI refuses without it.
+        if force { args.append("--force") }
         if !nameOverride.isEmpty { args += ["--name", nameOverride] }
         if !encoding.isEmpty { args += ["--encoding", encoding] }
         let result = await CommandemExec.capture(commandemPath: path, args)
@@ -719,6 +868,104 @@ final class AgentBuilderModel {
         return true
     }
 
+    /// Debounce-free core of the inline name-collision message: ONE
+    /// `agents <project> --check-name <name> --json` call (read-only, runs off
+    /// the main thread via CommandemExec). The view debounces by cancelling
+    /// and restarting its `.task(id:)`; `nameCheckGeneration` additionally
+    /// guarantees a slow answer for an older keystroke never lands on a newer
+    /// one. Never called from a render path.
+    func checkName(path: String?, project: String, name: String) async {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        nameCheckGeneration += 1
+        let request = nameCheckGeneration
+        guard let path, !trimmed.isEmpty else {
+            nameCheck = nil
+            nameCheckedText = ""
+            return
+        }
+        let result = await CommandemExec.capture(commandemPath: path,
+            ["agents", project, "--check-name", trimmed, "--json"])
+        guard request == nameCheckGeneration, !Task.isCancelled else { return }
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let wire = decodeJSON(AgentNameCheckWire.self, from: data, context: "agent-check-name") else {
+            // An older binary (no --check-name) or a transient failure: say
+            // nothing rather than block Create on a check we could not run.
+            nameCheck = nil
+            nameCheckedText = ""
+            return
+        }
+        nameCheck = wire.nameCheck
+        nameCheckedText = trimmed
+    }
+
+    /// The check answers THIS typed text (never a previous keystroke's).
+    func nameCheck(for typed: String) -> AgentNameCheck? {
+        let trimmed = typed.trimmingCharacters(in: .whitespaces)
+        guard let nameCheck, nameCheckedText == trimmed else { return nil }
+        return nameCheck
+    }
+
+    /// Next step for a not-set-up outcome check: the existing stdout-only
+    /// outcome-gate DRAFT (`--export --to outcome-gate`). Writes nothing; the
+    /// owner reviews the draft and saves it where the agent's gate path points.
+    func loadGateDraft(path: String?, project: String, slug: String) async {
+        guard let path else { return }
+        gateDraftGeneration += 1
+        let request = gateDraftGeneration
+        loadingGateDraft = true
+        gateDraft = ""
+        gateDraftError = ""
+        let result = await CommandemExec.capture(commandemPath: path,
+            ["agents", project, "--export", slug, "--to", "outcome-gate"])
+        guard request == gateDraftGeneration else { return }
+        loadingGateDraft = false
+        guard result.ok else {
+            gateDraftSlug = ""
+            gateDraftError = Self.plainLanguageError(result, fallback: "Drafting the outcome check failed.")
+            return
+        }
+        gateDraft = result.output
+        gateDraftSlug = slug
+    }
+
+    /// Rename through the CLI's definition-aware `--rename`: it moves the
+    /// definition and every Commandem-generated compiled file together and
+    /// leaves hand-authored files alone. Refusals change nothing and arrive
+    /// as plain sentences, shown verbatim.
+    @discardableResult
+    func rename(path: String?, project: String, slug: String, to newName: String) async -> Bool {
+        guard let path, !renaming, !deleting else { return false }
+        renaming = true
+        lifecycleError = ""
+        defer { renaming = false }
+        let result = await CommandemExec.capture(commandemPath: path,
+            ["agents", project, "--rename", slug, "--to", newName])
+        guard result.ok else {
+            lifecycleError = Self.plainLanguageError(result, fallback: "Renaming the agent failed.")
+            return false
+        }
+        return true
+    }
+
+    /// Delete through the CLI's definition-aware `--delete`: the definition
+    /// plus every Commandem-generated compiled file; hand-authored files stay.
+    @discardableResult
+    func delete(path: String?, project: String, slug: String) async -> Bool {
+        guard let path, !renaming, !deleting else { return false }
+        deleting = true
+        lifecycleError = ""
+        defer { deleting = false }
+        let result = await CommandemExec.capture(commandemPath: path,
+            ["agents", project, "--delete", slug])
+        guard result.ok else {
+            lifecycleError = Self.plainLanguageError(result, fallback: "Deleting the agent failed.")
+            return false
+        }
+        return true
+    }
+
+    func clearLifecycleError() { lifecycleError = "" }
+
     /// Loads (or refreshes) the Compile tab's dry-run preview for an
     /// arbitrary slug -- used when the Inspector is showing an EXISTING
     /// agent (a template-created one already gets its first preview inline
@@ -727,9 +974,11 @@ final class AgentBuilderModel {
     func loadCompilePreview(path: String?, project: String, slug: String, engine: String = "all") async {
         compileGeneration += 1
         let request = compileGeneration
-        let result = await compile(path: path, project: project, slug: slug, engine: engine)
+        compileError = ""
+        let outcome = await compileOutcome(path: path, project: project, slug: slug, engine: engine)
         guard request == compileGeneration else { return }
-        compilePreview = result
+        compilePreview = outcome.result
+        compileError = outcome.error
     }
 
     /// The explicit, separate write action a compile PREVIEW (dry-run,
@@ -771,12 +1020,10 @@ final class AgentBuilderModel {
         if raw.contains("is refused inside an unattended agent run") {
             return "Agent definitions can only be created from this interactive session, not an automated run."
         }
-        if raw.contains("already exists in") {
-            return "An agent with that name already exists in this project. Pick a different name, or edit the existing one from Personas."
-        }
-        if raw.contains("is for a definition with no imported Managed object") {
-            return "This agent was already imported from Managed Agents, so it has a Managed object already. Use the Export tab above instead of Deploy."
-        }
+        // Every other refusal (name already taken, import would replace an
+        // agent, incompatible engine, Managed export/deploy) is already a
+        // plain sentence with its next step as of the Round 1 CLI fixes, so
+        // it is shown verbatim below, not paraphrased here.
         var text = raw
         let prefix = "commandem: "
         if text.hasPrefix(prefix) { text.removeFirst(prefix.count) }

@@ -811,7 +811,9 @@ struct CommandemApp: App {
                     Label("Harbor · Demo workspace", systemImage: "theatermasks")
                         .font(.callout.weight(.semibold))
                     Spacer()
-                    Text("Fictional projects · Real local planning and Git · Providers disabled")
+                    Text(SeededDemoWorkspace.context?.simulation == nil
+                        ? "Fictional projects · Real local planning and Git · Providers disabled"
+                        : "Simulated agents · no provider usage")
                         .font(.caption)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 7)
@@ -974,7 +976,12 @@ struct CommandemApp: App {
                         s.start()
                         stream = s
                         CommandemStream.active = s
-                        return // no notifications, note delivery, automation or login item
+                        #if DEBUG
+                        if let demo = SeededDemoWorkspace.context, demo.simulation != nil {
+                            Task { await SeededDemoSimulationProbe.run(model: model, demo: demo) }
+                        }
+                        #endif
+                        return // no notifications, automation or login item; probe is separately admitted
                     }
                     // Ask for notification permission once + register the click
                     // handler, so attention notifications open Commandem instead
@@ -988,6 +995,7 @@ struct CommandemApp: App {
                     // Notifications pane opens and while all windows are
                     // closed, so the Dock/menu-bar badges behave like Mail.
                     model.notificationCenter.start(model: model)
+                    model.needsYouStore.startPolling(model: model)
                     // Render-storm watchdog (POLARIS_TRACE_RENDERS=1; no-op
                     // otherwise). Real-time surface is a background osascript
                     // notification (fires even while main is pegged); the flash

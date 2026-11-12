@@ -364,10 +364,7 @@ struct ComposerCommandMenu: View, Equatable {
             // 3. AGENT -- which engine drives this chat (claude/codex/gemini).
             items.append(.separator)
             items.append(.init(title: "Agent", isHeader: true))
-            for a in AgentModelPreferences.visibleAgents(selected: chatAgent) {
-                items.append(.init(title: ChatAgentPrefs.label(a),
-                                   checked: a == chatAgent) { chatAgent = a })
-            }
+            items.append(contentsOf: AgentPickerMenu.items(preferencesRaw: nil, selected: chatAgent) { chatAgent = $0 })
 
             if chatAgent != "claude" {
                 items.append(.separator)

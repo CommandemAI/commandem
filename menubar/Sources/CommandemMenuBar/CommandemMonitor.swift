@@ -438,9 +438,13 @@ enum CommandemMonitor {
             // Needs action means a CURRENT critical/warning signal; stale ones
             // stay reachable in their own scope and under the Stale filter.
             // A skipped health check failed nothing, so it needs no action.
+            // ACTIONABLE only: a project-health finding is an engineering-hygiene
+            // audit (its own Projects scope; a project that truly needs you has
+            // an "attention" signal), and a provider that does not report a
+            // quota is "unknown", which is neutral, not something to act on.
             case .action: scopeMatch = !signal.isStaleNow(at: now) &&
                 (signal.severity == "critical" || signal.severity == "warning") &&
-                !(signal.kind == "project-health" && signal.state == "skip")
+                signal.kind != "project-health" && signal.state != "unknown"
             case .runs: scopeMatch = signal.source == "runs"
             case .providers: scopeMatch = signal.kind == "capacity" || signal.kind == "quota"
             case .privacy: scopeMatch = signal.kind == "privacy" || signal.source == "privacy"
