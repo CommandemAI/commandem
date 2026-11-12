@@ -2235,6 +2235,7 @@ struct ChatPaneView: View {
                 loadedDraftKey = key
             }
             consumePendingDraft()
+            if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
@@ -2313,6 +2314,7 @@ struct ChatPaneView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
             privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
         }

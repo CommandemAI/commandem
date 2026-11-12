@@ -1364,7 +1364,10 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             options: catalog.options) { option in
             ChatTabPersonaPrefs.apply(option, project: project, preferenceKey: key)
             let queued = ChatRegistry.shared.queuePersonaSwitch(project: project, preferenceKey: key)
-            report?(ChatTabPersonaMenu.feedback(option, queued: queued))
+            let loadout = option.flatMap {
+                ChatTabPersonaLoadout.request(for: $0, project: project, preferenceKey: key)
+            }
+            report?(ChatTabPersonaMenu.feedback(option, queued: queued, loadout: loadout))
         }], to: menu)
     }
 

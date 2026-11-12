@@ -39,6 +39,11 @@ func Validate(def Definition) error {
 	if def.Persona != nil && def.Persona.Role != "" && !contains(PersonaRoles(), def.Persona.Role) {
 		return fmt.Errorf("unknown persona role %q: use one of %s", def.Persona.Role, joinRoles(PersonaRoles()))
 	}
+	if def.Persona != nil {
+		if l := def.Persona.Loadout; !utf8.ValidString(l) || utf8.RuneCountInString(l) > MaxPersonaLoadoutChars || strings.ContainsAny(l, "\n\r\x00") {
+			return fmt.Errorf("persona loadout must be a single line of at most %d characters", MaxPersonaLoadoutChars)
+		}
+	}
 	switch def.Model.Effort {
 	case "", "low", "medium", "high", "xhigh", "max":
 	default:
@@ -151,6 +156,14 @@ func joinRoles(roles []PersonaRole) string {
 		parts[i] = string(r)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// PersonaLoadoutOf returns the declared default Loadout id/name, or "".
+func PersonaLoadoutOf(def Definition) string {
+	if def.Persona == nil {
+		return ""
+	}
+	return strings.TrimSpace(def.Persona.Loadout)
 }
 
 // PersonaRoleOf returns the declared persona role, or "" when none is set.

@@ -126,3 +126,89 @@ final class ChatTabPersonaTests: XCTestCase {
         XCTAssertFalse(ChatRegistry.shared.queuePersonaSwitch(project: "NoSuch", preferenceKey: "NoSuch\u{1}tab:9"))
     }
 }
+
+@MainActor
+final class ChatTabPersonaLoadoutTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suite = ""
+    private let ns = "P\u{1}tab:2"
+    private let modes = WorkModeStore.builtIns
+
+    override func setUp() {
+        super.setUp()
+        suite = "ChatTabPersonaLoadoutTests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        super.tearDown()
+    }
+
+    private func option(_ loadout: String) -> ChatPersonaOption {
+        ChatPersonaOption(slug: "reviewer", name: "Reviewer", role: "reviewer", source: "template", defaultLoadout: loadout)
+    }
+
+    func testAppliesTheDefaultLoadoutWhenTheTabHasNoneChosen() throws {
+        let first = try XCTUnwrap(modes.first(where: { $0.supportsPaneApplication }))
+        let name = ChatTabPersonaLoadout.request(for: option(first.name), project: "P", preferenceKey: ns,
+                                                 defaults: defaults, modes: modes)
+        XCTAssertEqual(name, first.name, "resolves by (case-insensitive) name")
+        let taken = ChatTabPersonaLoadout.consume(namespace: ns, defaults: defaults, modes: modes)
+        XCTAssertEqual(taken?.id, first.id)
+        XCTAssertNil(ChatTabPersonaLoadout.consume(namespace: ns, defaults: defaults, modes: modes), "consumed once")
+    }
+
+    func testResolvesByIdToo() throws {
+        let first = try XCTUnwrap(modes.first(where: { $0.supportsPaneApplication }))
+        XCTAssertNotNil(ChatTabPersonaLoadout.request(for: option(first.id), project: "P", preferenceKey: ns,
+                                                      defaults: defaults, modes: modes))
+    }
+
+    func testNeverOverridesALoadoutTheOwnerChose() throws {
+        let supported = modes.filter { $0.supportsPaneApplication }
+        let owner = try XCTUnwrap(supported.first), other = try XCTUnwrap(supported.dropFirst().first)
+        defaults.set(owner.id, forKey: WorkModeStore.paneActiveKey(ns))   // owner chose this
+        XCTAssertNil(ChatTabPersonaLoadout.request(for: option(other.id), project: "P", preferenceKey: ns,
+                                                   defaults: defaults, modes: modes))
+        XCTAssertNil(defaults.string(forKey: ChatTabPersonaLoadout.pendingPrefix + ns), "nothing queued")
+    }
+
+    func testAPersonaMayReplaceTheLoadoutAPersonaAppliedButNotAnOwnerPickAfterIt() throws {
+        let supported = modes.filter { $0.supportsPaneApplication }
+        let a = try XCTUnwrap(supported.first), b = try XCTUnwrap(supported.dropFirst().first)
+        // persona 1 applies A (pane key is written by the pane, markers by consume)
+        ChatTabPersonaLoadout.request(for: option(a.id), project: "P", preferenceKey: ns, defaults: defaults, modes: modes)
+        _ = ChatTabPersonaLoadout.consume(namespace: ns, defaults: defaults, modes: modes)
+        defaults.set(a.id, forKey: WorkModeStore.paneActiveKey(ns))
+        // persona 2 may replace it: the active Loadout is the persona's own
+        XCTAssertNotNil(ChatTabPersonaLoadout.request(for: option(b.id), project: "P", preferenceKey: ns,
+                                                      defaults: defaults, modes: modes))
+        _ = ChatTabPersonaLoadout.consume(namespace: ns, defaults: defaults, modes: modes)
+        defaults.set(a.id, forKey: WorkModeStore.paneActiveKey(ns)) // owner then picks A explicitly (differs from applied B)
+        XCTAssertNil(ChatTabPersonaLoadout.request(for: option(b.id), project: "P", preferenceKey: ns,
+                                                   defaults: defaults, modes: modes),
+                     "an owner pick after the persona's is respected")
+    }
+
+    func testNoDefaultOrUnknownOrRoutingOnlyLoadoutDoesNothing() {
+        XCTAssertNil(ChatTabPersonaLoadout.request(for: option(""), project: "P", preferenceKey: ns, defaults: defaults, modes: modes))
+        XCTAssertNil(ChatTabPersonaLoadout.request(for: option("no-such-loadout"), project: "P", preferenceKey: ns,
+                                                   defaults: defaults, modes: modes))
+        var routing = modes[0]; routing.applicationPolicy = .routingOnly
+        XCTAssertNil(ChatTabPersonaLoadout.request(for: option(routing.id), project: "P", preferenceKey: ns,
+                                                   defaults: defaults, modes: [routing]))
+    }
+
+    func testCatalogDecodesPersonaLoadoutAdditively() {
+        let t = #"{"templates":[{"slug":"reviewer","name":"Reviewer","persona_role":"reviewer","persona_loadout":"deep-research"},{"slug":"developer","name":"Developer","persona_role":"developer"}]}"#
+        let out = ChatPersonaCatalog.merge(templatesJSON: t, projectJSON: nil)
+        XCTAssertEqual(out.first(where: { $0.slug == "reviewer" })?.defaultLoadout, "deep-research")
+        XCTAssertEqual(out.first(where: { $0.slug == "developer" })?.defaultLoadout, "")
+    }
+
+    func testMarkerKeysAreClassifiedForReset() {
+        for p in [ChatTabPersonaLoadout.pendingPrefix, ChatTabPersonaLoadout.appliedPrefix] {
+            XCTAssertTrue(SettingsWindowView.resetKeepPrefixes.contains(where: { (p + "x").hasPrefix($0) }))
+        }
+    }
+}

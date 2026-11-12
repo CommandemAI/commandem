@@ -47,3 +47,20 @@ func TestResolveChatPersonaRefusals(t *testing.T) {
 		t.Fatal("unknown slug must error")
 	}
 }
+
+// persona.loadout surfaces additively in the lists the app reads.
+func TestAgentsListSurfacesPersonaLoadout(t *testing.T) {
+	dir := t.TempDir()
+	ad := filepath.Join(dir, ".commandem", "agents")
+	if err := os.MkdirAll(ad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := "schema = \"commandem.agent\"\nversion = 1\nname = \"Mine\"\nslug = \"mine\"\nsystem = \"s\"\n[persona]\nrole = \"tester\"\nloadout = \"deep-research\"\n"
+	if err := os.WriteFile(filepath.Join(ad, "mine.toml"), []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rows := loadAgentDefinitionRows(dir)
+	if len(rows) != 1 || rows[0].PersonaLoadout != "deep-research" {
+		t.Fatalf("rows=%+v", rows)
+	}
+}
