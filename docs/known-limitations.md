@@ -190,8 +190,9 @@ miss.
   model turn after this change has not been run. (3) The first fix removed a
   grant that, on 0.167.0, did not even allow `git commit` in a worktree
   (codex write-protects the workspace's own gitdir unless named); older codex
-  versions are unmeasured. Re-check with a real codex turn before dropping
-  the "verified on stand-in engines only" label for codex.
+  versions are unmeasured. A real codex run (2 turns, 2026-11-12, docs/data-real-engine-canary.md
+  addendum 2) confirmed /tmp, $TMPDIR and sibling-worktree writes are denied
+  while the workspace write and a commit work; one run is not a sweep.
 - **Fan-out claude workers get the per-invocation $5 `--max-budget-usd`, not
   the template/`--max-budget-usd` cap, on each turn.** Seen in a swarm worker
   argv (engine canary finding 7, 2026-11-12): with a 0.5 cap the argv still
