@@ -147,24 +147,26 @@ type Next struct {
 }
 
 type Debrief struct {
-	SchemaVersion  int      `json:"schema_version"`
-	RunID          string   `json:"run_id"`
-	Project        string   `json:"project"`
-	Kind           string   `json:"kind"`
-	MissionRef     string   `json:"mission_ref"`
-	AskedFor       AskedFor `json:"asked_for"`
-	Who            Who      `json:"who"`
-	StartedAt      string   `json:"started_at"`
-	EndedAt        string   `json:"ended_at"`
-	DurationSecond int64    `json:"duration_seconds"`
-	Result         Result   `json:"result"`
-	Gate           Gate     `json:"gate"`
-	Changes        Changes  `json:"changes"`
-	Cost           Cost     `json:"cost"`
-	Mission        Mission  `json:"mission"`
-	Evidence       Evidence `json:"evidence"`
-	FailureSummary []string `json:"failure_summary"`
-	Next           []Next   `json:"next"`
+	SchemaVersion int      `json:"schema_version"`
+	RunID         string   `json:"run_id"`
+	Project       string   `json:"project"`
+	Kind          string   `json:"kind"`
+	MissionRef    string   `json:"mission_ref"`
+	AskedFor      AskedFor `json:"asked_for"`
+	Who           Who      `json:"who"`
+	// Posture is how the engine was actually run; nil when never recorded.
+	Posture        *agents.EnginePosture `json:"posture,omitempty"`
+	StartedAt      string                `json:"started_at"`
+	EndedAt        string                `json:"ended_at"`
+	DurationSecond int64                 `json:"duration_seconds"`
+	Result         Result                `json:"result"`
+	Gate           Gate                  `json:"gate"`
+	Changes        Changes               `json:"changes"`
+	Cost           Cost                  `json:"cost"`
+	Mission        Mission               `json:"mission"`
+	Evidence       Evidence              `json:"evidence"`
+	FailureSummary []string              `json:"failure_summary"`
+	Next           []Next                `json:"next"`
 
 	branchConfirmed bool
 }
@@ -258,8 +260,12 @@ func Build(in Inputs) Debrief {
 		d.RunID, d.Project, d.Kind, d.MissionRef = run.RunID, run.Project, run.Kind, run.MissionRef
 		d.AskedFor.Task = Clip(run.Task, maxTask)
 		d.Who = Who{Agent: run.Agent, Model: run.Model, Effort: run.Effort, Account: run.Account}
+		d.Posture = run.Posture
 	}
 	if rc != nil {
+		if d.Posture == nil {
+			d.Posture = rc.Posture
+		}
 		if d.RunID == "" {
 			d.RunID = rc.RunID
 		}
