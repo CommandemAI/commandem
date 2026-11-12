@@ -44,7 +44,7 @@ type acpConfig struct {
 	// custom profile's acpagent.RoutingName ("acp:<name>") otherwise, so a
 	// shared grant is traceable to exactly which declared CLI earned it.
 	provider string
-	// display is the human label used in notices ("Gemini"; a custom
+	// display is the human label used in notices ("Gemini CLI"; a custom
 	// profile's acpagent.Profile.DisplayLabel() otherwise).
 	display string
 	// firstResponseTimeout, when positive, ends a turn whose CLI sends nothing
@@ -478,7 +478,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 	}
 	result, err = request(sessionMethod, sessionParams)
 	if err != nil {
-		if cfg.display == "Gemini" {
+		if cfg.display == "Gemini CLI" {
 			// ACP rejects an ineligible account at session/new with different
 			// wording from the headless path; record it the same way.
 			RecordGeminiIneligibleObservation(err.Error(), time.Now())

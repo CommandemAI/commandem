@@ -88,7 +88,7 @@ func clisCatalogFromFlags(flags *pflag.FlagSet, args []string, output, diagnosti
 		for _, option := range spec.Models.Static {
 			models.Static = append(models.Static, contract.AgentCatalogModel{ID: option.ID, Label: option.Label})
 		}
-		response.Catalog = append(response.Catalog, contract.AgentCatalogEntry{ID: spec.Name, Label: spec.Label, Models: models})
+		response.Catalog = append(response.Catalog, contract.AgentCatalogEntry{ID: spec.Name, Label: spec.Label, Summary: spec.Summary, Models: models})
 	}
 	raw, err := json.Marshal(response)
 	if err != nil {

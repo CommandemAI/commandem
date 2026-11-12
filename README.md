@@ -66,7 +66,7 @@ anywhere Go does; the native menubar app is macOS-only today. It's
 
 **Claude Code integration.** Launch headless agent tasks (`commandem ask`), live bidirectional chat (`commandem chat`), session history, and an unattended runner that drains a cross-project task queue with safety guardrails (plan-only default, an editable tool-denylist floor whose every lift is disclosed and logged, quota-gated).
 
-**Provider choice.** Chat with Claude, Codex, Gemini, Antigravity, or a configured
+**Provider choice.** Chat with Claude, Codex, Gemini CLI (Google's `gemini` terminal agent), Antigravity (Google's separate `agy` agent app), or a configured
 local model. The Antigravity adapter streams native `agy` chat and continues the
 exact returned conversation ID. Its native archive browser, named Profiles,
 scoped shared approvals, and turn-level usage meter are unavailable. Sandboxed

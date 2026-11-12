@@ -13,9 +13,12 @@ type AgentCatalogResponse struct {
 
 // AgentCatalogEntry retains one declaration's stable identity and model hints.
 type AgentCatalogEntry struct {
-	ID     string             `json:"id"`
-	Label  string             `json:"label"`
-	Models AgentCatalogModels `json:"models"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Summary is one plain sentence describing the agent for pickers.
+	// Additive: absent for an older binary.
+	Summary string             `json:"summary,omitempty"`
+	Models  AgentCatalogModels `json:"models"`
 }
 
 // AgentCatalogModels describes static options and a discovery command's argv.

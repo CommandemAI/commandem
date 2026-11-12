@@ -27084,4 +27084,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Batch 13 regression: recovery store required a 0700 shared support root, rejecting ordinary 0755 installs and missing read roots; TestMain root creation also broke two empty-HOME subprocess controls. Red controls reproduced 0755/missing reads, add-to-inbox exit one and both HOME failures. Parent validation now requires current uid, a real directory and no group/world write; missing read roots are empty without creation. Store subdirectory remains 0700 and files 0600 with descriptor-relative checks unchanged. All privacyrecovery tests, fresh add/inbox, six named Inbox regressions and both HOME lifecycle tests pass. Original red and stale missing-root expectation failures retained. Private source fix only; full batch qualification and installed recovery remain coordinator-owned."
     at = "2026-11-12T17:34:49Z"
+
+[[mission]]
+  id = "m-fdb0c46e"
+  title = "Make Gemini CLI and Antigravity distinguishable in agent pickers"
+  status = "now"
+  note = "Trigger: owner reports users confuse Gemini (google gemini terminal CLI) with Antigravity (google agy app). Change: label 'Gemini CLI' from one display source, Go-catalog summary per agent (clis --catalog --json), pickers hide uninstalled agents with a Show all toggle."
+  issue = 0
 # <<< commandem roadmap <<<
