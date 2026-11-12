@@ -1301,28 +1301,22 @@ enum LiveSnapshot {
             return (value as? String) ?? (value as? NSAttributedString)?.string ?? ""
         }
         func nodes(_ root: NSView) throws -> [NSObject] {
-            var pending: [NSObject] = [root], result: [NSObject] = []
-            var seen = Set<ObjectIdentifier>()
-            while !pending.isEmpty, seen.count < 4096 {
-                let node = pending.removeFirst()
-                guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
-                result.append(node)
-                if NSStringFromClass(type(of: node)).contains("NSAccessibilityTextLink") { continue }
-                if let ax = node as? any NSAccessibilityProtocol {
-                    pending += (ax.accessibilityChildren() ?? []).compactMap { $0 as? NSObject }
-                    pending += (ax.accessibilityContents() ?? []).compactMap { $0 as? NSObject }
-                }
-                pending += (node.accessibilityAttributeValue(.children) as? [NSObject]) ?? []
-                if let view = node as? NSView { pending += view.subviews }
+            do { return try LiveSnapshotOperationAX.nodes(root) }
+            catch LiveSnapshotOperationAX.Failure.unavailable(let reason) {
+                throw ProbeError.unavailable(reason)
             }
-            guard pending.isEmpty else { throw ProbeError.unavailable("ax-bound") }
-            return result
         }
         func identified(_ id: String, in window: NSWindow) throws -> NSObject? {
             guard let root = window.contentView else { return nil }
-            let matches = try nodes(root).filter { text($0, "accessibilityIdentifier") == id }
-            guard matches.count <= 1 else { throw ProbeError.unavailable("duplicate-control") }
-            return matches.first
+            let candidates: [NSObject]
+            if id.hasPrefix("operation.select.") { candidates = try nodes(root) }
+            else { candidates = try LiveSnapshotOperationAX.nodes(root, hitTesting: false) }
+            let identified = candidates.filter {
+                text($0, "accessibilityIdentifier") == id
+                    && (!id.hasPrefix("operation.select.") || LiveSnapshotOperationAX.isCheckbox($0))
+            }
+            guard identified.count <= 1 else { throw ProbeError.unavailable("duplicate-control") }
+            return try LiveSnapshotOperationAX.uniqueControl(identified)
         }
         func enabled(_ node: NSObject) -> Bool {
             (node as? any NSAccessibilityProtocol)?.isAccessibilityEnabled()
@@ -1341,12 +1335,12 @@ enum LiveSnapshot {
         func wait(_ name: String, _ predicate: () throws -> Bool) async throws {
             phase = name
             observation("start")
-            let deadline = ProcessInfo.processInfo.systemUptime + 30
-            repeat {
-                if try predicate() { observation("admitted"); return }
-                try await Task.sleep(nanoseconds: 50_000_000)
-            } while ProcessInfo.processInfo.systemUptime < deadline
-            throw ProbeError.unavailable("wait-timeout")
+            do {
+                try await LiveSnapshotOperationWait.until(timeout: 30, predicate)
+                observation("admitted")
+            } catch LiveSnapshotOperationWait.Failure.deadline {
+                throw ProbeError.unavailable("wait-timeout")
+            }
         }
         func captureComplete(_ name: String, _ window: NSWindow) throws {
             guard let dir else { throw ProbeError.unavailable("capture-directory") }
@@ -1403,7 +1397,7 @@ enum LiveSnapshot {
             }
             let deadline = ProcessInfo.processInfo.systemUptime + 10
             while ProcessInfo.processInfo.systemUptime < deadline {
-                if (try? identified("operation.preview", in: main)) == nil { planOpened = false; return true }
+                if (try? identified("operation.catalog-state", in: main)) == nil { planOpened = false; return true }
                 await withCheckedContinuation { continuation in
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { continuation.resume() }
                 }
@@ -1456,18 +1450,37 @@ enum LiveSnapshot {
             // Retain ownership before lookup: an AX failure must not lose cleanup.
             planOpened = true; observation("attached")
             try await wait("plan-controls") {
-                try identified("operation.preview", in: main) != nil
+                try identified("operation.catalog-state", in: main) != nil
             }
             let plan = main
+            var catalog: LiveSnapshotOperationCatalog = .loading
             try await wait("selectable-missions") {
-                guard let root = plan.contentView else { return false }
-                let options = try nodes(root).filter {
-                    text($0, "accessibilityIdentifier").hasPrefix("operation.select.") && enabled($0)
+                guard let state = try identified("operation.catalog-state", in: plan),
+                      let current = LiveSnapshotOperationCatalog(value: text(state, "accessibilityValue")) else {
+                    throw ProbeError.unavailable("catalog-witness-invalid")
                 }
-                let ids = Set(options.map { text($0, "accessibilityIdentifier") }).sorted()
-                guard ids.count >= 2 else { return false }
-                selectedIDs = Array(ids.prefix(2))
-                return true
+                catalog = current
+                switch current {
+                case .loading: return false
+                case .failed: throw ProbeError.unavailable("catalog-load-failed")
+                case .ready(0): return true
+                case .ready(let count):
+                    guard let root = plan.contentView else { return false }
+                    let options = try nodes(root).filter {
+                        text($0, "accessibilityIdentifier").hasPrefix("operation.select.")
+                            && LiveSnapshotOperationAX.isCheckbox($0) && enabled($0)
+                    }
+                    let ids = Set(options.map { text($0, "accessibilityIdentifier") }).sorted()
+                    guard ids.count >= min(count, 2) else { return false }
+                    selectedIDs = Array(ids.prefix(min(count, 2)))
+                    return true
+                }
+            }
+            if catalog == .ready(0) {
+                phase = "empty-catalog"; observation("start")
+                try captureComplete("live-01f-operation-no-selectable-missions", plan)
+                observation("admitted")
+                return
             }
     #if DEBUG
             if let fixture = OperationLiveFixture.configuration {
@@ -1485,7 +1498,7 @@ enum LiveSnapshot {
             try await wait("selection-summary") {
                 guard let summary = try identified("operation.selection-summary", in: plan) else { return false }
                 return ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"].contains {
-                    text(summary, $0).hasPrefix("2 Missions selected")
+                    text(summary, $0).hasPrefix("\(selectedIDs.count) Mission\(selectedIDs.count == 1 ? "" : "s") selected")
                 }
             }
             guard let open = try identified("operation.preview", in: plan) else {
@@ -1575,6 +1588,9 @@ enum LiveSnapshot {
             throw ProbeError.unavailable("phase=\(failedPhase) reason=\(reason)")
         }
         guard await cleanupOwned() else { throw ProbeError.unavailable("owned-cleanup-failed") }
+        if selectedIDs.isEmpty {
+            log("OPERATION RESULT phase=empty-catalog result=passed reason=no-selectable-missions cleanup=detached save_presses=0")
+        }
     }
 
     // Drive the window through states, capturing each. Called from the window's
