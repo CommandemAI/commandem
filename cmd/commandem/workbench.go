@@ -366,7 +366,7 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int
 		if cfgs, err := registry.Load(); err == nil {
 			for _, c := range cfgs {
 				if c.Name == name && workbench.IsTagged(c.Tags) {
-					if _, serr := os.Stat(c.WorkingDir); os.IsNotExist(serr) {
+					if _, serr := os.Lstat(c.WorkingDir); os.IsNotExist(serr) {
 						if _, rerr := registry.Remove(name); rerr != nil {
 							fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
 							return 1
@@ -374,6 +374,9 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int
 						cache.Invalidate()
 						fmt.Printf("commandem: removed dead registry entry %q (folder already gone).\n", name)
 						return 0
+					} else {
+						fmt.Fprintf(os.Stderr, "commandem: workbench directory remains or cannot be inspected at %s, but Git no longer recognizes it; registry entry %q retained; inspect the leftover before retrying.\n", c.WorkingDir, name)
+						return 1
 					}
 				}
 			}
@@ -411,6 +414,9 @@ func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbe
 		if err := workbench.Remove(base.WorkingDir, st.Dir, st.Branch, force); err != nil {
 			return err
 		}
+	}
+	if err := workbench.ConfirmRemoved(st.Dir); err != nil {
+		return err
 	}
 	name := workbench.ProjectFor(base.Name, agent)
 	if _, err := registry.Remove(name); err != nil {
