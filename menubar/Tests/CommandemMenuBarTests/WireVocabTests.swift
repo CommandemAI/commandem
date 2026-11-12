@@ -30,6 +30,7 @@ final class WireVocabTests: XCTestCase {
         let agentdef_compile_targets: [String]
         let agentdef_mapping_classes: [String]
         let agentdef_outcome_check_states: [String]
+        let agentdef_persona_roles: [String]
         // Swarms workspace (Mission m-7aaf3a41) additions.
         let swarm_statuses: [String]
         let swarm_verdicts: [String]
@@ -171,6 +172,8 @@ extension WireVocabTests {
             AgentDefCompileTargetVocab.allCases.map(\.rawValue), v.agentdef_compile_targets)
         assertSetForExtension("agentdef_outcome_check_states",
             AgentDefOutcomeCheckVocab.allCases.map(\.rawValue), v.agentdef_outcome_check_states)
+        assertSetForExtension("agentdef_persona_roles",
+            AgentDefPersonaRoleVocab.allCases.map(\.rawValue), v.agentdef_persona_roles)
         assertSetForExtension("agentdef_mapping_classes",
             AgentDefMappingClassVocab.allCases.map(\.rawValue), v.agentdef_mapping_classes)
     }
