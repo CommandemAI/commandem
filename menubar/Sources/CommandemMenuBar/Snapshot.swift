@@ -2999,6 +2999,14 @@ enum Snapshot {
         }
         if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
         else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
+        // The settings pane at its real in-window width (nav 190 + a 720 form):
+        // no label wraps and no popup value truncates.
+        for tab in ["agents", "chat", "appearance", "layout", "audio", "notifications", "system"] {
+            UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
+            shot("26g-settings-wide-\(tab)", into: dir, size: CGSize(width: 920, height: 900)) {
+                SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+            }
+        }
         UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
         trace("26a-settings-appearance")
         shot("26a-settings-appearance", into: dir, size: CGSize(width: 640, height: 900)) {

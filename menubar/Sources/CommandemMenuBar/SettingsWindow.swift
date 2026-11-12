@@ -72,7 +72,7 @@ struct ChatTabFallbackSetting: View {
                 }
             }
             .pickerStyle(.segmented)
-            Text("When a pane's last chat tab moves or closes, show Roadmap or stay on Chat. Closing a sole tab keeps its conversation; moving it leaves a fresh chat.")
+            Text("When a pane's last chat tab moves or closes, show the project Overview or stay on Chat. Closing a sole tab keeps its conversation; moving it leaves a fresh chat.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -578,8 +578,10 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
-                Toggle("Auto-detach unattended runs started from the app", isOn: $detachUnattendedOnQuit)
-                Text("Stored now; not yet wired to spawn behavior (the next slice of this mission). Once wired, an app-started unattended run that wasn't explicitly given --detach will detach automatically so it survives a quit or relaunch.")
+                // Wired: RunnerDialog.startRunner reads this and starts the runner
+                // detached (its own session), so it keeps going after a quit.
+                Toggle("Keep the runner going after I quit", isOn: $detachUnattendedOnQuit)
+                Text("When you start the runner from the app, it keeps working after you quit or relaunch Commandem.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -676,7 +678,7 @@ struct SettingsWindowView: View {
                         Text(ControlDensityPrefs.label($0)).tag($0)
                     }
                 }
-                Text("Size of buttons and click targets (chat message actions, composer, roadmap, sidebar). Compact is the pre-density sizing; independent of the chat text size.")
+                Text("Size of buttons and clickable areas across the app. This is separate from the chat text size.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Picker("Menu bar icon", selection: $trayIconSize) {
@@ -685,7 +687,7 @@ struct SettingsWindowView: View {
                     Text("Large").tag(20)
                     Text("Extra large").tag(22)
                 }
-                Text("Size of the mascot glyph in the menu bar. 22pt is the tallest the menu bar fits.")
+                Text("Size of the mascot icon in the menu bar. The largest size is the tallest the menu bar can fit.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ThemeSettingsSection(commandemPath: model.commandemPath, onKept: { model.refreshThemes() })
@@ -822,7 +824,7 @@ struct SettingsWindowView: View {
                     Text("Current sidebar (names and status)").tag(false)
                     Text("Condensed sidebar (icons only)").tag(true)
                 }
-                Text("The current named project sidebar is the default. Condensed keeps the activity icons, project avatars, status dots, terminal state, and unread badges in a 58-point rail. You can also switch between them with ⌘B or the sidebar button.")
+                Text("The current named project sidebar is the default. Condensed keeps the activity icons, project avatars, status dots, terminal state, and unread badges in a narrow rail. You can also switch between them with ⌘B or the sidebar button.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 // Custom sidebar-row template (Row status -> Custom template
@@ -876,8 +878,9 @@ struct SettingsWindowView: View {
                 // -- the owner is choosing it to stop freezing, and the app
                 // should say so rather than dress it up as a preference.
                 Toggle("Simple layout (single pane, no split)", isOn: $simpleLayout)
-                Text("Flattens the detail area to one pane. Use this if the window freezes: it removes the split and companion panes from the layout entirely. Restart to apply everywhere. (COMMANDEM_SIMPLE_LAYOUT=1 forces it on.)")
+                Text("Shows one pane at a time instead of split and companion panes. Use this if the window freezes. Restart to apply everywhere.")
                     .font(.caption).foregroundStyle(.secondary)
+                    .help("Setting the environment variable COMMANDEM_SIMPLE_LAYOUT=1 forces this on.")
 
                 Toggle("Open in dual-pane by default", isOn: $dualPaneDefault)
                     .disabled(simpleLayout)
@@ -992,8 +995,9 @@ struct SettingsWindowView: View {
             }
             if showsTab("system") { Section("Settings file") {
                 Button("Open Settings File…") { presentSettingsFileEditor() }
-                Text("settings.toml is the hand-editable source of truth the CLI reads. Edit it here, or from a terminal with `commandem prefs --edit`.")
+                Text("Your settings are kept in one plain text file that you can edit by hand. The command line reads the same file.")
                     .font(.caption).foregroundStyle(.secondary)
+                    .help("The file is settings.toml. From a terminal: commandem prefs --edit")
             }
             }
             if showsTab("system") { Section("Backup & export") {
@@ -1068,7 +1072,7 @@ struct SettingsWindowView: View {
         // grouped Form scrolls within its bounds on its own once it's allowed to
         // fill the height. Width adapts (up to 640) so it uses the pane instead
         // of a cramped 440 gutter, with a sane min for the ⌘, Settings scene.
-        .frame(minWidth: 420, idealWidth: 580, maxWidth: 640, maxHeight: .infinity)
+        .frame(minWidth: 420, idealWidth: 680, maxWidth: 720, maxHeight: .infinity)
         .sheet(isPresented: $showKeys) { KeyBindingsView() }
 #if DEBUG
         .sheet(isPresented: rawFileEditorPresented, onDismiss: rawFileEditorDismissed) { rawFileEditor() }

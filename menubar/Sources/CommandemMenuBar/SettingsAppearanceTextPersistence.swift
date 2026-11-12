@@ -185,10 +185,13 @@ struct SettingsRowTemplateControl: View {
     @FocusState private var focused: Bool
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            TextField("Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})",
+            TextField("Sidebar row text",
                 text: Binding(get: { controller.draft }, set: { controller.edit($0, kind: .text) }))
                 .textFieldStyle(.roundedBorder).focused($focused)
                 .onSubmit { controller.flush() }
+                .help("Placeholders: {name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags}")
+            Text("What each project row in the sidebar shows. Hover the field to see the placeholders you can use.")
+                .font(.caption).foregroundStyle(.secondary)
             SettingsAutosaveStatus(controller: controller)
         }
         .onChange(of: focused) { if !$0 { controller.flush() } }

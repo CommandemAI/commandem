@@ -268,7 +268,7 @@ struct DictationSettingsSection: View {
             Toggle("Listen for spoken command confirmation", isOn: $handsFreeConfirmation)
             Text("After repeating a recognized command, listen for “run” or “cancel.” Destructive commands require their full confirmation phrase.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("Dictation transcribes ON-DEVICE (no cloud). Ordinary speech becomes composer text; say “\(AgentIdentityPrefs.name), …” to request a previewed app command. Change this name under Settings ▸ Chat.")
+            Text("Dictation is transcribed on this Mac, nothing goes to the cloud. Ordinary speech becomes composer text. Say “\(AgentIdentityPrefs.name), …” to request an app command you can preview first. You can change the name under Settings > Chat.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onAppear { devices = MicDevices.inputs() }

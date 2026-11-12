@@ -2382,8 +2382,10 @@ struct CommandemWindowView: View {
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             Divider()
+            // 190pt nav + a 720pt form: wide enough that no label wraps and no
+            // popup value truncates, narrow enough to stay readable.
             SettingsWindowView(model: model)
-                .frame(maxWidth: 720, alignment: .leading)
+                .frame(maxWidth: 920, alignment: .leading)
                 .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
