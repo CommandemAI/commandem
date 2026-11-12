@@ -228,9 +228,23 @@ final class AgentBuilderImportTests: XCTestCase {
     func testOutcomeTextDryRunWithCollisionNamesTheExistingAgentAndWarns() {
         let r = AgentImportResult(slug: "reviewer", name: "Reviewer v2", applied: false, mapping: [])
         let text = AgentImportPreviewView.outcomeText(r, collisionName: "Reviewer")
-        XCTAssertTrue(text.contains("OVERWRITES"))
+        XCTAssertTrue(text.contains("OVERWRITE"))
         XCTAssertTrue(text.contains("\u{201c}Reviewer\u{201d}"), "must name the EXISTING agent that would be replaced")
-        XCTAssertTrue(text.contains("no undo"))
+        XCTAssertTrue(text.contains("unless you confirm"))
+    }
+
+    // Round 1: the CLI's own `exists` drives the overwrite prompt, with no
+    // dependence on the already-loaded list.
+    func testCliExistsFlagTriggersTheOverwritePromptState() {
+        let exists = AgentImportResult(slug: "reviewer", name: "R", applied: false, mapping: [], exists: true)
+        let fresh = AgentImportResult(slug: "reviewer", name: "R", applied: false, mapping: [])
+        XCTAssertTrue(AgentImportPreviewView.replaces(exists, collisionName: nil))
+        XCTAssertFalse(AgentImportPreviewView.replaces(fresh, collisionName: nil))
+        XCTAssertTrue(AgentImportPreviewView.replaces(fresh, collisionName: "Reviewer"))
+        let saved = AgentImportResult(slug: "reviewer", name: "R", applied: true, mapping: [], exists: true)
+        XCTAssertFalse(AgentImportPreviewView.replaces(saved, collisionName: nil),
+            "after the save the agent exists by definition; that is not a pending overwrite")
+        XCTAssertTrue(AgentImportPreviewView.outcomeText(exists, collisionName: nil).contains("OVERWRITE"))
     }
 
     func testOutcomeTextAfterApplyReportsSaved() {
@@ -302,16 +316,15 @@ final class AgentBuilderImportTests: XCTestCase {
 
     // MARK: - plain-language deploy-refusal translation
 
-    func testPlainLanguageErrorTranslatesDeployOnAlreadyImportedDefinition() {
-        // The real refusal captured against the CLI for a definition that
-        // was already `--import`ed (OriginateManaged refuses it; ExportManaged
-        // is the path for an imported definition instead).
-        let stderr = "commandem: deploy untitled-agent: agentdef: OriginateManaged is for a definition "
-            + "with no imported Managed object; ExportManaged edits an imported one"
+    func testPlainLanguageErrorShowsDeployOnImportedDefinitionVerbatim() {
+        // Round 1: the CLI now words this refusal itself, as a plain sentence
+        // with its next step, so the app shows it unchanged.
+        let stderr = "commandem: untitled-agent was imported from Managed Agents, so it can't be deployed as a new agent. "
+            + "Export it instead (without --deploy) to get its updated definition."
         let r = CommandemExec.Result(ok: false, output: "", stderr: stderr, exitCode: 1)
         XCTAssertEqual(AgentBuilderModel.plainLanguageError(r, fallback: "x"),
-            "This agent was already imported from Managed Agents, so it has a Managed object already. "
-            + "Use the Export tab above instead of Deploy.")
+            "untitled-agent was imported from Managed Agents, so it can't be deployed as a new agent. "
+            + "Export it instead (without --deploy) to get its updated definition.")
     }
 
     // Every OTHER deploy refusal is already a plain sentence (the CLI's own

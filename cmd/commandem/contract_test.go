@@ -38,6 +38,7 @@ type wireVocab struct {
 	LaunchEnforcedBy  []string `json:"launch_enforced_by"`
 	LaunchDoneStates  []string `json:"launch_done_states"`
 	LaunchHistory     []string `json:"launch_history_states"`
+	OutcomeCheck      []string `json:"agentdef_outcome_check_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -99,6 +100,10 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "chat_lane_states", []string{
 		chatlanes.StateBusy, chatlanes.StateIdle, chatlanes.StateAwaitingApproval,
 	}, v.ChatLaneStates)
+
+	assertSetEqual(t, "agentdef_outcome_check_states", []string{
+		outcomeCheckNone, outcomeCheckReady, outcomeCheckNotSetUp, outcomeCheckInvalid,
+	}, v.OutcomeCheck)
 
 	assertSetEqual(t, "chat_privacy_phases", []string{
 		string(agents.ChatPrivacyPhaseStartup), string(agents.ChatPrivacyPhaseTurn),
