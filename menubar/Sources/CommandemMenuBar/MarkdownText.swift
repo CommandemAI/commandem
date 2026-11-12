@@ -29,6 +29,11 @@ struct MarkdownText: View {
     // menu (non-chat surfaces). Content is cheap Buttons; rows are Equatable-
     // gated, so the per-paragraph eager build stays negligible.
     var menu: (() -> AnyView)? = nil
+    /// Choice actions for ```options / ```options-multi fences. nil (every
+    /// non-chat surface) keeps the plain code card; the chat row passes the
+    /// SAME pane closures the document renderer's links reach, so a short
+    /// chat's choices behave exactly like the settled document's.
+    var options: ChatOptionActions? = nil
 
     @ViewBuilder private func withMenu<V: View>(_ v: V) -> some View {
         if let menu {
@@ -72,7 +77,11 @@ struct MarkdownText: View {
                     Divider()
 
                 case .code(let s, let lang):
-                    CodeBlockView(code: s, language: lang)
+                    if let options, let multi = Self.optionsFenceKind(lang) {
+                        ChatOptionChoices(body: s, multi: multi, actions: options)
+                    } else {
+                        CodeBlockView(code: s, language: lang)
+                    }
 
                 case .table(let tbl):
                     TableBlockView(table: tbl, inlineMarkdown: Self.inlineMarkdown)
@@ -81,6 +90,16 @@ struct MarkdownText: View {
                     MarkdownImageView(alt: alt, src: src, baseURL: baseURL)
                 }
             }
+        }
+    }
+
+    /// nil = not an options fence; false = `options`; true = `options-multi`.
+    /// Same case-insensitive match the document renderer uses.
+    static func optionsFenceKind(_ lang: String?) -> Bool? {
+        switch lang?.lowercased() {
+        case "options": return false
+        case "options-multi": return true
+        default: return nil
         }
     }
 

@@ -1225,6 +1225,37 @@ enum Snapshot {
     /// prominent, and does the stacked draft actually read as populated.
     /// The composer mock below is `OptionsMultiComposerPreview`, not the
     /// full production `.composerBox` chrome (see its doc comment for why).
+    /// Renderer parity: a SHORT chat (all rows on the SwiftUI path) whose
+    /// assistant messages carry ```options and ```options-multi fences. Must
+    /// show tappable choices, not a code card titled OPTIONS.
+    static func renderShortChatOptionsSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [
+            CommandemChat.ChatMessage(role: "user", text: "What should we do next?"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Two paths:\n\n```options\nFix the flaky test\nUpdate the roadmap\n```\n"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Then any of these:\n\n```options-multi\nWrite release notes\nBump the version\n```\n"),
+        ]
+        TranscriptDoc.resetCopyPayloads()
+        TranscriptDoc.clearOptionChecks()
+        TranscriptDoc.toggleOption("Bump the version".hashValue)
+        shot("short-chat-options", into: dir, size: CGSize(width: 560, height: 420)) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(msgs) { m in
+                    ChatMessageRow(message: m, bubbleColorName: "Blue",
+                                   fontDesignName: "System", fontSizeName: "100",
+                                   densityName: "regular", busy: false, toolExpanded: false,
+                                   userIndex: nil, contextTurn: nil, actions: noop)
+                }
+                Spacer()
+            }.padding(12)
+        }
+    }
+
     static func renderOptionsMultiComposerSample(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -1730,6 +1761,7 @@ enum Snapshot {
         renderComposerRefinementSamples(into: dir)
         renderPrivacyRefusalSamples(into: dir)
         renderOptionsMultiComposerSample(into: dir)
+        renderShortChatOptionsSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
