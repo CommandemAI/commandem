@@ -1883,6 +1883,83 @@ enum LiveSnapshot {
                        : "\(hosted.debugDescription) after \(waitedForTab)s (FAIL)"))
                 await settle(1.0)
                 capture("live-07b-chat-tabs")
+
+                // Mission m-c34c201d: the per-tab PERSONA picker and a tab
+                // after a persona switch, in the assembled window. The picker
+                // is the REAL descriptor list shown in a REAL NSMenu (opened
+                // non-modally enough to capture: a main-queue block runs
+                // inside menu tracking, captures the menu's own window, then
+                // cancels tracking). The switch uses the same code the tab
+                // menu action runs. The tab is closed right after (closeTab
+                // purges persona/role/loadout markers with the tab's prefs).
+                ChatPersonaCatalog.shared.refreshIfStale(path: model.commandemPath, project: chatty, maxAge: 0)
+                await settle(3.0)
+                var personaOptions = ChatPersonaCatalog.shared.options
+                if personaOptions.isEmpty {
+                    log("persona picker: CLI catalog empty; seeding fixture options")
+                    personaOptions = [
+                        ChatPersonaOption(slug: "developer", name: "Developer", role: "developer", source: "template"),
+                        ChatPersonaOption(slug: "reviewer", name: "Reviewer", role: "reviewer", source: "template"),
+                    ]
+                    ChatPersonaCatalog.shared.seed(personaOptions)
+                }
+                let picked = personaOptions.first(where: { $0.slug == "reviewer" })
+                    ?? personaOptions.first(where: { $0.role == "reviewer" }) ?? personaOptions[0]
+                // A real NSMenu would not start tracking from this scripted
+                // context (popUp returned at once in two attempts), so the
+                // picker is shown as a popover over the assembled window,
+                // listing the REAL descriptors the tab menu uses (title,
+                // checkmark, enabled state). Disclosed: not the NSMenu itself.
+                if let win = mainWindow(), let cv = win.contentView,
+                   case .submenu(_, let items) = ChatTabPersonaMenu.entry(
+                       current: nil, options: personaOptions, select: { _ in }) {
+                    var rows: [(String, Bool)] = []
+                    for case .action(let a) in items { rows.append((a.title, a.checked == true)) }
+                    let list = VStack(alignment: .leading, spacing: 0) {
+                        Text("Persona").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
+                            HStack(spacing: 6) {
+                                Text(r.1 ? "\u{2713}" : " ").frame(width: 12)
+                                Text(r.0)
+                                Spacer(minLength: 0)
+                            }
+                            .font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 3)
+                        }
+                    }.frame(width: 260).padding(.vertical, 6)
+                    let popover = NSPopover()
+                    popover.behavior = .applicationDefined
+                    popover.contentViewController = NSHostingController(rootView: list)
+                    popover.show(relativeTo: NSRect(x: 330, y: cv.bounds.height - 110, width: 1, height: 1),
+                                 of: cv, preferredEdge: .minY)
+                    await settle(1.0)
+                    if let pw = NSApp.windows.first(where: {
+                        $0.isVisible && String(describing: type(of: $0)).contains("Popover")
+                    }) {
+                        capture("live-07d-persona-picker", window: pw)
+                    } else {
+                        log("persona picker: popover window not found")
+                    }
+                    popover.close()
+                }
+                ChatTabPersonaPrefs.apply(picked, project: chatty, preferenceKey: expected)
+                let personaChat = ChatRegistry.shared.chat(project: chatty, key: expected, agent: "claude")
+                // What the pane shows after the switch: the next-turn notice and
+                // an operator note from this tab, whose header now carries the
+                // persona's role (-> role robot). Messages die with the tab.
+                let nowTs = Date()
+                personaChat.messages.append(CommandemChat.ChatMessage(
+                    role: "system", text: ChatTabPersonaMenu.feedback(picked, queued: true), timestamp: nowTs))
+                personaChat.messages.append(CommandemChat.ChatMessage(
+                    role: "user",
+                    text: ChatAutomaticReason.operatorNote.wirePrefix
+                        + "[operator from @side-lane as \(picked.role)] Reviewing the diff now. Two findings, both with repros.",
+                    timestamp: nowTs, automaticReason: .operatorNote))
+                model.navigate(to: chatty)
+                log("persona switch: slug=\(ChatTabPersonaPrefs.slug(project: chatty, preferenceKey: expected) ?? "nil") "
+                    + "role=\(ChatTabRolePrefs.role(project: chatty, preferenceKey: expected) ?? "nil")")
+                await settle(1.0)
+                capture("live-07e-persona-switched")
                 ChatTabStore.closeTab(opened.selected, in: pane)
                 ChatRegistry.shared.closeChatTab(
                     namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: opened.selected))

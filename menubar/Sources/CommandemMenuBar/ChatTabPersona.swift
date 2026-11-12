@@ -25,6 +25,8 @@ struct ChatPersonaOption: Equatable, Identifiable {
     let role: String
     /// "project" definitions shadow a built-in template of the same slug.
     let source: String
+    /// The definition's optional persona.loadout (a Loadout id or name), "" none.
+    var defaultLoadout: String = ""
     var id: String { slug }
     /// "Developer" or "My Dev · Developer" when the name differs from the role.
     var title: String {
@@ -113,23 +115,25 @@ final class ChatPersonaCatalog {
     /// Pure merge, unit-tested: only definitions that declare persona.role,
     /// project definitions shadowing templates, stable role-then-name order.
     nonisolated static func merge(templatesJSON: String?, projectJSON: String?) -> [ChatPersonaOption] {
-        struct Template: Decodable { let slug: String; let name: String; let persona_role: String? }
+        struct Template: Decodable { let slug: String; let name: String; let persona_role: String?; let persona_loadout: String? }
         struct TemplateList: Decodable { let templates: [Template] }
-        struct Def: Decodable { let slug: String; let name: String; let persona_role: String? }
+        struct Def: Decodable { let slug: String; let name: String; let persona_role: String?; let persona_loadout: String? }
         struct Entry: Decodable { let definitions: [Def]? }
         var bySlug: [String: ChatPersonaOption] = [:]
         if let data = templatesJSON?.data(using: .utf8),
            let list = try? JSONDecoder().decode(TemplateList.self, from: data) {
             for t in list.templates {
                 guard let role = t.persona_role, !role.isEmpty else { continue }
-                bySlug[t.slug] = ChatPersonaOption(slug: t.slug, name: t.name, role: role, source: "template")
+                bySlug[t.slug] = ChatPersonaOption(slug: t.slug, name: t.name, role: role, source: "template",
+                                                   defaultLoadout: t.persona_loadout ?? "")
             }
         }
         if let data = projectJSON?.data(using: .utf8),
            let entries = try? JSONDecoder().decode([Entry].self, from: data) {
             for d in entries.flatMap({ $0.definitions ?? [] }) {
                 guard let role = d.persona_role, !role.isEmpty else { continue }
-                bySlug[d.slug] = ChatPersonaOption(slug: d.slug, name: d.name, role: role, source: "project")
+                bySlug[d.slug] = ChatPersonaOption(slug: d.slug, name: d.name, role: role, source: "project",
+                                                   defaultLoadout: d.persona_loadout ?? "")
             }
         }
         let order = MascotPersona.roleIDs
@@ -167,10 +171,69 @@ enum ChatTabPersonaMenu {
     }
 
     /// What the user is told after a pick. The next-turn timing is the contract.
-    static func feedback(_ option: ChatPersonaOption?, queued: Bool) -> String {
+    static func feedback(_ option: ChatPersonaOption?, queued: Bool, loadout: String? = nil) -> String {
         guard let option else { return "Persona cleared. Applies on your next message." }
         return "Persona: " + option.title + ". "
             + (queued ? "Applies on your next message; history is kept."
                       : "Applies from this tab's next chat start.")
+            + (loadout.map { " Loadout: " + $0 + " (change it any time)." } ?? "")
+    }
+}
+
+/// A persona's optional default Loadout, applied to the TAB only when the owner
+/// has not chosen one for it (Mission m-c34c201d). The Loadout stays separately
+/// switchable: a later owner pick is never overridden, because a persona only
+/// replaces a Loadout that a persona itself applied.
+///
+/// Flow: `request` (menu pick, no pane access) writes a pending marker and
+/// posts `commandemWorkModeChanged`; the mounted pane consumes it (its existing
+/// WorkMode handler, plus onAppear for an unmounted tab) and applies the mode
+/// through its own pane-scope path, so the pane's live state stays the truth.
+enum ChatTabPersonaLoadout {
+    static let pendingPrefix = "commandem.chatTabPersonaLoadout."
+    static let appliedPrefix = "commandem.chatTabPersonaLoadoutApplied."
+
+    /// Pure rule. `paneActive` = the tab's current pane Loadout id (nil = none),
+    /// `appliedByPersona` = the id a persona last applied here. Returns the
+    /// Loadout id to apply, or nil.
+    static func decide(personaDefault: String, paneActive: String?, appliedByPersona: String?,
+                       resolve: (String) -> WorkMode?) -> String? {
+        let want = personaDefault.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !want.isEmpty, let mode = resolve(want), mode.supportsPaneApplication else { return nil }
+        if let active = paneActive, !active.isEmpty, active != appliedByPersona { return nil } // owner chose
+        return mode.id
+    }
+
+    /// Resolves an id or (case-insensitive) name against known Loadouts.
+    static func resolve(_ ref: String, in modes: [WorkMode]) -> WorkMode? {
+        modes.first { $0.id == ref } ?? modes.first { $0.name.caseInsensitiveCompare(ref) == .orderedSame }
+    }
+
+    /// Menu side: queue a Loadout for the tab when the rule allows. Returns the
+    /// Loadout's name when one was queued (for the user-facing notice).
+    @discardableResult
+    static func request(for option: ChatPersonaOption, project: String, preferenceKey: String,
+                        defaults: UserDefaults = TestPrefsOverride.defaults,
+                        modes: [WorkMode] = WorkModeStore.all()) -> String? {
+        let ns = preferenceKey.isEmpty ? project : preferenceKey
+        guard let id = decide(personaDefault: option.defaultLoadout,
+                              paneActive: defaults.string(forKey: WorkModeStore.paneActiveKey(ns)),
+                              appliedByPersona: defaults.string(forKey: appliedPrefix + ns),
+                              resolve: { resolve($0, in: modes) }) else { return nil }
+        defaults.set(id, forKey: pendingPrefix + ns)
+        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: nil)
+        return modes.first { $0.id == id }?.name
+    }
+
+    /// Pane side: takes the pending Loadout for this tab (once) and remembers it
+    /// as persona-applied so a later persona may replace it, but an owner pick
+    /// (a different pane Loadout id) is respected.
+    static func consume(namespace ns: String, defaults: UserDefaults = TestPrefsOverride.defaults,
+                        modes: [WorkMode] = WorkModeStore.all()) -> WorkMode? {
+        guard let id = defaults.string(forKey: pendingPrefix + ns) else { return nil }
+        defaults.removeObject(forKey: pendingPrefix + ns)
+        guard let mode = modes.first(where: { $0.id == id }), mode.supportsPaneApplication else { return nil }
+        defaults.set(id, forKey: appliedPrefix + ns)
+        return mode
     }
 }
