@@ -26869,6 +26869,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-11-12 owner decisions on the Teams design (docs/design-teams*.md on agent/codex-idle-tab-delivery, b7dd4e86c, under revision after an independent audit, /tmp/teams-audit): (1) store Teams in the existing swarm template store; (2) bounded background coordination, designed before any build; members may task each other inside an owner-started session (the old 'Tier-3 permanently refused' text is not an owner rule and gets reworded); (3) cross-project Teams in v1; (4) any engine may be a member: Claude gets the full persona (close the seam gaps first), other engines are Role-only with a visible 'instructions only, not enforced' label; (5) no Touch ID: Start is a confirmed app action or typed command, refused inside unattended runs and plugins. Audit findings still to close in the revision: bypass through plain announce, member spawn posture, one transport with pinned delivered bytes, enforceable limits (RunBudget.Reserve does not reserve, so a new ledger is needed), privacy relay, relaunch binding, missing controls. A separate investigation is checking Codex, Gemini CLI and Antigravity persona delivery."
+    at = "2026-11-12T19:37:52Z"
+
 [[mission]]
   id = "m-983e9ee8"
   design = "docs/design-muse-adapter.md"
@@ -26990,7 +26994,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-2b6b31a1"
     title = "Determine whether the project-header ghost strip affects the ordinary app"
-    done = false
     note = "Open product question. Seeded terminal-sc2qa5kl shows the strip over both Chat and Overview headers in light and dark hero images and light saved history. Cause and ordinary-app reachability are unknown. Approved header omission is DEBUG capture-only; Same-build ordinary comparison attempted once after correcting a prelaunch packaging error: ordinary-live-0o8e9gf5 exited1 at the existing readiness predicate before capture, so ordinary-app presence remains unknown; no product rendering fix is claimed. Evidence and limits: docs/experiments/family-media-ghost-strip-question.md."
 
   [[mission.task]]
@@ -27002,15 +27005,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-2b6b31a3"
     title = "Keep requested interactive approval from degrading after socket setup failure"
-    done = false
     note = "Product dependency discovered during the real simulated app exchange: a148-byte TMPDIR makes the derived permission socket exceed100 bytes, and the proxy emits a system notice then continues without its interactive hook. Short owned fixture root and explicit refusal close only the demo configuration. Source report also names the earlier guarded/power-mode branch for red/green review; no real outward tool or provider was run. Coordinator assigned product disposition. Evidence: codex-family-media-20261111-r1/CLAUDE_APPROVAL_SOCKET_FALLBACK.md."
 
   [[mission.task]]
     id = "t-2b6b31a4"
     title = "Adopt current sender names and role cards before coordination media"
-    done = false
     note = "The real sender metadata selected the alphabetically first old alias after Rename. Coordinator accepted this as a NameForPreferenceKey product bug and assigned the fix; old aliases must still route. Await the landed-build signal, then use actual per-tab planner/developer/reviewer settings and optional announce role propagation. No role, tab color, sender card or successful receipt is painted in the fixture. No capture yet."
-
 
 [[mission]]
   id = "m-fd33d2a9"
