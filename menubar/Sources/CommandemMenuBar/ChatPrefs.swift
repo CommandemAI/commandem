@@ -73,7 +73,7 @@ enum ChatModePrefs {
         }
         if agent == "gemini" {
             switch effective(mode, agent: agent) {
-            case "plan": return "read-only Gemini plan mode"
+            case "plan": return "read-only Gemini CLI plan mode"
             case "default": return "asks before edits and commands"
             case "acceptEdits": return "applies edits; asks before commands"
             case "bypassPermissions": return "reversible auto-approves; outward actions prompt"
@@ -993,6 +993,7 @@ enum ChatAgentPrefs {
     static func manifestKey(_ p: String) -> String { "commandem.manifestAgent.\(p)" }
     static func label(_ a: String) -> String {
         if a.hasPrefix("api:") { return String(a.dropFirst("api:".count)) + " API" }
+        if let named = AgentDisplay.label(for: a) { return named }
         return a.prefix(1).uppercased() + a.dropFirst()
     }
     static var globalAgent: String {

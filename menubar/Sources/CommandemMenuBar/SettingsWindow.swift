@@ -601,7 +601,7 @@ struct SettingsWindowView: View {
                           systemImage: "checkmark.shield")
                         .font(.caption).foregroundStyle(.green)
                 }
-                Text("Codex, Gemini, and other provider adapters remain unavailable for Incognito until their artifact inventory and purge behavior are verified. Unsupported starts are blocked, never downgraded silently. Privacy receipts retain decisions without prompt or response content.")
+                Text("Codex, Gemini CLI, and other provider adapters remain unavailable for Incognito until their artifact inventory and purge behavior are verified. Unsupported starts are blocked, never downgraded silently. Privacy receipts retain decisions without prompt or response content.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1183,7 +1183,7 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey, ChatAutoScrollPrefs.key,
         TranscriptLookPrefs.familyKey, TranscriptLookPrefs.lineSpacingKey,
         TranscriptLookPrefs.wrapCodeKey, TranscriptLookPrefs.densityKey,
-        ChatTabFallbackPrefs.key,
+        ChatTabFallbackPrefs.key, AgentPickerPrefs.showAllKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
         "commandem.quitOnWindowClose",

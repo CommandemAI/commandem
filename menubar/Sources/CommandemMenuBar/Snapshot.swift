@@ -2061,6 +2061,7 @@ enum Snapshot {
         renderLaunchCardSamples(into: dir)
         renderNextWaitingLine(into: dir)
         renderAgentInstallSamples(into: dir)
+        renderAgentPickerSamples(into: dir)
         renderProjectOverviewSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
@@ -9740,6 +9741,57 @@ private struct ChatTabRedesignSnapshot: NSViewRepresentable {
 extension Snapshot {
     /// Settings > Agents install wizard: the row list and the confirm sheet
     /// body, from fixture rows (no CLI, no network).
+    /// The agent picker's rows, built by the SAME `AgentPickerMenu.items` the
+    /// composer menus open with, drawn as a panel. An NSMenu cannot render
+    /// off-screen, so this is the row data and wording (labels, subtitles,
+    /// "not installed", the Show all toggle), not a capture of the native
+    /// menu chrome. Fixture install evidence: Gemini CLI missing, the rest
+    /// present, Claude selected.
+    static func renderAgentPickerSamples(into dir: String) {
+        let installed: (String) -> Bool? = { $0 == "gemini" ? false : true }
+        func panel(_ title: String, showAll: Bool, selected: String) -> some View {
+            let rows = AgentPickerMenu.items(preferencesRaw: "", selected: selected, showAll: showAll,
+                                             installed: installed) { _ in }
+            return VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.caption).foregroundStyle(.secondary).padding(.bottom, 8)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Agent").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                    ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
+                        if item.isSeparator {
+                            Divider().padding(.vertical, 4)
+                        } else {
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(item.checked ? "\u{2713}" : " ").frame(width: 14)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(item.title).font(.system(size: 13))
+                                    if let sub = item.subtitle {
+                                        Text(sub).font(.system(size: 11)).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 3)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+                .frame(width: 380, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3)))
+            }
+            .padding(16)
+        }
+        shot("00z-agent-picker-default", into: dir, size: CGSize(width: 420, height: 330)) {
+            panel("Default: installed agents only", showAll: false, selected: "claude")
+        }
+        shot("00z-agent-picker-show-all", into: dir, size: CGSize(width: 420, height: 380)) {
+            panel("Show all agents on (Gemini CLI marked not installed)", showAll: true, selected: "claude")
+        }
+        shot("00z-agent-picker-current-missing", into: dir, size: CGSize(width: 420, height: 380)) {
+            panel("Tab already uses Gemini CLI: shown even though missing", showAll: false, selected: "gemini")
+        }
+    }
+
     static func renderAgentInstallSamples(into dir: String) {
         func row(_ id: String, _ label: String, _ support: String, _ note: String, _ method: String,
                  installed: Bool, version: String? = nil, onPath: Bool = true, account: String = "not_applicable",
