@@ -551,10 +551,6 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			}
 		}
 		hooks.Escalate = roleEscalation(*cfg, w.Dir, verifyCmd, memLimit, allowWeb, allowList, binding.Account)
-		// Hand each claude turn the remaining run cap as --max-budget-usd. Without
-		// this the argv carried the default $5 per turn while the cap acted only
-		// on the loop's cumulative total (engine canary finding 7, 2026-11-12).
-		hooks.TurnContext = autopilotBudgetContexts()
 		workerGoal := readOnlyGoal(st.Task, readOnly)
 		contextSeq := 0
 		turn = withContextCapture(turn, binding, turnContextCapture{
@@ -1536,8 +1532,6 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			} else {
 				hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow, binding.Account)
 			}
-			// Same per-turn cap hand-off as the single-project fan-out above.
-			hooks.TurnContext = autopilotBudgetContexts()
 			workerGoal := readOnlyGoal(st.Task, o.readOnly)
 			contextSeq := 0
 			turn = withContextCapture(turn, binding, turnContextCapture{

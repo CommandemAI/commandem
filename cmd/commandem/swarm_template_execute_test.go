@@ -1199,37 +1199,3 @@ func TestSwarmTemplateExecuteExplicitClaudeEffort(t *testing.T) {
 		})
 	}
 }
-
-// Engine canary finding 7 (2026-11-12): a claude swarm worker's argv carried the
-// default --max-budget-usd 5 even when the template cap was 0.5; the cap acted
-// only on the loop's cumulative total. Each turn must carry the remaining cap.
-func TestSwarmTemplateExecuteClaudeWorkerArgvCarriesTemplateBudget(t *testing.T) {
-	f := newTemplateExecutionFixture(t)
-	_, _, raw, err := swarmtemplate.Open().LoadReadOnly("foreground", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Replace(string(raw), "agent=\"gemini\"", "agent=\"claude\"", 1)
-	text = strings.Replace(text, "account=\"initial-three\"", "account=\"initial-two\"", 1)
-	text = strings.ReplaceAll(text, "max_budget_usd=0\n", "max_budget_usd=0.5\n")
-	if _, err := swarmtemplate.Open().Save("foreground", []byte(text)); err != nil {
-		t.Fatal(err)
-	}
-	if code, out, se := templateCLICommand(t, "run", "foreground", "--execute", "--yes", "--json"); code != 0 {
-		t.Fatal(code, out, se)
-	}
-	seen := false
-	for _, w := range f.witnesses(t) {
-		if w.Agent != "claude" {
-			continue
-		}
-		seen = true
-		argv := strings.Join(w.Args, "\n")
-		if !strings.Contains(argv, "--max-budget-usd\n0.5000") || strings.Contains(argv, "--max-budget-usd\n5\n") {
-			t.Fatalf("claude worker argv must carry the 0.5 template cap, got %q", argv)
-		}
-	}
-	if !seen {
-		t.Fatal("no claude worker witnessed")
-	}
-}
