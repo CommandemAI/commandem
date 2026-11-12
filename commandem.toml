@@ -26807,4 +26807,27 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
   status = "next"
   issue = 0
+
+[[mission]]
+  id = "m-d5a7034b"
+  title = "Workbench pool and machine build slots"
+  status = "next"
+  note = "Trigger: owner 2026-11-12, '86 workbenches ... incredibly inefficient', 'a workspace for every task was excessive', and 'builds will vary by computer'. Evidence: 102 registered workbench projects, 66 pointing at deleted folders (removed by rm -rf outside workbench rm; removed by hand today via commandem remove); eight parallel full Swift builds drove load ~400 on 16 cores and every hook timed out; the standing directive told agents to create a workbench per task and land --rm. Change so far: directive rewritten (pool of <=4 per provider, reuse, interim single build lock); owner chose a pool of 4. Remaining product work below."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-74cc0b7a"
+    title = "workbench prune and doctor: remove (and report) registry entries whose workbench folder is gone; workbench rm cleans the entry even when the folder was already deleted"
+
+  [[mission.task]]
+    id = "t-c7abd742"
+    title = "Per-machine build slots: a setting (e.g. build_slots in settings.toml, default derived from cores and RAM, this Mac 2) and a 'commandem slot run -- <cmd>' wrapper that holds one of N slots; commit hooks and build.sh use it"
+
+  [[mission.task]]
+    id = "t-85007e91"
+    title = "Pool helper: 'commandem workbench take <provider> <project>' returns a free pool slot (claude-1..N) or creates one up to the cap; directive then references it"
+
+  [[mission.task]]
+    id = "t-fa4efbb6"
+    title = "Update the bundled workbench brief module (internal/brief/modules_extra.go) to the pool wording so fresh installs match"
 # <<< commandem roadmap <<<
