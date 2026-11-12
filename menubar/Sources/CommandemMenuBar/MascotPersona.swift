@@ -41,7 +41,9 @@ enum MascotPersona {
         return img
     }
 
-    private static func tint(_ roleID: String) -> NSColor {
+    /// The role's own color (its plate tint): the ring color on operator-note
+    /// avatars. One source so the card ring and the robot plate never differ.
+    static func tint(_ roleID: String) -> NSColor {
         switch roleID {
         case "orchestrator": return MascotPalette.hex(0xFFC554)
         case "developer": return MascotPalette.hex(0xFF8A3D)
