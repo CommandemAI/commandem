@@ -623,10 +623,13 @@ struct ChatMessageRow: View, Equatable {
         // full for copy/select.
         let isLong = Self.shouldFold(text)
         let shown = (isLong && !toolExpanded) ? Self.foldedPreview(text) : text
+        // A recognised operator note paints as a card (display only); the
+        // document renderer makes the same decision via the same helper.
+        let noteCard = OperatorNoteCard.card(for: message)
         return HStack {
             if isUser && !flat { Spacer(minLength: 48) }
             VStack(alignment: isUser && !flat ? .trailing : .leading, spacing: 2) {
-                if showSenderHeader || (isUser && presentation.caption != nil) {
+                if noteCard == nil, showSenderHeader || (isUser && presentation.caption != nil) {
                     // A tinted dot + name, matching the document renderer. The
                     // 2pt VStack spacing plus this padding give a little more
                     // breathing room to the bubble than the doc's cramped gap.
@@ -642,7 +645,14 @@ struct ChatMessageRow: View, Equatable {
                     .accessibilityHidden(true)
                 }
                 Group {
-                    if isSystem {
+                    if let noteCard, isUser {
+                        OperatorNoteCardView(
+                            card: noteCard, timestamp: message.timestamp, expanded: toolExpanded,
+                            bodySize: ChatAppearancePrefs.size(fontSizeName),
+                            design: ChatAppearancePrefs.design(fontDesignName),
+                            onToggle: { actions.toggleTool(message.id) },
+                            onReply: { actions.copyToComposer(noteCard.replyDraft) })
+                    } else if isSystem {
                         Text(shown)
                             .textSelection(.enabled)
                             .font(.caption)
@@ -673,7 +683,7 @@ struct ChatMessageRow: View, Equatable {
                 .contextMenu {
                     menuItems
                 }
-                if isLong {
+                if isLong, noteCard == nil {
                     Button(toolExpanded ? "Show less" : "Show full message") {
                         actions.toggleTool(message.id)
                     }

@@ -122,7 +122,8 @@ and the document segments (`openDocText`).
 | Tracker promote | per row | panel; confirms |
 | Design section (approve, open) | selected row | panel, selected Mission only |
 | Priority, Size, Step, planning fields | detail sheet only | panel planning editor |
-| Week commit, Operation toggle | not on the tab | panel (already there in Plan) |
+| Week commit | not on the tab | panel (already there in Plan) |
+| Operation preview toggle | not on the tab | not offered: the Operation footer is a fleet Plan surface |
 | Sort menu, search, list/board toggle | tab header | tab header (unchanged); search filters the list |
 | Edit done Missions / Show recent | Done section buttons | Show Done / Hide Done; Done Missions open in the same panel (everything above applies) |
 | ROADMAP.md read-only companion | below the list | below the Board view only; in the list view open ROADMAP.md from the Files tab (disclosed loss of placement) |

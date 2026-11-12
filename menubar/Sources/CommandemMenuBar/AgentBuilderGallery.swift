@@ -30,6 +30,9 @@ extension AgentTemplateInfo {
     /// re-derives anything the CLI didn't already compute; it only buckets
     /// the booleans/string it already sent.
     var category: String {
+        // A declared team role (persona.role) groups first: it is the fact
+        // the owner picks a persona by, ahead of schedule or engine.
+        if !personaRole.isEmpty { return "Team personas" }
         if hasSchedule { return "Recurring" }
         if !engine.isEmpty { return AgentBuilderSheet.engineLabels[engine] ?? engine.capitalized }
         return "General purpose"
@@ -112,6 +115,7 @@ struct AgentTemplateCard: View, Equatable {
 
     private var badgeLabels: [String] {
         var out: [String] = []
+        if !template.personaRole.isEmpty { out.append(template.personaRole.capitalized) }
         if !template.engine.isEmpty {
             out.append(AgentBuilderSheet.engineLabels[template.engine] ?? template.engine.capitalized)
         }
@@ -155,6 +159,7 @@ struct AgentTemplateGallery: View {
             $0.name.lowercased().contains(q)
                 || $0.description.lowercased().contains(q)
                 || $0.engine.lowercased().contains(q)
+                || $0.personaRole.lowercased().contains(q)
         }
     }
 

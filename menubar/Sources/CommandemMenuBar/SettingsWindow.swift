@@ -1267,6 +1267,7 @@ struct SettingsWindowView: View {
         ProjectSectionMemory.key,                  // per-project last pane in Plan/Monitor/Review (view state)
         "commandem.planSort",                     // Plan board sort mode (view state)
         "commandem.plan.view", "commandem.plan.scope", "commandem.plan.showDone", // Plan workspace state
+        "commandem.projectMissions.showDone",     // project Missions tab Show Done (view state)
         "commandem.plan.theater", "commandem.plan.groupByTheater", // Plan theater filter/grouping (view state)
 		"commandem.experimentsSuite",              // one-shot deep-link navigation state
         NotificationCenterStore.seenDefaultsKey,       // notification state, not a preference

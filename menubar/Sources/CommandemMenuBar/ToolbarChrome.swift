@@ -105,6 +105,24 @@ enum ToolbarStylePrefOption: String, CaseIterable, Identifiable {
 /// chip classes just assign the returned colors once (on build/rebuild,
 /// never per frame).
 enum ToolbarChromeChip {
+    /// Glass geometry: the selected pill must be CONCENTRIC with the capsule
+    /// track. Equal inset on all four sides and corner radius = chip height / 2
+    /// keep the gap uniform around the end caps (a small-radius rectangle in a
+    /// capsule looked jammed against the round ends). Both strips take these
+    /// from here so they cannot diverge.
+    static let glassInset: CGFloat = 3
+
+    static func edgeInsets(style: ToolbarChromeStyle) -> NSEdgeInsets {
+        style == .glass
+            ? NSEdgeInsets(top: glassInset, left: glassInset, bottom: glassInset, right: glassInset)
+            : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+    }
+
+    /// Glass chips are full pills; underline chips keep the small radius.
+    static func cornerRadius(style: ToolbarChromeStyle, height: CGFloat) -> CGFloat {
+        style == .glass ? height / 2 : Radius.sm
+    }
+
     /// `.glass` tints ONLY the selected chip (an accent pill floating
     /// inside the shared capsule); `.underline` never paints a chip
     /// background -- flat items, selection reads via text weight/color and

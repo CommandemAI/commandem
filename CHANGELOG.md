@@ -31,7 +31,7 @@ bundle -- so it stays correct even when this heading lags._
 - **Privacy and security.** `privacy show|scan|evaluate`, secret and identity release gates, hook-based `codescan` advisories, sandbox and egress-floor hardening.
 - **Performance and stability.** Streaming-tail isolation, document-form diff, log, roadmap and history panes, and RenderWatch hang and stall diagnostics.
 - **Platforms.** Windows cross-builds for amd64 and arm64 (`GOOS=windows go build ./...` passes, re-checked 2026-11-12); Windows runtime is not certified: a partial native Windows 11 ARM64 run (2026-10-15) passed several package suites and a version/projects/status smoke test, but many surfaces return explicit not-supported errors (see `docs/known-limitations.md`). An iOS app, a web client and Android groundwork are in the tree.
-- **Toolchain.** The `toolchain` line moved to go1.27.3 to clear GO-2026-6809 (crypto/x509).
+- **Toolchain.** The `toolchain` line moved to go1.27.4 to clear GO-2026-6809 (crypto/x509) and GO-2026-6859 (net/http).
 - **Docs and site.** Website rebuild and gallery, plus many design and measurement documents.
 
 Known limitations that ship with this release are in `docs/known-limitations.md`, including the unexplained intermittent full-run animation test failures (t-32ca8987) and the weekly-only Claude account behaviour.

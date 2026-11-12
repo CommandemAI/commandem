@@ -68,7 +68,7 @@ final class RoadmapCommentsSheetMenuTests: XCTestCase {
             let dependencies = LocalCommentThreadFixtureDependencies(defaults: defaults,
                 runner: { await fake.local($0) }, syncRunner: { await fake.sync($0, $1) })
             let root = RoadmapView(project: "synthetic-roadmap-sheet", model: model,
-                preview: preview, previewTab: tab, localCommentThreadFixture: dependencies)
+                preview: preview, previewSelect: tab == .missions ? 0 : nil, previewTab: tab, localCommentThreadFixture: dependencies)
                 .defaultAppStorage(defaults)
                 .environment(\.accessibilityEnabled, true)
             let host = NSHostingView(rootView: AnyView(root))
@@ -390,6 +390,45 @@ final class RoadmapCommentsSheetMenuTests: XCTestCase {
         try need(target.responds(to: selector), "native Comments item must retain its actual canonical handler")
         _ = target.perform(selector, with: comments)
     }
+    /// Mission tab: the Missions document list selects a Mission and its actions
+    /// live in the shared per-Mission menu (and the details panel, whose SwiftUI
+    /// button is not reachable without global AX; both set the same
+    /// localCommentTarget). Drive the real list's native right-click menu.
+    private func missionList(in root: NSView) -> PlanMissionsTextView? {
+        if let list = root as? PlanMissionsTextView { return list }
+        for child in root.subviews { if let found = missionList(in: child) { return found } }
+        return nil
+    }
+    private func hasPanelComments(in host: NSView) -> Bool {
+        guard let list = missionList(in: host), let storage = list.textStorage else { return false }
+        var found = false
+        storage.enumerateAttribute(PlanMissionsDoc.missionIDAttr, in: NSRange(location: 0, length: storage.length)) { v, _, stop in
+            if v is String { found = true; stop.pointee = true }
+        }
+        return found
+    }
+    private func pressPanelComments(in host: NSView) -> Bool {
+        guard let list = missionList(in: host), let storage = list.textStorage,
+              let layout = list.layoutManager, let container = list.textContainer,
+              let window = host.window else { return false }
+        list.layoutSubtreeIfNeeded()
+        var location: Int?
+        storage.enumerateAttribute(PlanMissionsDoc.missionIDAttr, in: NSRange(location: 0, length: storage.length)) { v, r, stop in
+            if v is String { location = r.location; stop.pointee = true }
+        }
+        guard let at = location else { return false }
+        let rect = layout.boundingRect(forGlyphRange: NSRange(location: layout.glyphIndexForCharacter(at: at), length: 1), in: container)
+        let point = NSPoint(x: list.textContainerOrigin.x + rect.midX, y: list.textContainerOrigin.y + rect.midY)
+        guard let event = NSEvent.mouseEvent(with: .rightMouseDown, location: list.convert(point, to: nil),
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 1),
+              let menu = list.menu(for: event),
+              let item = menu.items.first(where: { $0.title == ConversationLanguage.comments }),
+              item.isEnabled, let target = item.target as? NSObject, let action = item.action,
+              target.responds(to: action) else { return false }
+        _ = target.perform(action, with: item)
+        return true
+    }
     private func openNativeComments(_ link: Link, fixture: Fixture, kind: String,
                                     fake: FakeCLI, defaults: UserDefaults,
                                     draftKey: String, draft: String) async throws {
@@ -438,18 +477,32 @@ final class RoadmapCommentsSheetMenuTests: XCTestCase {
         let fixture = Fixture(tab: tab, defaults: defaults, fake: fake)
         defer { fixture.close() }
         let hostKind = isMission ? "localcommentmission" : "localcommentcampaign"
-        let mounted = try await waitFor { self.links(fixture.host, kind: hostKind).count == 1 }
-        try need(mounted, "actual rendered inline target/link must be delivered exactly once")
-        try need(fixture.window.contentView === fixture.host && fixture.host.window === fixture.window
-                 && fixture.window.isVisible && !fixture.window.isKeyWindow && !fixture.window.isMainWindow
-                 && fixture.window.attachedSheet == nil, "actual private roadmap host must mount without focus or sheet")
-        let callsBefore = await fake.localCalls
-        let syncBefore = await fake.syncCalls
-        try need(callsBefore.isEmpty && syncBefore == 0, "roadmap construction must not read/write local thread")
-        let link = try XCTUnwrap(links(fixture.host, kind: hostKind).first)
-        try need(link.text.window === fixture.window, "actual rendered handler must belong to owned roadmap")
-        try await openNativeComments(link, fixture: fixture, kind: kind,
-            fake: fake, defaults: defaults, draftKey: draftKey, draft: draft)
+        if isMission {
+            // Missions list + details panel: Comments is the panel's own button.
+            let panelReady = try await waitFor { self.hasPanelComments(in: fixture.host) }
+            try need(panelReady, "Missions list must expose the selected Mission line")
+            try need(fixture.window.contentView === fixture.host && fixture.window.isVisible
+                     && !fixture.window.isKeyWindow && !fixture.window.isMainWindow
+                     && fixture.window.attachedSheet == nil, "actual private roadmap host must mount without focus or sheet")
+            let before = await fake.localCalls, syncBefore = await fake.syncCalls
+            try need(before.isEmpty && syncBefore == 0, "roadmap construction must not read/write local thread")
+            try need(defaults.string(forKey: draftKey)?.utf8.elementsEqual(draft.utf8) == true,
+                     "mounting must preserve the private draft")
+            try need(pressPanelComments(in: fixture.host), "list Comments menu item must be enabled and invoked")
+        } else {
+            let mounted = try await waitFor { self.links(fixture.host, kind: hostKind).count == 1 }
+            try need(mounted, "actual rendered inline target/link must be delivered exactly once")
+            try need(fixture.window.contentView === fixture.host && fixture.host.window === fixture.window
+                     && fixture.window.isVisible && !fixture.window.isKeyWindow && !fixture.window.isMainWindow
+                     && fixture.window.attachedSheet == nil, "actual private roadmap host must mount without focus or sheet")
+            let callsBefore = await fake.localCalls
+            let syncBefore = await fake.syncCalls
+            try need(callsBefore.isEmpty && syncBefore == 0, "roadmap construction must not read/write local thread")
+            let link = try XCTUnwrap(links(fixture.host, kind: hostKind).first)
+            try need(link.text.window === fixture.window, "actual rendered handler must belong to owned roadmap")
+            try await openNativeComments(link, fixture: fixture, kind: kind,
+                fake: fake, defaults: defaults, draftKey: draftKey, draft: draft)
+        }
         // The selected REAL native item must attach the same canonical sheet;
         // no synthetic consumed Bool, AX press or direct callback substitute.
         let attached = try await waitFor { fixture.window.attachedSheet?.contentView != nil }

@@ -371,9 +371,7 @@ final class ProjectGroupChipBarView: NSStackView {
         // Style reconfiguration happens HERE -- gated behind the same
         // Signature equality check as everything else (see ChatTabBarView's
         // matching comment): no per-frame work on an unrelated re-render.
-        edgeInsets = style == .glass
-            ? NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
-            : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        edgeInsets = ToolbarChromeChip.edgeInsets(style: style)
         glassTrack.isHidden = style != .glass
         if style == .glass { glassTrack.update(accent: accent, dark: dark) }
         hairline.isHidden = style != .underline
@@ -529,7 +527,12 @@ final class ProjectGroupChipBarView: NSStackView {
             x = chips[slot].frame.minX - spacing / 2
         }
         dropIndicator.layer?.backgroundColor = accent.cgColor
-        dropIndicator.frame = NSRect(x: x, y: 2, width: 2, height: max(0, bounds.height - 4))
+        // In glass the capsule's round ends clip a full-height bar at the very
+        // edge, so keep it inside the straight run and inset vertically.
+        let glass = style == .glass
+        let ix = glass ? min(max(x, bounds.minX + 5), bounds.maxX - 7) : x
+        let iy: CGFloat = glass ? 5 : 2
+        dropIndicator.frame = NSRect(x: ix, y: iy, width: 2, height: max(0, bounds.height - 2 * iy))
         dropIndicator.isHidden = false
     }
 
@@ -702,7 +705,8 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         let active = isSelected
-        layer?.cornerRadius = Radius.sm
+        layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: style, height: ProjectGroupChipBarView.barHeight)
+        layer?.cornerCurve = .continuous
         layer?.backgroundColor = ToolbarChromeChip.fill(selected: active, style: style, accent: accent).cgColor
         if let border = ToolbarChromeChip.border(selected: active, style: style, accent: accent) {
             layer?.borderWidth = 1

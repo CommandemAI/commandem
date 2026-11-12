@@ -1421,6 +1421,13 @@ struct RoadmapView: View {
                 }
             }
         case "done":
+            // List view: the first Done Mission opens in the details panel (the list
+            // reveals Done for a selection that is hidden). Board view keeps the
+            // scroll to the Done heading.
+            if missionView == .list, let idx = missions.firstIndex(where: { $0.status == "done" }) {
+                select(idx)
+                return
+            }
             // The done tail is a document, not rows -- scroll to its heading.
             // It lives inside the Missions tab.
             selectTab(.missions)
@@ -1964,6 +1971,8 @@ struct RoadmapView: View {
             // missing it.
             if selectedTab == .news {
                 newsPage
+            } else if selectedTab == .missions && missionView == .list {
+                missionsPage
             } else if Self.expandScrollForTesting {
                 ScrollViewReader { proxy in
                 ScrollView { body_ }
@@ -2019,6 +2028,124 @@ struct RoadmapView: View {
         if Self.section("banner") { nextActionBanner }
         if Self.section("health"), let health { healthStrip(health) }
         if Self.section("suggest") { suggestionPanel }
+    }
+
+    /// The Missions tab's LIST page (Mission m-8ec6871c): the Plan Missions document
+    /// and details panel scoped to this project, instead of a second list
+    /// implementation. Like `newsPage` it is a plain, non-scrolling VStack with one
+    /// flexible last child: the document is a real AppKit scroller, and a
+    /// SwiftUI ScrollView around it would be an ill-posed height question. The
+    /// Board view (RoadmapLanes) keeps the old scrolling `body_` path.
+    @ViewBuilder private var missionsPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                summaryAndTabBar
+                Self.maybeEquatable(
+                    RoadmapMissionHeader(missionView: missionView,
+                                         onSelect: { missionView = $0 }))
+                if missions.contains(where: { ($0.issue ?? 0) > 0 }) {
+                    HStack(spacing: Space.sm) {
+                        Button { Task { await syncIssues() } } label: {
+                            Label("Sync tracker issues", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        .buttonStyle(.borderless).font(.caption).disabled(busy)
+                        Text(syncStatus.isEmpty ? Self.syncSummary(missions) : syncStatus)
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, Space.sm)
+            if missions.isEmpty {
+                Text("No missions yet \u{2014} add the first one below.")
+                    .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14)
+            }
+            projectBoard
+                .padding(.horizontal, 14).padding(.bottom, 14)
+            addMissionRow
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var projectBoard: some View {
+        var board = RoadmapBoardView(
+                    model: model, previewCards: preview == nil ? nil : Self.boardCards(project: project, missions: missions),
+                    previewTasks: preview == nil ? nil : Self.boardTasks(project: project, missions: missions),
+                    projectScope: project,
+                    projectExtras: { card in projectExtras(card) },
+                    reloadToken: dataGen,
+                    externalSelectID: selectedOpen.flatMap { Self.boardID(project: project, missions: missions, index: $0) },
+                    onProjectChanged: { Task { await reload() } },
+                    onProjectSelect: { id in
+                        selectedOpen = id.flatMap { Self.missionIndex(boardID: $0, project: project, missions: missions) }
+                    })
+#if DEBUG
+        if preview != nil { board.localCommentThreadFixture = localCommentThreadFixture }
+#endif
+        return board
+    }
+
+    /// Plan cards for the fixture path (preview only; live data comes from the CLI).
+    static func boardCards(project: String, missions: [RoadmapMission]) -> [CommandemRoadmapBoard.Mission] {
+        missions.enumerated().map { i, m in
+            var c = CommandemRoadmapBoard.Mission(
+                project: project, workingDir: "", missionID: m.stableID, index: i + 1, title: m.title,
+                status: m.status, note: m.note, issue: m.issue,
+                tasksDone: (m.tasks?.isEmpty ?? true) ? nil : m.tasks!.filter { $0.effectiveState == "done" }.count,
+                tasksTotal: (m.tasks?.isEmpty ?? true) ? nil : m.tasks!.count, due: m.due, priority: m.priority)
+            c.pinned = m.pinned
+            c.step = m.step
+            return c
+        }
+    }
+    static func boardTasks(project: String, missions: [RoadmapMission]) -> [String: [RoadmapTask]] {
+        var out: [String: [RoadmapTask]] = [:]
+        for c in boardCards(project: project, missions: missions) {
+            if let t = missions[c.index - 1].tasks, !t.isEmpty { out[c.id] = t }
+        }
+        return out
+    }
+    /// The Plan card id (`project<TAB>durableID-or-ordinal`) for a stored index.
+    static func boardID(project: String, missions: [RoadmapMission], index: Int) -> String? {
+        guard missions.indices.contains(index) else { return nil }
+        return "\(project)\t\(missions[index].stableID ?? String(index + 1))"
+    }
+    static func missionIndex(boardID: String, project: String, missions: [RoadmapMission]) -> Int? {
+        guard let parsed = CommandemRoadmapBoard.parseID(boardID), parsed.project == project || true else { return nil }
+        let key = boardID.split(separator: "\t", maxSplits: 1).last.map(String.init) ?? ""
+        if let i = missions.firstIndex(where: { $0.stableID == key }) { return i }
+        if let n = Int(key), missions.indices.contains(n - 1) { return n - 1 }
+        return nil
+    }
+
+    /// The project-only sections of the details panel, for the selected Mission:
+    /// the same checklist, history, campaign, trust and design code the old row used.
+    private func projectExtras(_ card: CommandemRoadmapBoard.Mission) -> AnyView {
+        guard let idx = Self.missionIndex(boardID: card.id, project: project, missions: missions) else {
+            return AnyView(EmptyView())
+        }
+        return AnyView(VStack(alignment: .leading, spacing: Space.sm) {
+            Text("TASKS").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
+            taskList(idx, panel: true)
+            Divider()
+            commentList(idx, panel: true)
+            if !campaigns.isEmpty {
+                HStack(spacing: Space.sm) {
+                    Text("Supports campaign").font(.caption).foregroundStyle(.secondary)
+                    supportsChip(idx)
+                }
+            }
+            if missions[idx].step != nil {
+                HStack(spacing: Space.sm) {
+                    Text("Trust").font(.caption).foregroundStyle(.secondary)
+                    trustChip(idx)
+                }
+            }
+            if let sync = Self.missionSyncLabel(missions[idx]) {
+                Text(sync).font(.caption2).foregroundStyle(.tertiary)
+                    .help(Self.missionSyncHelp(missions[idx]))
+            }
+            designSection(idx)
+        })
     }
 
     /// The News tab's page (Mission: m-6719091c, Phase B). Deliberately NOT
@@ -3646,10 +3773,14 @@ struct RoadmapView: View {
                     }
                 }
             }
-            ClickToAddField(placeholder: "Add a mission…", text: $newTitle,
-                            disabled: busy) { Task { await addMission() } }
-                .padding(.top, 2)
+            addMissionRow
         }
+    }
+
+    private var addMissionRow: some View {
+        ClickToAddField(placeholder: "Add a mission…", text: $newTitle,
+                        disabled: busy) { Task { await addMission() } }
+            .padding(.top, 2)
     }
 
     // displayOrder lists the mission indices in WORKFLOW order -- now, then next,
@@ -4162,7 +4293,7 @@ struct RoadmapView: View {
     // taskList renders the mission's checklist: toggleable checkboxes + an add
     // field. Each edit shells `roadmap --set N --toggle-task/-add-task` and
     // reloads, so the polaris.toml stays the source of truth.
-    @ViewBuilder private func taskList(_ idx: Int) -> some View {
+    @ViewBuilder private func taskList(_ idx: Int, panel: Bool = false) -> some View {
         let tasks = missions[idx].tasks ?? []
         // Only ACTIVE or explicitly-expanded missions lay out their tasks. Each
         // task is a nested HStack inside a VStack inside a ForEach -- three
@@ -4171,7 +4302,8 @@ struct RoadmapView: View {
         // Collapsed rows show the count, so nothing becomes invisible.
         let status = missions[idx].status ?? ""
         let active = status == "now" || status == "next"
-        let expanded = expandedNotes.contains(idx)
+        // The details panel is for ONE Mission, so its checklist is always open.
+        let expanded = panel || expandedNotes.contains(idx)
         if !tasks.isEmpty, !active, !expanded {
             Button { expandedNotes.insert(idx) } label: {
                 Text("\(tasks.count) task\(tasks.count == 1 ? "" : "s")")
@@ -4226,7 +4358,7 @@ struct RoadmapView: View {
             ClickToAddField(placeholder: "Add task…", text: taskDraftBinding(idx),
                             disabled: busy) { Task { await addTask(idx) } }
         }
-        .padding(.leading, Space.xl)
+        .padding(.leading, panel ? 0 : Space.xl)
         }
     }
 
@@ -4239,7 +4371,7 @@ struct RoadmapView: View {
     // Only the SELECTED mission mounts a row, so this lays out for
     // at most one mission at a time -- the bounded case the row-cost doctrine
     // allows. Each edit shells `roadmap --set N --add-comment/--rm-comment`.
-    @ViewBuilder private func commentList(_ idx: Int) -> some View {
+    @ViewBuilder private func commentList(_ idx: Int, panel: Bool = false) -> some View {
         let comments = missions[idx].comments ?? []
         VStack(alignment: .leading, spacing: 3) {
             if !comments.isEmpty {
@@ -4288,7 +4420,7 @@ struct RoadmapView: View {
             ClickToAddField(placeholder: "Add roadmap history…", text: commentDraftBinding(idx),
                             disabled: busy) { Task { await addComment(idx) } }
         }
-        .padding(.leading, Space.xl)
+        .padding(.leading, panel ? 0 : Space.xl)
     }
 
     private func commentDraftBinding(_ idx: Int) -> Binding<String> {

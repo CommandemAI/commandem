@@ -343,19 +343,10 @@ final class MobileRecoveryInboxUITests: XCTestCase {
     }
 
     private func tapReachable(_ element: XCUIElement) {
-        if waitHittable(element, timeout: 1) { element.tap(); return }
+        // No isHittable probe here: it records a failure for the invalid
+        // activation point this exists to work around (full-scheme run, 1 of 3).
+        // The push is verified by the "Recovery inbox" bar assertion that follows.
         XCTAssertTrue(fullyOnScreen(element), "control must be fully on screen to tap by coordinate")
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-    }
-
-    /// Hittability polled through a predicate expectation. Reading
-    /// `isHittable` directly records a test failure (not just false) when a
-    /// lazy cell exists with an invalid activation point mid-scroll, which is
-    /// what made the large-text reveal flaky (2 of 3 runs).
-    @discardableResult
-    private func waitHittable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
-        let expectation = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "exists == true AND hittable == true"), object: element)
-        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
 }

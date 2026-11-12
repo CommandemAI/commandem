@@ -305,7 +305,9 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        let base = "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
+        let noteStamp = m.role == "user" && m.text.contains("[operator from ")
+            ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) : ""
+        let base = noteStamp + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
         let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"
         // Fold the copy-confirmation state into the key ONLY for messages that
@@ -591,6 +593,16 @@ enum TranscriptDoc {
                     ]))
                 break
             }
+            // Operator notes paint as a compact card; the model input is
+            // untouched (display only). Unrecognised shapes fall through.
+            // Parse the FULL body: the reply hint ReplyRoute peels is what
+            // the card reads its Reply command from.
+            if isUser, presentation.reason == .operatorNote,
+               let card = OperatorNoteCard.parse(presentation.body) {
+                out.append(operatorNoteFragment(card, m: m, style: style, grouped: grouped,
+                                                expanded: expandedBody))
+                break
+            }
             let name = isUser ? (presentation.caption ?? "You") : style.agentName
             let nameColor: NSColor = isUser ? .controlAccentColor : .labelColor
             // Parity with ChatMessageRow: user turns sit on the TRAILING edge
@@ -833,7 +845,9 @@ enum TranscriptDoc {
                     ]))
             }
         }
-        if m.role == "user", let route = ReplyRoute.split(
+        // A recognised operator-note card already carries its own reply-route
+        // disclosure; the generic "Reply route" line would double it.
+        if m.role == "user", OperatorNoteCard.card(for: m) == nil, let route = ReplyRoute.split(
             ChatAutomaticReason.presentation(role: m.role, known: m.automaticReason,
                                              historical: m.historical, text: m.text).body).route {
             let dim = NSColor.tertiaryLabelColor

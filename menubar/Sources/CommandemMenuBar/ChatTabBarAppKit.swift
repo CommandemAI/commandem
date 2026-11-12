@@ -719,9 +719,7 @@ final class ChatTabBarView: NSStackView {
         // structural/style-change check as everything else, so a re-render
         // that doesn't change anything never touches these (no per-frame
         // work).
-        edgeInsets = style == .glass
-            ? NSEdgeInsets(top: 3, left: 6, bottom: 3, right: 6)
-            : NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        edgeInsets = ToolbarChromeChip.edgeInsets(style: style)
         glassTrack.isHidden = style != .glass
         if style == .glass { glassTrack.update(accent: accent, dark: dark) }
         hairline.isHidden = style != .underline
@@ -819,7 +817,10 @@ final class ChatTabBarView: NSStackView {
             x = chips[slot].frame.minX - spacing / 2
         }
         dropIndicator.layer?.backgroundColor = accent.cgColor
-        dropIndicator.frame = NSRect(x: x, y: 3, width: 2, height: max(0, bounds.height - 6))
+        let glass = style == .glass
+        let ix = glass ? min(max(x, bounds.minX + 5), bounds.maxX - 7) : x
+        let iy: CGFloat = glass ? 5 : 3
+        dropIndicator.frame = NSRect(x: ix, y: iy, width: 2, height: max(0, bounds.height - 2 * iy))
         dropIndicator.isHidden = false
     }
 
@@ -951,7 +952,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        layer?.cornerRadius = Radius.sm
+        layer?.cornerRadius = ToolbarChromeChip.cornerRadius(style: style, height: ChatTabBarView.chipHeight)
+        layer?.cornerCurve = .continuous
         widthAnchor.constraint(lessThanOrEqualToConstant: 240).isActive = true
         build(accent: accent)
         underlineAccentBar.translatesAutoresizingMaskIntoConstraints = false

@@ -1314,6 +1314,34 @@ enum Snapshot {
     /// Owner screenshot (user-bubble-code-overflow): a long USER message with
     /// fenced shell blocks, inline code and a long path. Code cards must stay
     /// inside the bubble and read left-aligned.
+    /// Role persona mascots: 7 roles + unknown at 20/32/64 px, light and dark.
+    static func renderMascotPersonaSamples(into dir: String) {
+        let roles = MascotPersona.roleIDs + ["unknown"]
+        for dark in [false, true] {
+            shot("mascot-personas-\(dark ? "dark" : "light")", into: dir,
+                 size: CGSize(width: 760, height: 330)) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach([20, 32, 64], id: \.self) { px in
+                        HStack(spacing: 18) {
+                            ForEach(roles, id: \.self) { r in
+                                VStack(spacing: 4) {
+                                    Image(nsImage: MascotFace.personaImage(
+                                        roleID: r, px: CGFloat(px), dark: dark))
+                                    Text(r.prefix(6)).font(.system(size: 8))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(dark ? Color(white: 0.11) : Color(white: 0.96))
+                .environment(\.colorScheme, dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderUserBubbleCodeSample(into dir: String) {
         let body = """
         Verify the output. After writing a `.docx`, render it and look at it:
@@ -1354,6 +1382,42 @@ enum Snapshot {
                 .preferredColorScheme(.dark)
         }
         TranscriptDoc.resetCopyPayloads()
+    }
+
+    /// Operator-note card (lane claude-notecards): the same notes as they
+    /// are delivered (new @name format with suggested replies, an older
+    /// codex@uuid note, a long note past the fold cap, and an ordinary user
+    /// message that merely looks like a note), rendered through the real
+    /// AppKitTranscriptView / TranscriptDoc pipeline, light and dark.
+    static func renderOperatorNoteCards(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let wire = ChatAutomaticReason.operatorNote.wirePrefix
+        let hint = "\n\n(To reply to @commandem-side only: commandem announce --to @commandem-side --yes -- Commandem \"<your reply>\"; its current lane address is codex@8a60477f-1111-2222-3333-444455556666)"
+        let now = Date()
+        let messages: [CommandemChat.ChatMessage] = [
+            CommandemChat.ChatMessage(role: "user", text: "Please check the notes below.",
+                timestamp: now.addingTimeInterval(-3600 * 30)),
+            CommandemChat.ChatMessage(role: "user",
+                text: wire + "[operator from @commandem-side] The native gates passed on the second run. Nothing needs you; I am holding the land until the coordinator says go." + "\n\nSuggested replies: Land it | Hold" + hint,
+                timestamp: now.addingTimeInterval(-300), automaticReason: .operatorNote),
+            CommandemChat.ChatMessage(role: "user",
+                text: wire + "[operator from codex@8a60477f-1111-2222-3333-444455556666] SAMEterminalreview native0reps" + "\n\n(To reply to codex@8a60477f-1111-2222-3333-444455556666 only: commandem announce --to codex@8a60477f-1111-2222-3333-444455556666 --yes -- Commandem \"<your reply>\")",
+                timestamp: now.addingTimeInterval(-7200), historical: true),
+            CommandemChat.ChatMessage(role: "user",
+                text: "[operator from @someone] I typed this myself; it has no delivery marker.",
+                timestamp: now.addingTimeInterval(-60)),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("operator-note-cards-\(suffix)", into: dir, size: CGSize(width: 640, height: 520)) {
+                AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: messages.count, onShowAllHistory: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
     }
 
     /// Two composed visual samples for the owner-requested composer refinement.
@@ -1763,6 +1827,8 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderShortChatOptionsSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
+        renderOperatorNoteCards(into: dir)
+        renderMascotPersonaSamples(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)
@@ -4868,6 +4934,50 @@ enum Snapshot {
             }
         }
 
+        // Project > Missions (Mission m-8ec6871c addendum): the per-project tab renders
+        // the SAME Missions document + details panel, scoped to one project. Narrow and
+        // wide, light and dark, with a Mission selected (its checklist, note, history
+        // and campaign link visible in the panel).
+        trace("24-project-missions")
+        let projLongNote = "Owner screenshot 2026-11-12: the project tab still rendered composed cards. "
+            + String(repeating: "A Mission note is often a paragraph of decision history, evidence and incident references that used to sit on every row. ", count: 8)
+        let projMissions: [RoadmapMission] = [
+            RoadmapMission(stableID: "m-0000a001", title: "Apply the Missions list redesign to the project tab", status: "now",
+                           note: projLongNote, campaign: "Ship publicly",
+                           tasks: [RoadmapTask(title: "Write the affordance ledger", done: true, state: nil),
+                                   RoadmapTask(title: "Scope RoadmapBoardView to one project", done: true, state: nil),
+                                   RoadmapTask(title: "Move the per-row controls into the details panel", done: false, state: nil),
+                                   RoadmapTask(title: "Snapshots narrow and wide, light and dark", done: false, state: "ask"),
+                                   RoadmapTask(title: "Retire the composed MissionRow path", done: false, state: "skip")],
+                           due: "2026-11-14",
+                           comments: [RoadmapComment(text: "ledger committed first", at: nil)]),
+            RoadmapMission(stableID: "m-0000a002", title: "Pin the no-composed-rows proof at 2,000 Missions", status: "now", note: "Extends PlanScaleTests.",
+                           tasks: [RoadmapTask(title: "Red test", done: true, state: nil), RoadmapTask(title: "Green test", done: false, state: nil)]),
+            RoadmapMission(stableID: "m-0000a003", title: "Per-project Done folding", status: "next", note: nil, campaign: "Prove the moat"),
+            RoadmapMission(stableID: "m-0000a004", title: "Gate the Mission from the panel", status: "next", note: "Preflight, never auto-run.", pinned: true),
+            RoadmapMission(stableID: "m-0000a005", title: "Teams of persona tabs", status: "later", note: nil),
+            RoadmapMission(stableID: "m-0000a006", title: "Security persona rename", status: "later", note: nil),
+            RoadmapMission(stableID: "m-0000a007", title: "Plan Missions document list", status: "done", note: "Shipped 2026-11-11.", campaign: "Ship publicly"),
+            RoadmapMission(stableID: "m-0000a008", title: "One-line bubble alignment fix", status: "done", note: nil),
+        ]
+        let projPreview = RoadmapPreview(
+            missions: projMissions, passed: 8, total: 9, failing: [
+                .init(name: "coverage", label: "coverage", message: "no coverage report found", warn: true)],
+            campaigns: [
+                .init(title: "Ship publicly", why: "OSS/GitHub launch", status: "now", due: "2026-12-01",
+                      missions_done: 1, missions_total: 2),
+                .init(title: "Prove the moat", why: "fleet + guardrails", status: "next", due: nil,
+                      missions_done: 0, missions_total: 1)],
+            next: "Finish \"Apply the Missions list redesign to the project tab\".")
+        for (tag, width, height) in [("narrow", 520.0, 900.0), ("wide", 1100.0, 760.0)] {
+            for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+                shot("24-project-missions-\(tag)-\(suffix)", into: dir, size: CGSize(width: width, height: height)) {
+                    RoadmapView(project: "Commandem", model: m, preview: projPreview, previewSelect: 0)
+                        .preferredColorScheme(scheme)
+                }
+            }
+        }
+
         // Board card width regression (Mission m-3e8cf49c): the Now column's
         // card used to grow wider than its column at the 980pt minimum and
         // clip its title, #142 chip and task rows. Light at 980pt, plus the
@@ -7543,6 +7653,39 @@ enum Snapshot {
             .init(id: 3, title: "Claude", agent: "claude", busy: false),
             .init(id: 4, title: "Gemini", agent: "gemini", busy: false),
         ]
+        // 59g: glass pill concentricity -- first / middle / last chip selected,
+        // light and dark, project bar and chat strip. Eyeball the end chips:
+        // the highlight must sit in a uniform gap from the capsule, ends included.
+        let pillPriorTheme = ThemeStore.verificationOverride
+        let pillPriorStyle = UserDefaults.standard.string(forKey: ThemePrefs.toolbarStyleKey)
+        UserDefaults.standard.set("glass", forKey: ThemePrefs.toolbarStyleKey)
+        for dark in [true, false] {
+            ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
+            let mode = dark ? "dark" : "light"
+            for (pos, tab) in [("first", ProjectDetailView.Tab.chat), ("middle", .history), ("last", .overview)] {
+                let name = "59g-pill-project-\(pos)-\(mode)"
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: 520, height: 48)) {
+                    ProjectTabBar(chat: CommandemChat(), project: "SnapToolbar", tab: .constant(tab))
+                        .padding(.horizontal, 6)
+                        .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+            for (pos, idx) in [("first", 0), ("middle", 2), ("last", 4)] {
+                let name = "59g-pill-chat-\(pos)-\(mode)"
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: 520, height: 48)) {
+                    ChatTabRedesignSnapshot(items: mixedItems, iconsOnly: false, selectedIndex: idx, dark: dark)
+                        .padding(.horizontal, 6)
+                        .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+        ThemeStore.verificationOverride = pillPriorTheme
+        if let pillPriorStyle { UserDefaults.standard.set(pillPriorStyle, forKey: ThemePrefs.toolbarStyleKey) }
+        else { UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey) }
         shot("59o-chat-tab-icons-only-mixed", into: dir, size: CGSize(width: 320, height: 48)) {
             ChatTabRedesignSnapshot(items: mixedItems, iconsOnly: true)
         }
@@ -9211,11 +9354,14 @@ extension Snapshot {
 private struct ChatTabRedesignSnapshot: NSViewRepresentable {
     let items: [ChatTabStrip.Item]
     let iconsOnly: Bool
+    var selectedIndex: Int = 0
+    var dark: Bool = true
 
     func makeNSView(context: Context) -> ChatTabBarContainerView { ChatTabBarContainerView() }
     func updateNSView(_ view: ChatTabBarContainerView, context: Context) {
-        view.apply(items: items, selected: items.first?.id ?? 0, paneKey: "snapshot-chat-tab-redesign",
-            accent: .systemPurple, style: .glass, dark: true, canStartDrag: false,
+        view.apply(items: items, selected: items.indices.contains(selectedIndex) ? items[selectedIndex].id : (items.first?.id ?? 0),
+            paneKey: "snapshot-chat-tab-redesign",
+            accent: .systemPurple, style: .glass, dark: dark, canStartDrag: false,
             onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
             onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil }, iconsOnly: iconsOnly)
     }
