@@ -673,6 +673,7 @@ func subcommands() []*cobra.Command {
 			}, cmdApproveTool),
 		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.",
 			func(fs *pflag.FlagSet) {
+				fs.String("origin-signal", "", "Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.")
 				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
 				fs.String("agent", "", "Provider override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).")
@@ -690,6 +691,7 @@ func subcommands() []*cobra.Command {
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("launch [flags] <pattern>", "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
 			func(fs *pflag.FlagSet) {
+				fs.String("origin-signal", "", "Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.")
 				fs.String("mission", "", "The Mission to launch (<project>@m-xxxxxxxx, or m-xxxxxxxx). Required.")
 				fs.String("via", "enqueue", "Existing path to delegate to: enqueue (stages a plan-only run) or autopilot (runs unattended now).")
 				fs.String("agent", "", "Agent override (empty = role binding).")
@@ -825,6 +827,7 @@ func subcommands() []*cobra.Command {
 			}, cmdIssue)),
 		withProjectCompletion(leafCobra("autopilot [flags] <pattern> <goal...>", "Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).",
 			func(fs *pflag.FlagSet) {
+				fs.String("origin-signal", "", "Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.")
 				fs.String("until", "", "Shell goal-check; exit 0 ends the run (e.g. \"go test ./...\").")
 				fs.Int("max-turns", 25, "Hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap across turns (0 = no cap).")
