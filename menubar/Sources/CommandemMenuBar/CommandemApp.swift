@@ -682,6 +682,7 @@ struct CommandemApp: App {
         // open chat. Only the lock holder can be sure no other instance owns
         // the ledger's entries.
         if InstanceGuard.isPrimary {
+            LiveChatRelaunchRecovery.preparePrimaryLaunch()
             AppResponsivenessEvidence.start()
             // Mission m-60289f3a: MUST run before reconcileOrphansFromPrevious
             // Launch below, which would otherwise SIGTERM a transport-capable
