@@ -1,6 +1,7 @@
 package main
 
-// `commandem persona` -- security personas: named postures that bundle the
+// `commandem persona` (alias `commandem guardrails`) -- Guardrails, the security
+// personas: named postures that bundle the
 // standing-directive modules + the policy floor + the agent autonomy tier, so
 // you pick a security level once instead of tuning every knob.
 //
@@ -118,7 +119,7 @@ func personaList(jsonOut bool) int {
 			"active":   active, // "" = custom
 		})
 	}
-	fmt.Println("Security personas (bundle: directives + policy floor + autonomy):")
+	fmt.Println("Guardrails (bundle: directives + policy floor + autonomy):")
 	fmt.Println()
 	for _, p := range persona.Builtins() {
 		mark := "  "

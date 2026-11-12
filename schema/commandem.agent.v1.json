@@ -187,6 +187,9 @@
     },
     "persona": {
       "properties": {
+        "loadout": {
+          "type": "string"
+        },
         "role": {
           "enum": [
             "orchestrator",
