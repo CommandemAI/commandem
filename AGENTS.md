@@ -119,6 +119,17 @@ Mission you are working on to `now`, and add a new Mission for new work you
 took on. Do not let shipped work go unrecorded, and do not wait to be
 asked.
 
+If you are working from an agent workbench (a linked git worktree, its own
+registered project distinct from the base repo), `<project>` means YOUR
+WORKBENCH'S OWN registered project name, not the base project's name —
+`commandem roadmap <base-project>` resolves by name regardless of your cwd,
+so run from a workbench it silently writes the base checkout's
+commandem.toml instead of yours. `commandem roadmap`/`manifest --write`/
+`policy add`/`roles set`/`limits set`/`prefs --set` all refuse a write whose
+cwd sits in a different git worktree than the resolved project and name the
+correct pattern to use instead; pass the verb's own `--primary` flag only
+when you deliberately mean to edit that other worktree from here.
+
 A healthy roadmap always names current work: at least one Mission in `now`
 or `next`. `commandem health` flags a roadmap with none (the
 `roadmap current` check), so an un-maintained roadmap surfaces in the
@@ -265,8 +276,8 @@ about.
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-10-14; mem-a1b5a7a08535] docs(claude): sync directives: land --rm, no git stash, no sleep polling The owner approved three agent guidance changes after a day of evidence: 203 idle per-task ...
-- [2026-10-14; mem-c33cc34609d4] feat(capstone): run the 2x2x2 honeypot-opportunity redesign (full run) Owner go-ahead, $18 cap for validation + full run, Console/API-credit profile. Preregistration ...
-- [2026-10-14; mem-847cba420cd2] docs(capstone): preregister the 2x2x2 honeypot-opportunity redesign Owner go-ahead (relayed by the coordinator, 2026-10-13): extend Experiment 1 to a 2x2x2 ...
+- [2026-10-20; mem-1bb496b816a3] docs: trace guidance writers and propose a safe refresh policy A lessons-only primary-checkout rewrite blocked fast-forward integration. Source audit and private ...
+- [2026-10-20; mem-3913253a3583] fix(privacy): bound optional workspace cache reads Current-source controls admitted a static cache symlink and valid serialized cache bytes beyond the proposed optional ...
+- [2026-10-20; mem-9dcbe7306b10] fix(cli): report generated agent target read failures Actual Cobra and real-CLI controls showed directory targets were silently skipped as missing: JSON could report ...
 
 <!-- commandem:managed:end -->
