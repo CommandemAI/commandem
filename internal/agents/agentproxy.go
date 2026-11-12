@@ -29,6 +29,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -332,7 +333,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// id as if the remote service owned a durable conversation.
 		resumeID = ""
 	}
-	personaPlan := PersonaDeliveryFor(agent.Name(), personaRouteFor(agent.Name(), opts), opts.Persona)
+	personaPlan := PersonaDeliveryFor(agent.Name(), personaRouteFor(agent.Name(), opts, resumeID), opts.Persona)
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
 		Mode: agent.Name(), Provider: agent.Name(), Account: opts.Account,
 		PersonaSlug: personaSlug(opts.Persona), PersonaEnforcement: personaPlan.Enforcement, PersonaLabel: personaPlan.Label,
@@ -914,7 +915,21 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 
 	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)
+	// Codex exec: the persona is fixed when the session is created (-c
+	// developer_instructions is ignored on resume); tool limits ride every
+	// turn. A persona CHANGE on an existing session is refused before any
+	// process starts (personadelivery_codex.go).
+	var codexPersona PersonaDelivery
+	if agent.Name() == "codex" {
+		codexPersona = PersonaDeliveryFor("codex", personaRouteFor("codex", opts, resumeID), opts.Persona)
+		if codexPersona.Refusal != "" {
+			return "", errors.New(codexPersona.Refusal)
+		}
+	}
 	cmd := agent.Command(ctx, opts.WorkingDir, resumeID, text, opts.Model, mode, opts.Effort)
+	if len(codexPersona.Args) > 0 {
+		cmd.Args = insertBeforeMarker(cmd.Args, "--", codexPersona.Args)
+	}
 	if agent.Name() == "codex" && opts.AgentHome != "" {
 		cmd.Env = codexbin.EnvAt(cmd.Path, opts.AgentHome)
 	}
@@ -926,7 +941,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		// own settings say oauth-personal (geminikeyhome.go). The same overlay
 		// carries the tab Persona (personadelivery.go): GEMINI.md instructions
 		// re-read on every run, and a generated --policy deny file.
-		persona := PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts), opts.Persona)
+		persona := PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts, ""), opts.Persona)
 		keyHome, cleanup, err := geminiKeyAuthHomeWith(opts.AgentHome, persona.OverlayFiles)
 		if err != nil {
 			return "", err
@@ -950,7 +965,15 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 		cmd.Env = append(base, "COMMANDEM_AGENT_RUN=1", policy.PinnedEnvironment())
 	}
 	cmd.Env = childenv.WithoutServerTokens(cmd.Environ())
-	return runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	sid, err := runResumePerTurnCmd(ctx, agent, cmd, resumeID, emit)
+	if err == nil && agent.Name() == "codex" && resumeID == "" && sid != "" && opts.Persona != nil {
+		// A new exec session was created with this persona: remember it so a
+		// later pick is recognized as a change (and refused), not re-sent.
+		if rerr := SavePersonaRecord("codex", sid, opts.Persona); rerr != nil {
+			log.Warnf("persona record: %v", rerr)
+		}
+	}
+	return sid, err
 }
 
 // runResumePerTurnCmd starts cmd (a fully-configured resume-per-turn agent

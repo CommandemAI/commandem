@@ -94,7 +94,7 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		// The previous system-settings override is rejected by Gemini CLI 0.66
 		// unless root-owned. The user's settings are only read; sessions still
 		// land in the real archive through symlinks.
-		persona = PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts), opts.Persona)
+		persona = PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts, ""), opts.Persona)
 		authOverrideDir, _, err = geminiKeyAuthHomeWith(opts.AgentHome, persona.OverlayFiles)
 		if err != nil {
 			_ = proxy.Close()

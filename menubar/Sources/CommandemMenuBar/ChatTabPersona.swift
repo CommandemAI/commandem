@@ -173,7 +173,7 @@ enum ChatTabPersonaMenu {
     /// Engines whose proxy delivers a persona (Go: PersonaDeliveryFor). A pick
     /// on any other engine changes the tab Role only. Restart-resume engines
     /// are queued through the same deferred restart as Claude.
-    static let personaEngines: Set<String> = ["claude", "gemini"]
+    static let personaEngines: Set<String> = ["claude", "gemini", "codex"]
 
     static func restartsForPersona(engine: String) -> Bool { personaEngines.contains(engine) }
 

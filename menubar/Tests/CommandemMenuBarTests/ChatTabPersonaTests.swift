@@ -161,6 +161,7 @@ final class ChatTabPersonaTests: XCTestCase {
         XCTAssertTrue(roleOnly.contains("Role only"), roleOnly)
         XCTAssertFalse(roleOnly.contains("Applies"), "must not imply instructions apply on an engine that gets only the Role")
         XCTAssertTrue(ChatTabPersonaMenu.restartsForPersona(engine: "gemini"))
+        XCTAssertTrue(ChatTabPersonaMenu.restartsForPersona(engine: "codex"))
         XCTAssertFalse(ChatTabPersonaMenu.restartsForPersona(engine: "local"))
     }
 

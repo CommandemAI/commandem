@@ -50,6 +50,13 @@ type PersonaRoute struct {
 	// APIKey is true when the engine authenticates with an API key (Gemini:
 	// the only route the overlay was verified on).
 	APIKey bool
+	// Resuming: the turn resumes an existing provider session. PriorHash is the
+	// hash of the persona that session was created or last updated with ("" =
+	// none or unknown; see personarecord.go).
+	Resuming  bool
+	PriorHash string
+	// MCPServers are the server names a limited persona can switch off (Codex).
+	MCPServers []string
 }
 
 // PersonaDelivery is the per-engine plan. Nothing in it is a secret: overlay
@@ -64,13 +71,22 @@ type PersonaDelivery struct {
 	OverlayFiles map[string][]byte
 	Enforcement  string
 	Label        string
+	// Codex app-server (watched): developer instructions for a NEW thread, the
+	// `config` object for thread/start|resume, items appended with
+	// thread/inject_items on a persona change, and the approval policy a
+	// persona turn must use.
+	DeveloperInstructions string
+	ThreadConfig          map[string]any
+	InjectItems           []map[string]any
+	ApprovalPolicy        string
 	// Refusal, when set, is a plain reason the turn must not run.
 	Refusal string
 }
 
 // Active reports whether anything is delivered to the engine.
 func (d PersonaDelivery) Active() bool {
-	return len(d.Args) > 0 || len(d.OverlayFiles) > 0
+	return len(d.Args) > 0 || len(d.OverlayFiles) > 0 || d.DeveloperInstructions != "" ||
+		len(d.ThreadConfig) > 0 || len(d.InjectItems) > 0
 }
 
 // ResolveArgs substitutes the overlay home into Args.
@@ -91,10 +107,12 @@ const (
 // nothing and has no label. An unknown engine is Role-only.
 func PersonaDeliveryFor(engine string, route PersonaRoute, p *ChatPersona) PersonaDelivery {
 	d := PersonaDelivery{Engine: engine}
-	if p == nil {
+	if p == nil && engine != "codex" {
 		return d
 	}
 	switch engine {
+	case "codex":
+		return codexPersonaDelivery(d, route, p)
 	case "claude":
 		return claudePersonaDelivery(d, p)
 	case "gemini":
@@ -237,7 +255,7 @@ func personaSlug(p *ChatPersona) string {
 
 // personaRouteFor reads the route facts the delivery depends on from opts and
 // the environment, the same way the adapters choose their transport.
-func personaRouteFor(engine string, opts ChatOpts) PersonaRoute {
+func personaRouteFor(engine string, opts ChatOpts, resumeID string) PersonaRoute {
 	r := PersonaRoute{}
 	switch engine {
 	case "gemini":
@@ -245,6 +263,13 @@ func personaRouteFor(engine string, opts ChatOpts) PersonaRoute {
 		r.APIKey = GeminiKeyReady()
 	case "codex":
 		r.Watched = CodexApprovalEnabled(opts)
+		r.Resuming = resumeID != "" && resumeID != ResumeLatest
+		if r.Resuming {
+			if rec, ok := LookupPersonaRecord("codex", resumeID); ok {
+				r.PriorHash = rec.Hash
+			}
+		}
+		r.MCPServers = codexConfiguredMCPServers(opts.AgentHome)
 	}
 	return r
 }
@@ -257,6 +282,19 @@ func insertBeforePrompt(args, extra []string) []string {
 	}
 	for i := len(args) - 2; i >= 0; i-- {
 		if args[i] == "-p" {
+			out := append([]string{}, args[:i]...)
+			out = append(out, extra...)
+			return append(out, args[i:]...)
+		}
+	}
+	return append(args, extra...)
+}
+
+// insertBeforeMarker places extra flags ahead of the first marker argument
+// (codex exec's "--" separator), so a prompt is never parsed as one of them.
+func insertBeforeMarker(args []string, marker string, extra []string) []string {
+	for i, a := range args {
+		if a == marker {
 			out := append([]string{}, args[:i]...)
 			out = append(out, extra...)
 			return append(out, args[i:]...)
