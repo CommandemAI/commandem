@@ -26778,6 +26778,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Review follow-up: actual Makefile merge target now runs original12 runtime methods plus new Claude safety control, all13 non-skipped green; verdict controls refuse zero selection/skips/missing/failed exits. Existing transcript audit has7 Claude and8 Codex same-file/session post-resume witnesses. Older pane continuation is disabled by recovered start. Red-first guard now refuses automatic Claude input without native session event, preserving reattach but conservatively disabling pre-input automatic continuation. Markers intentionally retained forever to preserve once-per-session semantics; metadata count unbounded. Earlier invalid fixture and empty-selection run retained. Item5/full qualification/independent review/install open."
     at = "2026-11-11T23:22:06Z"
 
+  [[mission.comment]]
+    text = "Finding5 private follow-up on released main2d92e1d56: original red controls reproduced consumed unstarted frame and repeated unchanged writes. Retain records until per-tab disposition; preserve last-window/quit state, explicit Stop still discards even before controllers exist. Explain refusal/read errors with traces and mismatch card. Final Makefile runtime gate16 methods and persistence8 passed without skips. Draft negatives for age renewal, late completion, lost interruption, ambiguity collapse, empty-registry Stop and capacity poisoning retained and corrected. Pending records keep original frame age; no TTL renewal by unrelated live activity. Normal private hook result belongs to its commit receipt; independent review/full qualification/install remain open; no real provider or owner App action."
+    at = "2026-11-12T01:19:08Z"
+
+  [[mission.comment]]
+    text = "Review corrections for becdb8806: red-first expiry/missing-session/window-spend controls now pass; valid eight-day frames allow fresh writes, missing-session card retires once, and deliberate window close clears continuation eligibility while normal quit stays distinct. Policy/history/duplicate refusals retire after one launch; unsafe-read count waits for idle. Corrected the global Stop claim: production per-tab Stop discards its record, discardAll has no owner-facing caller. Final Makefile runtime18 and persistence9 pass without skips; failed fixtures/negatives retained. Private commit receipt carries normal hook outcome; independent review/full qualification/install open. No real provider or owner App action."
+    at = "2026-11-12T11:27:35Z"
+
 [[mission]]
   id = "m-125fcef3"
   title = "Keep mission task notes across roadmap writes"

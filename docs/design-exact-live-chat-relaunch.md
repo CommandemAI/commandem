@@ -31,7 +31,8 @@ time was 0.0014 ms untreated and 0.084 ms treated, not a device launch benchmark
   bounded by the startup slots. No OS filesystem deadline is promised.
 - The private 0700 directory and 0600 regular file use rooted no-follow opens,
   bounded reads, exclusive temporaries, atomic replacement and fsync. Loading
-  consumes the previous frame before any startup. Missing/unsafe/invalid state
+  retains pending records until explicit disposition rather than consuming the
+  whole frame before startup. Missing/unsafe/invalid state
   cannot provide a session. Records older than seven days and snapshots beyond
   128 tabs or 256 KiB are refused. These are local saved-state observations,
   not independent proof of remote account authentication or present liveness.
@@ -211,3 +212,106 @@ contract; neither age nor current tab closure is evidence that a session can
 never be resumed. This is a retained limitation, not a claimed pruning pass.
 Review item 5, full qualification, independent re-review and installation remain
 open. No land, push, owner App action or real turn occurred in this follow-up.
+
+
+## Finding 5: retention, teardown and refusal explanations
+
+The coordinator released the preceding unit on main `2d92e1d56`. This follow-up
+is based on that released tree and remains a private source checkpoint.
+Two red controls reproduced the original mechanisms: reading startup metadata
+emptied the durable frame before any starts, and submitting an unchanged settled
+snapshot caused another write. The earlier whole-frame consumption policy is
+superseded by explicit per-tab disposition.
+
+Secure reads now leave the frame intact. The journal overlays retained pending
+records over incomplete or unrelated live observations. A completed attempt
+retires its pending record and publishes the actual live state. Closed tabs,
+changed selections/privacy/settings and explicit Stop also retire their records.
+Policy/history refusals have a single-launch allowance: explain and retire the
+record. Cancellation before a start retains pending metadata with a reason. The existing exact-session, privacy, account, Stop and quota gates
+still run on the next launch; retained metadata is not a bypass or a claim of
+present liveness. Once-only continuation markers remain independent of frame
+retention and unchanged by this unit.
+
+Last-window teardown preserves an exact reattachment record but clears its
+mid-turn flag, including pending records and an unresolved read. Deliberately
+closing the window never authorizes a later automatic message. Normal app quit
+keeps its distinct interrupted-turn policy; once frozen, its intent survives
+later AppKit window cleanup and the termination safety net. The production
+per-tab Stop action discards that tab's record. The internal registry-wide
+teardown can also clear pending state, but it has no production Stop All UI
+caller: the earlier report's global-Stop language described an internal test,
+not an owner-facing action. After window
+or quit cancellation, teardown owns disposition: a late recovery completion
+cannot discard a record the teardown preserved. A header-only reattachment alone does not clear pending quit intent, while a
+deliberate window close explicitly clears continuation eligibility. An unknown
+new session cannot replace an exact pending identity.
+
+Successful identical snapshots skip writes. An unresolved writer still retains
+one slot and coalesces pending updates; unknown read/write results remain
+unconfirmed rather than being overwritten or reported durable. Read failures,
+selection mismatches, closed/settings exclusions, policy refusals and start/
+readiness cancellations or failures have content-free trace reasons. A selected
+session mismatch also uses the existing interrupted card. Read failure preserves unknown state: malformed, unsupported, unsafe and
+unreadable files are not reset. A supported, valid private frame older than seven
+days is normal expiry and loads as empty, so fresh observations can overwrite it.
+It is not a permanent refusal. Earlier erased records are not reconstructed.
+
+Retaining an old record must not renew its authority through unrelated activity.
+The frame keeps its oldest pending timestamp until retained records retire;
+only current live records then receive a fresh frame timestamp. The seven-day
+limit therefore remains conservative for a mixed frame: even a newer live row
+can expire with its older pending frame. Duplicate conflicting observations
+remain ambiguous across writes and later launches, rather than being collapsed
+into unique startup authority. Extra retain admissions are refused with a reason
+instead of poisoning the already-admitted batch. Persisted frames remain capped
+at 128 records and 256 KiB; an over-capacity merged frame is refused without
+replacing the old disk state. No kernel filesystem deadline is claimed.
+
+The final private tree passed the actual Makefile relaunch gate with sixteen
+runtime methods and no skips, and a separate eight-method persistence
+cohort. These cover the original twelve runtime controls, late window close,
+explicit Stop before controllers exist, quit preservation, mismatch explanation,
+read refusal, coalescing, unchanged writes, retained age, ambiguity and capacity.
+The retained negatives include the original two failures and private draft
+regressions caught by stronger controls: empty-registry Stop, timestamp renewal,
+late teardown acknowledgment, ambiguity collapse, interruption-flag clearing and
+capacity poisoning. They are not labelled pre-existing failures or passed runs.
+Final results are separate pinned processes, not a new full-native qualification.
+
+Independent re-review, full qualification and installed behavior remain open.
+No land, push, installation, owner App action or real provider turn occurred.
+
+
+## Review fixes after the finding 5 checkpoint
+
+Review of `becdb8806` found three blocking behaviors. Four opposed controls
+reproduced seven assertions: an eight-day valid frame wedged future writes, a
+missing-session card repeated on another launch, and an armed launch sent after
+deliberate window closure. The unsafe-file opposite passed. After correction,
+all four passed. The first matching attempt and its diagnostic are retained as
+failed: the fixture reused startup-history state between simulated launches;
+resetting the existing test seam restored the actual fresh-process prerequisite
+without weakening any assertion. The second launch now really reattaches and
+sends no input after a deliberate close. App-quit recovery remains a separate
+healthy opposite, including AppKit window cleanup after quit freezes intent.
+
+Two further controls reproduced four assertions across policy/quota/duplicate/
+history refusal retention and the premature unsafe-read count. Refused records
+now receive one launch of allowance and are retired after the trace/card. A
+known failed read rejects fresh submissions as terminal refusal, with no queued
+writer; the test waits for idle before asserting zero writes. Both controls
+then passed. Cancellation before selection/start is still preserved, subject to
+the existing age limit; a refusal does not pin the frame indefinitely.
+
+The actual per-tab Stop control in `ChatComposerClusters.swift` calls
+`chat.stop()`, which calls recovery's non-preserving `stopped` branch and
+`journal.discard(project:namespace:)`. `discardAll()` has no owner-facing
+production entry point; it remains an internal registry-teardown helper.
+The historical test is not evidence that a Stop All UI feature exists.
+
+The final Makefile runtime gate passed all eighteen methods without skips, and
+the separate persistence cohort passed all nine methods. The earlier failed
+results remain failed and pinned. This is a private review-fix checkpoint:
+independent re-review, merge-batch qualification and installed behavior remain
+open. No owner App action, paid/provider turn, land, push or install occurred.
