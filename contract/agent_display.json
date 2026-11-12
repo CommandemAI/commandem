@@ -1,0 +1,44 @@
+{
+  "agents": [
+    {
+      "id": "claude",
+      "label": "Claude",
+      "summary": "Anthropic's terminal agent (claude). Claude account or API key."
+    },
+    {
+      "id": "codex",
+      "label": "Codex",
+      "summary": "OpenAI's terminal agent (codex). ChatGPT account or API key."
+    },
+    {
+      "id": "gemini",
+      "label": "Gemini CLI",
+      "summary": "Google's terminal agent (gemini). API key or Google account."
+    },
+    {
+      "id": "antigravity",
+      "label": "Antigravity",
+      "summary": "Google's agent app (agy). Its own sign-in."
+    },
+    {
+      "id": "goose",
+      "label": "Goose",
+      "summary": "Block's open-source terminal agent (goose). Bring your own model provider."
+    },
+    {
+      "id": "local",
+      "label": "Local",
+      "summary": "A model on your own machine, such as ollama or LM Studio. No sign-in."
+    },
+    {
+      "id": "grok",
+      "label": "Grok Build (experimental)",
+      "summary": "xAI's terminal agent (grok), experimental. Its own sign-in."
+    },
+    {
+      "id": "muse",
+      "label": "Meta Muse (experimental)",
+      "summary": "Meta's terminal agent (muse), experimental. Its own sign-in."
+    }
+  ]
+}

@@ -46,8 +46,11 @@ type SessionNotices struct {
 // profiles remain owned by their existing dynamic registries. Runtime routing
 // and version-qualified evidence are intentionally not part of this projection.
 type Spec struct {
-	Name           string
-	Label          string
+	Name  string
+	Label string
+	// Summary is one plain sentence telling an owner what this agent is and
+	// how it signs in. Display copy only; see Summary(id).
+	Summary        string `json:"-"`
 	Models         ModelCatalog
 	SessionNotices SessionNotices `json:"-"`
 }
@@ -93,7 +96,7 @@ var builtins = []Spec{
 			EffortLevels: []string{"minimal", "low", "medium", "high", "xhigh", "max", "ultra"},
 		},
 	},
-	{Name: "gemini", Label: "Gemini"},
+	{Name: "gemini", Label: "Gemini CLI"},
 	{
 		Name: "antigravity", Label: "Antigravity",
 		Models: ModelCatalog{
@@ -146,6 +149,27 @@ func Registry() []Spec {
 	return result
 }
 
+// summaries is the one-line description shown under an agent in pickers.
+// It is display copy, kept beside the labels so every surface reads the same
+// words. Keys cover the built-in chat agents plus the open-only terminal CLIs
+// (copilot, aider) that internal/agentcli can launch but chat cannot drive.
+var summaries = map[string]string{
+	"claude":      "Anthropic's terminal agent (claude). Claude account or API key.",
+	"codex":       "OpenAI's terminal agent (codex). ChatGPT account or API key.",
+	"gemini":      "Google's terminal agent (gemini). API key or Google account.",
+	"antigravity": "Google's agent app (agy). Its own sign-in.",
+	"copilot":     "GitHub's terminal agent (copilot). GitHub account.",
+	"aider":       "Open-source terminal pair programmer (aider). Bring your own model API key.",
+	"goose":       "Block's open-source terminal agent (goose). Bring your own model provider.",
+	"local":       "A model on your own machine, such as ollama or LM Studio. No sign-in.",
+	"grok":        "xAI's terminal agent (grok), experimental. Its own sign-in.",
+	"muse":        "Meta's terminal agent (muse), experimental. Its own sign-in.",
+}
+
+// Summary returns the one-line description for a built-in agent id, or "" for
+// an unknown or dynamic (api:, acp:) profile.
+func Summary(id string) string { return summaries[id] }
+
 // Lookup returns an independent declaration for an exact built-in routing ID.
 // It neither normalizes identities nor resolves custom profiles.
 func Lookup(name string) (Spec, bool) {
@@ -158,6 +182,7 @@ func Lookup(name string) (Spec, bool) {
 }
 
 func clone(spec Spec) Spec {
+	spec.Summary = Summary(spec.Name)
 	spec.Models.Static = append([]ModelOption{}, spec.Models.Static...)
 	spec.Models.DiscoverCmd = append([]string{}, spec.Models.DiscoverCmd...)
 	spec.Models.EffortLevels = append([]string{}, spec.Models.EffortLevels...)
