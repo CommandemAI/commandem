@@ -457,6 +457,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		Fork:          fork,
 		Model:         model,
 		Effort:        effort,
+		Persona:       chatPersonaFromEnv(cfg.WorkingDir),
 		// Either the flag (explicit CLI use) or the env var. The
 		// desktop client uses the ENV var deliberately: an older
 		// commandem binary errors on an unknown --flag (Go's flag pkg
