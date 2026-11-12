@@ -27192,4 +27192,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-12 owner decisions after a three-part design review (/tmp/design-review/01..06, to be committed under docs/). STRUCTURE: screens follow the loop Plan -> Bridge -> Review. Bridge is ONE dynamic screen for the run stage: waiting on you, trouble, running, queued, then one-line summaries; every health signal row carries its fix action in place ('Fix with an agent' only stages a run; approving is the one spend decision); a signal stays linked to the run fixing it (needs origin_signal on the run). Finished work moves to Review (to decide, failed or stopped, pull requests, decided) with Diff/Merge/Reject/Debrief on the row. Global Monitor is demoted to 'All signals'; hygiene findings stop counting as critical. Nodes become a 'Running on' strip on Bridge plus a Settings section; the Fleet window is removed. NAMES (naval set): Fleet = everything you command (one meaning); Bridge = the live screen; Outpost = a remote machine; Crew = a saved set of persona tabs (was Team); Squadron = a temporary group of agents on one job (was Swarm); Log = the activity feed. Kept: Mission, Campaign, Operation, Theater, Commander, Debrief, Review, Plan, run, Role. CLI verbs (swarm, fleet, team) keep working; labels change. Avoid franchise terms (no Starfleet). Still open: project bar middle button, where sessions go, when the layout may reorder, failed-run window, Stop-all placement, when a node problem alerts."
     at = "2026-11-12T22:32:11Z"
+
+[[mission]]
+  id = "m-cfa37d8c"
+  title = "Chat looks good: three looks, a colour layer, and the fixes every look needs"
+  status = "now"
+  note = "Trigger: owner says chat is super boring, mostly monochrome. Specs design review 11 and 14. Looks: Page, Conversation, Console; colour intensity Calm/Balanced/Vivid."
+  issue = 0
 # <<< commandem roadmap <<<
