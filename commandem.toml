@@ -22167,6 +22167,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-2839e151"
     title = "Publish exact admitted Operation lane/run state before provider entry"
+    done = true
+
+  [[mission.task]]
+    id = "t-bd148e93"
+    title = "Distinguish op draft preview from stored plans in staged, show and report text"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-14 coordinator: deduped. A recorder lane created Mission 852 for the op verb without finding this Mission, because its title still said 'Campaign runner'. This Mission (m-1d558e10) is canonical: retitled to the op name per the owner's naming decision (docs/design-operation-runner.md), with P1+P2 recorded done (landed in integrate4, 5e8c81c9) and P3 pending; 852 removed."
@@ -22303,6 +22309,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-03 completion-cache progress for OPEN t-2839e151: untreated 155b762f produced exactly four running-cache failures after the real gated private integration while the existing outcome healthy control passed (literal native1; SAME e57330a7). The reviewed four-path treatment refreshes derived stage and operation caches from fresh durable facts under the existing lock at integration and ordinary execute completion. Post-treatment matching passed all 21 exact IDs (14 parent roots plus 7 child cases), literal native0, with full source/Git and process closure verified. The unchanged completion test and current brake/crash/manual assertions are focused private evidence; historical publication17 remains narrower. This is progress only: t-2839e151 stays OPEN, no Mission/task DONE or full-unit qualification/delivery claim; budget policy and production provider/owner behavior remain unverified."
     at = "2026-11-03T06:58:44Z"
+
+  [[mission.comment]]
+    text = "2026-11-04 UTC: the operation in-flight and completion-cache unit was landed, normally installed and pushed as 036d80639f7ef04770cb1665191e51fc06e9fca1. The fresh full Go suite passed all 198 test packages (12 additional packages had no tests), with all 39 required operation and roadmap identities passing, and canonical verify-install returned 0 with no residual. The ordinary push full-Go hook and exact remote target were independently accepted; the existing App, actual producer, guides and owner endpoint were preserved without relaunch. Earlier full-run failures and the original expected-child-log classifier refusal remain recorded; no flake cause or real-provider/physical-UI proof is claimed. Evidence: codex-op155-demo-20261103/joint-final-push-actual-r1/FINAL.json."
+    at = "2026-11-04T04:20:02Z"
 
 [[mission]]
   id = "m-9a41596e"
@@ -26878,5 +26888,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-7b1edd07"
   title = "iOS UI tests: green suite and crash-free simulator runs"
   status = "next"
+  issue = 0
+[[mission]]
+  id = "m-3dc1eb60"
+  title = "Validate receipt failures and audit gate provenance"
+  status = "now"
+  note = "Owner approved 2026-11-05 after mutable receipt and unsupported gate claims. Literature: engineering validation. Census 177 registrations, 24 distinct gate contents, 29 inaccessible/invalid; Textem agent write traced, independent owner review unknown. Qualified healthy GREEN and acquittal overlay RED. S2 reader faults: 16/21 silent-or-success cells under broad disclosure metric. S1 raw JSONL forgery: 8/8 passing cells on four attacks and two readers; actual 500-line append silently evicts oldest. Evidence and invalid pilots retained in external research-receipts; no product fixes. Full matrix/UI and paid phases remain unrun; commit-only lane."
+  issue = 0
+
+[[mission]]
+  id = "m-a9021174"
+  title = "Use configured Gemini API keys and report rejected account evidence"
+  status = "done"
+  note = "WIP handed to coordinator: actual fake-receiver RED reproduced key route loss for unwatched default and named alias; watched route healthy. Shared key-only system-settings overlay passes focused agents controls. Account-status correction not implemented; JSONC policy refusal and non-Darwin/Linux read support remain explicit limitations. No real provider use or delivery. 2026-11-12 coordinator: closed as superseded by the working private-home Gemini route on main; the branch was backed up to /tmp/wb-audit and retired. The account-status correction was never built; reopen as new work if it is still wanted."
   issue = 0
 # <<< commandem roadmap <<<
