@@ -3920,9 +3920,10 @@ standard `brief` was held to):
     grades `partial`: "Tool limits enforced. New instructions were added to the
     conversation; the earlier persona's instructions remain in history." The app
     offers "Start a new chat" (fresh session, history not carried; one-shot env
-    `COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION`) beside "Keep this chat". Whether
-    Claude obeys the block is NOT yet live-verified (3-turn plan in
-    `docs/data-persona-live-checks.md`, pending owner approval). An unresolved slug REFUSES
+    `COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION`) beside "Keep this chat". Live re-check
+    with the block (3 turns, haiku): the reply followed the new persona and the block
+    was not repeated on the next turn (`docs/data-persona-live-checks.md`); n=1, so
+    obedience is shown, not guaranteed. An unresolved slug REFUSES
     the chat start (it used to run with no persona). A `Bash(cmd:*)` grant is
     dropped, never widened to bare Bash. A declared but empty allow-list is
     `--tools ""` (no tools), never "no limit". `--tools` does not restrict MCP,
