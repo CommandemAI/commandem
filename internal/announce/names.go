@@ -460,8 +460,10 @@ func namedLockWithRuntime(path string, scope mailboxLockScope, rt *mailboxLockRu
 // tab preference key, or "" when the tab has none (or the registry cannot be
 // read: a name is a display nicety, so a read failure degrades to the exact
 // address rather than blocking a send). The lookup is a read-only inspection
-// and never takes the names lock. Several names on one tab resolve to the
-// alphabetically first, so the header is stable across calls.
+// and never takes the names lock. Renamed (old) names are aliases (AliasFor
+// set): they still resolve for delivery via LookupName but are never the
+// sender label, which is the tab's CURRENT name. Several distinct current
+// names on one tab resolve to the alphabetically first, so it is stable.
 func NameForPreferenceKey(preferenceKey string) string {
 	if preferenceKey == "" {
 		return ""
@@ -472,7 +474,7 @@ func NameForPreferenceKey(preferenceKey string) string {
 	}
 	best := ""
 	for _, b := range bindings {
-		if b.PreferenceKey == preferenceKey && (best == "" || b.Name < best) {
+		if b.AliasFor == "" && b.PreferenceKey == preferenceKey && (best == "" || b.Name < best) {
 			best = b.Name
 		}
 	}
