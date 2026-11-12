@@ -207,6 +207,26 @@ enum ChatTabPersonaMenu {
     /// explicit new conversation (history not carried) or leaves it unchanged.
     static func fixesPersonaAtCreation(engine: String) -> Bool { engine == "antigravity" }
 
+    /// Claude keeps the system prompt a session was created with and ignores a
+    /// changed one on resume (live check 2026-11-12), so a swap on an open chat
+    /// reaches it as a message. The owner is offered the clean alternative.
+    static func swapsByMessage(engine: String) -> Bool { engine == "claude" }
+
+    /// The plain swap notice for an open Claude chat. Never claims the old
+    /// persona is gone: its instructions stay in the conversation history.
+    static let swapNoticeClaude = "Applies on your next message; history is kept. Tool limits are enforced. "
+        + "The new instructions are added to the conversation as a message; the earlier persona's instructions remain in history. "
+        + "For a clean switch, start a new chat with this persona (history is not carried over)."
+
+    static let newChatTitle = "Start a new chat with this persona?"
+    static func newChatDetail(personaTitle: String) -> String {
+        "Keeping this chat adds \(personaTitle)'s instructions to the conversation as a message, and tool limits are enforced, "
+            + "but the earlier persona's instructions remain in the history and may still be followed. "
+            + "A new chat with this persona applies it cleanly; this chat's history is not carried over."
+    }
+    static let newChatStart = "Start a new chat"
+    static let newChatKeep = "Keep this chat"
+
     static let newConversationTitle = "Start a new conversation with this persona?"
     static func newConversationDetail(personaTitle: String, engine: String) -> String {
         ChatAgentPrefs.label(engine) + " fixes a persona when a conversation is created, so \(personaTitle) cannot be applied to this one. "
@@ -236,6 +256,10 @@ enum ChatTabPersonaMenu {
         if !restartsForPersona(engine: engine) {
             return "Persona: " + option.title + ". " + ChatAgentPrefs.label(engine)
                 + " receives the Role only; the persona's instructions and tool limits are not sent."
+        }
+        if queued && swapsByMessage(engine: engine) {
+            return "Persona: " + option.title + ". " + swapNoticeClaude
+                + (loadout.map { " Loadout: " + $0 + " (change it any time)." } ?? "")
         }
         return "Persona: " + option.title + ". "
             + (queued ? "Applies on your next message; history is kept."

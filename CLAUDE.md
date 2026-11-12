@@ -3910,7 +3910,19 @@ standard `brief` was held to):
   the app shows them in the tab notice and tab tooltip; Swift never predicts
   them. Evidence: 18 real turns, `docs/data-persona-live-checks.md` (criteria
   written first), spike `docs/design-persona-engines-spike.md`. Per path:
-  - **Claude**: `--append-system-prompt` + `--tools`. An unresolved slug REFUSES
+  - **Claude**: `--append-system-prompt` + `--tools`. Live check 2026-11-12 (7
+    real turns): Claude IGNORES a changed `--append-system-prompt` on `--resume`
+    (the session kept the first persona's text), while `--tools` and the MCP strip
+    DO apply on resume. So a persona set at session creation keeps its grade, but a
+    swap on an existing session also prepends a framed Commandem block to the next
+    user turn ONCE (new instructions, 32KB cap; delivery recorded per session in
+    `personarecord.go` with a `swapped` marker, `personadelivery_claude.go`) and
+    grades `partial`: "Tool limits enforced. New instructions were added to the
+    conversation; the earlier persona's instructions remain in history." The app
+    offers "Start a new chat" (fresh session, history not carried; one-shot env
+    `COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION`) beside "Keep this chat". Whether
+    Claude obeys the block is NOT yet live-verified (3-turn plan in
+    `docs/data-persona-live-checks.md`, pending owner approval). An unresolved slug REFUSES
     the chat start (it used to run with no persona). A `Bash(cmd:*)` grant is
     dropped, never widened to bare Bash. A declared but empty allow-list is
     `--tools ""` (no tools), never "no limit". `--tools` does not restrict MCP,
