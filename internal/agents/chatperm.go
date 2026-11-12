@@ -153,16 +153,15 @@ type permGate struct {
 // labels the entries this gate publishes to the cross-project approvals
 // registry so the inbox can attribute each prompt.
 func newPermGate(emit func(ChatEvent), project string, incognito bool) (*permGate, error) {
-	dir, err := os.MkdirTemp("", "polchat")
+	dir, err := makePermGateDir()
 	if err != nil {
-		return nil, fmt.Errorf("perm gate: tempdir: %w", err)
+		return nil, err
 	}
 	sock := filepath.Join(dir, "s.sock")
-	// macOS sun_path is ~104 bytes; the temp path above is well under,
-	// but guard so a pathological TMPDIR fails loudly here (where it's
-	// recoverable: the chat just runs without interactive approval)
-	// rather than at connect time.
-	if len(sock) > 100 {
+	// macOS sun_path is ~104 bytes. The base is a short owned dir that never
+	// depends on TMPDIR, so this is a belt-and-braces check that fails before
+	// listen rather than at connect time.
+	if len(sock) > permGateMaxSockPath {
 		os.RemoveAll(dir)
 		return nil, errors.New("perm gate: socket path too long")
 	}
@@ -1314,4 +1313,41 @@ func randomNonce() string {
 		return fmt.Sprintf("t%d", time.Now().UnixNano())
 	}
 	return hex.EncodeToString(b)
+}
+
+// permGateMaxSockPath is the up-front socket path bound (sun_path is 104 on
+// macOS, 108 on Linux; 100 leaves headroom for the NUL and platform drift).
+const permGateMaxSockPath = 100
+
+// permGateBase returns the short, per-user, private (0700) parent directory
+// for gate sockets. It is deliberately NOT derived from TMPDIR: macOS TMPDIR
+// is already ~49 bytes and long roots exceed the whole socket budget, which
+// used to silently drop the live approval gate. A directory pre-created by
+// another user is unwritable to us, so MkdirTemp below fails closed. A
+// package var so tests can force failure.
+var permGateBase = func() (string, error) {
+	base := filepath.Join("/tmp", fmt.Sprintf("commandem-%d", os.Getuid()))
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		return "", fmt.Errorf("perm gate: base dir: %w", err)
+	}
+	fi, err := os.Lstat(base)
+	if err != nil {
+		return "", fmt.Errorf("perm gate: base dir: %w", err)
+	}
+	if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || fi.Mode().Perm()&0o077 != 0 {
+		return "", errors.New("perm gate: base dir is not a private directory")
+	}
+	return base, nil
+}
+
+func makePermGateDir() (string, error) {
+	base, err := permGateBase()
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp(base, "p")
+	if err != nil {
+		return "", fmt.Errorf("perm gate: tempdir: %w", err)
+	}
+	return dir, nil
 }

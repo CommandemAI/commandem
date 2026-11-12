@@ -541,6 +541,24 @@ func continuityWireValue(r ContinuityReason) ContinuityReason {
 	return r
 }
 
+// failClosedNoGate is the single fail-closed result when a requested
+// interactive approval gate cannot be created: one plain visible notice and a
+// refusal to start (the provider is never spawned), so nothing the gate would
+// have asked about can proceed under static provider permissions.
+func failClosedNoGate(emit func(ChatEvent), why string) error {
+	msg := "interactive approval is unavailable (" + why + "), so this chat was not started. Nothing was run. Retry, or turn off approval prompts to use the static permission wall."
+	emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339), Text: msg})
+	emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339), Message: msg})
+	return errors.New(msg)
+}
+
+// noteGateDemoted tells the user a Guarded tier fell back to the full static
+// wall (Standard) because its gate could not be created.
+func noteGateDemoted(emit func(ChatEvent), why string) {
+	emit(ChatEvent{Event: "message", Role: "system", Ts: time.Now().UTC().Format(time.RFC3339),
+		Text: "approval gate unavailable (" + why + "); using the full static permission wall, so outward commands are blocked rather than asked about"})
+}
+
 // chatArgs builds the claude argv for the streaming proxy. Pure +
 // package-visible so it is unit-tested without spawning claude. The
 // CAPABILITY floor (mode + denylist) is identical to claudeArgs: chat
@@ -1946,8 +1964,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	// plan approval, which flips to acceptEdits, silently demote the
 	// session to the gateless wall with unattended-flavored denials).
 	// plan/bypassPermissions keep their explicit non-interactive intent.
-	// If anything in the setup fails we log a notice and continue WITHOUT
-	// the gate — degrade to the static floor, never fail the chat.
+	// If the gate cannot be created for a requested interactive-approval
+	// chat we FAIL CLOSED (failClosedNoGate): refuse to start rather than run
+	// with provider permissions and no live callback. The Guarded/GuardedWeb
+	// branch demotes to the full static wall instead, with a visible notice.
 	var gate *permGate
 	settingsJSON := ""
 	// allowElevated is honored ONLY inside the successful-gate branch below,
@@ -1998,13 +2018,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		(opts.Mode == "default" || opts.Mode == "acceptEdits" ||
 			((powerMode || opts.AllowOverride) && opts.Mode == "bypassPermissions")) {
 		if exe, err := os.Executable(); err != nil {
-			emit(ChatEvent{Event: "message", Role: "system",
-				Ts:   time.Now().UTC().Format(time.RFC3339),
-				Text: "interactive approval unavailable (cannot resolve commandem path); using static permissions"})
+			return failClosedNoGate(emit, "cannot resolve commandem path")
 		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito); err != nil {
-			emit(ChatEvent{Event: "message", Role: "system",
-				Ts:   time.Now().UTC().Format(time.RFC3339),
-				Text: "interactive approval unavailable (" + err.Error() + "); using static permissions"})
+			return failClosedNoGate(emit, err.Error())
 		} else {
 			gate = g
 			g.workingDir = opts.WorkingDir
@@ -2043,8 +2059,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// fails, so a setup failure can never widen permissions.
 		if exe, err := os.Executable(); err != nil {
 			opts.Autonomy = AutonomyStandard
+			noteGateDemoted(emit, "cannot resolve commandem path")
 		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito); err != nil {
 			opts.Autonomy = AutonomyStandard
+			noteGateDemoted(emit, err.Error())
 		} else {
 			g.tier = opts.Autonomy
 			g.policy = eff
