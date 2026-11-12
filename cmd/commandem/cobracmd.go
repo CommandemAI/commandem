@@ -1424,6 +1424,7 @@ func subcommands() []*cobra.Command {
 				fs.String("template-gate", "", "Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler.")
 				fs.String("evidence-path", "", "With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler.")
 				fs.String("check-name", "", "Check whether this typed agent name is usable and free (normalized the same way --create does: \"My Reviewer\" and my-reviewer are one agent). Read-only.")
+				fs.String("set", "", "Edit these fields of an agent definition from a JSON patch on stdin ({\"description\":\"...\",\"tools.allow\":[\"read\"]}), keeping the source file's comments and encoding. Previews and validates by default; --apply writes.")
 				fs.String("validate", "", "Validate this agent definition's schema, fleet policy, and outcome gate (if any).")
 				fs.String("source", "", "Print this agent definition's exact stored TOML/YAML/JSON source, read-only (the Raw-toggle backend).")
 				fs.String("compile", "", "Compile this agent definition for its engine target(s); dry-run preview unless --apply.")
