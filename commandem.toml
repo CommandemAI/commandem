@@ -27176,4 +27176,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: owner reports users confuse Gemini (google gemini terminal CLI) with Antigravity (google agy app). Change: label 'Gemini CLI' from one display source, Go-catalog summary per agent (clis --catalog --json), pickers hide uninstalled agents with a Show all toggle."
   issue = 0
+
+[[mission]]
+  id = "m-a560eb17"
+  title = "Stop the announce history prune burning a core; make the render log trustworthy"
+  status = "now"
+  issue = 0
 # <<< commandem roadmap <<<
