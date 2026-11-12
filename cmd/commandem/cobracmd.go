@@ -212,7 +212,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -489,15 +489,20 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
-		withProjectCompletion(leafCobra("workbench [ls|new|land|rm|prune] [agent] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk; `prune` removes idle ones).",
+		withProjectCompletion(leafCobra("workbench [ls|new|take|land|rm|prune] [agent|provider] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "With rm: remove even with uncommitted or unlanded commits (discards them).")
 				fs.Bool("push", false, "With land: also push trunk after a successful fast-forward.")
 				fs.Bool("rm", false, "With land: also remove the workbench afterward through the same safe path as `rm` (never --force).")
-				fs.Bool("json", false, "With ls or prune: emit machine-readable workbench state.")
+				fs.Bool("json", false, "With ls, prune or take: emit machine-readable workbench state.")
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
+		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
+			func(fs *pflag.FlagSet) {
+				fs.String("label", "", "With run: a name shown to waiters and in status.")
+				fs.Bool("json", false, "With status: emit machine-readable slot state.")
+			}, cmdSlot),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")

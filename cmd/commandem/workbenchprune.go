@@ -144,19 +144,37 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 		}
 		items = append(items, it)
 	}
-	if removed > 0 {
+	// Dead entries: registered workbench projects whose folder is gone, and
+	// prunable git worktree records. Reported always; removed only on apply.
+	var dead deadWorkbenchReport
+	deadFailed := 0
+	if allConfigs, lerr := registry.Load(); lerr == nil {
+		scope := ""
+		if pattern != "" && len(bases) == 1 {
+			scope = bases[0].Name
+		}
+		dead = scanDeadWorkbenches(allConfigs, scope)
+		if apply {
+			deadFailed = applyDeadWorkbenches(&dead)
+			removeFailed += deadFailed
+		}
+	} else {
+		dead = deadWorkbenchReport{Entries: []deadWorkbenchEntry{}}
+	}
+	if removed > 0 || dead.Removed > 0 {
 		cache.Invalidate()
 	}
 
 	if jsonOut {
 		result := map[string]any{
-			"workbenches":    items,
-			"checked":        len(all),
-			"eligible":       eligibleCount,
-			"eligible_bytes": totalBytes,
-			"applied":        apply,
-			"removed":        removed,
-			"remove_failed":  removeFailed,
+			"workbenches":      items,
+			"checked":          len(all),
+			"eligible":         eligibleCount,
+			"eligible_bytes":   totalBytes,
+			"applied":          apply,
+			"removed":          removed,
+			"remove_failed":    removeFailed,
+			"dead_workbenches": dead,
 		}
 		if inventoryErr != nil {
 			result["source_error"] = inventoryErr.Error()
@@ -171,6 +189,7 @@ func workbenchPrune(pattern, olderThanStr string, apply, jsonOut bool) int {
 	}
 
 	printPruneReport(items, eligibleCount, totalBytes, apply, removed, removeFailed)
+	printDeadWorkbenches(dead, apply)
 	if removeFailed > 0 || inventoryErr != nil {
 		return 1
 	}

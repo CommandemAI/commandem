@@ -961,6 +961,13 @@
       "takes_project": false
     },
     {
+      "name": "slot",
+      "short": "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
+      "group": "registry",
+      "group_title": "Registry & hygiene",
+      "takes_project": false
+    },
+    {
       "name": "smartgroup",
       "short": "Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead\u003e2) every shell renders as a sidebar section.",
       "group": "registry",
@@ -1193,7 +1200,7 @@
     },
     {
       "name": "workbench",
-      "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk; `prune` removes idle ones).",
+      "short": "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
       "group": "registry",
       "group_title": "Registry \u0026 hygiene",
       "takes_project": true
