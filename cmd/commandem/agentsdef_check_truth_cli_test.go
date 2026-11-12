@@ -319,7 +319,9 @@ func checkTruthSeedFailure778(t *testing.T, f checkTruthFixture778, kind string)
 	return expected
 }
 func checkTruthC1Cases778(t *testing.T, create func(*testing.T) checkTruthFixture778) {
-	for _, kind := range []string{"malformed", "slug-mismatch", "ambiguous", "compile-refusal"} {
+	// compile-refusal is no longer a check failure: an incompatible engine is a
+	// reported skip (see checkTruthContractErrors778's compile-refusal case).
+	for _, kind := range []string{"malformed", "slug-mismatch", "ambiguous"} {
 		t.Run(kind, func(t *testing.T) {
 			f := create(t)
 			expected := checkTruthSeedFailure778(t, f, kind)
