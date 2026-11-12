@@ -2,6 +2,7 @@ package agentcli
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
@@ -213,4 +214,31 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// TestMuseRegistrationIsExperimentalAndDelegatesPath pins that Meta Muse is
+// dispatchable as an interactive agent, labelled experimental, and resolved
+// through musebin so COMMANDEM_MUSE_BIN is honoured.
+func TestMuseRegistrationIsExperimentalAndDelegatesPath(t *testing.T) {
+	a, ok := Lookup("muse")
+	if !ok {
+		t.Fatal("muse must be a registered agent")
+	}
+	if !strings.Contains(a.Label, "experimental") || a.Bin != "muse" || a.LaunchCommand() != "muse" {
+		t.Fatalf("registration = %+v", a)
+	}
+	fake := t.TempDir() + "/muse"
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_MUSE_BIN", fake)
+	if got := a.Path(); got != fake {
+		t.Fatalf("Path() = %q, want %q", got, fake)
+	}
+	t.Setenv("COMMANDEM_MUSE_BIN", "")
+	t.Setenv("COMMANDEM_MUSE_FALLBACK_DIRS", "")
+	t.Setenv("PATH", t.TempDir())
+	if got := a.Path(); got != "" {
+		t.Fatalf("Path() = %q, want empty when unresolvable", got)
+	}
 }

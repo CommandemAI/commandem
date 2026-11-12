@@ -681,6 +681,15 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		// (~/.grok/docs/user-guide/02-authentication.md, "Credential
 		// storage": `<GROK_HOME>/auth.json`) and NEVER opens or reads it.
 		return emitJSON(agentaccount.GrokStatus(profileHome).Report(agent, accountName))
+	case "muse":
+		// EXPERIMENTAL: `muse usage --json` (no model turn), classified without
+		// keeping its body. An unrunnable probe is reported, never guessed.
+		status, err := museAccountStatus(ctx)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Muse sign-in could not be confirmed:", err.Error())
+			return 1
+		}
+		return emitJSON(status.Report(agent, accountName))
 	case "codex":
 		command = codexbin.CommandAt(ctx, profileHome, "login", "status")
 	case "claude":
@@ -692,7 +701,7 @@ func cmdCheckProviderAccountAt(ctx context.Context, agent, profileHome, accountN
 		command = exec.CommandContext(ctx, bin, "auth", "status", "--json")
 		command.Env = claudebin.CleanEnvAt(profileHome)
 	default:
-		fmt.Fprintln(os.Stderr, "Account check supports native claude/codex sign-in, local gemini configuration, and experimental grok credential-file presence; use the Antigravity model check for its connection.")
+		fmt.Fprintln(os.Stderr, "Account check supports native claude/codex sign-in, local gemini configuration, experimental grok credential-file presence, and experimental muse usage probing; use the Antigravity model check for its connection.")
 		return 2
 	}
 	output, err := command.CombinedOutput()

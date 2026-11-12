@@ -45,6 +45,8 @@ func ProviderSupport(provider string) Support {
 		return Support{Provider: provider, Level: "unsupported", Reason: "the local adapter currently persists Commandem-owned JSONL to carry multi-turn context", Evidence: "internal/localchat session contract"}
 	case "grok":
 		return Support{Provider: provider, Level: "unsupported", Reason: "Grok Build is EXPERIMENTAL (Mission m-0dbd288f): its admission gate already refuses private/non-standard retention outright, and no ephemeral conversation mechanism has been separately verified", Evidence: "internal/agents/grokacp.go grokACPAdmission"}
+	case "muse":
+		return Support{Provider: provider, Level: "unsupported", Reason: "Meta Muse is EXPERIMENTAL: museAdmission refuses private/non-standard retention, and its --no-session-log mode (memory-only sessions) is not wired because resume needs durable sessions", Evidence: "internal/agents/museengine.go museAdmission"}
 	default:
 		return Support{Provider: provider, Level: "unsupported", Reason: "adapter has no verified ephemeral conversation mechanism"}
 	}

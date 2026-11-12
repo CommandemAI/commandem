@@ -236,7 +236,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
-				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, antigravity, goose, local, api:<profile>, or acp:<name> for a CLI declared in acp_agents.toml; see docs/acp-agents.md).\n",
+				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, antigravity, goose, local, grok, muse, api:<profile>, or acp:<name> for a CLI declared in acp_agents.toml; see docs/acp-agents.md).\n",
 				agentName)
 			return 2
 		}
@@ -256,9 +256,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			}
 		}
 		grokEnvElevation := true
-		if agentName == "grok" {
+		if agentName == "grok" || agentName == "muse" {
 			var adjusted []string
-			if !cmd.Flags().Changed("mode") && mode != "default" {
+			// Muse also qualifies plan; only an UNSET mode that fell back to
+			// something else (bypass) is moved, never an explicit flag.
+			if !cmd.Flags().Changed("mode") && mode != "default" && !(agentName == "muse" && mode == "plan") {
 				mode = "default"
 				adjusted = append(adjusted, "default mode")
 			}
@@ -274,7 +276,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			}
 			grokEnvElevation = false
 			if len(adjusted) > 0 {
-				fmt.Fprintf(os.Stderr, "commandem: grok: using %s (the only qualified Grok Build posture; pass an explicit flag to be refused instead).\n", strings.Join(adjusted, ", "))
+				fmt.Fprintf(os.Stderr, "commandem: %s: using %s (the only qualified posture; pass an explicit flag to be refused instead).\n", agentName, strings.Join(adjusted, ", "))
 			}
 		}
 		// Disclose the safety posture honestly: codex/gemini run under their OWN
@@ -315,6 +317,15 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			// network blocking under that profile is Linux-only, so on macOS the
 			// approval gate is what stops a network-capable call.
 			posture = "Grok Build with a live approval gate on every tool call plus Grok's own workspace sandbox (file writes confined to the project, Grok state and temp dirs; network blocking under it is Linux-only per the vendor, so on macOS only the approval gate stops network calls)"
+		}
+		if agentName == "muse" {
+			// EXPERIMENTAL: Muse's own sandbox stays on under a live approval
+			// card; plan is read-only enforced by Commandem. Muse's saved rules
+			// or LLM judge may settle a request first (see the design note).
+			posture = "Meta Muse with a live approval gate on any request Muse does not already allow, plus Muse's own sandbox (Muse's saved rules or LLM judge may settle a request before Commandem sees it)"
+			if mode == "plan" {
+				posture = "Meta Muse in read-only plan mode (Commandem denies every non-read request; Muse's write and shell switches are off; its sandbox stays on)"
+			}
 		}
 		if agentName == "local" {
 			if mode != "default" && mode != "plan" && mode != "acceptEdits" && mode != "bypassPermissions" {

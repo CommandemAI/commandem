@@ -168,7 +168,7 @@ func TestSetupAgentsStatus(t *testing.T) {
 		by[a.ID] = i
 	}
 	want := map[string]string{"claude": "full", "codex": "full", "gemini": "full", "antigravity": "full", "grok": "experimental",
-		"copilot": "open-only", "goose": "open-only", "aider": "open-only", "muse": "not-supported"}
+		"copilot": "open-only", "goose": "open-only", "aider": "open-only", "muse": "experimental"}
 	if len(r.Agents) != len(want) {
 		t.Fatalf("agent count %d", len(r.Agents))
 	}

@@ -29,6 +29,14 @@ func expectedGrokSessionNotices() SessionNotices {
 	}
 }
 
+// Independently frozen like the literals above: Meta Muse is the third
+// deliberate use of the per-agent disclosure slot (experimental status).
+func expectedMuseSessionNotices() SessionNotices {
+	return SessionNotices{
+		NativePermissions: "Meta Muse is an EXPERIMENTAL Commandem binding (not yet verified against a signed-in model session). Default mode asks you before any command, file write or other tool call Muse does not already allow; Muse's own sandbox stays on. Plan mode is read-only, enforced by Commandem (every non-read request is denied) and by Muse's write and shell switches. Muse's own saved rules or LLM approval judge may settle a request before Commandem sees it; Commandem says so when it notices. No bypass, resume of foreign projects, named accounts, effort override or unattended use.",
+	}
+}
+
 func TestAntigravitySessionNoticesAreExactAndPrivate(t *testing.T) {
 	spec, ok := Lookup("antigravity")
 	if !ok || spec.SessionNotices != expectedAntigravitySessionNotices() {
@@ -38,12 +46,16 @@ func TestAntigravitySessionNoticesAreExactAndPrivate(t *testing.T) {
 	if !ok || grok.SessionNotices != expectedGrokSessionNotices() {
 		t.Fatal("GROK_SESSION_NOTICE_DECLARATION_CHANGED")
 	}
+	muse, ok := Lookup("muse")
+	if !ok || muse.SessionNotices != expectedMuseSessionNotices() {
+		t.Fatal("MUSE_SESSION_NOTICE_DECLARATION_CHANGED")
+	}
 	for _, other := range Registry() {
-		if other.Name != "antigravity" && other.Name != "grok" && other.SessionNotices != (SessionNotices{}) {
+		if other.Name != "antigravity" && other.Name != "grok" && other.Name != "muse" && other.SessionNotices != (SessionNotices{}) {
 			t.Fatalf("unrelated agent %s acquired session notice copy", other.Name)
 		}
 	}
-	for _, spec := range []Spec{spec, grok} {
+	for _, spec := range []Spec{spec, grok, muse} {
 		raw, err := json.Marshal(spec)
 		if err != nil {
 			t.Fatal(err)
