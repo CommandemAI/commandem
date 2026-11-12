@@ -3794,6 +3794,9 @@ struct CommandemWindowView: View {
         if RenderWatch.traceChanges { Self._printChanges() }
         let base = NavigationSplitView {
             activitySidebar
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if DemoWorkspaceDisclosure.inColumns { DemoWorkspaceDisclosure(part: .sidebar) }
+            }
             .navigationSplitViewColumnWidth(
                 min: sidebarCollapsed ? 58 : 258,
                 ideal: sidebarCollapsed ? 58 : 318,
@@ -4098,6 +4101,9 @@ struct CommandemWindowView: View {
                     // reads the switcher state and activation re-renders only
                     // the HUD leaf.
                     ProjectSwitcherOverlay(state: ProjectSwitcherState.shared, model: model)
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if DemoWorkspaceDisclosure.inColumns { DemoWorkspaceDisclosure(part: .detail) }
                 }
         }
         .focusedSceneValue(\.commandemProject, selection)

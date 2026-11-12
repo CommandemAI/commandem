@@ -267,17 +267,36 @@ enum SeededDemoSimulationProbe {
                 try await Task.sleep(nanoseconds: 2_000_000_000)
             }
             var views: [[String: Any]] = []
-            var pending = window.contentView.map { [$0] } ?? []
-            while let view = pending.popLast(), views.count < 2000 {
-                views.append(["class": String(describing: type(of: view)), "frame": NSStringFromRect(view.convert(view.bounds, to: nil)),
-                              "bounds": NSStringFromRect(view.bounds), "hidden": view.isHiddenOrHasHiddenAncestor,
-                              "alpha": view.alphaValue, "needs_layout": view.needsLayout, "needs_display": view.needsDisplay])
-                pending.append(contentsOf: view.subviews)
+            var pending: [(NSView, [Int])] = window.contentView.map { [($0, [])] } ?? []
+            while let (view, path) = pending.popLast(), views.count < 2000 {
+                var row: [String: Any] = ["class": String(describing: type(of: view)), "frame": NSStringFromRect(view.convert(view.bounds, to: nil)),
+                    "bounds": NSStringFromRect(view.bounds), "hidden": view.isHiddenOrHasHiddenAncestor,
+                    "alpha": view.alphaValue, "needs_layout": view.needsLayout, "needs_display": view.needsDisplay,
+                    "z_path": path, "layer_z": view.layer?.zPosition ?? 0]
+                if let effect = view as? NSVisualEffectView {
+                    row["material"] = effect.material.rawValue
+                    row["blending_mode"] = effect.blendingMode.rawValue
+                    row["effect_state"] = effect.state.rawValue
+                }
+                if #available(macOS 26, *), let glass = view as? NSGlassEffectView {
+                    row["material"] = "NSGlassEffectView"
+                    row["glass_style"] = glass.style.rawValue
+                }
+                views.append(row)
+                pending.append(contentsOf: view.subviews.enumerated().map { ($0.element, path + [$0.offset]) })
             }
             let geometry: [String: Any] = ["window_frame": NSStringFromRect(window.frame),
                 "content_layout": NSStringFromRect(window.contentLayoutRect), "content_bounds": NSStringFromRect(window.contentView?.bounds ?? .zero),
-                "style_mask": window.styleMask.rawValue, "views": views]
+                "style_mask": window.styleMask.rawValue, "window_key": window.isKeyWindow, "window_main": window.isMainWindow, "app_active": NSApp.isActive, "layout_variant": env["COMMANDEM_HARBOR_LAYOUT_COMPARISON"] ?? "legacy", "views": views]
             try JSONSerialization.data(withJSONObject: geometry, options: [.prettyPrinted, .sortedKeys]).write(to: output.appendingPathComponent(stage.1 + "-geometry.json"), options: .atomic)
+            let chrome = WindowChromeOcclusion.inspect(window.contentView!)
+            let audit: [String: Any] = ["chips": chrome.chipCount, "backdrops": chrome.backdropCount,
+                "complete": chrome.complete, "overlaps": chrome.findings.map { ["chip": $0.chip, "backdrop": $0.backdrop,
+                    "chip_frame": NSStringFromRect($0.chipFrame), "backdrop_frame": NSStringFromRect($0.backdropFrame)] }]
+            try JSONSerialization.data(withJSONObject: audit, options: [.prettyPrinted, .sortedKeys]).write(to: output.appendingPathComponent(stage.1 + "-occlusion.json"), options: .atomic)
+            guard chrome.complete, chrome.chipCount >= 3, chrome.backdropCount > 0, chrome.findings.isEmpty else {
+                throw SeededDemoWorkspace.Refusal(reason: "native titlebar material occludes \(chrome.findings.count) chips")
+            }
             guard window.attachedSheet == nil, window.isVisible, window.isOnActiveSpace,
                   window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (theme == "dark" ? .darkAqua : .aqua),
                   let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]],
