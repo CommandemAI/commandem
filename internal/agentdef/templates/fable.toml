@@ -83,6 +83,9 @@ id = "fable"
 [routing]
 engine = "claude"
 
+[persona]
+role = "reviewer"
+
 [tools]
 allow = ["read", "grep", "glob", "bash"]
 

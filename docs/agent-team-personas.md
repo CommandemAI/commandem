@@ -322,3 +322,40 @@ immutable `docs/owners-eye-persona.toml` draft):
 A per-project instance (`.commandem/agents/<slug>.toml`, written via
 `agents --create --template`) and a Swift team-status surface remain
 future work.
+
+## Role personas (persona.role)
+
+Mission m-ad137ec2 (t-33230cfa) adds an optional `[persona] role = "..."`
+table to `commandem.agent` v1: the agent's declared TEAM ROLE, one of
+`orchestrator`, `developer`, `debugger`, `reviewer`, `planner`, `tester`,
+`researcher` (exact lowercase; an unknown id fails validation naming the
+valid ones; absent is fine). It is commandem-only (class cmd-only, never
+exported to Managed Agents) and distinct from `routing.role`, which picks a
+model binding through `commandem roles`. The ids are shared with the app's
+role mascots and operator-note cards. `commandem agents <project> --json`
+reports it per project definition (`definitions[].persona_role`) and per
+compiled engine file (`agents[].persona_role`); `agents --templates --json`
+reports it per template.
+
+| role | primary template (clean) | older template also tagged |
+|---|---|---|
+| orchestrator | `orchestrator` | `commander` |
+| developer | `developer` | |
+| debugger | `debugger` | |
+| reviewer | `reviewer` (read-only) | `fable` |
+| planner | `planner` (read-only) | |
+| tester | `tester` (read-only) | `owners-eye-doctor` |
+| researcher | `researcher` (read-only) | `research-lead` |
+
+The seven primary templates declare no outcome gate (so `--validate` has no
+dangling gate file) and pin no engine or model id (they route via
+`routing.role`, so `--compile --engine all` succeeds); an e2e loop proves
+both per role. The older templates are tagged so a tab running them has a
+role, but keep their own known issues: `commander` (pinned claude model, so
+no codex compile), `fable` and `research-lead` (outcome gate file that
+nothing creates, so `--validate` fails right after create), and
+`owners-eye-doctor` (pinned model, no codex compile). Managed `--deploy`
+needs an explicit `[model] id`, which the primary templates deliberately omit.
+
+`feedback-triager` and `release-manager` declare no role: neither is one of
+the seven, and a forced mapping would mislabel the note card.
