@@ -719,3 +719,18 @@ func TestRenderShowsCodexEstimateLabel(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestCostJSONOmitsUSDWhenNotReported(t *testing.T) {
+	nr, _ := json.Marshal(Cost{State: "not_reported"})
+	if strings.Contains(string(nr), `"usd"`) {
+		t.Errorf("not_reported must omit usd: %s", nr)
+	}
+	r, _ := json.Marshal(Cost{State: "reported", USD: 0})
+	if !strings.Contains(string(r), `"usd":0`) {
+		t.Errorf("reported keeps usd even at zero: %s", r)
+	}
+	var back Cost
+	if err := json.Unmarshal(nr, &back); err != nil || back.State != "not_reported" {
+		t.Errorf("round trip: %v %+v", err, back)
+	}
+}
