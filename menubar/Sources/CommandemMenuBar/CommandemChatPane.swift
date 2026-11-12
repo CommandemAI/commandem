@@ -227,6 +227,16 @@ struct ChatPaneView: View {
     @AppStorage(ChatAppearancePrefs.colorKey) var bubbleColorName = "Blue"
     @AppStorage(ChatAppearancePrefs.designKey) var fontDesignName = "System"
     @AppStorage(ChatAppearancePrefs.sizeKey) var fontSizeName = "100"
+    // U2 global transcript values (TranscriptLookPrefs): read here, handed to
+    // both renderers as ONE environment value. Never written from this pane.
+    @AppStorage(TranscriptLookPrefs.familyKey) var transcriptFamilyRaw = ""
+    @AppStorage(TranscriptLookPrefs.lineSpacingKey) var transcriptLineSpacingRaw = ""
+    @AppStorage(TranscriptLookPrefs.wrapCodeKey) var transcriptWrapCode = false
+    @AppStorage(TranscriptLookPrefs.densityKey) var transcriptDensityRaw = ""
+    var transcriptLook: TranscriptLookPrefs.Values {
+        .init(familyRaw: transcriptFamilyRaw, lineSpacingRaw: transcriptLineSpacingRaw,
+              wrapCode: transcriptWrapCode, densityRaw: transcriptDensityRaw)
+    }
     // Sender-name header (Settings > Chat). Threaded to the transcript so the
     // SwiftUI live rows honor it EXACTLY like the settled document renderer --
     // the fix for names showing on old messages but not the newest ~6.
@@ -2122,6 +2132,7 @@ struct ChatPaneView: View {
         // (no instant restart + history replay). The flagged-retry flow
         // (pendingResend set) restarts immediately to deliver the retry.
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
+        .environment(\.transcriptLook, transcriptLook)
         .environment(\.openChatAppearanceSettings, { model.openSettings(.appearance) })
         .environment(\.chatHistoryContextMenuRoutes, chatHistoryMenuRoutes)
         .onChange(of: chatModel) { _ in queueModelSwitch() }
