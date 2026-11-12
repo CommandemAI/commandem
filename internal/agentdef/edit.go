@@ -20,41 +20,40 @@ import (
 // parsed yaml.Node tree in place so comments -- attached to the node they
 // annotate, not to a text line -- are never touched; JSON has no comments to
 // preserve, so it re-encodes through the shared codec.
-func (s *ProjectStore) patchProjectStructured(slug, path string, format Format, patch ScalarPatch) error {
+func (s *ProjectStore) patchProjectStructured(slug, path string, format Format, patch ScalarPatch, dry bool) (Definition, bool, error) {
 	for key, value := range patch {
-		kind, ok := patchKinds[key]
-		if !ok || value == nil || reflect.TypeOf(value).Kind() != kind {
-			return fmt.Errorf("%w: unsupported scalar patch %q", ErrUnsupportedEdit, key)
+		if !patchValueOK(key, value) {
+			return Definition{}, false, fmt.Errorf("%w: unsupported scalar patch %q", ErrUnsupportedEdit, key)
 		}
 	}
 	if err := support.GuardTestWrite(path); err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	unlock, err := strictRecordLock(path)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	defer unlock()
 	doc, err := readDocumentFormat(path, format)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	if err := writableVersion(doc.Definition); err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	if len(patch) == 0 {
-		return nil
+		return doc.Definition, false, nil
 	}
 	data, err := applyStructuredPatch(doc.Data, format, patch)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	def, err := Decode(data, format)
 	if err != nil {
-		return fmt.Errorf("%w: scalar patch cannot preserve this source form: %v", ErrUnsupportedEdit, err)
+		return Definition{}, false, fmt.Errorf("%w: scalar patch cannot preserve this source form: %v", ErrUnsupportedEdit, err)
 	}
 	if def.Slug != slug {
-		return fmt.Errorf("%w: scalar patch changed an unrequested field", ErrUnsupportedEdit)
+		return Definition{}, false, fmt.Errorf("%w: scalar patch changed an unrequested field", ErrUnsupportedEdit)
 	}
 	// Mirror patchProjectTOML's before/expected/after guard: decode the
 	// pre-edit and post-edit source into the generic wire object (the same
@@ -63,23 +62,26 @@ func (s *ProjectStore) patchProjectStructured(slug, path string, format Format, 
 	// restructured a sibling field.
 	before, err := DecodeObject(doc.Data, format)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	expected := cloneGenericMap(before)
 	for key, value := range patch {
-		setMapValue(expected, strings.Split(key, "."), value)
+		setMapValue(expected, strings.Split(key, "."), genericPatchValue(value))
 	}
 	after, err := DecodeObject(data, format)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	if !reflect.DeepEqual(expected, after) {
-		return fmt.Errorf("%w: scalar patch changed an unrequested field", ErrUnsupportedEdit)
+		return Definition{}, false, fmt.Errorf("%w: scalar patch changed an unrequested field", ErrUnsupportedEdit)
 	}
 	if bytes.Equal(doc.Data, data) {
-		return nil
+		return doc.Definition, false, nil
 	}
-	return writeOwnedAtomic(path, data)
+	if dry {
+		return def, true, nil
+	}
+	return def, true, writeOwnedAtomic(path, data)
 }
 
 func applyStructuredPatch(data []byte, format Format, patch ScalarPatch) ([]byte, error) {
@@ -181,6 +183,27 @@ func setYAMLScalarValue(n *yaml.Node, value any) error {
 	if n.Kind == yaml.AliasNode {
 		return fmt.Errorf("%w: target is a YAML alias, not a plain scalar", ErrUnsupportedEdit)
 	}
+	if list, ok := value.([]string); ok {
+		// A flat string list (tools.allow): replace the sequence's items in
+		// place, keeping the node's own comments.
+		if n.Kind != 0 && n.Kind != yaml.SequenceNode && !(n.Kind == yaml.ScalarNode && n.Tag == "!!null") {
+			return fmt.Errorf("%w: target is not a list", ErrUnsupportedEdit)
+		}
+		n.Kind = yaml.SequenceNode
+		n.Tag = "!!seq"
+		n.Value = ""
+		n.Style = 0
+		n.Content = make([]*yaml.Node, 0, len(list))
+		for _, item := range list {
+			child := &yaml.Node{}
+			child.SetString(item)
+			if ambiguousYAMLString(child) {
+				child.Style = yaml.DoubleQuotedStyle
+			}
+			n.Content = append(n.Content, child)
+		}
+		return nil
+	}
 	if n.Kind != 0 && n.Kind != yaml.ScalarNode {
 		return fmt.Errorf("%w: target is not a scalar", ErrUnsupportedEdit)
 	}
@@ -213,7 +236,7 @@ func applyJSONPatch(data []byte, patch ScalarPatch) ([]byte, error) {
 		return nil, fmt.Errorf("%w: %v", ErrUnsupportedEdit, err)
 	}
 	for key, value := range patch {
-		setMapValue(obj, strings.Split(key, "."), value)
+		setMapValue(obj, strings.Split(key, "."), genericPatchValue(value))
 	}
 	out, err := EncodeObject(obj, FormatJSON)
 	if err != nil {
