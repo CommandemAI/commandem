@@ -106,7 +106,7 @@ with (parent/'app.log').open('xb') as log:
   deadline=time.monotonic()+300
   if args.theme:
    capture=module('capture_family_media')
-   capture.expected_for_theme=lambda theme:tuple('harbor-coordination-'+n+'-'+theme for n in ('plan','build','review'))
+   capture.expected_for_theme=lambda theme:tuple('harbor-coordination-'+n+'-'+theme for n in ('plan-before-display','plan','build','review'))
    ordinal,last=1,None
    while p.poll() is None:
     if time.monotonic()>deadline:raise subprocess.TimeoutExpired(argv,300)

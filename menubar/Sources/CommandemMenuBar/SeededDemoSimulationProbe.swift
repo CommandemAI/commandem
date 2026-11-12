@@ -8,6 +8,7 @@ import Foundation
 enum SeededDemoSimulationProbe {
     static let environmentKey = "COMMANDEM_SEEDED_DEMO_SIMULATION_PROBE"
     static let tickTrace = TickTrace()
+    @MainActor static var splitApplied = false
     final class TickTrace: @unchecked Sendable {
         private let lock = NSLock()
         private var entries: [[String: Any]] = []
@@ -43,6 +44,11 @@ enum SeededDemoSimulationProbe {
         do {
             try await wait("five isolated projects") { model.projects.count == 5 }
             let project = "Harbor Desk"
+            ChatAutoContinuePrefs.setDefaultOn(false)
+            ChatAutoContinuePrefs.setArmed(false, for: project)
+            UserDefaults.standard.set("Harbor demo", forKey: UserProfilePrefs.nameKey)
+            UserDefaults.standard.set("⚓", forKey: UserProfilePrefs.emojiKey)
+            UserDefaults.standard.set("#3B82F6", forKey: UserProfilePrefs.colorKey)
             let pane = ChatRegistry.storageKey(for: project)
             guard ChatTabStore.state(for: pane).ids == [0] else {
                 throw SeededDemoWorkspace.Refusal(reason: "simulation requires a fresh three-tab fixture")
@@ -233,12 +239,13 @@ enum SeededDemoSimulationProbe {
         NSWindow.allowsAutomaticWindowTabbing = false
         window.tabbingMode = .disallowed
         window.setContentSize(NSSize(width: 1500, height: 900))
-        model.pendingWindowCommand = "toggleSecondPane"
+        model.pendingWindowCommand = "seededCoordination:split"
         let routeDeadline = ProcessInfo.processInfo.systemUptime + 10
         while model.pendingWindowCommand != nil {
             guard ProcessInfo.processInfo.systemUptime < routeDeadline else { throw SeededDemoWorkspace.Refusal(reason: "split route not consumed") }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
+        guard splitApplied else { throw SeededDemoWorkspace.Refusal(reason: "owned split layout was not applied") }
         ChatRegistry.shared.viewState(for: "Harbor Desk", secondary: true).tab = .overview
         guard let screen = window.screen ?? NSScreen.main else { throw SeededDemoWorkspace.Refusal(reason: "capture display missing") }
         let available = screen.visibleFrame
@@ -249,17 +256,35 @@ enum SeededDemoSimulationProbe {
         window.collectionBehavior.insert(.moveToActiveSpace)
         window.orderFrontRegardless()
         var rows: [[String: Any]] = []
-        for (index, tab) in ids.enumerated() {
-            ChatTabStore.select(tab, in: pane)
+        let stages = [(ids[0], "plan-before-display"), (ids[0], "plan"), (ids[1], "build"), (ids[2], "review")]
+        for (index, stage) in stages.enumerated() {
+            ChatTabStore.select(stage.0, in: pane)
             try await Task.sleep(nanoseconds: 2_000_000_000)
             window.contentView?.layoutSubtreeIfNeeded()
+            if index > 0 {
+                window.displayIfNeeded()
+                CATransaction.flush()
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            var views: [[String: Any]] = []
+            var pending = window.contentView.map { [$0] } ?? []
+            while let view = pending.popLast(), views.count < 2000 {
+                views.append(["class": String(describing: type(of: view)), "frame": NSStringFromRect(view.convert(view.bounds, to: nil)),
+                              "bounds": NSStringFromRect(view.bounds), "hidden": view.isHiddenOrHasHiddenAncestor,
+                              "alpha": view.alphaValue, "needs_layout": view.needsLayout, "needs_display": view.needsDisplay])
+                pending.append(contentsOf: view.subviews)
+            }
+            let geometry: [String: Any] = ["window_frame": NSStringFromRect(window.frame),
+                "content_layout": NSStringFromRect(window.contentLayoutRect), "content_bounds": NSStringFromRect(window.contentView?.bounds ?? .zero),
+                "style_mask": window.styleMask.rawValue, "views": views]
+            try JSONSerialization.data(withJSONObject: geometry, options: [.prettyPrinted, .sortedKeys]).write(to: output.appendingPathComponent(stage.1 + "-geometry.json"), options: .atomic)
             guard window.attachedSheet == nil, window.isVisible, window.isOnActiveSpace,
                   window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (theme == "dark" ? .darkAqua : .aqua),
                   let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]],
                   windows.contains(where: { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == Int(getpid()) && ($0[kCGWindowIsOnscreen as String] as? Bool) == true }) else {
                 throw SeededDemoWorkspace.Refusal(reason: "settled owned onscreen window required")
             }
-            let name = "harbor-coordination-" + ["plan", "build", "review"][index] + "-" + theme
+            let name = "harbor-coordination-" + stage.1 + "-" + theme
             let request: [String: Any] = ["schema_version": 1, "name": name, "ordinal": index + 1,
                 "process_id": Int(getpid()), "window_id": window.windowNumber]
             try JSONSerialization.data(withJSONObject: request).write(to: output.appendingPathComponent("CAPTURE_REQUEST.json"), options: .atomic)
@@ -276,13 +301,17 @@ enum SeededDemoSimulationProbe {
             var measured = request
             if env["COMMANDEM_HARBOR_CAPTURE_READINESS"] != "1" {
                 let bytes = try Data(contentsOf: output.appendingPathComponent(name + ".png"))
-                guard bytes.count <= 32 * 1024 * 1024, let bitmap = NSBitmapImageRep(data: bytes),
-                      WindowSelfCapture.opaqueSampleFraction(bitmap) >= 0.95 else {
+                guard bytes.count <= 32 * 1024 * 1024, let bitmap = NSBitmapImageRep(data: bytes) else {
                     throw SeededDemoWorkspace.Refusal(reason: "complete composited PNG required: " + name)
                 }
                 measured["width"] = bitmap.pixelsWide; measured["height"] = bitmap.pixelsHigh
                 measured["opaque_fraction"] = WindowSelfCapture.opaqueSampleFraction(bitmap)
                 measured["source"] = "external-window-composited"
+                let complete = WindowSelfCapture.opaqueSampleFraction(bitmap) >= 0.95
+                measured["complete"] = complete
+                measured["diagnostic_only"] = index == 0
+                try JSONSerialization.data(withJSONObject: measured).write(to: output.appendingPathComponent(stage.1 + "-measurement.json"), options: .atomic)
+                guard index == 0 || complete else { throw SeededDemoWorkspace.Refusal(reason: "final complete composited PNG required: " + name) }
             }
             rows.append(measured)
         }

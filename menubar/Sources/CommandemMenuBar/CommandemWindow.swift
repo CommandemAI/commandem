@@ -4436,6 +4436,13 @@ struct CommandemWindowView: View {
 #if DEBUG
             // Existing live-snapshot driver: these commands affect only its
             // isolated seeded window, never an ordinary app or owner state.
+            case "seededCoordination:split" where SeededDemoWorkspace.context?.simulation != nil && ProcessInfo.processInfo.environment["COMMANDEM_HARBOR_COORDINATION_CAPTURE"] != nil:
+                homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
+                closeWorkPane()
+                if let sel = selection, sel == "Harbor Desk" {
+                    pinSecondPane(sel)
+                    SeededDemoSimulationProbe.splitApplied = true
+                }
             case "seededCapture:split" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
                 homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
                 closeWorkPane()
