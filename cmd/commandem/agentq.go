@@ -468,6 +468,17 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}
+		// The runner and approve admit an engine again before spawning and would
+		// always refuse these; refuse here too, before any run record exists, so
+		// a dead queue entry is never staged (engine canary P5, 2026-11-12).
+		if err := refuseUnverifiedSandboxEngine(agentName, engineSurfaceRunner); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		if err := refuseToollessUnattended(agentName); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
 	}
 
 	mode := resolveModeCobra(cmd, "plan")
