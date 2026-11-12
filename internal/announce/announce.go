@@ -42,6 +42,21 @@ import (
 )
 
 // Record is one staged operator note for one project.
+// Roles are the closed set of sender role ids a note may carry. Keep in sync
+// with the app's OperatorNoteRoles table (the same ids MascotFace.personaImage
+// is keyed by).
+var Roles = []string{"orchestrator", "developer", "debugger", "reviewer", "planner", "tester", "researcher"}
+
+// ValidRole reports whether id is one of Roles.
+func ValidRole(id string) bool {
+	for _, r := range Roles {
+		if r == id {
+			return true
+		}
+	}
+	return false
+}
+
 type Record struct {
 	ID string `json:"id"`
 	// Project is the registered project name whose chat should receive the
@@ -72,6 +87,10 @@ type Record struct {
 	// by the CLI at stage time when the sender's tab has a binding. Additive
 	// and display-only: delivery still keys on From, never on the name.
 	FromName string `json:"from_name,omitempty"`
+	// Role is the sender tab's declared role id (one of Roles), additive and
+	// display-only like FromName: it rides the delivered header as
+	// "[operator from @name as developer]" and never affects routing.
+	Role string `json:"role,omitempty"`
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`
