@@ -688,14 +688,19 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
 		binding.FallbackAccount, binding.fallbackHome = "", ""
 	}
-	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
 	effectiveVerify := run.VerifyCmd
 	if effectiveVerify == "" {
 		effectiveVerify = globalVerify
 	}
-	if roleErr == nil && autoExec {
-		roleErr = validateAgentFlags(binding.Agent, false, false, nil, nil, runVerificationFloor(run, globalVerify), false)
+	runnerPhase := enginePlan
+	if autoExec {
+		runnerPhase = engineExecute
 	}
+	engineSpec := func(row roleRow) engineTurnSpec {
+		return engineTurnSpec{Row: row, Project: cfg.Name, Surface: engineSurfaceRunner, Phase: runnerPhase,
+			Verify: runVerificationFloor(run, globalVerify)}
+	}
+	primaryTurn, roleErr := newEngineTurn(engineSpec(binding), run.Mode)
 	if roleErr != nil {
 		run.Phase = agents.Failed
 		run.Err = roleErr.Error()
@@ -703,21 +708,12 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: %v", run.RunID, roleErr)
 		return false
 	}
-	primaryAccount, primaryHome := binding.Account, binding.accountHome
-	if adapter != nil {
-		plan = func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
-			out, _, cost, err := agents.PlanAgentTurnWithAccount(ctx, adapter, cfg.Name, dir, model, effort, task, primaryAccount, primaryHome)
-			return out, cost, err
-		}
+	adapter := primaryTurn.adapter
+	run.Posture = &primaryTurn.Posture
+	if adapter != nil || binding.accountHome != "" {
+		plan = primaryTurn.Plan
 		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
-			return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, dir, model, effort, task, "", primaryAccount, primaryHome)
-		}
-	} else if binding.accountHome != "" {
-		plan = func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
-			return agents.PlanWithAccount(ctx, dir, task, model, effort, mem, primaryAccount, primaryHome)
-		}
-		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
-			return agents.ExecuteTurnWithAccount(ctx, dir, task, mode, model, effort, mem, primaryAccount, primaryHome)
+			return primaryTurn.Execute(ctx, dir, task, mode, model, effort, "", mem)
 		}
 	}
 	runDir := cfg.WorkingDir
@@ -733,7 +729,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			if err != nil {
 				reason = runStopReason(err, "plan-error")
 			}
-			if receiptErr := agents.AppendReceipt(agents.Receipt{
+			if receiptErr := agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 				RunID: run.RunID, Project: cfg.Name, MissionRef: run.MissionRef,
 				Task: run.Task, Kind: "runner-plan", Role: string(active.Role),
 				Agent: active.Agent, Account: active.Account, Model: active.Model,
@@ -758,17 +754,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if active.Agent == primaryBinding.Agent && active.Account == primaryBinding.Account {
 			return plan(planCtx, runDir, task, active.Model, activeEffort, resolveMemLimit(cfg))
 		}
-		activeAdapter, activeErr := resolveAutopilotAgent(active.Agent)
+		activeTurn, activeErr := newEngineTurn(engineSpec(active), run.Mode)
 		if activeErr != nil {
 			return "", 0, activeErr
 		}
-		if activeAdapter != nil {
-			out, _, cost, err := agents.PlanAgentTurnWithAccount(planCtx, activeAdapter, cfg.Name, runDir,
-				active.Model, activeEffort, task, active.Account, active.accountHome)
-			return out, cost, err
-		}
-		return agents.PlanWithAccount(planCtx, runDir, task, active.Model, activeEffort,
-			resolveMemLimit(cfg), active.Account, active.accountHome)
+		return activeTurn.Plan(planCtx, runDir, task, active.Model, activeEffort, resolveMemLimit(cfg))
 	}
 	executeFor := func(active roleRow, task, resume string) (string, string, float64, error) {
 		// Execute turns only (the plan turn shares ctx but not this closure):
@@ -781,28 +771,16 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			activeEffort = run.Effort
 		}
 		if active.Agent == primaryBinding.Agent && active.Account == primaryBinding.Account {
-			if resume != "" {
-				if active.Agent == "claude" {
-					return agents.RunTurnWithAccount(ctx, runDir, task, run.Mode, active.Model, activeEffort,
-						resume, resolveMemLimit(cfg), false, nil, active.Account, active.accountHome)
-				}
-				if adapter != nil {
-					return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir, active.Model,
-						activeEffort, task, resume, active.Account, active.accountHome)
-				}
+			if resume != "" && (active.Agent == "claude" || adapter != nil) {
+				return primaryTurn.Execute(ctx, runDir, task, run.Mode, active.Model, activeEffort, resume, resolveMemLimit(cfg))
 			}
 			return execute(ctx, runDir, task, run.Mode, active.Model, activeEffort, resolveMemLimit(cfg))
 		}
-		activeAdapter, activeErr := resolveAutopilotAgent(active.Agent)
+		activeTurn, activeErr := newEngineTurn(engineSpec(active), run.Mode)
 		if activeErr != nil {
 			return "", "", 0, activeErr
 		}
-		if activeAdapter != nil {
-			return agents.UnattendedTurnWithAccount(ctx, activeAdapter, cfg.Name, runDir, active.Model,
-				activeEffort, task, resume, active.Account, active.accountHome)
-		}
-		return agents.ExecuteTurnWithAccount(ctx, runDir, task, run.Mode, active.Model,
-			activeEffort, resolveMemLimit(cfg), active.Account, active.accountHome)
+		return activeTurn.Execute(ctx, runDir, task, run.Mode, active.Model, activeEffort, resume, resolveMemLimit(cfg))
 	}
 	persistFailover := func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 		run.Account = fallback.Account
@@ -983,7 +961,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		}
 		_ = store.PutRun(run) // best-effort; plan error already logged below
 		logf("run %s: plan failed: %v", run.RunID, perr)
-		_ = agents.AppendReceipt(agents.Receipt{
+		_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 			Role: run.Role, Account: run.Account, FallbackAccount: run.FallbackAccount,
 			FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
@@ -1168,7 +1146,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		}
 		_ = store.PutRun(run) // best-effort; execute error already logged below
 		logf("run %s: execute failed: %v", run.RunID, xerr)
-		_ = agents.AppendReceipt(agents.Receipt{
+		_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 			Role:     run.Role,
 			Account:  run.Account,
 			MCPTools: agents.MCPToolsForSession(sessionID),
@@ -1204,7 +1182,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			run.Err = "evidence-backed gate " + string(result.Status)
 			_ = store.PutRun(run)
 			logf("run %s: gate %s revision %s -> %s", run.RunID, result.ContractID, result.ContractRevision, result.Status)
-			_ = agents.AppendReceipt(agents.Receipt{Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
+			_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture, Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
 				Kind: "runner", Model: run.Model, Agent: run.Agent, Effort: run.Effort, Reason: run.Reason, DurationS: durS, CostUSD: execCost, CumulativeUSD: cumulativeUSD(run), BudgetCapUSD: capOf(run),
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
@@ -1228,7 +1206,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			run.EndedAt = time.Now().UTC()
 			_ = store.PutRun(run)
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
-			_ = agents.AppendReceipt(agents.Receipt{
+			_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 				Role:     run.Role,
 				Account:  run.Account,
 				MCPTools: agents.MCPToolsForSession(sessionID),
@@ -1261,7 +1239,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		// SUCCEEDED run as failed and drops its output.
 		logf("run %s: WARNING could not persist done (%v); a restart may record it failed", run.RunID, perr)
 	}
-	_ = agents.AppendReceipt(agents.Receipt{
+	_ = agents.AppendReceipt(agents.Receipt{Posture: run.Posture,
 		Role:     run.Role,
 		Account:  run.Account,
 		MCPTools: agents.MCPToolsForSession(sessionID),
