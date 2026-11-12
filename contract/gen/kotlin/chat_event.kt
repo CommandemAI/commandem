@@ -50,6 +50,7 @@ data class ChatEvent (
     @SerialName("elevated_note")
     val elevatedNote: String? = null,
 
+    val elicitation: Elicitation? = null,
     val event: String? = null,
 
     @SerialName("failure_kind")
@@ -113,6 +114,12 @@ data class ChatEvent (
 
     @SerialName("privacy_override")
     val privacyOverride: PrivacyOverride? = null,
+
+    @SerialName("privacy_recovery")
+    val privacyRecovery: ChatEventPrivacyRecovery? = null,
+
+    @SerialName("privacy_recovery_item")
+    val privacyRecoveryItem: PrivacyRecoveryItem? = null,
 
     val project: String? = null,
 
@@ -189,6 +196,61 @@ data class ChatEvent (
 
     @SerialName("user_message_id")
     val userMessageID: String? = null
+)
+
+@Serializable
+data class Elicitation (
+    @SerialName("elicitation_id")
+    val elicitationID: String? = null,
+
+    val fields: List<Field>? = null,
+    val message: String? = null,
+    val mode: String? = null,
+
+    @SerialName("server_name")
+    val serverName: String? = null,
+
+    @SerialName("unsupported_reason")
+    val unsupportedReason: String? = null,
+
+    val url: String? = null
+)
+
+@Serializable
+data class Field (
+    @SerialName("default_bool")
+    val defaultBool: Boolean? = null,
+
+    @SerialName("default_text")
+    val defaultText: String? = null,
+
+    val description: String? = null,
+    val format: String? = null,
+
+    @SerialName("max_items")
+    val maxItems: Long? = null,
+
+    @SerialName("max_length")
+    val maxLength: Long? = null,
+
+    val maximum: Double? = null,
+
+    @SerialName("min_items")
+    val minItems: Long? = null,
+
+    @SerialName("min_length")
+    val minLength: Long? = null,
+
+    val minimum: Double? = null,
+    val name: String? = null,
+
+    @SerialName("option_labels")
+    val optionLabels: List<String>? = null,
+
+    val options: List<String>? = null,
+    val required: Boolean? = null,
+    val title: String? = null,
+    val type: String? = null
 )
 
 @Serializable
@@ -327,4 +389,87 @@ data class PrivacyOverride (
 
     val phase: String? = null,
     val route: String? = null
+)
+
+@Serializable
+data class ChatEventPrivacyRecovery (
+    val descriptor: PurpleDescriptor? = null,
+    val publication: String? = null,
+    val reason: String? = null,
+
+    @SerialName("review_state")
+    val reviewState: String? = null,
+
+    @SerialName("reviewed_at")
+    val reviewedAt: String? = null
+)
+
+@Serializable
+data class PurpleDescriptor (
+    @SerialName("audit_failed")
+    val auditFailed: Boolean? = null,
+
+    @SerialName("created_at")
+    val createdAt: String? = null,
+
+    val id: String? = null,
+    val kind: String? = null,
+    val project: String? = null,
+    val retention: String? = null,
+
+    @SerialName("schema_version")
+    val schemaVersion: Long? = null,
+
+    val scope: String? = null
+)
+
+@Serializable
+data class PrivacyRecoveryItem (
+    val action: String? = null,
+    val created: String? = null,
+    val detail: String? = null,
+    val episode: String? = null,
+    val kind: String? = null,
+    val notify: Boolean? = null,
+
+    @SerialName("privacy_recovery")
+    val privacyRecovery: PrivacyRecoveryItemPrivacyRecovery? = null,
+
+    val project: String? = null,
+    val ref: String? = null,
+    val title: String? = null,
+    val urgency: Long? = null,
+    val url: String? = null
+)
+
+@Serializable
+data class PrivacyRecoveryItemPrivacyRecovery (
+    val descriptor: FluffyDescriptor? = null,
+    val publication: String? = null,
+    val reason: String? = null,
+
+    @SerialName("review_state")
+    val reviewState: String? = null,
+
+    @SerialName("reviewed_at")
+    val reviewedAt: String? = null
+)
+
+@Serializable
+data class FluffyDescriptor (
+    @SerialName("audit_failed")
+    val auditFailed: Boolean? = null,
+
+    @SerialName("created_at")
+    val createdAt: String? = null,
+
+    val id: String? = null,
+    val kind: String? = null,
+    val project: String? = null,
+    val retention: String? = null,
+
+    @SerialName("schema_version")
+    val schemaVersion: Long? = null,
+
+    val scope: String? = null
 )

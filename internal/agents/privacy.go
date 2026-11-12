@@ -1,10 +1,14 @@
 package agents
 
 import (
+	"context"
 	"errors"
 	"os"
+	"sync"
 
 	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/Scarcrux/commandem/internal/privacyrecovery"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // ChatPrivacyPhase is a closed wire value shared with contract/vocab.json.
@@ -28,7 +32,135 @@ type ChatPrivacyIssue struct {
 
 // Keep returned errors compatible while marking their provenance for the wire
 // translator. Ordinary provider failures must never be classified by their text.
-type privacyPreflightFailure struct{ cause error }
+type privacyPreflightFailure struct {
+	cause    error
+	recovery *privacyFailureRecovery
+}
+
+// Non-chat runs retain their existing run Inbox path. Missing scope metadata
+// never silently opts a legacy caller into Standard recovery persistence.
+type privacyRecoveryScope string
+
+const (
+	privacyRecoveryStartup      privacyRecoveryScope = "startup"
+	privacyRecoveryTurn         privacyRecoveryScope = "turn"
+	privacyRecoverySteer        privacyRecoveryScope = "steer"
+	privacyRecoveryContinuation privacyRecoveryScope = "continuation"
+	privacyRecoveryMixed        privacyRecoveryScope = "mixed"
+	privacyRecoveryUnknown      privacyRecoveryScope = "unknown"
+	privacyRecoveryNonChat      privacyRecoveryScope = "non_chat"
+)
+
+type privacyFailureRecovery struct {
+	descriptor privacyrecovery.Descriptor
+	root       string
+	valid      bool
+	once       sync.Once
+	episode    *privacyrecovery.Episode
+	item       *privacyrecovery.Item
+}
+
+func newPrivacyPreflightFailure(opts ChatOpts, cause error, scope privacyRecoveryScope) *privacyPreflightFailure {
+	failure := &privacyPreflightFailure{cause: cause}
+	if scope == privacyRecoveryNonChat {
+		return failure
+	}
+	state := &privacyFailureRecovery{}
+	failure.recovery = state
+	issue := privacyChatEvent(ChatEvent{}, failure, "turn").Privacy
+	if issue == nil {
+		return failure
+	}
+	descriptor, err := privacyrecovery.NewDescriptor(privacyrecovery.Context{Project: opts.Project,
+		Scope: privacyrecovery.Scope(scope), Incognito: opts.Incognito, PrivacyMode: opts.PrivacyMode},
+		privacyrecovery.Kind(issue.Kind), issue.AuditFailed)
+	if err != nil {
+		return failure
+	}
+	state.descriptor, state.valid = descriptor, true
+	if descriptor.Retention == privacyrecovery.Standard {
+		state.root = support.CurrentDir()
+	}
+	return failure
+}
+
+func privacyRecoveryTurnScope(opts ChatOpts) privacyRecoveryScope {
+	if opts.privacyRecoveryNonChat {
+		return privacyRecoveryNonChat
+	}
+	if opts.privacyRecoveryContinuation {
+		return privacyRecoveryContinuation
+	}
+	return privacyRecoveryTurn
+}
+
+func privacyRecoveryInputScope(turn userTurn) privacyRecoveryScope {
+	if turn.ID != "" {
+		return privacyRecoverySteer
+	}
+	return privacyRecoveryTurn
+}
+
+// All production calls share the process-global finite worker manager. This
+// seam allows source-bound controls to prove publication without a provider.
+var privacyRecoveryPublish = func(ctx context.Context, root string, episode privacyrecovery.Episode) privacyrecovery.Response {
+	return privacyrecovery.DefaultClient().DoAt(ctx, root, privacyrecovery.Request{Operation: privacyrecovery.OperationPublish, Episode: &episode})
+}
+
+// The pure classifier is also called on empty events by adapters. Only
+// this final outgoing error boundary may publish, once per captured failure.
+func privacyRecoveryChatEvent(event ChatEvent, err error, phase string) ChatEvent {
+	event = privacyChatEvent(event, err, phase)
+	if event.Privacy == nil || (event.Event != "error" && event.Event != "steer_failed") {
+		return event
+	}
+	var failure *privacyPreflightFailure
+	if !errors.As(err, &failure) {
+		return event
+	}
+	state := failure.recovery
+	if state == nil || !state.valid {
+		event.Message += " A recovery notice could not be created; recovery coverage is incomplete."
+		return event
+	}
+	state.once.Do(func() {
+		publication := privacyrecovery.InMemory
+		if state.descriptor.Retention == privacyrecovery.Standard {
+			publication = privacyrecovery.Saved
+		}
+		episode, makeErr := privacyrecovery.NewEpisode(state.descriptor, publication, privacyrecovery.NoReason)
+		if makeErr != nil {
+			return
+		}
+		if publication == privacyrecovery.Saved {
+			response := privacyRecoveryPublish(context.Background(), state.root, episode)
+			if response.SchemaVersion == privacyrecovery.SchemaVersion && response.Reason == privacyrecovery.NoReason && !response.Unknown && response.Episode != nil && response.Episode.Validate() == nil &&
+				privacyrecovery.SameDescriptor(state.descriptor, response.Episode.Descriptor) && response.Episode.Publication == privacyrecovery.Saved {
+				episode = *response.Episode
+			} else {
+				publication, reason := privacyrecovery.Unavailable, response.Reason
+				if response.Unknown {
+					publication = privacyrecovery.PersistenceUnknown
+				}
+				candidate, candidateErr := privacyrecovery.NewEpisode(state.descriptor, publication, reason)
+				if candidateErr != nil {
+					candidate, _ = privacyrecovery.NewEpisode(state.descriptor, publication, privacyrecovery.IOFailed)
+				}
+				episode = candidate
+			}
+		}
+		item, itemErr := privacyrecovery.ProjectItem(episode)
+		if itemErr != nil {
+			return
+		}
+		state.episode, state.item = &episode, &item
+	})
+	event.PrivacyRecovery, event.PrivacyRecoveryItem = state.episode, state.item
+	if state.episode == nil {
+		event.Message += " A recovery notice could not be created; recovery coverage is incomplete."
+	}
+	return event
+}
 
 func (e *privacyPreflightFailure) Error() string { return e.cause.Error() }
 func (e *privacyPreflightFailure) Unwrap() error { return e.cause }
@@ -104,7 +236,7 @@ func privacyChatEvent(event ChatEvent, err error, phase string) ChatEvent {
 // privacyPreflight is the single agents-package path into the Data Use Gate.
 // Callers place it immediately before provider process creation or, for a
 // persistent chat, before writing each new user payload to that process.
-func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bool) error {
+func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bool, scopes ...privacyRecoveryScope) error {
 	if opts.Unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
 		opts.PrivacyOverrideOrigin = ""
 	}
@@ -125,6 +257,9 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 		RuntimeHome:           opts.AgentHome,
 	})
 	if err != nil {
+		if len(scopes) == 1 {
+			return newPrivacyPreflightFailure(opts, err, scopes[0])
+		}
 		return &privacyPreflightFailure{cause: err}
 	}
 	return nil

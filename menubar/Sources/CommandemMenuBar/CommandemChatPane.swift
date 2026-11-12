@@ -1386,12 +1386,16 @@ struct ChatPaneView: View {
         }
 
         if source == .privacyIssue, let issue = chat.privacyIssue {
+            if let warning = chat.recoveryCoverageWarning {
+                Text(warning).font(.caption).foregroundStyle(StatusPalette.warn)
+            }
             ChatPrivacyIssueBanner(
                 issue: issue,
                 onSettings: { guard canAct() else { return }; model.openSettings(.security) },
                 onDismiss: { guard canAct() else { return }; chat.dismissPrivacyIssue(id: issue.id) },
                 onStartOwnerSession: { guard canAct() else { return }; chat.startProjectPrivacyOwnerSession() },
-                canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession)
+                canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession,
+                ownerSessionUnavailableReason: chat.projectPrivacyOwnerSessionUnavailableReason)
                 .equatable()
         }
 
@@ -2515,6 +2519,9 @@ struct ChatPaneView: View {
         }
         TestPrefsOverride.defaults.set(workMode.integrations, forKey: WorkModeStore.integrationPaneKey(key))
         TestPrefsOverride.defaults.set(workMode.id, forKey: WorkModeStore.paneActiveKey(key))
+        if privacyMode.usesEphemeralRetention && !workMode.privacyMode.usesEphemeralRetention {
+            chat.endRecoveryLifetime(reason: "private-mode-ended")
+        }
         PrivacyModePrefs.set(workMode.privacyMode, paneKey: key)
         privacyMode = workMode.privacyMode
         activeWorkModeID = workMode.id
@@ -2530,6 +2537,9 @@ struct ChatPaneView: View {
         if value.usesEphemeralRetention {
             pick = .fresh
             ChatDraftPrefs.setDraft("", for: key)
+        }
+        if privacyMode.usesEphemeralRetention && !value.usesEphemeralRetention {
+            chat.endRecoveryLifetime(reason: "private-mode-ended")
         }
         PrivacyModePrefs.set(value, paneKey: key)
         privacyMode = value

@@ -44,6 +44,13 @@ private struct ChatGateCard: View {
 
     var body: some View {
         if let pc = chat.pendingConfirm {
+            if let request = pc.elicitation {
+                MCPConfirmationCard(request: request, isSubmitting: chat.mcpSubmittingID == pc.id) { action, content in
+                    chat.decideMCP(pc.id, action: action, content: content)
+                }
+                .id(pc.id)
+                .disabled(chat.mcpSubmittingID == pc.id)
+            } else {
             VStack(alignment: .trailing, spacing: 2) {
             ConfirmCard(pc: pc,
                         onAllow: { chat.decide(pc.id, allow: true) },
@@ -56,6 +63,7 @@ private struct ChatGateCard: View {
             }
             .sheet(isPresented: $showPermissions) {
                 SharedPermissionsView(commandemPath: chat.permissionCommandemPath)
+            }
             }
         }
     }

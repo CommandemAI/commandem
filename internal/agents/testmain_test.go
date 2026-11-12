@@ -20,6 +20,13 @@ import (
 // baseline is a non-agent context; a test that needs one set does so via
 // t.Setenv (auto-restored per test).
 func TestMain(m *testing.M) {
+	// This package's test executable is not the CLI receiver. Refuse its
+	// internal worker argv before initialization so a final-boundary publisher
+	// cannot recursively execute this entire suite. The cmd package exercises
+	// the actual receiver; focused agent controls inject a finite publisher.
+	if len(os.Args) > 1 && os.Args[1] == "__privacy-recovery" {
+		os.Exit(2)
+	}
 	os.Unsetenv("COMMANDEM_AGENT_RUN")
 	os.Unsetenv("COMMANDEM_DETACHED")
 	os.Unsetenv("COMMANDEM_PLUGIN")

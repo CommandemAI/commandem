@@ -533,7 +533,7 @@ struct CommandemWindowView: View {
     // needsYouBadgeCount: the ONE titlebar/overflow-menu/Home badge number
     // (NeedsYouCount.badge's doc comment has the full trigger/mechanism).
     private var needsYouBadgeCount: Int {
-        NeedsYouCount.badge(pendingApprovals: model.pendingApprovals.count, reviewTotal: model.reviewTotal)
+        NeedsYouCount.badge(pendingApprovals: model.pendingApprovals.count, reviewTotal: model.effectiveReviewTotal)
     }
     @State private var initialReviewID: String?
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
@@ -1794,12 +1794,13 @@ struct CommandemWindowView: View {
                    AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
                    AnyHashable(homeActive), AnyHashable(selectMode)]
         key.append(contentsOf: Self.titlebarNotificationKey(
-            count: needsYouBadgeCount, active: needsYouActive))
+            count: needsYouBadgeCount, active: needsYouActive,
+            complete: model.effectiveReviewProjection.isComplete))
         key.append(contentsOf: [
             AnyHashable(sidebarActivity.rawValue),
             AnyHashable(roadmapCompanionProject != nil),
             AnyHashable(model.pendingApprovals.count),
-            AnyHashable(model.reviewTotal ?? -1),
+            AnyHashable(model.effectiveReviewTotal ?? -1),
             AnyHashable(hostAccentName), AnyHashable(hostThemeGen),
             AnyHashable(savedViews.revision),
             AnyHashable(showSavedViews),
@@ -1811,8 +1812,8 @@ struct CommandemWindowView: View {
     /// new root when its key changes. Keep the Notifications values explicit so
     /// clearing the count or opening/closing the center cannot leave stale bell
     /// chrome until some unrelated project/window change occurs.
-    static func titlebarNotificationKey(count: Int, active: Bool) -> [AnyHashable] {
-        [AnyHashable(active), AnyHashable(count)]
+    static func titlebarNotificationKey(count: Int, active: Bool, complete: Bool = true) -> [AnyHashable] {
+        [AnyHashable(active), AnyHashable(count), AnyHashable(complete)]
     }
 
     // The primary pane's identity/value key: reassign the isolated rootView
@@ -2923,7 +2924,7 @@ struct CommandemWindowView: View {
         settingsActive = false
         needsYouTab = tab ?? NeedsYouTab.defaultTab(
             pendingApprovals: model.pendingApprovals.count,
-            reviewTotal: model.reviewTotal,
+            reviewTotal: model.effectiveReviewTotal,
             notificationCount: model.notificationCount)
         withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = true }
     }
@@ -3504,12 +3505,14 @@ struct CommandemWindowView: View {
             } label: {
                 NotificationBadgeIcon(
                     count: needsYouBadgeCount,
-                    active: needsYouActive)
+                    active: needsYouActive,
+                    countIsLowerBound: !model.effectiveReviewProjection.isComplete)
             }
             .buttonStyle(.borderless)
             .foregroundStyle(needsYouActive ? Color.accentColor : .secondary)
             .accessibilityIdentifier("commandcenter.toolbar.needsyou")
-            .help("Inbox: approvals, review, and notification history in one ranked, inline-actionable stream. Cmd-Shift-B")
+            .help(model.effectiveReviewProjection.statusText
+                ?? "Inbox: approvals, review, and notification history in one ranked, inline-actionable stream. Cmd-Shift-B")
             .contextMenu {
                 Button("Open Inbox") { openNeedsYou() }
                 Button("Approvals") { openNeedsYou(.approvals) }

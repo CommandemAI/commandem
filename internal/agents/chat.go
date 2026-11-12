@@ -37,9 +37,11 @@ import (
 	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/mcpelicitation"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/Scarcrux/commandem/internal/privacyrecovery"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/stashguard"
@@ -175,22 +177,25 @@ type ChatEvent struct {
 	providerTerminal bool // private native result origin; deliberately absent from JSON
 	ownerTerminal    bool // completes an accepted turn, not an unowned duplicate frame
 	// Capabilities describes implemented adapter actions, not vendor CLI features.
-	Capabilities    []string             `json:"capabilities,omitempty"`
-	Provider        string               `json:"provider,omitempty"`
-	Account         string               `json:"account,omitempty"`
-	Event           string               `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
-	Ts              string               `json:"ts"`
-	Text            string               `json:"text,omitempty"`    // delta/message/tool_result text
-	Role            string               `json:"role,omitempty"`    // message: assistant|user|system
-	Tool            string               `json:"tool,omitempty"`    // tool/confirm: tool name
-	Message         string               `json:"message,omitempty"` // error: detail
-	Privacy         *ChatPrivacyIssue    `json:"privacy,omitempty"`
-	PrivacyOverride *ChatPrivacyOverride `json:"privacy_override,omitempty"`
+	Capabilities        []string                 `json:"capabilities,omitempty"`
+	Provider            string                   `json:"provider,omitempty"`
+	Account             string                   `json:"account,omitempty"`
+	Event               string                   `json:"event"` // hello|delta|thinking|message|tool|tool_result|result|error|confirm|ratelimit|queued|accepted_mid_turn|plan|sidecar_start|sidecar_result|sidecar_error
+	Ts                  string                   `json:"ts"`
+	Text                string                   `json:"text,omitempty"`    // delta/message/tool_result text
+	Role                string                   `json:"role,omitempty"`    // message: assistant|user|system
+	Tool                string                   `json:"tool,omitempty"`    // tool/confirm: tool name
+	Message             string                   `json:"message,omitempty"` // error: detail
+	Privacy             *ChatPrivacyIssue        `json:"privacy,omitempty"`
+	PrivacyRecovery     *privacyrecovery.Episode `json:"privacy_recovery,omitempty"`
+	PrivacyRecoveryItem *privacyrecovery.Item    `json:"privacy_recovery_item,omitempty"`
+	PrivacyOverride     *ChatPrivacyOverride     `json:"privacy_override,omitempty"`
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
-	ConfirmID string `json:"confirm_id,omitempty"`
-	ToolInput string `json:"tool_input,omitempty"` // tool/confirm: input preview
+	ConfirmID   string                  `json:"confirm_id,omitempty"`
+	ToolInput   string                  `json:"tool_input,omitempty"` // tool/confirm: input preview
+	Elicitation *mcpelicitation.Request `json:"elicitation,omitempty"`
 	// FilePath is the absolute path a file tool (Read/Edit/Write/NotebookEdit/
 	// MultiEdit) touched, extracted structurally from the tool input so the
 	// window can make it click-to-open and collect a "files touched this
@@ -481,14 +486,16 @@ type ChatOpts struct {
 	PrivacyAcknowledged bool
 	// Captured only by the explicit owner stdio entry. Never serialized, loaded
 	// from environment, persisted, or reconstructed by an automatic reconnect.
-	PrivacyAuthorization      *privacygate.OverrideAuthorization `json:"-"`
-	PrivacyProfileHome        string                             `json:"-"`
-	PrivacyOverrideOrigin     string                             `json:"-"`
-	privacyOverridePhase      string
-	privacyOverrideMessageIDs []string
-	privacyOverrideOutput     io.Writer
-	privacyOverrideStderr     io.Writer
-	privacyClaudeDispatch     *privacyClaudeDispatch
+	PrivacyAuthorization        *privacygate.OverrideAuthorization `json:"-"`
+	PrivacyProfileHome          string                             `json:"-"`
+	PrivacyOverrideOrigin       string                             `json:"-"`
+	privacyOverridePhase        string
+	privacyRecoveryContinuation bool
+	privacyRecoveryNonChat      bool
+	privacyOverrideMessageIDs   []string
+	privacyOverrideOutput       io.Writer
+	privacyOverrideStderr       io.Writer
+	privacyClaudeDispatch       *privacyClaudeDispatch
 	// NoSeed suppresses BOTH invisible context carries: the compaction
 	// re-seed primed from a resumed session's ledger, and the
 	// oversize-continue continuation seed. The turn claude receives is then
@@ -643,9 +650,11 @@ type userTurn struct {
 // from a userTurn purely by a non-empty confirm_id, so the protocol
 // stays one line type per direction.
 type decisionLine struct {
-	ConfirmID string `json:"confirm_id"`
-	Decision  string `json:"decision"` // "allow" | "deny"
-	Reason    string `json:"reason,omitempty"`
+	// ElicitationContent is used only for a schema-bound MCP response; never a grant.
+	ElicitationContent json.RawMessage `json:"elicitation_content,omitempty"`
+	ConfirmID          string          `json:"confirm_id"`
+	Decision           string          `json:"decision"` // "allow" | "deny"
+	Reason             string          `json:"reason,omitempty"`
 	// Source is a categorical decision surface. Paired HTTP clients set it to
 	// mobile; the desktop leaves it empty and is classified as desktop_chat.
 	// It changes telemetry attribution only and grants no authority.
@@ -1668,7 +1677,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 			check := opts
 			check.privacyOverridePhase = "startup"
 			check.privacyOverrideMessageIDs = nil
-			if err := privacyPreflight(check, "claude", "", true); err != nil {
+			if err := privacyPreflight(check, "claude", "", true, privacyRecoveryStartup); err != nil {
 				return nil, nil, nil, false, err
 			}
 		}
@@ -1756,10 +1765,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			time.Since(chatStart).Milliseconds(), phase)
 	}
 	tlog("entered Chat")
-	if err := privacyPreflight(opts, "claude", "", true); err != nil {
+	if err := privacyPreflight(opts, "claude", "", true, privacyRecoveryStartup); err != nil {
 		// No provider or stdin owner exists yet, so publish the refusal directly
 		// without inventing the later hello/ready handshake.
-		if json.NewEncoder(out).Encode(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "startup")) == nil {
+		if json.NewEncoder(out).Encode(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "startup")) == nil {
 			return &emittedPrivacyChatError{cause: err}
 		}
 		return err
@@ -2112,6 +2121,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	cmd, stdin, stdoutReader, resumeFellBack, serr := spawnClaudeAttempt(
 		ctx, opts, &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
 	if serr != nil {
+		var privacyFailure *privacyPreflightFailure
+		if errors.As(serr, &privacyFailure) {
+			if json.NewEncoder(out).Encode(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, serr, "startup")) == nil {
+				return &emittedPrivacyChatError{cause: serr}
+			}
+		}
 		return serr
 	}
 
@@ -2590,14 +2605,19 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			var serr error
 			if opts.PrivacyAuthorization != nil {
 				automatic := privacyAutomaticOpts(opts, "startup")
-				if err := privacyPreflight(automatic, "claude", "", true); err != nil {
-					emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "startup"))
+				if err := privacyPreflight(automatic, "claude", "", true, privacyRecoveryStartup); err != nil {
+					emit(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "startup"))
 					return err
 				}
 			}
 			newCmd, newStdin, newStdoutReader, fellBack, serr = spawnClaudeAttempt(
 				ctx, privacyAutomaticOpts(opts, "startup"), &opts.ResumeID, &stderr, claudeBin, eff, settingsJSON, allowElevated, allowOverride, tlog)
 			if serr != nil {
+				var privacyFailure *privacyPreflightFailure
+				if errors.As(serr, &privacyFailure) {
+					emit(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, serr, "startup"))
+					return serr
+				}
 				if reconnectAttempt >= reconnPolicy.MaxAttempts {
 					emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339),
 						Message:   fmt.Sprintf("chat: reconnect: %s (gave up after %d reconnect attempts)", serr.Error(), reconnectAttempt),
@@ -2664,9 +2684,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		continuationText := continuationpkg.AutomaticEnvelope(continuationpkg.AutomaticReconnect, reconnectContinuationPrompt)
 		if opts.PrivacyAuthorization != nil {
 			automatic := privacyAutomaticOpts(opts, "turn")
-			if err := privacyPreflight(automatic, "claude", continuationText, true); err != nil {
-				emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, err, "turn"))
-				return err
+			if err := privacyPreflight(automatic, "claude", continuationText, true, privacyRecoveryContinuation); err != nil {
+				continuationFailure := &privacyContinuationFailure{cause: err}
+				emit(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, continuationFailure, "turn"))
+				return continuationFailure
 			}
 		}
 		if continuationMsg, cerr := claudeUserMessage(continuationText, nil); cerr == nil {
@@ -2828,7 +2849,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		var privacyErr error
 		if opts.PrivacyAuthorization == nil {
 			injectedSeed, privacyErr = rs.takeAfterCheck(func(seed string) error {
-				if err := privacyPreflight(opts, "claude", continuationpkg.ComposeAutomaticInput(t.Text, seed), true); err != nil {
+				if err := privacyPreflight(opts, "claude", continuationpkg.ComposeAutomaticInput(t.Text, seed), true, privacyRecoveryInputScope(t)); err != nil {
 					return err
 				}
 				return materializeTurn()
@@ -2859,7 +2880,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 				kind = "steer_failed"
 				phase = "steer"
 			}
-			emit(privacyChatEvent(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID}, privacyErr, phase))
+			emit(privacyRecoveryChatEvent(ChatEvent{Event: kind, Ts: time.Now().UTC().Format(time.RFC3339), UserMessageID: t.ID}, privacyErr, phase))
 			continue
 		}
 		// The admitted seed is consumed once and kept separate from the user's
@@ -3097,7 +3118,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 			if errors.As(werr, &failure) {
 				decrementPrivacyPending(pending, 1)
 				if len(origins) == 0 {
-					emit(privacyChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, werr, "turn"))
+					emit(privacyRecoveryChatEvent(ChatEvent{Event: "error", Ts: nowRFC()}, werr, "turn"))
 				}
 				for _, o := range origins {
 					kind, phase := "error", "turn"
@@ -3108,7 +3129,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 					if privacyMessageIdentity(o.MessageID) {
 						id = o.MessageID
 					}
-					emit(privacyChatEvent(ChatEvent{Event: kind, Ts: nowRFC(), UserMessageID: id}, werr, phase))
+					emit(privacyRecoveryChatEvent(ChatEvent{Event: kind, Ts: nowRFC(), UserMessageID: id}, werr, phase))
 				}
 				continue
 			}

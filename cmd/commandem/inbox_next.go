@@ -81,9 +81,12 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 	ctx, hiddenN := withInboxHiddenCounter(ctx)
 	raw, errs := src.inbox(ctx, cutoff, noPRs)
 	res.OutOfWorkspace = *hiddenN
-	approvalRows, runRows := 0, 0
+	approvalRows, runRows, recoveryRows := 0, 0, 0
 	inbox := []nextitem.Item{}
 	for _, it := range raw {
+		if it.PrivacyRecovery != nil {
+			recoveryRows++
+		}
 		switch it.Kind {
 		case "approval":
 			approvalRows++
@@ -112,10 +115,12 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 			Age: it.Age, Detail: detail, Ref: it.Ref, Action: it.Action, URL: it.URL, Node: it.Node,
 		})
 	}
-	for _, name := range []string{"approvals", "runs"} {
+	for _, name := range []string{"approvals", "runs", "privacy_recovery"} {
 		n := approvalRows
 		if name == "runs" {
 			n = runRows
+		} else if name == "privacy_recovery" {
+			n = recoveryRows
 		}
 		if err := errs[name]; err != nil {
 			res.Sources[name] = errSource(err)

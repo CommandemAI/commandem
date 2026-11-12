@@ -54,7 +54,7 @@ enum DiffMenuActions {
 }
 
 enum InboxMenuActionID: String, ContextMenuActionID {
-    case deny, allow, approveRun, openProject, openPR, reviewChanges
+    case deny, allow, approveRun, openProject, openPR, reviewChanges, reviewed
     var menuIdentifier: String { "inbox.menu." + rawValue }
 }
 
@@ -65,16 +65,20 @@ struct InboxFocusedAction {
 }
 
 enum InboxFocusedActions {
-    static func actions(kind: String, isCurrent: @escaping () -> Bool,
+    static func actions(kind: String, recovery: Bool = false, isCurrent: @escaping () -> Bool,
                         perform: @escaping (InboxMenuActionID) -> Void) -> [InboxFocusedAction] {
         // Keep the current focused bar's exact order, label and default action.
         let specs: [(InboxMenuActionID, String, Bool)]
-        switch kind {
-        case "approval": specs = [(.deny, "Deny", false), (.allow, "Allow", true)]
-        case "plan": specs = [(.approveRun, "Approve run", true)]
-        case "review": specs = [(.openProject, "Open project", false), (.openPR, "Open PR", true)]
-        case "killed", "run": specs = [(.openProject, "Open project", false), (.reviewChanges, "Review changes", true)]
-        default: specs = [(.openProject, "Open project", true)]
+        if recovery {
+            specs = [(.openProject, "Open project", false), (.reviewed, "Reviewed", true)]
+        } else {
+            switch kind {
+            case "approval": specs = [(.deny, "Deny", false), (.allow, "Allow", true)]
+            case "plan": specs = [(.approveRun, "Approve run", true)]
+            case "review": specs = [(.openProject, "Open project", false), (.openPR, "Open PR", true)]
+            case "killed", "run": specs = [(.openProject, "Open project", false), (.reviewChanges, "Review changes", true)]
+            default: specs = [(.openProject, "Open project", true)]
+            }
         }
         return specs.map { id, title, prominent in
             InboxFocusedAction(action: .init(id: id, title: title,

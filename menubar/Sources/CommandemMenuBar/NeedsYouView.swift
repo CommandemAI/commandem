@@ -144,7 +144,8 @@ struct NeedsYouView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
-            NeedsYouTabBar(tab: $tab, counts: tabCounts)
+            NeedsYouTabBar(tab: $tab, counts: tabCounts,
+                incomplete: model.effectiveReviewProjection.isComplete ? [] : [.inbox])
             Divider()
             content
         }
@@ -153,7 +154,7 @@ struct NeedsYouView: View {
 
     private var tabCounts: [NeedsYouTab: Int] {
         [.approvals: model.pendingApprovals.count,
-         .inbox: model.reviewTotal ?? 0,
+         .inbox: model.effectiveReviewTotal ?? 0,
          .notifications: model.notificationCount]
     }
 
@@ -195,6 +196,7 @@ struct NeedsYouView: View {
 struct NeedsYouTabBar: View {
     @Binding var tab: NeedsYouTab
     let counts: [NeedsYouTab: Int]
+    var incomplete: Set<NeedsYouTab> = []
 
     var body: some View {
         HStack(spacing: Space.md) {
@@ -206,7 +208,7 @@ struct NeedsYouTabBar: View {
                         Image(systemName: t.systemImage)
                         Text(t.title)
                         if let n = counts[t], n > 0 {
-                            Text("\(n)")
+                            Text("\(n)" + (incomplete.contains(t) ? "+" : ""))
                                 .font(.caption2.weight(.semibold))
                                 .padding(.horizontal, 5).padding(.vertical, 1)
                                 .background(Capsule().fill(Color.secondary.opacity(0.2)))

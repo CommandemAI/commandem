@@ -18,6 +18,34 @@ export interface CommandemChatProxyNDJSONEventV1 {
   earlierSteps?: number;
   elevated?: boolean;
   elevated_note?: string;
+  elicitation?: {
+    elicitation_id?: string;
+    fields?: {
+      default_bool?: boolean;
+      default_text?: string;
+      description?: string;
+      format?: string;
+      max_items?: number;
+      max_length?: number;
+      maximum?: number;
+      min_items?: number;
+      min_length?: number;
+      minimum?: number;
+      name: string;
+      option_labels?: string[];
+      options?: string[];
+      required: boolean;
+      title?: string;
+      type: string;
+      [k: string]: unknown;
+    }[];
+    message: string;
+    mode: string;
+    server_name: string;
+    unsupported_reason?: string;
+    url?: string;
+    [k: string]: unknown;
+  };
   event: string;
   failure_kind?: string;
   file_path?: string;
@@ -110,6 +138,56 @@ export interface CommandemChatProxyNDJSONEventV1 {
     occurrence_id: string;
     phase: string;
     route: string;
+    [k: string]: unknown;
+  };
+  privacy_recovery?: {
+    descriptor: {
+      audit_failed: boolean;
+      created_at: string;
+      id: string;
+      kind: string;
+      project: string;
+      retention: string;
+      schema_version: number;
+      scope: string;
+      [k: string]: unknown;
+    };
+    publication: string;
+    reason: string;
+    review_state: string;
+    reviewed_at: string | null;
+    [k: string]: unknown;
+  };
+  privacy_recovery_item?: {
+    action: string;
+    created: string;
+    detail: string;
+    episode: string;
+    kind: string;
+    notify: boolean;
+    privacy_recovery?: {
+      descriptor: {
+        audit_failed: boolean;
+        created_at: string;
+        id: string;
+        kind: string;
+        project: string;
+        retention: string;
+        schema_version: number;
+        scope: string;
+        [k: string]: unknown;
+      };
+      publication: string;
+      reason: string;
+      review_state: string;
+      reviewed_at: string | null;
+      [k: string]: unknown;
+    };
+    project: string;
+    ref: string;
+    title: string;
+    urgency: number;
+    url: string;
     [k: string]: unknown;
   };
   project?: string;

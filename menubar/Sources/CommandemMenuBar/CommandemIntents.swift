@@ -166,8 +166,10 @@ func buildQueueSummary(_ runs: [CommandemAgentRuns.Run]) -> String {
     return parts.joined(separator: ", ") + "." + spokenProjectSuffix(relevant.map(\.project))
 }
 
+// Siri/AppIntent runs a separate process and reports the persistent CLI Inbox
+// only. It cannot observe private notices held in the desktop model's memory.
 func decodeInboxSummary(_ data: Data) -> String? {
-    guard let report = try? JSONDecoder().decode(CommandemInbox.Report.self, from: data) else { return nil }
+    guard let report = try? JSONDecoder().decode(CommandemInbox.Report.self, from: data), report.isComplete else { return nil }
     return buildInboxSummary(report.items)
 }
 
