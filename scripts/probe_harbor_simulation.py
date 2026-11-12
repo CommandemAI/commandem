@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Finite real app/proxy/announce-watcher probe with sealed simulated agents.
 
-No build, screenshot, real provider, install or owner-app input. Each run seeds
+No build, real provider, install or owner-app input. Optional captures use only
+the owned child window and external capture acknowledgement. Each run seeds
 new state and retains failures. The output-root must already be owned/private.
 """
 import datetime as dt
@@ -17,6 +18,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 
 os.umask(0o077)
 work=Path(__file__).resolve().parents[1]
@@ -24,7 +26,10 @@ parser=argparse.ArgumentParser(description="Run an isolated no-capture Harbor ap
 parser.add_argument("--app-executable", required=True, type=Path)
 parser.add_argument("--cli", required=True, type=Path)
 parser.add_argument("--output-root", required=True, type=Path)
+parser.add_argument("--theme", choices=("light", "dark"))
+parser.add_argument("--readiness-only", action="store_true")
 args=parser.parse_args()
+if args.readiness_only and not args.theme: parser.error("readiness requires a theme")
 base=args.output_root
 if (not base.is_absolute() or base.resolve(strict=True) != base or not base.is_dir()
         or base.stat().st_uid != os.getuid() or base.stat().st_mode & 0o777 != 0o700):
@@ -82,7 +87,11 @@ env=launcher.environment(root,launch)
 env.update({'COMMANDEM_HOME':str(private/'state'),'COMMANDEM_SUPPORT_DIR':str(private/'state'),
  'COMMANDEM_SEEDED_DEMO_SIMULATION':'1','COMMANDEM_SEEDED_DEMO_SIMULATION_SHA256':pin,
  'COMMANDEM_SEEDED_DEMO_SIMULATION_PROBE':'1',**overrides})
-(parent/'SIMULATION_LAUNCH.json').write_text(json.dumps({'root':str(root),'binding':launch,'simulation_manifest_sha256':pin,'scope':'no-capture isolated app/proxy/watcher; local simulators only'},indent=2))
+if args.theme:
+ (root/'coordination-captures').mkdir(mode=0o700)
+ env['COMMANDEM_HARBOR_COORDINATION_CAPTURE']=args.theme
+ if args.readiness_only:env['COMMANDEM_HARBOR_CAPTURE_READINESS']='1'
+(parent/'SIMULATION_LAUNCH.json').write_text(json.dumps({'root':str(root),'binding':launch,'simulation_manifest_sha256':pin,'scope':'isolated app/proxy/watcher; local simulators only; optional owned-window capture'},indent=2))
 print(parent,flush=True)
 print('isolated_root',root,flush=True)
 cg=ctypes.CDLL('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
@@ -90,8 +99,29 @@ cg.CGMainDisplayID.restype=ctypes.c_uint32
 cg.CGDisplayIsAsleep.argtypes=[ctypes.c_uint32];cg.CGDisplayIsAsleep.restype=ctypes.c_uint32
 print('display_asleep',bool(cg.CGDisplayIsAsleep(cg.CGMainDisplayID())),flush=True)
 with (parent/'app.log').open('xb') as log:
- p=subprocess.Popen([str(app)],cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
- try:rc=p.wait(timeout=300)
+ argv=[str(app)]
+ if args.theme:argv += ["-commandem.appearanceMode",args.theme,"-commandem.toolbarStyle","underline"]
+ p=subprocess.Popen(argv,cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+ try:
+  deadline=time.monotonic()+300
+  if args.theme:
+   capture=module('capture_family_media')
+   capture.expected_for_theme=lambda theme:tuple('harbor-coordination-'+n+'-'+theme for n in ('plan','build','review'))
+   ordinal,last=1,None
+   while p.poll() is None:
+    if time.monotonic()>deadline:raise subprocess.TimeoutExpired(argv,300)
+    try:
+     request=capture.request_image(root/'coordination-captures',p,last,ordinal,deadline,log,args.theme,args.readiness_only)
+    except ValueError as error:
+     log.write(('CAPTURE_ERROR '+str(error)+'\n').encode());log.flush()
+     request=json.loads((root/'coordination-captures/CAPTURE_REQUEST.json').read_text())
+     ack={**request,'error':str(error)}
+     if args.readiness_only:ack['readiness_only']=True
+     (root/'coordination-captures/CAPTURE_ACK.json').write_text(json.dumps(ack))
+    if request is not None:last,ordinal=request,ordinal+1
+    time.sleep(0.05)
+   rc=p.wait(timeout=5)
+  else:rc=p.wait(timeout=300)
  except subprocess.TimeoutExpired:
   os.killpg(p.pid,signal.SIGTERM)
   try:rc=p.wait(timeout=5)

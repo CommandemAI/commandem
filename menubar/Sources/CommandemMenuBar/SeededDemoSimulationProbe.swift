@@ -3,7 +3,7 @@ import AppKit
 import CryptoKit
 import Foundation
 
-/// Finite no-capture integration probe. All transport and mailbox work is real;
+/// Finite isolated integration probe with an optional owned-window capture handoff. All transport and mailbox work is real;
 /// only the three admitted provider processes replay scripted replies.
 enum SeededDemoSimulationProbe {
     static let environmentKey = "COMMANDEM_SEEDED_DEMO_SIMULATION_PROBE"
@@ -30,7 +30,7 @@ enum SeededDemoSimulationProbe {
               ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == nil else { return }
         var chats: [CommandemChat] = []
         var result: [String: Any] = ["schema_version": 1, "passed": false,
-            "scope": "real app/proxy/watcher with simulated agents; no capture", "real_provider_turns": 0]
+            "scope": "real app/proxy/watcher with simulated agents; capture requests only when explicitly selected", "real_provider_turns": 0]
         func wait(_ name: String, _ predicate: () -> Bool) async throws {
             let deadline = ProcessInfo.processInfo.systemUptime + 25
             while !predicate() {
@@ -52,9 +52,11 @@ enum SeededDemoSimulationProbe {
             let providers = ["claude", "codex", "gemini"]
             let names = ["harbor-plan", "harbor-build", "harbor-review"]
             let ids = [0, second, third]
+            let roles = ["planner", "developer", "reviewer"]
             model.navigate(to: project, reason: "isolated simulated coordination probe")
             for index in 0..<3 {
                 let namespace = ChatTabStore.resolvedNamespace(forLocalID: ids[index], inPane: pane)
+                ChatTabRolePrefs.setRole(roles[index], project: project, preferenceKey: namespace)
                 let state = ChatRegistry.shared.viewState(project: project, key: namespace)
                 state.chatAgent = providers[index]
                 state.chatMode = "default"; state.chatModel = "default"; state.chatEffort = "default"
@@ -79,6 +81,15 @@ enum SeededDemoSimulationProbe {
             // Use the ordinary watcher, never a sink or a probe-owned
             // replacement drain/acknowledgement.
             AnnounceWatch.start()
+            // Submitting a background task is not evidence that it ran. Wait
+            // for the ordinary watcher, without invoking a tick ourselves.
+            let watcherDeadline = ProcessInfo.processInfo.systemUptime + 90
+            while !tickTrace.snapshot().contains(where: { $0["phase"] as? String == "named_complete" }) {
+                guard ProcessInfo.processInfo.systemUptime < watcherDeadline else {
+                    throw SeededDemoWorkspace.Refusal(reason: "ordinary watcher did not complete its first tick within 90 seconds")
+                }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
             let inputs = [
                 "Please coordinate the two checkout-rule cases with Build and Review. Keep this demonstration offline.",
                 "Please wait for Plan's bounded checkout-rule task. Explain what you will check.",
@@ -145,6 +156,9 @@ enum SeededDemoSimulationProbe {
                       last["input_sha256"] as? String == SHA256.hash(data: Data(actualNote.text.utf8)).map({ String(format: "%02x", $0) }).joined() else {
                     throw SeededDemoWorkspace.Refusal(reason: "actual receiver digest/session mismatch for " + providers[index])
                 }
+                guard let card = OperatorNoteCard.card(for: actualNote), card.roleID == roles[(index + 2) % 3] else {
+                    throw SeededDemoWorkspace.Refusal(reason: "actual delivered sender role missing or wrong")
+                }
                 receiverProof.append(["agent": providers[index], "address": chats[index].announceAddress,
                     "preference_key": chats[index].registryPreferenceKey,
                     "session": chats[index].sessionID ?? "", "received": [first, last]])
@@ -171,7 +185,10 @@ enum SeededDemoSimulationProbe {
             result["actions"] = actionProof
             result["receivers"] = receiverProof
             result["receipts"] = receipts
-            result["role_rendering"] = "pending landed product contract; not measured"
+            result["roles"] = roles
+            if let theme = ProcessInfo.processInfo.environment["COMMANDEM_HARBOR_COORDINATION_CAPTURE"] {
+                result["captures"] = try await capture(model: model, demo: demo, pane: pane, ids: ids, theme: theme)
+            }
             result["passed"] = true
         } catch { result["error"] = String(describing: error) }
         result["lane_states"] = chats.map { $0.seededSimulationNamedAvailability() }
@@ -197,5 +214,80 @@ enum SeededDemoSimulationProbe {
         } catch { fputs("simulation result write failed\n", stderr); exit(1) }
         exit(result["passed"] as? Bool == true ? 0 : 1)
     }
+    /// Uses the same owned-window/acknowledgement protocol as LiveSnapshot.
+    /// No messages, role cards or delivery receipts are manufactured here.
+    @MainActor static func capture(model: CommandemModel, demo: SeededDemoWorkspace.Context,
+                                  pane: String, ids: [Int], theme: String) async throws -> [[String: Any]] {
+        let env = ProcessInfo.processInfo.environment
+        guard ["light", "dark"].contains(theme), demo.simulation != nil,
+              UserDefaults.standard.string(forKey: ThemePrefs.modeKey) == theme,
+              let window = NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) && ($0.contentView?.bounds.width ?? 0) > 500 }),
+              window.attachedSheet == nil else { throw SeededDemoWorkspace.Refusal(reason: "owned fixed-theme capture window required") }
+        let output = demo.root.appendingPathComponent("coordination-captures", isDirectory: true)
+        let attributes = try FileManager.default.attributesOfItem(atPath: output.path)
+        guard attributes[.type] as? FileAttributeType == .typeDirectory,
+              (attributes[.posixPermissions] as? NSNumber)?.intValue == 0o700,
+              try FileManager.default.contentsOfDirectory(atPath: output.path).isEmpty else {
+            throw SeededDemoWorkspace.Refusal(reason: "fresh private capture directory required")
+        }
+        NSWindow.allowsAutomaticWindowTabbing = false
+        window.tabbingMode = .disallowed
+        window.setContentSize(NSSize(width: 1500, height: 900))
+        model.pendingWindowCommand = "toggleSecondPane"
+        let routeDeadline = ProcessInfo.processInfo.systemUptime + 10
+        while model.pendingWindowCommand != nil {
+            guard ProcessInfo.processInfo.systemUptime < routeDeadline else { throw SeededDemoWorkspace.Refusal(reason: "split route not consumed") }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        ChatRegistry.shared.viewState(for: "Harbor Desk", secondary: true).tab = .overview
+        guard let screen = window.screen ?? NSScreen.main else { throw SeededDemoWorkspace.Refusal(reason: "capture display missing") }
+        let available = screen.visibleFrame
+        guard available.width >= window.frame.width, available.height >= window.frame.height else { throw SeededDemoWorkspace.Refusal(reason: "capture window exceeds display") }
+        window.setFrameOrigin(NSPoint(x: available.midX - window.frame.width / 2, y: available.midY - window.frame.height / 2))
+        NSApp.unhideWithoutActivation()
+        window.alphaValue = 1
+        window.collectionBehavior.insert(.moveToActiveSpace)
+        window.orderFrontRegardless()
+        var rows: [[String: Any]] = []
+        for (index, tab) in ids.enumerated() {
+            ChatTabStore.select(tab, in: pane)
+            try await Task.sleep(nanoseconds: 2_000_000_000)
+            window.contentView?.layoutSubtreeIfNeeded()
+            guard window.attachedSheet == nil, window.isVisible, window.isOnActiveSpace,
+                  window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (theme == "dark" ? .darkAqua : .aqua),
+                  let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]],
+                  windows.contains(where: { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.intValue == Int(getpid()) && ($0[kCGWindowIsOnscreen as String] as? Bool) == true }) else {
+                throw SeededDemoWorkspace.Refusal(reason: "settled owned onscreen window required")
+            }
+            let name = "harbor-coordination-" + ["plan", "build", "review"][index] + "-" + theme
+            let request: [String: Any] = ["schema_version": 1, "name": name, "ordinal": index + 1,
+                "process_id": Int(getpid()), "window_id": window.windowNumber]
+            try JSONSerialization.data(withJSONObject: request).write(to: output.appendingPathComponent("CAPTURE_REQUEST.json"), options: .atomic)
+            let deadline = ProcessInfo.processInfo.systemUptime + 40
+            var acknowledged = false
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                if let bytes = try? Data(contentsOf: output.appendingPathComponent("CAPTURE_ACK.json")), bytes.count < 2048,
+                   let ack = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                   ack["name"] as? String == name, ack["ordinal"] as? Int == index + 1,
+                   (ack["readiness_only"] as? Bool == true) == (env["COMMANDEM_HARBOR_CAPTURE_READINESS"] == "1") { acknowledged = true; break }
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+            guard acknowledged else { throw SeededDemoWorkspace.Refusal(reason: "capture acknowledgement missing: " + name) }
+            var measured = request
+            if env["COMMANDEM_HARBOR_CAPTURE_READINESS"] != "1" {
+                let bytes = try Data(contentsOf: output.appendingPathComponent(name + ".png"))
+                guard bytes.count <= 32 * 1024 * 1024, let bitmap = NSBitmapImageRep(data: bytes),
+                      WindowSelfCapture.opaqueSampleFraction(bitmap) >= 0.95 else {
+                    throw SeededDemoWorkspace.Refusal(reason: "complete composited PNG required: " + name)
+                }
+                measured["width"] = bitmap.pixelsWide; measured["height"] = bitmap.pixelsHigh
+                measured["opaque_fraction"] = WindowSelfCapture.opaqueSampleFraction(bitmap)
+                measured["source"] = "external-window-composited"
+            }
+            rows.append(measured)
+        }
+        return rows
+    }
+
 }
 #endif
