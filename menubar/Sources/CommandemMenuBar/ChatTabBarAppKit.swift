@@ -1324,7 +1324,26 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             let item = menu.addItem(withTitle: action.title, action: selector, keyEquivalent: "")
             item.target = self
         }
+        appendRoleMenu(to: menu, in: bar)
         return menu
+    }
+
+    /// "Role" submenu: the tab's declared role, persisted with the tab's own
+    /// identity prefs and exported to its chat process (COMMANDEM_CHAT_ROLE) so
+    /// notes it sends name it. Chat tabs only (a file tab has no sender).
+    private func appendRoleMenu(to menu: NSMenu, in bar: ChatTabBarView) {
+        guard item.filePath == nil, let identity = bar.tabNameIdentity?(item.id),
+              identity.count >= 2 else { return }
+        let project = String(decoding: identity[0], as: UTF8.self)
+        let key = String(decoding: identity[1], as: UTF8.self)
+        let report = bar.nameCopyFeedback
+        menu.addItem(.separator())
+        ContextMenuPresentation.append([ChatTabRoleMenu.entry(
+            current: ChatTabRolePrefs.role(project: project, preferenceKey: key)) { role in
+            ChatTabRolePrefs.setRole(role, project: project, preferenceKey: key)
+            report?((role.map { "Role: " + ChatTabRoleMenu.title(for: $0) } ?? "Role cleared")
+                    + ". Notes this tab sends from its next chat process carry it.")
+        }], to: menu)
     }
 
     private func contextRenameNameAction(in bar: ChatTabBarView) -> (() -> Void)? {

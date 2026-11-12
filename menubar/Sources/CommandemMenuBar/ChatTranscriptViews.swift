@@ -86,6 +86,9 @@ struct ChatRowActions {
     /// populate or stack in chat. i usually need to copy and paste what i'm
     /// selecting."
     var onOptionsSelectionChanged: (([String]) -> Void)? = nil
+    /// An operator-note card's sender-name link: show the sending tab. Only
+    /// offered while that tab is open; nil in fixtures.
+    var openSenderTab: ((OperatorNoteSender.TabTarget) -> Void)? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -647,11 +650,13 @@ struct ChatMessageRow: View, Equatable {
                 Group {
                     if let noteCard, isUser {
                         OperatorNoteCardView(
-                            card: noteCard, timestamp: message.timestamp, expanded: toolExpanded,
+                            card: noteCard, sender: OperatorNoteSender.resolve(card: noteCard),
+                            timestamp: message.timestamp, expanded: toolExpanded,
                             bodySize: ChatAppearancePrefs.size(fontSizeName),
                             design: ChatAppearancePrefs.design(fontDesignName),
                             onToggle: { actions.toggleTool(message.id) },
-                            onReply: { actions.copyToComposer(noteCard.replyDraft) })
+                            onReply: { actions.copyToComposer(noteCard.replyDraft) },
+                            onOpenTab: actions.openSenderTab)
                     } else if isSystem {
                         Text(shown)
                             .textSelection(.enabled)
@@ -2159,7 +2164,32 @@ extension ChatPaneView {
                 model.pendingWindowCommand = "context"
             },
             resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() },
-            onOptionsSelectionChanged: { applyOptionsSelection($0) })
+            onOptionsSelectionChanged: { applyOptionsSelection($0) },
+            openSenderTab: { openSenderTab($0) })
+    }
+
+    /// Select the sender's tab (the card header link). Same pane or another
+    /// pane of this project; a sender in another project is named, not
+    /// followed (switching project from a chat row is not this link's job).
+    func openSenderTab(_ target: OperatorNoteSender.TabTarget) {
+        guard target.project == project else {
+            model.flash("That tab belongs to \(target.project).")
+            return
+        }
+        let pane = ChatTabStore.currentOwner(of: target.preferenceKey)
+            ?? ChatRegistry.basePaneKey(target.preferenceKey)
+        let tabs = ChatTabStore.state(for: pane)
+        guard let id = tabs.ids.first(where: {
+            ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: pane) == target.preferenceKey
+        }) else {
+            model.flash("The sender's tab is no longer open.")
+            return
+        }
+        guard ComposerFlushRegistry.flushIfMounted(chatNamespace) else {
+            model.flash("Preserve conflicting editor drafts before switching tabs.")
+            return
+        }
+        ChatTabStore.select(id, in: pane)
     }
 
     /// Live-merges one `options-multi` block's current checked selection into

@@ -113,7 +113,10 @@ enum AnnounceWatch {
         // sender's tab has one, and keep the exact address in the hint tail.
         let name = permanentName(rec.from_name)
         let label = name.map { "@" + $0 } ?? from
-        var text = from.isEmpty ? marked(rec.message) : "[operator from \(label)] " + rec.message
+        // Role rides the header only for an agent sender and only when it is
+        // one of the known ids, so a malformed record can never inject text.
+        let roleSuffix = from.isEmpty ? "" : (knownRole(rec.role).map { " as " + $0 } ?? "")
+        var text = from.isEmpty ? marked(rec.message) : "[operator from \(label)\(roleSuffix)] " + rec.message
         let opts = (rec.options ?? []).filter { !$0.isEmpty }
         if !opts.isEmpty {
             text += "\n\nSuggested replies: " + opts.joined(separator: " | ")
@@ -137,6 +140,12 @@ enum AnnounceWatch {
             }
         }
         return text
+    }
+
+    /// A sender role is trusted only when it is one of the closed role ids.
+    static func knownRole(_ value: String?) -> String? {
+        guard let value, MascotPersona.roleIDs.contains(value) else { return nil }
+        return value
     }
 
     /// A stamped sender name is trusted only when it has the registry's own
@@ -301,6 +310,8 @@ struct AnnounceRecord: Codable {
     // The sender tab's permanent @name (without the @), stamped Go-side at
     // stage time. Display only; routing always keys on `from`.
     var from_name: String? = nil
+    // The sender tab's declared role id (additive; display only).
+    var role: String? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }
