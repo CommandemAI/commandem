@@ -76,6 +76,7 @@ Flags:
   -n, --n int                    With --history: maximum recent outcomes (0 = all). (default 20)
       --options string           Suggested replies shown on the note, separated by | (e.g. "yes|no|later").
       --projects string          Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).
+      --role string              Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.
       --tag string               Announce to every project with this tag.
       --theater string           Announce to every project whose commandem.toml declares a Campaign in this theater (composes with --tag/--group/--projects as an intersection; unknown theater is refused, naming the ones that exist).
       --threshold float          With --when: release only once every reported usage window for that agent is strictly below this percent. (default 95)
