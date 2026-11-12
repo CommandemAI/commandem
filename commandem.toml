@@ -27084,4 +27084,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Batch 13 regression: recovery store required a 0700 shared support root, rejecting ordinary 0755 installs and missing read roots; TestMain root creation also broke two empty-HOME subprocess controls. Red controls reproduced 0755/missing reads, add-to-inbox exit one and both HOME failures. Parent validation now requires current uid, a real directory and no group/world write; missing read roots are empty without creation. Store subdirectory remains 0700 and files 0600 with descriptor-relative checks unchanged. All privacyrecovery tests, fresh add/inbox, six named Inbox regressions and both HOME lifecycle tests pass. Original red and stale missing-root expectation failures retained. Private source fix only; full batch qualification and installed recovery remain coordinator-owned."
     at = "2026-11-12T17:34:49Z"
+
+[[mission]]
+  id = "m-a78cf336"
+  title = "One consistent needs-you count across Home, sidebar, bell, Overview and Monitor; Settings layout"
+  status = "now"
+  note = "Trigger: five surfaces showed 8/10/8/nothing/82 for what needs the owner. Evidence and mapping: docs/design-needs-you-count.md."
+  issue = 0
 # <<< commandem roadmap <<<

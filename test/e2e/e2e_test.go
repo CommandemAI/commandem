@@ -142,7 +142,10 @@ func supportPath(home string, parts ...string) string {
 func baseEnv(home string) []string {
 	// COMMANDEM_NO_WEEK_BG: `week` would otherwise leave a detached background
 	// refresh that can write after the test's temp HOME is cleaned up.
-	env := []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "COMMANDEM_NO_WEEK_BG=1"}
+	env := []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "COMMANDEM_NO_WEEK_BG=1",
+		// Fixtures live under the temp HOME; scratch registrations are otherwise
+		// (correctly) excluded from attention, which these cases are not about.
+		"COMMANDEM_TEMP_ATTENTION=1"}
 	if runtime.GOOS == "windows" {
 		env = append(env, "USERPROFILE="+home)
 	}

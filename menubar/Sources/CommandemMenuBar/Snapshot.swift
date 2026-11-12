@@ -2039,6 +2039,57 @@ enum Snapshot {
         }
     }
 
+    /// One needs-you list, three surfaces (Mission: one consistent needs-you
+    /// count). A project with a failing check appears in the sidebar line,
+    /// Home's card and its own Overview, all from one NeedsYouSummary. The
+    /// sidebar strip is a faithful copy of the window's filter + line (the
+    /// assembled window cannot render off-screen; make live-snapshots does).
+    static func renderNeedsYouConsistencySamples(into dir: String) {
+        let items = [
+            NextItemWire(id: "stalled:Pathem:claude:1", source: "stalled", kind: "stalled", project: "Pathem",
+                         reason: "stopped mid-job: the agent finished a step and nothing moved", age: "3h"),
+            NextItemWire(id: "check:Data Pipeline", source: "snapshot", kind: "check", project: "Data Pipeline",
+                         reason: "2 checks failing"),
+            NextItemWire(id: "attention:Relay-api", source: "snapshot", kind: "attention", project: "Relay-api",
+                         reason: "the last run ended with an error"),
+        ]
+        let source = NeedsYouSource.next(items, failed: [], muted: 0)
+        let m = fixtureModel()
+        let summary = NeedsYouStore(preview: source).currentSummary(model: m)
+        guard var overview = ProjectOverviewSnapshotData.samples(now: Date()).first.map({
+            ProjectOverviewModel.make($0.inputs, now: Date()) }),
+              let rows = OverviewNeeds.live(summary, project: "Data Pipeline") else { return }
+        overview.needsYou = rows
+        for dark in [true, false] {
+            let tag = dark ? "dark" : "light"
+            withAppearancePref(dark: dark) {
+                func page() -> AnyView {
+                    AnyView(VStack(alignment: .leading, spacing: Space.md) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text("All").padding(.horizontal, 8)
+                                Text("Needs you").fontWeight(.semibold).padding(.horizontal, 8)
+                                Text("Active (4)").padding(.horizontal, 8)
+                            }
+                            if let line = summary.sidebarLine {
+                                Text(line).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(width: 260, alignment: .leading)
+                        NeedsYouPanel(model: m, onSelect: { _ in }, preview: source)
+                        ProjectOverviewContent(model: overview, width: 900)
+                    }
+                    .padding(Space.lg).frame(width: 940, alignment: .topLeading)
+                    .preferredColorScheme(dark ? .dark : .light))
+                }
+                let probe = NSHostingView(rootView: page())
+                probe.frame = CGRect(x: 0, y: 0, width: 940, height: 10)
+                shot("needsyou-consistency-\(tag)", into: dir,
+                     size: CGSize(width: 940, height: max(400, ceil(probe.fittingSize.height) + 24))) { page() }
+            }
+        }
+    }
+
     static func renderAll(into dir: String) {
 #if DEBUG
         renderGuidedCreatedDestination(into: dir)
@@ -2062,6 +2113,7 @@ enum Snapshot {
         renderNextWaitingLine(into: dir)
         renderAgentInstallSamples(into: dir)
         renderProjectOverviewSamples(into: dir)
+        renderNeedsYouConsistencySamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

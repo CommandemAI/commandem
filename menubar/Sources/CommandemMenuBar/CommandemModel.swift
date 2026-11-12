@@ -12,6 +12,9 @@ final class CommandemModel {
     // model rather than the Notifications pane so unread counts exist before
     // that pane is opened and remain available when every window is closed.
     let notificationCenter: NotificationCenterStore
+    /// The ONE "what needs you" read (see NeedsYouStore.swift). Every count
+    /// and every project's needs-you rows derive from `needsYou`.
+    let needsYouStore = NeedsYouStore()
     let privacyRecoveryInbox: PrivacyRecoveryInboxStore
     @ObservationIgnored var privacyRecoveryReviewer: PrivacyRecoveryInboxStore.ReviewReceiver?
     @ObservationIgnored var privacyRecoveryStatusChecker: PrivacyRecoveryInboxStore.StatusReceiver?
@@ -63,6 +66,28 @@ final class CommandemModel {
         self.privacyRecoveryInbox.onChange = { [weak self] in
             self?.refreshNotificationCount()
         }
+    }
+
+    /// The one needs-you value: Home's card, the title-bar badge, the sidebar
+    /// line, the Inbox tab and project Overviews all read this.
+    var needsYou: NeedsYouSummary { needsYouStore.currentSummary(model: self) }
+
+    /// The title-bar badge: the needs-you item count once the list is known;
+    /// until then the older approvals/review figure so it is never blank.
+    var needsYouBadgeCount: Int {
+        let s = needsYou
+        return s.isKnown ? s.itemCount
+            : NeedsYouCount.badge(pendingApprovals: pendingApprovals.count, reviewTotal: effectiveReviewTotal)
+    }
+
+    /// Projects with something waiting, in needs-you order (the sidebar's
+    /// "Needs you" filter and group). Falls back to the attention bucket
+    /// until the list is known.
+    var needsYouProjects: [CommandemProject] {
+        let s = needsYou
+        guard s.isKnown else { return attentionProjects }
+        let byName = Dictionary(projects.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        return s.projectNames.compactMap { byName[$0] }
     }
 
     func refreshNotificationCount() {

@@ -532,9 +532,7 @@ struct CommandemWindowView: View {
     }
     // needsYouBadgeCount: the ONE titlebar/overflow-menu/Home badge number
     // (NeedsYouCount.badge's doc comment has the full trigger/mechanism).
-    private var needsYouBadgeCount: Int {
-        NeedsYouCount.badge(pendingApprovals: model.pendingApprovals.count, reviewTotal: model.effectiveReviewTotal)
-    }
+    private var needsYouBadgeCount: Int { model.needsYouBadgeCount }
     @State private var initialReviewID: String?
     // Working views presented as a main-window SUPER-PANE (SuperPane.swift).
     @State private var workPane: WorkPane?
@@ -3127,7 +3125,7 @@ struct CommandemWindowView: View {
             Picker("", selection: $filter) {
                 Text("All").tag(SidebarFilter.all)
                     .accessibilityIdentifier("commandcenter.sidebar.filter.all")
-                Text("Attn (\(visible(model.attentionProjects).count))").tag(SidebarFilter.attention)
+                Text("Needs you").tag(SidebarFilter.attention)
                     .accessibilityIdentifier("commandcenter.sidebar.filter.attention")
                 Text("Active (\(visible(model.activeProjects).count))").tag(SidebarFilter.active)
                     .accessibilityIdentifier("commandcenter.sidebar.filter.active")
@@ -3269,6 +3267,20 @@ struct CommandemWindowView: View {
         // Same token as the list below it (themedListBackground(.sidebar)), so
         // the skin now reads as one continuous column.
         .background(windowDragArea.themedSurface(.sidebar, fallback: .bar))
+    }
+
+    /// One line under the filter naming BOTH numbers (items and projects), read
+    /// from the same `model.needsYou` value as Home's card and the badge.
+    @ViewBuilder private var sidebarNeedsYouLine: some View {
+        if let line = model.needsYou.sidebarLine {
+            Text(line)
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+                .padding(.horizontal, Space.md).padding(.bottom, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(NeedsYouSummary.windowNote)
+                .accessibilityIdentifier("commandcenter.sidebar.needsyou-line")
+        }
     }
 
     // titlebarLeadingButtons / titlebarTrailingButtons are the former panesMenu
@@ -3699,8 +3711,8 @@ struct CommandemWindowView: View {
                         }, dropPinned: false))
                 }
                 if filter == .all || filter == .attention {
-                    section("Needs attention",
-                            arrange(visible(model.attentionProjects), dropPinned: true))
+                    section("Needs you",
+                            arrange(visible(model.needsYouProjects), dropPinned: true))
                 }
                 if filter == .all || filter == .active {
                     section("Active",
@@ -3739,7 +3751,9 @@ struct CommandemWindowView: View {
         }
         // The sidebar's own menu (controls + filter field) at the top of its
         // column.
-        .safeAreaInset(edge: .top, spacing: 0) { sidebarMenu }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) { sidebarMenu; sidebarNeedsYouLine }
+        }
         .themedListBackground(.sidebar)
         .safeAreaInset(edge: .bottom) {
             if selectMode { bulkBar }
