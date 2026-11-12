@@ -157,7 +157,7 @@ Registry & hygiene:
   new                    Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
-  persona                Security personas: bundle directives + policy floor + autonomy into one posture.
+  persona                Guardrails (security personas; `persona` still works): bundle directives + policy floor + autonomy into one posture.
   provider               Manage LLM API profiles and owner credential routes (credential-list/add/grant/revoke/check/remove). Profile bundles and routes contain references, never secret values; route grants bind one project directory.
   recipe                 Reusable prompt library: render a curated/your-own template with project context; search/install/publish to a registry.
   redact                 Mask likely secrets (API keys, tokens, private keys) in stdin -> stdout.
