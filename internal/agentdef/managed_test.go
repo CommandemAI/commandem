@@ -480,3 +480,29 @@ func TestManagedPassthroughModelStringFormsAreStrict(t *testing.T) {
 		})
 	}
 }
+
+// TestManagedExportIgnoresPersonaRole: persona.role is commandem-only (the
+// design's cmd-only class). Declaring it on an imported definition must not
+// add, change or drop anything on the Managed wire object.
+func TestManagedExportIgnoresPersonaRole(t *testing.T) {
+	for _, name := range []string{"blank-agent", "deep-researcher"} {
+		for _, format := range []Format{FormatYAML, FormatJSON} {
+			t.Run(name+"/"+string(format), func(t *testing.T) {
+				data := managedFixture(t, name, format)
+				before := managedObject(t, data, format)
+				def, err := ImportManaged(data, format)
+				if err != nil {
+					t.Fatal(err)
+				}
+				def.Persona = &Persona{Role: PersonaReviewer}
+				out, err := ExportManaged(def, format)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if after := managedObject(t, out, format); !reflect.DeepEqual(before, after) {
+					t.Fatalf("persona.role leaked into or altered the Managed object\nbefore: %#v\nafter:  %#v", before, after)
+				}
+			})
+		}
+	}
+}
