@@ -118,6 +118,9 @@ id = "claude-opus-4-8"
 [routing]
 engine = "claude"
 
+[persona]
+role = "orchestrator"
+
 [tools]
 allow = ["read", "grep", "glob", "edit", "write", "bash"]
 

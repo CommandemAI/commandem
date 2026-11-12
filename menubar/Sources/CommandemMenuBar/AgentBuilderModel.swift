@@ -38,6 +38,9 @@ struct AgentTemplateInfo: Decodable, Equatable, Identifiable {
     var hasOutcome: Bool = false
     var hasSchedule: Bool = false
     var hasArtifact: Bool = false
+    /// Declared team role (`persona.role`: orchestrator, developer, ...), ""
+    /// when the template declares none. Display grouping only.
+    var personaRole: String = ""
 
     var id: String { slug }
 
@@ -46,10 +49,12 @@ struct AgentTemplateInfo: Decodable, Equatable, Identifiable {
         case hasOutcome = "has_outcome"
         case hasSchedule = "has_schedule"
         case hasArtifact = "has_artifact"
+        case personaRole = "persona_role"
     }
 
     init(slug: String, name: String, description: String = "", engine: String = "",
-        hasOutcome: Bool = false, hasSchedule: Bool = false, hasArtifact: Bool = false) {
+        hasOutcome: Bool = false, hasSchedule: Bool = false, hasArtifact: Bool = false,
+        personaRole: String = "") {
         self.slug = slug
         self.name = name
         self.description = description
@@ -57,6 +62,7 @@ struct AgentTemplateInfo: Decodable, Equatable, Identifiable {
         self.hasOutcome = hasOutcome
         self.hasSchedule = hasSchedule
         self.hasArtifact = hasArtifact
+        self.personaRole = personaRole
     }
 
     init(from decoder: Decoder) throws {
@@ -68,6 +74,7 @@ struct AgentTemplateInfo: Decodable, Equatable, Identifiable {
         hasOutcome = try c.decodeIfPresent(Bool.self, forKey: .hasOutcome) ?? false
         hasSchedule = try c.decodeIfPresent(Bool.self, forKey: .hasSchedule) ?? false
         hasArtifact = try c.decodeIfPresent(Bool.self, forKey: .hasArtifact) ?? false
+        personaRole = try c.decodeIfPresent(String.self, forKey: .personaRole) ?? ""
     }
 }
 

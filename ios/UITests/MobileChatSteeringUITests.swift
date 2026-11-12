@@ -22,9 +22,21 @@ final class MobileChatSteeringUITests: XCTestCase {
             format: "identifier == %@ AND label == %@", "chat.message.user",
             "Not delivered. You can send it again.")).firstMatch
         XCTAssertTrue(status.waitForExistence(timeout: 3))
-        for _ in 0..<4 where !status.isHittable { app.scrollViews["chat.transcript"].swipeUp() }
-        XCTAssertTrue(status.isHittable) // demo has no channel; no uptake claim
-        XCTAssertTrue(app.staticTexts["Use the failing test first"].exists)
+        // A StaticText inside a bubble that SwiftUI exposes as one combined
+        // accessibility container reports isHittable == false on iOS 18.2 even
+        // while it is plainly on screen (seen in the failure recording), so
+        // visibility is decided from the frame: non-empty and inside the window.
+        let window = app.windows.firstMatch.frame
+        func statusVisible() -> Bool {
+            status.exists && !status.frame.isEmpty && window.contains(status.frame)
+        }
+        for _ in 0..<4 where !statusVisible() { app.scrollViews["chat.transcript"].swipeUp() }
+        XCTAssertTrue(statusVisible()) // demo has no channel; no uptake claim
+        // User bubbles are labelled "You said: <text>" for VoiceOver now, so the
+        // sent text is matched as a suffix of that label, not as the whole label.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(
+            format: "identifier == %@ AND label == %@", "chat.message.user",
+            "You said: Use the failing test first")).firstMatch.exists)
         XCTAssertTrue(app.buttons["chat.stop"].exists)
         let busyShot = XCTAttachment(screenshot: app.screenshot())
         busyShot.name = "\(provider)-correction-preserved-while-busy"

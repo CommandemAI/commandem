@@ -79,6 +79,12 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		push, _ := cmd.Flags().GetBool("push")
 		rm, _ := cmd.Flags().GetBool("rm")
 		return workbenchLand(base, rest[0], push, rm)
+	case "take":
+		if len(rest) != 1 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench take <provider> [<project>]")
+			return 2
+		}
+		return workbenchTake(base, rest[0], jsonOut)
 	case "rm", "remove":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench rm <agent> [<project>]")
@@ -86,7 +92,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		}
 		return workbenchRemove(base, rest[0], force)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|land|rm|prune).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|take|land|rm|prune).\n", action)
 		return 2
 	}
 }
@@ -187,23 +193,22 @@ func agentWorkbenchConfig(base registry.ProjectConfig, agent string) (*registry.
 	return nil, fmt.Errorf("no workbench for %q; create it with `commandem workbench new %s %s`", agent, agent, base.Name)
 }
 
-func workbenchNew(base *registry.ProjectConfig, agent string) int {
+// createWorkbench makes one workbench: worktree on agent/<agent>, registered
+// as its own project. Shared by `workbench new` and `workbench take`.
+func createWorkbench(base *registry.ProjectConfig, agent string) (dir, branch string, err error) {
 	repo := base.WorkingDir
-	dir := workbench.DirFor(repo, base.Name, agent)
-	branch := workbench.BranchFor(agent)
+	dir = workbench.DirFor(repo, base.Name, agent)
+	branch = workbench.BranchFor(agent)
 	name := workbench.ProjectFor(base.Name, agent)
 
-	if _, err := os.Stat(dir); err == nil {
-		fmt.Fprintf(os.Stderr, "commandem: %s already exists; `commandem workbench ls` to inspect it.\n", dir)
-		return 1
+	if _, serr := os.Stat(dir); serr == nil {
+		return "", "", fmt.Errorf("%s already exists; `commandem workbench ls` to inspect it", dir)
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		return "", "", err
 	}
 	if err := workbench.Create(repo, dir, branch); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		return "", "", err
 	}
 
 	// Register the worktree as its OWN project. This is the point of the
@@ -221,11 +226,19 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 		Agent:      agent,
 		Tags:       []string{workbench.Tag},
 	}); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: worktree created but registration failed: %v\n", err)
-		return 1
+		return dir, branch, fmt.Errorf("worktree created but registration failed: %w", err)
 	}
 	cache.Invalidate()
+	return dir, branch, nil
+}
 
+func workbenchNew(base *registry.ProjectConfig, agent string) int {
+	dir, branch, err := createWorkbench(base, agent)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	name := workbench.ProjectFor(base.Name, agent)
 	fmt.Printf("commandem: workbench %q ready.\n", name)
 	fmt.Printf("  dir     %s\n", dir)
 	fmt.Printf("  branch  %s\n", branch)
@@ -321,10 +334,50 @@ func landRemoveIfRequested(base *registry.ProjectConfig, agent string, rm bool) 
 	return 0
 }
 
+// missingWorkbench finds an agent's workbench whose folder is already gone
+// (Lookup deliberately errors on those so chat never opens one; removal is
+// the one caller that wants them).
+func missingWorkbench(repo, agent string) *workbench.State {
+	if _, err := workbench.Lookup(repo, agent); err == nil {
+		return nil
+	}
+	benches, err := workbench.List(repo)
+	if err != nil {
+		return nil
+	}
+	for i := range benches {
+		if benches[i].Missing && benches[i].Agent == workbench.Slugify(agent) {
+			return &benches[i]
+		}
+	}
+	return nil
+}
+
 func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int {
 	repo := base.WorkingDir
-	st, code := workbenchState(repo, agent)
+	st := missingWorkbench(repo, agent)
+	code := 0
 	if st == nil {
+		st, code = workbenchState(repo, agent)
+	}
+	if st == nil {
+		// git no longer knows it, but a dead registry entry may remain.
+		name := workbench.ProjectFor(base.Name, agent)
+		if cfgs, err := registry.Load(); err == nil {
+			for _, c := range cfgs {
+				if c.Name == name && workbench.IsTagged(c.Tags) {
+					if _, serr := os.Stat(c.WorkingDir); os.IsNotExist(serr) {
+						if _, rerr := registry.Remove(name); rerr != nil {
+							fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
+							return 1
+						}
+						cache.Invalidate()
+						fmt.Printf("commandem: removed dead registry entry %q (folder already gone).\n", name)
+						return 0
+					}
+				}
+			}
+		}
 		return code
 	}
 	if err := removeWorkbenchState(base, agent, st, force); err != nil {
@@ -341,11 +394,23 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int
 // Shared by `workbench rm`, `land --rm`, and `workbench prune --apply` so
 // there is exactly one place that can delete a workbench's files.
 func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbench.State, force bool) error {
-	if err := workbench.DecideRemove(*st, force); err != nil {
-		return err
-	}
-	if err := workbench.Remove(base.WorkingDir, st.Dir, st.Branch, force); err != nil {
-		return err
+	if st.Missing {
+		// Folder already deleted outside `workbench rm`: nothing to lose on
+		// disk. Prune git's record, keep an unmerged branch, drop the entry.
+		kept, err := workbench.RemoveMissing(base.WorkingDir, st.Branch)
+		if err != nil {
+			return err
+		}
+		if kept {
+			fmt.Fprintf(os.Stderr, "commandem: kept branch %s (not fully merged); delete it by hand if it is not needed.\n", st.Branch)
+		}
+	} else {
+		if err := workbench.DecideRemove(*st, force); err != nil {
+			return err
+		}
+		if err := workbench.Remove(base.WorkingDir, st.Dir, st.Branch, force); err != nil {
+			return err
+		}
 	}
 	name := workbench.ProjectFor(base.Name, agent)
 	if _, err := registry.Remove(name); err != nil {

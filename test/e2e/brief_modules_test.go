@@ -20,7 +20,7 @@ func TestOnboardBundledModulesFreshHome(t *testing.T) {
 	}
 	for _, want := range []string{
 		"## Ask with options, never prose questions", "```options-multi",
-		"## Isolate concurrent repository work in agent workbenches",
+		"## Isolate concurrent repository work in a small pool of workbenches",
 		"## Keep the roadmap current",
 		"## Scope board posts to the project they're about",
 		"## Repository visibility: never publish without approval",

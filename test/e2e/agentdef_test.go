@@ -24,8 +24,9 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	}
 	var resp struct {
 		Templates []struct {
-			Slug string `json:"slug"`
-			Name string `json:"name"`
+			Slug        string `json:"slug"`
+			Name        string `json:"name"`
+			PersonaRole string `json:"persona_role"`
 		} `json:"templates"`
 	}
 	if err := json.Unmarshal([]byte(out), &resp); err != nil {
@@ -43,9 +44,10 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	}
 	for _, want := range []string{
 		"blank", "bug-hunter-auditor", "bug-repro", "commander", "contract-deadline-tracker",
-		"data-analyst", "deep-researcher", "demo-changelog-video", "docs-issue-responder",
-		"fable", "feedback-triager", "incident-responder", "owners-eye-doctor", "release-manager",
-		"research-lead", "spec-extractor", "stack-monitor", "swarm-lead",
+		"data-analyst", "debugger", "deep-researcher", "demo-changelog-video", "developer",
+		"docs-issue-responder", "fable", "feedback-triager", "incident-responder",
+		"orchestrator", "owners-eye-doctor", "planner", "release-manager", "research-lead",
+		"researcher", "reviewer", "spec-extractor", "stack-monitor", "swarm-lead", "tester",
 		"upstream-watchlist", "weekly-retro",
 	} {
 		if !found[want] {
@@ -55,8 +57,23 @@ func TestAgentdefTemplatesListsBuiltins(t *testing.T) {
 	// 14 original T1 templates + the bounded owners-eye-doctor reporter + the
 	// five TEAM PERSONAS additions (Mission 778 t-33230cfa): feedback-triager,
 	// release-manager, research-lead, and the ported commander/fable.
-	if len(resp.Templates) != 20 {
-		t.Errorf("--templates returned %d templates, want 20: %+v", len(resp.Templates), resp.Templates)
+	// + seven clean persona templates (developer, debugger, planner, tester, orchestrator, reviewer, researcher).
+	if len(resp.Templates) != 27 {
+		t.Errorf("--templates returned %d templates, want 27: %+v", len(resp.Templates), resp.Templates)
+	}
+	// Every one of the seven persona role ids is declared by a built-in.
+	roles := map[string]string{}
+	for _, tpl := range resp.Templates {
+		if tpl.PersonaRole != "" {
+			if _, dup := roles[tpl.PersonaRole]; !dup {
+				roles[tpl.PersonaRole] = tpl.Slug
+			}
+		}
+	}
+	for _, r := range []string{"orchestrator", "developer", "debugger", "reviewer", "planner", "tester", "researcher"} {
+		if roles[r] == "" {
+			t.Errorf("no built-in template declares persona role %q (got %v)", r, roles)
+		}
 	}
 	// --templates needs no project pattern.
 	if _, stderr, code := c.run("agents", "--templates"); code != 0 {
@@ -559,9 +576,9 @@ func TestAgentdefSourceShowsRawDefinition(t *testing.T) {
 // codex"). fable pins model.id="fable" (the project's own auditor model
 // alias, not a claude-prefixed id), so it also compiles cleanly everywhere.
 // commander pins model.id="claude-opus-4-8" (ported verbatim from its
-// source .claude/agents/commander.md), so --engine all must FAIL with the
-// documented codex engine-mismatch refusal -- the same class
-// agentdef_check_truth_test.go already names for a different fixture.
+// source .claude/agents/commander.md), so --engine all compiles every other
+// engine and reports codex as a skipped target; asking for codex alone
+// still fails.
 func TestAgentdefTeamPersonaTemplatesCompileAllEngines(t *testing.T) {
 	t.Parallel()
 	c := newCLI(t)
@@ -574,7 +591,7 @@ func TestAgentdefTeamPersonaTemplatesCompileAllEngines(t *testing.T) {
 	}{
 		{"release-manager", "Release Czar", 0},
 		{"fable", "Audit Bot", 0},
-		{"commander", "Fleet Boss", 1},
+		{"commander", "Fleet Boss", 0},
 	} {
 		t.Run(tc.template, func(t *testing.T) {
 			if _, stderr, code := c.run("agents", "agentdef-personas", "--create", tc.name, "--template", tc.template); code != 0 {
@@ -585,8 +602,15 @@ func TestAgentdefTeamPersonaTemplatesCompileAllEngines(t *testing.T) {
 			if code != tc.wantCode {
 				t.Fatalf("compile --engine all for %s: exit %d (want %d): stdout=%s stderr=%s", tc.template, code, tc.wantCode, out, stderr)
 			}
-			if tc.wantCode == 1 && !strings.Contains(stderr, "engine mismatch") {
-				t.Fatalf("expected an engine-mismatch refusal for %s, got: %s", tc.template, stderr)
+			if tc.template == "commander" {
+				// Fix round 1: "all" skips the incompatible engine with a plain
+				// reason; asking for codex explicitly is still refused.
+				if !strings.Contains(out, `"skipped": true`) || !strings.Contains(out, "Codex cannot run") {
+					t.Fatalf("expected codex to be reported as a skip for %s, got: %s", tc.template, out)
+				}
+				if _, stderr, code := c.run("agents", "agentdef-personas", "--compile", slug, "--engine", "codex"); code == 0 || !strings.Contains(stderr, "Codex") {
+					t.Fatalf("explicit codex must still be refused for %s: exit %d %s", tc.template, code, stderr)
+				}
 			}
 		})
 	}
@@ -611,4 +635,86 @@ func agentdefNormalizeSlugForTest(name string) string {
 		}
 	}
 	return strings.Trim(b.String(), "-")
+}
+
+// TestAgentsListExposesPersonaRole: `agents <project> --json` carries the
+// declared persona.role both on the portable definition row and on the
+// compiled engine file it produced (the data the operator-note cards read).
+func TestAgentsListExposesPersonaRole(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("persona-demo")
+	if _, stderr, code := c.run("agents", "persona-demo", "--create", "Dev Lane", "--template", "developer"); code != 0 {
+		t.Fatalf("create --template developer: exit %d: %s", code, stderr)
+	}
+	if _, stderr, code := c.run("agents", "persona-demo", "--create", "Plain Lane", "--template", "blank"); code != 0 {
+		t.Fatalf("create --template blank: exit %d: %s", code, stderr)
+	}
+	out, stderr, code := c.run("agents", "persona-demo", "--json")
+	if code != 0 {
+		t.Fatalf("agents --json exit %d: %s", code, stderr)
+	}
+	var rows []struct {
+		Agents []struct {
+			Path        string `json:"path"`
+			PersonaRole string `json:"persona_role"`
+		} `json:"agents"`
+		Definitions []struct {
+			Slug        string `json:"slug"`
+			PersonaRole string `json:"persona_role"`
+		} `json:"definitions"`
+	}
+	if err := json.Unmarshal([]byte(out), &rows); err != nil || len(rows) != 1 {
+		t.Fatalf("decode agents --json: %v\n%s", err, out)
+	}
+	defRole := map[string]string{}
+	for _, d := range rows[0].Definitions {
+		defRole[d.Slug] = d.PersonaRole
+	}
+	if defRole["dev-lane"] != "developer" || defRole["plain-lane"] != "" || len(defRole) != 2 {
+		t.Errorf("definition roles = %v, want dev-lane=developer, plain-lane unset", defRole)
+	}
+	fileRole := map[string]string{}
+	for _, a := range rows[0].Agents {
+		fileRole[filepath.Base(a.Path)] = a.PersonaRole
+	}
+	if fileRole["dev-lane.md"] != "developer" || fileRole["plain-lane.md"] != "" {
+		t.Errorf("engine file roles = %v", fileRole)
+	}
+}
+
+// TestPersonaTemplatesValidateAndCompileAll: for each of the seven role
+// personas, a fresh temp project must pass `--validate` immediately after
+// `--create --template` (no dangling gate reference) and `--compile --engine
+// all` must succeed for every engine (no engine-pinned model), and the
+// created definition must carry the role through `agents <project> --json`.
+func TestPersonaTemplatesValidateAndCompileAll(t *testing.T) {
+	t.Parallel()
+	personas := map[string]string{
+		"orchestrator": "orchestrator", "developer": "developer", "debugger": "debugger",
+		"reviewer": "reviewer", "planner": "planner", "tester": "tester", "researcher": "researcher",
+	}
+	for role, slug := range personas {
+		role, slug := role, slug
+		t.Run(role, func(t *testing.T) {
+			t.Parallel()
+			c := newCLI(t)
+			proj := "persona-" + role
+			c.gitRepo(proj)
+			if _, stderr, code := c.run("agents", proj, "--create", "Lane", "--template", slug); code != 0 {
+				t.Fatalf("create: exit %d: %s", code, stderr)
+			}
+			out, stderr, code := c.run("agents", proj, "--validate", "lane", "--json")
+			if code != 0 || !strings.Contains(out, `"valid": true`) && !strings.Contains(out, `"valid":true`) {
+				t.Fatalf("validate right after create: exit %d: %s\n%s", code, stderr, out)
+			}
+			if out, stderr, code := c.run("agents", proj, "--compile", "lane", "--engine", "all", "--json"); code != 0 {
+				t.Fatalf("compile --engine all: exit %d: %s\n%s", code, stderr, out)
+			}
+			listing, _, _ := c.run("agents", proj, "--json")
+			if !strings.Contains(listing, `"persona_role": "`+role+`"`) && !strings.Contains(listing, `"persona_role":"`+role+`"`) {
+				t.Errorf("agents --json does not report persona_role %q:\n%s", role, listing)
+			}
+		})
+	}
 }

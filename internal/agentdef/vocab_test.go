@@ -25,6 +25,7 @@ func TestAgentDefinitionVocabMatchesContract(t *testing.T) {
 		"agentdef_artifact_kinds":   stringsOf(ArtifactKinds()),
 		"agentdef_compile_targets":  stringsOf(CompileTargets()),
 		"agentdef_mapping_classes":  stringsOf(MappingClasses()),
+		"agentdef_persona_roles":    stringsOf(PersonaRoles()),
 	}
 	for family, got := range families {
 		t.Run(family, func(t *testing.T) {

@@ -63,6 +63,10 @@ var claims = map[string]Claim{
 		SignIn: Supported, SignInDetail: "EXPERIMENTAL: `grok login` (browser OAuth or --device-auth); wired via model --agent grok --sign-in (verified against installed grok 1.0.62 --help).",
 		AccountCheck: Degraded, AccountCheckDetail: "EXPERIMENTAL: grok has no status/whoami command (verified against 1.0.62 --help, `doctor --json`, `inspect --json` -- none reports a logged-in field), so commandem reports only the documented credential cache's (<GROK_HOME>/auth.json) existence and mtime, never its content.",
 	},
+	"muse": {
+		SignIn: Supported, SignInDetail: "EXPERIMENTAL: `muse login` (approve a code in the browser; META_API_KEY takes priority over it); wired via model --agent muse --sign-in. Verified against installed muse 1.4.15 --help; the login itself has not been completed by Commandem.",
+		AccountCheck: Degraded, AccountCheckDetail: "EXPERIMENTAL: `muse usage --json` runs no model turn. Signed out it exits 1 with \"not logged in\" (verified); signed in, exit 0 with a JSON object is read as signed in, body discarded (output shape unverified). Anything else is unknown.",
+	},
 	"copilot": {
 		SignIn: Unavailable, SignInDetail: "Not installed on this machine; unverified firsthand. GitHub Copilot CLI documents its own `gh auth login`-style flow, but commandem wires no sign-in for it yet.",
 		AccountCheck: Unavailable, AccountCheckDetail: "Not installed on this machine; unverified firsthand. Commandem wires no status check for it.",

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -723,7 +724,12 @@ func includeChatDefault(values []string, selected string) []string {
 // TestFlight "model list doesn't update and isn't accurate" report this
 // closes -- continuing a desktop session on ITS OWN effort tier could 400
 // against the unrelated static allowlist below.
-var claudeFallbackModels = []string{"sonnet", "opus", "haiku", "fable"}
+//
+// fable is deliberately NOT in the floor (2026-11-03 review): it is an
+// account-level entitlement, and a phone offering it to an account without it
+// could 400. claudeModelsForOptions adds it only when the CLI's own
+// per-account catalog cache lists the fable alias.
+var claudeFallbackModels = []string{"sonnet", "opus", "haiku"}
 
 // xhigh/max are included even in this floor (not just the discovered
 // catalog) because they are durable claude effort-tier NAMES, not a
@@ -741,7 +747,14 @@ var claudeFallbackEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 // via the `efforts` return value.
 func claudeModelsForOptions(catalog claude.ModelCatalog) (models, efforts []string, effortsByModel map[string][]string) {
 	if len(catalog.Models) == 0 {
-		return claudeFallbackModels, claudeFallbackEfforts, nil
+		floor := slices.Clone(claudeFallbackModels)
+		for _, e := range catalog.Entries {
+			if e.Alias == "fable" {
+				floor = append(floor, "fable")
+				break
+			}
+		}
+		return floor, claudeFallbackEfforts, nil
 	}
 	flat := catalog.CommonEfforts()
 	if len(flat) == 0 {

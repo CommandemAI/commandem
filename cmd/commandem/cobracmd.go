@@ -212,7 +212,7 @@ var verbGroupID = map[string]string{
 	"add": "registry", "remove": "registry", "rename": "registry", "icon": "registry", "scan": "registry", "import": "registry", "doctor": "registry",
 	"health": "registry", "brief": "registry", "onboard": "registry", "persona": "registry", "theme": "registry", "init": "registry", "new": "registry", "adopt": "registry",
 	"tag": "registry", "tags": "registry", "group": "registry", "smartgroup": "registry", "workspace": "registry", "recipe": "registry", "registry": "registry", "migrate": "registry",
-	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry",
+	"archive": "registry", "notes": "registry", "bisect": "registry", "workbench": "registry", "slot": "registry",
 	"vscode": "registry", "roadmap": "registry", "manifest": "registry",
 	"redact": "registry",
 	// Channels & servers
@@ -489,15 +489,20 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leaf("remove", "Un-track a project from polaris's registry (in-repo commandem.toml kept).", cmdRemove)),
 		withProjectCompletion(leaf("rename <project> <new-name>", "Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).", cmdRename)),
 		withProjectCompletion(leaf("icon <project> <emoji>", "Set a project's avatar emoji (or --clear for the monogram).", cmdIcon)),
-		withProjectCompletion(leafCobra("workbench [ls|new|land|rm|prune] [agent] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk; `prune` removes idle ones).",
+		withProjectCompletion(leafCobra("workbench [ls|new|take|land|rm|prune] [agent|provider] [<pattern>]", "Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`take` hands out a free pool slot; `land` returns each branch to trunk; `prune` removes idle ones).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("force", false, "With rm: remove even with uncommitted or unlanded commits (discards them).")
 				fs.Bool("push", false, "With land: also push trunk after a successful fast-forward.")
 				fs.Bool("rm", false, "With land: also remove the workbench afterward through the same safe path as `rm` (never --force).")
-				fs.Bool("json", false, "With ls or prune: emit machine-readable workbench state.")
+				fs.Bool("json", false, "With ls, prune or take: emit machine-readable workbench state.")
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
+		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
+			func(fs *pflag.FlagSet) {
+				fs.String("label", "", "With run: a name shown to waiters and in status.")
+				fs.Bool("json", false, "With status: emit machine-readable slot state.")
+			}, cmdSlot),
 		withProjectCompletion(leafCobra("archive [flags] <pattern>", "Archive a project (hide from status); --restore to un-archive; --list to show archived.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("restore", false, "Restore an archived project (move back to active registry).")
@@ -541,6 +546,7 @@ func subcommands() []*cobra.Command {
 				fs.String("to", "", "Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).")
 				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
+				fs.String("role", "", "Sender role shown on the note header (orchestrator|developer|debugger|reviewer|planner|tester|researcher). Defaults to the sending tab's own Role ($COMMANDEM_CHAT_ROLE); never guessed.")
 				fs.String("when", "", "With --to @name: hold the note until this agent's own usage frees up, e.g. \"codex-available\" (claude|codex). Never delivered until then.")
 				fs.Float64("threshold", 95, "With --when: release only once every reported usage window for that agent is strictly below this percent.")
 				fs.String("idempotency-key", "", "With --to @name: a stable caller-chosen token; retrying the exact same send with the same key returns the already-staged note instead of creating a second one.")
@@ -1417,12 +1423,13 @@ func subcommands() []*cobra.Command {
 				fs.String("check-findings", "", "Read up to 1 MiB from stdin (-), check cited regular-file locations at one observed HEAD; nonzero for invalid report/location or unavailable evidence; no writes or bug-truth grading.")
 				fs.String("template-gate", "", "Render the authored deep-researcher builtin gate/control bundle to stdout; requires --evidence-path. Unreviewed, not installed, no checker or agent run by this handler.")
 				fs.String("evidence-path", "", "With --template-gate: explicit literal project-relative report path; no date/slug substitution, existence check or evidence read by the handler.")
+				fs.String("check-name", "", "Check whether this typed agent name is usable and free (normalized the same way --create does: \"My Reviewer\" and my-reviewer are one agent). Read-only.")
 				fs.String("validate", "", "Validate this agent definition's schema, fleet policy, and outcome gate (if any).")
 				fs.String("source", "", "Print this agent definition's exact stored TOML/YAML/JSON source, read-only (the Raw-toggle backend).")
 				fs.String("compile", "", "Compile this agent definition for its engine target(s); dry-run preview unless --apply.")
 				fs.String("engine", "", "With --compile: comma-separated claude,codex,gemini,antigravity,local, or all (default all). With --create --template: a single engine override.")
 				fs.Bool("apply", false, "With --compile/--import: write the previewed files/definition instead of a dry-run preview.")
-				fs.Bool("force", false, "With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file.")
+				fs.Bool("force", false, "With --compile --apply/--create --template: overwrite a hand-authored (unmarked) file. With --import --apply: replace an existing agent of the same name.")
 				fs.Bool("check", false, "Audit every agent definition's compiled files for drift from their commandem:agent marker; exits 1 on drift.")
 				fs.String("import", "", "Import a Managed Agents definition from this file (- for stdin) into the project.")
 				fs.String("export", "", "Export this agent definition; --to managed-agents, --to outcome-gate for a stdout-only unreviewed manual draft, or --to schedule-rule for an unreviewed stage-rule draft (not installed or armed).")

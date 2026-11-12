@@ -111,8 +111,12 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			fromName = announce.NameForPreferenceKey(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PREFERENCE_KEY")))
 		}
 	}
+	role, rc := resolveAnnounceRole(cmd, from, inferredSender)
+	if rc != 0 {
+		return rc
+	}
 	if strings.HasPrefix(to, "@") {
-		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName)
+		return cmdAnnounceNamed(cmd, args, to, from, fromProject, fromName, role)
 	}
 	for _, address := range []string{to, from} {
 		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
@@ -175,11 +179,11 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 
 	if dryRun {
 		if jsonOut {
-			return emitJSON(map[string]any{
+			return emitJSON(withOptionalRole(map[string]any{
 				"message": message, "projects": projectNames(projects),
 				"draft": draft, "dry_run": true,
 				"to": to, "from": from, "from_project": fromProject, "options": options,
-			})
+			}, "role", role))
 		}
 		fmt.Printf("Would stage an operator note for %d project(s):\n  %q\n", len(projects), message)
 		for _, p := range projects {
@@ -217,6 +221,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			From:        from,
 			FromProject: fromProject,
 			FromName:    fromName,
+			Role:        role,
 			Options:     options,
 		}
 		if err := announce.Write(rec); err != nil {
@@ -227,7 +232,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	}
 
 	if jsonOut {
-		return emitJSON(map[string]any{
+		return emitJSON(withOptionalRole(map[string]any{
 			"message":      message,
 			"projects":     projectNames(projects),
 			"draft":        draft,
@@ -237,7 +242,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			"from":         from,
 			"from_project": fromProject,
 			"options":      options,
-		})
+		}, "role", role))
 	}
 	fmt.Printf("Staged an operator note for %d project(s).\n", len(ids))
 	for i, id := range ids {
@@ -251,6 +256,42 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println("Delivery is asynchronous. Inspect the durable outcome with `commandem announce --history`.")
 	return 0
+}
+
+// resolveAnnounceRole returns the sender role id for a note. An explicit
+// --role is validated against announce.Roles (a typo is an error, never
+// dropped). Without the flag, an inferred agent sender inherits the role its
+// tab exported as COMMANDEM_CHAT_ROLE; a missing or unrecognised value yields
+// no role (never a guess). A role needs a sending agent to attach to.
+func resolveAnnounceRole(cmd *cobra.Command, from string, inferredSender bool) (string, int) {
+	explicit, _ := cmd.Flags().GetString("role")
+	explicit = strings.ToLower(strings.TrimSpace(explicit))
+	if explicit != "" {
+		if !announce.ValidRole(explicit) {
+			fmt.Fprintf(os.Stderr, "commandem: --role must be one of: %s. No note staged.\n", strings.Join(announce.Roles, ", "))
+			return "", 2
+		}
+		if from == "" {
+			fmt.Fprintln(os.Stderr, "commandem: --role needs a sending agent (--from or an inherited chat sender). No note staged.")
+			return "", 2
+		}
+		return explicit, 0
+	}
+	if inferredSender && from != "" {
+		if env := strings.ToLower(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ROLE"))); announce.ValidRole(env) {
+			return env, 0
+		}
+	}
+	return "", 0
+}
+
+// withOptionalRole adds "role" to machine output only when one is set, so an
+// absent role leaves the JSON byte-identical to before.
+func withOptionalRole(m map[string]any, key, role string) map[string]any {
+	if role != "" {
+		m[key] = role
+	}
+	return m
 }
 
 // Built-in providers keep their legacy case-insensitive spelling. API profile
