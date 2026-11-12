@@ -63,6 +63,12 @@
     "profile_switch",
     "compaction"
   ],
+  "persona_enforcement": [
+    "enforced",
+    "partial",
+    "instructed",
+    "unsupported"
+  ],
   "tool_failure_kinds": [
     "exit",
     "blocked",

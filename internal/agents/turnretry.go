@@ -56,7 +56,7 @@ const turnRetryContinuationPrompt = "The model was temporarily unavailable. Plea
 // retain their existing one-attempt behavior rather than assume idempotency.
 func runAgentTurnWithRetry(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
 	if agent.Name() != "codex" || !CodexApprovalEnabled(opts) {
-		return runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+		return runAgentTurnPersona(ctx, agent, opts, resumeID, text, emit)
 	}
 	policy := reconnectPolicyFromEnv()
 	sid, prompt := resumeID, text

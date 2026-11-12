@@ -1434,6 +1434,12 @@ final class CommandemChat {
     private var lastStartArgs: StartArgs?
     /// The provider of the last start (nil before any). Read by the registry's persona queue.
     var lastStartedAgent: String? { lastStartArgs?.agent }
+    /// From the last hello: the persona slug the process started with, its
+    /// enforcement grade (PersonaEnforcementVocab) and the plain label. nil =
+    /// no persona on this spawn.
+    var personaSlug: String?
+    var personaEnforcement: String?
+    var personaLabel: String?
     private var sessionPreferenceKey: String {
         let base = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
         guard let args = lastStartArgs else { return base }
@@ -5845,6 +5851,17 @@ final class CommandemChat {
             // A hello describes THIS process spawn. Absence clears an older
             // badge but remains unknown; only an explicit reason is rendered.
             cacheContinuity = Self.cacheContinuity(reason: ev.continuityReason, ts: ev.ts)
+            // The persona this process really started with, and how well this
+            // engine enforces it. Absence clears an older value (a hello
+            // describes THIS spawn).
+            personaSlug = ev.persona
+            personaEnforcement = ev.personaEnforcement
+            personaLabel = ev.personaLabel
+            if let label = ev.personaLabel, !label.isEmpty {
+                notice = ChatTabPersonaMenu.startNotice(
+                    title: ChatPersonaCatalog.shared.options.first { $0.slug == ev.persona }?.title ?? ev.persona ?? "",
+                    label: label)
+            }
             if let provider = ev.provider, !provider.isEmpty {
                 thinkingProvider = provider
             }
@@ -7264,6 +7281,12 @@ struct ChatEvent: Decodable {
     let sidecarID: String?   // sidecar_start/result/error: correlation id
     let incognito: Bool?     // hello: provider accepted ephemeral retention
     let continuityReason: String? // hello/message: confirmed cache-prefix reset cause
+    // hello of a tab that picked a Persona (internal/agents/personadelivery.go):
+    // the slug, how this engine on this route enforces it (WireVocab
+    // PersonaEnforcementVocab) and the plain sentence to show. Absent = no persona.
+    let persona: String?
+    let personaEnforcement: String?
+    let personaLabel: String?
     // error: an INFRASTRUCTURE failure (DNS/connection/timeout/5xx) vs
     // anything about the request itself (auth, refusal, quota, context
     // overflow -- all false). See agents.IsTransientChatError. A terminal
@@ -7308,6 +7331,9 @@ struct ChatEvent: Decodable {
         case capabilities, provider, account
         case schemaVersion = "schema_version"
         case continuityReason = "continuity_reason"
+        case persona
+        case personaEnforcement = "persona_enforcement"
+        case personaLabel = "persona_label"
         case elicitation
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
@@ -7801,12 +7827,21 @@ final class ChatRegistry: ObservableObject {
     func queuePersonaSwitch(project: String, preferenceKey: String) -> Bool {
         var queued = false
         for c in chats.values where c.registryProject == project && c.registryPreferenceKey == preferenceKey
-            && c.isRunning && (c.lastStartedAgent ?? "claude") == "claude" {
+            && c.isRunning && ChatTabPersonaMenu.restartsForPersona(engine: c.lastStartedAgent ?? "claude") {
             c.pendingModelSwitch = true
             c.notice = "Persona changed. Applies on your next message."
             queued = true
         }
         return queued
+    }
+
+    /// True when a chat of this tab has a provider session to continue (the
+    /// persona new-conversation choice is only meaningful then).
+    func hasLiveSession(project: String, preferenceKey: String) -> Bool {
+        chats.values.contains {
+            $0.registryProject == project && $0.registryPreferenceKey == preferenceKey
+                && $0.isRunning && !($0.sessionID ?? "").isEmpty
+        }
     }
 
     func relaunchIdleChat(project: String, key namespace: String, agent: String) -> CommandemChat? {
