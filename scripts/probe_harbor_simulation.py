@@ -28,6 +28,7 @@ parser.add_argument("--cli", required=True, type=Path)
 parser.add_argument("--output-root", required=True, type=Path)
 parser.add_argument("--theme", choices=("light", "dark"))
 parser.add_argument("--readiness-only", action="store_true")
+parser.add_argument("--layout", choices=("production", "legacy", "ordinary", "inset"), default="production")
 args=parser.parse_args()
 if args.readiness_only and not args.theme: parser.error("readiness requires a theme")
 base=args.output_root
@@ -90,6 +91,7 @@ env.update({'COMMANDEM_HOME':str(private/'state'),'COMMANDEM_SUPPORT_DIR':str(pr
 if args.theme:
  (root/'coordination-captures').mkdir(mode=0o700)
  env['COMMANDEM_HARBOR_COORDINATION_CAPTURE']=args.theme
+ env['COMMANDEM_HARBOR_LAYOUT_COMPARISON']=args.layout
  if args.readiness_only:env['COMMANDEM_HARBOR_CAPTURE_READINESS']='1'
 (parent/'SIMULATION_LAUNCH.json').write_text(json.dumps({'root':str(root),'binding':launch,'simulation_manifest_sha256':pin,'scope':'isolated app/proxy/watcher; local simulators only; optional owned-window capture'},indent=2))
 print(parent,flush=True)

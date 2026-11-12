@@ -25,7 +25,9 @@ def main():
     if mode not in (None, "1"):
         raise ValueError("readiness must be 1 or absent")
     app = ROOT / "menubar/.build/debug/CommandemMenuBar"
-    cli = Path.home() / "go/bin/commandem"
+    cli = ROOT / "menubar/.build/harbor-capture-cli-36d8f8e4f"
+    if hashlib.file_digest(cli.open("rb"), "sha256").hexdigest() != 'd203dd2b07f04d7c3b43fe71524ac3527ac4eff550b511101b4ef28e11096f2c':
+        raise ValueError("pinned private CLI required; no installed-binary fallback")
     subprocess.run(["git", "merge-base", "--is-ancestor", BASE, "HEAD"], cwd=ROOT, check=True)
     evidence = Path.home() / "Library/Application Support/commandem/orchestration/evidence/codex-harbor-coordination-20261112"
     evidence.mkdir(parents=True, exist_ok=True)
@@ -33,17 +35,20 @@ def main():
     version = subprocess.check_output([str(cli), "version"], text=True, timeout=10, env={"PATH":os.defpath, "HOME":str(run), "COMMANDEM_HOME":str(run/"version-state"), "COMMANDEM_NO_DOTENV":"1"})
     if "36d8f8e4f" not in version:
         raise ValueError("approved CLI stamp required")
-    result = {"base": BASE, "harness": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+    dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()
+    if not mode and dirty:
+        raise ValueError("actual capture requires a committed clean source tree")
+    result = {"ui_worktree_dirty": bool(dirty), "ui_base": BASE, "ui_build": "private fixed debug build; not the installed app", "cli_base": BASE, "harness": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "app_sha256": hashlib.file_digest(app.open('rb'), 'sha256').hexdigest(),
               "cli_sha256": hashlib.file_digest(cli.open('rb'), 'sha256').hexdigest(),
-              "readiness_only": mode == "1", "real_provider_turns": 0, "themes": {}}
+              "layout_variant": os.environ.get("COMMANDEM_HARBOR_LAYOUT_COMPARISON","production"), "readiness_only": mode == "1", "real_provider_turns": 0, "themes": {}}
     print(run, flush=True)
     failed = False
     for theme in ("light", "dark"):
         output = run / theme
         output.mkdir(mode=0o700)
         argv = [sys.executable, str(ROOT / 'scripts/probe_harbor_simulation.py'),
-                '--app-executable', str(app), '--cli', str(cli), '--output-root', str(output), '--theme', theme]
+                '--app-executable', str(app), '--cli', str(cli), '--output-root', str(output), '--theme', theme, '--layout', os.environ.get('COMMANDEM_HARBOR_LAYOUT_COMPARISON','production')]
         if mode: argv.append('--readiness-only')
         with (run / (theme+'.log')).open('xb') as log:
             child = subprocess.run(['/usr/bin/caffeinate','-d','-i',*argv], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=360)
