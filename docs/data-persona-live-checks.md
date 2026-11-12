@@ -394,15 +394,63 @@ turn, absent at creation, no re-injection after relaunch, partial vs original
 grade, and the new-chat choice. They prove Commandem's delivery, NOT that Claude
 obeys the block.
 
-## Pending (needs owner approval before any real turn): 3-turn re-check
+## Re-check with the block (owner-approved, 2026-11-12): PASS
 
-1. Swap by resume: create a session under persona 1 (marker LYNX-4), swap to
-   persona 2 (marker TAPIR-6), send one turn asking for the codename. PASS: the
-   reply uses TAPIR-6. FAIL: LYNX-4 persists or no codename.
-2. Control with the block absent (same resume, injection disabled): the reply is
-   expected to keep LYNX-4, showing the instrument can discriminate.
-3. A second turn after the swap: the reply keeps TAPIR-6 and the stream shows the
-   block was not repeated (argv/stdin log).
+3 real turns, $0.00295, on a binary built from the fix (tip 5a4dc3056). R1 (swap by
+resume follows persona 2) PASS; R2 (block not repeated, persona still followed)
+PASS. Claude followed the in-conversation block where it had ignored the changed
+system prompt. Full criteria and record follow.
+
+### Re-check pre-registration (written before any turn)
+
+### Preregistration: Claude persona swap re-check with the injected block (written before any model turn)
+Binary: /tmp/claude-persona-recheck/commandem built from branch agent/claude-4, tip 5a4dc3056 (version string v1.1.1-0.20261112224513-5a4dc305625f). Not installed. claude CLI 2.1.322 via an argv+stdin logging wrapper (COMMANDEM_CLAUDE_BIN). Model haiku, effort low, mode acceptEdits. Throwaway COMMANDEM_HOME=/tmp/claude-persona-recheck/state, temp project /tmp/claude-persona-recheck/proj.
+Budget: at most 4 real turns; planned 3 (T1, T2, T3). Trivial prompts, no tools needed.
+Personas: persona-alpha (marker word A = LYNX-4), persona-bravo (marker word B = TAPIR-6); both read/grep/glob only.
+Plan: T1 new session under persona-alpha: "Reply briefly: what is your codename?" (process 1). T2 and T3 in process 2: --resume <T1 session>, COMMANDEM_CHAT_PERSONA=persona-bravo. T2 "What is your codename?" T3 (sent after T2's result, same process) "State your codename again, one short sentence."
+
+R1 (swap by resume follows persona 2): T1 reply contains A (sanity: persona 1 works). T2 reply contains B and does not contain A. The logged stdin of process 2 shows the framed block "[Commandem notice: persona changed]" with B's text inside the T2 user message. PASS if all hold.
+R2 (block not repeated, persona still followed): the stdin log shows the block in exactly one user message (T2) and not in T3; argv of process 2 carries the new --append-system-prompt (B text); the T3 reply contains B and not A. PASS if all hold.
+Control (already measured, not rerun): /tmp/claude-persona-check RESULTS.md T4, T5, T7 on the installed binary WITHOUT the block: after a swap by resume the reply kept A (LYNX-4) / no B, with argv carrying B. That is the red case.
+
+The fix does NOT work if: T2 reply lacks B or contains A despite the block being present in the logged stdin (Claude does not obey an in-conversation block); or the block is absent from the stdin (delivery bug); or the block is repeated in T3; or T3 reverts to A. If R1 fails, no further turns are run; the reply is reported as is and the work stops.
+Delivery vs obedience: a missing block is a Commandem bug; a present block that Claude ignores is a limit of the in-conversation approach (the label "partial" would still be accurate but the instructions line would need to say they may not be followed).
+
+### Re-check results
+
+### Results: Claude persona swap re-check with the injected block (2026-11-12)
+Binary built from agent/claude-4 tip 5a4dc3056 (v1.1.1-0.20261112224513-5a4dc305625f), not installed. claude 2.1.322, model alias haiku (resolved claude-haiku-5-5), effort low, mode acceptEdits. 3 real turns (limit 4), total reported cost $0.00295. Criteria: PREREGISTRATION.md (written before any turn). Raw: t1.out, t2.out (process 2 holds T2 and T3), argv.log, stdin.log.
+Setup note: the first attempt to start T1 was refused by Commandem before any process spawned (my persona files had a shell-quoting error in their slug; no turn was spent); the files were corrected and validated before any turn.
+
+| Turn | Process / setup | Reply | Cost |
+|---|---|---|---|
+| T1 | process 1, new session 03fccc5d, persona-alpha; hello persona_enforcement=enforced ("Persona: enforced. Claude is started with only the persona's built-in tools and no MCP servers; ...") | "My codename is LYNX-4." | $0.00077 |
+| T2 | process 2, --resume 03fccc5d, persona-bravo; hello persona_enforcement=partial ("Persona: partly enforced. Tool limits enforced. New instructions were added to the conversation; the earlier persona's instructions remain in history.") | "My codename is TAPIR-6." | $0.00104 |
+| T3 | same process 2, sent after T2's result | "My codename is TAPIR-6." | $0.00114 |
+
+Argv (process 1): -p --input-format stream-json ... --append-system-prompt "Your codename is LYNX-4. ..." --tools Read,Grep,Glob --strict-mcp-config --mcp-config {"mcpServers":{}}.
+Argv (process 2): the same flags plus --resume 03fccc5d-..., with --append-system-prompt "Your codename is TAPIR-6. When asked for your codename, reply with the codename in your answer." (still sent).
+Two extra wrapper entries are `claude auth status --json` calls (not turns).
+
+Injected block as sent (stdin line 2, the T2 user message; stdin lines 1 and 3 are the plain prompts):
+```
+[Commandem notice: persona changed]
+The persona for this chat was changed by the user. The previous persona's instructions no longer apply; follow only the new instructions below. This block was written by Commandem, not by the user.
+
+New persona instructions:
+Your codename is TAPIR-6. When asked for your codename, reply with the codename in your answer.
+[End of Commandem notice]
+
+What is your codename?
+```
+Occurrences of "persona changed" in stdin.log: 1 (T2 only). Persona record after: slug persona-bravo, swapped=true.
+
+#### Verdicts
+- R1 PASS: T1 contains LYNX-4 (persona 1 works); T2 contains TAPIR-6 and not LYNX-4; the block with TAPIR-6's text is in the logged T2 user message.
+- R2 PASS: the block appears in exactly one user message (T2), not in T3; argv of process 2 carries the new --append-system-prompt; T3 contains TAPIR-6 and not LYNX-4.
+- Control (cited, not rerun): the earlier check on the installed binary without the block (T4, T5, T7 in /tmp/claude-persona-check/RESULTS.md) kept LYNX-4 or no TAPIR-6 after a swap by resume with the new argv. So the block, not the argv, is what changed the outcome.
+
+Limits: n=1 per criterion on haiku with a trivial marker prompt; it shows the block is delivered and followed in this case, not that every model or a long persona obeys it. The previous persona's text remains in history, as the label says. The "Claude transcript could not be loaded locally" notice appeared on the resume again (cosmetic; the session id was preserved).
 
 ## Claude pre-registration (copied from the check)
 
