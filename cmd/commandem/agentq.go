@@ -240,6 +240,8 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		return err
 	}
 	discloseRole(binding)
+	posture := agents.PostureFor(binding.Agent, false, agents.ApprovedExecuteMode(r.Mode))
+	r.Posture = &posture
 	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
 	r.FallbackAccount = binding.FallbackAccount
 	if err := store.PutRun(r); err != nil {
@@ -373,7 +375,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			r.QuotaResetAt = firstNonEmpty(resetAt, r.QuotaResetAt)
 		}
 		_ = store.PutRun(r) // best-effort; execute error returned below
-		_ = agents.AppendReceipt(agents.Receipt{
+		_ = agents.AppendReceipt(agents.Receipt{Posture: r.Posture,
 			Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
 			FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
@@ -390,7 +392,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	if err := store.PutRun(r); err != nil {
 		return err
 	}
-	return agents.AppendReceipt(agents.Receipt{
+	return agents.AppendReceipt(agents.Receipt{Posture: r.Posture,
 		Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
 		FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
