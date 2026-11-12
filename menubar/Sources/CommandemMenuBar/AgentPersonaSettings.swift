@@ -340,7 +340,7 @@ struct AgentPersonaSettingsPane: View {
                 pendingDelete = nil
             }
         } message: {
-            Text("This removes \(pendingDelete?.name ?? "")'s .claude/agents file. This cannot be undone.")
+            Text("This removes \(pendingDelete?.name ?? "")'s .claude/agents file and, if it was built in the Agent Builder, its definition and every other file Commandem generated from it. Files written by hand are left in place. This cannot be undone.")
         }
     }
 

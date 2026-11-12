@@ -7659,6 +7659,70 @@ enum Snapshot {
                               inspectorTab: .raw, rawMode: .deploy,
                               deployPreviewText: longestDeployPreviewText)
         }
+        // Agent Builder round 1 (Mission m-ad137ec2, owner's-eye fixes). Four
+        // states the Go-side fixes made reachable: a compile preview with
+        // per-engine SKIP rows, the "outcome check not set up yet" status
+        // (not a red INVALID) with its draft next step, the import overwrite
+        // prompt state, and the inline name-collision message.
+        // The one real skip reason today (compile/codex.go): a Claude-pinned
+        // model on the Codex target, verbatim from the CLI.
+        let skipCompile = AgentCompileResult(slug: "code-reviewer", applied: false, targets: [
+            .init(target: "claude", files: [.init(path: ".claude/agents/code-reviewer.md", status: "current")]),
+            .init(target: "codex", skipped: true,
+                  skipReason: "this agent is pinned to a Claude model, which Codex cannot run."),
+            .init(target: "gemini", files: [.init(path: ".gemini/agents/code-reviewer.md", status: "new")]),
+            .init(target: "antigravity", files: [.init(path: ".agents/agents/code-reviewer/agent.md", status: "new")]),
+            .init(target: "local", files: []),
+        ])
+        trace("58r-agent-builder-compile-skips")
+        shot("58r-agent-builder-compile-skips", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              inspecting: .existing(personaFixtures[0]),
+                              inspectorTab: .compile,
+                              compilePreview: skipCompile)
+        }
+        trace("58s-agent-builder-outcome-not-set-up")
+        shot("58s-agent-builder-outcome-not-set-up", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Deep researcher",
+                              created: (
+                                AgentCreatedDefinition(slug: "deep-researcher", name: "Deep researcher",
+                                                       template: "deep-researcher", project: "Commandem"),
+                                AgentValidateResult(slug: "deep-researcher", valid: true,
+                                    gate: .init(path: ".commandem/gates/deep-researcher.json", valid: false, missing: true),
+                                    outcomeCheck: "not_set_up",
+                                    nextStep: "commandem agents Commandem --export deep-researcher --to outcome-gate"),
+                                deepResearcherCompile
+                              ),
+                              inspectorTab: .compile,
+                              gateDraft: """
+                              {
+                                "schema_version": 1,
+                                "note": "DRAFT, unreviewed. Fill in each control before relying on it.",
+                                "claims": []
+                              }
+                              """)
+        }
+        trace("58t-agent-builder-import-overwrite")
+        shot("58t-agent-builder-import-overwrite", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates,
+                              creationMode: .importFile,
+                              importFileName: "blank-agent.json",
+                              importPreview: AgentImportResult(
+                                slug: "untitled-agent", name: "Untitled agent", applied: false,
+                                mapping: blankAgentImportPreview.mapping, exists: true))
+        }
+        trace("58u-agent-builder-name-collision")
+        shot("58u-agent-builder-name-collision", into: dir, size: CGSize(width: 880, height: 760)) {
+            AgentBuilderSheet(fixtureProject: "Commandem", existingAgents: personaFixtures,
+                              templates: builderTemplates, preselect: builderTemplates[1],
+                              name: "Code  Reviewer",
+                              nameCheck: AgentNameCheck(name: "Code  Reviewer", slug: "code-reviewer",
+                                                        valid: true, exists: true, kind: "definition"))
+        }
         // Mission 662: realistic long titles must remain one compact row. The
         // pane's own tab has no close button; overflow never hides the add control.
         let captionItems: [ChatTabStrip.Item] = [

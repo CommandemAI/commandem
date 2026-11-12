@@ -34,6 +34,13 @@ enum AgentCompileDoc {
         for (i, target) in result.targets.enumerated() {
             if i > 0 { out += AttributedString("\n") }
             out += header(target.target)
+            // Round 1: an engine this agent cannot be compiled for is a
+            // per-target SKIP with the CLI's plain reason, not a failure of
+            // the whole preview.
+            if target.skipped {
+                out += skipLine(target)
+                continue
+            }
             if target.files.isEmpty {
                 var none = AttributedString("  (no file for this target)\n")
                 none.font = .caption
@@ -68,6 +75,17 @@ enum AgentCompileDoc {
         h.font = .system(.callout, weight: .semibold)
         h.foregroundColor = .primary
         return h
+    }
+
+    static func skipLine(_ target: AgentCompileResult.Target) -> AttributedString {
+        let reason = target.skipReason.isEmpty ? "This agent is not compatible with this engine." : target.skipReason
+        var label = AttributedString("  skipped  ")
+        label.font = .system(.body, design: .monospaced, weight: .semibold)
+        label.foregroundColor = StatusPalette.warn
+        var text = AttributedString("\(reason)\n")
+        text.font = .caption
+        text.foregroundColor = .secondary
+        return label + text
     }
 
     private static func fileLine(_ f: AgentCompileResult.File, applied: Bool) -> AttributedString {
@@ -138,6 +156,8 @@ enum AgentCompileDoc {
         h.combine(result.applied)
         for t in result.targets {
             h.combine(t.target)
+            h.combine(t.skipped)
+            h.combine(t.skipReason)
             for f in t.files { h.combine(f.path); h.combine(f.status); h.combine(f.written); h.combine(f.refused) }
             for w in t.warnings { h.combine(w.field); h.combine(w.message) }
         }
@@ -205,6 +225,10 @@ struct AgentCompilePreviewView: View {
                 + ", unless you choose Overwrite."
         } else if n == 0 {
             text = "Nothing to apply; every file is already up to date."
+        }
+        let skipped = result.skippedTargets.count
+        if skipped > 0 {
+            text += " \(skipped) \(skipped == 1 ? "engine is" : "engines are") skipped because this agent is not compatible with \(skipped == 1 ? "it" : "them")."
         }
         return text
     }
