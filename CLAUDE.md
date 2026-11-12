@@ -3218,6 +3218,33 @@ and **no silent execution**:
   from the current process env, but autopilot is the parent that SETS it on
   its child, so an env read there would see it unset and let full access
   through (test-pinned: TestUnattendedTurn_NeverHandsTheAgentFullAccess).
+  ENGINE SEAM (2026-11-12, Mission m-90238485; docs/design-agent-agnostic-runtime.md):
+  the runner, `approve --run`, orchestrate, conduct, swarm, recipe fan-out and
+  op dispatch no longer carry private claude-or-adapter branches. They call
+  `admitEngine` (pre-spawn, before any worktree, run record or spend) and
+  `newEngineTurn` (cmd/commandem/engine_turn.go), which owns the
+  plan/execute mode per engine and returns the posture used
+  (`agents.EnginePosture`, one table in internal/agents/engine_posture.go).
+  Claude's argv is pinned byte-identical to the pre-seam calls
+  (TestEngineTurnClaudeArgvIsByteIdenticalToTheDirectCalls). Autopilot keeps
+  its own claude branch (quota-stall wrapping, `--sandbox`); folding it in is
+  open. Owner decisions 2026-11-12, all refusals happening before a run
+  record exists: a tool-less `local` run is refused on every execute seam;
+  an explicit dollar cap (`--max-budget-usd`, a template `max_budget_usd`) on
+  an engine that reports no cost is refused and names `--max-turns`; goose
+  and antigravity are refused in fan-outs, the runner and `approve --run`
+  until a sandbox is verified for each (autopilot unchanged); `approve --run`
+  does NOT waive the verify gate for a non-claude engine; `op start`
+  refuses a non-claude lane whose Mission has no gate (`reviewed_gate_required`,
+  already enforced, now test-pinned). The posture is
+  recorded additively on the run (`queue --json` `posture`), the receipt and
+  `debrief` (a `Ran under:` line; none/unknown enforcement reads
+  "unverified"), replacing the old blanket `mode: bypassPermissions` that
+  fleet workers recorded for every engine. Fan-out confirmations name the
+  engine's real mechanism instead of the claude deny-list floor. Verified
+  with fake engine binaries only; the paid real-engine check is planned in
+  docs/plan-real-engine-canary.md and has NOT run, so call this
+  "fake-engine verified".
 - `commandem orchestrate` (`internal/orchestrate`) is the DELIBERATE,
   BOUNDED parallel fan-out: when a goal genuinely decomposes into
   independent sub-tasks, it runs them concurrently instead of serially.
@@ -3783,12 +3810,14 @@ standard `brief` was held to):
   on-device model is never promoted this way -- only the variable-
   capability `local` server. NB: this multi-provider layer is the
   EVAL/REVIEW surface only -- the `autopilot` / `runner` UNATTENDED agent
-  runtime is claude-bound (claude stream-json + the PreToolUse hook +
-  the RiskyToolDenylist floor); switching `--model` (or `auto`) does not
+  runtime's CLAUDE path is claude stream-json + the PreToolUse hook +
+  the RiskyToolDenylist floor; switching `--model` (or `auto`) does not
   change those. The INTERACTIVE `chat` proxy is no longer claude-only,
-  and as of 2026-09-17 neither is `autopilot` (`--agent codex|gemini|local`,
-  see the agent runtime section); `runner`/`orchestrate`/`conduct` still
-  build claude turns at their own seams pending the same swap.
+  and neither is the unattended runtime: `autopilot`, `runner`, `approve
+  --run`, `orchestrate`, `conduct`, `swarm run` and `op` all route a
+  non-claude binding through one seam (`newEngineTurn`,
+  cmd/commandem/engine_turn.go; see "Engine seam" in the agent runtime
+  section and docs/design-agent-agnostic-runtime.md).
 - **Multi-agent chat proxy (`chat --agent codex|gemini`,
   `internal/agents/agentproxy.go`)** -- SANCTIONED, and a DELIBERATE
   refinement of the "interactive runtime is claude-bound" line (user
@@ -3831,8 +3860,8 @@ standard `brief` was held to):
   asymmetry is recorded honestly: the claude egress floor
   (`--disallowedTools`) is not portable, so commandem maps `--mode` to each
   agent's native sandbox or owns execution itself -- CROSS-AGENT GUARDRAIL
-  PARITY (interactive chat, and since 2026-09-17 `autopilot --agent`; the
-  runner/orchestrate/conduct seams are the remaining claude-bound ones).
+  PARITY (interactive chat, `autopilot --agent`, and the runner, approve,
+  orchestrate, conduct, swarm and op seams through `newEngineTurn`).
   codex: default `-s workspace-write`
   (a real macOS seatbelt sandbox -- confines writes to the workspace +
   BLOCKS NETWORK, verified via `codex sandbox curl`; arguably STRONGER
