@@ -24,7 +24,7 @@ Usage:
 Status & observation:
   activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project; --news-json requires an exact registered name.
   board                  Read the cross-project message board (all, or one project's thread + what it's working on).
-  chatsearch             Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini session.
+  chatsearch             Full-text search across projects' conversation archives; --session searches one exact Claude/Codex/Gemini CLI session.
   codescan               Scan projects' source CONTENT for dangerous patterns (eval/exec injection, unsafe deserialization, shell injection, XSS sinks, disabled TLS verification, weak crypto, hardcoded credentials). Critical/high findings raise attention.
   comment                Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.
   complexity             Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.
@@ -54,7 +54,7 @@ Status & observation:
   reviews                Show GitHub PRs awaiting your review across all (or one) registered project(s).
   screenshots            List recent screenshots, or --watch for new ones to analyze.
   search                 git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.
-  sessions               List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
+  sessions               List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.
   stalled                List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.
   stash                  Show git stashes across all (or one) registered project(s).
   stats                  Per-project stats: messages, tokens, git commits/files.

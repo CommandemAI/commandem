@@ -186,7 +186,7 @@ export function formatRunTask(run: RunRow): string {
 const AGENT_LABELS: Record<string, string> = {
   claude: "Claude",
   codex: "Codex",
-  gemini: "Gemini",
+  gemini: "Gemini CLI",
   antigravity: "Antigravity",
   local: "Local model",
   grok: "Grok",

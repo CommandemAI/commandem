@@ -114,7 +114,7 @@ final class UsageTokensTests: XCTestCase {
 
         let models = UsageTable.rows(.model, report: r)
         XCTAssertNil(models.first { $0.subtitle == "Codex" }?.cost)
-        XCTAssertEqual(models.first { $0.subtitle == "Gemini" }?.name, "Model not recorded")
+        XCTAssertEqual(models.first { $0.subtitle == "Gemini CLI" }?.name, "Model not recorded")
 
         let accounts = UsageTable.rows(.account, report: r)
         XCTAssertEqual(accounts.filter { $0.subtitle == "Codex" }.map(\.name).sorted(), ["default", "work"])
@@ -168,7 +168,7 @@ final class UsageTokensTests: XCTestCase {
         let pending = UsageTokens.decode(#"{"all_agents":{"coverage":[{"provider":"codex","profile":"default","evidence":"reported","files_pending":12,"partial":true}]}}"#)!
         XCTAssertTrue(UsageNotices.lines(pending).contains { $0.contains("12 transcripts are still being read") })
         let failed = UsageTokens.decode(#"{"all_agents":{"coverage":[{"provider":"gemini","profile":"team","evidence":"unknown","partial":true}]}}"#)!
-        XCTAssertTrue(UsageNotices.lines(failed).contains { $0.contains("Gemini (team) could not be read") })
+        XCTAssertTrue(UsageNotices.lines(failed).contains { $0.contains("Gemini CLI (team) could not be read") })
     }
 
     func testLoadErrorNamesAnOlderCommandLine() {
