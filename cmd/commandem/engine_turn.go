@@ -107,8 +107,12 @@ func newEngineTurn(spec engineTurnSpec, claudeMode string) (*engineTurn, error) 
 	if err != nil {
 		return nil, err
 	}
-	return &engineTurn{spec: spec, adapter: adapter,
-		Posture: agents.PostureFor(spec.Row.Agent, spec.Phase == enginePlan, claudeMode)}, nil
+	posture := agents.PostureFor(spec.Row.Agent, spec.Phase == enginePlan, claudeMode)
+	if spec.Surface == engineSurfaceRunner || spec.Surface == engineSurfaceApprove {
+		// One provider invocation per phase, no autopilot loop: no turn cap exists.
+		posture = posture.SingleInvocation()
+	}
+	return &engineTurn{spec: spec, adapter: adapter, Posture: posture}, nil
 }
 
 func (e *engineTurn) effort(effort string) string {

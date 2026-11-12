@@ -240,7 +240,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		return err
 	}
 	discloseRole(binding)
-	posture := agents.PostureFor(binding.Agent, false, agents.ApprovedExecuteMode(r.Mode))
+	posture := agents.PostureFor(binding.Agent, false, agents.ApprovedExecuteMode(r.Mode)).SingleInvocation()
 	r.Posture = &posture
 	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
 	r.FallbackAccount = binding.FallbackAccount
