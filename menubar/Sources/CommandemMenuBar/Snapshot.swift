@@ -1384,6 +1384,39 @@ enum Snapshot {
         TranscriptDoc.resetCopyPayloads()
     }
 
+    /// Sender identity on operator-note cards: role robot + ring + provider
+    /// badge (developer, reviewer, orchestrator), no role (provider icon),
+    /// each light and dark, through the real transcript pipeline.
+    static func renderOperatorNoteIdentity(into dir: String, noop: ChatRowActions) {
+        let wire = ChatAutomaticReason.operatorNote.wirePrefix
+        func hint(_ name: String, _ addr: String) -> String {
+            "\n\n(To reply to @\(name) only: commandem announce --to @\(name) --yes -- Commandem \"<your reply>\"; its current lane address is \(addr))"
+        }
+        let now = Date()
+        func note(_ header: String, _ body: String, _ minutes: Double, _ tail: String = "") -> CommandemChat.ChatMessage {
+            CommandemChat.ChatMessage(role: "user", text: wire + "[operator from " + header + "] " + body + tail,
+                timestamp: now.addingTimeInterval(-minutes * 60), automaticReason: .operatorNote)
+        }
+        let messages: [CommandemChat.ChatMessage] = [
+            note("@build-lane as developer", "Landed the announce role field. Go tests pass; Swift next.", 12,
+                 hint("build-lane", "codex@8a60477f-1111-2222-3333-444455556666")),
+            note("@audit-lane as reviewer", "Two findings on the header parse; both have repros.", 9,
+                 "\n\nSuggested replies: Fix both | Defer" + hint("audit-lane", "gemini@2b1c0d3e-1111-2222-3333-444455556666")),
+            note("@commander as orchestrator", "Stage 2 is clear to start. Holding the integrate until you say go.", 6,
+                 hint("commander", "codex@9f8e7d6c-1111-2222-3333-444455556666")),
+            note("@scratch-lane", "No role set on this tab, so it shows the provider icon.", 3,
+                 hint("scratch-lane", "local@4a5b6c7d-1111-2222-3333-444455556666")),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("operator-note-identity-\(suffix)", into: dir, size: CGSize(width: 640, height: 620)) {
+                AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: messages.count, onShowAllHistory: {})
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     /// Operator-note card (lane claude-notecards): the same notes as they
     /// are delivered (new @name format with suggested replies, an older
     /// codex@uuid note, a long note past the fold cap, and an ordinary user
@@ -1410,6 +1443,7 @@ enum Snapshot {
                 text: "[operator from @someone] I typed this myself; it has no delivery marker.",
                 timestamp: now.addingTimeInterval(-60)),
         ]
+        renderOperatorNoteIdentity(into: dir, noop: noop)
         for (suffix, dark) in [("light", false), ("dark", true)] {
             shot("operator-note-cards-\(suffix)", into: dir, size: CGSize(width: 640, height: 520)) {
                 AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",

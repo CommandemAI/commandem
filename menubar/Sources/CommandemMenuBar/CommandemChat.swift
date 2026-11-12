@@ -2575,6 +2575,9 @@ final class CommandemChat {
         } else {
             env["COMMANDEM_CHAT_PREFERENCE_KEY"] = registryPreferenceKey
         }
+        // The tab's declared Role (tab context menu), so `commandem announce`
+        // can carry it on the note header. Absent = none; never inferred.
+        ChatTabRolePrefs.export(into: &env, project: project, preferenceKey: registryPreferenceKey)
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
@@ -7546,6 +7549,13 @@ final class ChatRegistry: ObservableObject {
     nonisolated static func runningChatKeys(for project: String, in keys: [String]) -> [String] {
         let prefix = project + "\u{1}"
         return keys.filter { $0.hasPrefix(prefix) }.sorted()
+    }
+
+    /// The running chat whose exact lane address is `address`, or nil. A
+    /// one-shot scan (no subscription); the address is per-process, so this
+    /// only ever matches a lane that is live in THIS app.
+    func runningChat(announceAddress address: String) -> CommandemChat? {
+        chats.values.first { $0.isRunning && $0.announceAddress == address }
     }
 
     func existingChat(for project: String, secondary: Bool = false,

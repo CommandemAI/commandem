@@ -303,10 +303,18 @@ enum TranscriptDoc {
     private static let fragLock = NSLock()
     private static let fragLimit = 2000
 
+    /// The note sender's identity (role, provider, profile, tab-open) folded
+    /// into the key so a change repaints the card. Main-thread only: off main
+    /// the live lookup is skipped and the card's own header facts still key it.
+    private static func operatorSenderToken(_ m: CommandemChat.ChatMessage) -> String {
+        guard Thread.isMainThread else { return "-" }
+        return MainActor.assumeIsolated { OperatorNoteSender.resolve(for: m)?.cacheToken ?? "-" }
+    }
+
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
         let noteStamp = m.role == "user" && m.text.contains("[operator from ")
-            ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) : ""
+            ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m) : ""
         let base = noteStamp + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
         let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"

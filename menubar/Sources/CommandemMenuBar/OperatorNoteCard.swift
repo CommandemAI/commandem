@@ -22,6 +22,9 @@ struct OperatorNoteCard: Equatable {
     /// The trailing "Lane instructions: <path>" line named-lane deliveries
     /// append (NamedAnnounceWatch.composed), kept for the disclosure only.
     var laneInstructions: String? = nil
+    /// The sender tab's declared role id from the header's ` as <role>`
+    /// suffix; nil when absent. Always one of `MascotPersona.roleIDs`.
+    var roleID: String? = nil
 
     private static let headerStem = "[operator from "
     private static let optionsStem = "\n\nSuggested replies: "
@@ -46,7 +49,14 @@ struct OperatorNoteCard: Equatable {
         let afterStem = body.dropFirst(headerStem.count)
         guard let close = afterStem.firstIndex(of: "]"),
               !afterStem[..<close].contains("\n") else { return nil }
-        let label = String(afterStem[..<close])
+        var label = String(afterStem[..<close])
+        var roleID: String?
+        if let r = label.range(of: " as ", options: .backwards) {
+            let id = String(label[r.upperBound...])
+            guard MascotPersona.roleIDs.contains(id) else { return nil }
+            roleID = id
+            label = String(label[..<r.lowerBound])
+        }
         guard validLabel(label) else { return nil }
         var rest = String(afterStem[close...].dropFirst())
         guard rest.hasPrefix(" ") else { return nil }
@@ -77,7 +87,7 @@ struct OperatorNoteCard: Equatable {
         guard !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return OperatorNoteCard(senderLabel: label, laneAddress: address, message: rest,
                                 suggestedReplies: options, replyCommand: command,
-                                laneInstructions: lane)
+                                laneInstructions: lane, roleID: roleID)
     }
 
     /// The card for a stored message, or nil (display decision shared by the
@@ -151,11 +161,25 @@ extension TranscriptDoc {
         let out = NSMutableAttributedString()
         let headPara = para(before: grouped ? 8 : 16, spacing: 7)
         let small = NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold)
-        out.append(NSAttributedString(string: "\u{25CF} ", attributes: [
-            .font: NSFont.systemFont(ofSize: max(style.bodySize - 5, 7)),
-            .foregroundColor: NSColor.systemOrange, .paragraphStyle: headPara]))
-        out.append(NSAttributedString(string: card.displayLabel, attributes: [
-            .font: small, .foregroundColor: NSColor.labelColor, .paragraphStyle: headPara]))
+        // Avatar: a cached, appearance-following bitmap (one attachment; no
+        // per-render drawing). Sender resolution is cached with the fragment.
+        let side: CGFloat = 26
+        let (sender, avatarImage) = OperatorNoteSender.forRender(card: card, px: side)
+        if let avatarImage {
+            let avatar = NSTextAttachment()
+            avatar.image = avatarImage
+            avatar.bounds = CGRect(x: 0, y: -8, width: side, height: side)
+            let avatarRun = NSMutableAttributedString(attachment: avatar)
+            avatarRun.addAttribute(.paragraphStyle, value: headPara, range: NSRange(location: 0, length: avatarRun.length))
+            out.append(avatarRun)
+        }
+        var titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: small, .foregroundColor: NSColor.labelColor, .paragraphStyle: headPara]
+        if sender.tab != nil {
+            titleAttrs[.link] = linkURL(action: "notetab", message: m.id)
+            titleAttrs[.foregroundColor] = NSColor.linkColor
+        }
+        out.append(NSAttributedString(string: "  " + sender.title, attributes: titleAttrs))
         out.append(NSAttributedString(
             string: "  note \u{00B7} " + OperatorNoteCard.relativeStamp(m.timestamp, now: now) + "\n",
             attributes: [.font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
@@ -228,20 +252,30 @@ extension TranscriptDoc {
 /// computed when the row body evaluates, like the row's own timestamp footer.
 struct OperatorNoteCardView: View {
     let card: OperatorNoteCard
+    let sender: OperatorNoteSender
     let timestamp: Date
     let expanded: Bool
     let bodySize: CGFloat
     let design: Font.Design
     let onToggle: () -> Void
     let onReply: () -> Void
+    var onOpenTab: ((OperatorNoteSender.TabTarget) -> Void)? = nil
 
     var body: some View {
         let folded = ChatMessageRow.shouldFold(card.message) && !expanded
         let shown = folded ? ChatMessageRow.foldedPreview(card.message) : card.message
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
-                Circle().fill(Color.orange).frame(width: 6, height: 6)
-                Text(card.displayLabel).font(.system(size: max(bodySize - 2, 10), weight: .semibold))
+                Image(nsImage: OperatorNoteAvatar.dynamicImage(for: sender, px: 26))
+                    .resizable().frame(width: 26, height: 26)
+                    .accessibilityHidden(true)
+                if let tab = sender.tab, let onOpenTab {
+                    Button(sender.title) { onOpenTab(tab) }
+                        .buttonStyle(.link)
+                        .font(.system(size: max(bodySize - 2, 10), weight: .semibold))
+                } else {
+                    Text(sender.title).font(.system(size: max(bodySize - 2, 10), weight: .semibold))
+                }
                 Text("note \u{00B7} " + OperatorNoteCard.relativeStamp(timestamp, now: Date()))
                     .font(.system(size: max(bodySize - 3, 9))).foregroundStyle(.tertiary)
             }
