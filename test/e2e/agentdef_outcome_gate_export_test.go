@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -105,10 +104,17 @@ func TestAgentOutcomeGateExportCLI(t *testing.T) {
 		if code != 0 {
 			t.Fatal("ordinary no-export rename was stolen by export target", code, out, se)
 		}
-		after, err := os.ReadFile(source)
-		if err != nil || !bytes.Equal(before, after) {
-			t.Fatal("legacy rename changed portable source", err)
+		// Fix round 1 (Mission m-ad137ec2, finding 4): rename now moves a
+		// definition-backed agent's definition together with its compiled
+		// files instead of orphaning it, so the old source is gone and the
+		// definition lives under the new slug.
+		if _, err := os.Stat(source); err == nil {
+			t.Fatal("rename left the definition at the old slug")
 		}
+		if _, err := os.Stat(strings.TrimSuffix(source, filepath.Base(source)) + "outcome-gate" + filepath.Ext(source)); err != nil {
+			t.Fatal("rename did not move the definition to the new slug", err)
+		}
+		_ = before
 		engine, err := os.ReadFile(filepath.Join(dir, ".claude", "agents", "outcome-gate.md"))
 		if err != nil || !strings.Contains(string(engine), "name: outcome-gate") {
 			t.Fatal("legacy rename destination not delivered", err)

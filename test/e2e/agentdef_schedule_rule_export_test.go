@@ -195,7 +195,7 @@ func scheduleRuleCLIExpectedFlags778() map[string]string {
 		"json": "bool", "rename": "string", "to": "string", "show": "string", "source": "string",
 		"create": "string", "edit": "string", "delete": "string", "description": "string",
 		"model": "string", "tools": "string", "instructions": "string", "templates": "bool",
-		"template": "string", "check-findings": "string", "template-gate": "string", "evidence-path": "string",
+		"template": "string", "check-findings": "string", "check-name": "string", "template-gate": "string", "evidence-path": "string",
 		"validate": "string", "compile": "string", "engine": "string", "apply": "bool", "force": "bool",
 		"check": "bool", "import": "string", "export": "string", "yaml": "bool", "output": "string",
 		"deploy": "bool", "execute": "bool", "yes": "bool", "convert": "string", "encoding": "string", "name": "string",
