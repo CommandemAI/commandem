@@ -787,7 +787,11 @@ struct OverviewNeed: Equatable, Identifiable {
         switch kind {
         case "approval": return .approvals
         case "plan": return .agents
-        case "run", "blocked", "killed": return ref.isEmpty ? nil : .receiptRun(ref)
+        case "run", "blocked", "killed", "failedRun", "finishedRun": return ref.isEmpty ? nil : .receiptRun(ref)
+        // Live needs-you rows (the one shared list): a failing check or other
+        // attention reason opens the project's checks; a quiet session opens chat.
+        case "check": return .monitor
+        case "stalled": return .chat
         default: return nil
         }
     }
@@ -795,13 +799,22 @@ struct OverviewNeed: Equatable, Identifiable {
         switch kind {
         case "approval": return "Review"
         case "plan": return "Review plan"
-        case "run", "blocked", "killed": return ref.isEmpty ? nil : "View report"
+        case "run", "blocked", "killed", "failedRun", "finishedRun": return ref.isEmpty ? nil : "View report"
+        case "check": return "Open checks"
+        case "stalled": return "Open chat"
         default: return nil
         }
     }
 }
 
 enum OverviewNeeds {
+    /// This project's rows of the ONE shared list, or nil while that list is
+    /// not known yet (the saved dashboard's own rows then stand in).
+    static func live(_ summary: NeedsYouSummary, project: String) -> OverviewSource<[OverviewNeed]>? {
+        guard summary.isKnown else { return nil }
+        return .ok(summary.items(for: project).map(OverviewNeed.init(live:)))
+    }
+
     /// Decodes the opaque rows against the real NeedsItem keys. A row without a
     /// title keeps its place as "An item needs you" instead of vanishing.
     static func rows(_ values: [ProjectDashboardSnapshot.OpaqueValue]) -> [OverviewNeed] {
@@ -815,6 +828,16 @@ enum OverviewNeeds {
                                 title: str("title") ?? "An item needs you", detail: str("detail"),
                                 ref: ref, created: str("created"))
         }
+    }
+}
+
+extension OverviewNeed {
+    /// A row of the ONE shared needs-you list (NeedsYouSummary), reduced to
+    /// this page's row shape so the Overview never keeps its own list.
+    init(live item: NeedsYouItem) {
+        self.init(id: item.id, kind: item.kind.rawValue,
+                  title: item.kind.label.isEmpty ? "Needs you" : item.kind.label,
+                  detail: item.reason, ref: item.ref ?? "", created: item.age)
     }
 }
 

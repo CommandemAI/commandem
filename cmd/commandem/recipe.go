@@ -336,7 +336,7 @@ func recipeBroadcast(cmd *cobra.Command, r recipe.Recipe, all bool, group, tag, 
 	return orchestrateAcross(orchestrateAcrossOpts{
 		all: all, group: group, tag: tag, theater: theater, projects: explicitProjects,
 		fanout: fanout, execute: execute,
-		maxTurns: maxTurns, maxBudget: maxBudget,
+		maxTurns: maxTurns, maxBudget: maxBudget, budgetExplicit: cmd.Flags().Changed("max-budget-usd"),
 		agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd,
 		allowWeb: allowWeb, allow: allow,
 		yes: yes, force: force, jsonOut: jsonOut,

@@ -85,6 +85,7 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		return nil, func() {}, fmt.Errorf("Gemini CLI ACP egress proxy: %w", err)
 	}
 	var authOverrideDir string
+	var persona PersonaDelivery
 	env := geminiEnvAt(opts.AgentHome)
 	writable := []string{opts.WorkingDir, geminiDir}
 	if GeminiKeyReady() {
@@ -93,7 +94,8 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		// The previous system-settings override is rejected by Gemini CLI 0.66
 		// unless root-owned. The user's settings are only read; sessions still
 		// land in the real archive through symlinks.
-		authOverrideDir, _, err = geminiKeyAuthHome(opts.AgentHome)
+		persona = PersonaDeliveryFor("gemini", personaRouteFor("gemini", opts, ""), opts.Persona)
+		authOverrideDir, _, err = geminiKeyAuthHomeWith(opts.AgentHome, persona.OverlayFiles)
 		if err != nil {
 			_ = proxy.Close()
 			return nil, func() {}, err
@@ -101,7 +103,11 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		env = withEnvVar(env, "GEMINI_CLI_HOME", authOverrideDir)
 		writable = append(writable, authOverrideDir)
 	}
-	name, args, ok := sandbox.WrapConfined(bin, geminiACPArgs(opts), writable)
+	launch := geminiACPArgs(opts)
+	if authOverrideDir != "" {
+		launch = append(launch, persona.ResolveArgs(authOverrideDir)...)
+	}
+	name, args, ok := sandbox.WrapConfined(bin, launch, writable)
 	if !ok {
 		_ = proxy.Close()
 		_ = os.RemoveAll(authOverrideDir)

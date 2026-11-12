@@ -18,7 +18,7 @@ func TestPersonaArgsNilIsExactPriorArgv(t *testing.T) {
 
 func TestPersonaArgsAppendsPromptAndToolLimit(t *testing.T) {
 	a := personaArgs(&ChatPersona{System: "  You are the Reviewer.  ", Tools: []string{"Read", "Grep"}})
-	want := []string{"--append-system-prompt", "You are the Reviewer.", "--tools", "Read,Grep"}
+	want := []string{"--append-system-prompt", "You are the Reviewer.", "--tools", "Read,Grep", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`}
 	if strings.Join(a, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("got %q want %q", a, want)
 	}
@@ -76,4 +76,55 @@ func argIndex(a []string, s string) int {
 		}
 	}
 	return -1
+}
+
+// Audit fix: an empty allow-list must not mean "no limit". A declared limit
+// that translated to nothing starts claude with `--tools ""` (no built-ins).
+func TestPersonaDeclaredEmptyLimitDisablesTools(t *testing.T) {
+	a := personaArgs(&ChatPersona{LimitDeclared: true})
+	i := argIndex(a, "--tools")
+	if i < 0 || a[i+1] != "" {
+		t.Fatalf("declared empty limit must emit --tools \"\": %v", a)
+	}
+	// Red control: no limit declared emits no --tools at all.
+	if b := personaArgs(&ChatPersona{System: "s"}); argIndex(b, "--tools") >= 0 {
+		t.Fatalf("undeclared limit must not emit --tools: %v", b)
+	}
+}
+
+// --tools does not restrict MCP tools, so a limited persona also strips MCP
+// servers; one that names its own MCP servers is labelled partial instead.
+func TestPersonaLimitStripsMCPUnlessDeclared(t *testing.T) {
+	a := personaArgs(&ChatPersona{Tools: []string{"Read"}, LimitDeclared: true})
+	if argIndex(a, "--strict-mcp-config") < 0 || argIndex(a, "--mcp-config") < 0 {
+		t.Fatalf("limited persona must strip MCP: %v", a)
+	}
+	if b := personaArgs(&ChatPersona{System: "s"}); argIndex(b, "--strict-mcp-config") >= 0 {
+		t.Fatalf("unlimited persona must keep the owner's MCP: %v", b)
+	}
+	d := PersonaDeliveryFor("claude", PersonaRoute{}, &ChatPersona{Tools: []string{"Read"}, LimitDeclared: true, DeclaresMCP: true})
+	if d.Enforcement != EnforcementPartial || argIndex(d.Args, "--strict-mcp-config") >= 0 {
+		t.Fatalf("declared MCP must be partial and unstripped: %+v", d)
+	}
+}
+
+func TestClaudePersonaLabels(t *testing.T) {
+	cases := []struct {
+		p    *ChatPersona
+		want string
+		enf  string
+	}{
+		{&ChatPersona{System: "s"}, "Persona: instructions only, not enforced.", EnforcementInstructed},
+		{&ChatPersona{System: "s", Tools: []string{"Read"}, LimitDeclared: true}, "Persona: enforced.", EnforcementEnforced},
+	}
+	for _, c := range cases {
+		d := PersonaDeliveryFor("claude", PersonaRoute{}, c.p)
+		if d.Enforcement != c.enf || !strings.HasPrefix(d.Label, c.want) {
+			t.Errorf("%+v -> %+v", c.p, d)
+		}
+	}
+	bash := PersonaDeliveryFor("claude", PersonaRoute{}, &ChatPersona{Tools: []string{"Read"}, LimitDeclared: true, BashPatterns: []string{"Bash(git show:*)"}})
+	if !strings.Contains(bash.Label, "never widened") {
+		t.Fatalf("dropped Bash pattern must be named: %s", bash.Label)
+	}
 }

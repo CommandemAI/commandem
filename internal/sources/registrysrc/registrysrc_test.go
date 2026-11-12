@@ -76,6 +76,7 @@ func TestStampAttentionExclusion(t *testing.T) {
 // manifest sets [attention] exclude_tags = [] stays un-excluded even when it
 // carries the same tag.
 func TestFetchWithConfigs_AttentionExclusionDefaultsAndManifestOverride(t *testing.T) {
+	t.Setenv("COMMANDEM_TEMP_ATTENTION", "1") // about tag exclusion; its fixtures live in /tmp
 	t.Setenv("HOME", t.TempDir())
 	dir := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", dir)
@@ -646,5 +647,50 @@ func TestRunStamp_PreferEndedThenStartedThenEnqueued(t *testing.T) {
 	r.StartedAt = time.Time{}
 	if got := runStamp(r); !got.Equal(r.EnqueuedAt) {
 		t.Errorf("runStamp with only EnqueuedAt = %v, want %v", got, r.EnqueuedAt)
+	}
+}
+
+func TestEphemeralReason(t *testing.T) {
+	cases := []struct {
+		dir     string
+		missing bool
+		want    string
+	}{
+		{"/tmp/scratch", false, "temporary folder"},
+		{"/private/tmp/x/y", false, "temporary folder"},
+		{"/var/folders/ab/cd/T/test123", false, "temporary folder"},
+		{"/private/var/folders/ab/T/x", false, "temporary folder"},
+		{"/Users/me/Code/real", true, "missing folder"},
+		{"/Users/me/Code/real", false, ""},
+		{"/tmpfoo/real", false, ""}, // prefix match must respect the path boundary
+		{"/Users/me/tmp/real", false, ""},
+	}
+	for _, c := range cases {
+		if got := EphemeralReason(c.dir, c.missing); got != c.want {
+			t.Errorf("EphemeralReason(%q, %v) = %q, want %q", c.dir, c.missing, got, c.want)
+		}
+	}
+	t.Setenv("COMMANDEM_TEMP_ATTENTION", "1")
+	if got := EphemeralReason("/tmp/scratch", true); got != "" {
+		t.Errorf("opt-out env must disable the exclusion, got %q", got)
+	}
+}
+
+func TestStampAttentionExclusionEphemeral(t *testing.T) {
+	ps := []project.Project{
+		{Name: "scratch", WorkingDir: "/tmp/scratch"},
+		{Name: "gone", WorkingDir: "/Users/me/Code/gone", DirMissing: true},
+		{Name: "real", WorkingDir: "/Users/me/Code/real"},
+	}
+	cfgs := make([]registry.ProjectConfig, len(ps))
+	stampAttentionExclusion(ps, cfgs, nil)
+	if !ps[0].AttentionExcluded || ps[0].AttentionExcludedTag != "temporary folder" {
+		t.Errorf("temp project not excluded: %+v", ps[0])
+	}
+	if !ps[1].AttentionExcluded || ps[1].AttentionExcludedTag != "missing folder" {
+		t.Errorf("missing project not excluded: %+v", ps[1])
+	}
+	if ps[2].AttentionExcluded {
+		t.Errorf("real project must stay attention-eligible: %+v", ps[2])
 	}
 }

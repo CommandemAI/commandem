@@ -643,7 +643,8 @@ func collectCapacitySignals(ctx context.Context, now time.Time) ([]observeSignal
 	for _, row := range report.Rows {
 		state, severity := "observed", "info"
 		if row.UsedPct == nil && row.AmountUSD == nil {
-			state, severity = "unknown", "warning"
+			// Not reported is neutral: nothing failed and nothing a person can fix.
+			state, severity = "unknown", "info"
 		} else if row.UsedPct != nil && *row.UsedPct >= 95 {
 			state, severity = "limited", "critical"
 		} else if row.UsedPct != nil && *row.UsedPct >= 80 {
