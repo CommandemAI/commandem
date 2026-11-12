@@ -33,3 +33,28 @@ func TestStageNamedCarriesSenderNameAndValidatesIt(t *testing.T) {
 		t.Fatal("an invalid sender name must be refused, not stored")
 	}
 }
+
+func TestNameForPreferenceKeyPrefersCurrentNameOverRenamedAliases(t *testing.T) {
+	namedFixture(t)
+	bindFixture(t, "harbor-desk-claude")
+	if _, err := RenameName("harbor-desk-claude", "harbor-plan"); err != nil {
+		t.Fatal(err)
+	}
+	if got := NameForPreferenceKey("Fixture\x01tab:work"); got != "harbor-plan" {
+		t.Fatalf("sender label must be the current name, got %q", got)
+	}
+	// The old name still routes delivery.
+	if b, err := LookupName("harbor-desk-claude"); err != nil || b.PreferenceKey != "Fixture\x01tab:work" {
+		t.Fatalf("old alias must still resolve: %+v err=%v", b, err)
+	}
+	// A second rename keeps the newest as the label, regardless of sort order.
+	if _, err := RenameName("harbor-plan", "aaa-first"); err != nil {
+		t.Fatal(err)
+	}
+	if got := NameForPreferenceKey("Fixture\x01tab:work"); got != "aaa-first" {
+		t.Fatalf("want newest current name, got %q", got)
+	}
+	if got := NameForPreferenceKey("Fixture\x01tab:work"); got != "aaa-first" {
+		t.Fatalf("unstable: %q", got)
+	}
+}
