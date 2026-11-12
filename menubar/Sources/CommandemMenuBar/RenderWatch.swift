@@ -412,10 +412,11 @@ enum RenderWatch {
         return cpuDelta / wallDelta < starvedCPURatio
     }
 
-    /// True when 1-minute loadavg exceeds 0.6/core -- the SAME threshold the
-    /// loadNote SATURATED marker uses (calibrated from the 2026-07-17
-    /// incident), so the log annotation and the restart deferral can never
-    /// disagree about what "saturated" means.
+    /// True when 1-minute loadavg exceeds 0.6/core (calibrated from the
+    /// 2026-07-17 incident; the same threshold `commandem pressure` uses).
+    /// This governs the restart-deferral rule only. The log label SATURATED
+    /// uses the stricter `loadLabelSaturatedPerCore`, because 0.6 is the
+    /// ordinary state of this machine and labelled every line.
     static func machineSaturated() -> Bool {
         var la = [Double](repeating: 0, count: 3)
         guard getloadavg(&la, 3) == 3 else { return false }
@@ -775,10 +776,24 @@ enum RenderWatch {
     static func loadNote() -> String {
         var la = [Double](repeating: 0, count: 3)
         guard getloadavg(&la, 3) == 3 else { return "" }
-        let cores = ProcessInfo.processInfo.activeProcessorCount
-        let perCore = la[0] / Double(max(cores, 1))
-        return String(format: " load=%.2f/%dc%@", la[0], cores,
-                      perCore > 0.6 ? " SATURATED" : "")
+        return loadNote(load: la[0], cores: ProcessInfo.processInfo.activeProcessorCount)
+    }
+
+    /// Load per core above which a log line is labelled SATURATED. This is
+    /// deliberately NOT the 0.6 that `commandem pressure` and
+    /// `machineSaturated()` (the restart-deferral rule) use: on the owner's
+    /// 16-core Mac the ordinary working load is 15-16 (about 1.0/core, with
+    /// hours at several times that), so 0.6 labelled essentially every line
+    /// of a 1448-line day SATURATED and discriminated nothing (2026-11-12).
+    /// 1.5 means more than one and a half runnable tasks per core, i.e. real
+    /// queueing for CPU; the raw load=X/Nc is still printed on every line, so
+    /// nothing is lost to the label.
+    static let loadLabelSaturatedPerCore = 1.5
+
+    static func loadNote(load: Double, cores: Int) -> String {
+        let perCore = load / Double(max(cores, 1))
+        return String(format: " load=%.2f/%dc%@", load, cores,
+                      perCore > loadLabelSaturatedPerCore ? " SATURATED" : "")
     }
 
     private static func beacon(_ now: Date) {

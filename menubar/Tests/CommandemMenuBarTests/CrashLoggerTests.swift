@@ -96,3 +96,14 @@ final class RenderLogTagTests: XCTestCase {
                                    options: .regularExpression), text)
     }
 }
+
+final class RenderLogSaturationLabelTests: XCTestCase {
+    func testLabelMarksOnlyGenuineSaturation() {
+        // The owner's ordinary state (about 1.0/core on 16 cores) is not saturation.
+        XCTAssertEqual(RenderWatch.loadNote(load: 15.99, cores: 16), " load=15.99/16c")
+        XCTAssertEqual(RenderWatch.loadNote(load: 24.0, cores: 16), " load=24.00/16c")   // exactly 1.5/core
+        XCTAssertEqual(RenderWatch.loadNote(load: 24.5, cores: 16), " load=24.50/16c SATURATED")
+        XCTAssertEqual(RenderWatch.loadNote(load: 190, cores: 16), " load=190.00/16c SATURATED")
+        XCTAssertEqual(RenderWatch.loadNote(load: 0.5, cores: 0), " load=0.50/0c")
+    }
+}
