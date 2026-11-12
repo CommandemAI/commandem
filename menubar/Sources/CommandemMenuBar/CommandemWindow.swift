@@ -3799,6 +3799,9 @@ struct CommandemWindowView: View {
         if RenderWatch.traceChanges { Self._printChanges() }
         let base = NavigationSplitView {
             activitySidebar
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if DemoWorkspaceDisclosure.inColumns { DemoWorkspaceDisclosure(part: .sidebar) }
+            }
             .navigationSplitViewColumnWidth(
                 min: sidebarCollapsed ? 58 : 258,
                 ideal: sidebarCollapsed ? 58 : 318,
@@ -4103,6 +4106,9 @@ struct CommandemWindowView: View {
                     // reads the switcher state and activation re-renders only
                     // the HUD leaf.
                     ProjectSwitcherOverlay(state: ProjectSwitcherState.shared, model: model)
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if DemoWorkspaceDisclosure.inColumns { DemoWorkspaceDisclosure(part: .detail) }
                 }
         }
         .focusedSceneValue(\.commandemProject, selection)
@@ -4436,6 +4442,13 @@ struct CommandemWindowView: View {
 #if DEBUG
             // Existing live-snapshot driver: these commands affect only its
             // isolated seeded window, never an ordinary app or owner state.
+            case "seededCoordination:split" where SeededDemoWorkspace.context?.simulation != nil && ProcessInfo.processInfo.environment["COMMANDEM_HARBOR_COORDINATION_CAPTURE"] != nil:
+                homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
+                closeWorkPane()
+                if let sel = selection, sel == "Harbor Desk" {
+                    pinSecondPane(sel)
+                    SeededDemoSimulationProbe.splitApplied = true
+                }
             case "seededCapture:split" where SeededDemoWorkspace.context != nil && ProcessInfo.processInfo.environment["COMMANDEM_SEEDED_DEMO_CAPTURE"] == "1":
                 homeActive = false; settingsActive = false; needsYouActive = false; weekActive = false
                 closeWorkPane()
@@ -6671,7 +6684,9 @@ struct ProjectDetailView: View {
                 : ChatEffortPrefs.effort(for: project.name, agent: agentFor(id),
                                         preferenceKey: chatNamespace(id))
         }, personaDetail: chatTabPersonaDetail,
-        label: { id, _ in ChatAgentPrefs.label(agentFor(id)) }, name: { _ in .automatic })
+        label: { id, _ in ChatAgentPrefs.label(agentFor(id)) },
+        name: { id in ChatTabCaptionPrefs.name(for: chatNamespace(id)) },
+        roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) })
     }
 
     /// Tab chip tooltip lines for the tab's Persona: the picked persona and the

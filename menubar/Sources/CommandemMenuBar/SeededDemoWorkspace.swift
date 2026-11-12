@@ -197,6 +197,7 @@ enum SeededDemoWorkspace {
             #if DEBUG
             allowed.formUnion(Simulation.environmentKeys)
             allowed.insert(SeededDemoSimulationProbe.environmentKey)
+            allowed.formUnion(["COMMANDEM_HARBOR_COORDINATION_CAPTURE", "COMMANDEM_HARBOR_CAPTURE_READINESS", "COMMANDEM_HARBOR_LAYOUT_COMPARISON"])
             allowed.formUnion(["COMMANDEM_SEEDED_DEMO_CAPTURE", "COMMANDEM_LIVE_SNAPSHOT", "COMMANDEM_SEEDED_DEMO_CAPTURE_THEME", "COMMANDEM_SEEDED_DEMO_CAPTURE_PROBE"])
             #endif
             guard Set(env.keys).isSubset(of: allowed) else {

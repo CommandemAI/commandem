@@ -95,6 +95,7 @@ enum ChatTabShortLabel {
                 }
             }
         }
+        let customCounts = Dictionary(custom.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
         var used = Set(custom.compactMap { $0 })
         var ordinals = Ordinals()
         var result: [Label] = []
@@ -103,7 +104,13 @@ enum ChatTabShortLabel {
             metrics.inputVisits += 1
             let input = inputs[index]
             if let name = custom[index] {
-                result.append(Label(id: input.id, caption: name))
+                var caption = name
+                if (customCounts[name] ?? 0) > 1 {
+                    let base = appending(" · " + String(normalize(input.agentLabel).prefix(10)), to: name)
+                    caption = used.contains(base) ? (ordinals.take(for: base, used: used, metrics: &metrics) ?? base) : base
+                    used.insert(caption)
+                }
+                result.append(Label(id: input.id, caption: caption))
                 continue
             }
             let base = bases[index]
