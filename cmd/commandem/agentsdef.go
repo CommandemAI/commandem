@@ -409,6 +409,15 @@ type agentGateResult struct {
 	Missing bool `json:"missing,omitempty"`
 }
 
+// Outcome-check states for `agents --validate --json` (contract/vocab.json
+// `agentdef_outcome_check_states`, mirrored by Swift's AgentDefOutcomeCheckVocab).
+const (
+	outcomeCheckNone     = "none"
+	outcomeCheckReady    = "ready"
+	outcomeCheckNotSetUp = "not_set_up"
+	outcomeCheckInvalid  = "invalid"
+)
+
 type agentValidateResult struct {
 	Slug  string           `json:"slug"`
 	Valid bool             `json:"valid"`
@@ -528,18 +537,18 @@ func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
 		result.Error = err.Error()
 	} else {
 		result.Valid = true
-		result.OutcomeCheck = "none"
+		result.OutcomeCheck = outcomeCheckNone
 		if o := doc.Definition.Properties.Outcome; o != nil && o.Gate != "" {
 			gateResult := validateAgentGate(hit.WorkingDir, o.Gate)
 			result.Gate = &gateResult
 			switch {
 			case gateResult.Valid:
-				result.OutcomeCheck = "ready"
+				result.OutcomeCheck = outcomeCheckReady
 			case gateResult.Missing:
-				result.OutcomeCheck = "not_set_up"
+				result.OutcomeCheck = outcomeCheckNotSetUp
 				result.NextStep = fmt.Sprintf("commandem agents %s --export %s --to outcome-gate", hit.Name, slug)
 			default:
-				result.OutcomeCheck = "invalid"
+				result.OutcomeCheck = outcomeCheckInvalid
 				result.Valid = false
 			}
 		}
@@ -554,7 +563,7 @@ func cmdAgentsValidate(cmd *cobra.Command, args []string, name string) int {
 		return 1
 	}
 	if result.Valid {
-		if result.OutcomeCheck == "not_set_up" {
+		if result.OutcomeCheck == outcomeCheckNotSetUp {
 			fmt.Printf("%s: valid (outcome check not set up yet). Next step: %s (prints a draft to review).\n", slug, result.NextStep)
 			return 0
 		}

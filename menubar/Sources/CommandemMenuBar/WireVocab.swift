@@ -236,6 +236,14 @@ enum AgentDefCompileTargetVocab: String, CaseIterable {
     case managedAgents = "managed-agents"
 }
 
+/// Mirrors `agents --validate --json`'s `outcome_check` (cmd/commandem's
+/// outcomeCheck* consts): `not_set_up` is the NON-fatal "declared but the
+/// gate file does not exist yet" state the sheet must not paint as invalid.
+enum AgentDefOutcomeCheckVocab: String, CaseIterable {
+    case none, ready, invalid
+    case notSetUp = "not_set_up"
+}
+
 /// Mirrors agentdef.MappingClass: the import/export fidelity classes section
 /// 1.3's field-by-field map uses (exact/mapped/lossy-export/lossy-import/
 /// cmd-only/passthrough).
