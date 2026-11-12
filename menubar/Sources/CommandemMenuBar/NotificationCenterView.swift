@@ -124,6 +124,9 @@ struct NotifItem: Identifiable, Equatable {
     /// and `nativeAnnouncementCandidates` so a non-actionable item never
     /// counts toward the badge/pane and never fires a native banner.
     var notify: Bool = true
+    /// Private recovery is transient activity. Even its hashed identity must
+    /// never enter seen preferences, interaction history or OS delivery.
+    var ephemeralRecovery: Bool = false
 }
 
 // App-lifetime source of truth for the unified feed. Keeping these slower,
@@ -207,9 +210,17 @@ final class NotificationCenterStore {
         self.seenObservationKeys = Set(decoded)
     }
 
+    private static func mergeTransientInbox(_ ordinary: [CommandemInbox.Item], _ overlay: [CommandemInbox.Item]) -> [CommandemInbox.Item] {
+        var rows: [String: CommandemInbox.Item] = [:]
+        for row in ordinary + overlay where row.kind != "approval" { rows[row.id] = row }
+        return Array(rows.values)
+    }
+
     func rawItems(model: CommandemModel) -> [NotifItem] {
         var out = NotificationCenterView.merge(
-            inbox: inboxItems,
+            inbox: model.privacyRecoveryInbox.hasSnapshot
+                ? model.effectiveReviewProjection.items.filter { $0.kind != "approval" }
+                : Self.mergeTransientInbox(inboxItems, model.effectiveReviewProjection.items),
             approvals: model.pendingApprovals,
             attention: model.attentionProjects,
             fleet: model.fleetAttention,
@@ -305,11 +316,11 @@ final class NotificationCenterStore {
         if !force, Date().timeIntervalSince(lastFetch) < Self.coalesceWindow { return }
         lastFetch = Date()
         loading = true
-        async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath, includePRs: includePRs)
+        async let inbox = model.refreshEffectiveInbox(includePRs: includePRs)
         async let board = CommandemBoard.unread(commandemPath: model.commandemPath)
         async let blocked = Self.fetchDenials(commandemPath: model.commandemPath)
         let (inboxResult, boardResult, blockedResult) = await (inbox, board, blocked)
-        if let report = inboxResult {
+        if case .report(let report) = inboxResult {
             // Approvals are sourced from the live model because those rows carry
             // the diff and always-allow pattern; drop the inbox copy to dedupe.
             inboxItems = report.items.filter { $0.kind != "approval" }
@@ -320,7 +331,7 @@ final class NotificationCenterStore {
         // Only a complete refresh proves that an observation disappeared.
         // Partial/offline reads retain seen keys so failures cannot make old
         // rows look new. Once absent, the same future occurrence may notify.
-        if inboxResult != nil, boardResult != nil, blockedResult != nil {
+        if inboxResult.isComplete, boardResult != nil, blockedResult != nil {
             let active = rawItems(model: model)
             reconcileActive(active)
             deliverNewNativeItems(active)
@@ -366,7 +377,7 @@ final class NotificationCenterStore {
     /// objects remain untouched and continue to exist at their owning surface.
     @discardableResult
     func markSeen(_ items: [NotifItem]) -> Set<String> {
-        let keys = Set(items.map(Self.observationKey))
+        let keys = Set(items.filter { !$0.ephemeralRecovery }.map(Self.observationKey))
         let inserted = keys.subtracting(seenObservationKeys)
         guard !inserted.isEmpty else { return [] }
         seenOrder.removeAll { inserted.contains($0) }
@@ -389,7 +400,7 @@ final class NotificationCenterStore {
     /// Forget observations proven absent so an identical later recurrence can
     /// surface. This is intentionally called only after a complete refresh.
     func reconcileActive(_ items: [NotifItem]) {
-        let active = Set(items.map(Self.observationKey))
+        let active = Set(items.filter { !$0.ephemeralRecovery }.map(Self.observationKey))
         let next = seenOrder.filter(active.contains)
         guard next != seenOrder else { return }
         seenOrder = next
@@ -428,7 +439,7 @@ final class NotificationCenterStore {
     }
 
     static func visibleItems(_ items: [NotifItem], seen: Set<String>) -> [NotifItem] {
-        items.filter { !seen.contains(observationKey($0)) }
+        items.filter { $0.ephemeralRecovery || !seen.contains(observationKey($0)) }
     }
 
     /// Approvals and project-attention episodes already have immediate stream
@@ -442,14 +453,14 @@ final class NotificationCenterStore {
     static func nativeAnnouncementCandidates(_ items: [NotifItem],
                                              known: Set<String>) -> [NotifItem] {
         items.filter {
-            $0.notify
+            !$0.ephemeralRecovery && $0.notify
                 && !independentlyDeliveredKinds.contains($0.kind)
                 && !known.contains(observationKey($0))
         }
     }
 
     private func deliverNewNativeItems(_ active: [NotifItem]) {
-        let keys = Set(active.map(Self.observationKey))
+        let keys = Set(active.filter { !$0.ephemeralRecovery }.map(Self.observationKey))
         guard nativeBaselineEstablished else {
             nativeBaselineEstablished = true
             nativeKnownObservationKeys = keys
@@ -542,6 +553,7 @@ final class NotificationCenterStore {
 struct NotificationBadgeIcon: View {
     let count: Int
     let active: Bool
+    var countIsLowerBound: Bool = false
 
     static func label(for count: Int) -> String {
         count > 99 ? "99+" : "\(max(0, count))"
@@ -550,8 +562,8 @@ struct NotificationBadgeIcon: View {
     var body: some View {
         ZStack {
             Image(systemName: active ? "bell.fill" : "bell")
-            if count > 0 {
-                Text(Self.label(for: count))
+            if count > 0 || countIsLowerBound {
+                Text(Self.label(for: count) + (countIsLowerBound && count <= 99 ? "+" : ""))
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 4)
@@ -562,9 +574,9 @@ struct NotificationBadgeIcon: View {
             }
         }
         .frame(width: 28, height: 24)
-        .accessibilityLabel(count > 0
-            ? "Notifications, \(count) new"
-            : "Notifications, no new items")
+        .accessibilityLabel(countIsLowerBound
+            ? "Inbox review coverage incomplete; at least \(count) known items"
+            : (count > 0 ? "Notifications, \(count) new" : "Notifications, no new items"))
     }
 }
 
@@ -899,6 +911,9 @@ struct NotificationCenterView: View {
     private func approvePlan(_ it: NotifItem) {
         NotificationEvidence.record(item: it, stage: "acted", action: "approve")
         Task { _ = await model.approveAgentRun(runID: it.ref, project: it.project) }
+        for row in model.effectiveReviewProjection.items where row.ref == it.ref {
+            model.privacyRecoveryInbox.removeOrdinaryItem(id: row.id)
+        }
         store.inboxItems.removeAll { $0.ref == it.ref }
         reindex()
     }
@@ -1044,6 +1059,9 @@ struct NotificationCenterView: View {
         model.runCaptured(["reminders", "--disable", it.ref], path: model.commandemPath,
                           success: "Dismissed reminder in \(it.project)",
                           failure: "Reminder dismiss failed")
+        for row in model.effectiveReviewProjection.items where row.ref == it.ref {
+            model.privacyRecoveryInbox.removeOrdinaryItem(id: row.id)
+        }
         store.inboxItems.removeAll { $0.ref == it.ref }
         reindex()
     }
@@ -1165,10 +1183,11 @@ struct NotificationCenterView: View {
         for it in inbox {
             let kind = NotifKind(rawValue: it.kind) ?? .run
             out.append(NotifItem(
-                id: "\(it.kind):\(it.project):\(it.ref)", kind: kind, urgency: it.urgency,
+                id: it.id, kind: kind, urgency: it.urgency,
                 project: it.project, title: it.title, detail: it.detail ?? "",
                 age: it.age ?? "", ref: it.ref, url: it.url, node: it.node, pattern: nil,
-                action: it.action, revision: it.episode, notify: it.notify))
+                action: it.action, revision: it.episode, notify: it.recovery == nil ? it.notify : false,
+                ephemeralRecovery: it.recovery?.descriptor.retention == .ephemeral))
         }
 
         // Fleet attention (always additive -- the inbox is local only).

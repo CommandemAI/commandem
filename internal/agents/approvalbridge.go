@@ -78,7 +78,9 @@ func newProviderApprovalBridge(project string, incognito bool, timeout time.Dura
 // queues best-effort disk work, so calling it next to the ChatEvent emit cannot
 // make the provider's decision path depend on registry I/O.
 func (b *providerApprovalBridge) observe(event ChatEvent) {
-	if b == nil || event.ConfirmID == "" ||
+	// MCP forms require typed content and explicit Cancel; the generic grant
+	// registry cannot represent them. Their in-pane decision remains authoritative.
+	if b == nil || event.Elicitation != nil || event.ConfirmID == "" ||
 		(event.Event != "confirm" && event.Event != "confirm_resolved") {
 		return
 	}
@@ -93,6 +95,10 @@ func (b *providerApprovalBridge) observe(event ChatEvent) {
 		b.nonces[event.ConfirmID] = op.nonce
 		b.seen[event.ConfirmID] = struct{}{}
 	} else {
+		if _, mirrored := b.seen[event.ConfirmID]; !mirrored {
+			b.mu.Unlock()
+			return
+		}
 		delete(b.nonces, event.ConfirmID)
 	}
 	select {

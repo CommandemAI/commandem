@@ -19,6 +19,12 @@ import (
 // class of "fails only under pre-commit" flakes. Scrubbing once here keeps
 // every fixture and every in-process git child hermetic.
 func TestMain(m *testing.M) {
+	// Recovery workers re-exec this binary in CLI boundary tests. Preserve the
+	// same earliest receiver boundary as main, before any HOME/PATH mutation,
+	// support inspection or test fixture initialization.
+	if handled, code := tryPrivacyRecoveryReceiver(os.Args[1:]); handled {
+		os.Exit(code)
+	}
 	// internal/stashguard's generated `git`-wrapper directory, if this test
 	// binary's OWN process happens to be running inside a commandem-spawned
 	// agent (claudebin/codexbin/geminibin.CleanEnvAt all call
@@ -141,6 +147,14 @@ func TestMain(m *testing.M) {
 	tmp, err := os.MkdirTemp("", "commandem-cmd-test-home-*")
 	if err == nil {
 		os.Setenv("HOME", tmp)
+		// The read-only recovery worker may only classify a missing store as
+		// empty after inspecting an existing private support root. Admit that
+		// fixture root explicitly; production never creates it during a read.
+		root := support.InspectionPath()
+		if root == "" || os.MkdirAll(root, 0700) != nil {
+			os.RemoveAll(tmp)
+			os.Exit(1)
+		}
 	}
 	code := m.Run()
 	if tmp != "" {

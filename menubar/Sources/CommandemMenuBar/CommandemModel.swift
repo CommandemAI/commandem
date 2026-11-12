@@ -12,6 +12,11 @@ final class CommandemModel {
     // model rather than the Notifications pane so unread counts exist before
     // that pane is opened and remain available when every window is closed.
     let notificationCenter: NotificationCenterStore
+    let privacyRecoveryInbox: PrivacyRecoveryInboxStore
+    @ObservationIgnored var privacyRecoveryReviewer: PrivacyRecoveryInboxStore.ReviewReceiver?
+    @ObservationIgnored var privacyRecoveryStatusChecker: PrivacyRecoveryInboxStore.StatusReceiver?
+    @ObservationIgnored private var inboxFetchGeneration: UInt64 = 0
+    @ObservationIgnored private var inboxAcceptedGeneration: UInt64 = 0
     private let synchronizeManifestPreferences: Bool
     private let manifestMirrorSync: ([(name: String, agentCli: String?)]) -> Void
     /// One explicit projection drives the window bell, menu-bar count, and
@@ -28,18 +33,34 @@ final class CommandemModel {
         manifestMirrorSync = ChatAgentPrefs.syncManifestMirrors
         let center = NotificationCenterStore()
         notificationCenter = center
+        privacyRecoveryInbox = PrivacyRecoveryInboxStore()
+        ChatRegistry.shared.bindPrivacyRecoveryInbox(privacyRecoveryInbox)
+        privacyRecoveryReviewer = { [weak self] episode in
+            await PrivacyRecoveryReceiver.review(episode, executable: self?.commandemPath)
+        }
+        privacyRecoveryStatusChecker = { [weak self] episode in
+            await PrivacyRecoveryReceiver.status(of: episode, executable: self?.commandemPath)
+        }
         center.onPresentationChange = { [weak self] in
+            self?.refreshNotificationCount()
+        }
+        self.privacyRecoveryInbox.onChange = { [weak self] in
             self?.refreshNotificationCount()
         }
     }
 
     init(notificationCenter center: NotificationCenterStore,
+         privacyRecoveryInbox: PrivacyRecoveryInboxStore? = nil,
          synchronizeManifestPreferences: Bool = true,
          manifestMirrorSync: @escaping ([(name: String, agentCli: String?)]) -> Void = ChatAgentPrefs.syncManifestMirrors) {
         self.synchronizeManifestPreferences = synchronizeManifestPreferences
         self.manifestMirrorSync = manifestMirrorSync
         notificationCenter = center
+        self.privacyRecoveryInbox = privacyRecoveryInbox ?? PrivacyRecoveryInboxStore()
         center.onPresentationChange = { [weak self] in
+            self?.refreshNotificationCount()
+        }
+        self.privacyRecoveryInbox.onChange = { [weak self] in
             self?.refreshNotificationCount()
         }
     }
@@ -701,6 +722,61 @@ final class CommandemModel {
     // project buckets and the locally filtered Notifications count. nil means
     // the current snapshot did not supply a usable count (including old CLIs).
     var reviewTotal: Int? = nil
+
+    /// Native actionable Inbox domain: canonical persistent rows plus live
+    /// content-free recovery overlays. The Go stream count above stays raw.
+    var effectiveReviewProjection: EffectiveReviewProjection {
+        let projection = privacyRecoveryInbox.projection
+        // Before identities arrive, the Go count is only another lower-bound
+        // witness. Taking max avoids counting the same Standard wire item twice.
+        guard !privacyRecoveryInbox.hasSnapshot, let reviewTotal, reviewTotal > projection.knownCount else { return projection }
+        return EffectiveReviewProjection(items: projection.items, knownCount: reviewTotal,
+                                         health: projection.health, warnings: projection.warnings)
+    }
+    var effectiveReviewTotal: Int? {
+        let known = effectiveReviewProjection.knownCount
+        return privacyRecoveryInbox.hasSnapshot || reviewTotal != nil || known > 0 ? known : nil
+    }
+    var effectiveReviewCountLabel: String {
+        guard let total = effectiveReviewTotal else { return "—" }
+        return "\(total)" + (effectiveReviewProjection.isComplete ? "" : "+")
+    }
+
+    @discardableResult
+    func refreshEffectiveInbox(includePRs: Bool = false) async -> CommandemInbox.FetchResult {
+        inboxFetchGeneration += 1
+        let generation = inboxFetchGeneration
+        let result = await CommandemInbox.fetch(commandemPath: commandemPath, includePRs: includePRs)
+        if generation >= inboxAcceptedGeneration {
+            inboxAcceptedGeneration = generation
+            if !privacyRecoveryInbox.accept(result) { return .unavailable }
+        } else {
+            return .unavailable // A superseded read cannot certify current source health.
+        }
+        return result
+    }
+
+    @discardableResult
+    func checkPrivacyRecoveryReviewStatus() async -> Bool {
+        guard let checker = privacyRecoveryStatusChecker else {
+            flash("Privacy recovery review status is unavailable; the item remains in Inbox.")
+            return false
+        }
+        let reconciled = await privacyRecoveryInbox.checkReviewStatus(receiver: checker)
+        if !reconciled { flash("Review status is still unavailable; no item was dismissed.") }
+        return reconciled
+    }
+
+    @discardableResult
+    func reviewPrivacyRecovery(_ id: String) async -> Bool {
+        guard let receiver = privacyRecoveryReviewer else {
+            flash("Privacy recovery review is unavailable; the item remains in Inbox.")
+            return false
+        }
+        let reviewed = await privacyRecoveryInbox.review(id, receiver: receiver)
+        if !reviewed { flash("Privacy recovery review could not be confirmed; the item remains in Inbox.") }
+        return reviewed
+    }
 
     // An undoable action just ran (a bulk dismiss/snooze/group change):
     // shows an "… · Undo" banner that reverses it. Auto-clears after a

@@ -48,6 +48,101 @@
     "elevated_note": {
       "type": "string"
     },
+    "elicitation": {
+      "properties": {
+        "elicitation_id": {
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "properties": {
+              "default_bool": {
+                "type": "boolean"
+              },
+              "default_text": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string"
+              },
+              "max_items": {
+                "type": "integer"
+              },
+              "max_length": {
+                "type": "integer"
+              },
+              "maximum": {
+                "type": "number"
+              },
+              "min_items": {
+                "type": "integer"
+              },
+              "min_length": {
+                "type": "integer"
+              },
+              "minimum": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "option_labels": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "options": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "required",
+              "type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "message": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "unsupported_reason": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message",
+        "mode",
+        "server_name"
+      ],
+      "type": "object"
+    },
     "event": {
       "type": "string"
     },
@@ -357,6 +452,194 @@
         "occurrence_id",
         "phase",
         "route"
+      ],
+      "type": "object"
+    },
+    "privacy_recovery": {
+      "properties": {
+        "descriptor": {
+          "properties": {
+            "audit_failed": {
+              "type": "boolean"
+            },
+            "created_at": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "project": {
+              "type": "string"
+            },
+            "retention": {
+              "type": "string"
+            },
+            "schema_version": {
+              "type": "integer"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "audit_failed",
+            "created_at",
+            "id",
+            "kind",
+            "project",
+            "retention",
+            "schema_version",
+            "scope"
+          ],
+          "type": "object"
+        },
+        "publication": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "review_state": {
+          "type": "string"
+        },
+        "reviewed_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "descriptor",
+        "publication",
+        "reason",
+        "review_state",
+        "reviewed_at"
+      ],
+      "type": "object"
+    },
+    "privacy_recovery_item": {
+      "properties": {
+        "action": {
+          "type": "string"
+        },
+        "created": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "episode": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "notify": {
+          "type": "boolean"
+        },
+        "privacy_recovery": {
+          "properties": {
+            "descriptor": {
+              "properties": {
+                "audit_failed": {
+                  "type": "boolean"
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "project": {
+                  "type": "string"
+                },
+                "retention": {
+                  "type": "string"
+                },
+                "schema_version": {
+                  "type": "integer"
+                },
+                "scope": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audit_failed",
+                "created_at",
+                "id",
+                "kind",
+                "project",
+                "retention",
+                "schema_version",
+                "scope"
+              ],
+              "type": "object"
+            },
+            "publication": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "review_state": {
+              "type": "string"
+            },
+            "reviewed_at": {
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "descriptor",
+            "publication",
+            "reason",
+            "review_state",
+            "reviewed_at"
+          ],
+          "type": "object"
+        },
+        "project": {
+          "type": "string"
+        },
+        "ref": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "urgency": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "created",
+        "detail",
+        "episode",
+        "kind",
+        "notify",
+        "project",
+        "ref",
+        "title",
+        "urgency",
+        "url"
       ],
       "type": "object"
     },
