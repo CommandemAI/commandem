@@ -342,10 +342,13 @@ var knownUngatedTemplates = map[string]bool{
 	// Open-ended team personas (Mission m-ad137ec2 t-33230cfa): like
 	// Commander, their deliverable differs per task, so one gate would
 	// misrepresent the role. TestPersonaTemplatesDeclareRole pins them.
-	"developer": true,
-	"debugger":  true,
-	"planner":   true,
-	"tester":    true,
+	"developer":    true,
+	"debugger":     true,
+	"planner":      true,
+	"tester":       true,
+	"orchestrator": true,
+	"reviewer":     true,
+	"researcher":   true,
 }
 
 // TestEveryTemplateGateIsDiscriminationTested is a drift guard: it loads

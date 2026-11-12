@@ -6,17 +6,36 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentdef"
 )
 
+// TestPersonaTemplatesAreSelfConsistent: each of the seven primary persona
+// templates declares no outcome gate (so `agents --validate` has no dangling
+// gate file) and pins no model id (so it compiles for every engine).
+func TestPersonaTemplatesAreSelfConsistent(t *testing.T) {
+	for role, slug := range personaTemplateRoles {
+		doc, err := Store().LoadTemplate(slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := doc.Definition
+		if d.Properties.Outcome != nil {
+			t.Errorf("%s (%s) declares an outcome gate nothing creates", slug, role)
+		}
+		if d.Model.ID != "" || d.Routing.Engine != "" {
+			t.Errorf("%s (%s) pins model %q / engine %q; it must route via routing.role", slug, role, d.Model.ID, d.Routing.Engine)
+		}
+	}
+}
+
 // personaTemplateRoles is the closed role -> template table (Mission
 // m-ad137ec2 task t-33230cfa). One PRIMARY template per role; owners-eye-doctor
 // is a narrower gated sibling that also declares tester.
 var personaTemplateRoles = map[agentdef.PersonaRole]string{
-	agentdef.PersonaOrchestrator: "commander",
+	agentdef.PersonaOrchestrator: "orchestrator",
 	agentdef.PersonaDeveloper:    "developer",
 	agentdef.PersonaDebugger:     "debugger",
-	agentdef.PersonaReviewer:     "fable",
+	agentdef.PersonaReviewer:     "reviewer",
 	agentdef.PersonaPlanner:      "planner",
 	agentdef.PersonaTester:       "tester",
-	agentdef.PersonaResearcher:   "research-lead",
+	agentdef.PersonaResearcher:   "researcher",
 }
 
 // TestPersonaTemplatesDeclareRole: every one of the seven role ids has a
@@ -34,19 +53,25 @@ func TestPersonaTemplatesDeclareRole(t *testing.T) {
 			t.Errorf("template %q persona.role = %q, want %q", slug, got, role)
 		}
 	}
-	doc, err := Store().LoadTemplate("owners-eye-doctor")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := agentdef.PersonaRoleOf(doc.Definition); got != agentdef.PersonaTester {
-		t.Errorf("owners-eye-doctor persona.role = %q, want tester", got)
+	// Older templates mapped to a role as a secondary tag.
+	for slug, want := range map[string]agentdef.PersonaRole{
+		"commander": agentdef.PersonaOrchestrator, "fable": agentdef.PersonaReviewer,
+		"research-lead": agentdef.PersonaResearcher, "owners-eye-doctor": agentdef.PersonaTester,
+	} {
+		doc, err := Store().LoadTemplate(slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := agentdef.PersonaRoleOf(doc.Definition); got != want {
+			t.Errorf("%s persona.role = %q, want %q", slug, got, want)
+		}
 	}
 }
 
 // TestPersonaReadOnlyPosture: reviewer and planner are read-only by default
 // (plan mode, no edit/write capability), and so is the tester.
 func TestPersonaReadOnlyPosture(t *testing.T) {
-	for _, slug := range []string{"fable", "planner", "tester"} {
+	for _, slug := range []string{"reviewer", "planner", "researcher", "tester"} {
 		doc, err := Store().LoadTemplate(slug)
 		if err != nil {
 			t.Fatal(err)

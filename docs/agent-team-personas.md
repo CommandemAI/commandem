@@ -337,15 +337,25 @@ reports it per project definition (`definitions[].persona_role`) and per
 compiled engine file (`agents[].persona_role`); `agents --templates --json`
 reports it per template.
 
-| role | built-in template | origin |
+| role | primary template (clean) | older template also tagged |
 |---|---|---|
-| orchestrator | `commander` | existing, role added |
-| developer | `developer` | new |
-| debugger | `debugger` | new (reproduce first, causal) |
-| reviewer | `fable` | existing adversarial auditor, role added |
-| planner | `planner` | new (read-only, proposes roadmap changes) |
-| tester | `tester` | new (read-only, owner's-eye checks); `owners-eye-doctor` also declares tester |
-| researcher | `research-lead` | existing (preregister, validate on a sample), role added |
+| orchestrator | `orchestrator` | `commander` |
+| developer | `developer` | |
+| debugger | `debugger` | |
+| reviewer | `reviewer` (read-only) | `fable` |
+| planner | `planner` (read-only) | |
+| tester | `tester` (read-only) | `owners-eye-doctor` |
+| researcher | `researcher` (read-only) | `research-lead` |
+
+The seven primary templates declare no outcome gate (so `--validate` has no
+dangling gate file) and pin no engine or model id (they route via
+`routing.role`, so `--compile --engine all` succeeds); an e2e loop proves
+both per role. The older templates are tagged so a tab running them has a
+role, but keep their own known issues: `commander` (pinned claude model, so
+no codex compile), `fable` and `research-lead` (outcome gate file that
+nothing creates, so `--validate` fails right after create), and
+`owners-eye-doctor` (pinned model, no codex compile). Managed `--deploy`
+needs an explicit `[model] id`, which the primary templates deliberately omit.
 
 `feedback-triager` and `release-manager` declare no role: neither is one of
 the seven, and a forced mapping would mislabel the note card.

@@ -33,8 +33,9 @@ func TestTemplatesValidate(t *testing.T) {
 		"blank", "bug-hunter-auditor", "bug-repro", "commander", "contract-deadline-tracker",
 		"data-analyst", "debugger", "deep-researcher", "demo-changelog-video", "developer",
 		"docs-issue-responder", "fable", "feedback-triager", "incident-responder",
-		"owners-eye-doctor", "planner", "release-manager", "research-lead", "spec-extractor",
-		"stack-monitor", "swarm-lead", "tester", "upstream-watchlist", "weekly-retro",
+		"orchestrator", "owners-eye-doctor", "planner", "release-manager", "research-lead",
+		"researcher", "reviewer", "spec-extractor", "stack-monitor", "swarm-lead", "tester",
+		"upstream-watchlist", "weekly-retro",
 	}
 	if len(slugs) != len(want) {
 		t.Fatalf("template slugs = %v, want %v", slugs, want)
