@@ -50,8 +50,10 @@ import (
 // content identity gate, not a certificate of renderer state or prose
 // correctness.
 // Chat-tab redesign: retain 568 released identities plus the two Icons-only chat tab declarations.
-const siteReferenceReviewedRowCount = "570"
-const siteReferenceReviewedIdentitySHA256 = "dd16e489f062b23372269f1828ec3007649621890d02fa052d0c4247903f2267"
+// Batch 13: 570 -> 572. The two extra rows come from the merged lanes'
+// reference-cli.html and reference-context.html changes.
+const siteReferenceReviewedRowCount = "572"
+const siteReferenceReviewedIdentitySHA256 = "ba59296bcde1eec0aa4d54e502bf82ea9ac2bb6072797e645d41e1b19ac3ab27"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 
