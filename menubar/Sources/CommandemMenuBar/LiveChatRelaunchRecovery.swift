@@ -47,6 +47,14 @@ final class LiveChatRelaunchRecovery {
         }
         publish()
     }
+    func windowClosing() {
+        // App quit already froze its own restart intent. AppKit can close
+        // windows afterward; that cleanup is not a deliberate window close.
+        guard !frozen else { return }
+        observedTabs = observedTabs.mapValues { $0.reattachOnly }
+        journal.windowClosed()
+        note("CHAT-RELAUNCH reason=window_closed_continuation_cleared")
+    }
     func stopped(_ chat: CommandemChat, preserveForQuit: Bool) {
         guard !(frozen && preserveForQuit) else { return }
         if preserveForQuit, let tab = observedTabs[ObjectIdentifier(chat)] {
@@ -150,7 +158,8 @@ final class LiveChatRelaunchRecovery {
                 }
             })
             for tab in previous where configurations[tab.identity] != nil && !selected.contains(tab.identity) {
-                skip(tab, reason: "policy_or_ambiguous_identity_refused_pending_retained")
+                skip(tab, reason: "policy_or_ambiguous_identity_refused_record_retired")
+                journal.discard(project: tab.project, namespace: tab.namespace)
             }
             var targets: [Target] = []
             for decision in decisions {
@@ -158,6 +167,7 @@ final class LiveChatRelaunchRecovery {
                 case .interrupted(let tab):
                     skip(tab, reason: "exact_saved_session_missing")
                     configurations[tab.identity]?.0.showRelaunchInterruption("There is no exact saved session for the previous live chat. Select a conversation to reconnect; no latest session was guessed.")
+                    journal.discard(project: tab.project, namespace: tab.namespace)
                 case .resume(let resume):
                     guard let (chat, config) = configurations[resume.observation.identity],
                           Self.permits(config, exact: resume.exactSessionID) else {
@@ -167,7 +177,8 @@ final class LiveChatRelaunchRecovery {
                     }
                     if let candidate = visible.first(where: { Data($0.namespace.utf8) == Data(config.key.utf8) }),
                        !chat.admitsRelaunchHistory(candidate, path: path) {
-                        skip(resume.observation, reason: "saved_history_scope_refused_pending_retained")
+                        skip(resume.observation, reason: "saved_history_scope_refused_record_retired")
+                        journal.discard(project: resume.observation.project, namespace: resume.observation.namespace)
                         chat.showRelaunchInterruption("Saved history could not be admitted for the exact previous conversation. Reconnect manually.")
                         continue
                     }

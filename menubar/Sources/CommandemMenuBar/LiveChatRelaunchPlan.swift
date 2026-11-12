@@ -15,6 +15,11 @@ enum LiveChatRelaunchPlan {
         let privacy: String
         var awaitingDecision: Bool? = nil
         var quotaBlocked: Bool? = nil
+        var reattachOnly: Self {
+            .init(project: project, namespace: namespace, agent: agent, account: account,
+                sessionID: sessionID, live: live, midTurn: false, privacy: privacy,
+                awaitingDecision: awaitingDecision, quotaBlocked: quotaBlocked)
+        }
         var identity: [Data] { [project, namespace, agent, account].map { Data($0.utf8) } }
     }
     struct Current {
