@@ -91,4 +91,26 @@ final class TranscriptBubbleCodeTests: XCTestCase {
         let ps = frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle
         XCTAssertEqual(ps?.alignment, .right)
     }
+
+    private func alignment(of needle: String, in text: String) -> NSTextAlignment? {
+        let m = CommandemChat.ChatMessage(role: "user", text: text)
+        let frag = TranscriptDoc.fragment(m, style: style)
+        let r = (frag.string as NSString).range(of: needle)
+        return (frag.attribute(.paragraphStyle, at: r.location, effectiveRange: nil) as? NSParagraphStyle)?.alignment
+    }
+
+    /// Regression (harbor saved-history capture): an 87-char one-line message
+    /// exceeded the old 80-char cutoff and floated mid-pane, unaligned.
+    func testLongerSingleLineUserMessageStaysRightAligned() {
+        let t = "Could we sketch the reservation expiry rule? This is a fictional saved conversation."
+        XCTAssertGreaterThan(t.count, 80)
+        XCTAssertEqual(alignment(of: "Could", in: t), .right)
+        let t2 = "Keep those as proposed cases until we choose to implement them, nothing else yet please."
+        XCTAssertEqual(alignment(of: "Keep", in: t2), .right)
+    }
+
+    func testGenuinelyWrappedSingleParagraphStaysNatural() {
+        let t = String(repeating: "this paragraph keeps going well past any single line ", count: 8)
+        XCTAssertEqual(alignment(of: "this", in: t), .natural)
+    }
 }
