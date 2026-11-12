@@ -26,7 +26,7 @@ func TestClisCatalogKeepsInternalSessionCopyPrivate(t *testing.T) {
 	}
 	sawAntigravity := false
 	for _, entry := range entries {
-		if len(entry) != 3 || entry["id"] == nil || entry["label"] == nil || entry["models"] == nil {
+		if len(entry) != 4 || entry["id"] == nil || entry["label"] == nil || entry["summary"] == nil || entry["models"] == nil {
 			t.Fatal("CATALOG_PRIVATE_DECLARATION_FIELD_EXPOSED")
 		}
 		var id string

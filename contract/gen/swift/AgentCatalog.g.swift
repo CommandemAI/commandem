@@ -39,11 +39,13 @@ public struct AgentCatalogModels: Decodable, Equatable {
 public struct AgentCatalogEntry: Decodable, Equatable {
     public let id: String
     public let label: String
+    public let summary: String?
     public let models: AgentCatalogModels
 
     private enum CodingKeys: String, CodingKey {
         case id = "id"
         case label = "label"
+        case summary = "summary"
         case models = "models"
     }
 
@@ -51,6 +53,7 @@ public struct AgentCatalogEntry: Decodable, Equatable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
         label = try values.decode(String.self, forKey: .label)
+        summary = values.contains(.summary) ? try values.decode(String.self, forKey: .summary) : nil
         models = try values.decode(AgentCatalogModels.self, forKey: .models)
     }
 }

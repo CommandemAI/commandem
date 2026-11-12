@@ -1,0 +1,105 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// The Swift agent display table mirrors the Go catalog through
+/// contract/agent_display.json (asserted on the Go side by
+/// TestDisplayFixtureMatchesCatalog), and the agent pickers filter on cached
+/// install evidence without ever hiding the agent a tab is using.
+final class AgentDisplayTests: XCTestCase {
+    private struct Fixture: Decodable {
+        struct Row: Decodable { let id: String; let label: String; let summary: String }
+        let agents: [Row]
+    }
+
+    private func fixture() throws -> Fixture {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("contract/agent_display.json")
+        return try JSONDecoder().decode(Fixture.self, from: Data(contentsOf: url))
+    }
+
+    func testDisplayTableMatchesGoCatalogFixture() throws {
+        let rows = Dictionary(uniqueKeysWithValues: try fixture().agents.map { ($0.id, $0) })
+        for (id, entry) in AgentDisplay.table {
+            let row = try XCTUnwrap(rows[id], "\(id) missing from the Go catalog fixture")
+            XCTAssertEqual(entry.label, row.label, id)
+            XCTAssertEqual(entry.summary, row.summary, id)
+        }
+        for id in ChatAgentPrefs.builtIn {
+            XCTAssertNotNil(AgentDisplay.table[id], "\(id) has no display entry")
+        }
+    }
+
+    func testGeminiCLIAndAntigravityAreDistinguishable() {
+        XCTAssertEqual(ChatAgentPrefs.label("gemini"), "Gemini CLI")
+        XCTAssertEqual(ChatAgentPrefs.label("antigravity"), "Antigravity")
+        XCTAssertEqual(ChatAgentPrefs.label("claude"), "Claude")
+        XCTAssertEqual(ChatAgentPrefs.label("api:acme"), "acme API")
+        XCTAssertEqual(ChatAgentPrefs.label("somethingnew"), "Somethingnew")
+        XCTAssertNotEqual(AgentDisplay.summary(for: "gemini"), AgentDisplay.summary(for: "antigravity"))
+    }
+
+    func testPickerHidesMissingAgentsByDefault() {
+        let installed: (String) -> Bool? = { ["claude": true, "codex": true, "gemini": false, "antigravity": false][$0] }
+        let all = ["claude", "codex", "gemini", "antigravity", "local"]
+        XCTAssertEqual(AgentPickerMenu.visible(all, selected: "claude", showAll: false, installed: installed),
+                       ["claude", "codex", "local"], "unknown (local) fails open")
+    }
+
+    func testCurrentAgentIsAlwaysShownEvenWhenMissing() {
+        let installed: (String) -> Bool? = { $0 == "gemini" ? false : true }
+        let shown = AgentPickerMenu.visible(["claude", "gemini"], selected: "gemini", showAll: false, installed: installed)
+        XCTAssertEqual(shown, ["claude", "gemini"])
+        XCTAssertEqual(AgentPickerMenu.subtitle(for: "gemini", installed: false)?.hasPrefix("Not installed."), true)
+    }
+
+    func testShowAllRevealsEverything() {
+        let installed: (String) -> Bool? = { _ in false }
+        let all = ["claude", "codex", "gemini"]
+        XCTAssertEqual(AgentPickerMenu.visible(all, selected: "claude", showAll: true, installed: installed), all)
+        XCTAssertEqual(AgentPickerMenu.visible(all, selected: "claude", showAll: false, installed: installed), ["claude"])
+    }
+
+    func testUnknownEvidenceNeverHides() {
+        let all = ["claude", "codex", "gemini"]
+        XCTAssertEqual(AgentPickerMenu.visible(all, selected: "claude", showAll: false, installed: { _ in nil }), all)
+    }
+
+    func testMenuRowsCarrySubtitlesAndTheToggle() {
+        let installed: (String) -> Bool? = { $0 == "gemini" ? false : true }
+        let rows = AgentPickerMenu.items(preferencesRaw: "", selected: "claude", showAll: false,
+                                         installed: installed) { _ in }
+        let titles = rows.filter { !$0.isSeparator }.map(\.title)
+        XCTAssertFalse(titles.contains("Gemini CLI"), "missing agent hidden by default")
+        XCTAssertEqual(titles.last, "Show all agents")
+        XCTAssertEqual(rows.first { $0.title == "Antigravity" }?.subtitle, AgentDisplay.summary(for: "antigravity"))
+
+        let all = AgentPickerMenu.items(preferencesRaw: "", selected: "claude", showAll: true,
+                                        installed: installed) { _ in }
+        let gemini = all.first { $0.title == "Gemini CLI" }
+        XCTAssertEqual(gemini?.subtitle?.hasPrefix("Not installed."), true)
+        XCTAssertEqual(all.last?.checked, true)
+    }
+
+    func testNoToggleWhenNothingIsMissing() {
+        let rows = AgentPickerMenu.items(preferencesRaw: "", selected: "claude", showAll: false,
+                                         installed: { _ in true }) { _ in }
+        XCTAssertFalse(rows.contains { $0.title == "Show all agents" })
+    }
+
+    func testInstallReportParsing() {
+        let json = #"{"schema_version":1,"agents":[{"id":"claude","installed":true},{"id":"gemini","installed":false}]}"#
+        XCTAssertEqual(AgentInstallCache.parse(json), ["claude": true, "gemini": false])
+        XCTAssertNil(AgentInstallCache.parse("not json"))
+        XCTAssertNil(AgentInstallCache.parse(#"{"agents":[]}"#))
+    }
+
+    func testShowAllPreferenceRoundTrips() {
+        let before = AgentPickerPrefs.showAll
+        defer { AgentPickerPrefs.setShowAll(before) }
+        AgentPickerPrefs.setShowAll(true)
+        XCTAssertTrue(AgentPickerPrefs.showAll)
+        XCTAssertTrue(SettingsWindowView.resettableKeys.contains(AgentPickerPrefs.showAllKey))
+    }
+}

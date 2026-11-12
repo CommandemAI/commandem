@@ -27169,4 +27169,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-ccc42c2b"
     title = "Docs: live-check data, spike report, CLAUDE.md multi-agent proxy persona facts"
     done = true
+
+[[mission]]
+  id = "m-fdb0c46e"
+  title = "Make Gemini CLI and Antigravity distinguishable in agent pickers"
+  status = "now"
+  note = "Trigger: owner reports users confuse Gemini (google gemini terminal CLI) with Antigravity (google agy app). Change: label 'Gemini CLI' from one display source, Go-catalog summary per agent (clis --catalog --json), pickers hide uninstalled agents with a Show all toggle."
+  issue = 0
 # <<< commandem roadmap <<<

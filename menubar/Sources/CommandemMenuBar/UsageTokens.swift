@@ -466,7 +466,7 @@ enum UsageFormat {
         switch provider {
         case "claude": return "Claude"
         case "codex": return "Codex"
-        case "gemini": return "Gemini"
+        case "gemini": return "Gemini CLI"
         case "": return "Unknown agent"
         default: return provider
         }

@@ -62,7 +62,7 @@ final class DockMenuTests: XCTestCase {
 
         XCTAssertNotNil(menu.items.first(where: { $0.title.hasPrefix("Notifications") }))
         let profiles = try XCTUnwrap(menu.item(withTitle: "Profiles")?.submenu)
-        XCTAssertEqual(profiles.items.prefix(3).map(\.title), ["Claude", "Codex", "Gemini"])
+        XCTAssertEqual(profiles.items.prefix(3).map(\.title), ["Claude", "Codex", "Gemini CLI"])
         XCTAssertNotNil(profiles.item(withTitle: "Manage Profiles…"))
 
         let loadouts = try XCTUnwrap(menu.item(withTitle: "Loadouts")?.submenu)

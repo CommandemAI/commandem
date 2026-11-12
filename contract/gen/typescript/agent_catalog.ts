@@ -20,6 +20,7 @@ export interface CommandemAgentCatalogV1 {
             | null;
           [k: string]: unknown;
         };
+        summary?: string;
         [k: string]: unknown;
       }[]
     | null;
