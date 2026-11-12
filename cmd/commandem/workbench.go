@@ -79,6 +79,12 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		push, _ := cmd.Flags().GetBool("push")
 		rm, _ := cmd.Flags().GetBool("rm")
 		return workbenchLand(base, rest[0], push, rm)
+	case "take":
+		if len(rest) != 1 {
+			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench take <provider> [<project>]")
+			return 2
+		}
+		return workbenchTake(base, rest[0], jsonOut)
 	case "rm", "remove":
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench rm <agent> [<project>]")
@@ -86,7 +92,7 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		}
 		return workbenchRemove(base, rest[0], force)
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|land|rm|prune).\n", action)
+		fmt.Fprintf(os.Stderr, "commandem: unknown workbench action %q (ls|new|take|land|rm|prune).\n", action)
 		return 2
 	}
 }
@@ -187,23 +193,22 @@ func agentWorkbenchConfig(base registry.ProjectConfig, agent string) (*registry.
 	return nil, fmt.Errorf("no workbench for %q; create it with `commandem workbench new %s %s`", agent, agent, base.Name)
 }
 
-func workbenchNew(base *registry.ProjectConfig, agent string) int {
+// createWorkbench makes one workbench: worktree on agent/<agent>, registered
+// as its own project. Shared by `workbench new` and `workbench take`.
+func createWorkbench(base *registry.ProjectConfig, agent string) (dir, branch string, err error) {
 	repo := base.WorkingDir
-	dir := workbench.DirFor(repo, base.Name, agent)
-	branch := workbench.BranchFor(agent)
+	dir = workbench.DirFor(repo, base.Name, agent)
+	branch = workbench.BranchFor(agent)
 	name := workbench.ProjectFor(base.Name, agent)
 
-	if _, err := os.Stat(dir); err == nil {
-		fmt.Fprintf(os.Stderr, "commandem: %s already exists; `commandem workbench ls` to inspect it.\n", dir)
-		return 1
+	if _, serr := os.Stat(dir); serr == nil {
+		return "", "", fmt.Errorf("%s already exists; `commandem workbench ls` to inspect it", dir)
 	}
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		return "", "", err
 	}
 	if err := workbench.Create(repo, dir, branch); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		return "", "", err
 	}
 
 	// Register the worktree as its OWN project. This is the point of the
@@ -221,11 +226,19 @@ func workbenchNew(base *registry.ProjectConfig, agent string) int {
 		Agent:      agent,
 		Tags:       []string{workbench.Tag},
 	}); err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: worktree created but registration failed: %v\n", err)
-		return 1
+		return dir, branch, fmt.Errorf("worktree created but registration failed: %w", err)
 	}
 	cache.Invalidate()
+	return dir, branch, nil
+}
 
+func workbenchNew(base *registry.ProjectConfig, agent string) int {
+	dir, branch, err := createWorkbench(base, agent)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	name := workbench.ProjectFor(base.Name, agent)
 	fmt.Printf("commandem: workbench %q ready.\n", name)
 	fmt.Printf("  dir     %s\n", dir)
 	fmt.Printf("  branch  %s\n", branch)
