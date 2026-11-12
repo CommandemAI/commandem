@@ -26904,8 +26904,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-7b1edd07"
   title = "iOS UI tests: green suite and crash-free simulator runs"
-  status = "next"
+  status = "done"
   issue = 0
+
+  [[mission.comment]]
+    text = "Owner assignment: investigate simulator UI-test crashes and get UI suite green. Four retained crash reports place the app fault in Apple logging-quarantine callback reached from XCTest accessibility snapshot logging. Direct app logger appears only on malformed network chat events; source audit has not convicted it. Adopted current main with existing iOS UI-test fixes, preserving becdb8806 and eeb590091. Next: bounded simulator log capture and focused untreated UI control through commandem slot run; no owner App action or real provider turn."
+    at = "2026-11-12T15:27:25Z"
+
+  [[mission.comment]]
+    text = "Measured mechanism: injected XCTest AX attribute-fetch default logging, not a reproduced app print loop. Historical crash window: 312387 XCTest records of 319602 total; paired unchanged accessibility UI method: 94567 to zero with test-only OS_ACTIVITY_MODE=disable, both method runs passed and 1824 same-process activity records confirm capture delivery. Full iPhone UI run: 42 passed, 0 failed, 1 existing regular-width sidebar skip, no new or changed DiagnosticReports. Six SwiftUI view-update warnings remain. One gesture setup replaced the launch environment; preserve this full result (69412 residual XCTest records) and verify the environment-merge correction in a separate focused cohort. Apple Feedback draft is local only, not filed. No production app logging change or install."
+    at = "2026-11-12T16:04:59Z"
+
+  [[mission.comment]]
+    text = "Verified private fix: all UI-test app constructions use the scoped logging helper, and gesture setup now merges its launch environment. The unchanged 11-method gesture cohort passed with 0 failures/skips, XCTest records fell to zero (408 other records retained), actual app environment confirmed disable, and no new or changed crash reports appeared. Earlier full iPhone suite remains 42 passed, 0 failed, 1 regular-width sidebar skip; it is not relabelled as zero-volume. Paired unchanged method: 94567 XCTest records to zero, both passed. Historical 312387-record crash window is separate. Apple Feedback draft saved at docs/apple-feedback-xctest-ax-logging.md; not filed. No production logging change, owner-app install, land or push. Open limitations: regular-width check unverified on this phone destination, six earlier SwiftUI warnings unresolved, Apple callback root cause unknown. Evidence: codex-ios-ui-20261112-side-r1."
+    at = "2026-11-12T16:14:17Z"
 
 [[mission]]
   id = "m-3dc1eb60"
@@ -27021,5 +27033,4 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "The adapter reproduced unsupported MCP interactions before command approval. Typed consent now supports bounded flat forms and explicit URL acknowledgement with Accept/Decline/Cancel; scopes and Full autonomy cannot substitute for consent. Fifty selected Go methods and seventy-four subcases, generated-client parity and scoped vet passed. Native card renders were inspected; the original native failure remains recorded. An owned two-arm calibration proved its live-pipe reader withheld bytes until EOF; the four failed methods then passed with only the fixture reader and expectation bookkeeping corrected. Normal private hooks and release qualification remain separate. Open: integration/install and original tool recovery, device-authenticated proof requests, and remote typed-form interaction. No production request schema or live recovery is claimed."
     at = "2026-11-10T14:55:40Z"
-
 # <<< commandem roadmap <<<

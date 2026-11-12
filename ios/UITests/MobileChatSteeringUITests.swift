@@ -62,7 +62,7 @@ final class MobileChatSteeringUITests: XCTestCase {
     }
 
     private func launch(_ provider: String) -> XCUIApplication {
-        let app = XCUIApplication()
+        let app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
