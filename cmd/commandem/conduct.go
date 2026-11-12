@@ -238,9 +238,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{"plan": conductRolePlanWithOverride(plans, byName, agentName, model, workerRole), "decompose": super, "dry_run": true, "read_only": readOnly, "mission_ref": missionRef})
 		}
 		if len(assigns) > 0 || skipDecompose {
-			fmt.Println("\ncommandem: dry run (plan given via --assign; no LLM spent). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
+			fmt.Println("\ncommandem: dry run (plan given via --assign; no LLM spent). Re-run with --execute to dispatch the fleet (worktree-isolated; each engine runs under its own limits, named in the confirmation).")
 		} else {
-			fmt.Println("\ncommandem: dry run (the plan above already spent a small LLM call). Re-run with --execute to dispatch the fleet (worktree-isolated, denylist floor).")
+			fmt.Println("\ncommandem: dry run (the plan above already spent a small LLM call). Re-run with --execute to dispatch the fleet (worktree-isolated; each engine runs under its own limits, named in the confirmation).")
 		}
 		return 0
 	}
@@ -290,7 +290,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	spec := newSwarmSpec(swarm.OriginConduct, swarmName, swarmIDFlag, goal)
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		swarm:  spec,
-		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
+		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget, budgetExplicit: cmd.Flags().Changed("max-budget-usd"),
 		agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
 		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole, readOnly: readOnly, missionRef: missionRef,
 		onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,

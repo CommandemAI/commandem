@@ -209,3 +209,54 @@ func TestRunnerStampsPostureBeforeTheFirstTurn(t *testing.T) {
 		t.Fatalf("runner did not record the codex posture: %+v", run.Posture)
 	}
 }
+
+func TestAdmitEngineD1D2(t *testing.T) {
+	for _, engine := range []string{"goose", "antigravity"} {
+		for _, surface := range []engineSurface{engineSurfaceRunner, engineSurfaceApprove, engineSurfaceFanout} {
+			for _, phase := range []enginePhase{enginePlan, engineExecute} {
+				if _, err := admitEngine(engineAdmission{Agent: engine, Surface: surface, Phase: phase, Verify: "true"}); err == nil ||
+					!strings.Contains(err.Error(), "is refused in") {
+					t.Errorf("%s on %s phase %d: not refused (%v)", engine, surface, phase, err)
+				}
+			}
+		}
+		// Autopilot's existing behavior is unchanged.
+		if _, err := admitEngine(engineAdmission{Agent: engine, Surface: engineSurfaceAutopilot, Phase: engineExecute, Verify: "true"}); err != nil {
+			t.Errorf("%s on autopilot refused: %v", engine, err)
+		}
+	}
+	// D1: a typed dollar cap on a cost-less engine is refused; claude is fine;
+	// no cap asked for is fine.
+	if _, err := admitEngine(engineAdmission{Agent: "codex", Surface: engineSurfaceFanout, Phase: engineExecute, Verify: "true", BudgetCapUSD: 2}); err == nil ||
+		!strings.Contains(err.Error(), "--max-turns") {
+		t.Errorf("codex dollar cap not refused with the turn-cap advice: %v", err)
+	}
+	if _, err := admitEngine(engineAdmission{Agent: "claude", Surface: engineSurfaceFanout, Phase: engineExecute, BudgetCapUSD: 2}); err != nil {
+		t.Errorf("claude cap refused: %v", err)
+	}
+	if _, err := admitEngine(engineAdmission{Agent: "codex", Surface: engineSurfaceFanout, Phase: engineExecute, Verify: "true"}); err != nil {
+		t.Errorf("codex with no cap refused: %v", err)
+	}
+}
+
+func TestRunnerRefusesGooseBeforeAnyTurn(t *testing.T) {
+	roleFixture(t, "")
+	invoked := fakeEngineBin(t, "goose")
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "goose-runner", Project: "role-fixture", Task: "t", Agent: "goose", Phase: agents.Planning}
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		return "p", 0, nil
+	}
+	execute := func(context.Context, string, string, string, string, string, int) (string, string, float64, error) {
+		return "o", "s", 0, nil
+	}
+	if runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, false, false, "", plan, execute) {
+		t.Fatal("goose plan was accounted as a success")
+	}
+	if run.Phase != agents.Failed || !strings.Contains(run.Err, "is refused in runner runs") || invoked() {
+		t.Fatalf("phase %q err %q invoked=%v", run.Phase, run.Err, invoked())
+	}
+}

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
@@ -34,6 +36,8 @@ type engineAdmission struct {
 	Allow    []string
 	Verify   string
 	Force    bool
+	// BudgetCapUSD is an EXPLICITLY requested dollar cap (0 = none asked for).
+	BudgetCapUSD float64
 	// Preadmitted skips only the verify-floor check, for a seam whose caller
 	// already admitted the same run with its real verifier.
 	Preadmitted bool
@@ -46,12 +50,20 @@ func admitEngine(a engineAdmission) (agents.TurnAgent, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.Preadmitted {
+		// The caller already admitted this exact route (with its real verifier
+		// and surface) before any worktree or run record existed.
+		return adapter, nil
+	}
+	if err := refuseUnverifiedSandboxEngine(a.Agent, a.Surface); err != nil {
+		return nil, err
+	}
 	if a.Phase == engineExecute {
-		if err := refuseToollessUnattended(a.Agent); err != nil {
+		if err := refuseDollarCapForCostlessEngine(a.Agent, a.BudgetCapUSD); err != nil {
 			return nil, err
 		}
-		if a.Preadmitted {
-			return adapter, nil
+		if err := refuseToollessUnattended(a.Agent); err != nil {
+			return nil, err
 		}
 		if err := validateAgentFlags(a.Agent, false, a.AllowWeb, a.Allow, nil, a.Verify, a.Force); err != nil {
 			return nil, err
@@ -72,6 +84,8 @@ type engineTurnSpec struct {
 	Allow    []string
 	// Preadmitted: see engineAdmission.Preadmitted.
 	Preadmitted bool
+	// BudgetCapUSD: see engineAdmission.
+	BudgetCapUSD float64
 }
 
 // engineTurn builds every provider turn the unattended seams run. It is the
@@ -88,7 +102,8 @@ type engineTurn struct {
 // it only affects the returned posture.
 func newEngineTurn(spec engineTurnSpec, claudeMode string) (*engineTurn, error) {
 	adapter, err := admitEngine(engineAdmission{Agent: spec.Row.Agent, Surface: spec.Surface, Phase: spec.Phase,
-		AllowWeb: spec.AllowWeb, Allow: spec.Allow, Verify: spec.Verify, Force: spec.Force, Preadmitted: spec.Preadmitted})
+		AllowWeb: spec.AllowWeb, Allow: spec.Allow, Verify: spec.Verify, Force: spec.Force, Preadmitted: spec.Preadmitted,
+		BudgetCapUSD: spec.BudgetCapUSD})
 	if err != nil {
 		return nil, err
 	}
@@ -150,4 +165,85 @@ func (e *engineTurn) Worker(dir, effort string, mem int) autopilot.TurnFunc {
 		}
 		return agents.UnattendedTurnWithAccount(ctx, e.adapter, e.spec.Project, dir, r.Model, e.effort(effort), task, resume, r.Account, r.accountHome)
 	}
+}
+
+// engineMechanismLine says, in plain words, what really confines an engine's
+// unattended worker. It is derived from the one posture table so the prompt an
+// owner confirms cannot claim a floor the engine does not have.
+func engineMechanismLine(agent string) string {
+	p := agents.PostureFor(agent, false, "bypassPermissions")
+	switch p.Enforcement {
+	case "deny_list":
+		return fmt.Sprintf("%s: every tool auto-approved (%s) behind the deny-by-name egress floor (best effort, a wrapper can slip past it).", p.Engine, p.ModeUsed)
+	case "agent_sandbox":
+		return fmt.Sprintf("%s: runs under its own native sandbox (mode %s). The claude deny-list floor does not apply; the --verify gate is required.", p.Engine, p.ModeUsed)
+	case "none":
+		return fmt.Sprintf("%s: NO sandbox and no tool floor (mode %s). Only the --verify gate guards it.", p.Engine, p.ModeUsed)
+	}
+	return fmt.Sprintf("%s: confinement is NOT verified (mode %s). Only the --verify gate guards it.", p.Engine, p.ModeUsed)
+}
+
+// printFanoutConfirm prints the confirmation header for a fan-out. An
+// all-claude roster keeps the original three lines byte for byte; any other
+// roster names each distinct engine's real mechanism instead.
+func printFanoutConfirm(engines []string, claudeLines [3]string, count, fanout int, scope string) {
+	allClaude := true
+	seen := map[string]bool{}
+	var distinct []string
+	for _, e := range engines {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" {
+			e = "claude"
+		}
+		if e != "claude" {
+			allClaude = false
+		}
+		if !seen[e] {
+			seen[e] = true
+			distinct = append(distinct, e)
+		}
+	}
+	if allClaude {
+		for _, l := range claudeLines {
+			fmt.Println(l)
+		}
+		return
+	}
+	fmt.Printf("\ncommandem: this runs %d UNATTENDED agents (up to %d at once)%s. Each runs in an isolated\n", count, fanout, scope)
+	fmt.Println("  worktree branch you review afterward. What confines each engine:")
+	for _, e := range distinct {
+		fmt.Println("  - " + engineMechanismLine(e))
+	}
+}
+
+// refuseUnverifiedSandboxEngine is owner decision D2 (2026-11-12). goose has no
+// sandbox and antigravity's confinement is unverified, so a fan-out or the
+// runner would multiply an unconfined worker. Autopilot (one watched run, with
+// its own disclosure) is unchanged.
+func refuseUnverifiedSandboxEngine(agent string, surface engineSurface) error {
+	if surface == engineSurfaceAutopilot {
+		return nil
+	}
+	n := strings.ToLower(strings.TrimSpace(agent))
+	var why string
+	switch n {
+	case "goose":
+		why = "goose has no sandbox (it can write outside the working directory)"
+	case "antigravity":
+		why = "Commandem has not verified what antigravity's sandbox confines"
+	default:
+		return nil
+	}
+	return fmt.Errorf("--agent %s is refused in %s runs: %s, and these runs would start several unattended workers. Run it one at a time with `commandem autopilot <project> <goal> --agent %s --verify <cmd>`, or use claude, codex or gemini here", n, surface, why, n)
+}
+
+// refuseDollarCapForCostlessEngine is owner decision D1 (2026-11-12). A dollar
+// cap on an engine that reports no cost could never trip, so it is refused
+// rather than accepted and left inert. Only an explicit cap is refused.
+func refuseDollarCapForCostlessEngine(agent string, capUSD float64) error {
+	if capUSD <= 0 || agents.PostureFor(agent, false, "").CostReported == "yes" {
+		return nil
+	}
+	n := strings.ToLower(strings.TrimSpace(agent))
+	return fmt.Errorf("--max-budget-usd: %s does not report what it spends, so a dollar cap could never stop it. Limit it with --max-turns instead", n)
 }

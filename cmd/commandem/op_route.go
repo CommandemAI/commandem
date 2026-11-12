@@ -384,6 +384,9 @@ func opValidateRouteAgent(agent string) error {
 	if err := refuseToollessUnattended(agent); err != nil {
 		return opRouteFailure("toolless_agent", err.Error())
 	}
+	if err := refuseUnverifiedSandboxEngine(agent, engineSurfaceFanout); err != nil {
+		return opRouteFailure("unverified_sandbox_agent", err.Error())
+	}
 	if strings.HasPrefix(strings.ToLower(agent), "api:") {
 		name, valid := provider.AgentProfileName(agent)
 		if !valid {

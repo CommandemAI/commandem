@@ -235,7 +235,8 @@ func roleEscalation(cfg registry.ProjectConfig, dir, verify string, mem int, all
 		if err != nil {
 			return "", "", 0, fmt.Errorf("super Profile: %w", err)
 		}
-		if err := validateAgentFlags(r.Agent, false, allowWeb, allow, nil, verify, false); err != nil {
+		if _, err := admitEngine(engineAdmission{Agent: r.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
+			AllowWeb: allowWeb, Allow: allow, Verify: verify}); err != nil {
 			return "", "", 0, err
 		}
 		fmt.Fprintln(os.Stderr, "commandem: worker requested escalation; running one super turn, then returning to worker")
