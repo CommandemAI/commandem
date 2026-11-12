@@ -167,3 +167,45 @@ func TestEngineTurnClaudeArgvIsByteIdenticalToTheDirectCalls(t *testing.T) {
 		}
 	}
 }
+
+func TestFleetRunRecordsTheRealPostureNotBlanketBypass(t *testing.T) {
+	roleFixture(t, "")
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ agent, mode, enforced string }{
+		{"claude", "bypassPermissions", "deny_list"},
+		{"", "bypassPermissions", "deny_list"},
+		{"codex", agents.UnattendedAgentMode, "agent_sandbox"},
+		{"goose", agents.UnattendedAgentMode, "none"},
+	} {
+		r, err := registerFleetRun(store, "role-fixture", "t", acrossRunOpts{kind: "orchestrate", agent: tc.agent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Mode != tc.mode || r.Posture == nil || r.Posture.ModeUsed != tc.mode || r.Posture.Enforcement != tc.enforced {
+			t.Errorf("agent %q: mode %q posture %+v, want mode %q enforced %q", tc.agent, r.Mode, r.Posture, tc.mode, tc.enforced)
+		}
+	}
+}
+
+func TestRunnerStampsPostureBeforeTheFirstTurn(t *testing.T) {
+	roleFixture(t, "")
+	fakeEngineBin(t, "codex")
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "posture-runner", Project: "role-fixture", Task: "t", Agent: "codex", Phase: agents.Planning}
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		return "p", 0, nil
+	}
+	execute := func(context.Context, string, string, string, string, string, int) (string, string, float64, error) {
+		return "o", "s", 0, nil
+	}
+	runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, false, "true", plan, execute)
+	if run.Posture == nil || run.Posture.Engine != "codex" || run.Posture.ModeUsed != agents.UnattendedAgentMode || run.Posture.Enforcement != "agent_sandbox" {
+		t.Fatalf("runner did not record the codex posture: %+v", run.Posture)
+	}
+}
