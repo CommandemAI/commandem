@@ -15,6 +15,7 @@ import (
 )
 
 func TestAuditFanoutDeadlineDoesNotCacheQuietSuccess(t *testing.T) {
+	t.Setenv("COMMANDEM_TEMP_ATTENTION", "1") // fixture projects live under a temp dir, which the needs-you count otherwise treats as ephemeral
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("COMMANDEM_WORKSPACE", "")
