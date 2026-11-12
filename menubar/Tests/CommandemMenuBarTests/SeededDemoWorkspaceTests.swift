@@ -109,10 +109,77 @@ final class SeededDemoWorkspaceTests: XCTestCase {
             try write("state/projects/" + slug + ".toml", "name = " + quote(name) + "\nworking_dir = " +
                 quote(workingDirectory ?? child("projects/" + slug).path) + "\nforge = \"none\"\n")
         }
+        func enableSimulation() throws {
+            try directory("simulators")
+            try directory("projects/harbor-desk/.simulation")
+            try directory("projects/harbor-desk/.simulation/state")
+            try directory("projects/harbor-desk/.simulation/state/projects")
+            try write("projects/harbor-desk/.simulation/state/agents.runner.stop", "stop\n")
+            for project in SeededDemoWorkspace.Context.projects {
+                let text = try String(contentsOf: child("state/projects/" + project.slug + ".toml"), encoding: .utf8)
+                try write("projects/harbor-desk/.simulation/state/projects/" + project.slug + ".toml", text)
+            }
+            let app = "application/Commandem Demo.app/Contents/MacOS/CommandemDemo"
+            try write(app, "owned app fixture never executed\n", mode: 0o700)
+            func artifact(_ relative: String) throws -> [String: String] {
+                ["path": relative, "sha256": try SeededDemoWorkspace.digest(child(relative))]
+            }
+            var simulators: [String: [String: String]] = [:]
+            for provider in ["claude", "codex", "gemini"] {
+                let relative = "simulators/" + provider
+                try write(relative, "owned simulator fixture " + provider + " never executed\n", mode: 0o700)
+                simulators[provider] = try artifact(relative)
+                environment["COMMANDEM_" + provider.uppercased() + "_BIN"] = child(relative).path
+            }
+            let binding: [String: Any] = ["schema_version": 1, "app": try artifact(app), "simulators": simulators]
+            let bytes = try JSONSerialization.data(withJSONObject: binding, options: [.sortedKeys])
+            try write("SIMULATION.json", String(decoding: bytes, as: UTF8.self))
+            environment["COMMANDEM_SEEDED_DEMO_SIMULATION"] = "1"
+            environment["COMMANDEM_SEEDED_DEMO_SIMULATION_SHA256"] = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            environment["COMMANDEM_HOME"] = child("projects/harbor-desk/.simulation/state").path
+            environment["COMMANDEM_SUPPORT_DIR"] = environment["COMMANDEM_HOME"]
+        }
         func validate(uid: uid_t = getuid(), digest: (URL) throws -> String = SeededDemoWorkspace.digest) throws -> SeededDemoWorkspace.Context {
             try SeededDemoWorkspace.Context.validate(environment: environment, foundationHome: home,
                 foundationTemporary: temporary, bundleIdentifier: bundleID, bundlePath: bundlePath,
                 info: info, uid: uid, cliDigest: digest)
+        }
+    }
+
+    func testSimulationAdmitsOnlyPinnedReplayAndWorkspacePrivateState() throws {
+        let fixture = try Fixture()
+        try fixture.enableSimulation()
+        let context = try fixture.validate()
+        XCTAssertEqual(context.root.path, fixture.root.path)
+        XCTAssertNotNil(context.simulation)
+        XCTAssertEqual(context.stateDirectory.path, fixture.child("projects/harbor-desk/.simulation/state").path)
+        let ordinary = try Fixture().validate()
+        XCTAssertNil(ordinary.simulation)
+        XCTAssertEqual(ordinary.stateDirectory.lastPathComponent, "state")
+        try fixture.write("simulators/claude", "changed after admission\n", mode: 0o700)
+        XCTAssertThrowsError(try context.simulation?.revalidate(environment: fixture.environment), "Admission is rechecked before startup")
+    }
+
+    func testSimulationRefusesChangedMissingAndWrongReplayBeforeAnyStart() throws {
+        for mutation in ["changed", "missing", "wrong"] {
+            let fixture = try Fixture()
+            try fixture.enableSimulation()
+            _ = try fixture.validate() // healthy precondition reaches the simulation boundary
+            if mutation == "changed" { try fixture.write("simulators/claude", "changed bytes\n", mode: 0o700) }
+            if mutation == "missing" { try FileManager.default.removeItem(at: fixture.child("simulators/codex")) }
+            if mutation == "wrong" { fixture.environment["COMMANDEM_GEMINI_BIN"] = "/usr/bin/true" }
+            XCTAssertThrowsError(try fixture.validate(), mutation)
+        }
+    }
+
+    func testSimulationRejectsOwnerStateAndMissingSelector() throws {
+        for mutation in ["state", "selector"] {
+            let fixture = try Fixture()
+            try fixture.enableSimulation()
+            _ = try fixture.validate()
+            if mutation == "state" { fixture.environment["COMMANDEM_SUPPORT_DIR"] = fixture.child("state").path }
+            if mutation == "selector" { fixture.environment.removeValue(forKey: "COMMANDEM_SEEDED_DEMO_SIMULATION") }
+            XCTAssertThrowsError(try fixture.validate(), mutation)
         }
     }
 
