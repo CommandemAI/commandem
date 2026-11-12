@@ -65,7 +65,6 @@ var builtins = []Spec{
 				{ID: "sonnet", Label: "sonnet"},
 				{ID: "opus", Label: "opus"},
 				{ID: "haiku", Label: "haiku"},
-				{ID: "fable", Label: "fable"},
 				// Exact pins, declaration version 2026-11-03. Each ID was
 				// read from Claude Code 2.1.317's own model catalog cache
 				// (cache/model-catalog/*-cc.json); none is guessed. The

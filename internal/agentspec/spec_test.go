@@ -273,7 +273,7 @@ func TestClaudeExactPinsAndEfforts(t *testing.T) {
 	for _, m := range claude.Models.Static {
 		ids[m.ID] = m.Label
 	}
-	for _, alias := range []string{"sonnet", "opus", "haiku", "fable"} {
+	for _, alias := range []string{"sonnet", "opus", "haiku"} { // fable is catalog-conditional (claude model catalog), not a static alias
 		if _, ok := ids[alias]; !ok {
 			t.Fatalf("alias %q missing", alias)
 		}
