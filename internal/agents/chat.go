@@ -429,8 +429,15 @@ type ChatOpts struct {
 	// Persona is the agent definition applied to this tab (claude only; see
 	// ChatPersona). nil = the exact prior argv.
 	Persona *ChatPersona
-	Model   string // claude --model; "" / "default" -> claude default
-	Effort  string // claude --effort low|medium|high; "" -> default
+	// PersonaNewConversation is the owner's explicit "start a new conversation
+	// with this persona" for engines that fix a persona at creation
+	// (Antigravity): a resume id whose conversation carries a different persona
+	// is dropped and history is not carried. Never inferred.
+	PersonaNewConversation bool
+	// personaArgs are the delivery flags a turn adds (set per turn, private).
+	personaArgs []string
+	Model       string // claude --model; "" / "default" -> claude default
+	Effort      string // claude --effort low|medium|high; "" -> default
 	// HandoffFromSession records the source conversation when this fresh chat's
 	// first turn succeeds. The context itself remains an ordinary, visible user
 	// message; these fields only preserve graph provenance locally.

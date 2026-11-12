@@ -79,6 +79,9 @@ type PersonaDelivery struct {
 	ThreadConfig          map[string]any
 	InjectItems           []map[string]any
 	ApprovalPolicy        string
+	// ProjectFiles are written under the project directory for ONE turn and
+	// removed after it (Antigravity's agent file, personadelivery_antigravity.go).
+	ProjectFiles map[string][]byte
 	// Refusal, when set, is a plain reason the turn must not run.
 	Refusal string
 }
@@ -86,7 +89,7 @@ type PersonaDelivery struct {
 // Active reports whether anything is delivered to the engine.
 func (d PersonaDelivery) Active() bool {
 	return len(d.Args) > 0 || len(d.OverlayFiles) > 0 || d.DeveloperInstructions != "" ||
-		len(d.ThreadConfig) > 0 || len(d.InjectItems) > 0
+		len(d.ThreadConfig) > 0 || len(d.InjectItems) > 0 || len(d.ProjectFiles) > 0
 }
 
 // ResolveArgs substitutes the overlay home into Args.
@@ -107,12 +110,14 @@ const (
 // nothing and has no label. An unknown engine is Role-only.
 func PersonaDeliveryFor(engine string, route PersonaRoute, p *ChatPersona) PersonaDelivery {
 	d := PersonaDelivery{Engine: engine}
-	if p == nil && engine != "codex" {
+	if p == nil && engine != "codex" && engine != "antigravity" {
 		return d
 	}
 	switch engine {
 	case "codex":
 		return codexPersonaDelivery(d, route, p)
+	case "antigravity":
+		return antigravityPersonaDelivery(d, route, p)
 	case "claude":
 		return claudePersonaDelivery(d, p)
 	case "gemini":
@@ -261,6 +266,13 @@ func personaRouteFor(engine string, opts ChatOpts, resumeID string) PersonaRoute
 	case "gemini":
 		r.Watched = GeminiApprovalEnabled(opts)
 		r.APIKey = GeminiKeyReady()
+	case "antigravity":
+		r.Resuming = resumeID != "" && resumeID != ResumeLatest
+		if r.Resuming {
+			if rec, ok := LookupPersonaRecord("antigravity", resumeID); ok {
+				r.PriorHash = rec.Hash
+			}
+		}
 	case "codex":
 		r.Watched = CodexApprovalEnabled(opts)
 		r.Resuming = resumeID != "" && resumeID != ResumeLatest

@@ -165,6 +165,43 @@ final class ChatTabPersonaTests: XCTestCase {
         XCTAssertFalse(ChatTabPersonaMenu.restartsForPersona(engine: "local"))
     }
 
+    // MARK: Antigravity fixes a persona at conversation creation
+
+    func testAntigravityPickNeverClaimsToApplyAndOffersTheNewConversation() {
+        let text = ChatTabPersonaMenu.feedback(dev, queued: true, engine: "antigravity")
+        XCTAssertTrue(text.contains("fixes a persona when a conversation is created"), text)
+        XCTAssertTrue(text.contains("history is not carried"), text)
+        XCTAssertFalse(text.contains("Applies on your next message"), "must not pretend it applied")
+        let cleared = ChatTabPersonaMenu.feedback(nil, queued: false, engine: "antigravity")
+        XCTAssertTrue(cleared.contains("keeps the persona this conversation was created with"), cleared)
+        let detail = ChatTabPersonaMenu.newConversationDetail(personaTitle: "Developer", engine: "antigravity")
+        XCTAssertTrue(detail.contains("history is not carried over") && detail.contains("Keeping this conversation"), detail)
+        XCTAssertTrue(ChatTabPersonaMenu.fixesPersonaAtCreation(engine: "antigravity"))
+        XCTAssertFalse(ChatTabPersonaMenu.fixesPersonaAtCreation(engine: "gemini"))
+        XCTAssertTrue(ChatTabPersonaMenu.restartsForPersona(engine: "antigravity"))
+    }
+
+    func testNewConversationChoiceIsAOneShotExportedOnlyWithAPersona() {
+        var env = ["COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION": "stale"]
+        ChatTabPersonaPrefs.export(into: &env, project: "P", preferenceKey: ns)
+        XCTAssertNil(env["COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION"], "a stale inherited value is removed")
+        ChatTabPersonaPrefs.setSlug("developer", project: "P", preferenceKey: ns)
+        ChatTabPersonaPrefs.setNewConversation(true, project: "P", preferenceKey: ns)
+        ChatTabPersonaPrefs.export(into: &env, project: "P", preferenceKey: ns)
+        XCTAssertEqual(env["COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION"], "1")
+        XCTAssertEqual(env["COMMANDEM_CHAT_PERSONA"], "developer")
+        env = [:]
+        ChatTabPersonaPrefs.export(into: &env, project: "P", preferenceKey: ns)
+        XCTAssertNil(env["COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION"], "consumed by the first start")
+        // Red control: the choice is not left behind by the tab, and the key
+        // is covered by the keep-on-reset class like the slug.
+        ChatTabPersonaPrefs.setNewConversation(true, project: "P", preferenceKey: ns)
+        let key = ChatTabPersonaPrefs.newConversationKey(project: "P", preferenceKey: ns)
+        XCTAssertTrue(SettingsWindowView.resetKeepPrefixes.contains(where: { key.hasPrefix($0) }))
+        ChatTabStore.purgePreferences(namespace: ns)
+        XCTAssertFalse(TestPrefsOverride.defaults.bool(forKey: key), "purged with the tab")
+    }
+
     func testQueueingAPersonaSwitchWithNoLiveChatIsANoOp() {
         XCTAssertFalse(ChatRegistry.shared.queuePersonaSwitch(project: "NoSuch", preferenceKey: "NoSuch\u{1}tab:9"))
     }
