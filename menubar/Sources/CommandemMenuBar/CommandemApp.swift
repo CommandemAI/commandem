@@ -804,22 +804,27 @@ struct CommandemApp: App {
         return AccentChoice(rawValue: accentName)?.color
     }
 
+    private var demoDisclosure: some View { DemoWorkspaceDisclosure(part: .whole) }
+
     @ViewBuilder private var mainWindowContent: some View {
         if SeededDemoWorkspace.active {
-            VStack(spacing: 0) {
-                HStack {
-                    Label("Harbor · Demo workspace", systemImage: "theatermasks")
-                        .font(.callout.weight(.semibold))
-                    Spacer()
-                    Text(SeededDemoWorkspace.context?.simulation == nil
-                        ? "Fictional projects · Real local planning and Git · Providers disabled"
-                        : "Simulated agents · no provider usage")
-                        .font(.caption)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Color.accentColor.opacity(0.12))
+#if DEBUG
+            if ProcessInfo.processInfo.environment["COMMANDEM_HARBOR_LAYOUT_COMPARISON"] == "ordinary" {
+                CommandemWindowView(model: model)
+                    .overlay(alignment: .bottomTrailing) { demoDisclosure.fixedSize() }
+            } else if ProcessInfo.processInfo.environment["COMMANDEM_HARBOR_LAYOUT_COMPARISON"] == "legacy" {
+                // Isolated negative control for the old nested-navigation defect.
+                VStack(spacing: 0) { demoDisclosure; CommandemWindowView(model: model) }
+            } else if DemoWorkspaceDisclosure.comparison == "inset" {
+                // Negative control for an outer inset covering project controls.
+                CommandemWindowView(model: model)
+                    .safeAreaInset(edge: .top, spacing: 0) { demoDisclosure }
+            } else {
                 CommandemWindowView(model: model)
             }
+#else
+            CommandemWindowView(model: model)
+#endif
         } else {
 #if DEBUG
         if WindowReuseNativeProbe.active {
