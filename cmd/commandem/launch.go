@@ -128,6 +128,11 @@ func cmdLaunch(cmd *cobra.Command, args []string) int {
 // int is a process exit code, non-zero when the request itself is refused.
 func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.Launch, int) {
 	var zero launch.Launch
+	originSignal, originErr := originSignalFlag(cmd)
+	if originErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", originErr)
+		return zero, 2
+	}
 	fl := cmd.Flags()
 	agentFlag, _ := fl.GetString("agent")
 	modelFlag, _ := fl.GetString("model")
@@ -359,6 +364,9 @@ func buildLaunch(cmd *cobra.Command, pattern, missionRaw, via string) (launch.La
 	}
 
 	argv := []string{"commandem", via, "--mission", missionRef}
+	if originSignal != "" {
+		argv = append(argv, "--origin-signal", originSignal)
+	}
 	switch {
 	case agentFlag != "":
 		argv = append(argv, "--agent", agentFlag)

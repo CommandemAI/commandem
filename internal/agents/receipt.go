@@ -57,6 +57,8 @@ func (e EvaluationReceipt) MarshalJSON() ([]byte, error) {
 }
 
 type Receipt struct {
+	// OriginSignal identifies the health signal this work was staged to fix.
+	OriginSignal string `json:"origin_signal,omitempty"`
 	// Posture is the engine posture the run actually used (additive).
 	Posture *EnginePosture `json:"posture,omitempty"`
 	Agent   string         `json:"agent,omitempty"`

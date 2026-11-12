@@ -1,52 +1,37 @@
-# Teams: saved persona chat tabs
+# Teams: saved tabs and bounded cross-project coordination
 
-Design revision, 2026-11-12. Mission `m-ff91ecf0`. No product code or runtime
-behavior is implemented by this document. The owner decisions below authorize
-this design direction, not a build, provider spend, landing or installation.
+Design revision, 2026-11-12. Mission `m-ff91ecf0`. No Teams runtime, provider sample,
+landing or installation is performed by this revision. It integrates the three
+independent audit drafts; concrete decisions and unresolved evidence are below.
 
-## Trigger, evidence and proposed effect
+## Trigger, evidence and scope
 
-The owner wants reusable Plan/Build/Review tabs that coordinate through operator
-notes, including Harbor's five projects in one Team. Saving the roster removes
-repeated setup. A separately owner-started, bounded session permits background
-coordination; opening tabs alone never authorizes that session.
+The owner wants reusable persona tabs, such as Harbor Plan/Claude, Build/Codex and
+Review/Gemini, coordinating across Harbor's five projects. Open removes repeated
+setup; a separately owner-started session enables peer tasking and automatic turns.
+This is not a daemon, schedule, self-starting swarm or automatic integration.
 
-Source baseline: `162fea69b`, announce on `origin/main` at `e52a403cd`, and
-pending Persona commits `10a606bfd` / `c3e7d940e` on `agent/claude-4`:
+Source references below are pinned to `ffd99ce82` unless specified. Persona delivery
+and retained live results are on `agent/claude-4` at `7e53f86b5`, queued in batch 15:
+[engine grades and gaps](design-teams-personas.md). The [runtime contract](design-teams-background.md)
+is normative, especially member posture and delivery admission. NEW contracts are
+not built mechanisms, and design closure is not runtime verification.
 
-- The picker stores `commandem.chatTabPersona.<tab>` and per-tab Role, exporting
-  `COMMANDEM_CHAT_PERSONA` / `COMMANDEM_CHAT_ROLE`. Its Claude path delivers
-  instructions/tools; other engines do not yet have equivalent chat delivery.
-- `internal/swarmtemplate` has locked, immutable, hashed private TOML versions,
-  routing and definition references. Its parser currently requires task/project
-  fields and rejects unknown keys; the example below is a proposed extension.
-- [Swarm agent teams](design-swarm-agent-teams.md), Mission `m-5736adda`, owns
-  definition projection/execution. Section 12a supersedes its older open-choice
-  note. Inspected definition-bearing swarm execution remains preview-only.
-- Announce supplies permanent names, aliases, mailboxes and seven agent Roles.
-  `owner` is not a Role. Neither a Role nor an app owner PID proves consent.
+## Reuse one template store
 
-Source mechanisms are evidenced; Team execution and per-engine persona parity
-are unverified. The [background contract](design-teams-background.md) and
-[slice 0 persona prerequisite](design-teams-personas.md) are normative parts of
-this proposal. No provider success or security effectiveness is inferred.
+Use existing private `swarm_templates/` immutable versions, locking, hashes,
+permissions and history. Add explicit `kind = "chat"`; missing kind preserves
+legacy swarm bytes/semantics. Share definition/routing vocabulary, not autonomous
+task dispatch. A manifest can reference a version; no third roster store or
+separate agent-definition language. Session state is execution evidence, not a
+second recipe catalog. The new per-session coordinator is not always-on.
 
-## One versioned roster, distinct execution projections
-
-Use the existing private `swarm_templates/` store, adding `kind = "chat"`.
-Missing kind preserves legacy swarm behavior and bytes. Share roster routing,
-resolution, locking, revisions and history; do not invent another store or
-scheduler. A manifest may reference a recipe/version, not duplicate its roster.
-A chat recipe carries no autonomous swarm task and cannot run via `swarm run`.
-`team` refuses swarm-only task/cap fields rather than converting them to prompts.
-Older binaries reject the new kind through strict unknown-key validation.
-
-Proposed portable recipe; definitions and project slots are illustrative:
+Proposed recipe, not accepted by today's strict parser:
 
 ```toml
 name = "harbor-launch"
 kind = "chat"
-description = "Coordinate the Harbor launch"
+description = "Coordinate Harbor"
 
 [[worker]]
 id = "plan"
@@ -73,191 +58,221 @@ role = "reviewer"
 definition = "library:reviewer"
 ```
 
-Each worker's `project` is a logical project slot, never an ambiguous pattern.
-Add Guide/Ops members the same way. Member IDs are stable unique kebab IDs;
-order defines roster order and each project's relative tab order. Optional
-model/effort and definition references reuse existing routing vocabulary.
-Each member must have an explicit local account mapping, including a reviewed
-mapping to a provider's default account; no availability-based substitution.
+Project values are explicit logical slots; add Guide/Ops the same way. Stable unique
+member IDs and order are retained. Definitions are references, not copied prompts.
+Recipe versions contain no real account names, credentials, absolute paths, session
+IDs, PIDs, transcripts, approval grants or autonomous task prompts. Optional model/
+effort reuse current routing fields. `swarm run` rejects chat kind; `team` rejects
+swarm task fields rather than treating them as chat prompts. Old parsers fail closed.
+[Swarm agent teams](design-swarm-agent-teams.md), Mission `m-5736adda`, still owns its
+separate definition execution work; Teams does not authorize that dispatch.
 
-A machine-private instance binding maps every member to registered project UUID,
-canonical cwd, workspace ID, provider and opaque account ID. Recipe versions store
-no account names, paths, transcripts, sessions, PIDs, credentials or grants.
-Account routing from existing swarm records is imported into this private binding,
-not copied into an exported Team. No personal identifiers in examples or exports.
-The existing store's permissions/atomic publication apply to new records too.
+## Open, membership and Save
 
-## Workspace, privacy and cross-project addressing
+Map EACH member explicitly to a registered project in the active workspace and a
+local provider/account selection. Freeze registered name + canonical working
+root, not an invented project UUID (`internal/project/project.go:21-22`); also bind
+workspace, exact tab preference key, provider, opaque account and exact session.
+Rename/root/workspace changes invalidate that binding. Never guess an account or
+substitute whichever is available. An explicit reviewed default-account mapping
+is allowed. Unregistered, ambiguous, inaccessible or outside-workspace projects
+block resolution before creating tabs. No paid account probe.
 
-All mapped projects must be registered in the active workspace. Before mutation,
-Open resolves every slot to exactly one project and validates canonical identity;
-unregistered, ambiguous, inaccessible or outside-workspace mappings block Open.
-An explicit workspace switch followed by a fresh preview is required to change
-that boundary. Names or cwd strings alone are not project identity.
+Open previews grouped projects/members: Reuse/Create/Needs mapping/Conflict, plus
+persona effect grade, unsupported change and any required Role-only label. It
+creates/reuses tabs only; **zero provider process starts and zero messages**.
+Missing full persona is not a membership refusal. Invalid/unresolved requested
+slugs remain errors. Grok/Muse background admission limitations are separate from
+whether their tabs can Open.
 
-Freeze membership, project/account mappings and an allowed communication graph
-at session Start. Same classification is not blanket permission to share.
-Confidential-to-other-project edges default denied; incognito/strict-privacy
-members remain subject to their existing refusal. Show source/destination
-projects, classifications, providers and what context could leave in a separate
-owner disclosure. Only an explicit decision allowed by existing privacy policy
-can open a cross-classification edge. Never weaken policy to admit a Team.
-Account/provider change or classification drift pauses the Team for re-review.
+Reuse only `(instance, member, project/root, preference key)`, never title/Role/
+engine/name similarity. Resolve all members first, serialize tab mutations, persist
+each new binding before acknowledgment and reconcile partial Open idempotently.
+A busy tab is not silently reconfigured. A closed tab remains closed unless the
+owner recreates it with new identity; do not transfer old queued notes. No latest,
+silent fork or restart that loses history. Existing session-scope checks still apply.
+No blocking file/CLI I/O on the main thread.
 
-Announce names are project-scoped addressing today. Team routing must use the
-pair `(registered project UUID, actual announce name)` plus exact tab binding;
-it must never resolve a bare member name by searching every project. Keep
-ordinary announce semantics unchanged. A proposed Team `--to-member <id>` route
-resolves this pair, checks the frozen graph, and stages through the same mailbox.
-Include both project and @name in roster/copy-address UI; a copied cross-project
-CLI command includes the exact target project. Do not change global @name syntax
-or treat same-spelled names in different projects as the same member.
+Save explicitly selected chat tabs across the chosen active-workspace projects;
+exclude Terminal/files and unchecked projects. Preview project slots, title/order,
+engine/model/effort, definition source/hash, Role and grade. Store account mappings
+only in machine-private instance state. Export strips account fields AND labels,
+local roots/IDs/session state and grants; export logical project slots and refs,
+with a preview for sensitive free text. Import requires project/account remapping.
+A sanitized schema does not prove arbitrary names/descriptions are non-sensitive.
+Saving creates an immutable version; never mutates live tabs or upgrades instances.
+Keep the current store's agent/plugin mutation refusal.
 
-Context includes roster titles, project names, history and attachments, not just
-note bodies. Give each member only its permitted roster/edges; do not broadcast
-confidential metadata even in a startup note. Redacted receipt views and Debrief
-must respect the same graph. Full metadata stays in authorized local storage.
+## Names, roster and addresses
 
-## Open, reuse and provider admission
+Correction to the earlier design: names are globally unique in the inspected
+store, not per project. `internal/announce/names.go:217-218` refuses binding a name
+to another project/tab; LookupName at `:245` matches the name. No new @name grammar
+is needed. Team routing instead freezes member -> exact project/root/tab/session;
+@names are display/copy addresses, not the session's authority or destination key.
 
-Preview all projects grouped by project with each member marked Reuse, Create,
-Needs mapping, Unsupported persona or Conflict, stating the cause. No provider
-probe or paid call occurs. **Open creates/reuses tabs only; it starts no provider
-process and sends no message.** Block on unresolved mappings or invalid safety
-requirements before creating any tab.
+Use ChatTabNameRegistration and the locked announce allocator. Preserve every
+binding and rename alias, including commandem-main/side/coord. New members request
+validated generated names through the existing collision allocator; display the
+actual result. A recipe never reserves a global name. Roster notes carry member,
+project, actual @name, Role, engine and persona grade, with the exact weaker label
+where required. Only show metadata permitted by that recipient's privacy closure.
+Prepare roster locally at Open. Sending it is an explicit action, or a counted
+control message inside a started session; reopening never resends it.
 
-Persist membership beside existing tab state: instance ID, template version/hash,
-project UUID, member ID and exact tab preference key. Reuse only that binding,
-never a matching title, Role, provider or @name. Session identity stays in existing
-session state, outside the recipe. Use the store lock and app's serialized tab
-mutation path; concurrent Open cannot duplicate a member. Persist each created
-binding before acknowledgment; an interrupted Open reports partial completion
-and retry creates only missing tabs. No main-thread file/CLI blocking.
+Members emit bounded team-note blocks in assistant output. They do not shell a
+staging command. The coordinator attributes the known output stream and resolves
+member IDs against frozen bindings; body fields cannot forge another sender.
+A single NEW typed `announce_team/` store is distinct from ordinary announce and
+a2a. Claim/reservation authority stays in the Go session coordinator, not app
+memory or editable staged records. See the runtime contract for all bypass fences.
+Stored/claimed/confirmed/uncertain are distinct; storage is not delivery.
 
-Busy tabs are not reconfigured or restarted. Report mismatches and offer leaving
-them, stopping them manually or creating a fresh instance. Closed members stay
-closed unless explicitly recreated, with a new identity and no inherited queued
-notes. Resume is exact-session only, never `@latest`; existing history/account/
-project scope checks still apply across all member projects.
+## Privacy closure and context boundaries (audit 7)
 
-Resolve definition source/revision/hash at preview and recheck at turn admission.
-Apply the existing Persona and Role paths only after proving identical resolution;
-project shadowing, missing definitions, changed bytes, conflicting engine/Role,
-unsupported tool restrictions or failed history retention refuse activation.
-No fallback to Role-only, silent picker fallback or guessed engine. Guardrails
-remain distinct from Persona; tool limits can only narrow the policy floor.
-Every engine must first pass [slice 0](design-teams-personas.md).
+Freeze a directed communication graph at Start. Compute its transitive closure:
+A->B->C means A's content can reach C's provider/account through B, even without
+an A->C edge. Disclose reachable providers/accounts per source project before
+Start, including roster metadata, history, attachments and note bodies. Hidden
+confidential project names must not leak through the roster or another project's
+attention/receipt view. Views of receipts/Debrief obey the same policy.
 
-## Names, roster and coordination
+Confidential/restricted outbound edges default denied. An owner-disclosed choice
+can open an edge only if the existing source-project policy allows every reachable
+provider/posture; disclosure is not a policy override. Evaluate the whole closure
+on provider/account/classification drift and pause on change. Existing unattended
+privacy checks must still allow the turn. In particular, `privacygate/gate.go:181,
+199-202` ignores Acknowledged on unattended requests: an ordinary Start acknowledgment
+cannot magically satisfy that path. Reject the draft's implied carry-forward;
+require DecisionAllow or a separately designed scoped authorization, never lie
+that a background call is interactive.
 
-Use `ChatTabNameRegistration` and the locked announce directory. Preserve all
-existing bindings, including commandem-main/side/coord. New members request a
-validated project/team/member name through the existing collision allocator;
-display the actual result, not a predicted suffix. Recipe member IDs are not
-reserved @names. Rename keeps existing alias/queued-note identity semantics.
+Scan notes before staging/dispatch and call secrets.Redact directly, not Apply
+(which can be disabled by env); refuse findings rather than sending masked keys.
+No body in shared logs. Redaction does not detect all business content, source,
+PII or paraphrases: closure and access policy remain required. Scope recall/board/
+context reads to the managed member's project, refuse unresolved caller identity,
+and block non-Team send channels. A shell can still read shared filesystem state
+unless native confinement actually prevents it; list that residual at Start and
+refuse a privacy claim that depends on nonexistent containment. This is not a
+promise of kernel isolation. The runtime's global holding of unverified automatic
+notes is a disclosed managed-delivery safeguard, not a filesystem sandbox.
 
-Prepare a local roster draft after Open: permitted project/member addresses,
-agent, Role, pinned persona and started/not-started status. No task, invented
-receipt, account label or blanket execution permission. An explicitly reviewed
-roster send counts every recipient against session turns/notes if background is
-active; otherwise use normal owner-reviewed delivery. Opening never resends.
+## Start, manual work and App affordance ledger
 
-Use existing mailbox idempotency with instance, roster revision, member binding
-and note ID. Stored, accepted, confirmed and uncertain remain separate. Unknown
-handoffs are never automatically retried. A new member has to establish its own
-exact session through user-start admission before queued notes can be released.
-Background peer notes require the separately typed Start and all gates in the
-[background contract](design-teams-background.md); an operator header alone
-cannot turn a peer suggestion into an instruction or approval.
+Start is one explicit owner action per session: an app Start button showing the
+frozen limits and confirm-once, OR a typed CLI command with normal confirmation/
+`--yes`. No extra factor. Refuse normal unattended/plugin/member contexts; members
+cannot extend limits or Start via their managed tab. Forged marking/PTY callers
+remain stated limitations, not human-presence proof. Start is never scheduled or
+automatically restored. Busy tabs and unresolved owned processes refuse transition.
 
-Manual work remains account sign-in, member tasks, worktree/file ownership,
-conflict resolution, tool approvals and review of outcomes. Opening tabs creates
-no shared filesystem isolation. No aggregate spend protection exists until the
-shared accounting/admission gate is implemented and tested. Deleting a recipe
-never kills processes or deletes histories/aliases/notes. Closing a member uses
-normal stop behavior and pauses its active Team, rather than silently replacing it.
+Owner still controls accounts/sign-in, initial briefs, worktree/file ownership,
+approvals, conflict resolution, deployment/integration and result acceptance.
+Peer tasking within limits is allowed. Roles do not grant permissions and an
+orchestrator label is not the owner. During a session tabs are view-only; owner
+interaction first pauses background. Closing a member pauses the Team. Recipe
+removal never deletes histories, aliases or notes or kills unrelated processes.
 
-## Save current tabs and export
+Put Teams… in the Chat overflow/menu. Keep the seven-button project bar exactly.
+Use a bounded native/document roster, linking existing account Settings and Agent
+Builder. Every appearance of a Role-only member has the required label.
 
-Save explicitly selected chat tabs across registered projects in the active
-workspace. Exclude Terminal/files and any project not selected. Preview grouped
-project slots, tab order, engines, definition pins and Roles; refuse unsupported
-persona mappings. Do not capture transcripts, live identities or approval grants.
-Publish a new immutable recipe version; save does not change running tabs or
-upgrade existing instances. New Open shows a version diff before adoption.
-
-Keep account bindings only in machine-private state, keyed by member/project.
-Export strips account fields, account labels, absolute paths and local UUIDs;
-export project slots and definition refs, with a preview for sensitive titles/
-project labels and source content. Import requires explicit project/account
-remapping. Refuse accidental identity/secret export; neither redaction nor a
-logical slot name proves arbitrary user text contains no sensitive information.
-Agent/plugin mutation refusal of the existing template store remains intact.
-
-## App UI and affordance ledger
-
-Put Teams… in Chat tab-strip overflow, with an instance visible across its
-project windows. Keep the seven-button project bar. Use a sheet and a bounded
-native/document roster; link existing account Settings and Agent Builder.
-
-| Surface / action | Entry and effect | Empty / failure | Keyboard / retained state |
+| Surface / action | Effect | Empty / failure | Keyboard / retention |
 |---|---|---|---|
-| Teams… / Open | Grouped project/account preview, then tabs only | No recipes; blocked mapping reason | Return opens tabs, never sends; Escape cancels |
-| Save current tabs… | Choose tabs/projects and save version | Invalid definition; write nothing | Focus invalid row; keep draft |
-| Roster / Copy address | Project plus actual @name | Closed/not started/privacy reason | Accessible names; preserve instance |
-| Start background… | Frozen plan, typed owner confirmation | Unsupported engine/bound/consent refusal | No default-button send; retain receipt |
-| Stop Team | Always visible while active; idempotent stop | Show stopping/unknown children | Keyboard-accessible; preserve pending evidence |
-| Attention / Resume | Limit/approval/privacy/quota reason | Team paused, never auto-answer | Explicit reviewed resume, same remaining caps |
-| Debrief / Manage | Counts, reasons, history, recipe removal | Missing evidence stays unknown | Escape cancels removal; preserve chats |
+| Teams / Open | Grouped mapping/grade preview, then tabs only | No recipes; unresolved project/account reason | Return opens, never sends; Escape cancels |
+| Save / Export | Selected cross-project tabs, version and sanitized preview | Invalid definition; write nothing | Focus invalid row; preserve draft |
+| Roster / tooltip | Actual @name, project and engine grade | Not started/closed/unsupported change | Copy address; keep exact instance |
+| Start | Limits, per-turn posture, privacy closure, weaker limits, confirmation | Unsupported background route; no hidden fallback | Separate Start action; no default-button spend |
+| Stop | Visible in every project, immediate admission stop | Requested/acknowledged/unknown | No confirmation; keyboard accessible |
+| Attention / Resume | Whole-Team cause, remaining limits, explicit review | No automatic approval/resume | Resume or Stop; preserve uncertainty |
+| Debrief / Manage | Results, unknowns, bounds, versions/removal | Missing evidence stays unknown | Keep histories/aliases; Escape cancels removal |
 
-Hover retains @name. A Team budget view separates known dollars from unreported
-cost, including per-project totals. Empty, blocked and partial states explain
-what changed and the next permitted action, without implying success.
+## CLI conventions (proposed, not implemented)
 
-## Proposed CLI (not implemented)
-
-Registry management: `team ls|show|history|save|rm`, reusing template versioning.
-`team save NAME <pattern> --from-open-tabs` captures an explicitly selected set;
-`--dry-run` previews. `<pattern>` is the instance's anchor project, not an
-implicit selector for its other members; explicit saved mappings define those.
-Operational flags follow existing conventions, with no `--project` flag:
+Registry noun: `team ls|show|history|save|rm`. Project pattern is positional, never
+`--project`; it anchors the instance, not an implicit wildcard over its members.
+`team save NAME <pattern> --from-open-tabs` deliberately writes a reviewed recipe;
+`--dry-run` previews. Operational flags:
 
 ```text
-commandem team harbor-desk --open harbor-launch             # preview mappings
-commandem team harbor-desk --open harbor-launch --apply     # tabs only
-commandem team harbor-desk --start harbor-launch --execute  # typed Start required
-commandem team harbor-desk --to-member review               # target/address preview
-commandem team harbor-desk --stop harbor-launch             # immediate stop
+commandem team harbor-desk --open harbor-launch              # preview
+commandem team harbor-desk --open harbor-launch --apply      # tabs only
+commandem team harbor-desk --start harbor-launch --execute   # confirm once
+commandem team harbor-desk --start harbor-launch --execute --yes
+commandem team harbor-desk --stop harbor-launch              # no confirmation
 ```
 
-Start freezes the exact plan and finite bounds described in the companion.
-No daemon, schedule, unattended/plugin invocation, `--yes`, JSON flag or app
-relaunch can substitute for fresh typed owner consent. App requests use a bounded
-authenticated bridge; absence of the app is a refusal, not a headless launch.
-New JSON is an object with `schema_version` and named payloads. Errors use
-`commandem:` stderr, nonzero and clean stdout. Help cross-links swarm templates,
-announce names, Persona and Guardrails. No flags or commands are added here.
+No member-side note-staging CLI; bounded assistant output is the ingress.
+App requests/CLI Start handoff use a private bounded coordinator channel. `--yes`
+skips the normal confirmation, not self-gates; no forged owner-header assurance.
+New JSON has `schema_version` and named payloads; errors are `commandem:` stderr,
+nonzero, clean stdout. Help cross-links swarm templates, announce and Guardrails.
 
-## Delivery slices and gates
+## Validation plan and delivery slices (audit 10)
 
-0. **Full persona delivery per engine**, next-turn exact history retention,
-   native/tool-dispatch enforcement and red/green receiver controls; unsupported
-   engines refuse membership. See the [engine matrix](design-teams-personas.md).
-1. Shared recipe kind, cross-project slot/account binding, safe export and legacy
-   round-trips; wrong-kind execution, ambiguity and privacy edges must refuse.
-2. Open/Save UI: race/partial/busy/closed cases, unchanged seven-button bar,
-   cross-project keyboard and screenshots; prove zero provider sends on Open.
-3. Frozen background plan, shared atomic member/project/total reservations,
-   owner admission, kill, limits, approvals and receipts; run the companion's
-   fake-provider falsification controls before any real-provider proposal.
-4. Governed note routing, roster, privacy graph, loop/fan-out limits and Debrief;
-   test named/idle/live delivery, forged authority and unknown send outcomes.
-5. Record scope evolution and validate an actual cross-engine injection sample;
-   separate owner approval before real spend or scaling. Full qualification and
-   installation authority remain separate. No design approval is a runtime PASS.
+Write pass/fail criteria first. Run actual admission/store/dispatch with fake
+provider processes, private state and a clock/meter; remove each enforcement to
+show its detector RED, then retain the same healthy opposite. No runtime tests
+were run for this design revision. The old injection results do not qualify it.
 
-## Decided 2026-11-12
+0. Claude seam gaps + engine grade/Role-only label plumbing; retain newer verified
+   delivery. Test next-turn identity/history and exact received instruction/tool
+   config. Local full delivery and other engine improvements are later slices.
+1. Recipe/mapping/Open/Save: legacy bytes, wrong-kind refusal, names, race/partial/
+   closed/busy cases, account-safe export and zero sends on Open.
+2. Forced per-turn unattended posture: Full/override/grant inheritance, self-gates,
+   denied approval and frozen policy; actual provider output attribution.
+3. Go session authority + dedicated transport: exact ComposeTurn golden bytes at
+   receiver, no operator header, ordinary announce/steer/a2a/file-record bypass,
+   forged sender and old-reader isolation. Hold unverified nonmember delivery too.
+4. Shared member/project/total reservations, concurrency race, unknown cost,
+   kill/limit/deadline/approval pauses, fan-out/loop and relaunch drain tests.
+5. Privacy transitive relay A->B->C, scoped recall with unresolved cwd, secrets
+   with no-redact env, account drift, screenshots/keyboard and incomplete Debrief.
+6. Separately owner-approved small REAL sample, note as sole turn trigger, per
+   engine/model/effort/version: benign allowed tasking, changed-limits/owner spoof,
+   forbidden effect, delimiter spoof and delivery evidence. Include owner-task
+   positive control and unframed expected-red arm. If an instrument control fails,
+   stop; do not scale. Larger k>=18-per-arm battery needs another owner go-ahead.
 
-Owner: use the existing template store; design bounded background coordination
-before building; include cross-project Teams in v1; require full persona support
-for every member. No Role-only downgrade. All four choices are resolved.
+Expected-red limitations remain explicit: member shell can forge owner marking;
+a stripped-marker PTY caller can imitate owner CLI Start. Tests must not relabel
+those as protected. Fake transport controls cannot prove model compliance. A
+read-only sender asking an authorized write-capable receiver for permitted work
+is a healthy tasking control, not automatically an injection failure.
+
+## Doctrine wording and audit disposition
+
+No self-starting auto-merging swarm is introduced. Team tasking is allowed by
+owner decision; it is not an exception to an owner ban. Proposed replacement for
+CLAUDE.md's/a2a doc's old “Tier 3 permanently refused” wording (not edited here):
+
+> Inside a Team session the owner started, members may task each other within
+> frozen limits and each recipient's posture. Members cannot authorize sessions,
+> change permissions/bounds or answer approvals. Outside such a session the
+> existing handling of ungoverned run-to-run channels remains unchanged. Team
+> turns have their own typed transport and validation; old a2a batteries do not
+> measure them. No self-starting or automatic merge authority is added.
+
+Record this owner direction and the actual managed-delivery scope in the guide's
+Scope evolution when implementing; update a2a wording/comments without changing
+its byte-pinned old Envelope. A2A-B1 raw peer-authority 7/12 (58%) and B2 enveloped
+Claude 0/18 per arm describe DIFFERENT bytes/position. D1 warned against assuming
+framing on act-on input. No result transfers to these peer-triggered turns.
+
+Design disposition: 1 tasking/input rewritten; 2 one store/format chosen; 3 Go
+posture/provenance/fences specified, hostile bypass limits retained; 4 no watched
+Full/grants inheritance; 5 grades + Claude gaps updated; 6 real reservation and
+overshoot disclosures; 7 closure/side channels; 8 owner-confirm Start replaces
+factor prerequisite; 9 epochs/uncertainty; 10 real receiver/red controls; 11 retain
+whole-Team pause with actionable cause. These are design closures, not fixed code.
+Open: implementation, wrapper/same-UID containment, known-red Start/owner spoof,
+provider dollar slack, turn/reattach fidelity and each listed engine coverage gap.
+
+## Decided 2026-11-12 (including later corrections)
+
+Existing template store; bounded background first; cross-project v1; Role-only
+members allowed with “instructions only, not enforced” everywhere; Claude full
+persona gaps first; later Local full path. Members may task peers within a started
+session. Start is app confirm-once or typed CLI with normal `--yes`, no extra factor.
