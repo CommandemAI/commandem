@@ -185,6 +185,23 @@
       },
       "type": "object"
     },
+    "persona": {
+      "properties": {
+        "role": {
+          "enum": [
+            "orchestrator",
+            "developer",
+            "debugger",
+            "reviewer",
+            "planner",
+            "tester",
+            "researcher"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "properties": {
       "properties": {
         "artifact": {

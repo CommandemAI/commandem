@@ -228,6 +228,15 @@
     "cmd-only",
     "passthrough"
   ],
+  "agentdef_persona_roles": [
+    "orchestrator",
+    "developer",
+    "debugger",
+    "reviewer",
+    "planner",
+    "tester",
+    "researcher"
+  ],
   "permission_states": [
     "not_needed",
     "prompt_on_use",

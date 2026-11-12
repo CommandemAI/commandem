@@ -322,3 +322,30 @@ immutable `docs/owners-eye-persona.toml` draft):
 A per-project instance (`.commandem/agents/<slug>.toml`, written via
 `agents --create --template`) and a Swift team-status surface remain
 future work.
+
+## Role personas (persona.role)
+
+Mission m-ad137ec2 (t-33230cfa) adds an optional `[persona] role = "..."`
+table to `commandem.agent` v1: the agent's declared TEAM ROLE, one of
+`orchestrator`, `developer`, `debugger`, `reviewer`, `planner`, `tester`,
+`researcher` (exact lowercase; an unknown id fails validation naming the
+valid ones; absent is fine). It is commandem-only (class cmd-only, never
+exported to Managed Agents) and distinct from `routing.role`, which picks a
+model binding through `commandem roles`. The ids are shared with the app's
+role mascots and operator-note cards. `commandem agents <project> --json`
+reports it per project definition (`definitions[].persona_role`) and per
+compiled engine file (`agents[].persona_role`); `agents --templates --json`
+reports it per template.
+
+| role | built-in template | origin |
+|---|---|---|
+| orchestrator | `commander` | existing, role added |
+| developer | `developer` | new |
+| debugger | `debugger` | new (reproduce first, causal) |
+| reviewer | `fable` | existing adversarial auditor, role added |
+| planner | `planner` | new (read-only, proposes roadmap changes) |
+| tester | `tester` | new (read-only, owner's-eye checks); `owners-eye-doctor` also declares tester |
+| researcher | `research-lead` | existing (preregister, validate on a sample), role added |
+
+`feedback-triager` and `release-manager` declare no role: neither is one of
+the seven, and a forced mapping would mislabel the note card.
