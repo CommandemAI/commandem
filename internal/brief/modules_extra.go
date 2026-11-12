@@ -53,24 +53,34 @@ var extraModules = []extraModule{
 			"Emit a block only for a real choice, not for open-ended questions that need a typed answer.",
 	},
 	{
-		ID: "workbench", Heading: "Isolate concurrent repository work in agent workbenches", DefaultOn: true,
+		ID: "workbench", Heading: "Isolate concurrent repository work in a small pool of workbenches", DefaultOn: true,
 		get: func(c *ModuleConfig) *Toggle { return &c.Workbench },
 		Body: "Before changing files in a tracked repository, check `commandem workbench ls <project>`. " +
-			"When another agent or session may be working in the repository, make every implementation " +
-			"change in your own durable workbench rather than the primary checkout:\n\n" +
-			"- Create it once with `commandem workbench new <agent> <project>`, then work from the " +
-			"directory reported by `commandem workbench ls <project>`.\n" +
-			"- Keep the primary checkout as the integration lane. Do not create or leave new source or " +
-			"test files there while concurrent work is possible.\n" +
-			"- Commit one coherent unit in the workbench and immediately run `commandem workbench land " +
-			"<agent> <project>` so the agent branch returns to trunk. For a single-task workbench, land " +
-			"with `--rm` so it is removed once landed; `commandem workbench prune` lists leftovers.\n" +
+			"When another agent or session may be working in the repository, make implementation " +
+			"changes in a workbench rather than the primary checkout, and REUSE a small fixed pool of " +
+			"workbenches instead of creating one per task:\n\n" +
+			"- Take a slot with `commandem workbench take <provider> <project>`: it returns a free " +
+			"`<provider>-1` .. `<provider>-N` workbench (default N = 4 per provider per repository), " +
+			"brought up to trunk, and creates one only when every existing slot is busy and fewer than " +
+			"N exist. Never create a workbench for a single task.\n" +
+			"- Work from the directory `take` prints. Keep the primary checkout as the integration " +
+			"lane; do not leave new source or test files there while concurrent work is possible.\n" +
+			"- Commit one coherent unit and run `commandem workbench land <agent> <project>` so the " +
+			"branch returns to trunk. Keep the workbench (no `--rm`): the next task starts in the same " +
+			"slot with a warm build.\n" +
+			"- Respect this machine's build limit. How many full app or Swift builds can run at once " +
+			"depends on the computer; run heavy builds, test runs and hooked commits through " +
+			"`commandem slot run -- <command>`, which holds one of this machine's build slots. Run one " +
+			"`go test` at a time, scoped to the packages you changed.\n" +
+			"- Remove a workbench only with `commandem workbench rm <agent> <project>` (or `workbench " +
+			"prune`), never by deleting its folder: a deleted folder leaves a dead project entry behind.\n" +
 			"- Never run `git stash` in a workbench: stashes are shared by every worktree of the " +
 			"repository, so a pop can apply another lane's changes. Set work aside with a temporary WIP " +
 			"commit on your own branch instead.\n" +
 			"- If work already began in the primary checkout, migrate only the changes you own into your " +
 			"workbench and preserve every other dirty or untracked file.\n\n" +
-			"Shared-checkout collisions waste builds, tokens and time; isolation is part of finishing the work.",
+			"Why: one workbench per task piled up hundreds of copies and dead entries, and parallel full " +
+			"builds overloaded the machine. Isolation is part of finishing the work, not an optional cleanup step.",
 	},
 	{
 		ID: "roadmap", Heading: "Keep the roadmap current", DefaultOn: true,
