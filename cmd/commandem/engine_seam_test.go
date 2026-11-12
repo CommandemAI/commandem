@@ -1,0 +1,101 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
+
+// fakeEngineBin puts a recording stand-in for an engine CLI first on PATH.
+// It never emits a real stream; the tests that use it assert it is NEVER run.
+func fakeEngineBin(t *testing.T, names ...string) (invoked func() bool) {
+	t.Helper()
+	dir := t.TempDir()
+	log := filepath.Join(t.TempDir(), "invoked")
+	for _, n := range names {
+		script := "#!/bin/sh\necho \"" + n + " $*\" >> '" + log + "'\nexit 1\n"
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() bool { _, err := os.Stat(log); return err == nil }
+}
+
+func gitInitFixture(t *testing.T, dir string) {
+	t.Helper()
+	for _, args := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@example.com"}, {"config", "user.name", "t"},
+		{"add", "."}, {"commit", "-qm", "init"},
+	} {
+		c := exec.Command("git", args...)
+		c.Dir = dir
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+}
+
+func TestAdmitEngineRefusesToollessLocalOnEveryExecuteSurface(t *testing.T) {
+	for _, surface := range []engineSurface{engineSurfaceRunner, engineSurfaceApprove, engineSurfaceFanout} {
+		_, err := admitEngine(engineAdmission{Agent: "local", Surface: surface, Phase: engineExecute, Verify: "true"})
+		if err == nil || !strings.Contains(err.Error(), "offer the model no tools") {
+			t.Fatalf("%s: local execute admitted or wrong refusal: %v", surface, err)
+		}
+	}
+	// A prose plan from a tool-less engine is a legitimate output.
+	if _, err := admitEngine(engineAdmission{Agent: "local", Surface: engineSurfaceRunner, Phase: enginePlan}); err != nil {
+		t.Fatalf("local plan refused: %v", err)
+	}
+	// Claude is never gated by the non-Claude verify floor.
+	if _, err := admitEngine(engineAdmission{Agent: "claude", Surface: engineSurfaceFanout, Phase: engineExecute}); err != nil {
+		t.Fatalf("claude refused: %v", err)
+	}
+}
+
+func TestRunnerRefusesLocalExecuteBeforeAnyTurn(t *testing.T) {
+	roleFixture(t, "")
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "local-runner", Project: "role-fixture", Task: "t", Agent: "local", Phase: agents.Planning}
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		return "p", 0, nil
+	}
+	execute := func(context.Context, string, string, string, string, string, int) (string, string, float64, error) {
+		return "o", "s", 0, nil
+	}
+	if runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, false, "true", plan, execute) {
+		t.Fatal("tool-less local execute was accounted as a success")
+	}
+	if run.Phase != agents.Failed || !strings.Contains(run.Err, "offer the model no tools") {
+		t.Fatalf("phase %q err %q, want failed with the tool-less refusal", run.Phase, run.Err)
+	}
+}
+
+func TestApproveRefusesLocalBeforeCreatingAWorktree(t *testing.T) {
+	projectDir, _, _ := approveFixture(t)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "local-approve", Project: "role-fixture", Task: "t", Agent: "local",
+		Plan: "plan", Phase: agents.AwaitingApproval, Mode: "acceptEdits", VerifyCmd: "true"}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	err = executeRun(context.Background(), store, run, true)
+	if err == nil || !strings.Contains(run.Err, "offer the model no tools") {
+		t.Fatalf("err %v run.Err %q, want the tool-less refusal", err, run.Err)
+	}
+	out, _ := exec.Command("git", "-C", projectDir, "worktree", "list").Output()
+	if n := strings.Count(strings.TrimSpace(string(out)), "\n"); n != 0 {
+		t.Fatalf("refused approve left a worktree:\n%s", out)
+	}
+}

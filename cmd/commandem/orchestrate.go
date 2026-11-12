@@ -202,11 +202,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		effort = binding.Effort
 	}
 	model = binding.Model
-	if _, err := resolveAutopilotAgent(binding.Agent); err != nil {
-		fmt.Fprintln(os.Stderr, "commandem:", err)
-		return 2
-	}
-	if err := validateAgentFlags(binding.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, "", readOnly), false); err != nil {
+	if _, err := admitEngine(engineAdmission{Agent: binding.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
+		AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly)}); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
@@ -235,11 +232,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem:", accountErr)
 			return 2
 		}
-		if _, err := resolveAutopilotAgent(row.Agent); err != nil {
-			fmt.Fprintln(os.Stderr, "commandem:", err)
-			return 2
-		}
-		if err := validateAgentFlags(row.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, "", readOnly), false); err != nil {
+		if _, err := admitEngine(engineAdmission{Agent: row.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
+			AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly)}); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}
@@ -1217,14 +1211,12 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			b, rule, fallbacks = runtime.Binding, runtime.Limits, runtime.Fallbacks
 			opts.effort, opts.accountSource = b.Effort, accountSourceStored
-			if _, err := resolveAutopilotAgent(b.Agent); err != nil {
-				return err
-			}
 			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
 			if o.gate != nil {
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
-			if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, verificationFloor, false); err != nil {
+			if _, err := admitEngine(engineAdmission{Agent: b.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
+				AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor}); err != nil {
 				return fmt.Errorf("%s: %w", a.proj.Name, err)
 			}
 		} else {
@@ -1234,14 +1226,12 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			if err != nil {
 				return fmt.Errorf("%s: %w", a.proj.Name, err)
 			}
-			if _, err := resolveAutopilotAgent(b.Agent); err != nil {
-				return err
-			}
 			verificationFloor := agentVerificationGate(o.verifyCmd, "", o.readOnly)
 			if o.gate != nil {
 				verificationFloor = runVerificationFloor(&agents.AgentRun{GateContract: o.gate, GateContractRevision: o.gate.Revision}, verificationFloor)
 			}
-			if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, verificationFloor, false); err != nil {
+			if _, err := admitEngine(engineAdmission{Agent: b.Agent, Surface: engineSurfaceFanout, Phase: engineExecute,
+				AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor}); err != nil {
 				return fmt.Errorf("%s: %w", a.proj.Name, err)
 			}
 
