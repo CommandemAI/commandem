@@ -9,7 +9,7 @@ final class MobileDestinationsInspectionUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app = XCUIApplication()
+        app = commandemUITestApplication()
         app.launchEnvironment["COMMANDEM_IOS_DEMO"] = "1"
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
     }
