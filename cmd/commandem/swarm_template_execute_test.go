@@ -254,7 +254,9 @@ func newTemplateExecutionFixture(t *testing.T) templateExecutionFixture {
 	}
 	tasks := []string{"s8e-one quotes ' and opaque {{git:log}}", "s8e-two exact\nsecond line", "s8e-three different"}
 	var raw strings.Builder
-	raw.WriteString("name='foreground'\n[caps]\nmax_turns=1\nfanout=1\nmax_budget_usd=1\n")
+	// max_budget_usd stays 0: this roster has a gemini worker, and a dollar cap on an
+	// engine that reports no cost is refused (owner decision D1, 2026-11-12).
+	raw.WriteString("name='foreground'\n[caps]\nmax_turns=1\nfanout=1\nmax_budget_usd=0\n")
 	for i, task := range tasks {
 		agent, account, effort := "claude", []string{"initial-one", "initial-two", "initial-three"}[i], []string{"low", "high", ""}[i]
 		if i == 2 {

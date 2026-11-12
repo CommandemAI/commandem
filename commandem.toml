@@ -27091,4 +27091,45 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: five surfaces showed 8/10/8/nothing/82 for what needs the owner. Evidence and mapping: docs/design-needs-you-count.md."
   issue = 0
+
+[[mission]]
+  id = "m-90238485"
+  title = "Run any agent through the runner, conductor, operations and swarms under one seam"
+  status = "now"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-acb7b1a4"
+    title = "S1 refuse tool-less local on every execute seam"
+    done = true
+
+  [[mission.task]]
+    id = "t-c61ec473"
+    title = "S2 shared newEngineTurn seam, Claude argv byte-identical"
+    done = true
+
+  [[mission.task]]
+    id = "t-8c801b46"
+    title = "S3 record the real posture in run, queue, receipt, debrief"
+    done = true
+
+  [[mission.task]]
+    id = "t-17a1ffab"
+    title = "S4 truthful confirmation and disclosure text per engine"
+    done = true
+
+  [[mission.task]]
+    id = "t-83e37ab3"
+    title = "S5 D1 budget refusal, D2 goose/antigravity refusal, D3 approve keeps gate, D4 op lane gate"
+    done = true
+
+  [[mission.task]]
+    id = "t-2163b031"
+    title = "S6 CLAUDE.md and design doc"
+    done = true
+
+  [[mission.task]]
+    id = "t-7d201ee6"
+    title = "S7 real-engine canary plan (not run)"
+    done = true
 # <<< commandem roadmap <<<

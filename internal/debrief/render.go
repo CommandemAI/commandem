@@ -2,8 +2,10 @@ package debrief
 
 import (
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/codexprice"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/codexprice"
 )
 
 // Render produces the human text. An absent or unknown gate reads
@@ -20,6 +22,9 @@ func Render(d Debrief) string {
 	}
 	who := strings.Join(nonEmptyAll(d.Who.Agent, d.Who.Model, d.Who.Effort, d.Who.Account), " / ")
 	w("Who:       %s", nonEmpty(who, "not recorded"))
+	if d.Posture != nil {
+		w("Ran under: %s", postureLine(d.Posture))
+	}
 	w("Result:    %s%s, stopped by %s", d.Result.Phase, parenIf(d.Result.Reason), d.Result.StoppedBy)
 	if d.DurationSecond > 0 {
 		w("Duration:  %ds", d.DurationSecond)
@@ -149,4 +154,18 @@ func turnsText(t *int) string {
 		return "an unknown number of turns"
 	}
 	return fmt.Sprintf("%d turn(s)", *t)
+}
+
+// postureLine says how the engine was run. An enforcement of none or unknown
+// reads "unverified", the same class as a missing gate, never as a floor.
+func postureLine(p *agents.EnginePosture) string {
+	enforce := p.Enforcement
+	if enforce == "none" || enforce == "unknown" || enforce == "" {
+		enforce = "unverified (nothing known to confine this engine)"
+	}
+	cost := "cost reported"
+	if p.CostReported != "yes" {
+		cost = "cost not reported"
+	}
+	return fmt.Sprintf("%s in %s mode, limits by %s, %s, capped by %s", p.Engine, p.ModeUsed, enforce, cost, p.OperativeCap)
 }
