@@ -26842,6 +26842,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Owner decisions 2026-11-12 resolved: reuse template store, design bounded background coordination first, cross-project v1, full persona support on every engine. Revised design and two companions specify typed one-session Start, shared member/project/total reservations, kill/pause/loop/privacy gates, truthful unknown-cost limits and Debrief. Slice 0 requires next-turn persona instructions plus enforced tools on exact history; unsupported engines refuse. Historical a2a evidence does not qualify new channels; scope evolution and fake RED controls precede any separately approved provider sample. Design only; no implementation, runtime validation, landing or installation."
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-11-12 independent-audit revision, design only: owner allows bounded peer tasking, normal app/CLI confirm-once Start with --yes, and labelled Role-only members. Integrated three reviewer drafts after verifying pinned code. Chose per-turn unattended dispatch, output-stream sender attribution and Go session authority; ordinary-record bypass requires delivery fences, not env trust. Retained whole-Team pause and member/project/total budgets against contrary draft recommendations. Updated engine grades from agent/claude-4 live evidence, preserving negative resume results and open Claude/MCP/empty-list gaps. Contracts revised across findings 1-11; finding 3 containment and finding 11 usability remain partly open; known-red owner-marking/PTY Start, same-UID/wrapper containment, provider budget slack and route/reattach validation remain explicit. No Teams code, real turns, qualification or installation claimed."
+    at = "2026-11-12T22:05:17Z"
+
 [[mission]]
   id = "m-983e9ee8"
   title = "Meta Muse chat agent (experimental, MSP over muse serve)"
