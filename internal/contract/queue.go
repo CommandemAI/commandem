@@ -61,6 +61,7 @@ type Readiness struct {
 // field here really exists (same JSON tag, same kind) on agents.Receipt,
 // one-directionally, so a rename on the Receipt side is still caught.
 type ReceiptSummary struct {
+	BranchState string `json:"branch_state,omitempty"`
 	// OriginSignal identifies the health signal this work was staged to fix.
 	OriginSignal string  `json:"origin_signal,omitempty"`
 	Project      string  `json:"project"`

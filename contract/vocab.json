@@ -63,6 +63,8 @@
     "profile_switch",
     "compaction"
   ],
+  "receipt_branch_states": ["open", "merged", "rejected", "gone"],
+  "bridge_fix_states": ["none", "staged", "running", "failed", "resolved", "unconfirmed"],
   "persona_enforcement": [
     "enforced",
     "partial",

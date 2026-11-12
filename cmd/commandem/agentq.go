@@ -1354,6 +1354,7 @@ func receiptRows(receipts []agents.Receipt, now time.Time) []receiptRow {
 		projects = append(projects, tokens.ArchiveProject{Name: p.Name, WorkingDir: p.WorkingDir, Tags: p.Tags})
 	}
 	owners := tokens.ReceiptProjectOwners(projects)
+	receipts = receiptBranchStates(receipts, configs)
 	out := make([]receiptRow, 0, len(receipts))
 	for _, r := range receipts {
 		owner, known := owners[r.Project]
