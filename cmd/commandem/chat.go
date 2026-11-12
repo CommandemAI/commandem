@@ -219,6 +219,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: chat using %s at %s.\n", cfg.Name, cfg.WorkingDir)
 		}
 	}
+	chatPersona, personaErr := chatPersonaFromEnv(cfg.WorkingDir)
+	if personaErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: chat: %v\n", personaErr)
+		return 2
+	}
 	privacyAgent := agentName
 	if privacyAgent == "" {
 		privacyAgent = "claude"
@@ -416,6 +421,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			ResumeID:              resume,
 			Model:                 model,
 			Effort:                effort,
+			Persona:               chatPersona,
 			MemLimitMB:            resolveMemLimit(cfg),
 			InteractiveApproval:   approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1",
 			AllowElevated:         allowElevated || (grokEnvElevation && os.Getenv("COMMANDEM_CHAT_ALLOW_ELEVATED") == "1"),
@@ -457,7 +463,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		Fork:          fork,
 		Model:         model,
 		Effort:        effort,
-		Persona:       chatPersonaFromEnv(cfg.WorkingDir),
+		Persona:       chatPersona,
 		// Either the flag (explicit CLI use) or the env var. The
 		// desktop client uses the ENV var deliberately: an older
 		// commandem binary errors on an unknown --flag (Go's flag pkg
