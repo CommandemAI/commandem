@@ -147,14 +147,6 @@ func TestMain(m *testing.M) {
 	tmp, err := os.MkdirTemp("", "commandem-cmd-test-home-*")
 	if err == nil {
 		os.Setenv("HOME", tmp)
-		// The read-only recovery worker may only classify a missing store as
-		// empty after inspecting an existing private support root. Admit that
-		// fixture root explicitly; production never creates it during a read.
-		root := support.InspectionPath()
-		if root == "" || os.MkdirAll(root, 0700) != nil {
-			os.RemoveAll(tmp)
-			os.Exit(1)
-		}
 	}
 	code := m.Run()
 	if tmp != "" {

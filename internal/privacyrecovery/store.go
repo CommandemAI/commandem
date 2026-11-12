@@ -103,12 +103,18 @@ func (s Store) open(ctx context.Context, create bool) (_ *storeSession, resultEr
 		}
 	}()
 	parent, err := storeOpenRoot(s.Root)
+	if os.IsNotExist(err) && !create {
+		if err := checkStoreContext(ctx); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
 	if err != nil {
 		return nil, ErrStoreUnsafe
 	}
 	session.parent = parent
 	info, err := parent.Stat()
-	if err != nil || !storePrivateDirectory(info) {
+	if err != nil || !storeSupportDirectory(info) {
 		return nil, ErrStoreUnsafe
 	}
 	if err := checkStoreContext(ctx); err != nil {

@@ -115,8 +115,8 @@ func TestStoreListCreatesNothing(t *testing.T) {
 		t.Fatalf("read created lock: %v %v", names, err)
 	}
 	missing := Store{Root: filepath.Join(s.Root, "missing")}
-	if _, err := missing.List(context.Background()); !errors.Is(err, ErrStoreUnsafe) {
-		t.Fatalf("uninspected parent became empty: %v", err)
+	if rows, err := missing.List(context.Background()); err != nil || len(rows) != 0 {
+		t.Fatalf("missing parent read: %v %v", rows, err)
 	}
 	if _, err := os.Lstat(missing.Root); !os.IsNotExist(err) {
 		t.Fatalf("missing parent created: %v", err)
@@ -226,7 +226,7 @@ func TestStoreUnsafeDirectoriesRefused(t *testing.T) {
 			actualRoot := s.Root
 			switch kind {
 			case "parent-mode":
-				if err := os.Chmod(s.Root, 0o755); err != nil {
+				if err := os.Chmod(s.Root, 0o777); err != nil {
 					t.Fatal(err)
 				}
 			case "parent-symlink":
@@ -417,7 +417,13 @@ func TestStoreMissingLockIsUnavailableWithRetainedLeaf(t *testing.T) {
 }
 
 func TestStoreErrorsContainNoRawPath(t *testing.T) {
-	s := Store{Root: "/nonexistent/private-project-label"}
+	s := Store{Root: filepath.Join(recoveryStoreFixture(t).Root, "private-project-label")}
+	if err := os.Mkdir(s.Root, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(s.Root, 0o777); err != nil {
+		t.Fatal(err)
+	}
 	_, err := s.List(context.Background())
 	if err == nil || strings.Contains(err.Error(), "private-project-label") {
 		t.Fatalf("unsafe error: %v", err)
@@ -531,4 +537,71 @@ func TestStorePrecommitRefusalPreservesCanonicalBytesAndForeignTemp(t *testing.T
 			t.Fatal("own failed temp was not removed")
 		}
 	}
+}
+
+func TestStoreSupportRootPermissions(t *testing.T) {
+	ctx := context.Background()
+	t.Run("ordinary-0755-root", func(t *testing.T) {
+		s := recoveryStoreFixture(t)
+		if err := os.Chmod(s.Root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := s.List(ctx)
+		if err != nil || len(rows) != 0 {
+			t.Fatalf("ordinary root empty read: %v, %v", rows, err)
+		}
+		if _, err := s.Publish(ctx, recoveryStoreEpisode(1)); err != nil {
+			t.Fatalf("ordinary root publish: %v", err)
+		}
+		rows, err = s.List(ctx)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("published notice read: %v, %v", rows, err)
+		}
+		info, err := os.Stat(filepath.Join(s.Root, StoreDirectory))
+		if err != nil || info.Mode().Perm() != 0o700 {
+			t.Fatalf("store must remain private: %v", err)
+		}
+	})
+	t.Run("missing-root", func(t *testing.T) {
+		s := Store{Root: filepath.Join(t.TempDir(), "missing")}
+		rows, err := s.List(ctx)
+		if err != nil || len(rows) != 0 {
+			t.Fatalf("missing root empty read: %v, %v", rows, err)
+		}
+		if _, err := os.Lstat(s.Root); !os.IsNotExist(err) {
+			t.Fatal("read created support root")
+		}
+		if _, err := s.Publish(ctx, recoveryStoreEpisode(1)); !errors.Is(err, ErrStoreUnsafe) {
+			t.Fatalf("missing root write: %v", err)
+		}
+		if _, err := os.Lstat(s.Root); !os.IsNotExist(err) {
+			t.Fatal("write created support root")
+		}
+	})
+	for _, mode := range []os.FileMode{0o775, 0o777} {
+		t.Run(fmt.Sprintf("unsafe-root-%o", mode), func(t *testing.T) {
+			s := recoveryStoreFixture(t)
+			if err := os.Chmod(s.Root, mode); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.List(ctx); !errors.Is(err, ErrStoreUnsafe) {
+				t.Fatalf("unsafe root read: %v", err)
+			}
+			if _, err := s.Publish(ctx, recoveryStoreEpisode(1)); !errors.Is(err, ErrStoreUnsafe) {
+				t.Fatalf("unsafe root write: %v", err)
+			}
+		})
+	}
+	t.Run("public-store-subdirectory", func(t *testing.T) {
+		s := recoveryStoreFixture(t)
+		if err := os.Mkdir(filepath.Join(s.Root, StoreDirectory), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.List(ctx); !errors.Is(err, ErrStoreUnsafe) {
+			t.Fatalf("public store read: %v", err)
+		}
+		if _, err := s.Publish(ctx, recoveryStoreEpisode(1)); !errors.Is(err, ErrStoreUnsafe) {
+			t.Fatalf("public store write: %v", err)
+		}
+	})
 }
