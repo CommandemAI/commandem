@@ -99,3 +99,71 @@ func TestApproveRefusesLocalBeforeCreatingAWorktree(t *testing.T) {
 		t.Fatalf("refused approve left a worktree:\n%s", out)
 	}
 }
+
+// The seam must not change what claude is asked to do: for each surface the
+// fake claude's argv through newEngineTurn equals the argv of the direct
+// agents.* call the surface used before the seam existed.
+func TestEngineTurnClaudeArgvIsByteIdenticalToTheDirectCalls(t *testing.T) {
+	projectDir, _, argsLog := approveFixture(t)
+	ctx := context.Background()
+	row := roleRow{Role: "worker", Agent: "claude", Model: "sonnet", Effort: "low"}
+	readArgs := func() string {
+		b, err := os.ReadFile(argsLog)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Remove(argsLog)
+		return string(b)
+	}
+	mk := func(surface engineSurface, phase enginePhase) *engineTurn {
+		et, err := newEngineTurn(engineTurnSpec{Row: row, Project: "role-fixture", Surface: surface, Phase: phase}, "acceptEdits")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return et
+	}
+	const task = "do the thing"
+	type pair struct {
+		name        string
+		direct, via func()
+	}
+	for _, p := range []pair{
+		{"plan",
+			func() { _, _, _ = agents.PlanWithAccount(ctx, projectDir, task, "sonnet", "low", 0, "", "") },
+			func() { _, _, _ = mk(engineSurfaceRunner, enginePlan).Plan(ctx, projectDir, task, "sonnet", "low", 0) }},
+		{"execute",
+			func() {
+				_, _, _, _ = agents.ExecuteTurnWithAccount(ctx, projectDir, task, "acceptEdits", "sonnet", "low", 0, "", "")
+			},
+			func() {
+				_, _, _, _ = mk(engineSurfaceRunner, engineExecute).Execute(ctx, projectDir, task, "acceptEdits", "sonnet", "low", "", 0)
+			}},
+		{"execute-resume",
+			func() {
+				_, _, _, _ = agents.RunTurnWithAccount(ctx, projectDir, task, "acceptEdits", "sonnet", "low", "sess-1", 0, false, nil, "", "")
+			},
+			func() {
+				_, _, _, _ = mk(engineSurfaceRunner, engineExecute).Execute(ctx, projectDir, task, "acceptEdits", "sonnet", "low", "sess-1", 0)
+			}},
+		{"approved",
+			func() {
+				_, _, _, _ = agents.ExecuteTurnWithAccount(ctx, projectDir, task, agents.ApprovedExecuteMode("default"), "sonnet", "low", 0, "", "")
+			},
+			func() {
+				_, _, _, _ = mk(engineSurfaceApprove, engineExecute).Approved(projectDir, "default", "low", 0)(ctx, task, "")
+			}},
+		{"fan-out",
+			func() {
+				_, _, _, _ = agents.RunTurnWithAccount(ctx, projectDir, task, "bypassPermissions", "sonnet", "low", "", 0, false, nil, "", "")
+			},
+			func() { _, _, _, _ = roleWorkerTurn(row, "role-fixture", projectDir, "", 0, false, nil)(ctx, task, "") }},
+	} {
+		p.direct()
+		want := readArgs()
+		p.via()
+		got := readArgs()
+		if want == "" || got != want {
+			t.Errorf("%s: argv differs through the seam\nwant:\n%s\ngot:\n%s", p.name, want, got)
+		}
+	}
+}
