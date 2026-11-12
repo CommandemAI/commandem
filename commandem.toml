@@ -20233,6 +20233,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-0cb48b55"
     title = "U4 (claude, Swift): app consumes round 1 CLI fixes (skip rows, outcome not set up, import overwrite prompt, rename/delete, --check-name, verbatim errors)"
+    done = true
 
   [[mission.task]]
     id = "t-34b27636"
