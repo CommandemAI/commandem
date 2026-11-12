@@ -17,3 +17,5 @@ func storeTryLock(*os.File) error                       { return ErrStoreUnsuppo
 func storeUnlock(*os.File) error                        { return ErrStoreUnsupported }
 func storePrivateRegular(os.FileInfo) bool              { return false }
 func storePrivateDirectory(os.FileInfo) bool            { return false }
+
+func storeSupportDirectory(os.FileInfo) bool { return false }

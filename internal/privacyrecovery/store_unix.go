@@ -57,3 +57,13 @@ func storePrivateDirectory(info os.FileInfo) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	return ok && info.IsDir() && info.Mode().Perm() == 0o700 && info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) == 0 && stat.Uid == uint32(os.Geteuid())
 }
+
+// The shared support root may be readable by others (ordinary installs use
+// 0755), but only its owner may write it. StoreDirectory remains private.
+func storeSupportDirectory(info os.FileInfo) bool {
+	if info == nil {
+		return false
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.IsDir() && info.Mode().Perm()&0o022 == 0 && stat.Uid == uint32(os.Geteuid())
+}
