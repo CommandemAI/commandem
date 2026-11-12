@@ -282,19 +282,13 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	var cost float64
 	makeTurn := func(active roleRow) autopilot.TurnFunc {
 		return func(ctx context.Context, task, resume string) (string, string, float64, error) {
-			adapter, err := admitEngine(engineAdmission{Agent: active.Agent, Surface: engineSurfaceApprove, Phase: engineExecute,
-				Verify: runVerificationFloor(r, "")})
+			et, err := newEngineTurn(engineTurnSpec{Row: active, Project: cfg.Name, Surface: engineSurfaceApprove, Phase: engineExecute,
+				Verify: runVerificationFloor(r, "")}, agents.ApprovedExecuteMode(r.Mode))
 			if err != nil {
 				return "", "", 0, err
 			}
-			if adapter != nil {
-				return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir,
-					active.Model, r.Effort, task, resume, active.Account, active.accountHome)
-			}
-			// A human approved this run: "default" cannot edit headlessly, so
-			// it executes as acceptEdits (agents.ApprovedExecuteMode).
-			return agents.ExecuteTurnWithAccount(ctx, runDir, task, agents.ApprovedExecuteMode(r.Mode), active.Model,
-				r.Effort, resolveMemLimit(cfg), active.Account, active.accountHome)
+			// Effort comes from the stored run, as before.
+			return et.Approved(runDir, r.Mode, r.Effort, resolveMemLimit(cfg))(ctx, task, resume)
 		}
 	}
 	orderedFallbacks, xerr := resolveLimitFallbacks(binding, r.LimitFailover)

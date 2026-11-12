@@ -696,8 +696,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	if autoExec {
 		runnerPhase = engineExecute
 	}
-	adapter, roleErr := admitEngine(engineAdmission{Agent: binding.Agent, Surface: engineSurfaceRunner, Phase: runnerPhase,
-		Verify: runVerificationFloor(run, globalVerify)})
+	engineSpec := func(row roleRow) engineTurnSpec {
+		return engineTurnSpec{Row: row, Project: cfg.Name, Surface: engineSurfaceRunner, Phase: runnerPhase,
+			Verify: runVerificationFloor(run, globalVerify)}
+	}
+	primaryTurn, roleErr := newEngineTurn(engineSpec(binding), run.Mode)
 	if roleErr != nil {
 		run.Phase = agents.Failed
 		run.Err = roleErr.Error()
@@ -705,21 +708,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: %v", run.RunID, roleErr)
 		return false
 	}
-	primaryAccount, primaryHome := binding.Account, binding.accountHome
-	if adapter != nil {
-		plan = func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
-			out, _, cost, err := agents.PlanAgentTurnWithAccount(ctx, adapter, cfg.Name, dir, model, effort, task, primaryAccount, primaryHome)
-			return out, cost, err
-		}
+	adapter := primaryTurn.adapter
+	if adapter != nil || binding.accountHome != "" {
+		plan = primaryTurn.Plan
 		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
-			return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, dir, model, effort, task, "", primaryAccount, primaryHome)
-		}
-	} else if binding.accountHome != "" {
-		plan = func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
-			return agents.PlanWithAccount(ctx, dir, task, model, effort, mem, primaryAccount, primaryHome)
-		}
-		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
-			return agents.ExecuteTurnWithAccount(ctx, dir, task, mode, model, effort, mem, primaryAccount, primaryHome)
+			return primaryTurn.Execute(ctx, dir, task, mode, model, effort, "", mem)
 		}
 	}
 	runDir := cfg.WorkingDir
@@ -760,17 +753,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if active.Agent == primaryBinding.Agent && active.Account == primaryBinding.Account {
 			return plan(planCtx, runDir, task, active.Model, activeEffort, resolveMemLimit(cfg))
 		}
-		activeAdapter, activeErr := resolveAutopilotAgent(active.Agent)
+		activeTurn, activeErr := newEngineTurn(engineSpec(active), run.Mode)
 		if activeErr != nil {
 			return "", 0, activeErr
 		}
-		if activeAdapter != nil {
-			out, _, cost, err := agents.PlanAgentTurnWithAccount(planCtx, activeAdapter, cfg.Name, runDir,
-				active.Model, activeEffort, task, active.Account, active.accountHome)
-			return out, cost, err
-		}
-		return agents.PlanWithAccount(planCtx, runDir, task, active.Model, activeEffort,
-			resolveMemLimit(cfg), active.Account, active.accountHome)
+		return activeTurn.Plan(planCtx, runDir, task, active.Model, activeEffort, resolveMemLimit(cfg))
 	}
 	executeFor := func(active roleRow, task, resume string) (string, string, float64, error) {
 		// Execute turns only (the plan turn shares ctx but not this closure):
@@ -783,28 +770,16 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			activeEffort = run.Effort
 		}
 		if active.Agent == primaryBinding.Agent && active.Account == primaryBinding.Account {
-			if resume != "" {
-				if active.Agent == "claude" {
-					return agents.RunTurnWithAccount(ctx, runDir, task, run.Mode, active.Model, activeEffort,
-						resume, resolveMemLimit(cfg), false, nil, active.Account, active.accountHome)
-				}
-				if adapter != nil {
-					return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir, active.Model,
-						activeEffort, task, resume, active.Account, active.accountHome)
-				}
+			if resume != "" && (active.Agent == "claude" || adapter != nil) {
+				return primaryTurn.Execute(ctx, runDir, task, run.Mode, active.Model, activeEffort, resume, resolveMemLimit(cfg))
 			}
 			return execute(ctx, runDir, task, run.Mode, active.Model, activeEffort, resolveMemLimit(cfg))
 		}
-		activeAdapter, activeErr := resolveAutopilotAgent(active.Agent)
+		activeTurn, activeErr := newEngineTurn(engineSpec(active), run.Mode)
 		if activeErr != nil {
 			return "", "", 0, activeErr
 		}
-		if activeAdapter != nil {
-			return agents.UnattendedTurnWithAccount(ctx, activeAdapter, cfg.Name, runDir, active.Model,
-				activeEffort, task, resume, active.Account, active.accountHome)
-		}
-		return agents.ExecuteTurnWithAccount(ctx, runDir, task, run.Mode, active.Model,
-			activeEffort, resolveMemLimit(cfg), active.Account, active.accountHome)
+		return activeTurn.Execute(ctx, runDir, task, run.Mode, active.Model, activeEffort, resume, resolveMemLimit(cfg))
 	}
 	persistFailover := func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 		run.Account = fallback.Account
