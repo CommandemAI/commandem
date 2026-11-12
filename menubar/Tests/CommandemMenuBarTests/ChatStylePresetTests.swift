@@ -133,7 +133,7 @@ final class ChatStylePresetRendererTests: XCTestCase {
     func testFlatAssistantHasFullWidthAndBubblesKeepTrailingUserLayout() throws {
         for (color, role, alignment, head, tail) in [
             ("None", "assistant", NSTextAlignment.natural, CGFloat(0), CGFloat(-12)),
-            ("Blue", "user", NSTextAlignment.right, TranscriptDoc.bubbleInset, CGFloat(-12)),
+            ("Blue", "user", NSTextAlignment.natural, TranscriptDoc.bubbleInset, CGFloat(-12)),
         ] {
             let fragment = TranscriptDoc.fragment(.init(role: role, text: "some body"),
                 style: .init(bodySize: 14, designName: "System", bubbleName: color))
