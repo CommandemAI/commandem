@@ -23,7 +23,7 @@ import tempfile
 import time
 import zlib
 
-BASE = "7c875876b5cd4b09d29d5801fd1c90f68d3aa650"
+BASE = "2d92e1d5685e158cbee0e8847f8e26b2277acf83"
 EXPECTED = tuple(f"harbor-{screen}-{theme}" for screen in (
     "01-chat-overview", "02-settings-agents", "03-plan-active-now",
     "04-saved-history", "05-overview") for theme in ("light", "dark"))
@@ -257,7 +257,7 @@ def main():
     # Prevent a later branch adoption from silently capturing a different UI/CLI.
     changed = set(git("diff", "--name-only", BASE, "--", "menubar/Sources", "cmd", "internal", "go.mod", "go.sum").splitlines())
     if changed - APPROVED_CAPTURE_SOURCES:
-        raise ValueError("production source differs from the approved installed base")
+        raise ValueError("production source differs from the approved capture base")
     evidence = home / "Library/Application Support/commandem/orchestration/evidence/codex-family-media-20261111-r1"
     evidence.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="terminal-", dir=evidence)).resolve(strict=True)
