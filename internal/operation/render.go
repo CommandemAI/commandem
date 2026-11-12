@@ -101,11 +101,10 @@ func Render(pr PlanResult) string {
 		fmt.Fprintf(&b, "This plan will likely span ~%d week(s) (%d lane(s) / %d per week; the budget is `--runs-per-week`, a weekly figure on every plan shape).\n", windows, laneCount, pr.RunsPerWindow)
 	}
 
-	// The dry-run trailer is only honest for an un-authorized plan preview --
-	// once `op start` has run, `op show`/`op report` render this SAME
-	// Operation record and must not claim nothing happened.
+	// A Draft may be a preview or a saved plan. The caller discloses persistence;
+	// this shared footer describes only its authorization and spending state.
 	if c.Status == StatusDraft {
-		b.WriteString("\nDRY-RUN. Nothing authorized, nothing staged, nothing spent.\n")
+		b.WriteString("\nDRAFT. Nothing authorized or spent.\n")
 	}
 	return b.String()
 }
