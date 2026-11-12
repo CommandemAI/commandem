@@ -1784,9 +1784,12 @@ enum RenderWatch {
         .appendingPathComponent("render_storms.log")
     private static let stormLogMaxBytes = 256 * 1024
 
+    /// Shared: ISO8601DateFormatter is thread-safe, and persist is on the hot-ish path of every wedge line.
+    private static let stampFormatter = ISO8601DateFormatter()
+
     private static func persist(_ line: String, to dest: URL? = nil) {
         let target = dest ?? stormLog
-        let stamp = ISO8601DateFormatter().string(from: Date())
+        let stamp = stampFormatter.string(from: Date())
         guard let data = "\(stamp) \(line)\n".data(using: .utf8) else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: target.deletingLastPathComponent(),
@@ -1797,12 +1800,27 @@ enum RenderWatch {
            let size = attrs[.size] as? Int, size > stormLogMaxBytes {
             try? fm.removeItem(at: target)
         }
-        if let h = try? FileHandle(forWritingTo: target) {
-            defer { try? h.close() }
-            h.seekToEndOfFile()
-            h.write(data)
-        } else {
-            try? data.write(to: target)
+        appendAtomically(data, to: target)
+    }
+
+    /// ONE write(2) of the whole line on an O_APPEND descriptor. The previous
+    /// FileHandle open + seekToEndOfFile + write was three steps with no lock:
+    /// concurrent appends (the global-queue HOST reassign blocks, the sampler,
+    /// main's recovery path, other processes) overwrote each other's offsets,
+    /// leaving 47 blank lines and ~70 fragments in one day's log (2026-11-12).
+    /// With O_APPEND the kernel positions every write atomically at the end of
+    /// file, so a complete line is never interleaved with another.
+    static func appendAtomically(_ data: Data, to target: URL) {
+        let fd = open(target.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress, raw.count > 0 else { return }
+            while true {
+                let n = write(fd, base, raw.count)
+                if n < 0 && errno == EINTR { continue }
+                break   // a short write on a regular file is not retried: a retry would split the line
+            }
         }
     }
 

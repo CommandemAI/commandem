@@ -45,3 +45,33 @@ final class CrashLoggerTests: XCTestCase {
                       + "investigation already opens")
     }
 }
+
+/// persist() used to tear lines under concurrent appends (47 blank lines and
+/// ~70 fragments in one day's real log). Every append must now be one intact line.
+final class RenderLogAppendTests: XCTestCase {
+    func testConcurrentAppendsStayWholeLines() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("renderlog-append-\(UUID().uuidString)")
+        let log = dir.appendingPathComponent("render_storms.log")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let threads = 16, perThread = 40
+        let padding = String(repeating: "x", count: 200)   // 640 lines stay under the 256KB rotation cap
+        DispatchQueue.concurrentPerform(iterations: threads) { t in
+            for i in 0..<perThread {
+                RenderWatch.persistForTesting("T\(t)-\(i) \(padding) END", to: log)
+            }
+        }
+        let text = try String(contentsOf: log, encoding: .utf8)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+        XCTAssertEqual(lines.count, threads * perThread, "every append is exactly one line")
+        XCTAssertFalse(lines.contains { $0.isEmpty }, "no blank lines")
+        var seen = Set<String>()
+        for line in lines {
+            XCTAssertTrue(line.hasSuffix(padding + " END"), "torn line: \(line.prefix(80))")
+            let words = line.split(separator: " ")
+            let key = words.first { $0.hasPrefix("T") && $0.contains("-") }.map(String.init) ?? "?"
+            seen.insert(key)
+        }
+        XCTAssertEqual(seen.count, threads * perThread, "no line lost or duplicated")
+    }
+}
