@@ -3871,6 +3871,56 @@ standard `brief` was held to):
   do. The README's "Agent safety
   model" carries the matching per-agent carve-out. See the
   multi-agent-proxy project memory for the derived contracts.
+  **Chat tab Persona per engine (Mission m-f7807ca9)** -- a Persona (agent
+  definition: instructions plus an optional tool limit) reaches every
+  resume-per-turn engine through ONE seam, `internal/agents/personadelivery.go`
+  (`PersonaDeliveryFor(engine, route, persona)`: args, overlay/project files,
+  injected items, an enforcement grade `enforced|partial|instructed|unsupported`
+  and a plain label). The grade and label ride the chat hello (`persona`,
+  `persona_enforcement`, `persona_label`; vocab.json `persona_enforcement`) and
+  the app shows them in the tab notice and tab tooltip; Swift never predicts
+  them. Evidence: 18 real turns, `docs/data-persona-live-checks.md` (criteria
+  written first), spike `docs/design-persona-engines-spike.md`. Per path:
+  - **Claude**: `--append-system-prompt` + `--tools`. An unresolved slug REFUSES
+    the chat start (it used to run with no persona). A `Bash(cmd:*)` grant is
+    dropped, never widened to bare Bash. A declared but empty allow-list is
+    `--tools ""` (no tools), never "no limit". `--tools` does not restrict MCP,
+    so a limited persona adds `--strict-mcp-config` with an empty config.
+  - **Gemini CLI** (API-key route ONLY): per-turn overlay `GEMINI_CLI_HOME`
+    (0700, files 0600, owner GEMINI.md kept first, credentials stay symlinks,
+    removed at turn end) with the persona as `.gemini/GEMINI.md`, re-read every
+    run incl. after `--resume` and ACP `session/load` (new persona applies,
+    history kept), plus a generated `--policy` deny file (engine refuses the
+    tool even under yolo) and `--allowed-mcp-server-names` of a name that
+    allows none. Grade enforced for WHOLE tools; instructions can be ignored;
+    commands inside an allowed tool and unlisted built-ins are not limited. The
+    Google sign-in was rejected with the overlay (UNSUPPORTED_CLIENT), so that
+    route stays Role-only with a label and the chat is not broken.
+  - **Codex app-server (watched)**: `developerInstructions` on a NEW thread only
+    (ignored on `thread/resume`); a persona change is appended with
+    `thread/inject_items` (instruction-only, the old text stays in history; a
+    rejected inject refuses the turn); `config` (`features.shell_tool`,
+    `web_search`, MCP servers named in the Codex config) on start AND resume;
+    persona turns use `approvalPolicy="untrusted"` (under on-request an
+    in-sandbox write ran with no approval request). Grade partial: image
+    viewing, sub-agents, other built-ins and project-level MCP servers are not
+    limited. `personarecord.go` remembers slug+hash per session (never text).
+  - **Codex exec (unwatched)**: persona only at session creation
+    (`-c developer_instructions`); `-c features.*`/`web_search` limits on every
+    resume; a persona CHANGE on an existing session is refused with a plain
+    reason before any process starts (a new session is the owner's action).
+  - **Antigravity**: `--agent` + a project-local agent file apply the persona
+    and `tools:` only when a conversation is CREATED; `--agent` is ignored on
+    `--conversation` resume (A3 and the disambiguating A6). So an open
+    conversation keeps what it has and the label says so; the app offers an
+    explicit "Start new conversation" (history not carried; one-shot env
+    `COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION`). The agent file is written for the
+    creation turn only and removed after it (never overwriting a file that is not
+    ours); a tool limit with nothing expressible refuses fail-closed.
+    NOT live-tested: that a conversation keeps its persona after the file is
+    removed, and the read/grep/edit tool names (bash and write are observed).
+  Everywhere: a hostile local program running as you can edit these files; this
+  is not protection against that.
 - **`auto-triage` / `brief-me` / `review`** are AI-analysis sessions over
   project state (dry-run by default, budget-capped -- the guardrail
   doctrine holds). In scope as coding-coordination; they moved commandem

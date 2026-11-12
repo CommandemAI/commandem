@@ -7835,6 +7835,15 @@ final class ChatRegistry: ObservableObject {
         return queued
     }
 
+    /// True when a chat of this tab has a provider session to continue (the
+    /// persona new-conversation choice is only meaningful then).
+    func hasLiveSession(project: String, preferenceKey: String) -> Bool {
+        chats.values.contains {
+            $0.registryProject == project && $0.registryPreferenceKey == preferenceKey
+                && $0.isRunning && !($0.sessionID ?? "").isEmpty
+        }
+    }
+
     func relaunchIdleChat(project: String, key namespace: String, agent: String) -> CommandemChat? {
         guard ChatTabStore.isOpen(namespace: namespace) else { return nil }
         let key = Self.chatStorageKey(key: namespace, agent: agent)

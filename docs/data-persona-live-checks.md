@@ -330,3 +330,26 @@ a second resume or compaction. Gemini: OAuth overlay on an eligible account, ACP
 `mcpServers`, `tools.core` and per-session mode, command-prefix policy rules.
 Antigravity: `--settings permissions`, per-invocation MCP, a private agent.md location,
 hook-based allow-list, ACP `_meta` append on a signed-in account.
+
+
+## Build follow-up (what the implementation assumed, and what it did not test)
+
+The per-engine delivery (`internal/agents/personadelivery*.go`) was built from the
+results above with fake receivers and red controls; no further real turn was run.
+Open, recorded so a later run can close them:
+
+- Antigravity: whether a conversation keeps its persona after the generated agent
+  file is removed (the checks kept the file). The build writes the file for the
+  creation turn only and removes it, to avoid leaving an untracked file in the
+  project. If a resume loses the persona, keep the file until chat stop instead.
+- Antigravity tool names: `bash` (`run_command`) and `write` (`write_file`) were
+  observed live; `read`, `grep` and `edit` use the documented names and were not
+  exercised. `internal/agentdef/compile` maps `write` to `write_to_file`, which the
+  live turn did not use; recheck that map against agy 1.5.x.
+- Codex: apply_patch/view_image removal, the `untrusted` safe-command set, and
+  inject across a second resume or compaction.
+- Gemini: the OAuth overlay on an eligible account; ACP `mcpServers`;
+  `--allowed-mcp-server-names` with a name that allows none (taken from the
+  spike's "0 server tools offered", not run with that exact value).
+- Claude: `--strict-mcp-config` with an empty `--mcp-config` was confirmed to be
+  accepted by `claude --help` only, not run against a real session.

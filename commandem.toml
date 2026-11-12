@@ -27095,18 +27095,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-ffc7c567"
     title = "Gemini CLI: overlay GEMINI.md plus generated --policy on the API-key route; OAuth stays Role-only"
+    done = true
 
   [[mission.task]]
     id = "t-0333b828"
     title = "Codex app-server: developerInstructions on new threads, inject_items swaps, config limits, untrusted approvals"
+    done = true
 
   [[mission.task]]
     id = "t-102526e9"
     title = "Codex exec: persona at session creation via -c, features limits on resume, change refused"
+    done = true
 
   [[mission.task]]
     id = "t-b64700f5"
     title = "Antigravity: agent file plus --agent at conversation creation; open-chat pick offers a new conversation"
+    done = true
 
   [[mission.task]]
     id = "t-e715cb6f"
@@ -27116,4 +27120,5 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.task]]
     id = "t-ccc42c2b"
     title = "Docs: live-check data, spike report, CLAUDE.md multi-agent proxy persona facts"
+    done = true
 # <<< commandem roadmap <<<

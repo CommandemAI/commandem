@@ -1363,12 +1363,26 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             current: ChatTabPersonaPrefs.slug(project: project, preferenceKey: key),
             options: catalog.options) { option in
             ChatTabPersonaPrefs.apply(option, project: project, preferenceKey: key)
+            let engine = ChatAgentPrefs.agent(for: project, preferenceKey: key)
+            // Antigravity applies a persona only at conversation creation: offer
+            // the explicit new conversation instead of pretending it applied.
+            if let option, ChatTabPersonaMenu.fixesPersonaAtCreation(engine: engine),
+               ChatRegistry.shared.hasLiveSession(project: project, preferenceKey: key) {
+                let alert = NSAlert()
+                alert.messageText = ChatTabPersonaMenu.newConversationTitle
+                alert.informativeText = ChatTabPersonaMenu.newConversationDetail(personaTitle: option.title, engine: engine)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newConversationStart)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newConversationKeep)
+                if alert.runModal() == .alertFirstButtonReturn {
+                    ChatTabPersonaPrefs.setNewConversation(true, project: project, preferenceKey: key)
+                }
+            }
             let queued = ChatRegistry.shared.queuePersonaSwitch(project: project, preferenceKey: key)
             let loadout = option.flatMap {
                 ChatTabPersonaLoadout.request(for: $0, project: project, preferenceKey: key)
             }
             report?(ChatTabPersonaMenu.feedback(option, queued: queued, loadout: loadout,
-                                                engine: ChatAgentPrefs.agent(for: project, preferenceKey: key)))
+                                                engine: engine))
         }], to: menu)
     }
 
