@@ -26770,4 +26770,27 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Trigger: a workbench agent saw roadmap --add drop four task notes. Mechanism: registry.MissionTask had no Note field, so every roadmap write dropped [[mission.task]] note keys. Fix aeaa50d25 adds the field plus a round-trip property test over the real manifest (red on old code). Verified: a write with the installed fix kept all 4 notes on main; no earlier loss found in main history."
   issue = 0
+
+[[mission]]
+  id = "m-c34c201d"
+  title = "Per-tab Persona picker; rename security persona to Security posture"
+  status = "next"
+  note = "Trigger: owner 2026-11-12, 'it seems difficult to swap the persona for an agent in an open chat session; is that supposed to be done from the loadouts?' Evidence: 'persona' is overloaded: (1) security persona (balanced/solo/regulated/oss) inside a Loadout, app scope only (WorkModes.swift persona, Picker 'Security baseline'); (2) agent persona = agent definition (Agent Builder, Settings > Profiles > Personas) that no app path applies to an open chat; (3) the new role persona on operator-note cards. Loadouts switch agent/model/effort/account/permissions, not identity or instructions. Decision (owner chose recommended): a per-tab Persona picker next to the tab Role setting: picking a persona (agent definition) applies its instructions and tool limits and sets the tab role (robot on notes); switching mid-chat takes effect next turn (claude restarts on the same session with the new instructions; history kept); a persona may carry a default Loadout but Loadouts stay the equipment layer; rename the security persona to 'Security posture' everywhere. Sequenced after the current batch and Agent Builder round 1 (shared definitions); depends on persona.role definitions (sonnet-personadefs) and the tab Role setting (sonnet-revive-swift)."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-99413ff5"
+    title = "Rename security persona to Security posture across app, CLI help and docs (keep the persona verb as an alias)"
+
+  [[mission.task]]
+    id = "t-97c5dc85"
+    title = "Per-tab Persona picker in the chat tab menu: list agent definitions with persona.role; apply instructions/tools/role; next-turn effect with same-session restart for claude"
+
+  [[mission.task]]
+    id = "t-24f9d257"
+    title = "Persona default Loadout: optional; Loadout stays separately switchable"
+
+  [[mission.task]]
+    id = "t-46bf6105"
+    title = "Tests + live snapshot: switch persona mid-chat keeps history, role robot changes, no spend beyond the next turn"
 # <<< commandem roadmap <<<
