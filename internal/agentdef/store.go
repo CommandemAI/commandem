@@ -318,6 +318,48 @@ var patchKinds = map[string]reflect.Kind{
 	"routing.role": reflect.String, "routing.engine": reflect.String, "routing.account": reflect.String,
 	"permissions.mode": reflect.String, "permissions.policy": reflect.String, "permissions.allow_web": reflect.Bool,
 	"provenance.imported_from": reflect.String, "provenance.source_sha256": reflect.String,
+	// Agent Builder editor (Mission m-ad137ec2, round 2). Still scalar-shaped
+	// bindings the format-preserving editors can rewrite in place: the team
+	// role, the outcome/schedule properties (their parent tables are created
+	// when absent) and the capability allowlist (a flat []string).
+	"persona.role":            reflect.String,
+	"properties.outcome.goal": reflect.String, "properties.outcome.gate": reflect.String,
+	"properties.schedule.cron": reflect.String, "properties.schedule.mode": reflect.String,
+	"tools.allow": reflect.Slice,
+}
+
+// PatchValueOK reports whether value is a well-typed value for key (see patchValueOK).
+func PatchValueOK(key string, value any) bool { return patchValueOK(key, value) }
+
+// patchValueOK reports whether value is a well-typed value for key: the kind
+// the key declares, and for a slice key, a []string.
+func patchValueOK(key string, value any) bool {
+	kind, ok := patchKinds[key]
+	if !ok || value == nil || reflect.TypeOf(value).Kind() != kind {
+		return false
+	}
+	if kind == reflect.Slice {
+		_, isStrings := value.([]string)
+		return isStrings
+	}
+	return true
+}
+
+// EditableKey reports whether key is a dotted field PatchProject can edit.
+func EditableKey(key string) bool { _, ok := patchKinds[key]; return ok }
+
+// genericPatchValue converts a patch value to the shape the generic decoders
+// (TOML, YAML, JSON) produce, so the "only the requested paths moved" guard
+// compares like with like.
+func genericPatchValue(value any) any {
+	if list, ok := value.([]string); ok {
+		out := make([]any, len(list))
+		for i, v := range list {
+			out[i] = v
+		}
+		return out
+	}
+	return value
 }
 
 // PatchProject applies patch in whatever encoding slug's source currently
@@ -330,8 +372,23 @@ var patchKinds = map[string]reflect.Kind{
 // now format-aware) and correctly surfaces ResolveSource's ambiguous error,
 // so there is no separate not-found/ambiguous handling to duplicate here.
 func (s *ProjectStore) PatchProject(slug string, patch ScalarPatch) error {
+	_, _, err := s.patchProject(slug, patch, false)
+	return err
+}
+
+// PatchPreview applies patch in memory only and reports what a real
+// PatchProject would do: the validated result definition and whether the
+// source bytes would change. It writes nothing. Every refusal PatchProject
+// raises (unsupported key or source form, a result that fails validation) is
+// raised identically here, which is what lets an editor validate an unsaved
+// draft through the SAME code path that will save it.
+func (s *ProjectStore) PatchPreview(slug string, patch ScalarPatch) (Definition, bool, error) {
+	return s.patchProject(slug, patch, true)
+}
+
+func (s *ProjectStore) patchProject(slug string, patch ScalarPatch, dry bool) (Definition, bool, error) {
 	if !IsSlug(slug) {
-		return fmt.Errorf("invalid agent slug %q", slug)
+		return Definition{}, false, fmt.Errorf("invalid agent slug %q", slug)
 	}
 	// The ACTUAL resolved path is used below, not a recomputed formatPath:
 	// a YAML source may be named "<slug>.yml" rather than this package's own
@@ -339,53 +396,52 @@ func (s *ProjectStore) PatchProject(slug string, patch ScalarPatch) error {
 	// the path from the format alone would silently target the wrong file.
 	path, format, err := ResolveSource(s.dir, slug)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err // ambiguous slug, or a directory read failure
+		return Definition{}, false, err // ambiguous slug, or a directory read failure
 	}
 	if err == nil && format != FormatTOML {
-		return s.patchProjectStructured(slug, path, format, patch)
+		return s.patchProjectStructured(slug, path, format, patch, dry)
 	}
-	return s.patchProjectTOML(slug, patch)
+	return s.patchProjectTOML(slug, patch, dry)
 }
 
-func (s *ProjectStore) patchProjectTOML(slug string, patch ScalarPatch) error {
+func (s *ProjectStore) patchProjectTOML(slug string, patch ScalarPatch, dry bool) (Definition, bool, error) {
 	path, err := definitionPath(s.dir, slug)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	for key, value := range patch {
-		kind, ok := patchKinds[key]
-		if !ok || value == nil || reflect.TypeOf(value).Kind() != kind {
-			return fmt.Errorf("%w: unsupported scalar patch %q", ErrUnsupportedEdit, key)
+		if !patchValueOK(key, value) {
+			return Definition{}, false, fmt.Errorf("%w: unsupported scalar patch %q", ErrUnsupportedEdit, key)
 		}
 	}
 	if err := support.GuardTestWrite(path); err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	// Missing-source edits must not create a lock file or directory.
 	if _, err := s.LoadProject(slug); err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	unlock, err := strictRecordLock(path)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	defer unlock()
 	doc, err := readDocument(path)
 	if err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	if err := writableVersion(doc.Definition); err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	if len(patch) == 0 {
-		return nil
+		return doc.Definition, false, nil
 	}
 	if bytes.Contains(doc.Data, []byte{34, 34, 34}) || bytes.Contains(doc.Data, []byte{39, 39, 39}) {
-		return fmt.Errorf("%w: multiline TOML requires the format editor", ErrUnsupportedEdit)
+		return Definition{}, false, fmt.Errorf("%w: multiline TOML requires the format editor", ErrUnsupportedEdit)
 	}
 	before := map[string]any{}
 	if _, err := toml.Decode(string(doc.Data), &before); err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	expected := cloneTOMLMap(before)
 	keys := make([]string, 0, len(patch))
@@ -396,40 +452,53 @@ func (s *ProjectStore) patchProjectTOML(slug string, patch ScalarPatch) error {
 	lines := strings.Split(string(doc.Data), "\n")
 	for _, key := range keys {
 		parts := strings.Split(key, ".")
+		section, leaf := strings.Join(parts[:len(parts)-1], "."), parts[len(parts)-1]
 		if commentSensitiveBinding(lines, parts) {
-			return fmt.Errorf("%w: targeted comment or hash-bearing binding requires the format editor", ErrUnsupportedEdit)
+			return Definition{}, false, fmt.Errorf("%w: targeted comment or hash-bearing binding requires the format editor", ErrUnsupportedEdit)
 		}
 		value := reflect.ValueOf(patch[key])
 		var encoded string
-		if value.Kind() == reflect.String {
+		switch {
+		case value.Kind() == reflect.String:
 			encoded = tomledit.EncString(value.String())
 			setMapValue(expected, parts, value.String())
-		} else {
+		case value.Kind() == reflect.Slice:
+			list, _ := patch[key].([]string)
+			items := make([]string, len(list))
+			for i, item := range list {
+				items[i] = tomledit.EncString(item)
+			}
+			encoded = "[" + strings.Join(items, ", ") + "]"
+			setMapValue(expected, parts, genericPatchValue(list))
+		default:
 			encoded = strconv.FormatBool(value.Bool())
 			setMapValue(expected, parts, value.Bool())
 		}
 		if len(parts) == 1 {
 			lines = tomledit.SetKey(lines, key, encoded)
 		} else {
-			lines = tomledit.SetKeyInSection(lines, parts[0], parts[1], encoded, "")
+			lines = tomledit.SetKeyInSection(lines, section, leaf, encoded, "")
 		}
 	}
 	data := []byte(strings.Join(lines, "\n"))
 	def, err := parseStoredTOML(data)
 	if err != nil {
-		return fmt.Errorf("%w: scalar patch cannot preserve this source form: %v", ErrUnsupportedEdit, err)
+		return Definition{}, false, fmt.Errorf("%w: scalar patch cannot preserve this source form: %v", ErrUnsupportedEdit, err)
 	}
 	after := map[string]any{}
 	if _, err := toml.Decode(string(data), &after); err != nil {
-		return err
+		return Definition{}, false, err
 	}
 	if !reflect.DeepEqual(expected, after) || def.Slug != slug {
-		return fmt.Errorf("%w: scalar patch changed an unrequested field", ErrUnsupportedEdit)
+		return Definition{}, false, fmt.Errorf("%w: scalar patch changed an unrequested field", ErrUnsupportedEdit)
 	}
 	if bytes.Equal(doc.Data, data) {
-		return nil
+		return doc.Definition, false, nil
 	}
-	return writeOwnedAtomic(path, data)
+	if dry {
+		return def, true, nil
+	}
+	return def, true, writeOwnedAtomic(path, data)
 }
 
 // The existing scalar helpers do not retain binding inline comments. Refuse
@@ -440,11 +509,11 @@ func commentSensitiveBinding(lines []string, parts []string) bool {
 	key := parts[0]
 	if len(parts) > 1 {
 		var found bool
-		start, end, found = tomledit.SectionBounds(lines, parts[0], "")
+		start, end, found = tomledit.SectionBounds(lines, strings.Join(parts[:len(parts)-1], "."), "")
 		if !found {
 			return false
 		}
-		key = parts[1]
+		key = parts[len(parts)-1]
 	}
 	for _, line := range lines[start:end] {
 		binding := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "#"))
