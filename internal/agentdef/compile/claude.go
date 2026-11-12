@@ -164,3 +164,29 @@ func claudePermissionMode(mode agentdef.PermissionMode) string {
 		return ""
 	}
 }
+
+// ClaudeBuiltinTools returns the claude built-in tool names a definition's
+// tools.allow maps to, for `claude --tools` (the chat tab Persona). A
+// "Bash(cmd:*)" pattern collapses to bare "Bash" here: `--tools` selects the
+// built-in SET and has no pattern syntax, so the pattern's narrowing is not
+// expressible and the fleet policy wall (--disallowedTools) remains the limit.
+// Unknown capabilities are dropped (the compile warnings name them). An empty
+// result means the definition declares no tool limit.
+func ClaudeBuiltinTools(def agentdef.Definition) []string {
+	tools, _ := claudeTools(def)
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range tools {
+		if strings.HasPrefix(t, "Agent") {
+			continue
+		}
+		if i := strings.Index(t, "("); i > 0 {
+			t = t[:i]
+		}
+		if !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}

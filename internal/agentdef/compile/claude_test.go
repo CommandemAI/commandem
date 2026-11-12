@@ -91,3 +91,14 @@ func TestClaudeSubagentAllowlistDisclosed(t *testing.T) {
 		t.Fatal("expected a multiagent.subagents warning disclosing the Agent(...) limitation")
 	}
 }
+
+func TestClaudeBuiltinToolsCollapsesPatternsAndSkipsAgent(t *testing.T) {
+	def := agentdef.Definition{Tools: agentdef.Tools{Allow: []string{"read", "Bash(git show:*)", "bash", "bogus"}}}
+	got := ClaudeBuiltinTools(def)
+	if strings.Join(got, ",") != "Read,Bash" {
+		t.Fatalf("got %v", got)
+	}
+	if len(ClaudeBuiltinTools(agentdef.Definition{})) != 0 {
+		t.Fatal("no tools.allow means no limit")
+	}
+}

@@ -1345,6 +1345,118 @@ enum Snapshot {
     /// fenced shell blocks, inline code and a long path. Code cards must stay
     /// inside the bubble and read left-aligned.
     /// Role persona mascots: 7 roles + unknown at 20/32/64 px, light and dark.
+    /// Per-tab Persona (Mission m-c34c201d). (1) The tab context menu with the
+    /// REAL Role + Persona descriptors, Persona expanded, one persona checked.
+    /// (2) A tab after a persona switch: the tab chip, the system notice that
+    /// states the next-turn contract, and operator notes through the real
+    /// transcript pipeline showing the role robot BEFORE (developer) and AFTER
+    /// (reviewer) the switch.
+    static func renderChatTabPersonaSamples(into dir: String) {
+        let options = [
+            ChatPersonaOption(slug: "orchestrator", name: "Orchestrator", role: "orchestrator", source: "template"),
+            ChatPersonaOption(slug: "developer", name: "Developer", role: "developer", source: "template"),
+            ChatPersonaOption(slug: "debugger", name: "Debugger", role: "debugger", source: "template"),
+            ChatPersonaOption(slug: "strict-reviewer", name: "Strict Reviewer", role: "reviewer", source: "project"),
+            ChatPersonaOption(slug: "planner", name: "Planner", role: "planner", source: "template"),
+            ChatPersonaOption(slug: "researcher", name: "Researcher", role: "researcher", source: "template"),
+        ]
+        func rows<ID: ContextMenuActionID>(_ entries: [ContextMenuEntry<ID>]) -> [(String, Bool, Bool)] {
+            entries.compactMap { e in
+                if case .action(let a) = e { return (a.title, a.checked == true, a.isEnabled) }
+                return nil
+            }
+        }
+        func menuColumn(_ title: String, _ items: [(String, Bool, Bool)], dark: Bool) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    HStack(spacing: 6) {
+                        Text(item.1 ? "\u{2713}" : " ").frame(width: 12)
+                        Text(item.0).foregroundStyle(item.2 ? Color.primary : Color.secondary)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 3)
+                }
+            }
+            .frame(width: 250, alignment: .leading).padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(dark ? Color(white: 0.2) : Color.white)
+                .shadow(radius: 4, y: 2))
+        }
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-menu-\(suffix)", into: dir, size: CGSize(width: 800, height: 330)) {
+                var roleItems: [(String, Bool, Bool)] = []
+                if case .submenu(_, let items) = ChatTabRoleMenu.entry(current: "reviewer", select: { _ in }) {
+                    roleItems = rows(items)
+                }
+                var personaItems: [(String, Bool, Bool)] = []
+                if case .submenu(_, let items) = ChatTabPersonaMenu.entry(
+                    current: "strict-reviewer", options: options, select: { _ in }) {
+                    personaItems = rows(items)
+                }
+                return HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(["Rename Tab\u{2026}", "Copy Name", "Close Tab"], id: \.self) {
+                            Text($0).font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 3)
+                        }
+                        Divider().padding(.vertical, 4)
+                        Text("Role  \u{25B8}").font(.system(size: 13)).padding(.horizontal, 10).padding(.vertical, 3)
+                        Text("Persona  \u{25B8}").font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.25)))
+                    }
+                    .frame(width: 170, alignment: .leading).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(dark ? Color(white: 0.2) : Color.white)
+                        .shadow(radius: 4, y: 2))
+                    menuColumn("Persona", personaItems, dark: dark)
+                    menuColumn("Role (set by the persona)", roleItems, dark: dark)
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(dark ? Color(white: 0.11) : Color(white: 0.96))
+                .environment(\.colorScheme, dark ? .dark : .light)
+            }
+        }
+
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let wire = ChatAutomaticReason.operatorNote.wirePrefix
+        let now = Date()
+        func note(_ header: String, _ body: String, _ minutes: Double) -> CommandemChat.ChatMessage {
+            CommandemChat.ChatMessage(role: "user", text: wire + "[operator from " + header + "] " + body
+                + "\n\n(To reply to @side-lane only: commandem announce --to @side-lane --yes -- Commandem \"<your reply>\"; its current lane address is codex@8a60477f-1111-2222-3333-444455556666)",
+                timestamp: now.addingTimeInterval(-minutes * 60), automaticReason: .operatorNote)
+        }
+        let system = CommandemChat.ChatMessage(role: "system",
+            text: ChatTabPersonaMenu.feedback(options[3], queued: true), timestamp: now.addingTimeInterval(-300))
+        let messages: [CommandemChat.ChatMessage] = [
+            note("@side-lane as developer", "Implemented the parser change. Tests pass.", 20),
+            system,
+            note("@side-lane as reviewer", "Reviewing the parser diff now. Two findings, both with repros.", 2),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            shot("chat-tab-persona-switched-\(suffix)", into: dir, size: CGSize(width: 640, height: 520)) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        AgentIcon(agentIdentifier: "claude", size: 14)
+                        Text("side-lane").font(.system(size: 12, weight: .medium))
+                        Image(nsImage: MascotPersona.image(roleID: "reviewer", px: 18, dark: dark))
+                        Text("Strict Reviewer \u{00B7} Reviewer").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(dark ? Color(white: 0.16) : Color(white: 0.92))
+                    AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
+                                         newMarker: nil, actions: noop, canRetry: false,
+                                         windowBase: messages.count, onShowAllHistory: {})
+                }
+                .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderMascotPersonaSamples(into dir: String) {
         let roles = MascotPersona.roleIDs + ["unknown"]
         for dark in [false, true] {
@@ -1943,6 +2055,7 @@ enum Snapshot {
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderMascotPersonaSamples(into: dir)
+        renderChatTabPersonaSamples(into: dir)
         renderCoreStageButtonsMock(into: dir)
         renderOperationPlanSample(into: dir)
         renderLaunchCardSamples(into: dir)

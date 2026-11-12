@@ -55,7 +55,7 @@ struct DirectivesEditorSheet: View {
     @State private var confirmPropagate = false
     @State private var pseudonymDraft = ""
     @FocusState private var pseudonymFocused: Bool
-    // Security personas: the posture picker atop the pane.
+    // Guardrails (the security personas): the posture picker atop the pane.
     @State private var personas: [PersonaOption] = []
     @State private var activePersona = ""      // "" = custom (no preset matches)
     @State private var pendingPersona: PersonaOption?  // drives the apply confirm
@@ -89,17 +89,17 @@ struct DirectivesEditorSheet: View {
             } else {
                 List {
                     if !personas.isEmpty {
-                        Section("Guardrail profile") {
+                        Section("Guardrails") {
                             HStack {
                                 Menu {
                                     ForEach(personas) { p in
                                         Button { pendingPersona = p } label: {
-                                            Text(p.title + (p.id == activePersona ? "  ✓" : ""))
+                                            Text(GuardrailsLabel.display(p.title) + (p.id == activePersona ? "  ✓" : ""))
                                         }
                                     }
                                 } label: {
                                     HStack(spacing: 4) {
-                                        Text(activePersonaTitle)
+                                        Text(GuardrailsLabel.display(activePersonaTitle))
                                         Image(systemName: "chevron.up.chevron.down").font(.caption2)
                                     }
                                 }
@@ -159,7 +159,7 @@ struct DirectivesEditorSheet: View {
             Text("Runs `commandem brief --apply`. Only the managed directives block changes; your own prose in each CLAUDE.md is preserved byte-for-byte.")
         }
         .confirmationDialog(
-            "Apply the \"\(pendingPersona?.title ?? "")\" posture?",
+            "Apply \(GuardrailsLabel.display(pendingPersona?.title ?? ""))?",
             isPresented: Binding(get: { pendingPersona != nil },
                                  set: { if !$0 { pendingPersona = nil } }),
             titleVisibility: .visible
@@ -190,10 +190,10 @@ struct DirectivesEditorSheet: View {
     private func applyPersona(_ p: PersonaOption) {
         pendingPersona = nil
         Task {
-            status = "Applying \(p.title)…"; statusIsError = false
+            status = "Applying \(GuardrailsLabel.display(p.title))…"; statusIsError = false
             let r = await CommandemExec.capture(commandemPath: commandemPath, ["persona", "apply", p.id, "--yes"])
             if !r.ok { status = r.stderr.isEmpty ? r.output : r.stderr; statusIsError = true }
-            else { status = "Applied \(p.title). Propagate to push directives; relaunch for the autonomy change." }
+            else { status = "Applied \(GuardrailsLabel.display(p.title)). Propagate to push directives; relaunch for the autonomy change." }
             await load()
         }
     }

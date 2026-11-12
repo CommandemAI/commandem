@@ -176,7 +176,7 @@ var agentSelfVerbs = map[string]bool{
 	// when the OWNER armed COMMANDEM_A2A (a run cannot arm its own bus: env
 	// is set at spawn, and the posture verbs above are refused), and every
 	// stage/delivery is ledgered. Plugins stay refused (pluginRefusedVerbs).
-	"policy": true, "prefs": true, "persona": true, "env": true,
+	"policy": true, "prefs": true, "persona": true, "guardrails": true, "env": true,
 	// The approval gate itself (audit H1): an agent could answer its OWN
 	// pending prompt by shelling `commandem approve-tool <id> --allow`,
 	// making the human gate self-approvable by the party it gates. The
@@ -665,7 +665,7 @@ func pluginOwnerEffect(verb string, args []string) bool {
 		return contains("add", "rm") || argsHaveFlag(args, "revoke")
 	case "prefs":
 		return argsHaveFlag(args, "set")
-	case "persona":
+	case "persona", "guardrails":
 		return contains("apply") && !argsHaveFlag(args, "dry-run")
 	case "env":
 		return argsHaveFlag(args, "allow") || argsHaveFlag(args, "revoke")

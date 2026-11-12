@@ -1432,6 +1432,8 @@ final class CommandemChat {
     /// Provider session ids may change during fallback or resume; this id does not.
     var contextOwnerID: String { approvalConversationID }
     private var lastStartArgs: StartArgs?
+    /// The provider of the last start (nil before any). Read by the registry's persona queue.
+    var lastStartedAgent: String? { lastStartArgs?.agent }
     private var sessionPreferenceKey: String {
         let base = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
         guard let args = lastStartArgs else { return base }
@@ -2678,6 +2680,9 @@ final class CommandemChat {
         // The tab's declared Role (tab context menu), so `commandem announce`
         // can carry it on the note header. Absent = none; never inferred.
         ChatTabRolePrefs.export(into: &env, project: project, preferenceKey: registryPreferenceKey)
+        // The tab's Persona (agent definition slug); the Go proxy resolves it
+        // and appends its instructions + tool limit (claude). Absent = none.
+        ChatTabPersonaPrefs.export(into: &env, project: project, preferenceKey: registryPreferenceKey)
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
@@ -7785,6 +7790,23 @@ final class ChatRegistry: ObservableObject {
         chat.registryAgent = agent
         chats[key] = chat
         return chat
+    }
+
+    /// A tab's Persona/Role changed: a running CLAUDE chat of that tab is queued
+    /// for the existing deferred restart, which resumes the SAME session on the
+    /// user's next message (history kept, nothing spent before that). Returns
+    /// whether a live chat was queued; a tab with no live process simply picks
+    /// the persona up at its next start.
+    @discardableResult
+    func queuePersonaSwitch(project: String, preferenceKey: String) -> Bool {
+        var queued = false
+        for c in chats.values where c.registryProject == project && c.registryPreferenceKey == preferenceKey
+            && c.isRunning && (c.lastStartedAgent ?? "claude") == "claude" {
+            c.pendingModelSwitch = true
+            c.notice = "Persona changed. Applies on your next message."
+            queued = true
+        }
+        return queued
     }
 
     func relaunchIdleChat(project: String, key namespace: String, agent: String) -> CommandemChat? {
