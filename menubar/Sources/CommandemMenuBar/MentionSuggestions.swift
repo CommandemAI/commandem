@@ -139,16 +139,24 @@ final class MentionFrequency: @unchecked Sendable {
 /// (a lock around a dictionary); refresh runs off the main thread via the
 /// names reader's cached directory.
 final class MentionDirectory: @unchecked Sendable {
-    static let shared = MentionDirectory()
+    /// The app-wide directory reads each tab's role from the per-tab Role
+    /// setting (ChatTabRolePrefs, the same value exported to the tab's chat
+    /// process as COMMANDEM_CHAT_ROLE). Fresh instances (tests) have none.
+    static let shared: MentionDirectory = {
+        let d = MentionDirectory()
+        d.roleProvider = { key in
+            ChatTabRolePrefs.role(project: "", preferenceKey: key).flatMap(MentionRole.init(rawValue:))
+        }
+        return d
+    }()
     private let lock = NSLock()
     private var tabs: [String: [MentionEntry]] = [:]
     private var targets: [String: [OpenChatTabName]] = [:]
     private var lastRefresh: [String: Date] = [:]
     private var inFlight = Set<String>()
     private let reader: ChatTabNameReader?
-    /// INTEGRATION POINT: set to read a tab's role from the per-tab Role
-    /// setting, keyed by the tab's preferenceKey. Nil today (no source yet), so
-    /// rows carry no role chip.
+    /// Reads a tab's role, keyed by the tab's preferenceKey. `shared` wires it
+    /// to the per-tab Role setting; nil means rows carry no role chip.
     var roleProvider: (@Sendable (_ preferenceKey: String) -> MentionRole?)?
 
     init(reader: ChatTabNameReader? = nil) { self.reader = reader }
