@@ -1317,8 +1317,8 @@ enum Snapshot {
     /// so this renders its exact SwiftUI content above a composer-shaped field.
     static func renderMentionSuggestionSamples(into dir: String) {
         let entries: [MentionEntry] = [
-            MentionEntry(handle: "harbor-build", kind: .tab, agent: "codex", role: "builder", detail: ChatAgentPrefs.label("codex") + " tab"),
-            MentionEntry(handle: "reviewer", kind: .tab, agent: "claude", role: "review", detail: ChatAgentPrefs.label("claude") + " tab"),
+            MentionEntry(handle: "harbor-build", kind: .tab, agent: "codex", role: .developer, detail: ChatAgentPrefs.label("codex") + " tab"),
+            MentionEntry(handle: "reviewer", kind: .tab, agent: "claude", role: .reviewer, detail: ChatAgentPrefs.label("claude") + " tab"),
             MentionEntry(handle: "scout", kind: .tab, agent: "gemini", detail: ChatAgentPrefs.label("gemini") + " tab"),
             MentionEntry(handle: "super", kind: .command, detail: "Run this turn on the super model"),
             MentionEntry(handle: "Commander", kind: .command, detail: "Summon the fleet orchestrator", leadingOnly: true),
