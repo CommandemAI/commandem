@@ -103,6 +103,13 @@ data class ChatEvent (
     val overage: Boolean? = null,
     val pattern: String? = null,
     val pending: Long? = null,
+    val persona: String? = null,
+
+    @SerialName("persona_enforcement")
+    val personaEnforcement: String? = null,
+
+    @SerialName("persona_label")
+    val personaLabel: String? = null,
 
     @SerialName("policy_ask")
     val policyAsk: Boolean? = null,

@@ -122,6 +122,48 @@ final class ChatTabPersonaTests: XCTestCase {
         XCTAssertTrue(ChatTabPersonaMenu.feedback(nil, queued: false).contains("cleared"))
     }
 
+    // MARK: per-engine enforcement label (Go-computed, carried on the hello)
+
+    private func decodeHello(_ json: String) throws -> ChatEvent {
+        try JSONDecoder().decode(ChatEvent.self, from: Data(json.utf8))
+    }
+
+    func testHelloCarriesThePersonaSlugGradeAndLabel() throws {
+        let ev = try decodeHello(#"{"event":"hello","ts":"t","provider":"gemini","persona":"strict-reviewer","persona_enforcement":"enforced","persona_label":"Persona: enforced. Gemini removes the tools."}"#)
+        XCTAssertEqual(ev.persona, "strict-reviewer")
+        XCTAssertEqual(ev.personaEnforcement, "enforced")
+        XCTAssertTrue(ev.personaLabel?.hasPrefix("Persona: enforced.") == true)
+        XCTAssertNotNil(PersonaEnforcementVocab(rawValue: ev.personaEnforcement ?? ""), "the grade is a WireVocab value")
+        // Red control: a hello without a persona decodes to none.
+        let bare = try decodeHello(#"{"event":"hello","ts":"t","provider":"gemini"}"#)
+        XCTAssertNil(bare.persona); XCTAssertNil(bare.personaLabel)
+    }
+
+    func testStartNoticeAndChipDetailShowTheEnginesOwnLabel() {
+        let label = "Persona: instructions only, not enforced. Gemini receives the instructions every turn and can ignore them."
+        XCTAssertEqual(ChatTabPersonaMenu.startNotice(title: "Developer", label: label), "Developer. " + label)
+        XCTAssertEqual(ChatTabPersonaMenu.chipDetail(title: "Developer", label: label), "Persona: Developer\n" + label)
+        XCTAssertEqual(ChatTabPersonaMenu.chipDetail(title: "Developer", label: nil),
+                       "Persona: Developer. Applies when the chat starts.", "no hello yet: no claim about enforcement")
+        XCTAssertNil(ChatTabPersonaMenu.chipDetail(title: nil, label: label), "no persona, no chip detail")
+    }
+
+    func testTabTooltipIncludesThePersonaLabel() {
+        var item = ChatTabStrip.Item(id: 1, title: "Gemini", agent: "gemini", busy: false)
+        XCTAssertFalse(item.helpText.contains("Persona"))
+        item.personaDetail = "Persona: Developer\nPersona: enforced. Gemini removes the tools."
+        XCTAssertTrue(item.helpText.contains("Persona: enforced. Gemini removes the tools."))
+    }
+
+    func testFeedbackIsPerEngine() {
+        XCTAssertTrue(ChatTabPersonaMenu.feedback(dev, queued: true, engine: "gemini").contains("next message"))
+        let roleOnly = ChatTabPersonaMenu.feedback(dev, queued: false, engine: "local")
+        XCTAssertTrue(roleOnly.contains("Role only"), roleOnly)
+        XCTAssertFalse(roleOnly.contains("Applies"), "must not imply instructions apply on an engine that gets only the Role")
+        XCTAssertTrue(ChatTabPersonaMenu.restartsForPersona(engine: "gemini"))
+        XCTAssertFalse(ChatTabPersonaMenu.restartsForPersona(engine: "local"))
+    }
+
     func testQueueingAPersonaSwitchWithNoLiveChatIsANoOp() {
         XCTAssertFalse(ChatRegistry.shared.queuePersonaSwitch(project: "NoSuch", preferenceKey: "NoSuch\u{1}tab:9"))
     }
