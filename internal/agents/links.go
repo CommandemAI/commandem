@@ -227,7 +227,11 @@ func stampReceipt(r *Receipt) {
 		}
 	}
 	if r.Privacy == "" {
-		r.Privacy = launchPrivacy()
+		if orphan := r.RunOrphan; orphan {
+			r.Privacy = launchPrivacy() // no run exists: this launch's own decision
+		} else {
+			r.Privacy = PrivacyUnknown // a run id was supplied but its record could not be read
+		}
 	}
 	if r.MissionID == "" {
 		r.MissionID = missionIDFromRef(r.MissionRef)
