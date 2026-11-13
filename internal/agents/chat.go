@@ -660,12 +660,17 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 // claude's stream-json user envelope so the renderer never has to
 // know claude's wire format.
 type userTurn struct {
-	ID               string   `json:"id,omitempty"` // opaque client steering identity
-	PrivacyOrigin    string   `json:"privacy_origin,omitempty"`
-	PrivacyMessageID string   `json:"privacy_message_id,omitempty"`
-	Text             string   `json:"text"`
-	Images           []string `json:"images,omitempty"`      // base64 PNG, no data: prefix
-	RoadmapRef       string   `json:"roadmap_ref,omitempty"` // canonical Project@m-id; local graph metadata only
+	ID               string `json:"id,omitempty"` // opaque client steering identity
+	PrivacyOrigin    string `json:"privacy_origin,omitempty"`
+	PrivacyMessageID string `json:"privacy_message_id,omitempty"`
+	// Authorship is the client's declaration of who composed this turn, sent on
+	// EVERY owner send (not only in override sessions): one of
+	// privacygate.AuthorshipValues. Missing or unrecognised means unknown, never
+	// owner; the gate forces agent for unattended or agent-env processes.
+	Authorship string   `json:"authorship,omitempty"`
+	Text       string   `json:"text"`
+	Images     []string `json:"images,omitempty"`      // base64 PNG, no data: prefix
+	RoadmapRef string   `json:"roadmap_ref,omitempty"` // canonical Project@m-id; local graph metadata only
 }
 
 // decisionLine is the other thing the window writes on the proxy
@@ -2888,7 +2893,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		var privacyErr error
 		if opts.PrivacyAuthorization == nil {
 			injectedSeed, privacyErr = rs.takeAfterCheck(func(seed string) error {
-				if err := privacyPreflight(opts, "claude", continuationpkg.ComposeAutomaticInput(t.Text, seed), true, privacyRecoveryInputScope(t)); err != nil {
+				if err := privacyPreflight(privacyAuthorshipOpts(opts, t), "claude", continuationpkg.ComposeAutomaticInput(t.Text, seed), true, privacyRecoveryInputScope(t)); err != nil {
 					return err
 				}
 				return materializeTurn()
@@ -2943,7 +2948,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// Local queue metadata is stripped by sendTurns before the provider
 		// write. It identifies delivery without changing Claude's wire format.
 		if opts.PrivacyAuthorization != nil {
-			msg, _ = json.Marshal(privacyQueuedClaudeInput{Input: msg, ID: t.ID, Privacy: &privacyQueuedOrigin{Origin: t.PrivacyOrigin, MessageID: t.PrivacyMessageID, Text: t.Text, RoadmapRef: t.RoadmapRef, Sequence: contextTurn}})
+			msg, _ = json.Marshal(privacyQueuedClaudeInput{Input: msg, ID: t.ID, Privacy: &privacyQueuedOrigin{Origin: t.PrivacyOrigin, MessageID: t.PrivacyMessageID, Authorship: t.Authorship, Text: t.Text, RoadmapRef: t.RoadmapRef, Sequence: contextTurn}})
 		} else if t.ID != "" {
 			msg, _ = json.Marshal(struct {
 				Input json.RawMessage `json:"commandem_input"`
