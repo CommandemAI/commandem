@@ -75,7 +75,7 @@ func Lookup(dir string) Pinned {
 // arguments, so argv stays exactly what the caller wrote (tests and shims key
 // on argument positions).
 func OverrideEnv(hooks bool) []string {
-	pairs := [][2]string{{"core.fsmonitor", "false"}, {"protocol.file.allow", "never"}, {"core.sshCommand", "false"}}
+	pairs := [][2]string{{"core.fsmonitor", "false"}, {"protocol.file.allow", "never"}, {"core.sshCommand", "false"}, {"diff.ignoreSubmodules", "all"}, {"submodule.recurse", "false"}}
 	if !hooks {
 		pairs = append(pairs, [2]string{"core.hooksPath", "/dev/null"})
 	}
@@ -169,6 +169,17 @@ func CheckLinked(dir string) error {
 	if strings.TrimSpace(string(cd)) != "../.." {
 		return fmt.Errorf("%w: %s/commondir is %q, not the standard ../..; refusing to run git there", ErrTampered, gd, strings.TrimSpace(string(cd)))
 	}
+	// Shape and back-link: a linked worktree's gitdir is <common>/worktrees/<name>
+	// and points back at this tree's .git. This does NOT prove the common dir is
+	// the owner's (that needs an owner-trusted anchor, a follow-up): it only
+	// rejects the cheap repoints.
+	if filepath.Base(filepath.Dir(gd)) != "worktrees" {
+		return fmt.Errorf("%w: %s is not under a worktrees/ directory; refusing to run git there", ErrTampered, gd)
+	}
+	back, berr := os.ReadFile(filepath.Join(gd, "gitdir"))
+	if berr != nil || resolve(strings.TrimSpace(string(back))) != resolve(filepath.Join(dir, ".git")) {
+		return fmt.Errorf("%w: %s does not point back at %s; refusing to run git there", ErrTampered, gd, filepath.Join(dir, ".git"))
+	}
 	return nil
 }
 
@@ -180,4 +191,11 @@ func VerifyDir(dir string) error {
 		return p.Verify()
 	}
 	return nil
+}
+
+func resolve(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return filepath.Clean(r)
+	}
+	return filepath.Clean(p)
 }
