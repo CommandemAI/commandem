@@ -531,3 +531,34 @@ func TestResumeAtRefusesABranchMovedSinceTheRecordedCapture(t *testing.T) {
 		t.Fatalf("ResumeAt must refuse a branch that is not at the recorded tip, got %v", err)
 	}
 }
+
+// S-d: the nested-repo scan was case-sensitive (APFS opens .GIT as .git), cached
+// for 500ms (plant after the scan), and failed open on walk and ls-files errors.
+func TestNestedScanIsCaseInsensitiveUncachedAndFailsClosed(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "sd", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := w.Verify(); err != nil {
+		t.Fatal(err)
+	}
+	// Planted immediately AFTER a clean Verify (the old 500ms cache hid it).
+	if err := os.MkdirAll(filepath.Join(w.Dir, "sub", ".GIT"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Verify(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a nested .GIT planted right after a clean check must be refused, got %v", err)
+	}
+	_ = os.RemoveAll(filepath.Join(w.Dir, "sub"))
+
+	// A directory the scan cannot read is a failure, not a pass.
+	locked := filepath.Join(w.Dir, "locked")
+	_ = os.MkdirAll(locked, 0o755)
+	_ = os.Chmod(locked, 0o000)
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	if err := w.Verify(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("an unreadable directory must fail closed, got %v", err)
+	}
+}
