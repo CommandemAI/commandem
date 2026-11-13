@@ -2,6 +2,7 @@ package runcapture
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/gitbin"
 	"os"
@@ -219,6 +220,8 @@ func TestFidelityEditInsideASubmoduleIsRecorded(t *testing.T) {
 // copied out when the add step exited.
 func TestFidelityASetsidSurvivorCannotAddAFileToTheTip(t *testing.T) {
 	need(t)
+	marker := "CM_CAPTURE_SURVIVOR_" + rand.Text()
+	t.Logf("OWNED_SURVIVOR_MARKER %s", marker)
 	t.Setenv("HOME", t.TempDir())
 	bin, _ := gitbin.Path()
 	script := `#!/bin/sh
@@ -227,8 +230,9 @@ S="$TMPDIR/.."
 cat
 `
 	script = strings.ReplaceAll(script, "GITBIN", bin)
+	script = strings.ReplaceAll(script, "FIDELITYSURVIVOR", marker)
 	f, _ := auditHostile(t, script)
-	defer func() { _ = exec.Command("pkill", "-f", "FIDELITYSURVIVOR").Run() }()
+	defer func() { _ = exec.Command("pkill", "-f", marker).Run() }()
 	res, err := Capture(context.Background(), f.in)
 	if err == nil {
 		if ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip); strings.Contains(ls, "STOLEN.txt") {

@@ -27283,6 +27283,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: architecture stage 1 (owner accepted 2026-11-12). Evidence: 1 of the last 15 receipts names a Mission; 334 old receipts lack a run id. Slice 0: read-only doctor --links coverage instrument with a five-row red control (50%, two named rows with exact reasons); measured before the link fields land so the change is measured."
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-11-13: a capture fidelity test used an unscoped pkill marker and could signal another lane. Replaced it with a per-test random token without changing product, assertions or timing; prior 20+20 overlay runs passed but do not refute the race. New barrier-held, hidden-reopen and index-only ABA controls each reproduced survivor-only paths entering the tip, with a healthy pass and natural owned-helper closure. Those intentionally red instruments remain private; known-limitations now names the open batch-20 race. Owner chose no detectors or availability change: push the rg leak fix now, then implement a protected producer result after mechanism review."
+    at = "2026-11-13T22:58:34Z"
+
 [[mission]]
   id = "m-70dde325"
   title = "Minimal journal: bounded facts and acknowledgment projections"
