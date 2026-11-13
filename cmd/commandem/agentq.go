@@ -367,6 +367,10 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			if _, cerr := wt.Commit("commandem approve: " + shorten(r.Task, 50)); cerr != nil {
 				ierr = fmt.Errorf("capture failed: %w", cerr)
 			}
+			if nerr := notCapturedError(wt); ierr == nil && nerr != nil {
+				r.NotCaptured = wt.NotCapturedPaths()
+				ierr = nerr
+			}
 		}
 		if ierr != nil {
 			gateFailureReason = "worktree-integrity"

@@ -594,6 +594,12 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
 				ierr = fmt.Errorf("capture failed: %w", cerr)
 			}
+			if nerr := notCapturedError(w); ierr == nil && nerr != nil {
+				if rec != nil {
+					rec.NotCaptured = w.NotCapturedPaths()
+				}
+				ierr = nerr
+			}
 		}
 		if ierr != nil {
 			out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", w.Dir, ierr)
@@ -768,6 +774,13 @@ func commitWorktreeQuiet(w *worktree.Worktree, wtMu *sync.Mutex, checkCmd string
 	// An agent may commit during its turn. Then the index is clean and Commit
 	// reports false, but base..HEAD still contains reviewable work (and is the
 	// evidence that rejects an inspection-only run).
+	if keepWorktreeForNested(w) {
+		g, gd := gradeBranch(w.Dir, checkCmd)
+		if stat == "" {
+			return "", "", fmt.Sprintf("%v", notCapturedError(w)), g, gd
+		}
+		return w.Branch, stat, fmt.Sprintf("%v", notCapturedError(w)), g, gd
+	}
 	if !changed && stat == "" {
 		wtMu.Lock()
 		_ = w.Discard()
@@ -1611,6 +1624,12 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
 				if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
 					ierr = fmt.Errorf("capture failed: %w", cerr)
+				}
+				if nerr := notCapturedError(w); ierr == nil && nerr != nil {
+					if rec != nil {
+						rec.NotCaptured = w.NotCapturedPaths()
+					}
+					ierr = nerr
 				}
 			}
 			if ierr != nil {
