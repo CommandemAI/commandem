@@ -316,6 +316,9 @@ button { font: inherit; color: inherit; }
 .chat-detail summary { cursor: pointer; color: var(--cmd-fg-dim); }
 .chat-detail-failed summary { color: var(--cmd-status-bad); }
 .chat-detail-path { color: var(--cmd-fg-dim); font-size: 0.72rem; margin-top: 4px; }
+/* One quiet chip on a sent message the privacy gate labelled. Inherits the
+   bubble colour so it holds contrast in both bubble styles. */
+.chat-privacy-chip { font-size: 0.72rem; margin-top: 4px; text-decoration: underline dotted; }
 .chat-typing { color: var(--cmd-fg-dim); padding: 4px 12px; }
 .chat-retry { margin-left: 8px; }
 .chat-compose { display: flex; gap: 8px; padding: 8px 0; border-top: 1px solid var(--cmd-border); }

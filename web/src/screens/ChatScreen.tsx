@@ -6,6 +6,7 @@ import { StalenessLabel } from "../components/StalenessLabel";
 import { formatAge } from "../format/labels";
 import {
   appendStreamingDelta as reduceAppendDelta,
+  applyPrivacyLabel,
   applyStreamingActivity,
   ensureMessageIds,
   finishStreamingRequest,
@@ -307,6 +308,13 @@ function ChatTranscript(props: {
                 // only, see ChatScreen), so an in-flight stream is
                 // untouched.
                 if (isNew) navigate({ screen: "chat", project, session: event.session_id });
+              }
+              break;
+            case "notice":
+              // Only a privacy label is shown, as one chip on the sent
+              // message. Every other notice stays ignored, as before.
+              if (event.privacy_label) {
+                setMessages((prev) => applyPrivacyLabel(prev, event, requestID));
               }
               break;
             case "result":

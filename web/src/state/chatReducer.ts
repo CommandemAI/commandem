@@ -7,7 +7,11 @@ import type { ChatMessage } from "../api/types";
 /** Client-only ownership: streaming belongs to one message, while a
  * request remains active across completed narration messages until the
  * result/error/EOF. Neither marker changes the wire contract. */
-export type LiveChatMessage = ChatMessage & { streaming?: boolean; clientRequest?: string; id?: string };
+export type LiveChatMessage = ChatMessage & {
+  streaming?: boolean; clientRequest?: string; id?: string;
+  /** Finding kinds (never values) the privacy gate logged on this sent message. */
+  personalData?: string[];
+};
 
 let messageIdCounter = 0;
 
@@ -155,4 +159,43 @@ export function applyStreamingActivity(
   if (active) next[next.length - 1] = updated;
   else next.push(updated);
   return next;
+}
+
+/** Finding kinds are short lowercase tokens from the gate (email_address).
+ * Anything else is dropped, so a value can never reach the screen. */
+const PRIVACY_KIND = /^[a-z0-9_]{1,48}$/;
+
+/** A `notice` carrying `privacy_label`: the gate sent this request's message
+ * and logged that it holds personal data. The web client used to drop every
+ * notice, so a labelled send showed nothing at all. It now marks the SENT
+ * message (the request's own user message) with the finding kinds, which the
+ * bubble renders as one quiet chip. It never adds a transcript row, and a
+ * second label for the same send merges into the first: no repeated notices.
+ * Anything that is not a label for this request returns the input unchanged. */
+export function applyPrivacyLabel(
+  ownedMessages: readonly LiveChatMessage[],
+  event: Record<string, unknown>,
+  requestID: string,
+): LiveChatMessage[] {
+  const label = event.privacy_label;
+  if (!requestID || typeof label !== "object" || label === null) return ownedMessages.slice();
+  const raw = (label as { categories?: unknown }).categories;
+  const kinds = Array.isArray(raw)
+    ? raw.filter((k): k is string => typeof k === "string" && PRIVACY_KIND.test(k))
+    : [];
+  if (kinds.length === 0) return ownedMessages.slice();
+  let index = -1;
+  for (let i = ownedMessages.length - 1; i >= 0; i--) {
+    if (ownedMessages[i].role === "user" && ownedMessages[i].clientRequest === requestID) { index = i; break; }
+  }
+  if (index < 0) return ownedMessages.slice();
+  const next = ownedMessages.slice();
+  const merged = Array.from(new Set([...(next[index].personalData ?? []), ...kinds])).sort();
+  next[index] = { ...next[index], personalData: merged };
+  return next;
+}
+
+/** "email_address" -> "email address", for the chip. */
+export function privacyKindLabel(kind: string): string {
+  return kind.replace(/_/g, " ");
 }
