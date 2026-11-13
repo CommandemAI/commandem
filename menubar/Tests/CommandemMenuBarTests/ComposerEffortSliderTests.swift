@@ -19,7 +19,7 @@ final class ComposerEffortSliderTests: XCTestCase {
             XCTAssertFalse(label.contains(" • "))
         }
         XCTAssertEqual(ComposerProviderPill.visibleLabel(agent: "claude", model: nil,
-                                                        effort: "high", compact: true), "Claude Default · High")
+                                                        effort: "high", compact: true), "Claude Default model · High")
         XCTAssertEqual(ComposerProviderPill.visibleLabel(agent: "gemini", model: "synthetic (H)",
                                                         effort: "high", compact: true), "Gemini synthetic (H)",
                        "raw model parentheses stay model text, never an inferred effort setting")

@@ -343,12 +343,12 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
             fixture.input.effort = "default"
             for _ in 0..<20 { fixture.settle() }
             try assertGeometry(fixture, actionName: "Send message")
-            XCTAssertTrue(try selector(fixture).title.contains("· Provider default"))
+            XCTAssertTrue(try selector(fixture).title.contains("· Default reasoning"))
             let longModel = String(repeating: "synthetic-model-", count: 12)
             fixture.input.model = longModel
             for _ in 0..<20 { fixture.settle() }
             let target = try selector(fixture)
-            XCTAssertTrue(target.title.hasSuffix("· Provider default"))
+            XCTAssertTrue(target.title.hasSuffix("· Default reasoning"))
             print("clean_model_observation input=\(fixture.input.model) title=\(target.title) AX=\(target.accessibilityLabel() ?? "<nil>")")
             XCTAssertTrue(target.title.contains("synthetic"), "the actual selector must receive the changed model before its accessibility description is graded")
             XCTAssertTrue(target.accessibilityLabel()?.contains(longModel) == true)
