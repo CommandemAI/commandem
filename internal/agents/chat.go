@@ -506,10 +506,13 @@ type ChatOpts struct {
 	PrivacyAcknowledged bool
 	// Captured only by the explicit owner stdio entry. Never serialized, loaded
 	// from environment, persisted, or reconstructed by an automatic reconnect.
-	PrivacyAuthorization        *privacygate.OverrideAuthorization `json:"-"`
-	PrivacyProfileHome          string                             `json:"-"`
-	PrivacyOverrideOrigin       string                             `json:"-"`
-	privacyOverridePhase        string
+	PrivacyAuthorization  *privacygate.OverrideAuthorization `json:"-"`
+	PrivacyProfileHome    string                             `json:"-"`
+	PrivacyOverrideOrigin string                             `json:"-"`
+	privacyOverridePhase  string
+	// privacyAuthorship is the per-turn authorship declared by the chat client
+	// (privacygate.Authorship values). It is resolved, never trusted, at the gate.
+	privacyAuthorship           string
 	privacyRecoveryContinuation bool
 	privacyRecoveryNonChat      bool
 	privacyOverrideMessageIDs   []string

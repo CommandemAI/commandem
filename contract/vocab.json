@@ -54,6 +54,8 @@
     "awaiting-approval"
   ],
   "chat_privacy_phases": ["startup", "turn", "steer", "continuation"],
+  "chat_privacy_authorship": ["owner_composed", "owner_relayed", "automatic", "relayed", "agent", "unknown"],
+  "privacy_trigger_kinds": ["provider_launch", "incognito_end", "chat_turn", "chat_startup", "chat_steer", "chat_continuation", "run_launch", "llm_query"],
   "continuity_reasons": [
     "none",
     "fork",

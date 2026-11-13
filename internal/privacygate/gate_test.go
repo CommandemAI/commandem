@@ -120,3 +120,37 @@ func TestCheckAllowsAPlanQuotingItsOwnNoReplyCommitTrailer(t *testing.T) {
 		t.Fatalf("plan quoting a noreply commit trailer was refused: %v", err)
 	}
 }
+
+// Slice 1 instrument: the receipt records the real trigger and the resolved
+// authorship, and an unattended or agent-process caller cannot claim owner.
+func TestReceiptRecordsTriggerAndResolvedAuthorship(t *testing.T) {
+	for _, tc := range []struct {
+		name, declared, want string
+		unattended           bool
+		agentEnv             bool
+	}{
+		{name: "owner composed", declared: "owner_composed", want: "owner_composed"},
+		{name: "missing is unknown", declared: "", want: "unknown"},
+		{name: "garbage is unknown", declared: "root", want: "unknown"},
+		{name: "unattended forced to agent", declared: "owner_composed", want: "agent", unattended: true},
+		{name: "agent env forced to agent", declared: "owner_composed", want: "agent", agentEnv: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			if tc.agentEnv {
+				t.Setenv("COMMANDEM_AGENT_RUN", "1")
+			} else {
+				t.Setenv("COMMANDEM_AGENT_RUN", "")
+				t.Setenv("COMMANDEM_PLUGIN", "")
+			}
+			if _, err := Check(Request{WorkingDir: t.TempDir(), Provider: "local", Prompt: "hello",
+				TriggerKind: TriggerChatTurn, Authorship: tc.declared, Unattended: tc.unattended}); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := privacyreceipt.Recent(1)
+			if len(got) != 1 || got[0].TriggerKind != TriggerChatTurn || got[0].Authorship != tc.want {
+				t.Fatalf("receipt trigger/authorship = %+v, want chat_turn/%s", got, tc.want)
+			}
+		})
+	}
+}
