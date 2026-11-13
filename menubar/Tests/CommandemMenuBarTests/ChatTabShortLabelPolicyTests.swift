@@ -3,7 +3,7 @@ import XCTest
 
 /// FUTURE policy controls for the grouped resolver, never the untreated baseline.
 final class ChatTabShortLabelPolicyTests: XCTestCase {
-    func testUniqueAutomaticAgentsIgnoreModelCaptionAndKeepIDsAndOrder() {
+    func testAutomaticAgentsKeepIDsAndOrderAndLocalNamesItsModel() {
         let inputs: [ChatTabShortLabel.Input] = [
             .init(id: 17, agent: "codex", agentLabel: "Codex", modelLabel: "GPT-6.1 Sol"),
             .init(id: 0, agent: "claude", agentLabel: "Claude", modelLabel: "Opus 5.5"),
@@ -11,7 +11,7 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
         ]
         let result = ChatTabShortLabel.resolution(for: inputs)
         XCTAssertEqual(result.labels.map(\.id), inputs.map(\.id))
-        XCTAssertEqual(result.labels.map(\.caption), ["Codex", "Claude", "Local"])
+        XCTAssertEqual(result.labels.map(\.caption), ["Codex", "Claude", "qwen:30b"])
         XCTAssertEqual(result.metrics.inputVisits, inputs.count * 2)
     }
 
@@ -129,7 +129,7 @@ final class ChatTabShortLabelPolicyTests: XCTestCase {
             .init(id: 2, agent: "local", agentLabel: "Local", modelLabel: huge),
             .init(id: 3, agent: "local", agentLabel: "Local", name: .custom("Draft"), modelLabel: huge)
         ])
-        XCTAssertEqual(result.labels.map(\.caption), ["Local", "Local 2", "Draft"])
+        XCTAssertEqual(result.labels.map(\.caption), ["Local (no model)", "Local (no model) 2", "Draft"])
         XCTAssertEqual(result.metrics.modelUTF16UnitsInspected, 129 * 2)
         XCTAssertEqual(result.metrics.tokenVisits, 0)
     }

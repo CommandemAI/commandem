@@ -613,6 +613,7 @@ enum ChatTabStore {
         return current
     }
     static func purgePreferences(namespace: String) {
+        LocalModelTabCache.shared.forget(namespace: namespace)
         let defaults = TestPrefsOverride.defaults
         for key in defaults.dictionaryRepresentation().keys
         where ChatTabStore.key(key, belongsTo: namespace) {
