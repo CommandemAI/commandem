@@ -45,10 +45,7 @@ func swiftHookJobsRecordedRun(t *testing.T, full bool, failure string) swiftHook
 	}
 	log := filepath.Join(root, "runner-argv.bin")
 	auxLog := filepath.Join(root, "dependency-calls.log")
-	bin := filepath.Join(root, "bin")
-	if err := os.Mkdir(bin, 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin := installSwiftHookFakeDisplayPolicy(t, root)
 	if full {
 		// Use production orchestration. Only its unrelated dependency receivers
 		// are fake; an absent batch target must not masquerade as a test failure.
@@ -59,8 +56,8 @@ func swiftHookJobsRecordedRun(t *testing.T, full bool, failure string) swiftHook
 		if err := os.WriteFile(filepath.Join(root, "Makefile"), makefile, 0600); err != nil {
 			t.Fatal(err)
 		}
-		// Once awake admission is present in production Make, preserve its
-		// real policy too; do not replace it with a permissive fixture guard.
+		// Make resolves its policy under this owned fixture; copy production
+		// bytes for the shared receiver, without observing the real display.
 		awakePath := filepath.Join(filepath.Dir(swiftTestFocusedScript(t)), "..", "native-qualification", "with-awake-display.py")
 		if awake, err := os.ReadFile(awakePath); err == nil {
 			writeFixtureFile(t, root, "scripts/native-qualification/with-awake-display.py", string(awake))
@@ -171,6 +168,7 @@ exit 0
 	} else if !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
+	assertSwiftHookFakeDisplayPolicy(t, stdout.String(), len(calls))
 	t.Logf("actual hook recording: full=%t failure=%q exit=%d calls=%q dependencies=%q", full, failure, code, calls, aux)
 	return swiftHookJobsRun{calls: calls, aux: aux, code: code, stdout: stdout.String(), stderr: stderr.String()}
 }

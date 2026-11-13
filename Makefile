@@ -240,10 +240,14 @@ menubar-test:
 menubar-relaunch-test:
 	python3 scripts/test-live-relaunch.py
 swift-test-full:
+	python3 scripts/native-qualification/with-awake-display.py -- $(MAKE) swift-test-full-awake
+swift-test-full-awake:
 	cd menubar && ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/'
 	$(MAKE) menubar-relaunch-test
 	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 snapshot-test:
+	python3 scripts/native-qualification/with-awake-display.py -- $(MAKE) snapshot-test-awake
+snapshot-test-awake:
 	cd menubar && ./swiftpm.sh test --jobs 2 --filter '(^|\.)SnapshotTests/'
 # Explicit recipe, not parallel prerequisites: even make -j runs both in order.
 swift-test-batch:
@@ -254,7 +258,7 @@ swift-test-batch:
 	if [ "$$full_status" -eq 0 ] && [ "$$snapshot_status" -eq 0 ]; then \
 		scripts/git-hooks/tested-tree.sh record swift-full || true; \
 	else exit 1; fi
-.PHONY: swift-test-batch snapshot-test
+.PHONY: swift-test-batch snapshot-test swift-test-full-awake snapshot-test-awake
 # Re-run only the XCTest classes that failed in a previous full run:
 #   make swift-test-rerun-failed LOG=/tmp/batchN-swift.log
 # Triage only. The batch still ends with ONE complete `make swift-test-batch` on
