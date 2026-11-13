@@ -11,7 +11,6 @@ import (
 // unmodified binary, with the reason. Everything absent must pass. A product
 // fix flips its entry in the same commit as the fix (PREREGISTRATION 3).
 var expectedOnMain = map[string]string{
-	"L4-d":        "fail",
 	"L4-e":        "fail",
 	"L5-early":    "fail",
 	"L6-stop":     "fail",
@@ -34,7 +33,6 @@ var expectedOnMain = map[string]string{
 	"R4-b":        "fail",
 	"T1":          "fail",
 	"T1:H-ALL-3":  "fail",
-	"T2":          "fail",
 	"T3":          "fail",
 	"I1-b":        "fail",
 }

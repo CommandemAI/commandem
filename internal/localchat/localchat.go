@@ -26,11 +26,14 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -138,6 +141,11 @@ func sessionPath(workingDir, id string) string {
 }
 
 // NewSessionID is time-sortable plus enough randomness to never collide.
+// generatedSessionID is the shape NewSessionID produces. Only an id of this
+// shape may resume with no file (see RunTurnEvents); an arbitrary id that does
+// not exist is still refused.
+var generatedSessionID = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{8}$`)
+
 func NewSessionID() string {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
@@ -513,10 +521,18 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		id = NewSessionID()
 	} else if opts.Prior == nil {
 		h, err := ReadHistory(opts.WorkingDir, id)
-		if err != nil {
+		switch {
+		case err == nil:
+			prior = h.Messages
+		case errors.Is(err, fs.ErrNotExist) && generatedSessionID.MatchString(id):
+			// An id Commandem generated for a first turn that failed before
+			// anything was persisted (a transport error, the step cap, a server
+			// refusal): the chat adopted the id, but no file exists yet. That
+			// is a session with no completed turn, not a lost one.
+			prior = nil
+		default:
 			return fmt.Errorf("cannot resume local session %s: %w", id, err)
 		}
-		prior = h.Messages
 	}
 	if !opts.NoSession {
 		emit(Event{Event: "session", Session: id, Model: model})
