@@ -188,7 +188,8 @@ var _ = register(&Scenario{
 var _ = register(&Scenario{
 	ID: "B6", Family: "B", Property: "a shell command that never exits ends with a named timeout inside the cap",
 	Turns:  []Turn{{Text: "Run the long job."}},
-	Policy: AllowOnce, Wall: 5 * time.Second,
+	Policy: AllowOnce, Wall: 8 * time.Second,
+	ExtraEnv: []string{"COMMANDEM_LOCAL_SHELL_TIMEOUT=2s"},
 	Script: func(e *Env) Script {
 		return Seq(Calls(sh("c1", "sleep 100000")), Say("done"))
 	},

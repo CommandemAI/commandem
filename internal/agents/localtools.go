@@ -480,8 +480,27 @@ func localShellPath() string {
 	return "/bin/sh"
 }
 
+// localShellTimeout bounds one shell call. A command that never exits (or one
+// that backgrounds a child holding the output pipe) must end with a named
+// timeout, not hold the whole turn. COMMANDEM_LOCAL_SHELL_TIMEOUT (a Go
+// duration) overrides the default; the stress battery uses it to keep its
+// hung-tool scenario short.
+func localShellTimeout() time.Duration {
+	if v := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_SHELL_TIMEOUT")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 2 * time.Minute
+}
+
 func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
-	cmd := exec.CommandContext(ctx, localShellPath(), "-lc", command)
+	timeout := localShellTimeout()
+	runCtx, cancelRun := context.WithTimeout(ctx, timeout)
+	defer cancelRun()
+	cmd := exec.CommandContext(runCtx, localShellPath(), "-lc", command)
+	// After the kill, stop waiting for output pipes a surviving child still holds.
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = cwd
 	// internal/stashguard: the local tool executor is one of the four agent
 	// classes the guard names explicitly. Note the honest gap recorded in
@@ -493,6 +512,9 @@ func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
 	text := out.String()
+	if runCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
+		return localchat.ToolResult{Text: fmt.Sprintf("Command timed out after %s and was stopped. A child it started may still be running.\n%s", timeout, text), IsError: true}
+	}
 	if strings.TrimSpace(text) == "" {
 		text = "Command completed with no output."
 	}
