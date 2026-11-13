@@ -283,7 +283,43 @@ done <<<"$push_stdin"
 if [ -f .pre-commit-config.yaml ] \
     && command -v pre-commit >/dev/null 2>&1 \
     && grep -q 'pre-push' .pre-commit-config.yaml; then
-    pre-commit run --hook-stage pre-push --all-files || exit 1
+    # RECORDED PASS BY TREE HASH (2026-11-12, build-optimization findings).
+    # go-test-all runs `go test ./...` on every push. When the exact tree
+    # being pushed already has a recorded full pass (same suite, same Go
+    # toolchain, clean working tree), skip ONLY that hook and say so. Any
+    # doubt runs the tests as before: no record, a dirty tree, another
+    # toolchain, a pushed ref whose tree is not the checked-out one, a
+    # missing helper, or COMMANDEM_FORCE_TESTS=1. Fleet copies of this hook
+    # have no helper script, so they behave exactly as before.
+    tt="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/git-hooks/tested-tree.sh"
+    have_go_hook=0
+    grep -q 'go-test-all' .pre-commit-config.yaml && have_go_hook=1
+    skip_go=0
+    if [ "$have_go_hook" = 1 ] && [ -f "$tt" ]; then
+        head_tree="$(git rev-parse 'HEAD^{tree}' 2>/dev/null)"
+        same_tree=1 pushed=0
+        while IFS=' ' read -r _l _sha _r _rsha; do
+            [ -z "${_sha:-}" ] && continue
+            [ "$_sha" = "$zero" ] && continue
+            pushed=1
+            [ "$(git rev-parse "$_sha^{tree}" 2>/dev/null)" = "$head_tree" ] || same_tree=0
+        done <<<"$push_stdin"
+        if [ "$pushed" = 1 ] && [ "$same_tree" = 1 ] && [ -n "$head_tree" ]; then
+            if tt_msg="$(bash "$tt" check go 2>&1)"; then
+                skip_go=1
+                echo "pre-push: skipping go test ./... -- $tt_msg" >&2
+            fi
+        fi
+    fi
+    if [ "$skip_go" = 1 ]; then
+        SKIP="${SKIP:+$SKIP,}go-test-all" pre-commit run --hook-stage pre-push --all-files || exit 1
+    else
+        pre-commit run --hook-stage pre-push --all-files || exit 1
+        # The suite just passed: remember this exact tree (refused when dirty).
+        if [ "$have_go_hook" = 1 ] && [ -f "$tt" ]; then
+            bash "$tt" record go >&2 || true
+        fi
+    fi
 fi
 
 exit 0
