@@ -1,10 +1,12 @@
 package privacygate
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +20,14 @@ import (
 // occurrence are then covered for the rest of the session, so the same email
 // moved to another line or message does not prompt again, and a different one
 // does. Credentials and configured patterns carry no value digest, so they are
-// never coverable; their ack is a one-shot token for the same decision shape.
+// never coverable; their ack admits ONE resend of exactly the refused request:
+// the same composed text, the same carried context and the same resolved
+// authorship (see binding). It used to be keyed to the decision shape alone,
+// so any later request of that shape, from any authorship, could spend it.
+//
+// An acknowledgement is offered and accepted only for text the owner wrote or
+// sent (owner_composed, owner_relayed) from a process that is not an agent run
+// or plugin. A relayed note or an automatic turn can never obtain one.
 const ackTTL = 10 * time.Minute
 
 var (
@@ -30,9 +39,12 @@ var (
 
 type occurrence struct {
 	digests []string
-	token   string
+	// bind is HMAC(process key, occurrence id, resolved authorship, composed
+	// text, carried context). It never leaves the process.
+	bind    []byte
 	expires time.Time
-	used    bool
+	used    bool // the owner acknowledged it
+	spent   bool // its one resend was admitted
 	ackable bool
 }
 
@@ -40,8 +52,38 @@ var acks = struct {
 	mu      sync.Mutex
 	occ     map[string]*occurrence
 	covered map[string]bool
-	tokens  map[string]time.Time
-}{occ: map[string]*occurrence{}, covered: map[string]bool{}, tokens: map[string]time.Time{}}
+	key     []byte
+}{occ: map[string]*occurrence{}, covered: map[string]bool{}}
+
+// bindingKey is random per process and never persisted. Callers hold acks.mu.
+func bindingKey() []byte {
+	if acks.key == nil {
+		k := make([]byte, 32)
+		if _, err := rand.Read(k); err != nil {
+			return nil
+		}
+		acks.key = k
+	}
+	return acks.key
+}
+
+// binding ties an occurrence to exactly the request that was refused. Fields
+// are length-prefixed so no two different requests share an encoding. Callers
+// hold acks.mu. A nil result (no entropy) binds nothing and matches nothing.
+func binding(id string, req Request) []byte {
+	key := bindingKey()
+	if key == nil {
+		return nil
+	}
+	mac := hmac.New(sha256.New, key)
+	for _, field := range []string{id, string(ResolveAuthorship(req.Authorship, req.Unattended)), req.Prompt, req.CarriedContext} {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(field)))
+		mac.Write(n[:])
+		mac.Write([]byte(field))
+	}
+	return mac.Sum(nil)
+}
 
 // ResetAckMemory clears the session memory (tests, and a new chat session).
 func ResetAckMemory() {
@@ -49,7 +91,6 @@ func ResetAckMemory() {
 	defer acks.mu.Unlock()
 	acks.occ = map[string]*occurrence{}
 	acks.covered = map[string]bool{}
-	acks.tokens = map[string]time.Time{}
 }
 
 func findingDigests(findings []privacy.Finding) (digests []string, all bool) {
@@ -84,18 +125,9 @@ func coveredFindings(findings []privacy.Finding) bool {
 	return true
 }
 
-func tokenKey(res Result) string {
-	var parts []string
-	for _, f := range res.Scan.Findings {
-		parts = append(parts, f.Category+":"+f.Kind)
-	}
-	sort.Strings(parts)
-	return string(res.Decision.Cause) + "|" + strings.Join(parts, ",")
-}
-
 // registerOccurrence records a refused, reviewable decision so the owner can
 // acknowledge exactly it. Returns "" when no ack may be offered.
-func registerOccurrence(res Result, ackable bool) string {
+func registerOccurrence(req Request, res Result, ackable bool) string {
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return ""
@@ -113,7 +145,7 @@ func registerOccurrence(res Result, ackable bool) string {
 	if len(acks.occ) > 256 {
 		return ""
 	}
-	acks.occ[id] = &occurrence{digests: softDigests(res, digests), token: tokenKey(res), expires: now.Add(ackTTL), ackable: ackable}
+	acks.occ[id] = &occurrence{digests: softDigests(res, digests), bind: binding(id, req), expires: now.Add(ackTTL), ackable: ackable}
 	return id
 }
 
@@ -149,23 +181,40 @@ func Acknowledge(id string) error {
 	for _, d := range o.digests {
 		acks.covered[d] = true
 	}
-	if len(o.digests) == 0 {
-		// Nothing value-keyed to remember (hard findings, declared categories):
-		// a single resend of the same decision shape is admitted, once.
-		acks.tokens[o.token] = o.expires
+	// With no value digests (configured patterns, declared categories, carried
+	// context) nothing is remembered beyond this occurrence: consumeAck admits
+	// one resend of exactly the refused request.
+	if len(o.digests) > 0 {
+		o.spent = true
 	}
 	return nil
 }
 
-// consumeToken spends a one-shot acknowledgement for this decision shape.
-func consumeToken(res Result) bool {
-	acks.mu.Lock()
-	defer acks.mu.Unlock()
-	k := tokenKey(res)
-	exp, ok := acks.tokens[k]
-	if !ok {
+// ownerAckable reports whether a refusal of this request may be answered over
+// the chat protocol at all: only the owner's own text, never an unattended
+// request or an agent process.
+func ownerAckable(req Request) bool {
+	return !req.Unattended && !AgentProcess() && ResolveAuthorship(req.Authorship, req.Unattended).owner()
+}
+
+// consumeAck spends an acknowledged occurrence when this request is exactly
+// the one that was refused (same text, carried context and resolved
+// authorship). Single use. Anything else leaves the acknowledgement unspent.
+func consumeAck(req Request) bool {
+	if !ownerAckable(req) {
 		return false
 	}
-	delete(acks.tokens, k)
-	return time.Now().Before(exp)
+	acks.mu.Lock()
+	defer acks.mu.Unlock()
+	now := time.Now()
+	for id, o := range acks.occ {
+		if !o.used || o.spent || o.bind == nil || now.After(o.expires) {
+			continue
+		}
+		if hmac.Equal(o.bind, binding(id, req)) {
+			o.spent = true
+			return true
+		}
+	}
+	return false
 }

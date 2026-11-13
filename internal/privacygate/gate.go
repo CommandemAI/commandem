@@ -168,7 +168,7 @@ func Check(req Request) (Result, error) {
 	if result.Decision.Decision == privacy.DecisionRequireAck && !req.Unattended && !AgentProcess() {
 		if req.Acknowledged {
 			ackScope = "process"
-		} else if consumeToken(result) {
+		} else if consumeAck(req) {
 			ackScope = "turn"
 		}
 	}
@@ -246,8 +246,10 @@ func decisionRefusal(req Request, result Result, acknowledged bool) error {
 		r := &Refusal{Result: result, AckRequired: !req.Unattended}
 		if !req.Unattended && !AgentProcess() {
 			r.Categories = findingKinds(result.Scan.Findings)
-			r.Ackable = result.Decision.RuleID != RowOwnerBlock
-			r.OccurrenceID = registerOccurrence(result, r.Ackable)
+			// Only the owner's own text is answerable. A relayed note, an
+			// automatic turn or an undeclared client gets no occurrence to ack.
+			r.Ackable = result.Decision.RuleID != RowOwnerBlock && ownerAckable(req)
+			r.OccurrenceID = registerOccurrence(req, result, r.Ackable)
 			if r.OccurrenceID == "" {
 				r.Ackable = false
 			}
