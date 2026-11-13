@@ -123,3 +123,29 @@ func TestTrustPrecedenceAcrossFindings(t *testing.T) {
 		}
 	}
 }
+
+// RunTrust is the same rule for one run's own check results (a receipt row,
+// where no Mission is in view). A pass with no base arm must not read
+// verified there either, and a run nothing checked must say so about the run.
+func TestRunTrustUsesTheSameRule(t *testing.T) {
+	passed := RunTrust([]Finding{{Kind: FindingOutcomeGate, Check: "ship-it", Run: "run r-1", Observed: ObservedPassed}}, "run r-1")
+	if passed.State != TrustStateCheckPassedUnproven || passed.Card != CardUnverified {
+		t.Fatalf("passed gate, no base arm = %s/%s, want check_passed_unproven/unverified", passed.State, passed.Card)
+	}
+	if passed.Label != "Check passed, not shown to discriminate" {
+		t.Fatalf("label = %q", passed.Label)
+	}
+	none := RunTrust(nil, "run r-2")
+	if none.State != TrustStateClaimed || none.Card != CardUngated {
+		t.Fatalf("no check = %s/%s, want claimed/ungated", none.State, none.Card)
+	}
+	if none.KnownBy != "run r-2: no check evaluated this run" {
+		t.Fatalf("known_by = %q", none.KnownBy)
+	}
+	if strings.Contains(none.KnownBy, "Mission") {
+		t.Fatalf("a receipt row has no Mission in view: %q", none.KnownBy)
+	}
+	if got := RunTrust(nil, ""); got.KnownBy != "this run: no check evaluated this run" {
+		t.Fatalf("known_by with no run id = %q", got.KnownBy)
+	}
+}

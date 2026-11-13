@@ -213,3 +213,49 @@ func TestUnprovenPassDoesNotHideAProblem(t *testing.T) {
 		t.Errorf("the passing project test was dropped from reasons: %v", got.Reasons)
 	}
 }
+
+// ReceiptTrust is what a receipt row shows (queue --receipts --json
+// verdict.trust_state, the weekly review's receipt). It must agree with the
+// card for the same receipt, so no surface holds a second rule.
+func TestReceiptTrustAgreesWithTheCard(t *testing.T) {
+	cases := []struct {
+		name  string
+		rec   agents.Receipt
+		state missiongrade.TrustState
+	}{
+		{"passed gate, no base arm", agents.Receipt{RunID: "r-1", Reason: "done",
+			Gate: &gatecontract.GateResult{Status: gatecontract.ResultPassed, ContractID: "ship-it"}},
+			missiongrade.TrustStateCheckPassedUnproven},
+		{"passed project tests", agents.Receipt{RunID: "r-2", Reason: "done", Graded: "pass"},
+			missiongrade.TrustStateCheckPassedUnproven},
+		{"stop reason verified, nothing graded", agents.Receipt{RunID: "r-3", Reason: "verified"},
+			missiongrade.TrustStateClaimed},
+		{"vacuous verify", agents.Receipt{RunID: "r-4", Reason: "verified", VacuousVerify: true},
+			missiongrade.TrustStateNotDiscriminating},
+		{"restored tests", agents.Receipt{RunID: "r-5", Reason: "done", Graded: "pass", TestsRestored: 2},
+			missiongrade.TrustStateTampered},
+		{"rejected gate", agents.Receipt{RunID: "r-6", Reason: "done",
+			Gate: &gatecontract.GateResult{Status: gatecontract.ResultRejected}},
+			missiongrade.TrustStateFailed},
+	}
+	for _, c := range cases {
+		got := ReceiptTrust(c.rec)
+		if got.State != c.state {
+			t.Errorf("%s: state = %s, want %s", c.name, got.State, c.state)
+		}
+		if got.State == missiongrade.TrustStateVerified || got.Card == TrustVerified {
+			t.Errorf("%s: a receipt alone read verified: %+v", c.name, got)
+		}
+		if got.Label == "" || got.KnownBy == "" || !strings.Contains(got.KnownBy, "run "+c.rec.RunID) {
+			t.Errorf("%s: label %q known_by %q must be set and name the run", c.name, got.Label, got.KnownBy)
+		}
+		if c.state == missiongrade.TrustStateClaimed {
+			continue // the card words a no-check Mission differently; state is compared below
+		}
+		card := Derive(receiptInput("m-0000000f", c.rec))
+		if card.TrustState != string(got.State) || card.Trust != got.Card || card.TrustLabel != got.Label {
+			t.Errorf("%s: card %s/%s/%q disagrees with receipt %s/%s/%q", c.name,
+				card.TrustState, card.Trust, card.TrustLabel, got.State, got.Card, got.Label)
+		}
+	}
+}
