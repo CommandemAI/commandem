@@ -82,6 +82,30 @@ final class PlanChromeTests: XCTestCase {
         XCTAssertNotNil(PlanSourceIssues.line(errors, project: "scar-axr-mechanical"))
     }
 
+    func testAFailureThatDoesNotNameThisProjectStillShowsTheGeneralLine() {
+        let errors = ["roadmaps": "roadmap sources unavailable: other-project: commandem.toml could not be read"]
+        let lines = PlanSourceIssues.lines(errors, project: "Commandem", partialRead: false)
+        XCTAssertEqual(lines, ["Some sources could not be read (roadmaps)."])
+        let both = PlanSourceIssues.lines(errors, project: "other-project", partialRead: false)
+        XCTAssertEqual(both.count, 2, "project line plus the general line")
+        XCTAssertTrue(both[0].contains("Plan is partial"))
+    }
+
+    func testAPartialReadWithNoSourceErrorsStillSaysSo() {
+        XCTAssertEqual(PlanSourceIssues.lines([:], project: "X", partialRead: true),
+                       ["Some sources could not be read."])
+    }
+
+    func testOnlyTheByDesignNoteIsDropped() {
+        let note = ["inbox": "PR reviews omitted from Plan; use commandem inbox to request PR reviews."]
+        XCTAssertEqual(PlanSourceIssues.lines(note, project: nil, partialRead: false), [])
+        XCTAssertEqual(PlanSourceIssues.lines(note, project: nil, partialRead: true),
+                       ["Some sources could not be read."])
+        var mixed = note; mixed["usage"] = "timed out"
+        XCTAssertEqual(PlanSourceIssues.lines(mixed, project: nil, partialRead: false).last,
+                       "Some sources could not be read (usage).")
+    }
+
     func testNoTopBannerForSourceErrors() throws {
         let src = try source("RoadmapBoardView.swift")
         XCTAssertFalse(src.contains("message: Self.partialSourceMessage(presentedSourceErrors)"),
