@@ -105,3 +105,31 @@ func TestFanoutWorkerTamperedWorktreeIsFailedNotDone(t *testing.T) {
 		t.Fatalf("no fan-out worker was recorded failed with the integrity reason: %+v", ro.ListRuns())
 	}
 }
+
+// runAcrossProjects (orchestrate --goal, conduct, swarm, op) is a separate
+// worker from the single-project fan-out; it needs its own proof.
+func TestAcrossProjectsWorkerTamperedWorktreeIsFailedNotDone(t *testing.T) {
+	approveFixture(t)
+	tamperingClaude(t)
+	code, out := execVerb(t, "orchestrate", "--goal", "do it", "--projects", "role-fixture", "--execute", "--yes", "--force", "--json")
+	t.Logf("orchestrate exit %d: %s", code, out)
+	ro, err := agents.LoadStoreReadOnly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := 0
+	for _, r := range ro.ListRuns() {
+		if r.Project != "role-fixture" {
+			continue
+		}
+		if r.Phase == agents.Done {
+			t.Fatalf("a tampered cross-project worker was recorded done: %+v", r)
+		}
+		if r.Phase == agents.Failed && strings.Contains(r.Err, "nothing was merged") {
+			failed++
+		}
+	}
+	if failed == 0 {
+		t.Fatalf("no cross-project worker was recorded failed with the integrity reason")
+	}
+}
