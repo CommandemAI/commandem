@@ -160,3 +160,41 @@ func TestInstrumentKeysExistOnTheTypedReceipt(t *testing.T) {
 		}
 	}
 }
+
+// P4: the report counts privacy, start_commit, parent_run_id and worktree, and
+// detects stripping: a field present on the receipt but missing on its run
+// (an older binary's read-modify-write dropped it from the run record).
+func TestReportCountsLinkFieldsAndDetectsStripping(t *testing.T) {
+	now := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
+	full := Receipt{ReceiptID: "rc-1", RunID: "run-1", MissionID: "m-1", BaseProject: "B", BinaryVer: "v1", Project: "B", Kind: "autopilot",
+		FinishedAt: now, Privacy: "incognito", StartCommit: "abc", ParentRunID: "run-0", Worktree: "B-claude-1"}
+	plain := Receipt{ReceiptID: "rc-2", RunID: "run-2", MissionBasis: "none", BaseProject: "B", BinaryVer: "v1", Project: "B", Kind: "runner",
+		FinishedAt: now.Add(time.Minute), Privacy: "standard"}
+	runs := []Run{
+		// run-1 lost privacy, start_commit and parent_run_id: stripped.
+		{RunID: "run-1", Project: "B", Phase: "done", EndedAt: now, Worktree: "B-claude-1"},
+		{RunID: "run-2", Project: "B", Phase: "done", EndedAt: now.Add(time.Minute), Privacy: "standard"},
+	}
+	rep := Compute([]Receipt{full, plain}, runs)
+	if rep.PrivacyCounts["incognito"] != 1 || rep.PrivacyCounts["standard"] != 1 {
+		t.Errorf("privacy counts: %v", rep.PrivacyCounts)
+	}
+	if rep.WithStartCommit != 1 || rep.WithParentRun != 1 || rep.OnLane != 1 {
+		t.Errorf("field counts: start=%d parent=%d lane=%d", rep.WithStartCommit, rep.WithParentRun, rep.OnLane)
+	}
+	if rep.StrippedCount != 1 || len(rep.Stripped) != 1 || rep.Stripped[0].RunID != "run-1" {
+		t.Fatalf("stripping not detected: %+v", rep.Stripped)
+	}
+	got := strings.Join(rep.Stripped[0].Fields, ",")
+	for _, f := range []string{"privacy", "start_commit", "parent_run_id"} {
+		if !strings.Contains(got, f) {
+			t.Errorf("stripped fields %q miss %s", got, f)
+		}
+	}
+	if strings.Contains(got, "worktree") {
+		t.Errorf("worktree is present on the run, it must not be listed: %q", got)
+	}
+	if !strings.Contains(rep.Text(), "stripped") {
+		t.Errorf("the text report must say stripped: %s", rep.Text())
+	}
+}
