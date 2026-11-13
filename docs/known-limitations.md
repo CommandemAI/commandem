@@ -182,24 +182,40 @@ miss.
   its reflog. Measured with `codex sandbox` (TestCodexSandboxConfinement):
   /tmp, $TMPDIR, other worktrees' files and gitdirs, and the primary's
   .git/config and .git/hooks are DENIED; the workspace, its own gitdir and a
-  `git commit` work. FIXED 2026-11-12 (audit H1, C1): a throwaway run branch is
-  now `polaris/<name>/work` and a codex run on it is granted only
+  `git commit` work. PARTLY CLOSED 2026-11-12 (audits C1, H1 and the second audit S1 to S4); read
+  this paragraph before claiming a boundary. A throwaway run branch is now
+  `polaris/<name>/work` and a codex run on it is granted only
   `refs/heads/polaris/<name>/` (git's `<ref>.lock` lands inside that
   directory, so a directory grant works where a single-ref grant cannot);
   `codex sandbox` shows main and sibling refs denied there
-  (TestCodexSandboxRunBranchCannotMoveOtherRefs). STILL OPEN: (1) a codex run
-  on a durable lane branch (`agent/<name>`) still gets all of refs/heads and
-  the object store, so it can move another branch's ref. For every worktree
-  run, whatever the engine, `worktree.Commit` now compares all other refs
-  with a creation snapshot, restores (compare and swap) any ref pointed at the
-  run's own commits and fails the run naming it; a ref moved to a commit
-  outside the run's history is not flagged, because the owner or another lane
-  landing on main during a long run looks the same. The own-gitdir grant is
-  also untrusted: the audit showed a run could rewrite `<gitdir>/commondir`
-  through it, so post-run git verifies the `.git` pointer, commondir and HEAD,
-  pins GIT_DIR/GIT_COMMON_DIR and runs with hooks and fsmonitor off. A run in
-  the PRIMARY checkout (not a worktree) is unchanged and has no post-run
-  verification. (2) A path outside both $TMPDIR and /tmp that the user can write (for
+  (TestCodexSandboxRunBranchCannotMoveOtherRefs). The grant is derived from the
+  gitdir, common dir and branch RECORDED at worktree creation (process memory,
+  not files the run can write), and a turn refuses to start in a worktree whose
+  plumbing drifted. Every git call on a run tree goes through
+  `internal/safegit`: recorded pins verified first, GIT_DIR/GIT_COMMON_DIR
+  pinned, fsmonitor and hooks off, and a source-scanning test
+  (TestNoRawGitOnRunTrees) fails on a new raw `exec.Command("git")` in those
+  packages. The capture commit is plumbing (commit-tree plus
+  `update-ref --no-deref` against the verified old value), so a symbolic run
+  branch cannot redirect it onto main. STILL OPEN: (1) a codex run on a
+  durable lane branch (`agent/<name>`) still gets all of refs/heads and the
+  object store, so it can move another branch's ref. For every worktree run,
+  whatever the engine, `worktree.Commit` compares ALL other refs
+  (heads, tags, replace, stash, notes) with a creation snapshot. A ref the run
+  pointed at its own commits is restored (compare and swap); any other changed
+  or deleted ref FAILS the run needing review and is NOT restored, because the
+  owner or another lane landing on main during a long run looks the same.
+  Moves into a commit that another existing ref already contains (a lane
+  landing) are not flagged; sibling `polaris/*` run branches and
+  refs/remotes are excluded (a fan-out in one repo and `git fetch` move them
+  legitimately), so a run can still repoint a sibling run branch. A run in the
+  PRIMARY checkout (not a worktree) is unchanged and has no post-run
+  verification. (1b) The `--verify` gate and any test the run adds execute
+  agent-written code with the owner's environment OUTSIDE the sandbox
+  (cmd/commandem/gatecmd.go), and `--verify` is required for non-claude
+  engines, so for a gated run the kernel sandbox bounds the agent's own tools
+  only, not its tests. Wrapping the gate in the same seatbelt profile is not
+  done. (2) A path outside both $TMPDIR and /tmp that the user can write (for
   example the home directory) is NOT excluded by these keys: workspace-write
   still blocks it only because codex roots writes at the workspace plus the
   roots above; the `codex sandbox` run showed home paths denied, but a real

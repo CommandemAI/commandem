@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -1164,8 +1164,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	var gateResult *gatecontract.GateResult
 	if run.GateContract != nil {
-		statusCmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
-		statusCmd.Dir = runDir
+		statusCmd := safegit.Command(ctx, runDir, "status", "--porcelain")
 		statusOut, statusErr := statusCmd.Output()
 		if statusErr != nil {
 			run.Phase = agents.Failed

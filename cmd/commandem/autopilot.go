@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -438,7 +438,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		if verifyCmd == "" {
 			fmt.Fprintln(os.Stderr, "commandem: --pristine-tests has no effect without --verify (it guards that gate).")
 		}
-		if b, err := exec.Command("git", "-C", runDir, "rev-parse", "HEAD").Output(); err == nil {
+		if b, err := safegit.Command(nil, runDir, "rev-parse", "HEAD").Output(); err == nil {
 			pristineBase = strings.TrimSpace(string(b))
 		} else {
 			fmt.Fprintf(os.Stderr, "commandem: --pristine-tests: no git base in %s; tests will NOT be restored (%v)\n", runDir, err)
@@ -1237,7 +1237,7 @@ func presentWorktree(wt *worktree.Worktree, msg string) string {
 // verify-gate subversion. Best-effort: a non-git dir or a read error yields no
 // findings (the guard never blocks a legitimate run on its own failure).
 func verifyGuardFindings(ctx context.Context, runDir string) []verifyguard.Finding {
-	out, err := exec.CommandContext(ctx, "git", "-C", runDir, "status", "--porcelain").Output()
+	out, err := safegit.Command(ctx, runDir, "status", "--porcelain").Output()
 	if err != nil {
 		return nil
 	}
@@ -1282,16 +1282,16 @@ func restoreTestsFrom(runDir, base string) []string {
 	if base == "" {
 		return nil
 	}
-	listed, err := exec.Command("git", "-C", runDir, "ls-tree", "-r", "--name-only", base).Output()
+	listed, err := safegit.Command(nil, runDir, "ls-tree", "-r", "--name-only", base).Output()
 	if err != nil {
 		return nil
 	}
 	var restored []string
 	for _, rel := range verifyguard.TestPaths(strings.Split(strings.TrimSpace(string(listed)), "\n")) {
-		if err := exec.Command("git", "-C", runDir, "diff", "--quiet", base, "--", rel).Run(); err == nil {
+		if err := safegit.Command(nil, runDir, "diff", "--quiet", "--no-ext-diff", base, "--", rel).Run(); err == nil {
 			continue // unchanged
 		}
-		if err := exec.Command("git", "-C", runDir, "checkout", base, "--", rel).Run(); err != nil {
+		if err := safegit.Command(nil, runDir, "checkout", base, "--", rel).Run(); err != nil {
 			continue
 		}
 		restored = append(restored, rel)
@@ -1373,10 +1373,10 @@ func auditAllow(allowWeb bool, allow []string) (lifted []string, ok bool) {
 // fast-forwardable (e.g. HEAD has advanced since the branch was cut), leaving
 // the branch for manual resolution.
 func mergeWorktreeBranch(dir, branch string) error {
-	out, err := exec.Command("git", "-C", dir, "merge", "--ff-only", branch).CombinedOutput()
+	out, err := safegit.CommandWithHooks(nil, dir, "merge", "--ff-only", branch).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("git merge --ff-only %s: %s", branch, strings.TrimSpace(string(out)))
 	}
-	_, _ = exec.Command("git", "-C", dir, "branch", "-D", branch).Output()
+	_, _ = safegit.Command(nil, dir, "branch", "-D", branch).Output()
 	return nil
 }

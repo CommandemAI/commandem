@@ -18,8 +18,8 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -55,7 +55,7 @@ func antigravityHooksPath(gitRoot string) string {
 // a missing git binary) returns dir unchanged, so a non-git workspace still
 // gets a hooks.json right where agy's own cwd-based fallback would look.
 func antigravityGitRoot(dir string) string {
-	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output()
+	out, err := safegit.Command(nil, dir, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return dir
 	}

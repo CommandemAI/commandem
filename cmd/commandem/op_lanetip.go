@@ -1,7 +1,7 @@
 package main
 
 import (
-	"os/exec"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"strings"
 )
 
@@ -16,7 +16,7 @@ func opLaneTip(project, branch string) string {
 	if err != nil {
 		return ""
 	}
-	out, err := exec.Command("git", "-C", cfg.WorkingDir, "rev-parse", "--verify", "-q", "refs/heads/"+branch+"^{commit}").Output()
+	out, err := safegit.Command(nil, cfg.WorkingDir, "rev-parse", "--verify", "-q", "refs/heads/"+branch+"^{commit}").Output()
 	if err != nil {
 		return ""
 	}

@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/codexprice"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"math"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sort"
@@ -336,8 +336,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	var gateResult *gatecontract.GateResult
 	gateFailureReason := ""
 	if xerr == nil && r.GateContract != nil {
-		statusCmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
-		statusCmd.Dir = runDir
+		statusCmd := safegit.Command(ctx, runDir, "status", "--porcelain")
 		statusOut, statusErr := statusCmd.Output()
 		if statusErr != nil {
 			gateFailureReason = "gate-infrastructure-error"

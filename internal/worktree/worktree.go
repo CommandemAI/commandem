@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/safegit"
 )
 
 // RunBranchLeaf ends every throwaway run branch: polaris/<name>/work. The run
@@ -42,6 +44,12 @@ type Worktree struct {
 
 	// refs is every other ref at creation, for CheckRefs.
 	refs map[string]string
+
+	// toolOwned marks a scratch checkout Commandem itself moves HEAD in (gate
+	// baselines, integration stacks): no agent runs there, so HEAD and the run
+	// branch are not pinned, but the .git pointer, commondir and config.worktree
+	// still are.
+	toolOwned bool
 
 	// integrity is the first integrity failure CheckIntegrity saw. It is sticky:
 	// a later Commit must keep refusing even after CheckRefs restored the refs.
@@ -236,12 +244,15 @@ func (w *Worktree) Stat() (string, error) {
 // ErrTampered means the worktree's git plumbing changed after creation. An
 // agent granted its own gitdir can repoint commondir or the .git file at a
 // directory it controls; any later git would then run its config and hooks.
-var ErrTampered = errors.New("worktree git plumbing changed during the run")
+var ErrTampered = safegit.ErrTampered
 
 // finishCreate records the pins and refuses a worktree whose plumbing could not
 // be recorded: an unpinned worktree would verify trivially, which is fail-open.
 func finishCreate(repo, dir, branch, base string) (*Worktree, error) {
 	w := newWorktree(repo, dir, branch, base)
+	if w.pin.recorded {
+		safegit.Register(dir, w)
+	}
 	if !w.pin.recorded {
 		_, _ = git(repo, "worktree", "remove", "--force", dir)
 		_ = os.RemoveAll(dir)
@@ -288,6 +299,9 @@ func recordPins(dir string) pins {
 	return p
 }
 
+// ToolOwned declares this a scratch checkout the tool itself moves HEAD in.
+func (w *Worktree) ToolOwned() *Worktree { w.toolOwned = true; return w }
+
 // Verify checks that the .git pointer file and <gitdir>/commondir are byte-equal
 // to what creation recorded. A worktree built without pins (never from Create,
 // CreateAt or Resume) verifies trivially.
@@ -303,12 +317,19 @@ func (w *Worktree) Verify() error {
 	if err != nil || string(cd) != w.pin.commondir {
 		return fmt.Errorf("%w: commondir was modified", ErrTampered)
 	}
+	if w.toolOwned {
+		return w.verifyConfigWorktree()
+	}
 	if hb, err := os.ReadFile(filepath.Join(w.pin.gitdir, "HEAD")); err != nil || (w.pin.head != "" && string(hb) != w.pin.head) {
 		return fmt.Errorf("%w: HEAD was repointed (a capture commit would land on another branch)", ErrTampered)
 	}
 	if out, err := w.pgit("symbolic-ref", "-q", "refs/heads/"+w.Branch); err == nil && strings.TrimSpace(out) != "" {
 		return fmt.Errorf("%w: the run branch became a symbolic ref (a commit would land on %s)", ErrTampered, strings.TrimSpace(out))
 	}
+	return w.verifyConfigWorktree()
+}
+
+func (w *Worktree) verifyConfigWorktree() error {
 	if _, err := os.Stat(filepath.Join(w.pin.gitdir, "config.worktree")); (err == nil) != w.pin.hadWTCfg {
 		return fmt.Errorf("%w: config.worktree appeared", ErrTampered)
 	}
@@ -318,13 +339,8 @@ func (w *Worktree) Verify() error {
 // pgit runs git in the worktree with the verified git dirs pinned and the two
 // config-driven code-execution paths (fsmonitor, hooks) switched off.
 func (w *Worktree) pgit(args ...string) (string, error) {
-	pre := []string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}
-	cmd := exec.Command("git", append(append([]string{"-C", w.Dir}, pre...), args...)...)
-	env := cleanGitEnv()
-	if w.pin.recorded {
-		env = append(env, "GIT_DIR="+w.pin.gitdir, "GIT_COMMON_DIR="+w.pin.common, "GIT_WORK_TREE="+w.Dir)
-	}
-	cmd.Env = append(env, "GIT_EXTERNAL_DIFF=", "GIT_CONFIG_NOSYSTEM=0")
+	cmd := exec.Command("git", append([]string{"-C", w.Dir}, args...)...)
+	cmd.Env = append(append(safegit.CleanEnv(), safegit.OverrideEnv(false)...), w.PinEnv()...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -334,8 +350,28 @@ func (w *Worktree) pgit(args ...string) (string, error) {
 	return stdout.String(), nil
 }
 
+// PinEnv is the recorded GIT_DIR/GIT_COMMON_DIR/GIT_WORK_TREE (safegit.Pinned).
+func (w *Worktree) PinEnv() []string {
+	if !w.pin.recorded {
+		return nil
+	}
+	return []string{"GIT_DIR=" + w.pin.gitdir, "GIT_COMMON_DIR=" + w.pin.common, "GIT_WORK_TREE=" + w.Dir}
+}
+
+// RecordedGitDirs returns the gitdir, common dir and branch recorded at
+// creation for dir, so a sandbox grant is derived from what Commandem
+// recorded, never re-read from files the run can rewrite.
+func RecordedGitDirs(dir string) (gitdir, common, branch string, ok bool) {
+	p, _ := safegit.Lookup(dir).(*Worktree)
+	if p == nil || !p.pin.recorded {
+		return "", "", "", false
+	}
+	return p.pin.gitdir, p.pin.common, p.Branch, true
+}
+
 // Remove deletes the worktree DIR but keeps the branch (for later review/merge).
 func (w *Worktree) Remove() error {
+	safegit.Unregister(w.Dir)
 	_, err := git(w.Repo, "worktree", "remove", "--force", w.Dir)
 	return err
 }

@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"io"
 	"os"
 	"os/exec"
@@ -1028,6 +1030,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 // hook + extra env vars onto an otherwise ordinary antigravityAgent command --
 // can reuse the exact same streaming/error semantics instead of forking them.
 func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, resumeID string, emit func(ChatEvent)) (string, error) {
+	if err := safegit.VerifyDir(cmd.Dir); err != nil {
+		return "", fmt.Errorf("refusing to start a turn: %w", err)
+	}
 	applyRunID(cmd, ctx) // codex exec, gemini headless, goose, antigravity, local and provider turns all spawn here
 	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
@@ -1349,15 +1354,24 @@ func codexSandboxExclusionArgs() []string {
 // operator-configured extra roots. Returns nil for a non-repo or a primary
 // checkout with no operator extras.
 func codexWritableRootsArg(workingDir string) []string {
-	out, err := exec.Command("git", "-C", workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir").Output()
-	if err != nil {
-		return nil
+	// A worktree Commandem created is granted from the values RECORDED at its
+	// creation (held in process memory, outside anything the run can write),
+	// never from <gitdir>/commondir or HEAD, which a previous turn may have
+	// rewritten (audit S3). Any other directory is read through safegit.
+	var common, gitdir, recordedBranch string
+	if g, c, b, ok := worktree.RecordedGitDirs(workingDir); ok {
+		gitdir, common, recordedBranch = g, c, b
+	} else {
+		out, err := safegit.Command(nil, workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir").Output()
+		if err != nil {
+			return nil
+		}
+		lines := strings.Fields(strings.TrimSpace(string(out)))
+		if len(lines) < 2 {
+			return nil
+		}
+		common, gitdir = lines[0], lines[1]
 	}
-	lines := strings.Fields(strings.TrimSpace(string(out)))
-	if len(lines) < 2 {
-		return nil
-	}
-	common, gitdir := lines[0], lines[1]
 	// Compare resolved paths: git reports the physical dir while a caller may
 	// hold a symlinked one (/var vs /private/var on macOS).
 	abs, err := filepath.EvalSymlinks(workingDir)
@@ -1378,8 +1392,13 @@ func codexWritableRootsArg(workingDir string) []string {
 		// grant only that: the run cannot repoint main or a sibling lane's branch.
 		// Any other branch (a durable workbench lane, agent/<name>) keeps the
 		// whole refs/heads grant, which the before/after ref snapshot polices.
-		if b, err := exec.Command("git", "-C", workingDir, "symbolic-ref", "--short", "-q", "HEAD").Output(); err == nil {
-			br := strings.TrimSpace(string(b))
+		br := recordedBranch
+		if br == "" {
+			if b, err := safegit.Command(nil, workingDir, "symbolic-ref", "--short", "-q", "HEAD").Output(); err == nil {
+				br = strings.TrimSpace(string(b))
+			}
+		}
+		{
 			if strings.HasPrefix(br, "polaris/") && strings.HasSuffix(br, "/work") {
 				dir := filepath.Dir(filepath.FromSlash(br))
 				refsDir, logsDir = filepath.Join(refsDir, dir), filepath.Join(logsDir, dir)

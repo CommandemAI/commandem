@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"io"
 	"net/url"
 	"os"
@@ -1585,6 +1586,9 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		return "", "", 0, eerr
 	}
 	defer egressClose()
+	if verr := safegit.VerifyDir(workingDir); verr != nil {
+		return "", "", 0, fmt.Errorf("refusing to start a turn: %w", verr)
+	}
 	cmd := exec.CommandContext(turnCtx, runName, runArgs...)
 	cmd.Dir = workingDir
 	// COMMANDEM_AGENT_RUN marks every AUTONOMOUS claude turn -- the whole RunTurn

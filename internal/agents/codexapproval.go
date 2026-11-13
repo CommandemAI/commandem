@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"io"
 	"os"
 	"strings"
@@ -139,6 +140,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	tlog("entered runCodexApprovalTurn")
 	cmd := codexbin.CommandAt(ctx, opts.AgentHome, "app-server", "--listen", "stdio://")
 	cmd.Dir = opts.WorkingDir
+	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
+		return "", fmt.Errorf("refusing to start a turn: %w", verr)
+	}
 	applyRunID(cmd, ctx)
 	reapProcessGroup(cmd)
 	var stderr codexStderr

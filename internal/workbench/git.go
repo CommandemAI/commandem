@@ -2,8 +2,8 @@ package workbench
 
 import (
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -24,7 +24,7 @@ func gitRO(dir string, args ...string) (string, error) {
 }
 
 func runGit(readOnly bool, dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := safegit.Command(nil, dir, args...)
 	if readOnly {
 		gitro.Apply(cmd)
 	}
@@ -161,7 +161,7 @@ func Land(s State, primary string, act LandAction) (landed int, mergeOutput stri
 // call site in this file wants hook-noise-free stdout (e.g. rev-parse), so
 // this stays local to the one call that wants the human-facing combined view.
 func mergeFF(dir, branch string) (string, error) {
-	cmd := exec.Command("git", "-C", dir, "merge", "--ff-only", branch)
+	cmd := safegit.CommandWithHooks(nil, dir, "merge", "--ff-only", branch)
 	out, err := cmd.CombinedOutput()
 	trimmed := strings.TrimSpace(string(out))
 	if err != nil {

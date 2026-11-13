@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/safegit"
 )
 
 func mustOut(t *testing.T, name string, args ...string) []byte {
@@ -206,5 +208,52 @@ func TestCommitDoesNotFollowASymbolicRunBranchOntoMain(t *testing.T) {
 	}
 	if !errors.Is(err, ErrTampered) {
 		t.Fatalf("a symbolic run branch must be refused with ErrTampered, got %v", err)
+	}
+}
+
+// S2: C1 was closed for Commit/Diff/Stat only; every other git on the run tree
+// (status before the gate, checkout of pristine tests, a workbench land) ran
+// plain git and executed the planted fsmonitor mid-run.
+func TestSafegitRefusesATamperedTreeAndRunsNothing(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "s2", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	fsmon, hook := plantEscape(t, w)
+
+	// Control: plain git (what the call sites used) DOES execute the fsmonitor.
+	_ = exec.Command("git", "-C", w.Dir, "status", "--porcelain").Run()
+	if _, err := os.Stat(fsmon); err != nil {
+		t.Fatalf("control invalid: plain `git status` on the tampered tree should have run the fsmonitor: %v", err)
+	}
+	_ = os.Remove(fsmon)
+
+	err = safegit.Command(nil, w.Dir, "status", "--porcelain").Run()
+	if !errors.Is(err, ErrTampered) {
+		t.Fatalf("safegit must refuse a recorded worktree whose plumbing drifted, got %v", err)
+	}
+	for name, p := range map[string]string{"fsmonitor": fsmon, "hook": hook} {
+		if _, e := os.Stat(p); e == nil {
+			t.Errorf("%s ran through safegit", name)
+		}
+	}
+}
+
+func TestSafegitStructuralCheckCoversAnUnrecordedWorktree(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "s2b", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	fsmon, _ := plantEscape(t, w)
+	safegit.Unregister(w.Dir) // e.g. a durable workbench lane Commandem never recorded
+	if err := safegit.Command(nil, w.Dir, "status", "--porcelain").Run(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a non-standard commondir must be refused even without a record, got %v", err)
+	}
+	if _, e := os.Stat(fsmon); e == nil {
+		t.Error("fsmonitor ran")
 	}
 }

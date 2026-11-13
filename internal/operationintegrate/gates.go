@@ -127,6 +127,9 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 
 func gateScratch(repoDir, trunkHead, targetHead, label string) (*worktree.Worktree, error) {
 	w, err := worktree.Create(repoDir, "op-gate-"+label, fmt.Sprint(time.Now().UnixNano()))
+	if w != nil {
+		w.ToolOwned()
+	}
 	if err != nil {
 		return nil, err
 	}
