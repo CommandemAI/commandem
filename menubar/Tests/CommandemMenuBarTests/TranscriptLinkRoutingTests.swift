@@ -57,16 +57,16 @@ final class TranscriptLinkRoutingTests: XCTestCase {
 
     // MARK: A1, one choke point
 
-    /// The newest rows are drawn by the fragment host. A `file://` link, a web link and a `javascript:`
-    /// link in a note there are each taken by the router; none is answered with "not mine", which is what
-    /// hands a link to NSTextView's default open.
-    func testForeignLinksInATailNoteGoThroughTheRouterAndNeverReachTheDefaultOpen() throws {
+    /// Note-authored targets outside the project stay plain before a click can
+    /// exist. The remaining web link still uses the shared router.
+    func testForeignTargetsInTailNotesArePlainAndWebLinksUseTheRouter() throws {
         let m = note("Read [the plan](file:///etc/hosts) and [the site](https://example.com/page), not [this](javascript:document.title).")
         let fragment = TranscriptFragmentHost.fragment([m], style: style(), expanded: [], expandedRuns: [])
         let drawn = links(fragment).map(\.url.absoluteString)
-        // The treatment is delivered: the note the host draws really carries these links.
-        XCTAssertTrue(drawn.contains("file:///etc/hosts"), "the fragment carries the file link: \(drawn)")
-        XCTAssertTrue(drawn.contains("https://example.com/page"), "the fragment carries the web link: \(drawn)")
+        XCTAssertFalse(drawn.contains("file:///etc/hosts"), "an outside file in a note is not a clickable target")
+        XCTAssertFalse(drawn.contains("javascript:document.title"), "a script target in a note is plain")
+        XCTAssertTrue(fragment.string.contains("the plan") && fragment.string.contains("this"), "the authored labels remain visible")
+        XCTAssertTrue(drawn.contains("https://example.com/page"), "the fragment carries the web link")
 
         let coordinator = TranscriptFragmentHost.Coordinator()
         var paths: [String] = [], flashes: [String] = []
@@ -74,20 +74,16 @@ final class TranscriptLinkRoutingTests: XCTestCase {
         coordinator.onFlash = { flashes.append($0) }
         let view = NSTextView()
         view.delegate = coordinator
-        for raw in ["file:///etc/hosts", "https://example.com/page", "javascript:document.title"] {
-            XCTAssertTrue(coordinator.textView(view, clickedOnLink: try XCTUnwrap(URL(string: raw)), at: 0),
-                          "\(raw) must be taken by the router; false sends it to the default open")
-        }
-        XCTAssertEqual(paths, ["/etc/hosts"], "a local file link goes to the pane's file opener")
-        XCTAssertEqual(external.map(\.absoluteString), ["https://example.com/page"], "only the web link is handed on")
-        XCTAssertEqual(flashes.count, 1, "the refused link says why")
-        XCTAssertTrue(flashes.first?.contains("javascript") == true)
-        XCTAssertEqual(TranscriptLinkRouter.decisionsForTesting.count, 3, "each click went through activate")
-        if case .refused = try XCTUnwrap(TranscriptLinkRouter.decisionsForTesting.last) {} else { XCTFail("javascript: is refused") }
+        let target = try XCTUnwrap(links(fragment).first { $0.url.absoluteString == "https://example.com/page" }?.url)
+        XCTAssertTrue(coordinator.textView(view, clickedOnLink: target, at: 0))
+        XCTAssertTrue(paths.isEmpty, "no outside-file click exists in the built note")
+        XCTAssertEqual(external.map(\.absoluteString), ["https://example.com/page"])
+        XCTAssertTrue(flashes.isEmpty)
+        XCTAssertEqual(TranscriptLinkRouter.decisionsForTesting, [.external(target)])
     }
 
-    /// The settled document answers through the same function, so a scheme it does not know is refused
-    /// there too (it used to end in `return false`).
+    /// Ordinary message links retain their existing open-anywhere routing.
+    /// Note-only authoring restrictions never change this shared router contract.
     func testTheSettledDocumentUsesTheSameRouter() throws {
         let coordinator = TranscriptDocView.Coordinator()
         var paths: [String] = [], flashes: [String] = []
