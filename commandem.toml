@@ -27278,4 +27278,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
   issue = 0
+
+[[mission]]
+  id = "m-cfa37d8c"
+  title = "Chat looks good: three looks, a colour layer, and the fixes every look needs"
+  status = "now"
+  note = "Trigger: owner says chat is super boring, mostly monochrome. Specs design review 11 and 14. Looks: Page, Conversation, Console; colour intensity Calm/Balanced/Vivid."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner decision 2026-11-12: default look Conversation, default colour level Vivid; Calm, Balanced and the other looks stay selectable. Vivid's status-word, figure and trailing-question detectors are unscored heuristics, on by owner decision; a small labelled corpus (ChatColourCorpusTests) reports precision but does not gate. Legacy preset users (stored managed keys, no structural keys) keep the old solid/leading look via ChatLookMigration. Scope note: the light syntax palette in SyntaxHighlight.swift (AA-safe string/number/type colours) changed for EVERY surface that uses it (Files, sidebar preview), not only chat. Chat code uses the active theme through TranscriptPalette."
+    at = "2026-11-13T00:57:15Z"
 # <<< commandem roadmap <<<
