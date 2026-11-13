@@ -1750,7 +1750,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	var wt *worktree.Worktree
 	runDir := cfg.WorkingDir
 	if useWorktree {
-		w, werr := worktree.Create(cfg.WorkingDir, "ask-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, werr := worktree.CreateForRun(cfg.WorkingDir, "ask-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if werr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: --worktree: %v\n", werr)
 			return 1
@@ -1816,6 +1816,15 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	if wt != nil {
+		// A write-mode run whose worktree plumbing was tampered with must fail
+		// like the other callers, not print the commit error and read Executed.
+		if ierr := captureForRun(wt, "commandem ask run"); ierr != nil {
+			st.Phase = agents.Failed
+			st.Err = ierr.Error()
+			_ = agentStore.Set(st)
+			fmt.Fprintf(os.Stderr, "commandem: run failed, its work was kept in %s for inspection and nothing was merged: %v\n", wt.Dir, ierr)
+			return 1
+		}
 		presentWorktree(wt, "commandem ask run")
 	}
 	st.Plan = out
@@ -1918,6 +1927,13 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 			cfg.Name, st.Phase)
 		return 1
 	}
+	// Audit H3: this path ran any adapter unattended with no admission, so
+	// `ask --agent goose` (plan mode skips the flag check) then `approve` ran an
+	// unsandboxed, ungated engine. Same rules as every other execute seam.
+	if _, err := admitEngine(engineAdmission{Agent: st.Agent, Surface: engineSurfaceApprove, Phase: engineExecute, Force: force}); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
 	fmt.Printf("commandem: executing approved plan for %s (write permission)...\n", cfg.Name)
 	st.Phase = agents.Running
 	_ = agentStore.Set(st)
@@ -1929,7 +1945,7 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	runDir := cfg.WorkingDir
 	var wt *worktree.Worktree
 	if !inPlace {
-		w, werr := worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, werr := worktree.CreateForRun(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if werr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: isolated worktree: %v (retry with --in-place)\n", werr)
 			st.Phase = agents.Planned
@@ -1951,7 +1967,16 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if wt != nil {
-		presentWorktree(wt, "commandem approve: "+shorten(st.Task, 50))
+		msg := "commandem approve: " + shorten(st.Task, 50)
+		if runErr != nil {
+			// The agent failed: keep whatever it left, quietly. A failed run never
+			// prints "no changes" or discards the worktree.
+			_ = captureForRun(wt, msg)
+		} else if ierr := captureForRun(wt, msg); ierr != nil {
+			runErr = fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
+		} else {
+			presentWorktree(wt, msg)
+		}
 	}
 	if runErr != nil {
 		st.Phase = agents.Failed
