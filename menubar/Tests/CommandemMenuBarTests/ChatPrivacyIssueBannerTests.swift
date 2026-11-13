@@ -41,7 +41,7 @@ final class ChatPrivacyIssueBannerTests: XCTestCase {
             previousEnvironment = Dictionary(uniqueKeysWithValues:
                 ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"].map { ($0, ProcessInfo.processInfo.environment[$0]) })
             for key in previousEnvironment.keys { setenv(key, root.path, 1) }
-            defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             previousDefaults = TestPrefsOverride.active
             TestPrefsOverride.active = defaults
             ChatDraftPrefs.setDraft(Self.draft, for: project)

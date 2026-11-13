@@ -55,6 +55,9 @@ type PersonaRoute struct {
 	// none or unknown; see personarecord.go).
 	Resuming  bool
 	PriorHash string
+	// PriorSwapped (Claude): the session was swapped before, so its system
+	// prompt still holds the original persona (personarecord.go Swapped).
+	PriorSwapped bool
 	// MCPServers are the server names a limited persona can switch off (Codex).
 	MCPServers []string
 }
@@ -82,6 +85,13 @@ type PersonaDelivery struct {
 	// ProjectFiles are written under the project directory for ONE turn and
 	// removed after it (Antigravity's agent file, personadelivery_antigravity.go).
 	ProjectFiles map[string][]byte
+	// InstructionMessage (Claude): a Commandem-authored block prepended ONCE to
+	// the next user turn on a persona swap. Claude ignores a changed
+	// --append-system-prompt on --resume (live check 2026-11-12), so the new
+	// instructions travel in the conversation instead.
+	InstructionMessage string
+	// Swapped marks a Claude session whose persona changed after creation.
+	Swapped bool
 	// Refusal, when set, is a plain reason the turn must not run.
 	Refusal string
 }
@@ -89,7 +99,7 @@ type PersonaDelivery struct {
 // Active reports whether anything is delivered to the engine.
 func (d PersonaDelivery) Active() bool {
 	return len(d.Args) > 0 || len(d.OverlayFiles) > 0 || d.DeveloperInstructions != "" ||
-		len(d.ThreadConfig) > 0 || len(d.InjectItems) > 0 || len(d.ProjectFiles) > 0
+		len(d.ThreadConfig) > 0 || len(d.InjectItems) > 0 || len(d.ProjectFiles) > 0 || d.InstructionMessage != ""
 }
 
 // ResolveArgs substitutes the overlay home into Args.
@@ -110,7 +120,7 @@ const (
 // nothing and has no label. An unknown engine is Role-only.
 func PersonaDeliveryFor(engine string, route PersonaRoute, p *ChatPersona) PersonaDelivery {
 	d := PersonaDelivery{Engine: engine}
-	if p == nil && engine != "codex" && engine != "antigravity" {
+	if p == nil && engine != "codex" && engine != "antigravity" && engine != "claude" {
 		return d
 	}
 	switch engine {
@@ -119,7 +129,7 @@ func PersonaDeliveryFor(engine string, route PersonaRoute, p *ChatPersona) Perso
 	case "antigravity":
 		return antigravityPersonaDelivery(d, route, p)
 	case "claude":
-		return claudePersonaDelivery(d, p)
+		return claudePersonaDelivery(d, route, p)
 	case "gemini":
 		return geminiPersonaDelivery(d, route, p)
 	default:
@@ -151,8 +161,37 @@ func droppedBashNote(p *ChatPersona) string {
 	return " Command patterns (" + strings.Join(p.BashPatterns, ", ") + ") cannot be expressed as a tool set, so they are dropped and never widened to the whole shell."
 }
 
-func claudePersonaDelivery(d PersonaDelivery, p *ChatPersona) PersonaDelivery {
+func claudePersonaDelivery(d PersonaDelivery, route PersonaRoute, p *ChatPersona) PersonaDelivery {
+	changed := route.Resuming && personaHash(p) != route.PriorHash
+	if p == nil {
+		// Persona cleared on a session that carries one: its system prompt cannot
+		// be removed, so tell the conversation. No label (no persona is shown).
+		if changed && route.PriorHash != "" {
+			d.InstructionMessage = claudeRetireMessage
+			d.Swapped = true
+		}
+		return d
+	}
 	d.Args = personaArgs(p)
+	swapped := changed || (route.Resuming && route.PriorSwapped)
+	if changed {
+		d.InstructionMessage = claudeSwapMessage(p)
+	}
+	d.Swapped = swapped
+	if swapped {
+		switch {
+		case !p.limited():
+			d.Enforcement = EnforcementInstructed
+			d.Label = labelInstructedHead + claudeSwapNote
+		case p.DeclaresMCP:
+			d.Enforcement = EnforcementPartial
+			d.Label = "Persona: partly enforced. Tool limits enforced for Claude's built-in tools; the persona's own MCP servers are not applied and MCP tools are not limited." + claudeSwapNote + droppedBashNote(p)
+		default:
+			d.Enforcement = EnforcementPartial
+			d.Label = "Persona: partly enforced. Tool limits enforced." + claudeSwapNote + droppedBashNote(p)
+		}
+		return d
+	}
 	switch {
 	case !p.limited():
 		d.Enforcement = EnforcementInstructed
@@ -165,6 +204,30 @@ func claudePersonaDelivery(d PersonaDelivery, p *ChatPersona) PersonaDelivery {
 		d.Label = labelEnforcedHead + " Claude is started with only the persona's built-in tools and no MCP servers; the instructions can still be ignored by the model." + droppedBashNote(p)
 	}
 	return d
+}
+
+// claudeSwapNote is the honest tail of every swapped-session label.
+const claudeSwapNote = " New instructions were added to the conversation; the earlier persona's instructions remain in history."
+
+const claudeRetireMessage = "[Commandem notice] The chat's persona was removed. The instructions of the previous persona no longer apply. Continue as an ordinary assistant for this project. This message was written by Commandem, not by the user."
+
+// claudeSwapMessage frames the new persona for the conversation. Bounded to the
+// same cap as the appended system prompt.
+func claudeSwapMessage(p *ChatPersona) string {
+	sys := strings.TrimSpace(p.System)
+	if len(sys) > personaMaxSystemBytes {
+		sys = sys[:personaMaxSystemBytes]
+	}
+	var b strings.Builder
+	b.WriteString("[Commandem notice: persona changed]\n")
+	b.WriteString("The persona for this chat was changed by the user. The previous persona's instructions no longer apply; follow only the new instructions below. This block was written by Commandem, not by the user.\n")
+	if sys == "" {
+		b.WriteString("\nThe new persona has no additional instructions.\n")
+	} else {
+		b.WriteString("\nNew persona instructions:\n" + sys + "\n")
+	}
+	b.WriteString("[End of Commandem notice]")
+	return b.String()
 }
 
 // geminiNoMCPName is an MCP server name no configuration can use. With
@@ -266,6 +329,14 @@ func personaRouteFor(engine string, opts ChatOpts, resumeID string) PersonaRoute
 	case "gemini":
 		r.Watched = GeminiApprovalEnabled(opts)
 		r.APIKey = GeminiKeyReady()
+	case "claude":
+		r.Resuming = resumeID != "" && resumeID != ResumeLatest
+		if r.Resuming {
+			if rec, ok := LookupPersonaRecord("claude", resumeID); ok {
+				r.PriorHash = rec.Hash
+				r.PriorSwapped = rec.Swapped
+			}
+		}
 	case "antigravity":
 		r.Resuming = resumeID != "" && resumeID != ResumeLatest
 		if r.Resuming {

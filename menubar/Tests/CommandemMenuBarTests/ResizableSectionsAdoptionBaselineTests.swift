@@ -53,7 +53,7 @@ final class ResizableSectionsAdoptionBaselineTests: XCTestCase {
         init(_ adopter: Adopter) throws {
             _ = NSApplication.shared
             suite = "commandem-resizable-adoption-\(UUID().uuidString)"
-            defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700])

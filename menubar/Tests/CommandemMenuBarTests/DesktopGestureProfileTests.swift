@@ -28,7 +28,7 @@ final class DesktopGestureProfileTests:XCTestCase {
     }
     func testActiveProfilePersistenceAndDisabledActionResolution() {
         let suite="gesture-profile-fixture-"+UUID().uuidString
-        let defaults=UserDefaults(suiteName:suite)!
+        let defaults=ScratchDefaults(suiteName:suite)!
         defer { defaults.removePersistentDomain(forName:suite) }
         let profile=DesktopGestureProfile(defaults:defaults)
         XCTAssertTrue(profile.assign([.right,.down],to:.closeTab))
@@ -41,7 +41,7 @@ final class DesktopGestureProfileTests:XCTestCase {
     }
     func testMalformedPersistedProfileCannotInstallDuplicateOrArbitraryActions() {
         let suite="gesture-profile-fixture-"+UUID().uuidString
-        let defaults=UserDefaults(suiteName:suite)!
+        let defaults=ScratchDefaults(suiteName:suite)!
         defer { defaults.removePersistentDomain(forName:suite) }
         defaults.set(Data("{\"enabled\":true,\"bindings\":[{\"action\":\"sendPrompt\",\"stroke\":[\"right\"],\"enabled\":true}]}".utf8),forKey:"commandem.desktopGestures.v1")
         let profile=DesktopGestureProfile(defaults:defaults)
@@ -57,7 +57,7 @@ final class DesktopGestureProfileTests:XCTestCase {
         // instead of racing other `swift test` processes on the real,
         // shared UserDefaults.standard domain.
         let suiteName = "commandem-desktop-gesture-shortcut-hint-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil
@@ -72,7 +72,7 @@ final class DesktopGestureProfileTests:XCTestCase {
     func testShortcutHintReflectsAnAssignedCommandBinding() {
         // ISOLATION: see testShortcutHintReportsNoShortcutForAllSixActionsByDefault.
         let suiteName = "commandem-desktop-gesture-shortcut-hint-assigned-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

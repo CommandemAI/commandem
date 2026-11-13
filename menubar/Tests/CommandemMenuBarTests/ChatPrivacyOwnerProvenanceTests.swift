@@ -57,7 +57,7 @@ final class ChatPrivacyOwnerProvenanceTests: XCTestCase {
         try body.write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         suite = "commandem-privacy-origin-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         priorDefaults = TestPrefsOverride.active
         priorJournal = InteractionEventJournal.pathOverride
         InteractionEventJournal.pathOverride = root.appendingPathComponent("interaction.jsonl")

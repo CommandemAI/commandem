@@ -16,7 +16,7 @@ final class ChatLegacyFullAutoPaneTests: XCTestCase {
         try super.setUpWithError()
         previousDefaults = TestPrefsOverride.active
         suite = "commandem-test-legacy-pane-notice-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         XCTAssertTrue(defaults.persistentDomain(forName: suite)?.isEmpty ?? true,
                       "INSTRUMENT_INVALID: fresh named suite is not empty")
         TestPrefsOverride.active = defaults

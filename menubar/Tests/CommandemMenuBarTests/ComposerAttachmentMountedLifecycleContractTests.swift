@@ -182,7 +182,7 @@ final class ComposerAttachmentMountedLifecycleContractTests: XCTestCase {
                                     _ body: (Fixture) throws -> Void) throws {
         let previous = TestPrefsOverride.active
         let suite = "commandem-attachment-mounted-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
         _ = NSApplication.shared
