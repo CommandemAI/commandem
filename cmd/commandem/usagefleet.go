@@ -16,6 +16,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -119,7 +120,85 @@ type fleetUsageReport struct {
 	Rows           []fleetUsageRow `json:"rows"`
 	// Cache is present only on the no-probe read (`usage --fleet --cached`).
 	Cache *fleetUsageCacheInfo `json:"cache,omitempty"`
+	// LanesAtLimit is set by the usage verb only: which accounts at their limit
+	// have chats on them. A pointer so "none" is an empty list, not an absent key.
+	LanesAtLimit       *[]fleetLanesAtLimit `json:"lanes_at_limit,omitempty"`
+	LanesAtLimitStatus string               `json:"lanes_at_limit_status,omitempty"`
 }
+
+// fleetLanesAtLimit answers "which chats sit on an account that cannot act"
+// (the 2026-10-30 silent lane). Tabs counts running chats from the lane ledger
+// plus open tabs that have not started, each once.
+type fleetLanesAtLimit struct {
+	Provider string `json:"provider"`
+	Account  string `json:"account"`
+	Tabs     int    `json:"tabs"`
+}
+
+type fleetChatOnAccount struct{ Provider, Account, Key string }
+
+// foldLanesAtLimit joins chats to the accounts whose rows are at their limit.
+// A chat with no recorded account is unknown and is not counted.
+func foldLanesAtLimit(rows []fleetUsageRow, chats []fleetChatOnAccount) []fleetLanesAtLimit {
+	limited := map[string]bool{}
+	for _, r := range rows {
+		if r.Kind == "subscription" && r.Account != "" && r.LimitState == fleetLimitAt {
+			limited[r.Provider+"\x00"+r.Account] = true
+		}
+	}
+	seen := map[string]map[string]bool{}
+	for _, c := range chats {
+		id := c.Provider + "\x00" + c.Account
+		if c.Account == "" || c.Key == "" || !limited[id] {
+			continue
+		}
+		if seen[id] == nil {
+			seen[id] = map[string]bool{}
+		}
+		seen[id][c.Key] = true
+	}
+	out := []fleetLanesAtLimit{}
+	for id, keys := range seen {
+		provider, account, _ := strings.Cut(id, "\x00")
+		out = append(out, fleetLanesAtLimit{Provider: provider, Account: account, Tabs: len(keys)})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
+		return out[i].Account < out[j].Account
+	})
+	return out
+}
+
+// readFleetChatsOnAccounts reads the two passive chat reports. Neither proves a
+// chat is alive; the count is what the app last recorded.
+func readFleetChatsOnAccounts(now time.Time) ([]fleetChatOnAccount, string) {
+	chats := []fleetChatOnAccount{}
+	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	status := snapshot.SourceStatus
+	if err != nil {
+		status = chatlanes.SourceInvalid
+	}
+	for _, lane := range snapshot.Lanes {
+		if lane.Agent == nil || lane.Account == nil {
+			continue
+		}
+		key := ""
+		switch {
+		case lane.PreferenceKey != nil && *lane.PreferenceKey != "":
+			key = *lane.PreferenceKey
+		case lane.PID != nil:
+			key = fmt.Sprintf("pid:%d", *lane.PID)
+		}
+		chats = append(chats, fleetChatOnAccount{Provider: *lane.Agent, Account: *lane.Account, Key: key})
+	}
+	for _, tab := range chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), now).Tabs {
+		chats = append(chats, fleetChatOnAccount{Provider: tab.Agent, Account: tab.Account, Key: tab.PreferenceKey})
+	}
+	return chats, status
+}
+
 type fleetUsageInputs struct {
 	Now             time.Time
 	ClaudeAccounts  []fleetClaudeAccount
