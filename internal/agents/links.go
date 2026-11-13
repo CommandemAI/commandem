@@ -312,3 +312,6 @@ func mergeStampedLinks(cur, r *AgentRun) {
 		r.NotCaptured = cur.NotCaptured
 	}
 }
+
+// LaunchPrivacy exposes this launch's privacy decision to verbs that stage runs.
+func LaunchPrivacy() string { return launchPrivacy() }

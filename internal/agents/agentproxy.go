@@ -132,7 +132,7 @@ func recordSessionRoadmap(project, session, source, account, raw string) {
 // namespaced key per non-claude agent so two agents in one project never
 // collide on the same last-chat pointer. Best-effort: a store load/save
 // failure here must never fail the turn that already completed.
-func recordLastChatSessionForAgent(project, agent, account, session string) {
+func recordLastChatSessionForAgent(project, agent, account, session, privacy string) {
 	if strings.TrimSpace(session) == "" {
 		return
 	}
@@ -140,7 +140,7 @@ func recordLastChatSessionForAgent(project, agent, account, session string) {
 	if err != nil || store == nil {
 		return
 	}
-	_ = store.SetLastChatSession(ChatSessionStoreKey(project, agent, account), session)
+	_ = store.SetLastChatSessionPrivacy(ChatSessionStoreKey(project, agent, account), session, privacy)
 }
 
 // setChatWaitingInputForAgent records only neutral waiting metadata, never
@@ -726,7 +726,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 							fmt.Fprintln(os.Stderr, "commandem: isolated chat remains Unverified:", err)
 						}
 					}
-					recordLastChatSessionForAgent(opts.Project, agent.Name(), opts.Account, result.sid)
+					recordLastChatSessionForAgent(opts.Project, agent.Name(), opts.Account, result.sid, ChatPrivacy(opts))
 				}
 				emit(*result.terminal)
 			}

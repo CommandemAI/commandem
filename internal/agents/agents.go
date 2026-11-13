@@ -105,6 +105,13 @@ type State struct {
 	// found with session ID"). Recorded only when a real user turn was
 	// sent, so abandoned spawns never become the resume target.
 	LastChatSession string `json:"last_chat_session,omitempty"`
+	// LastChatPrivacy is the privacy mode (standard, incognito, strict,
+	// unknown) the LastChatSession ran under. A nudge, assist or handoff that
+	// continues or descends from that session inherits the stricter of this and
+	// its own launch privacy, so a run staged by an app helper (which carries no
+	// COMMANDEM_PRIVACY_MODE) cannot launder an incognito session into
+	// "standard". Absent on state written before this field existed.
+	LastChatPrivacy string `json:"last_chat_privacy,omitempty"`
 	// OversizeRedirects maps a PICKED session id that was too large to
 	// replay to the fresh session that continued it. Without it, a pane that
 	// keeps an oversized session pinned started a NEW fresh session on every
@@ -417,6 +424,74 @@ func (s *Store) SetLastChatSession(project, id string) error {
 		st.UpdatedAt = time.Now().UTC()
 		return nil
 	})
+}
+
+// SetLastChatSessionPrivacy is SetLastChatSession plus the privacy the session
+// ran under. An empty id clears both.
+func (s *Store) SetLastChatSessionPrivacy(project, id, privacy string) error {
+	return s.mutate(func() error {
+		st := s.data[project]
+		if st == nil {
+			now := time.Now().UTC()
+			st = &State{Project: project, CreatedAt: now}
+			s.data[project] = st
+		}
+		st.LastChatSession = id
+		if id == "" {
+			privacy = ""
+		}
+		st.LastChatPrivacy = privacy
+		st.UpdatedAt = time.Now().UTC()
+		return nil
+	})
+}
+
+// SessionPrivacy is the privacy recorded for the project's most recently
+// updated chat state (the bare project key and every "project#..." key), or ""
+// when none recorded one.
+func (s *Store) SessionPrivacy(project string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := ""
+	var newest time.Time
+	for k, st := range s.data {
+		if st == nil || st.LastChatSession == "" || st.LastChatPrivacy == "" {
+			continue
+		}
+		if k != project && !strings.HasPrefix(k, project+"#") {
+			continue
+		}
+		if out == "" || st.UpdatedAt.After(newest) {
+			out, newest = st.LastChatPrivacy, st.UpdatedAt
+		}
+	}
+	return out
+}
+
+// StricterPrivacy returns the more restrictive of two privacy values
+// (strict > incognito > unknown > standard). Empty counts as standard.
+func StricterPrivacy(a, b string) string {
+	rank := func(m string) int {
+		switch m {
+		case PrivacyStrict:
+			return 3
+		case PrivacyIncognito:
+			return 2
+		case PrivacyUnknown:
+			return 1
+		}
+		return 0
+	}
+	if a == "" {
+		a = PrivacyStandard
+	}
+	if b == "" {
+		b = PrivacyStandard
+	}
+	if rank(b) > rank(a) {
+		return b
+	}
+	return a
 }
 
 // mutate runs fn (which mutates s.data / s.runs; the lock is held for
