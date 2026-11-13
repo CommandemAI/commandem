@@ -35,7 +35,7 @@ final class CrossAgentHandoffTests: XCTestCase {
             sourceSession: nil, targetAgent: "local")
 
         XCTAssertLessThanOrEqual(handoff.capsule.count, CrossAgentHandoff.maxCharacters)
-        XCTAssertTrue(handoff.capsule.contains("Gemini session local draft"))
+        XCTAssertTrue(handoff.capsule.contains("Gemini CLI session local draft"))
         XCTAssertTrue(handoff.capsule.hasSuffix(
             "Continue from this context. Confirm what you understand before making changes."))
     }
