@@ -39,6 +39,12 @@ type observeFix struct {
 // Tier is attention policy, owned by Go. Unknown observations stay quiet;
 // raw severity/evidence remain available in All signals.
 func observeBridgeTier(s observeSignal) int {
+	if s.ReviewPending != nil {
+		if *s.ReviewPending {
+			return bridgeWaiting
+		}
+		return bridgeQuiet
+	}
 	if s.Kind == "project-health" {
 		return bridgeQuiet
 	}
@@ -72,7 +78,7 @@ func observeBridgeTier(s observeSignal) int {
 		if s.State == "unknown" {
 			return bridgeQuiet
 		}
-		if s.State == "limited" || s.State == "exhausted" || (s.UsedPct != nil && *s.UsedPct >= 85) {
+		if s.State == "limited" || s.State == "exhausted" || s.State == string(agents.WaitingQuota) || s.Reason == "quota_exhausted" || (s.UsedPct != nil && *s.UsedPct >= 85) {
 			return bridgeTrouble
 		}
 	case "node":
