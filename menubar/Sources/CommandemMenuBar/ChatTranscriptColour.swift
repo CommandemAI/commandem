@@ -223,8 +223,10 @@ enum StepSummary {
 
 // MARK: - Callouts (review 14 section 1)
 
-/// Deterministic triggers only (Calm and Balanced); the "ends with ?"
-/// heuristic is Vivid only until a labelled corpus scores it.
+/// Deterministic triggers apply at every level; the "ends with ?" heuristic is
+/// Vivid only. Vivid is the DEFAULT level by owner decision (2026-11-12), so
+/// the heuristic is on by default; it is unscored beyond the small labelled
+/// corpus in ChatColourCorpusTests, whose precision is reported, not gated.
 enum Callout {
     /// A GitHub alert quote: `> [!NOTE]`, `[!WARNING]`, `[!IMPORTANT]`, ...
     static func alertKind(_ quote: String) -> String? {
@@ -254,8 +256,10 @@ enum Callout {
 /// Colour for a status word, matched STRICTLY (review 14): glyphs anywhere;
 /// UPPER-CASE words anywhere; lower/title-case forms only as the first word of
 /// a list item, a whole table cell, or after a trailing colon. "error" in the
-/// middle of a sentence stays ink. No labelled corpus exists, so this is not
-/// on below Vivid; it is bounded (12,000 characters, 60 matches).
+/// middle of a sentence stays ink. Unscored heuristic: it runs only at Vivid,
+/// which is the default level by owner decision (2026-11-12), so it is on by
+/// default. A small labelled corpus (ChatColourCorpusTests) reports its
+/// precision; it is not a gate. Bounded: 12,000 characters, 60 matches.
 enum StatusWords {
     enum Context { case prose, listItem, tableCell }
 
@@ -345,7 +349,8 @@ extension TranscriptDoc {
         pattern: "(?:(?<=\\s)|^)(?:~|\\.{1,2})?/[A-Za-z0-9_.\\-]+(?:/[A-Za-z0-9_.\\-]+)+")
 
     /// Numbers with a unit take the number token; file paths the code ink.
-    /// Vivid only (the noisiest detector; review 14 keeps it off by default).
+    /// Vivid only; on by default because Vivid is the default (owner decision
+    /// 2026-11-12). The noisiest detector; unscored (see ChatColourCorpusTests).
     static func tintFigures(_ text: NSMutableAttributedString, palette: TranscriptPalette) {
         guard text.length <= StatusWords.maxCharacters else { return }
         let full = NSRange(location: 0, length: text.length)
