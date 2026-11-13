@@ -982,6 +982,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if wt != nil {
 			if ds := presentWorktree(wt, "commandem runner: "+shorten(run.Task, 50)); ds != "" {
 				run.WorktreeBranch = wt.Branch
+				run.WorktreeTip, _ = worktree.RecordedTip(wt.Branch)
+				run.WorktreeTip, _ = worktree.RecordedTip(wt.Branch)
 			}
 		}
 		if err := store.PutRun(run); err != nil {
@@ -1118,6 +1120,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 					return true
 				} else {
 					run.WorktreeBranch = branch
+					run.WorktreeTip, _ = worktree.RecordedTip(branch)
 					wt = nil
 				}
 			}

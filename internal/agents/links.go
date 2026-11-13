@@ -39,6 +39,10 @@ type RunLinks struct {
 	// (a legacy run, or one an older binary rewrote) reads as "unknown", and a
 	// journal must refuse to write about a run that is not "standard".
 	Privacy string `json:"privacy,omitempty"`
+	// WorktreeTip is the commit Commandem recorded when it captured the run's
+	// worktree branch. A later Resume compares it, so a branch moved in between
+	// (even across a process restart) is refused.
+	WorktreeTip string `json:"worktree_tip,omitempty"`
 }
 
 // RunIDEnv names the variable a child process inherits so a run it creates can
@@ -290,6 +294,9 @@ func mergeStampedLinks(cur, r *AgentRun) {
 	keep(&r.Privacy, cur.Privacy)
 	if r.StartCommit == "" {
 		r.StartCommit = cur.StartCommit
+	}
+	if r.WorktreeTip == "" {
+		r.WorktreeTip = cur.WorktreeTip
 	}
 	if len(r.RefChanges) == 0 {
 		r.RefChanges = cur.RefChanges

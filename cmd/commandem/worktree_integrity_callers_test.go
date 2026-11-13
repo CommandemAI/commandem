@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
 // A run that tampers with its worktree's git plumbing must be recorded FAILED
@@ -146,5 +147,32 @@ func TestAskWorktreeWriteModeFailsOnAnIntegrityFailure(t *testing.T) {
 	store, _ := agents.LoadStore()
 	if st := store.Get("role-fixture"); st == nil || st.Phase != agents.Failed {
 		t.Fatalf("the task must be recorded Failed, got %+v", st)
+	}
+}
+
+// S-c at the caller: approve resuming a checkpointed branch refuses when the
+// branch is not at the tip Commandem recorded on the run.
+func TestApproveRefusesToResumeABranchMovedSinceItsRecordedTip(t *testing.T) {
+	projectDir, _, _ := approveFixture(t)
+	cp, err := worktree.Create(projectDir, "context-review", "sc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(cp.Dir, "partial.txt"), []byte("work\n"), 0o644)
+	if _, err := cp.Commit("checkpoint"); err != nil {
+		t.Fatal(err)
+	}
+	branch, base := cp.Branch, cp.Base()
+	_ = cp.Remove()
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "resume-moved", Project: "role-fixture", Task: "continue", Plan: "p",
+		Phase: agents.AwaitingApproval, Mode: "acceptEdits", WorktreeBranch: branch, Agent: "claude",
+		RunLinks: agents.RunLinks{WorktreeTip: base}} // stale: the branch has moved past its base
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	err = executeRun(context.Background(), store, run, true)
+	if err == nil || !strings.Contains(err.Error(), "recorded") {
+		t.Fatalf("resuming a moved branch must be refused, got %v", err)
 	}
 }
