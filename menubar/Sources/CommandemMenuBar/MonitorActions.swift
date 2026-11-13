@@ -94,7 +94,7 @@ extension CommandemMonitor {
                 guard let runID else { return nil }
                 return ActionPlan(action: action, target: runID,
                                   effect: .command(["kill", "--run", runID]), destructive: true,
-                                  detail: "Stop only this run. This does not engage the fleet-wide kill sentinel.")
+                                  detail: "Stop only this run. Other runs keep going.")
             case .retry:
                 if signal.source == "runs", let runID {
                     return ActionPlan(action: action, target: runID,

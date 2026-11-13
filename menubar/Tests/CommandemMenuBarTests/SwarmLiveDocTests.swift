@@ -103,7 +103,7 @@ final class SwarmLiveDocTests: XCTestCase {
 
     func testDocTextFallsBackToThePlainPromptWithNoSelection() {
         let s = String(SwarmLiveDoc.docText(record: nil, report: nil).characters)
-        XCTAssertTrue(s.contains("Select a swarm"))
+        XCTAssertTrue(s.contains("Select a squadron"))
     }
 
     func testDocTextDecoratesEachWorkerWithItsOwnLinks() {
