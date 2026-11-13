@@ -3906,11 +3906,15 @@ standard `brief` was held to):
   $TMPDIR writable, which a real run proved (engine canary R3,
   2026-11-12; docs/data-real-engine-canary.md) and which let one run write
   other runs' worktrees under $TMPDIR. For a linked worktree the git grant
-  is exactly its own gitdir + the shared objects dir + refs/heads + its
-  reflog -- NOT the whole common .git, so the primary's config/hooks and
-  other worktrees' gitdirs are read-only. STILL OPEN: refs/heads and the
-  object store stay writable (a commit needs them), so a codex run can
-  repoint another branch; see docs/known-limitations.md. The app-server
+  is exactly its own gitdir + the shared objects dir + the run branch's own
+  ref directory (refs/heads/polaris/<name>/; a durable lane branch still
+  gets all of refs/heads) + their reflogs -- NOT the whole common .git, so
+  the primary's config/hooks and other worktrees' gitdirs are read-only. It
+  is derived from values recorded at worktree creation. STILL OPEN: the
+  object store stays writable, a lane branch can repoint another branch,
+  and the required `--verify` gate runs agent-written code UNSANDBOXED, so
+  "kernel sandbox" bounds the agent's own tools, not a gated run's tests;
+  see docs/known-limitations.md. The app-server
   watched transport sets the same two exclusions in its workspaceWrite
   policy. Verified with `codex sandbox` only, never a real model turn
   after this change), `plan` => read-only. gemini: watched ACP runs
