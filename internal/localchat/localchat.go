@@ -238,15 +238,44 @@ const maxCallsPerMessage = 16
 var generatedSessionID = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{8}$`)
 
 // issuedPath is the marker written when Commandem issues a session id. It
-// exists from the id's issue until the first turn is persisted.
+// exists from the id's issue until the session's first row is saved, or until
+// it is older than issuedMaxAge.
 func issuedPath(workingDir, id string) string {
 	return strings.TrimSuffix(sessionPath(workingDir, id), ".jsonl") + ".issued"
 }
 
-func markIssued(workingDir, id string) {
-	p := issuedPath(workingDir, id)
-	if os.MkdirAll(filepath.Dir(p), 0o755) == nil {
-		_ = os.WriteFile(p, []byte(id+"\n"), 0o600)
+// issuedMaxAge bounds how long an issue marker may wait for its first turn to
+// be persisted. Older markers are removed when the next chat starts, so a chat
+// abandoned after a failed first turn does not leave a marker forever.
+const issuedMaxAge = 7 * 24 * time.Hour
+
+// writeIssued writes the marker file. A variable so a test can make it fail.
+var writeIssued = store.WriteAtomic
+
+func markIssued(workingDir, id string) error {
+	return writeIssued(issuedPath(workingDir, id), []byte(id+"\n"), 0o600)
+}
+
+// clearIssued removes a session's marker once the session has a file of its own.
+func clearIssued(workingDir, id string) {
+	_ = os.Remove(issuedPath(workingDir, id))
+}
+
+// pruneIssued removes this project's markers older than issuedMaxAge. It runs
+// when a new chat starts, so the directory is listed once per chat, not per turn.
+func pruneIssued(workingDir string, now time.Time) {
+	dir := sessionsDir(workingDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".issued") {
+			continue
+		}
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > issuedMaxAge {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
 	}
 }
 
@@ -624,18 +653,22 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 
 	id := opts.ResumeID
 	prior := append([]Msg(nil), opts.Prior...)
+	var markErr error
 	if opts.NoSession {
 		id = ""
 	} else if id == "" {
 		id = NewSessionID()
 		if !opts.NoPersist {
-			markIssued(opts.WorkingDir, id)
+			pruneIssued(opts.WorkingDir, time.Now())
+			markErr = markIssued(opts.WorkingDir, id)
 		}
 	} else if opts.Prior == nil {
 		h, err := ReadHistory(opts.WorkingDir, id)
 		switch {
 		case err == nil:
 			prior = h.Messages
+			// A session with a history file is not "issued, nothing saved yet".
+			clearIssued(opts.WorkingDir, id)
 		case errors.Is(err, fs.ErrNotExist) && generatedSessionID.MatchString(id) && wasIssued(opts.WorkingDir, id):
 			// An id Commandem issued for a first turn that failed before anything
 			// was persisted (a transport error, the step cap, a server refusal):
@@ -645,13 +678,18 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			// silently started over.
 			prior = nil
 		case errors.Is(err, fs.ErrNotExist):
-			return fmt.Errorf("cannot resume local session %s: its history file is missing (the project folder may have been renamed or the history deleted); it will not be silently replaced by an empty chat: %w", id, err)
+			return fmt.Errorf("cannot resume local session %s: the history file for this session is missing at %s (the project folder may have been renamed or the history deleted). It will not be silently replaced by an empty chat. Start a new chat: %w", id, sessionsDir(opts.WorkingDir), err)
 		default:
 			return fmt.Errorf("cannot resume local session %s: %w", id, err)
 		}
 	}
 	if !opts.NoSession {
 		emit(Event{Event: "session", Session: id, Model: model})
+	}
+	if markErr != nil {
+		// The marker is what lets a failed first turn be retried under this id.
+		// Without it the turn still runs; only that retry is lost.
+		emit(Event{Event: "notice", Text: "Could not record that this chat was started (" + markErr.Error() + "). This turn continues. If it fails before anything is saved, start a new chat instead of retrying this one."})
 	}
 	if _, _, overrides := streamLimits(); len(overrides) > 0 {
 		emit(Event{Event: "notice", Text: "Provider stream limit override in effect: " + strings.Join(overrides, ", ") + "."})
@@ -984,6 +1022,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		if err := Append(opts.WorkingDir, id, "user", opts.Prompt); err != nil {
 			return err
 		}
+		clearIssued(opts.WorkingDir, id) // the session now has a file of its own
 		if thought != "" {
 			if err := Append(opts.WorkingDir, id, "thinking", thought); err != nil {
 				return err
@@ -992,7 +1031,6 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		if err := appendMessage(opts.WorkingDir, id, Msg{Role: "assistant", Text: answer, TS: nowRFC(), Details: activity.Details, EarlierSteps: activity.EarlierSteps, ActivityTruncated: activity.Truncated}); err != nil {
 			return err
 		}
-		_ = os.Remove(issuedPath(opts.WorkingDir, id)) // the session now has a file of its own
 	}
 	emit(Event{Event: "message", Role: "assistant", Text: answer})
 	result := Event{Event: "result", PromptTokens: inputTokens, OutputTokens: outputTokens}
