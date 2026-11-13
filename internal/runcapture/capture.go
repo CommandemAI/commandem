@@ -300,7 +300,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	// fallback, because a different starting point would silently change the tree.
 	idxPath := indexPathFor(in)
 	if idxPath == "" {
-		return res, fmt.Errorf("%w: the run worktree's index could not be located inside your repository, so the capture is refused and the worktree kept (your own git add -A could not work there either)", ErrInvalidCapture)
+		return res, fmt.Errorf("%w: the run worktree's index could not be located inside your repository, so the capture is refused and the worktree kept", ErrInvalidCapture)
 	}
 	oc, err := writeOwnerConfig(ctx, tg, in, gitdir, filepath.Dir(idxPath))
 	if err != nil {
@@ -385,9 +385,9 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	// symlink, capped, mtime kept so racy-clean detection behaves) and ONLY the
 	// confined git parses it.
 	if err := copyIndex(idxPath, filepath.Join(S, "index")); err != nil {
-		return res, fmt.Errorf("%w: the run worktree's index cannot be used (%v), so the capture is refused and the worktree kept; your own git add -A would fail there too", ErrInvalidCapture, err)
+		return res, fmt.Errorf("%w: the run worktree's index cannot be used (%v), so the capture is refused and the worktree kept; run `git reset` in it, or commit it yourself", ErrInvalidCapture, err)
 	}
-	if err := copySharedIndexes(filepath.Dir(idxPath), gitdir); err != nil {
+	if err := copySharedIndexes(ctx, filepath.Dir(idxPath), gitdir); err != nil {
 		return res, fmt.Errorf("%w: the run worktree uses a split index whose shared part cannot be used (%v), so the capture is refused and the worktree kept", ErrInvalidCapture, err)
 	}
 	// --unmerged: stages 1-3 make a plain refresh exit 1; that is not a read failure.
@@ -405,12 +405,12 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	// The index as add left it, copied by the trusted side. Everything the tip
 	// becomes is checked against THIS file, not against what a process that
 	// outlived the step may have done to the live index afterwards.
-	snap, err := snapshotIndex(filepath.Join(S, "index"), O)
+	snap, snapGit, err := snapshotAll(ctx, S, O)
 	if err != nil {
 		return res, err
 	}
 	res.snap = snap
-	list, flagged, err := listSnapshot(ctx, cg, &curEnv, env, S, O, snap, cfgBytes, in)
+	list, flagged, err := listSnapshot(ctx, cg, func() string { return lastStderr }, &curEnv, env, S, snapGit, snap, cfgBytes, in)
 	if err != nil {
 		return res, plain(err)
 	}
