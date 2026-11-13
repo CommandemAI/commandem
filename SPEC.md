@@ -169,8 +169,10 @@ Classification defaults require an attested no-training Profile for
 
 Provider execution is mediated by the same no-egress decision at the agents
 and model-query spawn seams. Interactive chat may satisfy a reviewable
-`require_ack` result with `--privacy-ack`; unattended, scheduled, mobile, and
-remote work cannot manufacture an acknowledgement and therefore blocks. A
+`require_ack` result from the Mac app (a `privacy_ack` answer bound to the
+refused text) or, at a terminal, with `--privacy-ack` for one refused request;
+unattended, scheduled, mobile, web, shared-session and remote work cannot
+manufacture an acknowledgement and therefore blocks. A
 hard block and all credential-like findings remain non-overridable. Refusal
 messages contain classification, provider, Profile name, and reason, but never
 the prompt or matched value. Provider-native clients are evaluated as opaque
