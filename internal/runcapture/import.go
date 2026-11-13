@@ -30,7 +30,7 @@ func importPack(ctx context.Context, tq *trusted, in Input, packPath, claimed st
 	}
 	defer f.Close()
 	if _, err := tq.run(ctx, f, "index-pack", "--strict", fmt.Sprintf("--max-input-size=%d", in.MaxPackBytes), "--stdin"); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidCapture, err)
+		return fmt.Errorf("%w: %s", ErrInvalidCapture, plainImportReason(err.Error()))
 	}
 	return validateTree(ctx, tq, in.Base, claimed, false)
 }

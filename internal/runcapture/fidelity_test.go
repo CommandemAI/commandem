@@ -241,9 +241,9 @@ cat
 	}
 }
 
-// Re-check 2: a missing worktree index falls back to the run branch head (not
-// the base), and the result says so.
-func TestFallbackSeedsFromTheRunBranchHeadAndSaysSo(t *testing.T) {
+// Re-check 3: there is NO fallback. A missing worktree index refuses the capture
+// with a plain reason and moves nothing.
+func TestMissingWorktreeIndexRefusesTheCapture(t *testing.T) {
 	need(t)
 	t.Setenv("HOME", t.TempDir())
 	f := newFx(t, nil)
@@ -256,16 +256,13 @@ func TestFallbackSeedsFromTheRunBranchHeadAndSaysSo(t *testing.T) {
 	}
 	f.write(t, "d.txt", "late\n")
 	f.in.RunStart = time.Now().Add(-time.Minute)
-	res, err := Capture(context.Background(), f.in)
-	if err != nil {
-		t.Fatal(err)
+	before := f.ref(t)
+	_, err := Capture(context.Background(), f.in)
+	if err == nil || !strings.Contains(err.Error(), "index cannot be used") || strings.Contains(err.Error(), "exit status") {
+		t.Fatalf("a missing index must refuse plainly, got %v", err)
 	}
-	if !strings.Contains(res.SeededFrom, "run branch head") {
-		t.Fatalf("the result must say the index was not used: %q", res.SeededFrom)
-	}
-	ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip)
-	if !strings.Contains(ls, "c1.txt") || !strings.Contains(ls, "d.txt") {
-		t.Fatalf("what the agent committed must survive the fallback:\n%s", ls)
+	if f.ref(t) != before {
+		t.Fatal("a refused capture moved the branch")
 	}
 }
 
@@ -344,5 +341,34 @@ func TestRunTreeUnderADeniedPathFailsWithAPlainMessage(t *testing.T) {
 	_, err := Capture(context.Background(), f.in)
 	if err == nil || !strings.Contains(err.Error(), ".config/gh") || strings.Contains(err.Error(), "exit status 128") {
 		t.Fatalf("want a plain message naming the denied path, got %v", err)
+	}
+}
+
+// Re-check 3 item 8: entries the run marked assume-unchanged or skip-worktree
+// that the owner's own index did not have are reported as review caveats.
+func TestReviewCaveatsListFlagsTheOwnersIndexDidNotHave(t *testing.T) {
+	need(t)
+	h := dHome(t)
+	f := newFx(t, nil)
+	f.write(t, "a.txt", "MODIFIED but hidden\n")
+	dMust(t, h, f.tree, "update-index", "--skip-worktree", "a.txt")
+	f.write(t, "n.txt", "n\n")
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Caveats) != 1 || res.Caveats[0] != "a.txt" {
+		t.Fatalf("caveats = %v, want [a.txt]", res.Caveats)
+	}
+	// A sparse primary's own skip-worktree entries are the owner's, not the run's.
+	h2 := dHome(t)
+	f2 := dSparse(t, h2, true)
+	f2.write(t, "keep/new.txt", "agent\n")
+	res2, err := Capture(context.Background(), f2.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res2.Caveats) != 0 {
+		t.Fatalf("the owner's own sparse entries must not be caveats: %v", res2.Caveats)
 	}
 }

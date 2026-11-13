@@ -182,6 +182,9 @@ func CaptureProfileDenying(scratch string, deny ...string) string {
 	// Scratch stays readable even when a deny covers a parent of it (the support
 	// directory is denied and holds the scratch root).
 	fmt.Fprintf(&b, `(allow file-read* (subpath %q))`, scratch)
+	// "<scratch>.out" is the trusted side's hand-back directory: readable (the
+	// index snapshot is listed inside the confinement from there), never writable.
+	fmt.Fprintf(&b, `(allow file-read* (subpath %q))`, scratch+".out")
 	// git resolves every ancestor of its GIT_DIR (lstat); a denied ancestor
 	// would fail the step with "Invalid path ... Operation not permitted". Only
 	// the metadata of each ancestor is allowed back, never its contents.

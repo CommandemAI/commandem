@@ -52,10 +52,22 @@ func TestDebriefListsNestedRepositoriesNotCaptured(t *testing.T) {
 		t.Fatalf("debrief lost the not-captured list: %+v", d.NotCaptured)
 	}
 	out := Render(d)
-	if !strings.Contains(out, "Not captured: nested repository at pkg, scaffold") && !strings.Contains(out, "not captured: nested repositor") {
+	if !strings.Contains(out, "Not captured: pkg, scaffold") && !strings.Contains(out, "not captured: nested repositor") {
 		t.Fatalf("the rendered debrief must name what was not captured:\n%s", out)
 	}
 	if strings.Contains(Render(Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt(), Git: fakeGit{}})), "Not captured") {
 		t.Error("a run with nothing skipped must not show the line")
+	}
+}
+
+func TestDebriefRendersReviewCaveats(t *testing.T) {
+	d := Build(Inputs{Now: now, Run: func() *agents.AgentRun {
+		r := baseRun()
+		r.ReviewCaveats = []string{"a.txt", "b.txt"}
+		return r
+	}(), Receipt: baseReceipt(), Git: fakeGit{}})
+	out := Render(d)
+	if !strings.Contains(out, "a.txt, b.txt") || !strings.Contains(out, "not the files on disk") {
+		t.Fatalf("the debrief must carry the review caveat:\n%s", out)
 	}
 }
