@@ -519,6 +519,7 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 
 	// Link coverage: a non-failing signal (never changes the exit code).
 	linkRep, linkErr := computeLinkCoverage()
+	archFail := archivedFailureCoverage()
 
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
@@ -548,6 +549,7 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 			"push_audit":        pushAuditResults,
 			"dead_workbenches":  deadWB,
 			"links":             linkJSON(linkRep, linkErr),
+			"archived_failures": archFail,
 		}, "", "  ")
 		fmt.Println(string(out))
 		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
@@ -662,6 +664,9 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	}
 
 	printPushAuditFindings(pushAuditResults)
+
+	fmt.Println()
+	fmt.Println(archivedFailureCoverageText(archFail))
 
 	if linkErr == nil {
 		fmt.Println()
