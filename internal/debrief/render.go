@@ -25,6 +25,12 @@ func Render(d Debrief) string {
 	if d.Posture != nil {
 		w("Ran under: %s", postureLine(d.Posture))
 	}
+	if len(d.ReviewCaveats) > 0 {
+		w("Review: the captured tree is the run's index plus git add -A, not the files on disk, for %s (the run marked them assume-unchanged or skip-worktree); review the branch diff, not the worktree", strings.Join(capList(d.ReviewCaveats, 5), ", "))
+	}
+	if len(d.NotCaptured) > 0 {
+		w("Not captured: %s (a nested repository, a submodule change or a path outside the sparse checkout; its work stays in the kept worktree)", strings.Join(d.NotCaptured, ", "))
+	}
 	w("Result:    %s%s, stopped by %s", d.Result.Phase, parenIf(d.Result.Reason), d.Result.StoppedBy)
 	if d.DurationSecond > 0 {
 		w("Duration:  %ds", d.DurationSecond)
@@ -172,4 +178,13 @@ func postureLine(p *agents.EnginePosture) string {
 		capText = "no Commandem turn, time or dollar cap"
 	}
 	return fmt.Sprintf("%s in %s mode, limits by %s, %s, %s", p.Engine, p.ModeUsed, enforce, cost, capText)
+}
+
+// capList shortens a long path list for one line.
+func capList(p []string, n int) []string {
+	if len(p) <= n {
+		return p
+	}
+	out := append([]string{}, p[:n]...)
+	return append(out, fmt.Sprintf("and %d more", len(p)-n))
 }

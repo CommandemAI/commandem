@@ -101,9 +101,9 @@ func cmdRename(args []string) int {
 	// step 1 misses and only the on-disk-by-cwd guess catches it. Best-effort;
 	// the stale old entry is harmless (its name no longer resolves).
 	if as, aerr := agents.LoadStore(); aerr == nil {
-		if id, ok := as.LastChatSession(oldName); ok && id != "" {
-			_ = as.SetLastChatSession(newName, id)
-		}
+		// The recorded privacy of every chat session moves with it: a renamed
+		// project must not forget that one of its sessions was incognito.
+		_ = as.CopyChatPrivacy(oldName, newName)
 	}
 
 	fmt.Printf("Renamed %q to %q.\n", oldName, newName)

@@ -9,7 +9,7 @@ enum SeededDemoWorkspace {
     static let bundlePrefix = "com.commandem.seeded-demo."
 
     static func requested(environment: [String: String] = ProcessInfo.processInfo.environment,
-                          bundleIdentifier: String? = Bundle.main.bundleIdentifier) -> Bool {
+                          bundleIdentifier: String? = HarnessPrefsIsolation.applicationBundle.bundleIdentifier) -> Bool {
         environment.keys.contains { $0.hasPrefix("COMMANDEM_SEEDED_DEMO") || $0.hasPrefix("POLARIS_SEEDED_DEMO") }
             || bundleIdentifier?.hasPrefix(bundlePrefix) == true
     }
@@ -20,8 +20,8 @@ enum SeededDemoWorkspace {
         guard requested(environment: environment) else { return nil }
         #if DEBUG
         return try Context.validate(environment: environment, foundationHome: NSHomeDirectory(),
-            foundationTemporary: NSTemporaryDirectory(), bundleIdentifier: Bundle.main.bundleIdentifier,
-            bundlePath: Bundle.main.bundleURL.path, info: Bundle.main.infoDictionary ?? [:])
+            foundationTemporary: NSTemporaryDirectory(), bundleIdentifier: HarnessPrefsIsolation.applicationBundle.bundleIdentifier,
+            bundlePath: HarnessPrefsIsolation.applicationBundle.bundleURL.path, info: HarnessPrefsIsolation.applicationBundle.infoDictionary ?? [:])
         #else
         throw Refusal(reason: "seeded demo requires a DEBUG application")
         #endif

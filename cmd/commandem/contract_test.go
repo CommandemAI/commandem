@@ -47,6 +47,7 @@ type wireVocab struct {
 	PrivacyOwnerRules     []string `json:"privacy_owner_messages_rules"`
 	PrivacyRuleSources    []string `json:"privacy_rule_sources"`
 	PrivacyRuleIDs        []string `json:"privacy_rule_ids"`
+	RunPrivacy            []string `json:"run_privacy"`
 	LaunchEnforcedBy      []string `json:"launch_enforced_by"`
 	LaunchDoneStates      []string `json:"launch_done_states"`
 	LaunchHistory         []string `json:"launch_history_states"`
@@ -134,6 +135,9 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "privacy_owner_messages_rules", []string{privacygate.RuleLabel, privacygate.RuleAsk, privacygate.RuleBlock}, v.PrivacyOwnerRules)
 	assertSetEqual(t, "privacy_rule_sources", []string{privacygate.SourceDefault, privacygate.SourceGlobal, privacygate.SourceProject}, v.PrivacyRuleSources)
 	assertSetEqual(t, "privacy_rule_ids", []string{privacygate.RowOwnerLabel, privacygate.RowOwnerAsk, privacygate.RowOwnerBlock, privacygate.RowCoveredValue}, v.PrivacyRuleIDs)
+	assertSetEqual(t, "run_privacy", []string{
+		agents.PrivacyStandard, agents.PrivacyIncognito, agents.PrivacyStrict, agents.PrivacyUnknown,
+	}, v.RunPrivacy)
 
 	assertSetEqual(t, "launch_enforced_by", []string{
 		launch.KernelSandbox, launch.AgentSandbox, launch.DenyList, launch.RunCap, launch.None, launch.Unknown,

@@ -39,6 +39,13 @@ type ChatPersona struct {
 	// DeclaresMCP marks a persona that names its own MCP servers; those are
 	// not applied by the chat tab, so the MCP limit is then not claimed.
 	DeclaresMCP bool
+	// MCPAllowed names the servers the persona declares; with DeclaresMCP the
+	// limit is "these and no others" (a declared set must never widen access
+	// to every ambient server). MCPConfig is the Claude --mcp-config JSON
+	// built from the declarations that carry a launch spec (url or the
+	// Commandem server); a name with no spec is dropped, never guessed.
+	MCPAllowed []string
+	MCPConfig  string
 }
 
 // personaMaxSystemBytes bounds the appended prompt: it rides argv, and a
@@ -72,9 +79,16 @@ func personaArgs(p *ChatPersona) []string {
 	}
 	if p.limited() {
 		a = append(a, "--tools", strings.Join(p.Tools, ","))
-		if !p.DeclaresMCP {
-			a = append(a, "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`)
+	}
+	// MCP narrowing applies whether or not the persona limits tools: a persona
+	// that declares servers is held to them; a tool-limited one that declares
+	// none gets none. Always strict, so the ambient set is never inherited.
+	if p.limited() || p.DeclaresMCP {
+		cfg := `{"mcpServers":{}}`
+		if p.DeclaresMCP && strings.TrimSpace(p.MCPConfig) != "" {
+			cfg = p.MCPConfig
 		}
+		a = append(a, "--strict-mcp-config", "--mcp-config", cfg)
 	}
 	return a
 }

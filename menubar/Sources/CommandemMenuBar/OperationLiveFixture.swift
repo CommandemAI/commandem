@@ -16,7 +16,7 @@ enum OperationLiveFixture {
 #if DEBUG
         _ = try admission.get() // The immutable result is frozen before App properties.
 #else
-        guard !requested(environment: ProcessInfo.processInfo.environment, bundleID: Bundle.main.bundleIdentifier) else {
+        guard !requested(environment: ProcessInfo.processInfo.environment, bundleID: HarnessPrefsIsolation.applicationBundle.bundleIdentifier) else {
             throw Refusal(reason: "Operation live fixture requires the reviewed DEBUG executable")
         }
 #endif
@@ -24,10 +24,10 @@ enum OperationLiveFixture {
 #if DEBUG
     private static let admission: Result<Configuration?, Error> = Result {
         let env = ProcessInfo.processInfo.environment
-        guard requested(environment: env, bundleID: Bundle.main.bundleIdentifier) else { return nil }
+        guard requested(environment: env, bundleID: HarnessPrefsIsolation.applicationBundle.bundleIdentifier) else { return nil }
         return try Configuration.validate(environment: env,
-            bundleID: Bundle.main.bundleIdentifier, bundlePath: Bundle.main.bundleURL.path,
-            info: Bundle.main.infoDictionary ?? [:], foundationHome: NSHomeDirectory(),
+            bundleID: HarnessPrefsIsolation.applicationBundle.bundleIdentifier, bundlePath: HarnessPrefsIsolation.applicationBundle.bundleURL.path,
+            info: HarnessPrefsIsolation.applicationBundle.infoDictionary ?? [:], foundationHome: NSHomeDirectory(),
             foundationTemporary: NSTemporaryDirectory())
     }
     static var configuration: Configuration? { try? admission.get() }

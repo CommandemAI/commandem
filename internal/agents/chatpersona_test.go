@@ -102,9 +102,12 @@ func TestPersonaLimitStripsMCPUnlessDeclared(t *testing.T) {
 	if b := personaArgs(&ChatPersona{System: "s"}); argIndex(b, "--strict-mcp-config") >= 0 {
 		t.Fatalf("unlimited persona must keep the owner's MCP: %v", b)
 	}
-	d := PersonaDeliveryFor("claude", PersonaRoute{}, &ChatPersona{Tools: []string{"Read"}, LimitDeclared: true, DeclaresMCP: true})
-	if d.Enforcement != EnforcementPartial || argIndex(d.Args, "--strict-mcp-config") >= 0 {
-		t.Fatalf("declared MCP must be partial and unstripped: %+v", d)
+	// Audit M1: declaring servers narrows to those servers; it never restores
+	// the ambient set (this test used to pin the opposite).
+	d := PersonaDeliveryFor("claude", PersonaRoute{}, &ChatPersona{Tools: []string{"Read"}, LimitDeclared: true, DeclaresMCP: true,
+		MCPAllowed: []string{"docs"}, MCPConfig: `{"mcpServers":{"docs":{"type":"http","url":"https://x.invalid"}}}`})
+	if d.Enforcement != EnforcementPartial || argIndex(d.Args, "--strict-mcp-config") < 0 || !strings.Contains(strings.Join(d.Args, " "), "docs") {
+		t.Fatalf("declared MCP must be partial and limited to the declared servers: %+v", d)
 	}
 }
 
@@ -126,5 +129,17 @@ func TestClaudePersonaLabels(t *testing.T) {
 	bash := PersonaDeliveryFor("claude", PersonaRoute{}, &ChatPersona{Tools: []string{"Read"}, LimitDeclared: true, BashPatterns: []string{"Bash(git show:*)"}})
 	if !strings.Contains(bash.Label, "never widened") {
 		t.Fatalf("dropped Bash pattern must be named: %s", bash.Label)
+	}
+}
+
+// S6c: MCP narrowing applies whether or not the persona also limits tools.
+func TestPersonaDeclaredMCPNarrowsEvenWithoutAToolLimit(t *testing.T) {
+	a := personaArgs(&ChatPersona{System: "s", DeclaresMCP: true, MCPAllowed: []string{"docs"},
+		MCPConfig: `{"mcpServers":{"docs":{"type":"http","url":"https://x.invalid"}}}`})
+	if argIndex(a, "--strict-mcp-config") < 0 || !strings.Contains(strings.Join(a, " "), "docs") {
+		t.Fatalf("a persona that declares MCP servers must be limited to them without a tool limit too: %v", a)
+	}
+	if b := personaArgs(&ChatPersona{System: "s"}); argIndex(b, "--strict-mcp-config") >= 0 {
+		t.Fatalf("no tool limit and no declared servers must keep the owner's MCP: %v", b)
 	}
 }

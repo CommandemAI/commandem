@@ -20,7 +20,8 @@ final class PrivateDemoViewStore: ObservableObject {
                                synchronizeManifestPreferences: false)
         model.commandemPath = config.cli.path
         self.capture = capture ?? { args in
-            await CommandemExec.capture(commandemPath: config.cli.path, args, timeout: 5)
+            await CommandemExec.capture(commandemPath: config.cli.path, args, timeout: 5,
+                environment: CommandemDispatchPrivacy.environment(privacyMode: .standard))
         }
     }
 

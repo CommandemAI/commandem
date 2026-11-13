@@ -9,7 +9,7 @@ import SwiftUI
 enum WindowReuseNativeProbe {
     nonisolated static var requested: Bool {
         ProcessInfo.processInfo.environment["COMMANDEM_WINDOW_REUSE_PROBE"] != nil
-            || Bundle.main.bundleIdentifier?.hasPrefix("org.commandem.fixture.windowreuse.") == true
+            || HarnessPrefsIsolation.applicationBundle.bundleIdentifier?.hasPrefix("org.commandem.fixture.windowreuse.") == true
     }
     static var active: Bool { context != nil }
     private struct Context {
@@ -37,14 +37,14 @@ enum WindowReuseNativeProbe {
         guard let root = env["COMMANDEM_WINDOW_REUSE_PROBE"], root.hasPrefix("/private/tmp/"),
               let nonce = env["COMMANDEM_WINDOW_REUSE_NONCE"],
               nonce.count == 32, nonce.allSatisfy({ $0.isHexDigit }),
-              let bundleID = Bundle.main.bundleIdentifier,
+              let bundleID = HarnessPrefsIsolation.applicationBundle.bundleIdentifier,
               bundleID == "org.commandem.fixture.windowreuse." + nonce,
-              Bundle.main.object(forInfoDictionaryKey: "WindowReuseFixtureNonce") as? String == nonce,
-              Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") == nil,
-              Bundle.main.object(forInfoDictionaryKey: "CFBundleDocumentTypes") == nil,
-              Bundle.main.object(forInfoDictionaryKey: "UTExportedTypeDeclarations") == nil,
-              Bundle.main.object(forInfoDictionaryKey: "UTImportedTypeDeclarations") == nil,
-              Bundle.main.bundleURL.path == root + "/WindowReuseFixture.app",
+              HarnessPrefsIsolation.applicationBundle.object(forInfoDictionaryKey: "WindowReuseFixtureNonce") as? String == nonce,
+              HarnessPrefsIsolation.applicationBundle.object(forInfoDictionaryKey: "CFBundleURLTypes") == nil,
+              HarnessPrefsIsolation.applicationBundle.object(forInfoDictionaryKey: "CFBundleDocumentTypes") == nil,
+              HarnessPrefsIsolation.applicationBundle.object(forInfoDictionaryKey: "UTExportedTypeDeclarations") == nil,
+              HarnessPrefsIsolation.applicationBundle.object(forInfoDictionaryKey: "UTImportedTypeDeclarations") == nil,
+              HarnessPrefsIsolation.applicationBundle.bundleURL.path == root + "/WindowReuseFixture.app",
               env["COMMANDEM_HOME"] == root + "/support",
               env["COMMANDEM_SUPPORT_DIR"] == root + "/support",
               env["COMMANDEM_SOAK"] == "1",
