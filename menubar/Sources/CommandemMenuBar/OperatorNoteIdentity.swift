@@ -177,7 +177,7 @@ struct OperatorNoteSender: Equatable {
                 var tab: TabTarget?
                 if !chat.registryProject.isEmpty, !ns.isEmpty, ChatTabStore.isOpen(namespace: ns) {
                     tab = TabTarget(project: chat.registryProject, preferenceKey: ns,
-                        caption: ChatTabCaptionPrefs.storedCaption(for: ns))
+                        caption: ChatTabCaptionPrefs.presentationCaption(project: chat.registryProject, namespace: ns, agent: chat.registryAgent))
                 }
                 return (provider, tab)
             }, ownerProfile: {
