@@ -300,16 +300,17 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 	}
 	trigger := privacyTriggerKind(opts, scopes)
 	result, err := privacygate.Check(privacygate.Request{
-		TriggerKind:           trigger,
-		Authorship:            opts.privacyAuthorship,
-		CarriedContext:        opts.privacyCarried,
-		Project:               opts.Project,
-		WorkingDir:            opts.WorkingDir,
-		Provider:              provider,
-		Account:               opts.Account,
-		Prompt:                prompt,
-		Unattended:            opts.Unattended,
-		Acknowledged:          opts.PrivacyAcknowledged,
+		TriggerKind:    trigger,
+		Authorship:     opts.privacyAuthorship,
+		CarriedContext: opts.privacyCarried,
+		Project:        opts.Project,
+		WorkingDir:     opts.WorkingDir,
+		Provider:       provider,
+		Account:        opts.Account,
+		Prompt:         prompt,
+		Unattended:     opts.Unattended,
+		// The chat session's legacy ack: terminal only, one request (the gate).
+		ProcessAck:            opts.PrivacyAcknowledged,
 		OpaqueWorkspace:       opaqueWorkspace,
 		PrivacyMode:           opts.PrivacyMode,
 		OverrideAuthorization: opts.PrivacyAuthorization,
