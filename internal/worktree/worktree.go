@@ -62,6 +62,8 @@ type Worktree struct {
 	// on this tree runs inside a seatbelt profile with the same writable roots.
 	confined bool
 
+	tip string // the commit this instance's capture recorded
+
 	// changes is the advisory ref record of the last CheckRefs.
 	changes []RefChange
 
@@ -625,9 +627,7 @@ func (w *Worktree) CheckRefs() error {
 	if out, e := w.pgit("symbolic-ref", "-q", own); e == nil && strings.TrimSpace(out) != "" {
 		return fmt.Errorf("%w: the run branch became a symbolic ref (to %s)", ErrTampered, strings.TrimSpace(out))
 	}
-	tipMu.Lock()
-	recorded, have := tips[w.Branch]
-	tipMu.Unlock()
+	recorded, have := w.tip, w.tip != ""
 	if have && strings.TrimSpace(tip) != recorded {
 		return fmt.Errorf("%w: the run branch is at %s, not at the commit Commandem recorded (%s)", ErrRefsMoved, strings.TrimSpace(tip)[:12], recorded[:12])
 	}
@@ -705,8 +705,9 @@ func (w *Worktree) recordTip() {
 	if err != nil {
 		return
 	}
+	w.tip = strings.TrimSpace(out) // this instance's capture result (a Resume starts a new instance)
 	tipMu.Lock()
-	tips[w.Branch] = strings.TrimSpace(out)
+	tips[w.Branch] = w.tip
 	tipMu.Unlock()
 }
 

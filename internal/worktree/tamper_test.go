@@ -459,3 +459,32 @@ func TestSafegitRefusesAnUnrecordedTreeWhoseGitdirShapeIsWrong(t *testing.T) {
 		t.Fatalf("a gitdir that is not under <common>/worktrees/ must be refused, got %v", err)
 	}
 }
+
+// A later Worktree on the same branch (Resume, e.g. an operation lane worked on
+// again) starts its own recorded tip; the previous instance's must not make the
+// legitimate new commit look like tampering.
+func TestResumedWorktreeMayMoveItsBranchPastAnEarlierRecordedTip(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "res", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(w.Dir, "a.txt"), []byte("a\n"), 0o644)
+	if _, err := w.Commit("first"); err != nil {
+		t.Fatal(err)
+	}
+	branch := w.Branch
+	if err := w.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { gitIn(t, repo, "branch", "-D", branch) })
+	w2, err := Resume(repo, branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w2.Remove() })
+	_ = os.WriteFile(filepath.Join(w2.Dir, "b.txt"), []byte("b\n"), 0o644)
+	if _, err := w2.Commit("second"); err != nil {
+		t.Fatalf("a resumed worktree's own commit must not read as tampering: %v", err)
+	}
+}
