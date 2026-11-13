@@ -175,7 +175,9 @@ final class ChatPrivacyRefusalCardTests: XCTestCase {
         chat.acknowledgePrivacyIssue(id: UUID())
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(received().count, 1, "only the card the owner sees can be answered")
-        guard issue.offersSendAnyway else { return }
+        // Unconditional: this used to return early when no Send anyway was
+        // offered, so the authorship assertion below could silently not run.
+        XCTAssertTrue(issue.offersSendAnyway, "an ackable refusal of resendable text offers Send anyway")
         chat.acknowledgePrivacyIssue(id: issue.id)
         try await waitFor("owner's answer resends") { self.received().count == 3 }
         XCTAssertEqual(received()[2]["authorship"] as? String, ChatPrivacyAuthorship.automatic.rawValue,
