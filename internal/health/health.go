@@ -1347,6 +1347,9 @@ func applyFixRoadmap(workingDir string, c *Result) bool {
 		Note:   "Replace with real Missions: `commandem roadmap <project> --add ...`",
 	}}
 	if err := registry.WriteMissions(workingDir, starter); err != nil {
+		// Includes the manifest_schema refusal: a manifest written by a newer
+		// commandem is never reseeded by this binary.
+		c.Message = "seed roadmap: " + err.Error()
 		fmt.Fprintf(os.Stderr, "commandem: seed roadmap for %s: %v\n", workingDir, err)
 		return false
 	}

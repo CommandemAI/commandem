@@ -285,3 +285,85 @@ func TestWithinDir(t *testing.T) {
 		}
 	}
 }
+
+func backupEntries(t *testing.T, archive string) map[string]bool {
+	t.Helper()
+	f, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gr.Close()
+	found := map[string]bool{}
+	tr := tar.NewReader(gr)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return found
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		found[h.Name] = true
+	}
+}
+
+// The 2026-11-12 red-team measured the support dir at 318 GB, almost all of it
+// research workspaces and orchestration copies that are not state. The backup
+// must skip them by default, say so, and walk them only on --include-large.
+func TestBackupSkipsLargeNonStateTreesUnlessAsked(t *testing.T) {
+	src := t.TempDir()
+	for _, f := range []string{
+		"state.json",
+		"projects/alpha.toml",
+		"research-archive/study/data.bin",
+		"orchestration/run-1/worktree/x.go",
+		"hang_samples/sample.txt",
+		"workbench-roadmap-codex-508/commandem.toml",
+		"before_switch.txt",
+	} {
+		p := filepath.Join(src, f)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	def := filepath.Join(t.TempDir(), "default.tar.gz")
+	if code := createBackupWithOptions(def, src, backupOptions{}); code != 0 {
+		t.Fatalf("default backup code=%d", code)
+	}
+	got := backupEntries(t, def)
+	for _, want := range []string{"state.json", "projects/alpha.toml"} {
+		if !got[want] {
+			t.Errorf("state %q missing from default backup", want)
+		}
+	}
+	for _, skipped := range []string{
+		"research-archive/", "research-archive/study/data.bin",
+		"orchestration/", "orchestration/run-1/worktree/x.go",
+		"hang_samples/sample.txt", "workbench-roadmap-codex-508/commandem.toml",
+		"before_switch.txt",
+	} {
+		if got[skipped] {
+			t.Errorf("%q must be excluded from the default backup", skipped)
+		}
+	}
+
+	all := filepath.Join(t.TempDir(), "all.tar.gz")
+	if code := createBackupWithOptions(all, src, backupOptions{IncludeLarge: true}); code != 0 {
+		t.Fatalf("include-large backup code=%d", code)
+	}
+	got = backupEntries(t, all)
+	for _, want := range []string{"research-archive/study/data.bin", "orchestration/run-1/worktree/x.go", "before_switch.txt"} {
+		if !got[want] {
+			t.Errorf("%q missing from --include-large backup", want)
+		}
+	}
+}

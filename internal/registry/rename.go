@@ -116,6 +116,9 @@ func UpdateManifestName(repoPath, newName string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", mp, err)
 	}
+	if err := checkManifestWritable(mp, raw); err != nil {
+		return false, err
+	}
 	lines := strings.Split(string(raw), "\n")
 	lines = setTopLevelKey(lines, "name", encTOMLString(newName))
 	out := strings.Join(lines, "\n")
@@ -169,6 +172,9 @@ func NormalizeManifestWorkingDir(repoPath string) (bool, error) {
 	raw, err := os.ReadFile(mp)
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", mp, err)
+	}
+	if err := checkManifestWritable(mp, raw); err != nil {
+		return false, err
 	}
 	lines := setTopLevelKey(strings.Split(string(raw), "\n"), "working_dir", encTOMLString("."))
 	out := strings.Join(lines, "\n")

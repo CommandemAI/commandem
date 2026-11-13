@@ -57,8 +57,12 @@ miss.
   sidecar existed, and stripped before this shipped, have no record to
   restore. The first load after upgrading with a capped, not-yet-finished run
   already queued reads as "missing" until `queue --repair-caps` is run once.
-- **Backup and sync-state.** `backup` walks the whole support directory, so it
-  includes `run_caps.json` next to `agents.json` and a restore brings both
+- **Backup and sync-state.** `backup` walks the support directory except a
+  documented list of large non-state trees (`backupLargeExcludes` in
+  `cmd/commandem/backup.go`: research-archive, orchestration, codex-accounts,
+  caches, diagnostics; 318 GB in total on the real dir, 2026-11-12). It prints
+  what it skipped; `--include-large` walks them too. The state it
+  keeps includes `run_caps.json` next to `agents.json` and a restore brings both
   back. `sync-state` copies `agents.json` but deliberately NOT the sidecar, so
   a machine that receives a capped queued run by sync sees the sidecar as
   missing and refuses to execute until repaired (loud, not a silent $5).
