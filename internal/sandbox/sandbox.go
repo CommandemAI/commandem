@@ -145,3 +145,34 @@ func WrapConfinedWithProtectedFiles(name string, args, writable, protected []str
 	prof := augmentProfileWithProtectedPaths(ConfinedProfile(writable), protected)
 	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
 }
+
+// CaptureProfile is the DENY-DEFAULT seatbelt profile for the run-capture
+// boundary (docs/architecture/17): read anywhere, write only the scratch
+// subpath (and /dev/null), no network at all (loopback included) and no mach
+// services. Unlike ConfinedProfile it does not start from (allow default):
+// probed, the pasteboard service is reachable under allow-default and not
+// here. scratch must be a path Commandem owns, outside the run tree, /tmp and
+// $TMPDIR; it is resolved so a symlinked /var does not silently deny the
+// process its own scratch.
+func CaptureProfile(scratch string) string {
+	if rp, err := filepath.EvalSymlinks(scratch); err == nil {
+		scratch = rp
+	}
+	var b strings.Builder
+	b.WriteString(`(version 1)(deny default)(allow process-fork)(allow process-exec)`)
+	b.WriteString(`(allow signal (target same-sandbox))(allow sysctl-read)(allow file-read*)`)
+	fmt.Fprintf(&b, `(allow file-write* (subpath %q))`, scratch)
+	b.WriteString(`(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper"))`)
+	b.WriteString(`(allow file-ioctl (literal "/dev/null") (literal "/dev/dtracehelper"))`)
+	return b.String()
+}
+
+// WrapCapture returns the argv that runs name+args under CaptureProfile.
+// ok=false (original argv) when the sandbox is unavailable; the caller owns
+// fail-closed (the capture is refused rather than run unconfined).
+func WrapCapture(name string, args []string, scratch string) (string, []string, bool) {
+	if !Available() {
+		return name, args, false
+	}
+	return sandboxExecPath, append([]string{"-p", CaptureProfile(scratch), name}, args...), true
+}
