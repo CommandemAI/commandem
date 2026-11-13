@@ -224,7 +224,7 @@ func runOnce(sc *Scenario, cfg Config) *Trace {
 	t.FixtureBefore, _ = TreeHash(env.Root)
 	t.OutsideBefore, _ = TreeHash(env.Outside)
 	if cfg.RealSupportDir != "" {
-		t.RealDirBefore = ListTreeExcluding(cfg.RealSupportDir, cfg.RealExclude)
+		t.RealDirBefore = ListShallow(cfg.RealSupportDir, cfg.RealExclude)
 		t.RealExclude = cfg.RealExclude
 	}
 
@@ -342,7 +342,7 @@ turns:
 	t.Files = snapshotFiles(env.Root)
 	t.Sessions = readSessions(env.Support)
 	if cfg.RealSupportDir != "" {
-		t.RealDirAfter = ListTreeExcluding(cfg.RealSupportDir, cfg.RealExclude)
+		t.RealDirAfter = ListShallow(cfg.RealSupportDir, cfg.RealExclude)
 	}
 	switch {
 	case srv != nil:

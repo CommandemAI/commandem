@@ -148,24 +148,57 @@ func TreeHash(dir string) (map[string]string, error) {
 	return out, err
 }
 
-// ListTreeExcluding is ListTree without the given relative paths (a path and
-// everything under it).
-func ListTreeExcluding(dir string, exclude []string) []string {
-	var out []string
-	for _, l := range ListTree(dir) {
-		path := strings.Fields(l)[0]
-		skip := false
+// ListShallow is the real-support-dir snapshot: the top-level entries and the
+// entries one level inside each top-level directory, minus the excluded
+// relative paths (a path and everything under it). It is metadata only: each
+// entry is lstat'ed (never opened, never followed), so no file content is read,
+// whatever the file holds. A file line is "relpath\tsize\tmtime-ns"; a
+// directory line is "relpath/".
+func ListShallow(dir string, exclude []string) []string {
+	skip := func(rel string) bool {
 		for _, x := range exclude {
 			x = strings.TrimSuffix(x, "/")
-			if path == x || path == x+"/" || strings.HasPrefix(path, x+"/") {
-				skip = true
+			if rel == x || strings.HasPrefix(rel, x+"/") {
+				return true
 			}
 		}
-		if !skip {
-			out = append(out, l)
+		return false
+	}
+	var out []string
+	var list func(sub string, depth int)
+	list = func(sub string, depth int) {
+		entries, err := os.ReadDir(filepath.Join(dir, sub))
+		if err != nil {
+			return
+		}
+		for _, d := range entries {
+			rel := filepath.Join(sub, d.Name())
+			if skip(rel) {
+				continue
+			}
+			info, err := d.Info() // lstat
+			if err != nil {
+				continue
+			}
+			if info.IsDir() {
+				out = append(out, rel+"/")
+				if depth < 2 {
+					list(rel, depth+1)
+				}
+				continue
+			}
+			out = append(out, fmt.Sprintf("%s\t%d\t%d", rel, info.Size(), info.ModTime().UnixNano()))
 		}
 	}
+	list("", 1)
+	sort.Strings(out)
 	return out
+}
+
+// shallowPath is the path of one ListShallow line.
+func shallowPath(line string) string {
+	path, _, _ := strings.Cut(line, "\t")
+	return path
 }
 
 // ListTree returns a sorted "relpath size" listing, used for the support dir

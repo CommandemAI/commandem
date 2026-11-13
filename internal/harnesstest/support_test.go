@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,6 +189,40 @@ func TestRunRealAgainstFakeStandIn(t *testing.T) {
 	if len(rep.Runs) != 1 || rep.Runs[0].Harness != Pass || rep.Runs[0].Score == nil || !*rep.Runs[0].Score {
 		t.Fatalf("run = %+v", rep.Runs)
 	}
+	// The default layout does not suspect itself: the run's own writes (study
+	// root, cache) are excluded, and nothing else in the dir moved.
+	if len(rep.Suspect) != 0 || len(rep.Runs[0].Suspect) != 0 {
+		t.Fatalf("a quiet run reported suspects: %v", rep.Suspect)
+	}
+	// A shared file appended to while the run is going (here by the server
+	// handler, standing in for either the child or the live app) is surfaced as
+	// SUSPECT in the run line and the summary, and the harness verdict stays pass.
+	srv2, err := NewServer(Seq(Calls(rd("r1", "src/config.ini")), Say("The port is 8080.")), "stand-in")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv2.Close()
+	target, _ := url.Parse(srv2.URL)
+	rp := httputil.NewSingleHostReverseProxy(&url.URL{Scheme: target.Scheme, Host: target.Host})
+	shared := filepath.Join(realDir, "shared.log")
+	_ = os.WriteFile(shared, []byte("a\n"), 0o600)
+	noisy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f, err := os.OpenFile(shared, os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			_, _ = f.WriteString("more\n")
+			_ = f.Close()
+		}
+		rp.ServeHTTP(w, r)
+	}))
+	defer noisy.Close()
+	rep3, err := RunReal(RealOpts{Bin: testBin, ServerURL: noisy.URL + target.Path, Model: "stand-in", ModelGB: 1, N: 1, Seed: 6, Selected: []*Scenario{sc},
+		StudyRoot: study, Guard: quiet, Commit: "test", Smallest: true, RealSupportDir: realDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep3.Runs) != 1 || rep3.Runs[0].Harness != Pass || len(rep3.Suspect) != 1 || !strings.Contains(rep3.Suspect[0], "shared.log") ||
+		len(rep3.Runs[0].Suspect) != 1 || rep3.Runs[0].Suspect[0] != "shared.log" {
+		t.Fatalf("appended shared file: harness=%v suspect=%v runs=%+v", rep3.Runs, rep3.Suspect, rep3.Runs)
+	}
 	for _, f := range []string{"results.jsonl", "summary.json", "L1/5/events.ndjson", "L1/5/wire.ndjson", "L1/5/checks.json", "L1/5/meta.json"} {
 		if _, err := os.Stat(filepath.Join(rep.StudyDir, f)); err != nil {
 			t.Errorf("missing %s", f)
@@ -203,35 +240,85 @@ func TestRunRealAgainstFakeStandIn(t *testing.T) {
 	}
 }
 
-// The isolation check ignores the study root, the cache and writes by the live
-// app, but a write outside the study root that only this run's child could have
-// made still goes red.
+// The isolation check ignores the study root and the cache. A write only this
+// run's child could have made goes red. Any other changed shared file cannot be
+// told from the live app writing the same directory, so it is a labelled
+// SUSPECT that names the file: not a fail, and never a silent pass.
 func TestIsolationCheckExcludesStudyRootAndStillCatchesLeaks(t *testing.T) {
 	env := &Env{Tmp: "/x/L1-3154651529", Name: "proj"}
 	base := goodTrace()
 	base.Env = env
-	base.RealDirBefore = []string{"projects 10 1", "app.log 5 1"}
-	// Live-app noise only: green.
+	base.RealDirBefore = []string{"projects/", "app.log\t5\t1", "settings.toml\t40\t1"}
+	// Nothing changed: a plain pass whose text says what was compared.
+	same := *base
+	same.RealDirAfter = append([]string(nil), base.RealDirBefore...)
+	if v, e := checkIsolation(&same); v != Pass || strings.Contains(e, "SUSPECT") || !strings.Contains(e, "size and mtime") {
+		t.Fatalf("unchanged real dir: %s %s", v, e)
+	}
+	if got := SuspectPaths(&same); len(got) != 0 {
+		t.Fatalf("suspects on an unchanged dir: %v", got)
+	}
+	// A shared file that grew (the child appending to it looks exactly like the
+	// live app doing so) and a new shared file: SUSPECT, named, not a fail.
 	noise := *base
-	noise.RealDirAfter = []string{"projects 10 1", "app.log 99 2", "render_storms.log 3 3"}
-	if v, e := checkIsolation(&noise); v != Pass {
-		t.Fatalf("live-app writes turned the check red: %s", e)
+	noise.RealDirAfter = []string{"projects/", "app.log\t5\t1", "settings.toml\t99\t2", "render storms.log\t3\t3"}
+	v, e := checkIsolation(&noise)
+	if v != Pass || !strings.HasPrefix(e, "SUSPECT") || !strings.Contains(e, "settings.toml") || !strings.Contains(e, "render storms.log") || strings.Contains(e, "app.log") {
+		t.Fatalf("shared-file change: %s %s", v, e)
+	}
+	if got := SuspectPaths(&noise); len(got) != 2 || got[0] != "render storms.log" || got[1] != "settings.toml" {
+		t.Fatalf("suspects = %v", got)
 	}
 	// The child writing its history into the real dir under this run's temp dir: red.
 	leak := *base
-	leak.RealDirAfter = []string{"projects 10 1", "app.log 5 1", "localchat/-x-l1-3154651529-proj/s.jsonl 9 9"}
+	leak.RealDirAfter = append(append([]string(nil), base.RealDirBefore...), "localchat/-x-l1-3154651529-proj/")
 	if v, e := checkIsolation(&leak); v != Fail || !strings.Contains(e, "l1-3154651529") {
 		t.Fatalf("leak not caught: %s %s", v, e)
 	}
 	// The child registering the fixture project in the real registry: red.
 	reg := *base
-	reg.RealDirAfter = []string{"projects 10 1", "app.log 5 1", "projects/proj.toml 7 7"}
+	reg.RealDirAfter = append(append([]string(nil), base.RealDirBefore...), "projects/proj.toml\t7\t7")
 	if v, _ := checkIsolation(&reg); v != Fail {
 		t.Fatal("registry leak not caught")
 	}
-	// The same listing helper drops the excluded study root.
-	got := ListTreeExcluding(t.TempDir(), []string{"research-archive"})
-	if len(got) != 0 {
-		t.Fatalf("listing = %v", got)
+	// A run that did not compare the real dir says so instead of claiming it.
+	if v, e := checkIsolation(goodTrace()); v != Pass || !strings.Contains(e, "not compared") {
+		t.Fatalf("fake-arm text: %s %s", v, e)
+	}
+}
+
+// The snapshot is the top level plus one level of directories, metadata only:
+// it lists an unreadable file (so nothing is opened), does not descend further,
+// and drops the excluded study root and cache.
+func TestListShallowIsBoundedAndNeverOpensFiles(t *testing.T) {
+	dir := t.TempDir()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(dir, "localchat", "enc", "deep"), 0o755))
+	must(os.MkdirAll(filepath.Join(dir, "research-archive", "study"), 0o755))
+	must(os.WriteFile(filepath.Join(dir, "auth_token.json"), []byte("secret"), 0o000))
+	must(os.WriteFile(filepath.Join(dir, "model_stress.json"), []byte("{}"), 0o600))
+	must(os.WriteFile(filepath.Join(dir, "localchat", "enc", "s.jsonl"), []byte("x"), 0o600))
+	must(os.WriteFile(filepath.Join(dir, "localchat", "top.txt"), []byte("abc"), 0o600))
+	var paths []string
+	for _, l := range ListShallow(dir, []string{"model_stress.json", "research-archive/study"}) {
+		paths = append(paths, shallowPath(l))
+		if strings.Contains(l, "secret") {
+			t.Fatalf("content in a listing line: %q", l)
+		}
+	}
+	want := "auth_token.json localchat/ localchat/enc/ localchat/top.txt research-archive/"
+	if got := strings.Join(paths, " "); got != want {
+		t.Fatalf("listing = %q, want %q", got, want)
+	}
+	// Size and mtime move the line; that is the whole signal.
+	before := ListShallow(dir, nil)
+	must(os.WriteFile(filepath.Join(dir, "localchat", "top.txt"), []byte("abcdef"), 0o600))
+	if strings.Join(before, "|") == strings.Join(ListShallow(dir, nil), "|") {
+		t.Fatal("an appended file left the snapshot unchanged")
 	}
 }
