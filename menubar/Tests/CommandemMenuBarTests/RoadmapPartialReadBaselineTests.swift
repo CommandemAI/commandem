@@ -56,7 +56,7 @@ final class RoadmapPartialReadBaselineTests: XCTestCase {
     private func mountedText(cli: URL) async throws -> (String, Board.RefreshPublication?) {
         _ = NSApplication.shared
         let suite = "commandem-roadmap-partial-test-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defaults.set("Table", forKey: "commandem.plan.view")
         defaults.set("all", forKey: "commandem.plan.scope")
         defaults.set("", forKey: "commandem.plan.theater")
