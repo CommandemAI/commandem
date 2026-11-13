@@ -27489,4 +27489,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: REPORT-2.md: README.md:608 still says the capture is arguably stronger; the last written capture audit verdict predates two fix commits. Change: correct README.md:608 and :46, write the capture re-check at tip, state the unattended default (claude plus worktree plus verify) and mark other engines experimental (REPORT.md steps 1 and 2)."
   issue = 0
   estimate = "S"
+
+[[mission]]
+  id = "m-7c8e78df"
+  title = "Plan at 980 px: witness line, title column, heading wrap"
+  status = "next"
+  note = "Trigger: audit of the 980 px Plan screen. Evidence: tests PlanNarrowLayoutTests seen red (title room 10 pt, heading height 87, witness node present). Fix: witness gated to live snapshot, table columns fit to width with 180 pt title, heading fixed size with ViewThatFits. Real-window check pending (make live-snapshots)."
+  issue = 0
 # <<< commandem roadmap <<<

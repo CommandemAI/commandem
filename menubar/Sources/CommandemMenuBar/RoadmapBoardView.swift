@@ -496,7 +496,9 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
-            if !inProject {
+            if !inProject, LiveSnapshotOperationCatalog.witnessEnabled() {
+                // A live-snapshot witness only. It is not product copy: the
+                // product's empty state is the "No roadmap items yet" panel.
                 Text(operationCatalogState.label)
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("operation.catalog-state")
