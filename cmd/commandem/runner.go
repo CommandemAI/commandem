@@ -834,6 +834,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			return false
 		}
 		wt = w
+		run.StartCommit = w.Base() // actual worktree base at run start
 		runDir = w.Dir
 		logf("run %s: isolated in %s (branch %s)", run.RunID, w.Dir, w.Branch)
 	} else if useWorktree && resumeInPlace {
