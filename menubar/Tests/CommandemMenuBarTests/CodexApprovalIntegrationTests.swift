@@ -21,6 +21,7 @@ final class CodexApprovalIntegrationTests: XCTestCase {
         try """
         #!/usr/bin/python3
         import sys,json
+        elicitation_count=0
         def send(x):
             print(json.dumps(x),flush=True)
         for line in sys.stdin:
@@ -32,6 +33,14 @@ final class CodexApprovalIntegrationTests: XCTestCase {
                 assert m['params']['sandbox']=='workspace-write'
                 assert m['params']['approvalPolicy']=='on-request'
                 send({'id':m['id'],'result':{'thread':{'id':'owned-codex'}}})
+            elif method=='thread/increment_elicitation':
+                assert m['params']['threadId']=='owned-codex'
+                elicitation_count+=1
+                send({'id':m['id'],'result':{'count':elicitation_count,'paused':True}})
+            elif method=='thread/decrement_elicitation':
+                assert m['params']['threadId']=='owned-codex' and elicitation_count>0
+                elicitation_count-=1
+                send({'id':m['id'],'result':{'count':elicitation_count,'paused':elicitation_count>0}})
             elif method=='turn/start':
                 assert m['params']['threadId']=='owned-codex'
                 send({'id':m['id'],'result':{'turn':{'id':'turn'}}})
