@@ -187,7 +187,7 @@ final class LoadoutWorkerDispatchTests: XCTestCase {
 
     private func withDefaults(_ body: (UserDefaults, String) throws -> Void) throws {
         let name = "LoadoutWorkerDispatchTests-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         try body(defaults, name)
     }

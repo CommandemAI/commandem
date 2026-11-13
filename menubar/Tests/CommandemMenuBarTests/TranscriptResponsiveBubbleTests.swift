@@ -6,7 +6,7 @@ import XCTest
 @MainActor final class TranscriptResponsiveBubbleTests: XCTestCase {
     func testDocumentBubblesFollowNarrowAndWidePane() throws {
         let suite = "responsive-bubbles-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         TestPrefsOverride.active = defaults
         defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
         defer { TestPrefsOverride.active = nil; defaults.removePersistentDomain(forName: suite) }

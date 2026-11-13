@@ -18,8 +18,8 @@
 // `Mission: <id>` trailer -- lives in land.go (LandEvidence/
 // LandEvidenceSet) and is computed separately, then injected via
 // Input.Land. This mirrors the rules.Bucket / internal/rules split the
-// attention policy already uses (CLAUDE.md "How `commandem status`
-// works"): the derivation is unit-testable without a repo on disk, and the
+// attention policy already uses (docs/status-and-stream.md "How
+// `commandem status` works"): the derivation is unit-testable without a repo on disk, and the
 // git probe is unit-tested on its own with real temp repos.
 package missionstep
 

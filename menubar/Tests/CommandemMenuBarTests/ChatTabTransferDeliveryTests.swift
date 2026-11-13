@@ -97,7 +97,7 @@ final class ChatTabTransferDeliveryTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-tab-transfer-delivery-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
     }

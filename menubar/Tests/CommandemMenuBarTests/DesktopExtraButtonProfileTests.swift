@@ -81,7 +81,7 @@ final class DesktopExtraButtonProfileTests: XCTestCase {
 
     func testPersistenceRoundTripsEnabledAndBindings() {
         let suite = "extra-button-profile-fixture-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let profile = DesktopExtraButtonProfile(defaults: defaults)
         profile.setEnabled(true)
@@ -96,7 +96,7 @@ final class DesktopExtraButtonProfileTests: XCTestCase {
 
     func testMalformedOrForeignPersistedDataFallsBackToStandardRatherThanInstallingIt() {
         let suite = "extra-button-profile-fixture-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         // Wrong button set (two `back` entries, no `forward`): must not load.
         defaults.set(Data(#"{"enabled":true,"bindings":[{"button":"back","action":"closeCurrentTab","enabled":true},{"button":"back","action":"nextChatTab","enabled":true}]}"#.utf8),
@@ -109,7 +109,7 @@ final class DesktopExtraButtonProfileTests: XCTestCase {
 
     func testOversizedPersistedBlobIsIgnored() {
         let suite = "extra-button-profile-fixture-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(Data(repeating: 0x41, count: 5000), forKey: "commandem.desktopExtraButtons.v1")
         let profile = DesktopExtraButtonProfile(defaults: defaults)

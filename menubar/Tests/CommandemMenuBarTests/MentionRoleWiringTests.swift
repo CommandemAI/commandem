@@ -10,7 +10,7 @@ final class MentionRoleWiringTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        defaults = UserDefaults(suiteName: suite)
+        defaults = ScratchDefaults(suiteName: suite)
         defaults.removePersistentDomain(forName: suite)
         TestPrefsOverride.active = defaults
     }

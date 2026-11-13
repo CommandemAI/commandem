@@ -194,7 +194,7 @@ final class AntigravitySetupCatalogTests: XCTestCase {
         let publishedCatalog = AntigravityCatalogState()
         XCTAssertTrue(publishedCatalog.accept(Data(Self.wire().utf8)))
         let suite = "antigravity-catalog-setup-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {
@@ -231,7 +231,7 @@ final class AntigravitySetupCatalogTests: XCTestCase {
     func testReadyAccountCatalogFixtureFitsBoundedPresentation() throws {
         _ = NSApplication.shared
         let suite = "antigravity-catalog-ready-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

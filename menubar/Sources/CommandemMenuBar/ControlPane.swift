@@ -8,7 +8,7 @@ import AppKit
 // review flow. Owner trigger 2026-11-03: the old pane was "a pile of
 // unrelated buttons".
 //
-// Doctrine (CLAUDE.md render doctrine): every read runs off main through
+// Doctrine (docs/render-performance.md render doctrine): every read runs off main through
 // CommandemExec.capture, the last known state is shown first from a cache,
 // and nothing in a body blocks (no stat, no subprocess). All data comes from
 // existing verbs: `manifest --json`, `check --last --json`,

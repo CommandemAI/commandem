@@ -23,7 +23,7 @@ final class ShiftTabRoutingTests: XCTestCase {
         super.setUp()
         _ = NSApplication.shared
         suiteName = "commandem-shift-tab-routing-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         KeyBindingsPrefs.reset(.projectSwitcher)
         priorMRU = ProjectMRU.shared.snapshot()

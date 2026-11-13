@@ -324,7 +324,7 @@ final class ChatCheckExitContractMountedTests: XCTestCase {
         let environment: [String: String] = ProcessInfo.processInfo.environment
         let root = try admittedOutput(environment)
         let suite = "commandem-chat-check-exit-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let priorDefaults = TestPrefsOverride.active
         let priorJournal = InteractionEventJournal.pathOverride
         let supportKeys: [String] = ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"]

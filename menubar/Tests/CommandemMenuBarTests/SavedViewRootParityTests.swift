@@ -26,7 +26,7 @@ final class SavedViewRootParityTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-saved-view-root-parity-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
     }

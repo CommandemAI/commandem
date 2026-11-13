@@ -25,7 +25,7 @@ final class LocalIntegrationTests: XCTestCase {
         // suite instead of racing other `swift test` processes on the
         // real, shared UserDefaults.standard domain.
         let suiteName = "commandem-local-integration-test-\(UUID().uuidString)"
-        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        let isolatedDefaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = isolatedDefaults
         ChatAutoContinuePrefs.setArmed(false, for: project)
         defer {

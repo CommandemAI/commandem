@@ -139,7 +139,7 @@ final class ChatHistoryNativeProjectionTests: XCTestCase {
         }
         _ = NSApplication.shared
         let suite = "commandem.history.native-projection." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

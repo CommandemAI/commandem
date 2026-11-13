@@ -19,7 +19,7 @@ final class StaleFreshPickTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-stale-fresh-pick-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         let p = "stalefresh-\(UUID().uuidString.prefix(8))"
         slot = p + "\u{1}secondary"
@@ -94,7 +94,7 @@ final class RepinLiveStateTests: XCTestCase {
         let pane = "repin-live-\(UUID().uuidString.prefix(8))"
         let keys = ["commandem.chatPickByProvider.claude.\(pane)"]
         let suiteName = "commandem-repin-live-state-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         addTeardownBlock { @MainActor in
             keys.forEach { defaults.removeObject(forKey: $0) }
@@ -133,7 +133,7 @@ final class RepinLiveStateTests: XCTestCase {
     func testRepinNeverClobbersAPinTheUserChangedMeanwhile() async throws {
         let pane = "repin-live-userpin-\(UUID().uuidString.prefix(8))"
         let suiteName = "commandem-repin-live-state-userpin-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         addTeardownBlock { @MainActor in
             defaults.removeObject(forKey: "commandem.chatPickByProvider.claude.\(pane)")

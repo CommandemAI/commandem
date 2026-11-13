@@ -59,7 +59,7 @@ import (
 // CurrentSchemaVersion is the record schema this binary writes. Store.Update
 // refuses to rewrite a record stamped higher (a newer commandem wrote it), so
 // a downgrade can never strip fields it does not know -- the same ceiling
-// swarm's store already enforces (CLAUDE.md's "contract resilience").
+// swarm's store already enforces (docs/contract-resilience.md).
 // Schema 3 froze executable Mission bindings. Schema 4 preserves verifier-
 // guard receipts and lets schema-3 execution/write ceilings refuse a downgrade.
 // Schema 5 freezes editable route authorization; older writers/executors refuse it.
