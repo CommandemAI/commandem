@@ -235,7 +235,7 @@ final class ProjectDashboardMissingManifestMountedTests: XCTestCase {
         let executable = owned.appendingPathComponent("owned-fake-commandem")
         try fakeCLI(at: executable, records: logs, project: project, response: response)
         let defaultsName = "dashboard-missing-manifest-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: defaultsName))
         var window: Window?, host: NSHostingView<AnyView>?
         weak var hostWitness: NSHostingView<AnyView>?
         weak var windowWitness: Window?

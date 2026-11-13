@@ -34,7 +34,7 @@ final class ChatTransportRelaunchDetachTests: XCTestCase {
     /// would silently redirect ChatTransportPrefs.enabled for later tests in
     /// the same worker process.
     private func withIsolatedPrefs(_ body: (UserDefaults) -> Void) {
-        let suite = UserDefaults(suiteName: "chat-transport-relaunch-detach-test-\(UUID())")!
+        let suite = ScratchDefaults(suiteName: "chat-transport-relaunch-detach-test-\(UUID())")!
         TestPrefsOverride.active = suite
         defer { TestPrefsOverride.active = nil }
         body(suite)

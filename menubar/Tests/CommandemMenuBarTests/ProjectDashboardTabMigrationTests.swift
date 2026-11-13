@@ -11,7 +11,7 @@ import XCTest
 final class ProjectDashboardTabMigrationTests: XCTestCase {
     private func withDefaults(_ values: [String: String], _ body: () throws -> Void) rethrows {
         let name = "dashboard-migration-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = ScratchDefaults(suiteName: name)!
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = nil; defaults.removePersistentDomain(forName: name) }
         for (k, v) in values { defaults.set(v, forKey: k) }

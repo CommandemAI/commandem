@@ -9,7 +9,7 @@ final class SidebarGitReadHonestyTests: XCTestCase {
     func testFailedGitReadDoesNotRenderClean() async throws {
         _ = NSApplication.shared
         let suite = "audit-fleet-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
