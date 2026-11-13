@@ -74,11 +74,12 @@ struct ComposerProviderPill: View {
     /// the clean tab caption. Unsupported providers never imply an effort knob.
     static func visibleLabel(agent: String, model: String?, effort: String,
                              compact: Bool, showReasoning: Bool = true) -> String {
-        let base = ChatTargetCaption.composerLabel(agent: agent, model: model ?? "Default")
+        let target = ChatTargetCaption.composerLabel(agent: agent, model: model ?? "Default")
+        let base = target == ChatTargetCaption.composerLabel(agent: agent, model: "default") ? target + " model" : target
         let levels = ChatEffortPrefs.all(for: agent)
         let selected = effort.isEmpty ? "default" : effort
         let suffix = showReasoning && levels.count > 1 && levels.contains(selected)
-            ? " · " + ComposerEffortSliderView.label(selected, agent: agent) : ""
+            ? " · " + (selected == "default" ? "Default reasoning" : ComposerEffortSliderView.label(selected, agent: agent)) : ""
         let cap = compact ? 40 : 56
         return ChatPaneView.compactHeaderValue(base, cap: max(1, cap - suffix.count)) + suffix
     }
