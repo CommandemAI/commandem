@@ -852,8 +852,8 @@ struct ChatPaneView: View {
                         current: agentAccount, pending: pendingAgentAccount), cap: 18),
                 symbolName: "person.crop.circle",
                 accessibilityLabel: pendingAgentAccount.map {
-                    "Agent Profile \(agentAccount), switching to \($0) after the current turn"
-                } ?? "Agent Profile \(agentAccount)",
+                    "Agent account \(agentAccount), switching to \($0) after the current turn"
+                } ?? "Agent account \(agentAccount)",
                 tint: ComposerChip.foreground,
                 density: ControlDensityPrefs.current,
                 contextItems: {
@@ -866,8 +866,8 @@ struct ChatPaneView: View {
                 .fixedSize()
                 .composerChip()
             .help(pendingAgentAccount.map {
-                "Profile \(agentAccount) is running. Switches to \($0) after the current turn."
-            } ?? "Profile \(agentAccount). Each Profile has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
+                "Account \(agentAccount) is running. Switches to \($0) after the current turn."
+            } ?? "Account \(agentAccount). Each account has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
         }
     }
 
@@ -916,7 +916,7 @@ struct ChatPaneView: View {
                     openAgentSetup(expected: expected, epoch: epoch)
                 }
                     .accessibilityIdentifier("chat.agent-setup")
-                    .help("Manage the currently selected agent and active Profile. This does not retry the failed request.")
+                    .help("Manage the currently selected agent and active account. This does not retry the failed request.")
                 Button("Reconnect") { guard canAct() else { return }; reconnectChat() }
                     .help("Restart the chat session, resuming the latest conversation")
             }
@@ -933,7 +933,7 @@ struct ChatPaneView: View {
         var items: [DeferredMenu.Item] = [
             .init(title: "Account & sign-in…", action: {
                 openAgentSetup(expected: expected, epoch: epoch)
-            }, toolTip: "Manage the active \(expected.provider) Profile \(expected.profile). Opening does not start sign-in."),
+            }, toolTip: "Manage the active \(expected.provider) account \(expected.profile). Opening does not start sign-in."),
         ]
         items += agentAccounts.map { account in
             DeferredMenu.Item(
@@ -943,7 +943,7 @@ struct ChatPaneView: View {
             }
         }
         items.append(.separator)
-        items.append(.init(title: "Use \(agentAccount) as global default") {
+        items.append(.init(title: "Use \(agentAccount) as the default for new chats") {
             AgentAccountPrefs.setGlobal(agentAccount, agent: chatAgent)
         })
         if AgentAccountPrefs.hasOverride(agent: chatAgent, for: project,
@@ -967,7 +967,7 @@ struct ChatPaneView: View {
         case .deferUntilIdle:
             pendingAgentAccount = name
             pendingAgentAccountClearsOverride = clearOverride
-            model.flash("Profile will switch to \(name) after the current turn.")
+            model.flash("Account will switch to \(name) after the current turn.")
         case .applyNow:
             applyAgentAccount(name, clearOverride: clearOverride)
         }
@@ -1020,10 +1020,10 @@ struct ChatPaneView: View {
                     if privacyHeaderControlVisible { privacyHeaderControl(compact: compact) }
                     workbenchControls(compact: true)
                     if pendingAgentAccount != nil {
-                        Text("Profile queued")
+                        Text("Account queued")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .help("The selected Profile will apply after this turn. Open the agent selector to review it.")
+                            .help("The selected account will apply after this turn. Open the agent selector to review it.")
                     }
                     ComposerControlsCluster(chat: chat, model: model, mode: $mode, pick: $pick,
                                             sessions: sessions.filter { ($0.provider ?? "claude") == chatAgent },

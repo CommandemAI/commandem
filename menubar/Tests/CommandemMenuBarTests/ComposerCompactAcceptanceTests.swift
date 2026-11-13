@@ -288,7 +288,7 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
             let profiles = rows.dropFirst(start + 1).prefix { !$0.isSectionHeader && !$0.isSeparatorItem }
             XCTAssertEqual(profiles.first { $0.state == .on }?.title, "synthetic")
             XCTAssertFalse(try views(fixture.host).compactMap { $0 as? NSButton }.contains {
-                $0.accessibilityLabel()?.hasPrefix("Agent Profile ") == true
+                $0.accessibilityLabel()?.hasPrefix("Agent account ") == true
             }, "the supplied non-default Profile remains in the one selector, not a second chip")
             XCTAssertTrue(fixture.input.modelWrites.isEmpty, "building a menu does not change target bindings")
         }

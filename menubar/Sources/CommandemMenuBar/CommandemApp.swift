@@ -1637,35 +1637,13 @@ struct MenuContent: View {
         Divider()
 
         // Configuration hub: multi-provider account profiles and reusable
-        // Loadouts are first-class. The old single-Claude account actions stay
-        // available, but no longer pretend to be the app's account model.
-        Menu {
-            Button {
-                openConfiguration(.profiles)
-            } label: {
-                Text(ConfigurationDestination.profiles.title + "…")
-            }
-            Button {
-                openConfiguration(.loadouts)
-            } label: {
-                Text(ConfigurationDestination.loadouts.title + "…")
-            }
-            Button {
-                openConfiguration(.security)
-            } label: {
-                Text(ConfigurationDestination.security.title + " Settings…")
-            }
-            Divider()
-            Menu("Default \(ChatAgentPrefs.label("claude")) session") {
-                Button("Sign in or switch…") {
-                    dispatch { CommandemDispatch.accountLogin(commandemPath: $0) }
-                }
-                Button("Log out") {
-                    dispatch { CommandemDispatch.accountLogout(commandemPath: $0) }
-                }
-            }
-        } label: {
-            Text("Profiles & Loadouts")
+        // One row: accounts, usage and switching live in the sidebar footer
+        // menu. The Claude-only sign-in submenu that sat here is gone; the
+        // account sheet covers it for every provider.
+        Button("Accounts and Usage…") {
+            model.pendingWindowCommand = "profileMenu"
+            CommandemAppControl.restoreFromTray()
+            CommandemApp.raiseOrOpen(openWindow)
         }
 
         Divider()
@@ -2384,7 +2362,7 @@ struct CommandemCommands: Commands {
 				Button(ProductWorkspace.automations.title + "…") { run("automations") }
                 Button(ProductWorkspace.fleet.title + "…") { run("fleet") }
                 Button("Log") { run("activity") }
-                Button("Git Rollup…") { run("gitRollup") }
+                Button(ProductPaneName.gitAcrossProjects + "…") { run("gitRollup") }
             }
             Divider()
             Group {
@@ -2392,7 +2370,7 @@ struct CommandemCommands: Commands {
                 Button("Insights…") { run("insights") }
                 Button("Plan…") { run("roadmapBoard") }
                 Button("Discover Recipes / Plugins…") { run("discover") }
-                Button("Standing Directives…") { run("brief") }
+                Button(ProductPaneName.standingDirectives + "…") { run("brief") }
                 Button("Manage Groups…") { run("manageGroups") }
                 Menu("Workspace") { WorkspaceMenuContent(model: model) }
             }

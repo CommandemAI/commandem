@@ -61,7 +61,7 @@ extension SnapshotDelegate {
         notifications.image = NSImage(systemSymbolName: "bell", accessibilityDescription: nil)
         menu.addItem(notifications)
 
-        let profiles = NSMenuItem(title: "Profiles", action: nil, keyEquivalent: "")
+        let profiles = NSMenuItem(title: "Accounts", action: nil, keyEquivalent: "")
         profiles.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
         profiles.submenu = profileMenu()
         menu.addItem(profiles)
@@ -112,7 +112,7 @@ extension SnapshotDelegate {
             menu.addItem(providerItem)
         }
         menu.addItem(.separator())
-        let manage = NSMenuItem(title: "Manage Profiles…",
+        let manage = NSMenuItem(title: "Manage accounts…",
                                 action: #selector(manageProfilesFromDock), keyEquivalent: "")
         manage.target = self
         menu.addItem(manage)

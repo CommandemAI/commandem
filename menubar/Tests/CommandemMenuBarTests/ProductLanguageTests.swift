@@ -4,7 +4,7 @@ import XCTest
 final class ProductLanguageTests: XCTestCase {
     func testCanonicalWorkspaceLanguageIsCompleteAndDistinct() {
         XCTAssertEqual(ProductWorkspace.allCases.map(\.title), [
-            "Command Center", "Matrix", "Monitor", "Replay", "Experiments", "Automations", "Fleet",
+            "Command Center", "Matrix", "All signals", "Replay", "Experiments", "Automations", "Fleet",
         ])
         XCTAssertTrue(ProductWorkspace.allCases.allSatisfy { !$0.explanation.isEmpty })
         XCTAssertEqual(Set(ProductWorkspace.allCases.map(\.systemImage)).count,

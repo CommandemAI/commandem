@@ -1126,8 +1126,8 @@ struct CommandemWindowView: View {
             },
             PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) },
             PaletteCommand(title: "Run signals") { openMonitor(.runs) },
-            PaletteCommand(title: "Git across projects") { openWorkPane(.gitRollup) },
-            PaletteCommand(title: "Standing directives (brief)") { openWorkPane(.brief) },
+            PaletteCommand(title: ProductPaneName.gitAcrossProjects) { openWorkPane(.gitRollup) },
+            PaletteCommand(title: ProductPaneName.standingDirectives) { openWorkPane(.brief) },
             PaletteCommand(title: "Engineering health (\(ProductWorkspace.monitor.title))") { openMonitor(.projects) },
             PaletteCommand(title: ProductWorkspace.monitor.title) { openMonitor(nil) },
             PaletteCommand(title: ProductWorkspace.automations.title) { openWorkPane(.automations) },
@@ -3372,8 +3372,8 @@ struct CommandemWindowView: View {
                 Button { openMonitor(.runs) } label: { Label("Run signals", systemImage: "gauge.with.dots.needle.67percent") }
                 Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
                     .accessibilityIdentifier("commandcenter.toolbar.receipts")
-                Button { openWorkPane(.gitRollup) } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
-                Button { openWorkPane(.brief) } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
+                Button { openWorkPane(.gitRollup) } label: { Label(ProductPaneName.gitAcrossProjects, systemImage: "point.3.connected.trianglepath.dotted") }
+                Button { openWorkPane(.brief) } label: { Label(ProductPaneName.standingDirectives, systemImage: "doc.text.magnifyingglass") }
                 Divider()
                 Button { openMonitor(.projects) } label: { Label("Health", systemImage: "stethoscope") }
                 Button { openMonitor(nil) } label: {
@@ -3429,7 +3429,7 @@ struct CommandemWindowView: View {
                         })
                 }
             }
-            .help("Settings, All projects, Activity, Agents, Runner, Directives, Health, Monitor, Pane layout, Shortcuts")
+            .help("Settings, All projects, Activity chart, Agents, Runner, \(ProductPaneName.gitAcrossProjects), \(ProductPaneName.standingDirectives), Health, \(ProductWorkspace.monitor.title), Keyboard shortcuts")
         }
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
     }
