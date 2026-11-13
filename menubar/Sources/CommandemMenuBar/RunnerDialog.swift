@@ -47,7 +47,7 @@ struct RunnerPanelView: View {
         case .install:
             return Confirmation(
                 title: "Install an unattended auto-executor?",
-                message: "The runner will start when you log in and keep executing queued agent runs with write permission while you are away. Undo it with `commandem runner --uninstall`.",
+                message: "The runner will start when you log in (a launchd login agent) and keep executing queued agent runs with write permission while you are away. Undo it with `commandem runner --uninstall`.",
                 confirmLabel: "Install")
         }
     }
