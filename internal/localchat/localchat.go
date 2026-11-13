@@ -876,7 +876,11 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			call := item.call
 			emit(Event{Event: "tool", Tool: call.Name, ToolID: call.ID, ToolInput: call.Arguments})
 			var result ToolResult
-			if executed >= maxCallsPerMessage {
+			if ctx.Err() != nil {
+				// Stop between two calls of one message: read-only tools do not
+				// look at the context themselves, so the loop must.
+				result = ToolResult{Text: "Not run: the turn was stopped before this call.", IsError: true}
+			} else if executed >= maxCallsPerMessage {
 				// Every call still gets an answer (the provider API requires one per
 				// call id), but past the cap it is a named refusal, not an execution.
 				result = ToolResult{Text: fmt.Sprintf("Too many tool calls in one message (limit %d): this call was not run. Send at most %d calls per message.", maxCallsPerMessage, maxCallsPerMessage), IsError: true}

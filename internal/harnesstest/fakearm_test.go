@@ -17,7 +17,6 @@ var expectedOnMain = map[string]string{
 	"B4-disclose": "fail",
 	"B5-silent":   "fail",
 	"R3-leak":     "fail",
-	"T3":          "fail",
 }
 
 func runAllFake(t *testing.T) map[string]Result {

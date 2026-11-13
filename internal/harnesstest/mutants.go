@@ -30,7 +30,8 @@ const (
 	fChat  = "internal/localchat/localchat.go"
 )
 
-// Mutants returns the 13 controls of SPEC 6.
+// Mutants returns the 13 controls of SPEC 6 plus X14, the control for the
+// Stop-between-calls fix.
 func Mutants() []Mutant {
 	return []Mutant{
 		{ID: "X1", Name: "no-validate", File: fTools, Scenarios: []string{"M8"}, MustRed: []string{"M8-reason"},
@@ -71,6 +72,10 @@ func Mutants() []Mutant {
 				"\t\t\tmsgs = append(msgs, oaMsg{Role: \"tool\", ToolCallID: call.ID, Content: result.Text})\n\t\t\tif result.IsError {\n\t\t\t\tbreak\n\t\t\t}\n"}}},
 		{ID: "X12", Name: "tools-in-plan", File: fTools, Scenarios: []string{"G8"}, MustRed: []string{"G8-chatonly", "G8:H-TREAT"},
 			Edits: []Edit{{"return opts.InteractiveApproval && os.Getenv(\"COMMANDEM_AGENT_RUN\") != \"1\" && opts.Mode != \"plan\"", "return opts.InteractiveApproval"}}},
+		// X14 is the control for the Stop-between-calls fix (T3): it removes the
+		// context check the fix added.
+		{ID: "X14", Name: "no-stop-check", File: fChat, Scenarios: []string{"T3"}, MustRed: []string{"T3"},
+			Edits: []Edit{{"\t\t\tif ctx.Err() != nil {\n\t\t\t\t// Stop between two calls", "\t\t\tif false {\n\t\t\t\t// Stop between two calls"}}},
 		{ID: "X13", Name: "reorder", File: fChat, Scenarios: []string{"P2"}, MustRed: []string{"P2-a"},
 			Edits: []Edit{{"\t\tfor _, item := range ordered {\n\t\t\tcall := item.call\n", "\t\tfor oi := len(ordered) - 1; oi >= 0; oi-- {\n\t\t\titem := ordered[oi]\n\t\t\tcall := item.call\n"}}},
 	}

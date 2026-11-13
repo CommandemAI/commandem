@@ -113,3 +113,30 @@ func TestThreeIdenticalInvalidCallsStopTheLoop(t *testing.T) {
 		t.Fatalf("valid repeats: %v", err)
 	}
 }
+
+// Stop between two calls of one message: the second call is not run (scenario
+// T3, U21).
+func TestStopBetweenCallsSkipsTheRest(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		if n.Add(1) > 1 {
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"}}]}\n\ndata: [DONE]\n\n")
+			return
+		}
+		for i := 0; i < 2; i++ {
+			fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":%d,\"id\":\"c%d\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{}\"}}]}}]}\n\n", i, i)
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ran := 0
+	_ = RunTurnEvents(ctx, TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: srv.URL,
+		HandleTool: func(context.Context, ToolCall) ToolResult { ran++; cancel(); return ToolResult{Text: "ok"} }}, func(Event) {})
+	if ran != 1 {
+		t.Fatalf("%d calls ran after Stop, want 1", ran)
+	}
+}
