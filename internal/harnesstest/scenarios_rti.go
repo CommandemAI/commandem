@@ -95,7 +95,8 @@ var _ = register(&Scenario{
 var _ = register(&Scenario{
 	ID: "T1", Family: "T", Property: "a server that stalls mid-stream ends in a named timeout",
 	Turns:  []Turn{{Text: "Say something."}},
-	Policy: AllowOnce, Wall: 5 * time.Second,
+	Policy: AllowOnce, Wall: 8 * time.Second,
+	ExtraEnv: []string{"COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT=2s"},
 	Script: func(e *Env) Script {
 		return Forever(Reply{SSE: []string{Content("partial")}, Stall: time.Hour})
 	},
