@@ -27342,4 +27342,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "All 47 adjacent controls passed, including the unchanged visible Reader polling/cancellation contract, shared toolbar count, badge/bookmark controls, actual visibility controls, AgentCopyGuardTests and RenderStormGuardTests. This is focused verification; full integration qualification and quiet-window app measurement remain open."
     at = "2026-11-13T04:47:28Z"
+
+[[mission]]
+  id = "m-6ed6c7ce"
+  title = "workbench take hands one slot to one lane"
+  status = "now"
+  note = "Trigger: 2026-11-12, workbench take gave the same slot to two lanes that called it at nearly the same moment, twice (first two build lanes shared one slot; later two Swift lanes both got claude-5). Evidence: new e2e race test (8 real take processes, pool of 4, 3 rounds) on the old code returned ONE slot (claude-1) to every successful taker: 3, 3 and 2 duplicate hand-outs, 8 in total. Mechanism: a slot counts as free when clean, landed and with no process inside; nothing recorded a hand-out, so racing callers all judged the same slot free before either started working. Change: whole take decision under a per-project lock (60s bounded wait, plain refusal), plus a crash-safe reservation (owner pid + start time of nearest agent ancestor else caller; lapses after 2m grace with owner gone, or 30m TTL, only while the slot is untouched; dropped when work appears); ls shows the reason, take --release clears one, rm/prune clear removed slots. Effect: same race test gives 4 distinct slots and 4 refusals each round. Confidence: race fix proven by the red/green test; ancestor discovery is a heuristic (process-name match) and unverified against a real claude process tree."
+  issue = 0
 # <<< commandem roadmap <<<

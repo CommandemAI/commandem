@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -39,6 +40,10 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 	want := 1
 	if action == "ls" || action == "list" || action == "prune" {
 		want = 0
+	}
+	release, _ := cmd.Flags().GetString("release")
+	if action == "take" && release != "" {
+		want = 0 // `take --release <slot> [<pattern>]`: no provider positional
 	}
 	project := ""
 	if len(rest) > want {
@@ -80,6 +85,13 @@ func cmdWorkbench(cmd *cobra.Command, args []string) int {
 		rm, _ := cmd.Flags().GetBool("rm")
 		return workbenchLand(base, rest[0], push, rm)
 	case "take":
+		if release != "" {
+			if len(rest) != 0 {
+				fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench take --release <slot> [<project>]")
+				return 2
+			}
+			return workbenchRelease(base, release)
+		}
 		if len(rest) != 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench take <provider> [<project>]")
 			return 2
@@ -144,6 +156,34 @@ type workbenchListItem struct {
 	// a second lookup. Additive field -- an older consumer that ignores it
 	// still sees every other field unchanged.
 	Missing bool `json:"missing,omitempty"`
+	// Reserved is the live take reservation ("reserved by pid N since T"),
+	// empty when the slot is not reserved. Additive.
+	Reserved string `json:"reserved,omitempty"`
+}
+
+// liveReservations reads (never writes) the project's reservations and maps
+// slot -> reason for those still live against the slot's present state.
+func liveReservations(baseName string, benches []workbench.State) map[string]string {
+	held, _, err := reservationStore(baseName).Load()
+	if err != nil || len(held) == 0 {
+		return nil
+	}
+	byAgent := map[string]workbench.State{}
+	for _, b := range benches {
+		byAgent[b.Agent] = b
+	}
+	out := map[string]string{}
+	now := time.Now()
+	for _, r := range held {
+		st, ok := byAgent[r.Slot]
+		if !ok || st.Missing {
+			continue
+		}
+		if v, why := workbench.DecideReservation(r, !st.Dirty, st.Ahead == 0, workbench.OwnerAlive(r), now, workbench.ReservationTTL, workbench.ReservationGrace); v == workbench.ReservationLive {
+			out[r.Slot] = why
+		}
+	}
+	return out
 }
 
 func workbenchList(project, repo string, jsonOut bool) int {
@@ -152,13 +192,14 @@ func workbenchList(project, repo string, jsonOut bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	reserved := liveReservations(project, benches)
 	if jsonOut {
 		items := make([]workbenchListItem, 0, len(benches))
 		for _, b := range benches {
 			items = append(items, workbenchListItem{
 				Agent: b.Agent, Branch: b.Branch, Dir: b.Dir, Trunk: b.Trunk,
 				Dirty: b.Dirty, Ahead: b.Ahead, Behind: b.Behind, Summary: b.Summary(),
-				Missing: b.Missing,
+				Missing: b.Missing, Reserved: reserved[b.Agent],
 			})
 		}
 		return emitJSON(map[string]any{"project": project, "workbenches": items})
@@ -168,7 +209,11 @@ func workbenchList(project, repo string, jsonOut bool) int {
 		return 0
 	}
 	for _, b := range benches {
-		fmt.Printf("%-14s %-16s %s\n", b.Agent, b.Branch, b.Summary())
+		line := b.Summary()
+		if why := reserved[b.Agent]; why != "" {
+			line += "; " + why
+		}
+		fmt.Printf("%-14s %-16s %s\n", b.Agent, b.Branch, line)
 		fmt.Printf("%-14s %s\n", "", b.Dir)
 	}
 	return 0
@@ -355,6 +400,13 @@ func missingWorkbench(repo, agent string) *workbench.State {
 
 func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int {
 	repo := base.WorkingDir
+	// A reservation never outlives `rm` of its slot, even when the folder is
+	// already gone and the removal below takes a dead-entry path.
+	defer func() {
+		if err := reservationStore(base.Name).Clear(workbench.Slugify(agent)); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: could not clear the reservation for %s: %v\n", agent, err)
+		}
+	}()
 	st := missingWorkbench(repo, agent)
 	code := 0
 	if st == nil {
@@ -417,6 +469,11 @@ func removeWorkbenchState(base *registry.ProjectConfig, agent string, st *workbe
 	}
 	if err := workbench.ConfirmRemoved(st.Dir); err != nil {
 		return err
+	}
+	// A removed slot cannot stay reserved (best-effort: a stale record for a
+	// missing slot is also dropped by the next take).
+	if err := reservationStore(base.Name).Clear(workbench.Slugify(agent)); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: could not clear the reservation for %s: %v\n", agent, err)
 	}
 	name := workbench.ProjectFor(base.Name, agent)
 	if _, err := registry.Remove(name); err != nil {

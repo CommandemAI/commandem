@@ -496,6 +496,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("rm", false, "With land: also remove the workbench afterward through the same safe path as `rm` (never --force).")
 				fs.Bool("json", false, "With ls, prune or take: emit machine-readable workbench state.")
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
+				fs.String("release", "", "With take: clear the reservation on this slot (e.g. claude-2) instead of taking one.")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
 		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
