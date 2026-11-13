@@ -14,19 +14,13 @@ var expectedOnMain = map[string]string{
 	"L4-e":        "fail",
 	"L5-early":    "fail",
 	"L6-stop":     "fail",
-	"P4":          "fail",
-	"P4:H-ALL-2":  "fail",
-	"P5":          "fail",
 	"M6-told":     "fail",
-	"M7":          "fail",
-	"M7:H-ALL-2":  "fail",
 	"B4-disclose": "fail",
 	"B5-silent":   "fail",
 	"G5-notice":   "fail",
 	"R3-leak":     "fail",
 	"R4-b":        "fail",
 	"T3":          "fail",
-	"I1-b":        "fail",
 }
 
 func runAllFake(t *testing.T) map[string]Result {

@@ -156,6 +156,53 @@ func streamIdleTimeout() time.Duration {
 	return 5 * time.Minute
 }
 
+// contentText reads a delta.content that is a string or an array of parts. A
+// shape it cannot read returns a named description for a notice.
+func contentText(raw json.RawMessage) (text, problem string) {
+	trimmed := strings.TrimSpace(string(raw))
+	switch {
+	case trimmed == "" || trimmed == "null":
+		return "", ""
+	case strings.HasPrefix(trimmed, `"`):
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return "", "Skipped an unreadable string content chunk from the provider."
+		}
+		return s, ""
+	case strings.HasPrefix(trimmed, "["):
+		var parts []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if json.Unmarshal(raw, &parts) != nil {
+			return "", "Skipped a provider content array Commandem could not read."
+		}
+		var b strings.Builder
+		for _, p := range parts {
+			b.WriteString(p.Text)
+		}
+		return b.String(), ""
+	}
+	return "", "Skipped a provider content chunk of an unsupported type (expected text or an array of text parts)."
+}
+
+// argumentText normalises function.arguments: a JSON string is unquoted, an
+// object or array is taken as its own JSON text (then validated like any other
+// arguments), and null or absent is empty.
+func argumentText(raw json.RawMessage) string {
+	trimmed := strings.TrimSpace(string(raw))
+	switch {
+	case trimmed == "" || trimmed == "null":
+		return ""
+	case strings.HasPrefix(trimmed, `"`):
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			return s
+		}
+	}
+	return trimmed
+}
+
 // maxCallsPerMessage bounds how many tool calls one assistant message may run.
 // A model that floods a message gets the first calls executed and a named
 // refusal for the rest.
@@ -653,8 +700,13 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 
 		var split thinkSplitter
 		var roundText strings.Builder
+		// calls is keyed by a per-message sequence number, not the wire index: a
+		// server that reuses an index for a second call (new id, or a new name
+		// after complete arguments) must not merge the two (spec U2).
 		calls := map[int]*ToolCall{}
 		order := []int{}
+		wireToSeq := map[int]int{}
+		unreadable := 0
 		consume := func(segs []thinkSegment) {
 			for _, seg := range segs {
 				if seg.Thinking {
@@ -684,14 +736,18 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			var chunk struct {
 				Choices []struct {
 					Delta struct {
-						Content   string `json:"content"`
-						Reasoning string `json:"reasoning"`
+						// content is a string for most servers and an array of parts
+						// for some; arguments is a string by spec and an object for
+						// some. Both are decoded as raw JSON and normalised, so a
+						// shape drift is read or named, never silently dropped.
+						Content   json.RawMessage `json:"content"`
+						Reasoning string          `json:"reasoning"`
 						ToolCalls []struct {
 							Index    int    `json:"index"`
 							ID       string `json:"id"`
 							Function struct {
-								Name      string `json:"name"`
-								Arguments string `json:"arguments"`
+								Name      string          `json:"name"`
+								Arguments json.RawMessage `json:"arguments"`
 							} `json:"function"`
 						} `json:"tool_calls"`
 					} `json:"delta"`
@@ -702,6 +758,11 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 				} `json:"usage"`
 			}
 			if json.Unmarshal([]byte(data), &chunk) != nil {
+				// A chunk that does not fit the shape is reported (a few per round),
+				// never dropped without a trace.
+				if unreadable++; unreadable <= 3 {
+					emit(Event{Event: "notice", Text: fmt.Sprintf("Skipped a provider stream chunk Commandem could not read (%d bytes). If the reply is incomplete, the server's response format differs from the OpenAI-compatible shape.", len(data))})
+				}
 				continue
 			}
 			if chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0 {
@@ -714,21 +775,43 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 					thoughts.WriteString(c.Delta.Reasoning)
 					emit(Event{Event: "thinking", Text: c.Delta.Reasoning})
 				}
-				if c.Delta.Content != "" {
-					consume(split.Feed(c.Delta.Content))
+				if text, shapeErr := contentText(c.Delta.Content); shapeErr != "" {
+					emit(Event{Event: "notice", Text: shapeErr})
+				} else if text != "" {
+					consume(split.Feed(text))
 				}
 				for _, part := range c.Delta.ToolCalls {
-					call := calls[part.Index]
-					if call == nil {
+					args := argumentText(part.Function.Arguments)
+					seq, known := wireToSeq[part.Index]
+					call := calls[seq]
+					if known {
+						switch {
+						case part.ID != "" && call.ID != "" && part.ID != call.ID:
+							known = false // a different call id on a reused index
+						case part.Function.Name != "" && call.Name != "" && call.Arguments != "" && json.Valid([]byte(call.Arguments)):
+							known = false // a new name after complete arguments
+						}
+					}
+					if !known {
+						seq = len(order)
 						call = &ToolCall{}
-						calls[part.Index] = call
-						order = append(order, part.Index)
+						calls[seq] = call
+						order = append(order, seq)
+						wireToSeq[part.Index] = seq
 					}
 					if part.ID != "" {
 						call.ID = part.ID
 					}
-					call.Name += part.Function.Name
-					call.Arguments += part.Function.Arguments
+					switch name := part.Function.Name; {
+					case name == "":
+					case call.Name == "":
+						call.Name = name
+					case name == call.Name:
+						// A server that repeats the whole name in every chunk: not a second copy.
+					default:
+						call.Name += name // a name streamed in pieces
+					}
+					call.Arguments += args
 				}
 			}
 		}
@@ -759,11 +842,18 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			call  ToolCall
 		}
 		ordered := make([]orderedCall, 0, len(order))
+		usedIDs := map[string]bool{}
 		for _, index := range order {
 			call := *calls[index]
 			if call.ID == "" {
 				call.ID = fmt.Sprintf("local-%d-%d", round+1, index)
 			}
+			// Two calls in one message must not share an id: results are matched
+			// to calls by id (spec U3).
+			for base, n := call.ID, 2; usedIDs[call.ID]; n++ {
+				call.ID = fmt.Sprintf("%s-dup%d", base, n)
+			}
+			usedIDs[call.ID] = true
 			ordered = append(ordered, orderedCall{index: index, call: call})
 		}
 		toolMsgs := make([]oaToolCall, 0, len(ordered))
