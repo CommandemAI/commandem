@@ -82,6 +82,9 @@ struct RoadmapBoardView: View {
     /// chrome (scope rail, Active now, capacity, scenario, queue, Operation footer,
     /// the view toggle) is not shown; the host owns the title and list/board toggle.
     var projectScope: String? = nil
+    /// Open Missions past due or due within a week, computed by the host from the
+    /// same roadmap read. Shown as "At risk" in the counts row only when above zero.
+    var projectAtRisk = 0
     /// Project-only sections of the details panel (checklist, history, campaign,
     /// trust, design), supplied by the host so the existing implementations are
     /// mounted once for the selected Mission instead of being copied here.
@@ -387,27 +390,21 @@ struct RoadmapBoardView: View {
             }
         }
     }
-    /// Project tab toolbar: search (filters the list), sort, refresh. The host
-    /// header above it carries the title and the list/board toggle.
-    private var projectHeader: some View {
-        HStack(spacing: Space.sm) {
-            if working { ProgressView().controlSize(.small) }
-            HStack(spacing: Space.xs) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Find mission", text: $searchText).textFieldStyle(.plain)
-                    .accessibilityIdentifier("plan.project.search")
-                if !searchText.isEmpty {
-                    Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                        .buttonStyle(.plain).help("Clear search")
-                }
+    /// Project tab search field. It lives in the counts row now (13 section 2: one
+    /// control row), beside the sort menu; the host header carries Reload.
+    private var projectSearchField: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find mission", text: $searchText).textFieldStyle(.plain)
+                .accessibilityIdentifier("plan.project.search")
+            if !searchText.isEmpty {
+                Button { searchText = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).help("Clear search")
             }
-            .padding(.horizontal, Space.sm)
-            .frame(maxWidth: 260, minHeight: 26)
-            .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.10)))
-            Spacer(minLength: 0)
-            planSortMenu
-            planRefreshButton
         }
+        .padding(.horizontal, Space.sm)
+        .frame(maxWidth: 200, minHeight: 24)
+        .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.10)))
     }
     private var planModePicker: some View {
             Picker("", selection: $modeRaw) {
@@ -485,7 +482,7 @@ struct RoadmapBoardView: View {
         let _ = RenderWatch.tick("RoadmapBoard")
         let _ = installRowActions()
         VStack(alignment: .leading, spacing: Space.md) {
-            if inProject { projectHeader } else { planHeader }
+            if !inProject { planHeader }
 
             if !inProject, !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchResults
@@ -517,6 +514,7 @@ struct RoadmapBoardView: View {
                 planBody
             }
             if !inProject, !loading && !cards.isEmpty { operationFooter }
+            sourceIssueFooter
         }
         .padding(inProject ? 0 : (embedded ? 0 : (inPane ? Space.md : 18)))
         .frame(minWidth: embedded || inPane || inProject ? nil : 980, idealWidth: embedded || inPane || inProject ? nil : 1160,
@@ -812,10 +810,8 @@ struct RoadmapBoardView: View {
             statusBanner(icon: "info.circle", message: PlanDemoPresentation.notice,
                          color: StatusPalette.info, dismiss: nil)
         }
-        if !demoPlan && commentCountStates.values.contains(.pending) {
-            statusBanner(icon: "text.bubble", message: "Comment counts are updating.",
-                         color: StatusPalette.info, dismiss: nil)
-        }
+        // A pending comment count shows nothing (13 section 2); only a failed
+        // refresh earns a line, below.
         if !demoPlan && commentCountStates.values.contains(.unavailable) {
             statusBanner(icon: "text.bubble", message: "Some comment counts could not refresh; retained counts are from the last successful check.",
                          color: StatusPalette.warn, dismiss: nil)
@@ -835,11 +831,17 @@ struct RoadmapBoardView: View {
                             ? "Plan context is unavailable. The Week filter is not applied."
                             : "Plan context is unavailable; attention and capacity are not checked.",
                          color: StatusPalette.warn, dismiss: nil)
-        } else if planContextState == .available && !presentedSourceErrors.isEmpty {
-            statusBanner(
-                icon: "exclamationmark.triangle.fill",
-                message: Self.partialSourceMessage(presentedSourceErrors), color: StatusPalette.warn,
-                dismiss: nil)
+        }
+    }
+
+    /// Source problems as ONE quiet footer line, never a top banner (13 section 3).
+    @ViewBuilder private var sourceIssueFooter: some View {
+        if planContextState == .available,
+           let line = PlanSourceIssues.line(presentedSourceErrors, project: projectScope) {
+            Label(line, systemImage: "exclamationmark.triangle")
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                .padding(.horizontal, Space.sm)
+                .accessibilityIdentifier("plan.sourceIssues")
         }
     }
 
@@ -1157,11 +1159,44 @@ struct RoadmapBoardView: View {
         return items
     }
 
-    private func missionsCountStat(_ label: String, _ n: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text("\(n)").font(.title3.weight(.semibold)).monospacedDigit()
-            Text(label).font(.callout).foregroundStyle(.secondary)
+    private func missionsCountStat(_ stat: PlanCountsRow.Stat) -> some View {
+        let tint: Color? = stat.tone == .bad ? StatusPalette.bad : (stat.tone == .warn ? StatusPalette.warn : nil)
+        return HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text("\(stat.count)").font(.title3.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(tint ?? .primary)
+            Text(stat.label).font(.callout).foregroundStyle(tint ?? .secondary)
         }
+        .help(stat.help ?? "")
+    }
+
+    /// The ONE control row: counts (Now, Next, Later, Done; At risk only above
+    /// zero), then search and sort in project scope, then Show Done.
+    private func missionsCountsRow(counts: [String: Int]) -> some View {
+        let stats = PlanCountsRow.stats(counts: counts, atRisk: inProject ? projectAtRisk : 0,
+                                        wipSoftLimit: RoadmapPulse.wipSoftLimit)
+        func row(search: Bool) -> some View {
+            HStack(spacing: Space.md) {
+                ForEach(stats, id: \.label) { missionsCountStat($0) }
+                Spacer(minLength: Space.sm)
+                if working { ProgressView().controlSize(.small) }
+                if inProject {
+                    if search { projectSearchField }
+                    planSortMenu
+                }
+                Button(showsDoneInList ? "Hide Done" : "Show Done") { showDone.toggle() }
+                    .buttonStyle(.borderless)
+                    .disabled(!inProject && scopeKey == "done")
+                    .help(!inProject && scopeKey == "done" ? "The Done scope already shows Done Missions"
+                          : "Done Missions stay out of the list until asked for")
+                    .accessibilityIdentifier("plan.missions.showDone")
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
+            row(search: true)
+            row(search: false)
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+        .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.07)))
     }
 
     @ViewBuilder private var missionsView: some View {
@@ -1173,21 +1208,7 @@ struct RoadmapBoardView: View {
             PlanMissionsDoc.build(rows, selectedID: selectedCardID, counts: counts)
         }
         VStack(alignment: .leading, spacing: Space.sm) {
-            HStack(spacing: Space.md) {
-                missionsCountStat("Now", counts["now"] ?? 0)
-                missionsCountStat("Next", counts["next"] ?? 0)
-                if (counts["later"] ?? 0) > 0 { missionsCountStat("Later", counts["later"] ?? 0) }
-                missionsCountStat("Done", counts["done"] ?? 0)
-                Spacer()
-                Button(showsDoneInList ? "Hide Done" : "Show Done") { showDone.toggle() }
-                    .buttonStyle(.borderless)
-                    .disabled(!inProject && scopeKey == "done")
-                    .help(!inProject && scopeKey == "done" ? "The Done scope already shows Done Missions"
-                          : "Done Missions stay out of the list until asked for")
-                    .accessibilityIdentifier("plan.missions.showDone")
-            }
-            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
-            .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.07)))
+            missionsCountsRow(counts: counts)
             if rows.isEmpty {
                 ContentUnavailableCompat(
                     title: "No Missions here",
