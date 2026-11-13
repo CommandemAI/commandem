@@ -1040,7 +1040,8 @@ struct NotificationCenterView: View {
     private func syncDirectives(_ it: NotifItem) {
         NotificationEvidence.record(item: it, stage: "acted", action: "sync")
         model.runCaptured(["brief", "--apply"], path: model.commandemPath,
-                          success: "Directives synced", failure: "Directive sync failed")
+                          success: "\(ProductPaneName.standingDirectives) synced",
+                          failure: "\(ProductPaneName.standingDirectives) sync failed")
         store.clearDirectiveSyncCount()
         reindex()
     }

@@ -6,7 +6,7 @@ import XCTest
 /// Routes, raw values, and storage keys ("Graph", "allGraph", "monitor:runs")
 /// are compatibility identifiers and are deliberately NOT label positions.
 final class ProductLanguageRolloutTests: XCTestCase {
-    private static let canonical = ["Command Center", "Matrix", "Monitor", "Experiments", "Replay"]
+    private static let canonical = ["Command Center", "Matrix", "Monitor", "All signals", "Experiments", "Replay"]
     /// Retired user-facing names that must not reappear as a label.
     private static let retired = ["GNN", "Graph", "Run detail", "Run Detail"]
 

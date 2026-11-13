@@ -89,8 +89,8 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case .runner: return "Runner control"
         case .discover: return "Discover"
         case .branchReview: return "Review & Merge"
-        case .gitRollup: return "Git Across Projects"
-        case .brief: return "Standing Directives"
+        case .gitRollup: return ProductPaneName.gitAcrossProjects
+        case .brief: return ProductPaneName.standingDirectives
         case .insights: return "Activity"
         case .matrix: return ProductWorkspace.matrix.title
         case .receipts: return "Run Reports"

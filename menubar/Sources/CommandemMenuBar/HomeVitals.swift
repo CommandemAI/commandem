@@ -611,7 +611,7 @@ struct HomeHygieneLine: View, Equatable {
                 .homeCardSurface()
             }
             .buttonStyle(.plain)
-            .help("Open the git rollup")
+            .help("Open \(ProductPaneName.gitAcrossProjects)")
         }
     }
 }
