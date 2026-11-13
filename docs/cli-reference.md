@@ -995,6 +995,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--max-turns` | Hard cap on continuation turns. |
 | `--mission` | Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to this run's AgentRun + receipt. Must resolve against the target project's current roadmap. |
 | `--model` | Model override (empty = role binding or the explicit agent default). |
+| `--no-mission` | Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on. |
 | `--on-limit` | This run only: wait, failover, queue, or stop when provider quota is exhausted. |
 | `--origin-signal` | Stable health signal id this work was staged to fix; preserved in the run, retries and receipts. |
 | `--pristine-tests` | Before each --verify check, restore test files from the run's base commit, so editing a test cannot make the gate pass. Detection (--verify-guard) reports tampering after the fact; this removes the payoff. Restores are counted in the receipt. |
@@ -1069,6 +1070,7 @@ Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, d
 | `--mission` | Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission. |
 | `--model` | Model override for every run (empty = role binding). |
 | `--name` | Name this swarm (shown by queue/kill --swarm; default derives from the goal). |
+| `--no-mission` | Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on. |
 | `--on-limit` | This dispatch only: wait, failover, queue, or stop when provider quota is exhausted. |
 | `--projects` | Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here). |
 | `--read-only` | Inspection-only contract for every worker: reject any repository divergence from its captured base. |
@@ -1138,6 +1140,7 @@ Queue a cross-project agent task (state-only; no run). --tag/--group queue for a
 | `--mission` | Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group). |
 | `--mode` | Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). Approving a run executes default as acceptEdits (a headless turn cannot answer default's prompts); runner --auto-execute keeps default as is. |
 | `--model` | Model override (empty = role binding). |
+| `--no-mission` | Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on. |
 | `--origin-signal` | Stable health signal id this work was staged to fix; preserved in the run, retries and receipts. |
 | `--role` | Task role (super|worker|research|trivial). |
 | `--tag` | Queue the task for every project with this tag (no <pattern> then). |
@@ -1392,6 +1395,7 @@ Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolat
 | `--mission` | Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission. |
 | `--model` | Model override (empty = role binding). |
 | `--name` | Name this swarm (shown by queue/kill --swarm; default derives from the goal). |
+| `--no-mission` | Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on. |
 | `--on-limit` | This dispatch only: wait, failover, queue, or stop when provider quota is exhausted. |
 | `--projects` | Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here). |
 | `--read-only` | Inspection-only contract for every worker: reject any repository divergence from its captured base. |
@@ -1773,6 +1777,7 @@ Audit registry state; --deps preflights tools, --missions migrates Mission refer
 | `--attribution` | Inspect documented commit/PR attribution controls; effective behavior remains unknown. |
 | `--deps` | Preflight external tools (claude/git/gh/go) + auth instead of the registry. |
 | `--json` | Emit machine-readable JSON. |
+| `--links` | Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only). |
 | `--missions` | Audit legacy Project#N references; --apply rewrites them to durable Mission IDs. |
 | `--owner-eye` | Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801). |
 | `--profile` | With --attribution: one selected agent's existing Profile. |
