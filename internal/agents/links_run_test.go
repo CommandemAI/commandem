@@ -27,8 +27,8 @@ func TestPutRunStampsBaseOnceAndSkipsTerminal(t *testing.T) {
 	}
 	got.BaseProject = "Changed"
 	_ = st.PutRun(got)
-	if st.GetRun("r-live").BaseProject != "Changed" {
-		t.Error("an already-stamped run must not be re-resolved")
+	if st.GetRun("r-live").BaseProject != "Ghost" {
+		t.Error("a stamped base_project is never overwritten (stamped once)")
 	}
 	dead := &AgentRun{RunID: "r-dead", Project: "Ghost", Phase: Killed}
 	_ = st.PutRun(dead)
@@ -120,5 +120,47 @@ func TestReceiptCarriesTheRunsPrivacy(t *testing.T) {
 	got, _ := RecentReceipts(1)
 	if got[0].Privacy != "strict" {
 		t.Fatalf("a receipt must carry its run's privacy, got %q", got[0].Privacy)
+	}
+}
+
+// P3: "stamped once" must hold when a caller puts a FRESH struct (not the
+// loaded pointer): the stamped link fields are merged from the stored record
+// under the lock, never dropped and never overwritten.
+func TestPutRunFreshStructKeepsTheStampedLinkFields(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "incognito")
+	SetBuildStamp("vstamp", "c0ffee")
+	t.Cleanup(func() { SetBuildStamp("", "") })
+	st, _ := LoadStore()
+	if err := st.PutRun(&AgentRun{RunID: "p3", Project: "Ghost", Phase: Queued, MissionRef: "Ghost@m-12345678",
+		RunLinks: RunLinks{MissionBasis: "flag"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "") // a later writer's environment differs
+	SetBuildStamp("vother", "deadbeef")
+	// A fresh struct for the same run id, with a DIFFERENT claim about privacy.
+	fresh := &AgentRun{RunID: "p3", Project: "Ghost", Phase: Executing, RunLinks: RunLinks{Privacy: "standard", BinaryVersion: "forged", StartCommit: "w-base"}}
+	if err := st.PutRun(fresh); err != nil {
+		t.Fatal(err)
+	}
+	got := st.GetRun("p3")
+	if got.Privacy != "incognito" {
+		t.Errorf("privacy was rewritten: %q", got.Privacy)
+	}
+	if got.BinaryVersion != "vstamp" || got.BinaryCommit != "c0ffee" {
+		t.Errorf("the creating binary stamp was rewritten: %+v", got.RunLinks)
+	}
+	if got.MissionID != "m-12345678" || got.MissionBasis != "flag" || got.BaseProject != "Ghost" {
+		t.Errorf("link fields were dropped by a fresh struct: %+v", got.RunLinks)
+	}
+	if got.StartCommit != "w-base" {
+		t.Errorf("start_commit is the one link field a later writer may set (worktree base), got %q", got.StartCommit)
+	}
+	// A fresh struct for a legacy record must not invent a value.
+	legacy := &AgentRun{RunID: "p3-old", Project: "Ghost", Phase: Done}
+	st.mutate(func() error { st.runs["p3-old"] = legacy; return nil })
+	_ = st.PutRun(&AgentRun{RunID: "p3-old", Project: "Ghost", Phase: Done})
+	if got := st.GetRun("p3-old").Privacy; got != "" {
+		t.Errorf("a legacy run must stay without a value, got %q", got)
 	}
 }
