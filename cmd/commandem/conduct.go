@@ -125,7 +125,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
-	missionID, missionBasis, berr := multiMissionBasis(missionRef, noMission, "conduct")
+	missionID, missionBasis, berr := multiMissionBasis(missionRef, noMission, "conduct", execute)
 	if berr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", berr)
 		return 2
