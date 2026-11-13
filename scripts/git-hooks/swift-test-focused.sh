@@ -10,7 +10,7 @@
 # broken path) and (b) a FOCUSED `swift test --filter` over just the test
 # classes relevant to what changed, plus a small always-run smoke set.
 # The full, unfiltered suite moves to the MERGE BATCH: the integration
-# lane runs it once before landing (`make swift-test-full`; see
+# lane runs it once before landing (`make swift-test-batch`; see
 # docs/dev-workflow.md's commit-conventions / pre-commit section).
 #
 # WORKBENCH COMMITS ARE COMPILE-ONLY (owner decision 2026-11-12): in a LINKED
@@ -151,12 +151,12 @@ fi
 if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
     echo "swift-test-focused: mode=full"
     if [ "$DRYRUN" = "1" ]; then
-        echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- would run the full suite (dry run)."
+        echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- would run the complete full suite and mandatory snapshot cohort (dry run)."
         exit 0
     fi
-    echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- running the full suite (escape hatch)."
+    echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- running the mandatory full and snapshot batch (escape hatch)."
     slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
-    slot_run ./swiftpm.sh test --jobs 2
+    slot_run "${MAKE:-make}" -C "$ROOT" swift-test-batch
     exit $?
 fi
 
@@ -166,7 +166,7 @@ if [ "$IS_WORKBENCH" = "1" ] && [ "${COMMANDEM_COMMIT_TESTS:-}" != "1" ]; then
         echo "swift-test-focused: building (package + test targets)..."
         slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
     fi
-    echo "swift-test-focused: tests skipped because this is a workbench; they run in the merge batch (make swift-test-full). COMMANDEM_COMMIT_TESTS=1 forces them here."
+    echo "swift-test-focused: tests skipped because this is a workbench; they run in the merge batch (make swift-test-batch). COMMANDEM_COMMIT_TESTS=1 forces them here."
     exit 0
 fi
 echo "swift-test-focused: mode=focused"
@@ -421,13 +421,13 @@ if [ "${#FOCUSED[@]}" -eq 0 ]; then
     echo "swift-test-focused: no changed file matched a test class or stem;" \
          "running the smoke set ONLY (${#SMOKE_CLASSES[@]} classes:" \
          "${SMOKE_CLASSES[*]}). Full suite runs at the merge batch" \
-         "(make swift-test-full)."
+         "(make swift-test-batch)."
 else
     n_files=$(printf '%s\n' "${CHANGED[@]+"${CHANGED[@]}"}" | LC_ALL=C sort -u | wc -l | tr -d ' ')
     echo "swift-test-focused: focused: ${#UNIQUE_SELECTED[@]} classes" \
          "(${#UNIQUE_FOCUSED[@]} from $n_files changed file(s), plus" \
          "${#SMOKE_CLASSES[@]} always-run smoke classes). Full suite runs" \
-         "at the merge batch (make swift-test-full)."
+         "at the merge batch (make swift-test-batch)."
 fi
 
 # swift test's --filter is a regex SEARCH (not an anchored full match)
@@ -445,4 +445,5 @@ if [ "$DRYRUN" = "1" ]; then
     exit 0
 fi
 
-slot_run ./swiftpm.sh test --jobs 2 --filter "$FILTER"
+echo "swift-test-focused: SnapshotTests is mandatory once per merge batch (make swift-test-batch)."
+slot_run ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/' --filter "$FILTER"

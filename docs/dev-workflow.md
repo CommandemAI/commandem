@@ -240,8 +240,9 @@ decision 2026-10-15).** `swift-test-menubar` used to run the FULL menubar
 cost the stash-race note above already moved `go test ./...` off of. It now
 runs `scripts/git-hooks/swift-test-focused.sh`, which always does a full
 `swift build --build-tests` (a compile check -- catches a cross-module break
-even when no test exercises the broken path) plus a FOCUSED `swift test
---filter` over: every changed test file's own XCTestCase classes; the test
+even when no test exercises the broken path). Workbench commits stop after
+this build by default; COMMANDEM_COMMIT_TESTS=1 opts into focused tests, and
+primary commits also continue with FOCUSED `swift test --filter` over: every changed test file's own XCTestCase classes; the test
 classes whose file name starts with a changed source file's "stem" (its base
 type name with one trailing generic suffix word -- View, Pane, Row, ... --
 stripped, e.g. `RoadmapView.swift` -> stem `Roadmap` -> every `Roadmap*Tests`
@@ -259,10 +260,13 @@ file's stem matched either class, so the old 3-class set never caught them.
 25 methods total, ~16s added by the two new classes' real-file/key scan.
 An empty selection never means zero tests: the smoke set runs alone and the
 hook says so explicitly. `COMMANDEM_FULL_SWIFT_TEST=1` is the named escape
-hatch back to the full suite at commit time. The full, unfiltered suite now
-lives at the MERGE BATCH instead: the integration lane runs `make
-swift-test-full` once before landing a batch of workbench commits, not on
-every individual commit.
+hatch back to the complete native batch at commit time. Complete qualification
+lives at the MERGE BATCH: run `make swift-test-batch` once before landing, not on
+every commit. It runs ordinary `swift-test-full` and mandatory `snapshot-test`
+sequentially, retains both outcomes and fails on either. Ordinary full excludes
+only the exact SnapshotTests class; similarly named/helper tests remain. The
+existing `swift-full` tested-tree memo is recorded only after BOTH cohorts pass.
+`menubar-test` stays a complete-batch alias for existing callers.
 
 **Server-side CI (`.github/workflows/ci.yml`).** GitHub Actions runs the
 SAME gates the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails
@@ -461,7 +465,7 @@ yet" state, not a false "clean".
 `make swift-test-rerun-failed LOG=<previous full-run log>`
 (`scripts/swift-rerun-failed.sh`, failed XCTest classes only) and a failing Go
 package with `go test <pkg>`. That is triage, not the gate: the batch must
-finish with ONE full pass (`make swift-test-full`, and the full Go suite) on
+finish with ONE complete pass (`make swift-test-batch`, and the full Go suite) on
 the final tree, with nothing changed after it. A green rerun of the failed
 classes says nothing about the classes it skipped. A full Go pass is recorded
 by tree hash (`make test-go-recorded`, `scripts/git-hooks/tested-tree.sh`) and
@@ -480,5 +484,5 @@ prints one line saying tests were skipped because this is a workbench; the
 primary checkout still runs the focused tests. The merge batch runs the
 preflight of the touched test classes and one clean full pass on the final
 tree. `COMMANDEM_COMMIT_TESTS=1` forces the focused tests in a workbench;
-`COMMANDEM_FULL_SWIFT_TEST=1` still forces the full suite. The hook prints
+`COMMANDEM_FULL_SWIFT_TEST=1` forces the complete mandatory batch. The hook prints
 `swift-test-focused: mode=compile-only|focused|full` on every run.

@@ -229,26 +229,35 @@ test-race:
 e2e:
 	go test -v -count=1 ./test/e2e/
 menubar-test:
-	cd menubar && ./swiftpm.sh test
-# swift-test-full: the FULL, unfiltered menubar suite (~3,300 tests,
-# 10-20 min under load). The pre-commit stage (swift-test-menubar) runs a
-# FOCUSED subset instead (scripts/git-hooks/swift-test-focused.sh); this
-# target is where the full suite now lives -- the integration lane runs it
-# once per merge batch before landing (owner decision 2026-10-15, "Focused
-# tests at commit, full suite at the merge batch"). Same target as
-# menubar-test today; kept as its own name so the merge-batch step reads
-# as what it is, independent of whatever the commit-time hook does next.
+	$(MAKE) swift-test-batch
+# Complete native qualification is swift-test-batch: ordinary tests and the
+# mandatory renderer run as separate sequential cohorts, once each. A failed
+# ordinary cohort does not suppress the renderer. swift-test-full deliberately
+# excludes SnapshotTests and cannot alone record complete-suite success.
+# menubar-test remains the complete-batch alias for existing callers.
 # Keep this hermetic process cohort separate: other native tests retain shared
 # registry state. The account-using zero-turn Claude probe is not selected.
 menubar-relaunch-test:
 	python3 scripts/test-live-relaunch.py
-swift-test-full: menubar-test
+swift-test-full:
+	cd menubar && ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/'
 	$(MAKE) menubar-relaunch-test
 	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
-	-scripts/git-hooks/tested-tree.sh record swift-full
+snapshot-test:
+	cd menubar && ./swiftpm.sh test --jobs 2 --filter '(^|\.)SnapshotTests/'
+# Explicit recipe, not parallel prerequisites: even make -j runs both in order.
+swift-test-batch:
+	@full_status=0; snapshot_status=0; \
+	$(MAKE) swift-test-full || full_status=$$?; \
+	$(MAKE) snapshot-test || snapshot_status=$$?; \
+	printf 'swift-test-batch: full=%s snapshot=%s\n' "$$full_status" "$$snapshot_status"; \
+	if [ "$$full_status" -eq 0 ] && [ "$$snapshot_status" -eq 0 ]; then \
+		scripts/git-hooks/tested-tree.sh record swift-full || true; \
+	else exit 1; fi
+.PHONY: swift-test-batch snapshot-test
 # Re-run only the XCTest classes that failed in a previous full run:
 #   make swift-test-rerun-failed LOG=/tmp/batchN-swift.log
-# Triage only. The batch still ends with ONE full `make swift-test-full` on
+# Triage only. The batch still ends with ONE complete `make swift-test-batch` on
 # the final tree.
 swift-test-rerun-failed:
 	@test -n "$(LOG)" || { echo "usage: make swift-test-rerun-failed LOG=<previous full-run log>"; exit 2; }

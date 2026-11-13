@@ -7,8 +7,8 @@
 # classes, five full runs on Nov 12).
 #
 # This is a triage tool, not a gate. A batch may rerun only failures, but it
-# must still finish with ONE full pass on the final tree (CLAUDE.md, commit
-# conventions). A green rerun of the failed classes proves nothing about the
+# must still finish with ONE complete `make swift-test-batch` pass on the
+# final tree (docs/dev-workflow.md, commit conventions). A green rerun of the failed classes proves nothing about the
 # classes that were not rerun.
 #
 # Failed classes come from the log's XCTest lines:
@@ -32,7 +32,7 @@ classes="$(
 )"
 
 if [ -z "$classes" ]; then
-    echo "swift-rerun-failed: no failed XCTest class found in $log; run the full suite instead" >&2
+    echo "swift-rerun-failed: no failed XCTest class found in $log; run make swift-test-batch instead" >&2
     exit 1
 fi
 
@@ -55,5 +55,5 @@ else
     ./swiftpm.sh test --jobs 2 --filter "$filter"
 fi
 rc=$?
-echo "swift-rerun-failed: rerun of the failed classes exited $rc. This is NOT the final gate: finish the batch with one full pass on the final tree." >&2
+echo "swift-rerun-failed: rerun of the failed classes exited $rc. This is NOT the final gate: finish with make swift-test-batch on the final tree." >&2
 exit $rc

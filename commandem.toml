@@ -27282,4 +27282,26 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
   issue = 0
+
+[[mission]]
+  id = "m-f9931d15"
+  title = "Bound Swift qualification and isolate ambient desktop changes"
+  status = "now"
+  note = "Owner-directed Swift suite fixes: attribute Cursor focus only to fixture actions; retain per-clause history timeout diagnostics; separate mandatory Snapshot cohort with bounded child; hold display awake for native runs. Explicit red and green tests remain required; no delivery."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Snapshot split: current-main ordinary/focused renderer selection and missing mandatory batch controls were seen red. Five Make/hook/memo controls now pass, eight real/policy watchdog controls pass, and all four native lifetime methods pass. New mandatory swift-test-batch runs ordinary and Snapshot cohorts sequentially once and records complete memo only after both pass; swift-test-full alone excludes SnapshotTests and is not complete qualification. Renderer budget is 600 seconds with finite parent receiving wait. Original receipt race and signal-error cleanup failures are retained; exact cause of the OS signal refusal remains unknown, with closure independently proved by waits and group absence. Actual full renderer/batch remains for integration; this is focused verification only."
+    at = "2026-11-13T03:18:18Z"
+
+  [[mission.comment]]
+    text = "Snapshot compatibility: four existing Go hook controls were seen red on the new cohort interface. Preserve legacy full-suite message, exact jobs/skip/filter receiving checks and inherited bad-class exit23; full fixture now drives actual Makefile and proves both cohorts and memo restrictions. Initial matching fixture counted Make go-env metadata queries as tests; exact bounded metadata/test argument receivers corrected that instrument. All four Go controls now pass (5.972s). No native assertion was weakened."
+    at = "2026-11-13T03:35:56Z"
+
+[[mission]]
+  id = "m-58bb8ded"
+  title = "Refresh project activity only on meaningful change"
+  status = "now"
+  note = "Owner W0 decision: remove only the two-second News badge read; keep project selection, app activation, News viewed, roadmap file change and selected stream-row change triggers plus one visible-page 120-second backstop. Preserve the separate News reader timer. Prove mounted fetch counts red/green; measure timestamped per-process real-app spawns per minute in the coordinator quiet window. No CPU improvement claim. Earlier broad instrument proposal is superseded and retained, with no app measurement executed."
+  issue = 0
 # <<< commandem roadmap <<<
