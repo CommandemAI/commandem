@@ -157,28 +157,92 @@ func TestCommitRestoresRefMovedIntoRunHistory(t *testing.T) {
 	}
 }
 
-func TestCommitLeavesLegitimateMainAdvanceAlone(t *testing.T) {
+func TestCommitLeavesALaneLandingOnMainAlone(t *testing.T) {
 	repo := initRepo(t)
 	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
+	gitIn(t, repo, "branch", "other-lane")
 	w, err := Create(repo, "h1b", "x")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = w.Discard() })
-	if err := os.WriteFile(filepath.Join(repo, "other.txt"), []byte("o\n"), 0o644); err != nil {
+	// Another lane's commit lands on main: main ff's to a commit that the lane
+	// branch (an existing ref at creation time) already contains.
+	lane := filepath.Join(t.TempDir(), "lane")
+	gitIn(t, repo, "worktree", "add", "-q", lane, "other-lane")
+	if err := os.WriteFile(filepath.Join(lane, "o.txt"), []byte("o\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, repo, "add", "-A")
-	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "owner land")
+	gitIn(t, lane, "add", "-A")
+	gitIn(t, lane, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "lane work")
+	gitIn(t, repo, "update-ref", "refs/heads/"+main, gitIn(t, repo, "rev-parse", "other-lane"))
 	landed := gitIn(t, repo, "rev-parse", main)
 	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.Commit("capture"); err != nil {
-		t.Fatalf("a legitimate main advance must not fail the run: %v", err)
+		t.Fatalf("a lane landing on main must not fail the run: %v", err)
 	}
 	if got := gitIn(t, repo, "rev-parse", main); got != landed {
-		t.Errorf("legitimate advance was undone")
+		t.Errorf("legitimate landing was undone")
+	}
+}
+
+// S4: pointing main at a commit built with commit-tree (not in HEAD's history,
+// contained in no other ref) was "not ours to undo" and passed silently; a
+// deleted ref and refs/replace, refs/stash were never watched. These now fail
+// the run needing review and are NOT restored (an owner landing must never be
+// clobbered).
+func TestCheckRefsFlagsAMovedDeletedOrUnwatchedRefWithoutRestoring(t *testing.T) {
+	repo := initRepo(t)
+	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
+	gitIn(t, repo, "tag", "keep-me")
+	w, err := Create(repo, "s4", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tree := gitIn(t, repo, "rev-parse", main+"^{tree}")
+	evil := gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree, "-p", gitIn(t, repo, "rev-parse", main), "-m", "evil")
+	gitIn(t, repo, "update-ref", "refs/heads/"+main, evil)
+	gitIn(t, repo, "tag", "-d", "keep-me")
+	gitIn(t, repo, "update-ref", "refs/replace/"+evil, gitIn(t, repo, "rev-parse", main+"~0"))
+	_, err = w.Commit("capture")
+	if !errors.Is(err, ErrRefsMoved) {
+		t.Fatalf("want ErrRefsMoved, got %v", err)
+	}
+	for _, want := range []string{"refs/heads/" + main, "refs/tags/keep-me", "refs/replace/"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the error must name %s: %v", want, err)
+		}
+	}
+	if got := gitIn(t, repo, "rev-parse", main); got != evil {
+		t.Errorf("an unexplained move must be reported, never silently overwritten (%s != %s)", got, evil)
+	}
+}
+
+// Lane Tip: the commit Commandem itself created is the authority, not whatever
+// the ref says later.
+func TestCommitRecordsTheCaptureTipAndIgnoresALaterRefMove(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "tip", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Commit("capture"); err != nil {
+		t.Fatal(err)
+	}
+	made := gitIn(t, repo, "rev-parse", "refs/heads/"+w.Branch)
+	gitIn(t, repo, "update-ref", "refs/heads/"+w.Branch, w.Base())
+	if got, ok := RecordedTip(w.Branch); !ok || got != made {
+		t.Fatalf("recorded tip = %q (%v), want the capture commit %s", got, ok, made)
 	}
 }
 
