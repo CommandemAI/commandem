@@ -146,14 +146,16 @@ enum TranscriptLookPrefs {
         }
 
         static func read(from defaults: UserDefaults = TestPrefsOverride.defaults) -> Values {
-            Values(familyRaw: defaults.string(forKey: familyKey) ?? "",
+            // Legacy preset users keep their old structural look (see ChatLookMigration).
+            let legacy = ChatLookMigration.needsLegacyLook(defaults)
+            return Values(familyRaw: defaults.string(forKey: familyKey) ?? "",
                    lineSpacingRaw: defaults.string(forKey: lineSpacingKey) ?? "",
                    wrapCode: defaults.object(forKey: wrapCodeKey) as? Bool ?? false,
                    densityRaw: defaults.string(forKey: densityKey) ?? "",
-                   userFillRaw: defaults.string(forKey: userFillKey) ?? "",
-                   agentFillRaw: defaults.string(forKey: agentFillKey) ?? "",
-                   measure: (defaults.object(forKey: measureKey) as? NSNumber)?.doubleValue ?? chatDefaultMeasure,
-                   columnRaw: defaults.string(forKey: columnKey) ?? "",
+                   userFillRaw: defaults.string(forKey: userFillKey) ?? (legacy ? "solid" : ""),
+                   agentFillRaw: defaults.string(forKey: agentFillKey) ?? (legacy ? "none" : ""),
+                   measure: (defaults.object(forKey: measureKey) as? NSNumber)?.doubleValue ?? (legacy ? 0 : chatDefaultMeasure),
+                   columnRaw: defaults.string(forKey: columnKey) ?? (legacy ? "leading" : ""),
                    colourRaw: defaults.string(forKey: colourKey) ?? "")
         }
 

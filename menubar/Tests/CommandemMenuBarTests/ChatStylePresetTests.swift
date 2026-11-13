@@ -121,6 +121,50 @@ final class ChatStylePresetTests: XCTestCase {
         XCTAssertEqual(ChatStylePreset.current(in: defaults), .conversation)
     }
 
+    // MARK: Legacy preset migration (audit item 1)
+
+    /// Keys exactly as the OLD preset code stored them: no fill/measure/column keys.
+    private func storeLegacy(_ preset: ChatStylePreset) {
+        let v = preset.values
+        defaults.set(v.color, forKey: ChatAppearancePrefs.colorKey)
+        defaults.set(v.design, forKey: ChatAppearancePrefs.designKey)
+        defaults.set(v.size, forKey: ChatAppearancePrefs.sizeKey)
+        defaults.set(v.speed, forKey: ChatAppearancePrefs.speedKey)
+        defaults.set(v.radius, forKey: ChatAppearancePrefs.bubbleRadiusKey)
+        defaults.set(v.longUserStyle, forKey: ChatAppearancePrefs.longUserStyleKey)
+    }
+
+    func testLegacyStoredPresetsKeepTheirOldStructuralLookAndStillMatch() {
+        for preset in [ChatStylePreset.bubbles, .vsCode, .compact] {
+            defaults.removePersistentDomain(forName: suite)
+            storeLegacy(preset)
+            let look = TranscriptLookPrefs.Values.read(from: defaults)
+            XCTAssertEqual(look.userFill, .solid, "\(preset): solid user fill, not the new tint")
+            XCTAssertEqual(look.agentFill, .none, "\(preset)")
+            XCTAssertEqual(look.measure, 0, "\(preset)")
+            XCTAssertEqual(look.column, .leading, "\(preset)")
+            XCTAssertEqual(ChatStylePreset.current(in: defaults), preset, "\(preset) must not read Custom")
+        }
+    }
+
+    func testMigrationWritesTheLegacyStructuralKeysOnceSoAppStorageSeesThem() {
+        storeLegacy(.vsCode)
+        XCTAssertNil(defaults.object(forKey: TranscriptLookPrefs.userFillKey))
+        XCTAssertTrue(ChatLookMigration.migrateIfNeeded(defaults))
+        XCTAssertEqual(defaults.string(forKey: TranscriptLookPrefs.userFillKey), "solid")
+        XCTAssertEqual(defaults.string(forKey: TranscriptLookPrefs.agentFillKey), "none")
+        XCTAssertEqual(defaults.string(forKey: TranscriptLookPrefs.columnKey), "leading")
+        XCTAssertFalse(ChatLookMigration.migrateIfNeeded(defaults), "idempotent")
+    }
+
+    func testAFreshInstallAndAnExplicitNewLookAreNotMigrated() {
+        XCTAssertFalse(ChatLookMigration.migrateIfNeeded(defaults), "nothing stored: Conversation applies")
+        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults).userFill, .tint)
+        ChatStylePreset.page.apply(to: defaults)
+        XCTAssertFalse(ChatLookMigration.migrateIfNeeded(defaults), "structural keys present: leave them")
+        XCTAssertEqual(defaults.string(forKey: TranscriptLookPrefs.userFillKey), "stripe")
+    }
+
     func testAppearanceDoesNotChangeRendererProviderBackgroundOrScrollSettings() {
         let unrelated: [(String, Any)] = [
             ("commandem.chatList", false), ("commandem.appkitChat", true),
