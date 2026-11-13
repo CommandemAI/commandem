@@ -134,14 +134,29 @@ func runCLITrackingAndUpdates(cmd *cobra.Command, args []string, tracking cliTra
 				drift = append(drift, report.Name+": "+report.Status)
 			}
 		}
-		if len(drift) > 0 {
+		statePath := cliHealthStatePath()
+		last := readCLIHealthNotified(statePath)
+		switch {
+		case len(drift) == 0:
+			notificationStatus = "no_unreported_health_issue"
+			// Resolved: stay quiet, but forget the set so a recurrence notifies.
+			if len(last) > 0 {
+				writeCLIHealthNotified(statePath, nil)
+			}
+		case !cliHealthHasNewItem(last, drift):
+			// Same state, or only resolutions since the last notification.
+			notificationStatus = "unchanged_since_last_notification"
+			if len(drift) != len(last) {
+				writeCLIHealthNotified(statePath, drift)
+			}
+		default:
 			notificationStatus = "adapter_accepted"
 			if notifyFn("CLI health", strings.Join(drift, "; ")) != nil {
 				notificationStatus = "submission_failed"
 				code = 1
+			} else {
+				writeCLIHealthNotified(statePath, drift)
 			}
-		} else {
-			notificationStatus = "no_unreported_health_issue"
 		}
 	}
 	if jsonOut {
