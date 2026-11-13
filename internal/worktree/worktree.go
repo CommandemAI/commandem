@@ -147,7 +147,14 @@ func CreateAt(repoDir, label, uniq, commit string) (*Worktree, error) {
 // worktree. A context-review pause commits and removes its first checkout so
 // the branch survives app relaunches without leaving a temp directory as the
 // authority. The merge base remains the diff baseline for final review.
-func Resume(repoDir, branch string) (*Worktree, error) {
+func Resume(repoDir, branch string) (*Worktree, error) { return ResumeAt(repoDir, branch, "") }
+
+// ResumeAt is Resume that refuses a branch not at wantTip, the commit Commandem
+// recorded for it (persisted on the run record, so it also covers a restart:
+// the in-process registry does not). Empty wantTip skips the comparison. The
+// resumed instance starts with wantTip as its recorded tip, so a later move is
+// caught by CheckIntegrity.
+func ResumeAt(repoDir, branch, wantTip string) (*Worktree, error) {
 	branch = strings.TrimSpace(branch)
 	if !isGitRepo(repoDir) || branch == "" {
 		return nil, errors.New("resume worktree requires a repository and branch")
@@ -155,8 +162,12 @@ func Resume(repoDir, branch string) (*Worktree, error) {
 	if _, err := git(repoDir, "check-ref-format", "--branch", branch); err != nil {
 		return nil, fmt.Errorf("invalid worktree branch: %w", err)
 	}
-	if _, err := git(repoDir, "rev-parse", "--verify", "refs/heads/"+branch); err != nil {
+	cur, err := git(repoDir, "rev-parse", "--verify", "refs/heads/"+branch)
+	if err != nil {
 		return nil, fmt.Errorf("worktree branch no longer exists: %w", err)
+	}
+	if wantTip != "" && strings.TrimSpace(cur) != strings.TrimSpace(wantTip) {
+		return nil, fmt.Errorf("%w: branch %s is at %s, not at the commit Commandem recorded (%s); refusing to resume it", ErrRefsMoved, branch, strings.TrimSpace(cur)[:12], strings.TrimSpace(wantTip)[:min(12, len(strings.TrimSpace(wantTip)))])
 	}
 	base, err := git(repoDir, "merge-base", "HEAD", branch)
 	if err != nil {
@@ -170,7 +181,11 @@ func Resume(repoDir, branch string) (*Worktree, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add existing branch: %w", err)
 	}
-	return finishCreate(repoDir, dir, branch, strings.TrimSpace(base))
+	w, err := finishCreate(repoDir, dir, branch, strings.TrimSpace(base))
+	if err == nil && wantTip != "" {
+		w.tip = strings.TrimSpace(wantTip)
+	}
+	return w, err
 }
 
 // Commit stages everything the agent changed and commits it on the branch, so
@@ -223,8 +238,9 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 	if _, err := w.pgit("update-ref", "--no-deref", "-m", "commandem capture", "refs/heads/"+w.Branch, newSHA, old); err != nil {
 		return false, fmt.Errorf("commit: %w", err)
 	}
-	// Nothing may have moved except the run's own branch; re-check after the
-	// commit as well as before it.
+	// Record what we made, THEN re-check: the check compares the own branch with
+	// the recorded tip, so a move between update-ref and here fails the run.
+	w.recordTip()
 	if err := w.CheckIntegrity(); err != nil {
 		return false, err
 	}
