@@ -1236,6 +1236,11 @@ struct RoadmapGlanceView: View {
 struct RoadmapView: View {
     let project: String
     let model: CommandemModel
+    var newsBadgeClock = ProjectNewsBadgeClock()
+    #if DEBUG
+    /// A receiving receipt from the actual initial-load task, not a mount proxy.
+    var newsBadgeInitialLoadForTesting: (@MainActor () -> Void)? = nil
+    #endif
     // Optional close handler -- the second-pane companion passes one (its header
     // shows an ×); the full Tab does not.
     var onClose: (() -> Void)? = nil
@@ -1291,14 +1296,9 @@ struct RoadmapView: View {
     @State private var showAllMissions = false
     @State private var showingPlanningSync = false
 
-    // The News tab's "unread" badge count (Mission: m-6719091c). Populated
-    // by refreshNewsBadge() -- a lightweight, STANDALONE `activity --news-
-    // json` fetch, deliberately independent of ProjectNewsRegion's own
-    // mount/visibility-scoped reader -- so the count stays current while
-    // Missions or Campaigns is the active tab, not only after News has
-    // already been opened once. See refreshNewsBadge's own doc comment for
-    // why a second, separate fetch was the pragmatic choice here.
-    @State private var newsUnreadCount = 0
+    // One observable unread count shared with the project toolbar. Activity
+    // reads are event-driven; the separate visible News reader is unchanged.
+    private var newsUnreadCount: Int { ProjectNewsUnreadStore.count(for: project) }
     @State private var missions: [RoadmapMission] = []
     /// Runtime switch for the equatable-sections A/B.
     ///
@@ -1670,6 +1670,14 @@ struct RoadmapView: View {
                 dashboardWindowVisible = false
                 dashboardController.deactivate()
             }).frame(width: 0, height: 0))
+        .modifier(ProjectNewsBadgeTriggers(project: project, model: model,
+            visible: dashboardWindowVisible, enabled: preview == nil, clock: newsBadgeClock,
+            owner: dashboardMountID))
+        .onChange(of: selectedTab) { _, next in
+            guard preview == nil else { return }
+            ProjectNewsUnreadStore.newsTabChanged(project: project, isNews: next == .news,
+                commandemPath: model.commandemPath)
+        }
         .onAppear {
             // The Overview surface never shows a Roadmap sub-tab; start on it
             // so the first frame is the dashboard, not a Missions spinner.
@@ -1689,7 +1697,6 @@ struct RoadmapView: View {
             selectedTab = next
             if next == .news {
                 ProjectNewsLastRead.markViewed(project)
-                newsUnreadCount = 0
                 ProjectNewsUnreadStore.set(0, for: project)
             }
         }
@@ -1723,7 +1730,7 @@ struct RoadmapView: View {
             guard preview == nil else { return }   // fixtures never change
             manifestStamp = RoadmapManifestWatch.modified(project: project, model: model)
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: RoadmapManifestWatch.interval)
+                try? await newsBadgeClock.sleep(RoadmapManifestWatch.interval)
                 if Task.isCancelled { break }
                 // A reference tapped in chat ("mission 4", "#4.2", "M2") lands
                 // in the shared view state. Picked up HERE rather than through
@@ -1739,12 +1746,11 @@ struct RoadmapView: View {
                     vs.roadmapFocus = nil       // consume: fire once, not per tick
                     focus(ref)
                 }
-                // News badge refresh (Mission: m-6719091c) piggybacks on
-                // this existing tick rather than adding a second timer.
-                await refreshNewsBadge()
                 let now = RoadmapManifestWatch.modified(project: project, model: model)
                 guard let now, now != manifestStamp else { continue }
                 manifestStamp = now
+                ProjectNewsUnreadStore.manifestChanged(project: project, stamp: now,
+                    commandemPath: model.commandemPath)
                 RoadmapView.roadmapCache.invalidate(project)
                 await reload()
             }
@@ -1807,11 +1813,11 @@ struct RoadmapView: View {
             // carry over from the previous project (what .id gave for free).
             await reload(useCache: true, request: request)
             await reloadLocalCommentCounts()
-            // An initial badge fetch on project load, so it reflects reality
-            // immediately rather than waiting for the manifest-watch loop's
-            // first tick (RoadmapManifestWatch.interval, which can be tens
-            // of seconds).
-            await refreshNewsBadge()
+            ProjectNewsUnreadStore.pageOpened(project: project, owner: dashboardMountID,
+                commandemPath: model.commandemPath)
+            #if DEBUG
+            newsBadgeInitialLoadForTesting?()
+            #endif
         }
     }
 
@@ -4596,27 +4602,6 @@ struct RoadmapView: View {
         await CommandemExec.capture(commandemPath: model.commandemPath, args)
     }
 
-    /// Refreshes the News tab's badge count (Mission: m-6719091c). A
-    /// SEPARATE, standalone `activity --news-json` fetch -- deliberately
-    /// NOT reusing ProjectNewsRegion's own ProjectNewsReader/
-    /// ProjectNewsSessions pipeline, whose mount is scoped to the News tab
-    /// actually being visible (ProjectNewsVisibilityProbe) and whose
-    /// session pool is small and reclaimed when nothing holds it
-    /// (ProjectNewsSessions.maximumSessions). The badge's whole point is to
-    /// stay current while Missions or Campaigns is the active tab, i.e.
-    /// precisely when that reader would be unmounted/evicted -- so it needs
-    /// its own lightweight poll rather than depending on a reader this view
-    /// doesn't keep alive. Piggybacks on the EXISTING manifest-watch tick
-    /// cadence (RoadmapManifestWatch.interval) rather than adding a second
-    /// timer loop.
-    private func refreshNewsBadge() async {
-        guard preview == nil else { return }
-        guard let count = await ProjectNewsUnreadStore.computeUnread(
-            project: project, commandemPath: model.commandemPath) else { return }
-        if count != newsUnreadCount { newsUnreadCount = count }
-        ProjectNewsUnreadStore.set(count, for: project)
-    }
-
     private func reload(useCache: Bool = false,
                         request initialRequest: RoadmapLoadFence.Request? = nil) async {
         let request: RoadmapLoadFence.Request
@@ -4814,7 +4799,6 @@ struct RoadmapView: View {
         ProjectSectionMemory.remember(.roadmap(tab), project: project)
         if tab == .news {
             ProjectNewsLastRead.markViewed(project)
-            newsUnreadCount = 0
             ProjectNewsUnreadStore.set(0, for: project)
         }
     }

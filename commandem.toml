@@ -27308,4 +27308,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Owner W0 decision: remove only the two-second News badge read; keep project selection, app activation, News viewed, roadmap file change and selected stream-row change triggers plus one visible-page 120-second backstop. Preserve the separate News reader timer. Prove mounted fetch counts red/green; measure timestamped per-process real-app spawns per minute in the coordinator quiet window. No CPU improvement claim. Earlier broad instrument proposal is superseded and retained, with no app measurement executed."
   issue = 0
+
+  [[mission.comment]]
+    text = "W0: actual mounted baseline produced five badge reads over five unchanged two-second ticks; selection, activation and real manifest changes passed as healthy opposites. Held old-result controls also reproduced a dropped activation and an overlapping manifest read. All twelve matching mounted controls now pass with event-only badge refresh, shared visible selected-project 120-second backstop, thirty-second row coalescing and distinct-project companion preservation. Adjacent checks remain queued. Real-app spawn rates and soak are deferred until the separate seeded isolation fix and coordinator quiet window; no CPU improvement is claimed."
+    at = "2026-11-13T04:44:04Z"
+
+  [[mission.comment]]
+    text = "All 47 adjacent controls passed, including the unchanged visible Reader polling/cancellation contract, shared toolbar count, badge/bookmark controls, actual visibility controls, AgentCopyGuardTests and RenderStormGuardTests. This is focused verification; full integration qualification and quiet-window app measurement remain open."
+    at = "2026-11-13T04:47:28Z"
 # <<< commandem roadmap <<<
