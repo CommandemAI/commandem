@@ -145,6 +145,7 @@ func (a *attempt) runArm(label ArmLabel, commit string, changed bool, prep prepF
 	}
 	// Output is redacted once, here, so every later consumer (the hash, the
 	// excerpt, the evidence files) sees only the redacted bytes.
+	res.rec.BehavioralReject = res.facts.BehavioralReject
 	raw := string(res.output)
 	clean := secrets.Apply(strings.ToValidUTF8(raw, "?"))
 	res.redacted = clean != raw
@@ -225,6 +226,7 @@ func (a *attempt) runContract(armCtx context.Context, dir string, changed bool, 
 	res.facts.Status = out.Status
 	res.rec.Observed = string(out.Status)
 	res.rec.Claims = out.Claims
+	res.rec.Gate = &out
 	res.output = []byte(contractOutput(out))
 
 	kinds := map[string]gatecontract.CheckKind{}
@@ -255,6 +257,11 @@ func (a *attempt) runContract(armCtx context.Context, dir string, changed bool, 
 				res.facts.ManualRemaining++
 			}
 		}
+	}
+	// A rejected command inside an aggregation that still passed overall (any)
+	// is not red for the arm, and a tampered arm earns no red at all.
+	if st := res.facts.Status; st != gatecontract.ResultRejected && st != gatecontract.ResultInconclusive {
+		res.facts.BehavioralReject = false
 	}
 	if startErr != nil && infra == "" {
 		infra = "the check could not be started: " + startErr.Error()

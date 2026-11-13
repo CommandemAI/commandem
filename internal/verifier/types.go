@@ -221,12 +221,18 @@ type ArmRecord struct {
 	Infra    string `json:"infra,omitempty"`
 	ExitCode *int   `json:"exit_code,omitempty"`
 	// Claims carries the per-claim detail for a contract check.
-	Claims       []gatecontract.ClaimResult `json:"claims,omitempty"`
-	DurationMS   int64                      `json:"duration_ms"`
-	OutputSHA256 string                     `json:"output_sha256,omitempty"`
-	Excerpt      string                     `json:"excerpt,omitempty"`
-	StartedAt    time.Time                  `json:"started_at"`
-	FinishedAt   time.Time                  `json:"finished_at"`
+	Claims []gatecontract.ClaimResult `json:"claims,omitempty"`
+	// Gate is the full typed result of a contract check (callers that keep a
+	// typed verdict read it); dropped from the journal payload.
+	Gate *gatecontract.GateResult `json:"gate,omitempty"`
+	// BehavioralReject is true when a command or test check was rejected: the
+	// only kind of rejection that can count as red.
+	BehavioralReject bool      `json:"behavioral_reject,omitempty"`
+	DurationMS       int64     `json:"duration_ms"`
+	OutputSHA256     string    `json:"output_sha256,omitempty"`
+	Excerpt          string    `json:"excerpt,omitempty"`
+	StartedAt        time.Time `json:"started_at"`
+	FinishedAt       time.Time `json:"finished_at"`
 }
 
 // TamperRecord is one reason an attempt reads as tampered.
