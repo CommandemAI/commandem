@@ -27048,6 +27048,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Harbor sidebar polish: actual seeded Git subjects failed the 20-character readability control (35 characters), then all seven offline workspace tests passed after five distinct, short subjects were seeded. No new screenshot or publication; existing capture hold remains."
     at = "2026-11-13T01:51:44Z"
 
+  [[mission.comment]]
+    text = "Local cold-cache follow-up: three real session-decoder/native-tab controls failed because absent or unreachable catalog data erased the already-reported model; the configured-only opposite passed. Preserve received model provenance through chatTabItems while qualifying unknown server/tier. All 32 focused checks now pass; light/dark native tab images inspected. One initial render run failed only because the caller omitted its output directory, retained separately."
+    at = "2026-11-13T01:58:08Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
