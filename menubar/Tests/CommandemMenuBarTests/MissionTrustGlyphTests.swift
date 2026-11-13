@@ -159,6 +159,14 @@ final class MissionTrustGlyphTests: XCTestCase {
         XCTAssertEqual(TrustGlyph.forState(nil, trust: verifiedWord).shape, .filledCheck)
     }
 
+    // The snapshot legend (21p) and Mission list (21m/21n) cover every trust
+    // state. Audit 2026-11-13: it covered 9 of 13.
+    func testSnapshotLegendCoversEveryTrustState() {
+        let shown = Set(SnapshotTrustStates.missions.compactMap { $0.step?.trust_state })
+        XCTAssertEqual(shown, Set(MissionTrustStateVocab.allCases.map(\.rawValue)))
+        XCTAssertTrue(SnapshotTrustStates.missions.contains { $0.step?.check_approved == true })
+    }
+
     // The Mission row's document glyph follows the named state and the mark.
     func testMissionProgressRunUsesTheNamedState() {
         func run(_ trust: MissionTrustVocab, _ state: MissionTrustStateVocab?, approved: Bool? = nil) -> String {

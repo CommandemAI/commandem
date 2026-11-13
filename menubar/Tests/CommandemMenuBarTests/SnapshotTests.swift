@@ -241,6 +241,7 @@ final class SnapshotTests: XCTestCase {
             "21m-roadmap-trust-glyphs.png",
             "21n-roadmap-trust-states-light.png",
             "21o-roadmap-trust-verified-approved.png",
+            "21o-roadmap-trust-verified-approved-dark.png",
             "21p-trust-state-legend-light.png",
             "21p-trust-state-legend-dark.png",
             "44h-receipt-trust-glyphs.png",

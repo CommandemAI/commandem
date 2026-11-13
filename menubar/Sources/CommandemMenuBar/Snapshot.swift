@@ -3391,20 +3391,33 @@ enum Snapshot {
           "schema_version":1,"week":"2026-W39","generated_at":"2026-09-25T12:00:00Z",
           "needs_you":[],
           "committed":[
-            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Release gate, linked run checked on the work only","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"Commandem@m-55555555","project":"Commandem","mission":513,"title":"Retry race, check failed on the base and passed on the work","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"Commandem@m-66666666","project":"Commandem","mission":514,"title":"Docs pass, linked run with no check","status":"done","committed_at":"2026-09-22T12:00:00Z"},
             {"ref":"Commandem@m-22222222","project":"Commandem","mission":512,"title":"Done without exact evidence","status":"done","committed_at":"2026-09-22T12:00:00Z"},
             {"ref":"API@m-33333333","project":"API","mission":24,"title":"Retry budget","status":"now","committed_at":"2026-09-22T12:00:00Z","rolled_from":"2026-W38"}
           ],
           "carryover":[{"ref":"Web@m-44444444","project":"Web","mission":8,"title":"Accessibility pass","status":"next","committed_at":"2026-09-15T12:00:00Z"}],
           "review":[
-            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"verified","receipt":{"project":"Commandem","task":"Run the release gate","kind":"autopilot","agent":"\#(reviewAgent)","account":"release","reason":"verified","run_id":"release-511","session_id":"session-release-511","branch":"agent/release","finished_at":"2026-09-24T11:00:00Z"}},
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Release gate, linked run checked on the work only","status":"verified","receipt":{"project":"Commandem","task":"Run the release gate","kind":"autopilot","agent":"\#(reviewAgent)","account":"release","reason":"verified","run_id":"release-511","session_id":"session-release-511","branch":"agent/release","graded":"pass","trust":"unverified","trust_state":"check_passed_unproven","trust_label":"Check passed, not shown to discriminate","known_by":"project tests, run release-511: passed on the work arm; no base arm ran, so nothing shows this check can fail","finished_at":"2026-09-24T11:00:00Z"}},
+            {"ref":"Commandem@m-55555555","project":"Commandem","mission":513,"title":"Retry race, check failed on the base and passed on the work","status":"verified","receipt":{"project":"Commandem","task":"Fix the retry race","kind":"op","agent":"\#(reviewAgent)","account":"release","reason":"done","run_id":"retry-513","branch":"agent/retry","trust":"verified","trust_state":"verified","trust_label":"Verified by check","known_by":"outcome gate retry@sha256:9f3e, run retry-513: failed on base 1a2b3c4, passed on work branch agent/retry, check retry@sha256:9f3e; the check is not approved (approval is optional)","finished_at":"2026-09-24T12:00:00Z"}},
+            {"ref":"Commandem@m-66666666","project":"Commandem","mission":514,"title":"Docs pass, linked run with no check","status":"verified","receipt":{"project":"Commandem","task":"Tidy the docs","kind":"autopilot","agent":"\#(reviewAgent)","account":"release","reason":"sentinel","run_id":"docs-514","trust":"ungated","trust_state":"claimed","trust_label":"Claimed, not checked","known_by":"run docs-514: no check evaluated this run","finished_at":"2026-09-24T13:00:00Z"}},
             {"ref":"Commandem@m-22222222","project":"Commandem","mission":512,"title":"Done without exact evidence","status":"unverified"},
             {"ref":"API@m-33333333","project":"API","mission":24,"title":"Retry budget","status":"unfinished"}
           ],
-          "candidates":[],"finished":[],"reminders":[],"usage":{"rows":[]},
+          "candidates":[],
+          "finished":[
+            {"project":"Commandem","task":"Run the release gate","kind":"autopilot","reason":"verified","run_id":"release-511","branch":"agent/release","graded":"pass","trust":"unverified","trust_state":"check_passed_unproven","trust_label":"Check passed, not shown to discriminate","known_by":"project tests, run release-511: passed on the work arm; no base arm ran, so nothing shows this check can fail","finished_at":"2026-09-24T11:00:00Z"},
+            {"project":"Commandem","task":"Tidy the docs","kind":"autopilot","reason":"sentinel","run_id":"docs-514","trust":"ungated","trust_state":"claimed","trust_label":"Claimed, not checked","known_by":"run docs-514: no check evaluated this run","finished_at":"2026-09-24T13:00:00Z"}
+          ],
+          "reminders":[],"usage":{"rows":[]},
           "digest":{"projects":[],"total_commits":12,"active_count":3},"source_ms":{}
         }
         """#.utf8))
+        // Corrected 2026-11-13: this case used to show "Verified by receipt"
+        // with a green seal for a linked run. It now shows three linked runs
+        // with three different trust states (unproven, verified by check,
+        // claimed), plus the Finished rows for the non-verified ones.
         trace("06d2-week-evidence-review")
         shot("06d2-week-evidence-review", into: dir, size: CGSize(width: 980, height: 760)) {
             WeekView(model: m, onOpenProject: { _ in }, onOpenMission: { _, _ in },
@@ -4758,13 +4771,20 @@ enum Snapshot {
                                previewSelect: SnapshotTrustStates.selectedApproved)
                 .preferredColorScheme(.light)
         }
+        shot("21o-roadmap-trust-verified-approved-dark", into: dir, size: CGSize(width: 620, height: 1400)) {
+            let preview = RoadmapPreview(missions: trustStateMissions, passed: 8, total: 9, failing: [],
+                                         next: "Finish \"Project tests passed on the work only\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview,
+                               previewSelect: SnapshotTrustStates.selectedApproved)
+                .preferredColorScheme(.dark)
+        }
         // Every trust state side by side through the one shared glyph leaf,
         // with Go's label and "how it is known" text, light and dark.
         trace("21p-trust-state-legend")
-        shot("21p-trust-state-legend-light", into: dir, size: CGSize(width: 760, height: 620)) {
+        shot("21p-trust-state-legend-light", into: dir, size: CGSize(width: 760, height: 800)) {
             SnapshotTrustStates.legend.preferredColorScheme(.light)
         }
-        shot("21p-trust-state-legend-dark", into: dir, size: CGSize(width: 760, height: 620)) {
+        shot("21p-trust-state-legend-dark", into: dir, size: CGSize(width: 760, height: 800)) {
             SnapshotTrustStates.legend.preferredColorScheme(.dark)
         }
 
