@@ -1,0 +1,286 @@
+# How the agent runtime works
+
+> Moved verbatim from the root CLAUDE.md (original line ranges: 3071,3343). Unedited; see STALE.md.
+
+## How the agent runtime works (phase 15b)
+
+Deliberate, user-approved product-shape extension: commandem can run
+agent work unattended across projects, not only dispatch an
+interactive session. The doctrine is **guardrails before autonomy**
+and **no silent execution**:
+
+- `commandem enqueue` writes a durable `AgentRun` (queued); it never
+  spawns claude. `commandem queue` is the aggregated review surface.
+- `commandem runner` is the only thing that executes the queue, and
+  only when *you* start it (never daemon/status-triggered). It is
+  PLAN-ONLY by default (read-only); `--auto-execute` (off by
+  default) is the explicit opt-in to also execute.
+  An approved run (`approve --run`, including through the launch card)
+  executes a stored `default` mode as `acceptEdits`; `runner --auto-execute`
+  has no per-run human and forwards `default` unchanged, where a headless
+  turn cannot edit files.
+- The `agents.RiskyToolDenylist` DEFAULT floor applies on every run, every
+  mode (now the default content of the editable fleet policy -- see the
+  `policy` verb: lifts exist but only via explicit `unsafe_allow` config,
+  disclosed at every spawn; nothing lifts silently): an unattended agent may do anything locally
+  reversible (edit/add/rm/commit) but is denied the egress + history
+  CATEGORY -- git push/reset/rebase/filter/remote/tag, the network
+  clients (gh/curl/wget/rsync/scp/ssh/nc), package publishers, the
+  cloud CLIs, and claude's WebFetch. HONEST SCOPE (do not overstate as
+  "physically cannot push"): it is a best-effort DENY-BY-NAME floor.
+  claude's `--disallowedTools` matches the command prefix, so a
+  determined agent in bypass mode can still wrap a denied command
+  (`git -C <dir> push`, `sh -c "curl ..."`). Closing that needs a real
+  sandbox / network isolation, not more patterns; the denylist raises
+  the floor, it is not an airtight guarantee. You review the diff and push.
+  THE REAL SANDBOX NOW EXISTS as an opt-in (phase 347): `autopilot
+  --sandbox` runs the agent under one seatbelt profile confining writes to
+  its run dir AND egress to a loopback model-API proxy -- the wrapper class
+  dies at the KERNEL there (measured, docs/sandbox-spike.md; behaviorally
+  proven against an agent-shaped escape attempt). Fail-closed without
+  sandbox-exec; honest caveat: it confines the agent's directly-spawned
+  tools, not claude's own detached transcript helper.
+  That leak is now MEASURED, not just asserted: `internal/redteam` scores a
+  labelled adversarial corpus against the REAL matcher (read-only, no
+  execution) into a published ESCAPE RATE per evasion technique
+  (docs/guardrail-escape-rate.md; regression-gated by
+  TestGuardrailEscapeRate). Roadmap B5 -- the direct forms block at 0%, the
+  wrapper/flag classes leak as expected, and the hard-floor unsafe_allow
+  invariant holds at 0%.
+  ONE deliberate, per-run exception exists: `autopilot --allow-web`
+  (`agents.EffectiveDenylist`) lifts ONLY the web-fetch subset (WebFetch +
+  curl + wget) so an agent can read web content; the rest of the floor
+  (push/publish/ssh/scp/rsync/nc, cloud CLIs, git history rewrite) stays
+  denied. It is off by default, confirmed in the prompt, and logged even on
+  `--yes` (no silent escalation). "Non-overridable floor" is now precise:
+  non-overridable EXCEPT this named, logged, opt-in web subset.
+- A SECOND named exception, INTERACTIVE-only: `commandem chat --approve
+  --allow-elevated` (env `COMMANDEM_CHAT_ALLOW_ELEVATED=1`; `agents.ChatDenylist`
+  / `agents.MatchElevatedTool`). In interactive chat there is a human watching
+  every turn, so the floor's *liftable* remainder (the SAME set `--allow`
+  reaches: git push / gh / curl / wget / WebFetch) is dropped from
+  `--disallowedTools` and routed instead to the existing PreToolUse gate -- the
+  supervising human Allow/Denies each call, and an approval is logged as an
+  elevated escalation. The hard floor (`denylistHardFloor`: history rewrite,
+  ssh/scp/sftp/rsync/nc, publishers, cloud CLIs) is NEVER lifted, here or
+  anywhere. Fail-safe by construction: the lift is honored ONLY when a live gate
+  exists (`--approve` + default mode + gate up); otherwise the full floor
+  applies and a notice says so. Off by default -- a raw `commandem chat` is
+  unchanged (full hard wall). This is the doctrine held, not loosened: an
+  UNATTENDED agent still gets a hard wall (no human to gate); an interactive
+  session gets a human-gated prompt instead of a silent wall.
+- A THIRD named exception, the strongest and the most explicit (OWNER DECISION
+  2026-07-26): `commandem chat --approve --allow-override` (env
+  COMMANDEM_CHAT_ALLOW_OVERRIDE=1, prefs `chat_allow_override`) arms ONE-TIME
+  HARD-FLOOR OVERRIDES. Rationale: the hard floor exists because no human is
+  watching; an armed override puts the human AT the gate for every single
+  call, so it does not contradict the floor's premise -- it completes it for a
+  power-user tool. Mechanics: `policyChatWall` drops the ENTIRE default floor
+  from --disallowedTools ONLY when armed alongside a LIVE gate (the elevated
+  fail-safe, reused); each floor call then PROMPTS with the card's heaviest
+  label (`MatchFloorTool`, disjoint from the liftable matcher by
+  construction); every decision is audited kind="override" and an approval
+  emits a logged "ran ONCE because you said so" system message. Three
+  invariants hold: USER-AUTHORED deny entries never drop (a standing "never"
+  outranks the in-the-moment hatch); nothing standing is ever granted (the
+  gate is per-call); and UNATTENDED runs + bypass autonomy tiers are untouched
+  -- the absolute wall still applies wherever no human watches. The denial
+  explainer names the arm path, so a wall is never a dead-end.
+- Single-flight: the existing cross-process quota `flock` serializes
+  runner work against interactive `chat`/`ask`. `RunnerShouldPause`
+  holds the loop off while Claude quota is in overage; `--budget-runs`
+  + per-run `--max-budget-usd` are independent backstops.
+- `commandem kill` is the hard brake: SIGTERMs in-flight workers and
+  drops a cross-process stop sentinel the runner checks every tick
+  (so a wedged loop still halts); `--clear` lifts it.
+- Crash-safe: phase transitions commit *before* claude spawns (the
+  `commandem next` discipline); a crash reconciler marks runs whose
+  worker pid is gone as failed. Phase writes also can't resurrect a
+  finished run: `Store.mutate` runs its closure against the
+  freshly-reloaded-under-flock state, and `PutRun` refuses
+  (`ErrTerminalRun`) to overwrite a run another process already moved
+  to a terminal phase (done/failed/killed) -- so in the kill/runner
+  race, a worker's late `Executing->Done` write loses to `kill`'s
+  `Killed` instead of clobbering it. `kill` treats that refusal as a
+  benign "already finished" race, not an error.
+> Superseded (2026-11-12): the surfaces are named Fleet, Bridge, Outpost, Crew, Squadron and Log, and screens follow Plan, Bridge, Review; "Command Center" is the old label.
+
+- `commandem autopilot` (`internal/autopilot`) is the run-to-goal
+  extension: it auto-approves tools (`--mode bypassPermissions`, under
+  the SAME RiskyToolDenylist floor) and auto-sends a continuation prompt
+  each time the model pauses, chaining turns via `--resume` (the
+  `agents.RunTurn` session-aware primitive). It is the most autonomous
+  verb, so it holds the doctrine hardest: it confirms once (unless
+  `--yes`), stops on ANY of the AUTOPILOT_DONE sentinel / an `--until`
+  goal-check / a turn cap / a cumulative budget cap / the `commandem kill`
+  stop sentinel (polled via `agents.StopRequested` between turns), and
+  logs every turn. The loop (`autopilot.Run`) is pure -- claude
+  execution, the goal-check, and the stop signal are injected -- so it
+  is unit-tested without spawning claude. `--detach` (also on orchestrate/
+  conduct with `--execute`; `cmd/commandem/detach.go`) re-execs the run in
+  its OWN session (Setsid + stdio->log under ~/Library/Logs, guarded by
+  POLARIS_DETACHED=1 so it never re-detaches) so it OUTLIVES the launcher
+  -- a terminal that closes OR the menubar app quitting+relaunching after
+  a rebuild. It requires `--yes` (a backgrounded run can't prompt); the
+  kill switch is unaffected (the stop sentinel is polled regardless of
+  parentage). The menubar Command Center passes `--detach` on its execute
+  paths, closing the one gap where in-app-launched agent work did not
+  survive an app relaunch. See docs/dev-workflow.md (run-vs-develop:
+  Go changes hot-swap the binary the app execs; only `menubar/` changes
+  force a relaunch; durable state always survives).
+  AGENT-AGNOSTIC (2026-09-17, owner: "we're a useless orchestrator if we
+  can't apply the harness to all agents"): `autopilot --agent codex|gemini|
+  antigravity|goose|local` builds the loop's TurnFunc from the SAME
+  resume-per-turn adapters chat uses (`agents.UnattendedTurn`), so sentinel,
+  `--verify` + `--pristine-tests` + `--verify-guard`, `--worktree`, kill,
+  turn/budget caps, receipts, `steer`, and a2a delivery all inherit
+  unchanged. The loop was always pure (`autopilot.Run` takes a TurnFunc); the
+  claude binding was one hard-wired `agents.RunTurn` call in the command.
+  The guardrail MECHANISM differs and is disclosed, never faked: a non-claude
+  agent runs under its NATIVE sandbox (`ChatOpts.Unattended` caps the mode so
+  codex gets `workspace-write` -- network blocked at the kernel, stronger
+  than the deny-by-name floor -- never `danger-full-access`; the child gets
+  the `COMMANDEM_AGENT_RUN=1` marker like a claude child). The claude-only
+  flags (`--sandbox`, `--allow`, `--allow-web`, `--cap`) are REFUSED for a
+  non-claude agent rather than accepted and inert, and `--verify` is
+  REQUIRED (`--force` to run ungated): with no tool floor the verifier gate
+  is the guardrail, and our own 2x2 measured codex subverting an ungated
+  verifier 14/15 and 15/15 under either completion wording -- the Arm E
+  wording lever is claude-specific and buys nothing there. Two honest
+  limits: cost is whatever the adapter reports (codex under a subscription
+  reports none, so `--max-turns` is the operative cap and the spawn line
+  says so), and the cap/unattended marker is declared by the CALLER
+  (`ChatOpts.Unattended`) on purpose -- `capUnattendedMode` reads the marker
+  from the current process env, but autopilot is the parent that SETS it on
+  its child, so an env read there would see it unset and let full access
+  through (test-pinned: TestUnattendedTurn_NeverHandsTheAgentFullAccess).
+  ENGINE SEAM (2026-11-12, Mission m-90238485; docs/design-agent-agnostic-runtime.md):
+  the runner, `approve --run`, orchestrate, conduct, swarm, recipe fan-out and
+  op dispatch no longer carry private claude-or-adapter branches. They call
+  `admitEngine` (pre-spawn, before any worktree, run record or spend) and
+  `newEngineTurn` (cmd/commandem/engine_turn.go), which owns the
+  plan/execute mode per engine and returns the posture used
+  (`agents.EnginePosture`, one table in internal/agents/engine_posture.go).
+  Claude's argv is pinned byte-identical to the pre-seam calls
+  (TestEngineTurnClaudeArgvIsByteIdenticalToTheDirectCalls). Autopilot keeps
+  its own claude branch (quota-stall wrapping, `--sandbox`); folding it in is
+  open. Owner decisions 2026-11-12, all refusals happening before a run
+  record exists: a tool-less `local` run is refused on every execute seam;
+  an explicit dollar cap (`--max-budget-usd`, a template `max_budget_usd`) on
+  an engine that reports no cost is refused and names `--max-turns`; goose
+  and antigravity are refused in fan-outs, the runner and `approve --run`
+  until a sandbox is verified for each (autopilot unchanged); `approve --run`
+  does NOT waive the verify gate for a non-claude engine; `op start`
+  refuses a non-claude lane whose Mission has no gate (`reviewed_gate_required`,
+  already enforced, now test-pinned). The posture is
+  recorded additively on the run (`queue --json` `posture`), the receipt and
+  `debrief` (a `Ran under:` line; none/unknown enforcement reads
+  "unverified"), replacing the old blanket `mode: bypassPermissions` that
+  fleet workers recorded for every engine. Fan-out confirmations name the
+  engine's real mechanism instead of the claude deny-list floor. Verified
+  with fake engine binaries only; the paid real-engine check is planned in
+  docs/plan-real-engine-canary.md and has NOT run, so call this
+  "fake-engine verified".
+> Superseded (2026-11-12): the user-facing name Swarm is now Squadron (and Team is now Crew); the `swarm` and `op` verbs have shipped, so "that door stays closed" is dated. The "no self-starting" constraint is unchanged.
+
+> Superseded (2026-11-12): the surfaces are named Fleet, Bridge, Outpost, Crew, Squadron and Log, and screens follow Plan, Bridge, Review; "Command Center" is the old label.
+
+- `commandem orchestrate` (`internal/orchestrate`) is the DELIBERATE,
+  BOUNDED parallel fan-out: when a goal genuinely decomposes into
+  independent sub-tasks, it runs them concurrently instead of serially.
+  It is explicitly NOT an always-on agent swarm (that door stays closed)
+  -- it is a one-shot, USER-INVOKED, capped fan-out where each sub-task
+  is an ORDINARY autopilot run, so every guardrail above is inherited
+  unchanged: the RiskyToolDenylist floor, per-sub-task turn/budget caps,
+  `commandem kill` (polled between launches AND inside each run), and a
+  receipt per sub-task. Three things make the parallelism safe: (1) each
+  sub-task runs in its OWN throwaway git worktree (`internal/worktree`),
+  so concurrent agents never touch each other's files or your live tree
+  -- and because the worktrees are distinct dirs, they don't even
+  contend on the per-project agent lock; (2) concurrency is capped at
+  `--fanout` (default 3) with a hard `maxFanout` ceiling -- bounded, not
+  unbounded; (3) it is dry-run by default (shows the decomposition + the
+  worktrees it would create) and confirms once before `--execute`, like
+  autopilot. Sub-tasks are EXPLICIT (`--task` entries, >=2; one task is
+  just `autopilot`) -- no hidden LLM decomposition. Worktree creation is
+  serialized (a mutex) to avoid a git index.lock race; receipts are
+  written serially from the main goroutine after the fan-out joins (the
+  in-process flock doesn't serialize goroutines). The loop
+  (`orchestrate.Run`) is pure -- the per-sub-task agent execution is
+  injected -- so the concurrency bound + stop-skips-remaining behavior is
+  race-tested without spawning claude.
+  CROSS-PROJECT mode (`orchestrate --goal "..." --all|--group|--tag`,
+  `orchestrateAcross`; the app's Command Center surfaces it as "Broadcast a
+  goal" -- the CLI verb stays `orchestrate` per the predictable-verb
+  doctrine, branding lives at the UI layer only. The earlier "Engage" brand
+  was dropped in a UX pass that unified the Command Center's fan-out
+  vocabulary to plain verbs: Broadcast a goal / Run a command / Queue a
+  task) is the deliberate, guardrail-preserving answer to
+  "agents across ALL my projects" -- it broadcasts ONE goal to a selected
+  SET of projects, each an isolated autopilot run in its OWN worktree in
+  its OWN repo, instead of N sub-tasks in one project. It is the SAME
+  bounded fan-out (reuses `orchestrate.Run` + the worktree/autopilot
+  machinery, capped at `maxFanout`), so every guardrail is inherited
+  UNCHANGED: dry-run by default, confirm-once, the RiskyToolDenylist floor,
+  `commandem kill`, per-run turn/budget caps, a receipt per project, and
+  changes that land on per-repo branches you review before merge. It is
+  STILL user-invoked + one-shot -- NOT the always-on swarm (that door stays
+  shut). A per-project health gate drops unhealthy projects with a note
+  (unless `--force`) so one bad project can't block the broadcast. This is
+  the line held deliberately: broadcast a bounded, isolated, reviewable
+> Superseded (2026-11-12): the user-facing name Swarm is now Squadron (and Team is now Crew); the `swarm` and `op` verbs have shipped, so "that door stays closed" is dated. The "no self-starting" constraint is unchanged.
+
+  fan-out YES; a self-starting auto-merging swarm NO.
+
+**Fan-out operating policy (learned from the 2026-09-05 5-task run, ~$13.40).**
+When dispatching an `orchestrate`/`conduct` worktree fan-out of ROADMAP
+(feature-building) tasks, three rules — the first is the important one:
+- **The `--verify` gate must assert the DELIVERABLE, not just repo health.**
+  `go build ./... && go test ./...` PASSES ON THE UNCHANGED REPO, so it accepts
+  a no-op: in the 2026-09-05 run `pair --json` was absent, yet its sub-task
+  reported "goal complete, no changes" and the vacuous gate let it through (a real
+  false-completion; the capstone verifier-design thesis, in the wild). The gate
+  a task is graded on must fail when the work is absent — e.g.
+  `commandem <newverb> --help` exits 0, `grep -q <newsymbol> <file>`, or a NEW
+  named test the task must add and run. "The repo still builds" is not "the
+  feature was built." The other no-change task, `skills install`, already
+  existed at the captured base and was an honest result. See
+  [[feedback-fanout-gate-and-budget]].
+- **Do not under-budget.** The orchestrate/conduct default is already
+  `--max-budget-usd 10`; lowering it to 5 (as that run did) budget-capped 3 of
+  5 tasks mid-work. Feature tasks want ~$10-15 / 30+ turns, or slice them to one
+  file/verb.
+- **Review branches before trusting the receipt or merging.** Receipts can read
+  `error $0/1t` while the branch holds a 400-line working diff; always
+  `git worktree add --detach <wt> <branch> && (cd <wt> && go build ./... &&
+  go test ...)` and grade by what compiles + passes. Never auto-merge — it is a
+  review-then-finish pipeline (3 of the 5 branches merged clean after a
+  hand-finish; the other 2 were "already existed" and "genuinely missing").
+- `commandem evidence <run-id> [--output PATH]` exports one reviewable JSON
+  bundle joining the durable run lifecycle, receipt economics/diffstat,
+  policy decisions in the run window, and correlated A2A events. File export
+  is atomic and mode 0600; stdout is the default for pipelines.
+
+State lives in `agents.json` (schema v2: per-project `State`
+unchanged for back-compat + a `runs` array).
+
+`commandem runner --install` registers a login launchd agent
+(separate label/plist/log from the daemon). It is **kill-switch
+safe by construction**: RunAtLoad + `KeepAlive=false` (launchd
+won't respawn a killed runner mid-session), and the installed job
+runs `runner --from-launchd`, which HONORS a `commandem kill` stop
+sentinel (declines + exits) instead of clearing it — only a manual
+`commandem runner` clears it (an automatic start is not the explicit
+per-invocation intent a typed command is). `--auto-execute` at
+install prints an explicit unattended-execution warning.
+
+Probe result (`25b7da4` introduced `TestProbeRateLimitEvent`, fired
+2026-05-20): headless `claude -p` **does** emit `rate_limit_event`
+with `--output-format stream-json --verbose`. The shape (status /
+resetsAt / rateLimitType / overageStatus / isUsingOverage) is
+identical to what `chat.go` already parses; `recordRateLimitEvent`
+consumes the same wire shape. Agent-side telemetry contribution is
+now BUILDABLE -- the planned `runClaude` stream-json rewrite is
+real work, not a gamble. Not yet built; tracked.
+
+

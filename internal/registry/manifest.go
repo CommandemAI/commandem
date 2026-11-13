@@ -49,6 +49,7 @@ const ManifestTemplate = `# commandem project manifest - see SPEC.md for the ful
 # Committed at the project root; this is the authoritative
 # self-description. Re-run ` + "`commandem add .`" + ` after editing.
 
+manifest_schema = 1 # layout version; an older commandem refuses to rewrite a newer one
 name = "%s"
 # working_dir defaults to this manifest's directory, so it is deliberately
 # NOT scaffolded: hardcoding an absolute path pins the file to one machine
@@ -300,6 +301,9 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	raw, err := os.ReadFile(mp)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", mp, err)
+	}
+	if err := checkManifestWritable(mp, raw); err != nil {
+		return err
 	}
 	// Derive BEFORE stripping/dedup: a scalar key inside a [[mission]] table
 	// that the current Mission struct doesn't model (a newer schema field this

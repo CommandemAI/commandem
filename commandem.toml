@@ -27030,6 +27030,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner review convicted two separate capture issues: demo wrapper moved native chrome over17chips, now fixed with column-local disclosure and a two-theme pass; screencapture added29transparent rows despite native1500x900bounds, so private capture now uses exact-window Quartz bounds and content-only opacity with the unchanged95percent threshold. External Quartz pixels remain unverified. Custom captions now use a separate Rename Tab path, leave announce routing unchanged, show routing beneath the field, and appear beside handles in suggestions/cards. Five red caption controls reproduced10missing-behavior assertions;94focused matching/adjacent checks pass and six light/dark AppKit tab renders were inspected. Overview copy and ordinary overlay diagnosis remain open; no install, provider use or site publication."
     at = "2026-11-12T22:47:17Z"
 
+  [[mission.comment]]
+    text = "Harbor capture-4aghgtxe now supplies eight inspected 1500x900 composited PNGs; six final frames are owner-review candidates. Light app and capture checks passed but its parent census retained two activity children, so overall light closure remains failed. Local/custom icon raster controls were red on both letter fallbacks, then processor/terminal templates passed 27 focused and adjacent guards plus three icon/render methods; both theme snapshots inspected. Local caption/catalog integration remains in progress; no site publication, install or provider turn."
+    at = "2026-11-12T23:40:25Z"
+
+  [[mission.comment]]
+    text = "Local tab model identity: the real local-turn engine omitted the resolved model, and the per-turn canonical session adapter dropped it even when present. Fake-server and real stdout-adapter controls were red at both boundaries (after correcting an exec.Command fixture prerequisite). Model is now additive on the existing session shape and folded into exactly one canonical session event; focused Local/RunTurn/resume controls pass. No real model request or new pricing/permission behavior."
+    at = "2026-11-12T23:42:44Z"
+
+  [[mission.comment]]
+    text = "Local-model UI unit: six original controls were red with10missing caption/tooltip/picker assertions. Cached catalog and actual session-model facts now drive per-tab model captions, middle truncation, full sanitized server/tier tooltips, note cards and @ suggestions; custom captions still win and missing data says Local (no model). The same-session next-turn event control updates the name only after the reported turn. Watched Local mapping was also seen red and now preserves model metadata. Fifty-five focused UI/copy/render controls and focused Local/RunTurn/resume Go controls pass; six Local-caption light/dark renders inspected. One intermediate matching build was compile-invalid on a helper variable collision and is retained. No real provider, install, publication or new discovery loop."
+    at = "2026-11-12T23:57:57Z"
+
+  [[mission.comment]]
+    text = "The first Local caption commit hook refused with three policy assertions: a real oversized-model shaping regression plus the old normal-Local caption expectation. Kept the inspection-count and opposing controls, restored a physical512-byte bound before shaping, and changed only the intended model-name expectation. Thirty-seven focused checks then passed. An additional cached-unreachable-server control was red at its two intended assertions; catalog availability now gates the caption and the tooltip names the last-catalog failure. Final38focused caption/budget/copy/render controls pass, and all8Local light/dark renders were inspected. The first hook refusal remains failed; normal commit hooks are next."
+    at = "2026-11-13T00:16:43Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
@@ -27210,6 +27226,27 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "2026-11-12 owner decisions after a three-part design review (/tmp/design-review/01..06, to be committed under docs/). STRUCTURE: screens follow the loop Plan -> Bridge -> Review. Bridge is ONE dynamic screen for the run stage: waiting on you, trouble, running, queued, then one-line summaries; every health signal row carries its fix action in place ('Fix with an agent' only stages a run; approving is the one spend decision); a signal stays linked to the run fixing it (needs origin_signal on the run). Finished work moves to Review (to decide, failed or stopped, pull requests, decided) with Diff/Merge/Reject/Debrief on the row. Global Monitor is demoted to 'All signals'; hygiene findings stop counting as critical. Nodes become a 'Running on' strip on Bridge plus a Settings section; the Fleet window is removed. NAMES (naval set): Fleet = everything you command (one meaning); Bridge = the live screen; Outpost = a remote machine; Crew = a saved set of persona tabs (was Team); Squadron = a temporary group of agents on one job (was Swarm); Log = the activity feed. Kept: Mission, Campaign, Operation, Theater, Commander, Debrief, Review, Plan, run, Role. CLI verbs (swarm, fleet, team) keep working; labels change. Avoid franchise terms (no Starfleet). Still open: project bar middle button, where sessions go, when the layout may reorder, failed-run window, Stop-all placement, when a node problem alerts."
     at = "2026-11-12T22:32:11Z"
+
+[[mission]]
+  id = "m-0050bb9d"
+  title = "Runs and health on one screen: Go groundwork"
+  status = "now"
+  note = "Bridge groundwork: red controls reproduced critical hygiene, missing canonical action fields and dropped origin provenance. Focused Go controls now cover real failing-check/down-site/failed-run opposites, enqueue/launch/approve receipt and retry. Go publishes needs_action flags/count; Swift consumes them with legacy f83beed42 fallback and local expiry. Live candidate snapshot: 510 signals, 372 current warning/critical rows, 73 under old project-collapse rule and 19 canonical action rows; exact historical 82/379 unavailable. origin_signal is optional through queue, launch-bound argv, approve/runner/autopilot receipts and retry; unsupported remote enqueue refuses. Verified checkpoint: 67 command methods (6 skipped), 4 gather/delta, 25 contract, 15 store/receipt methods (7 skipped), 40 generated clients, scoped vet, private CLI build and 44 native projection/adjacent methods passed. The first native failure caught a missing handwritten decoder assignment; the unchanged control passed after correction. Broad agents package hit its 120-second budget; not passed. No land, push, installation or live UI claim. Evidence: /tmp/codex-runs-groundwork.SbvyTL. Next units: Go-owned Bridge tier/fix and branch disposition (G2/G3), then durable failed/stopped-run seen/dismissed state (G2b); no UI redesign or release qualification inferred."
+  issue = 0
+
+[[mission]]
+  id = "m-fc4713b8"
+  title = "Slim CLAUDE.md to a short core with pointers"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 asked to use Fable more efficiently. Evidence: CLAUDE.md is 373,389 bytes (~93k tokens) loaded by every agent start. Change: ~2.3k-token core plus verbatim docs under docs/. Effect: ~86.6k tokens saved per agent start (estimate at chars/4)."
+  issue = 0
+
+[[mission]]
+  id = "m-095b4b03"
+  title = "Architecture stage 0: stop the bleeding"
+  status = "now"
+  note = "Trigger: red-team review 2026-11-12, owner accepted all eight recommendations. Stage 0: survive a bad manifest, backup excludes, prune health/state growth, manifest schema_version, commit design docs."
+  issue = 0
 
 [[mission]]
   id = "m-19fe176c"
