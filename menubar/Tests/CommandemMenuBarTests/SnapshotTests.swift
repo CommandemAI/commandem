@@ -245,6 +245,9 @@ final class SnapshotTests: XCTestCase {
             "63-imported-archive-search.png",
             "64-cursor-preview-review.png",
         ]
+        // Privacy redesign: the label chip in each look, the refusal card in
+        // each state and the Settings control, light and dark.
+        expected += Snapshot.privacyRedesignSnapshotNames
 #if DEBUG
         expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png"]
 #endif

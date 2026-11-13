@@ -10,11 +10,37 @@ struct ChatPrivacyIssueBanner: View, Equatable {
     var onStartOwnerSession: (() -> Void)? = nil
     var canStartOwnerSession = true
     var ownerSessionUnavailableReason: String? = nil
+    /// The owner's "Send anyway": acknowledge this exact refusal, then resend
+    /// the same message. Offered only when the issue says it can be answered.
+    var onSendAnyway: (() -> Void)? = nil
+    /// "Edit": hand the held message back to the composer.
+    var onEdit: (() -> Void)? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.issue == rhs.issue && lhs.canStartOwnerSession == rhs.canStartOwnerSession &&
             lhs.ownerSessionUnavailableReason == rhs.ownerSessionUnavailableReason &&
-            (lhs.onStartOwnerSession != nil) == (rhs.onStartOwnerSession != nil)
+            (lhs.onStartOwnerSession != nil) == (rhs.onStartOwnerSession != nil) &&
+            (lhs.onSendAnyway != nil) == (rhs.onSendAnyway != nil) &&
+            (lhs.onEdit != nil) == (rhs.onEdit != nil)
+    }
+
+    /// The card can be answered here: the gate accepts it, the message is still
+    /// held, and the pane wired the action.
+    private var answerable: Bool { issue.offersSendAnyway && onSendAnyway != nil }
+
+    private var answerableTitle: String {
+        "Not sent yet: this message contains \(PrivacyFindingKind.list(issue.kinds))"
+    }
+
+    private var answerableContext: String {
+        switch issue.ackState {
+        case .idle:
+            return "Send anyway sends it as written and remembers this value for the rest of this chat. Edit puts it back in the composer."
+        case .waiting:
+            return "Sending."
+        case .refused:
+            return "That could not be confirmed, so nothing was sent. Edit puts the message back in the composer."
+        }
     }
 
     private var title: String {
@@ -38,6 +64,47 @@ struct ChatPrivacyIssueBanner: View, Equatable {
     }
 
     var body: some View {
+        if answerable { answerableBody } else { fixedBody }
+    }
+
+    private var answerableBody: some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            Image(systemName: "lock.shield")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(answerableTitle)
+                    .fontWeight(.medium)
+                    .accessibilityIdentifier("chat.privacy.title")
+                if let reason = issue.reason {
+                    Text(reason).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("chat.privacy.reason")
+                }
+                Text(answerableContext).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("chat.privacy.answerState")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Send anyway") { onSendAnyway?() }
+                .disabled(issue.ackState == .waiting)
+                .accessibilityIdentifier("chat.privacy.sendAnyway")
+                .help("Send this message as written. Only you can do this; nothing is sent on its own.")
+            Button("Edit") { onEdit?() }
+                .disabled(issue.ackState == .waiting)
+                .accessibilityIdentifier("chat.privacy.edit")
+                .help("Put the message back in the composer without sending it")
+            Button("Privacy settings", action: onSettings)
+                .accessibilityIdentifier("chat.privacy.settings")
+                .help("Open Privacy settings without sending this message")
+        }
+        .font(.caption)
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, Space.xs)
+        .background(Color.orange.opacity(0.08))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chat.privacy.banner")
+    }
+
+    private var fixedBody: some View {
         HStack(alignment: .top, spacing: Space.sm) {
             Image(systemName: "lock.shield")
                 .foregroundStyle(.orange)
@@ -47,6 +114,11 @@ struct ChatPrivacyIssueBanner: View, Equatable {
                     .fontWeight(.medium)
                     .accessibilityIdentifier("chat.privacy.title")
                 Text(context).foregroundStyle(.secondary)
+                // Why, when the gate named it. No send control on this card.
+                if let reason = issue.reason {
+                    Text(reason).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("chat.privacy.reason")
+                }
                 if onStartOwnerSession != nil && !canStartOwnerSession {
                     Text(ownerSessionUnavailableReason ?? "This chat cannot start a project privacy override session.")
                         .accessibilityIdentifier("chat.privacy.overrideUnavailableReason")

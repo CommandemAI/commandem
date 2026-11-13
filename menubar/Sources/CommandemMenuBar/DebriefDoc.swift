@@ -45,6 +45,9 @@ struct DebriefData: Decodable, Equatable {
     var evidence: Evidence?
     var failure_summary: [String]?
     var next: [Choice]?
+    /// Finding kinds the privacy gate labelled on text this run sent (logged,
+    /// not refused). Kinds only, never values. Additive.
+    var personal_data_sent: [String]?
 
     struct AskedFor: Decodable, Equatable {
         var task: String?
@@ -193,10 +196,12 @@ struct DebriefData: Decodable, Equatable {
         mission = c.lossy(Mission.self, .mission); evidence = c.lossy(Evidence.self, .evidence)
         failure_summary = c.lossy([String].self, .failure_summary)
         next = c.lossy([Choice].self, .next)
+        personal_data_sent = c.lossy([String].self, .personal_data_sent)
     }
     enum CodingKeys: String, CodingKey {
         case schema_version, run_id, project, kind, mission_ref, asked_for, who, started_at, ended_at
         case duration_seconds, result, gate, changes, cost, mission, evidence, failure_summary, next
+        case personal_data_sent
     }
 }
 
@@ -482,6 +487,12 @@ enum DebriefDoc {
         if let w = d.who {
             let who = [w.agent, w.model, w.effort, w.account].compactMap { $0 }.filter { !$0.isEmpty }
             if !who.isEmpty { out += note(who.joined(separator: " · ")) }
+        }
+        // One quiet line, not an alert: the run sent personal data and it was
+        // logged. Kinds pass the same category-shape filter as a chat label.
+        let sent = ChatPrivacyLabelPayload.kinds(d.personal_data_sent ?? [])
+        if !sent.isEmpty {
+            out += note("Personal data sent: \(PrivacyFindingKind.list(sent)). Logged on a privacy receipt, not blocked.")
         }
 
         out += heading("Result")
