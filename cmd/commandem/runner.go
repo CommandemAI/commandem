@@ -1223,7 +1223,9 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 
 	if wt != nil {
-		if ierr := wt.CheckIntegrity(); ierr != nil {
+		ierr := wt.CheckIntegrity()
+		run.RefChanges = wt.RefChanges()
+		if ierr != nil {
 			run.Phase, run.Reason, run.EndedAt = agents.Failed, "worktree-integrity", time.Now().UTC()
 			run.Err = fmt.Sprintf("run failed, its work was kept in %s for inspection and nothing was merged: %v", wt.Dir, ierr)
 			_ = store.PutRun(run)
