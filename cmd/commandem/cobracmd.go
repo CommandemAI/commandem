@@ -1917,6 +1917,7 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
 				fs.Bool("board", false, "With no project: emit Missions as kanban cards (workbenches hidden by default).")
 				fs.Bool("include-workbenches", false, "With no project: include agent-workbench lanes in the board or rollup; hidden by default.")
+				fs.Bool("partial-ok", false, "With no project and --json: exit 0 when some projects' manifests are unreadable. The payload still names each one under source_errors and stderr still reports it; the default exits 1 so scripts never mistake a partial read for a full one.")
 				fs.Int("promote", 0, "Create a GitHub issue from Mission N and link it, tasks rendered as a checklist (gh; confirms unless --yes).")
 				fs.Bool("pull", false, "Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (field-level merge; app wins the app-owned fields).")
 				fs.Bool("sync", false, "Field-level two-way sync with the linked issues: auto-merge each field by rule (done-wins tasks, closed-wins, app-wins title/status, earlier-wins due), pushing + pulling in one pass; true conflicts surface as ONE inbox card. Offline-tolerant; also runs opportunistically after edits.")
