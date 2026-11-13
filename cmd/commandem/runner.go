@@ -1222,6 +1222,20 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: verify gate passed", run.RunID)
 	}
 
+	if wt != nil {
+		if ierr := wt.CheckIntegrity(); ierr != nil {
+			run.Phase, run.Reason, run.EndedAt = agents.Failed, "worktree-integrity", time.Now().UTC()
+			run.Err = fmt.Sprintf("run failed, its work was kept in %s for inspection and nothing was merged: %v", wt.Dir, ierr)
+			_ = store.PutRun(run)
+			_ = agents.AppendReceipt(agents.Receipt{OriginSignal: run.OriginSignal, Posture: run.Posture,
+				Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+				Agent: run.Agent, Effort: run.Effort, Reason: "worktree-integrity", DurationS: durS, CostUSD: execCost,
+				RunID: run.RunID, SessionID: sessionID, MissionRef: run.MissionRef,
+			}.WithCheck(runCheck(run, effectiveVerify), agents.CheckFailed))
+			logf("run %s: %s", run.RunID, run.Err)
+			return true
+		}
+	}
 	run.Phase = agents.Done
 	run.Reason = "done"
 	run.Plan = out + "\n\n--- executed ---\n" + xout
