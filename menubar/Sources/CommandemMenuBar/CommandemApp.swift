@@ -384,6 +384,8 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         return probe
     }
     func updateNSView(_ nsView: NSView, context: Context) {
+        // A SwiftUI toolbar reset can restore the system title-bar paint; re-assert every update.
+        if let w = nsView.window, w.styleMask.contains(.titled) { TitlebarChrome.unify(w) }
         guard context.coordinator.lastKey != key else { return }
         context.coordinator.lastKey = key
         context.coordinator.update(leading: leading(), center: center(), trailing: trailing())
@@ -402,6 +404,7 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             if win.titlebarAccessoryViewControllers.contains(where: { $0.identifier == commandemTitlebarBarID }) { return }
             window = win
             win.titleVisibility = .hidden
+            TitlebarChrome.unify(win)
 
             // The starting height matters less than it looks -- layout() runs
             // synchronously below and re-asserts the real, content-driven
@@ -934,6 +937,7 @@ struct CommandemApp: App {
         // submenu buried in the tray dropdown).
         Settings {
             SettingsWindowView(model: model)
+                .background(WindowPlacementHook(name: "settings"))
                 .tint(themeAccent)
                 .themedForeground()
                 .preferredColorScheme(themeColorScheme)

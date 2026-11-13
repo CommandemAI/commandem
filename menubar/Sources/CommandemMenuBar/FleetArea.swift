@@ -60,7 +60,7 @@ enum FleetWindow {
         w.title = ProductWorkspace.fleet.title
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: view)
-        w.center()
+        MainActor.assumeIsolated { WindowPlacement.place(w, name: "fleet") }
         current = w
         w.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
