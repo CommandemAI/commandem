@@ -306,9 +306,15 @@ enum TranscriptDoc {
     /// into concrete NSFont/NSColor attributes an NSTextView renders.
     /// SwiftUI resolves these intents inside Text; TextKit does not, so the
     /// doc builder must.
+    enum InlineLinkPolicy {
+        case message
+        case note(root: String?)
+    }
+
     static func resolveInline(_ a: AttributedString, base: NSFont,
                               color: NSColor = .labelColor,
-                              codeColor: NSColor? = nil) -> NSAttributedString {
+                              codeColor: NSColor? = nil,
+                              linkPolicy: InlineLinkPolicy = .message) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for run in a.runs {
             let text = String(a.characters[run.range])
@@ -326,7 +332,19 @@ enum TranscriptDoc {
             var fg = color
             if let codeColor, run.inlinePresentationIntent?.contains(.code) == true { fg = codeColor }
             if let c = run.foregroundColor { fg = NSColor(c) }
-            if let link = run.link {
+            let link: URL?
+            switch linkPolicy {
+            case .message:
+                link = run.link
+            case .note(let root):
+                if let authored = run.link {
+                    // Temporary: the note's bare-reference pass must not turn a
+                    // rejected Markdown label such as README.md back into a link.
+                    attrs[noteMarkdownLinkAttr] = true
+                    link = admittedNoteMarkdownLink(authored, root: root)
+                } else { link = nil }
+            }
+            if let link {
                 attrs[.link] = link
                 fg = NSColor.linkColor
                 // Explicit now that the view's default link styling is
@@ -1091,7 +1109,8 @@ enum TranscriptDoc {
     ]
 
     static func appendMarkdown(_ text: String, into out: NSMutableAttributedString,
-                               style: Style, message: UUID? = nil) {
+                               style: Style, message: UUID? = nil, restrictNoteLinks: Bool = false) {
+        let linkPolicy: InlineLinkPolicy = restrictNoteLinks ? .note(root: style.fileRoot) : .message
         var tableOrdinal = -1
         let blocks = MarkdownText.cachedBlocks(text)
         // Colour layer. `pal` is nil for surfaces that opt out (colour .off).
@@ -1104,11 +1123,13 @@ enum TranscriptDoc {
             case .prose(let s):
                 let pr = NSMutableAttributedString(
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body,
-                                                    codeColor: vivid ? pal?.color(.codeInk) : nil))
+                                                    codeColor: vivid ? pal?.color(.codeInk) : nil, linkPolicy: linkPolicy))
                 // PROSE ONLY: a "#4" inside a code fence or a table cell is
                 // far more likely to be a literal than a roadmap reference.
-                linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
-                linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
+                if !restrictNoteLinks {
+                    linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
+                    linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
+                }
                 if let pal, vivid {
                     tintStatusWords(pr, context: .prose, palette: pal)
                     tintFigures(pr, palette: pal)
@@ -1131,7 +1152,7 @@ enum TranscriptDoc {
                 let f = nsFont(size: MarkdownText.headingSize(hLevel, scale: style.headingScale),
                                designName: style.designName, weight: .bold, family: style.familyName)
                 let hd = NSMutableAttributedString(
-                    attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: f))
+                    attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: f, linkPolicy: linkPolicy))
                 // A heading needs air ABOVE it (it opens a section) and less
                 // below (it belongs to what follows).
                 hd.addAttribute(.paragraphStyle, value: para(before: 10, spacing: 4),
@@ -1170,7 +1191,7 @@ enum TranscriptDoc {
                     let body = NSMutableAttributedString(
                         attributedString: resolveInline(MarkdownText.inlineMarkdown(it.body),
                                                         base: style.body,
-                                                        codeColor: vivid ? pal?.color(.codeInk) : nil))
+                                                        codeColor: vivid ? pal?.color(.codeInk) : nil, linkPolicy: linkPolicy))
                     if let pal, vivid { tintStatusWords(body, context: .listItem, palette: pal) }
                     body.addAttribute(.paragraphStyle, value: mps,
                                       range: NSRange(location: 0, length: body.length))
@@ -1191,7 +1212,7 @@ enum TranscriptDoc {
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(qs),
                                                     base: style.body,
                                                     // meta, not secondaryLabel: 3.95:1 on light fails AA.
-                                                    color: pal?.color(.meta) ?? .secondaryLabelColor))
+                                                    color: pal?.color(.meta) ?? .secondaryLabelColor, linkPolicy: linkPolicy))
                 if let alert, let pal {
                     let warn = alert == "WARNING" || alert == "CAUTION"
                     let tint = warn ? pal.color(.warn) : pal.color(.you)
@@ -1349,7 +1370,8 @@ enum TranscriptDoc {
                 out.append(blockSpacer())
             case .table(let tbl):
                 tableOrdinal += 1
-                out.append(tableDoc(tbl, style: style, message: message, ordinal: tableOrdinal))
+                out.append(tableDoc(tbl, style: style, message: message, ordinal: tableOrdinal,
+                                    restrictNoteLinks: restrictNoteLinks))
                 out.append(blockSpacer())
             case .image(let alt, let src):
                 out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
@@ -1396,7 +1418,8 @@ enum TranscriptDoc {
 
 
     static func tableDoc(_ tbl: MarkdownText.ParsedTable, style: Style,
-                         message: UUID? = nil, ordinal: Int = 0) -> NSAttributedString {
+                         message: UUID? = nil, ordinal: Int = 0,
+                         restrictNoteLinks: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let cap = MarkdownText.TableBlockView.displayRowCap
         let plain = { (s: String) -> String in String(MarkdownText.inlineMarkdown(s).characters) }
@@ -1498,7 +1521,7 @@ enum TranscriptDoc {
             }
             return String(s.prefix(lo)) + "\u{2026}"
         }
-        func line(_ cells: [String], font: NSFont, color: NSColor,
+        func line(_ cells: [String], sourceCells: [String], font: NSFont, color: NSColor,
                   band: BandDecoration? = nil) -> NSAttributedString {
             let fitted = cells.enumerated().map { i, c in
                 i < widths.count ? fit(c, font, widths[i]) : c
@@ -1511,6 +1534,27 @@ enum TranscriptDoc {
                 // The band covers the line's text only (not the newline).
                 attributed.addAttribute(bandAttr, value: band,
                                         range: NSRange(location: 0, length: max(0, attributed.length - 1)))
+            }
+            if restrictNoteLinks {
+                // Tables draw plain cell text. Preserve only the provenance of
+                // authored link labels, so the note's later bare-file pass cannot
+                // reinterpret a rejected target as an unrelated project file.
+                // Adjacent ordinary file references remain eligible for linking.
+                var cellOffset = 0
+                for (index, displayed) in fitted.enumerated() {
+                    defer { cellOffset += (displayed as NSString).length + 1 }
+                    guard index < sourceCells.count else { continue }
+                    let parsed = MarkdownText.inlineMarkdown(sourceCells[index])
+                    let visible = max(0, (displayed as NSString).length - (displayed == cells[index] ? 0 : 1))
+                    var runOffset = 0
+                    for run in parsed.runs {
+                        let length = String(parsed.characters[run.range]).utf16.count
+                        defer { runOffset += length }
+                        guard run.link != nil, runOffset < visible else { continue }
+                        attributed.addAttribute(noteMarkdownLinkAttr, value: true,
+                            range: NSRange(location: cellOffset + runOffset, length: min(length, visible - runOffset)))
+                    }
+                }
             }
             // Status words per CELL (Vivid only; whole-cell strict match).
             if let pal, style.colour == .vivid, band?.isHeader != true {
@@ -1530,7 +1574,7 @@ enum TranscriptDoc {
         // Ink and rule come from the palette when the colour layer is on. A band (header, zebra) is ONE strip
         // the width of the table, not the width of that row's text.
         let bodyInk: NSColor = pal?.color(.ink) ?? .labelColor
-        out.append(line(headers, font: bold, color: balanced ? pal!.color(.meta) : bodyInk,
+        out.append(line(headers, sourceCells: tbl.headers, font: bold, color: balanced ? pal!.color(.meta) : bodyInk,
                         band: balanced ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.06, isHeader: true,
                                                         span: tableWidth) : nil))
         // The rule is a THIN underline attribute on a blank line, not a row of
@@ -1550,7 +1594,7 @@ enum TranscriptDoc {
         for (ri, r) in rows.enumerated() {
             // Zebra bands: Vivid only (a per-line band over every other row).
             let zebra = pal != nil && style.colour == .vivid && ri % 2 == 1
-            out.append(line(r, font: body, color: bodyInk,
+            out.append(line(r, sourceCells: tbl.rows[ri], font: body, color: bodyInk,
                             band: zebra ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.04,
                                                          span: tableWidth) : nil))
         }

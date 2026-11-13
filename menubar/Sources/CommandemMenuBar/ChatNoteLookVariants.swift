@@ -551,6 +551,27 @@ extension TranscriptDoc {
         return String(ref[..<colon])
     }
 
+    /// Authored note links have a narrower contract than ordinary messages:
+    /// web URLs, or indexed files inside this note's project. File clicks still
+    /// go through NoteFileRefs.open, which revalidates real paths at click time.
+    static let noteMarkdownLinkAttr = NSAttributedString.Key("commandemTemporaryNoteMarkdownLink")
+
+    static func admittedNoteMarkdownLink(_ url: URL, root: String?) -> URL? {
+        let scheme = url.scheme?.lowercased()
+        if scheme == "http" || scheme == "https" {
+            return url.host?.isEmpty == false ? url : nil
+        }
+        guard url.query == nil, url.fragment == nil else { return nil }
+        let reference: String
+        if let path = FileLinkOpen.localPath(fromMarkdownURL: url) {
+            reference = path
+        } else if scheme == nil, url.host == nil {
+            reference = url.path(percentEncoded: false)
+        } else { return nil }
+        guard NoteFileRefs.resolveForRender(reference, root: root) != nil else { return nil }
+        return URL(string: "commandem-chat://fileref/\(registerCopyPayload(reference))")
+    }
+
     /// Draws every file reference in `text` as code. One that resolves to a file INSIDE the chat's project
     /// (`root`, through NoteFileRefs' index: no file system access here) is also a link the transcript
     /// routes to the file opener (`commandem-chat://fileref/<payload>`). Anything else, including every
@@ -563,6 +584,14 @@ extension TranscriptDoc {
         for match in fileRefPattern.matches(in: text.string, range: NSRange(location: 0, length: string.length)) {
             let r = match.range
             guard r.length > 0, text.attribute(.link, at: r.location, effectiveRange: nil) == nil else { continue }
+            var crossesAuthoredLink = false
+            text.enumerateAttribute(noteMarkdownLinkAttr, in: r) { value, _, stop in
+                if value != nil {
+                    crossesAuthoredLink = true
+                    stop.pointee = true
+                }
+            }
+            guard !crossesAuthoredLink else { continue }
             if let block = text.attribute(blockAttr, at: r.location, effectiveRange: nil) as? BlockDecoration,
                block.kind == .code { continue }
             let ref = string.substring(with: r)
@@ -584,12 +613,14 @@ extension TranscriptDoc {
     static func noteBody(_ source: String, style: Style, message: UUID, inset: CGFloat, tail: CGFloat,
                          linkInk: NSColor) -> NSMutableAttributedString {
         let body = NSMutableAttributedString()
-        appendMarkdown(source, into: body, style: style, message: message)
+        appendMarkdown(source, into: body, style: style, message: message, restrictNoteLinks: true)
         while body.length > 0, body.string.hasSuffix("\n") {
             body.deleteCharacters(in: NSRange(location: body.length - 1, length: 1))
         }
         let full = NSRange(location: 0, length: body.length)
         linkFileRefs(body, link: linkInk, base: style.body, root: style.fileRoot)
+        // The temporary marker never enters a cached or sealed document.
+        body.removeAttribute(noteMarkdownLinkAttr, range: full)
         body.enumerateAttribute(.paragraphStyle, in: full) { value, range, _ in
             let ps = ((value as? NSParagraphStyle) ?? NSParagraphStyle.default).mutableCopy() as! NSMutableParagraphStyle
             ps.headIndent += inset
