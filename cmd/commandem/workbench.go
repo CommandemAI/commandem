@@ -400,6 +400,13 @@ func missingWorkbench(repo, agent string) *workbench.State {
 
 func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int {
 	repo := base.WorkingDir
+	// A reservation never outlives `rm` of its slot, even when the folder is
+	// already gone and the removal below takes a dead-entry path.
+	defer func() {
+		if err := reservationStore(base.Name).Clear(workbench.Slugify(agent)); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: could not clear the reservation for %s: %v\n", agent, err)
+		}
+	}()
 	st := missingWorkbench(repo, agent)
 	code := 0
 	if st == nil {

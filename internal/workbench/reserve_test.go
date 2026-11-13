@@ -10,7 +10,7 @@ import (
 func TestDecideReservationExpiry(t *testing.T) {
 	now := time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC)
 	mk := func(age time.Duration) Reservation {
-		return Reservation{Slot: "claude-1", PID: 99999, At: now.Add(-age)}
+		return Reservation{Slot: "claude-1", PID: 99999, OwnerKnown: true, At: now.Add(-age)}
 	}
 	cases := []struct {
 		name           string
@@ -27,6 +27,18 @@ func TestDecideReservationExpiry(t *testing.T) {
 		{"dirty tree drops it (c)", time.Minute, false, true, true, ReservationWork},
 		{"commits ahead drops it (c)", time.Minute, true, false, true, ReservationWork},
 		{"dead owner but dirty is work, not expiry", 5 * time.Minute, false, true, false, ReservationWork},
+	}
+	// Unknown owner (fallback to the exiting take process): grace never applies.
+	unk := Reservation{Slot: "claude-1", PID: 99999, At: now.Add(-10 * time.Minute)}
+	if v, why := DecideReservation(unk, true, true, false, now, ReservationTTL, ReservationGrace); v != ReservationLive {
+		t.Errorf("unknown owner must hold until TTL, got %v (%s)", v, why)
+	}
+	unk.At = now.Add(-31 * time.Minute)
+	if v, _ := DecideReservation(unk, true, true, false, now, ReservationTTL, ReservationGrace); v != ReservationExpired {
+		t.Errorf("unknown owner must expire at TTL, got %v", v)
+	}
+	if v, _ := DecideReservation(unk, false, true, false, now, ReservationTTL, ReservationGrace); v != ReservationWork {
+		t.Errorf("work must drop an unknown-owner reservation, got %v", v)
 	}
 	for _, c := range cases {
 		got, why := DecideReservation(mk(c.age), c.clean, c.atTrunk, c.alive, now, ReservationTTL, ReservationGrace)
@@ -115,5 +127,29 @@ func TestWithLockFailsClosedAfterBoundedWait(t *testing.T) {
 	close(release)
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMatchesAgentProcess(t *testing.T) {
+	cases := []struct {
+		comm, args string
+		want       bool
+	}{
+		{"claude", "claude --dangerously-skip-permissions --resume x", true}, // observed here
+		{"codex", "codex exec --json -", true},                               // observed here
+		{"codex-code-mode-host", "codex-code-mode-host --socket s", true},    // observed helper
+		{"/opt/x/claude/versions/2.1.263", "/opt/x/claude/versions/2.1.263 -p hi", true},
+		{"2.1.263", "/home/u/.local/share/claude/versions/2.1.263 --print", true},
+		{"node", "node /usr/lib/node_modules/@openai/codex/bin/codex.js exec", true}, // wrapper
+		{"node", "node /usr/lib/node_modules/@google/gemini-cli/dist/index.js", true},
+		{"node", "node /app/server.js --name claude-notes", false},
+		{"zsh", "-zsh", false},
+		{"commandem", "commandem workbench take claude Commandem", false},
+		{"bash", "/bin/bash -c claude", false},
+	}
+	for _, c := range cases {
+		if got := MatchesAgentProcess(c.comm, c.args); got != c.want {
+			t.Errorf("%q / %q: got %v want %v", c.comm, c.args, got, c.want)
+		}
 	}
 }
