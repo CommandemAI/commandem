@@ -146,7 +146,7 @@ def simulation_environment(root, env, args):
             raise ValueError("actual inherited Harbor chat identity required")
         for key in ("COMMANDEM_CHAT_AGENT", "COMMANDEM_CHAT_ADDRESS", "COMMANDEM_CHAT_PROJECT",
                     "COMMANDEM_CHAT_PREFERENCE_KEY", "COMMANDEM_CHAT_APPROVE",
-                    "COMMANDEM_APPROVAL_CONVERSATION", "COMMANDEM_CHAT_HISTORY_DISPLAY"):
+                    "COMMANDEM_APPROVAL_CONVERSATION", "COMMANDEM_CHAT_HISTORY_DISPLAY", "COMMANDEM_CHAT_ROLE"):
             if key in os.environ:
                 env[key] = os.environ[key]
         env["COMMANDEM_CHAT_NO_SEED"] = "1"

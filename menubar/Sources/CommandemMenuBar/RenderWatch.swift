@@ -239,6 +239,10 @@ enum RenderWatch {
     /// session at the exact moment starvation was lifting. A wedge that
     /// started (or ever ran) saturated gets the elevated bar, period.
     private static var episodeSaturated = false
+    /// Sticky per wedge episode: main's run loop was seen in an event-tracking
+    /// or modal mode (an NSMenu / panel tracking loop). Such a stretch is main
+    /// WAITING for the user, not wedged, and must not count as a STALL.
+    private static var episodeModal = false
     /// True once auto-recovery has fired for the current wedge (fire once; the
     /// process is exiting anyway, but this guards a double-spawn if two sampler
     /// ticks race the threshold).
@@ -872,7 +876,9 @@ enum RenderWatch {
         subAtLastTick = sb
         guard hangThreshold > 0 else { return }
 
+        let modalNow = mainRunLoopIsTracking()
         lock.lock()
+        if modalNow && beatSentAt != nil { episodeModal = true }
         // A stall exists only while a beat is still outstanding. No pending
         // beat => main serviced the last one => zero stall.
         let samplingBeat = beatSentAt
@@ -883,10 +889,11 @@ enum RenderWatch {
         // STALL mid-capture: a wedge the sampler catches in flight below the
         // HANG bar still gets its stack recorded -- the stall is unsampleable
         // once it's over. One capture per episode (shared with HANG).
-        let stallSample = shouldSampleStall(since: since, threshold: stallThreshold,
-                                            alreadySampled: sampleBudget.episodeSampled,
-                                            lastSample: sampleBudget.lastStallSampleAt,
-                                            cooldown: stallSampleCooldown, now: now)
+        let stallSample = !episodeModal && shouldSampleStall(
+            since: since, threshold: stallThreshold,
+            alreadySampled: sampleBudget.episodeSampled,
+            lastSample: sampleBudget.lastStallSampleAt,
+            cooldown: stallSampleCooldown, now: now)
         // Any saturated tick raises this episode's restart bar (see
         // saturatedRecoverMultiplier). The sticky flag records pressure
         // during the episode; it does not prove continuous host saturation
@@ -1064,6 +1071,8 @@ enum RenderWatch {
             // True wedge duration: enqueue -> service.
             let stalled = beatSentAt.map { t.timeIntervalSince($0) } ?? 0
             let wasReported = hangReported
+            let wasModal = episodeModal
+            episodeModal = false
             let ctx = lastContext
             beatSentAt = nil
             hangReported = false
@@ -1113,8 +1122,8 @@ enum RenderWatch {
                 MainActor.assumeIsolated {
                     persist("WEDGE shape: " + ChatRegistry.shared.wedgeShapeSummary())
                 }
-            } else if shouldLogStall(duration: stalled, threshold: stallThreshold,
-                                     hangReported: wasReported) {
+            } else if !wasModal && shouldLogStall(duration: stalled, threshold: stallThreshold,
+                                                  hangReported: wasReported) {
                 // Sub-HANG wedge, logged with its TRUE duration now that it
                 // is knowable (the block runs the moment main frees). This
                 // is the tier that makes 1-4.9s "why did that click lag"
@@ -1795,9 +1804,50 @@ enum RenderWatch {
     /// if someone happens to be watching Console; this is what makes an
     /// always-on watch actually useful -- a storm that happened at 2am is still
     /// there to read. Size-capped so it can never grow without bound.
-    private static let stormLog: URL = ThemeStore.supportDir
-        .appendingPathComponent("render_storms.log")
+    private static let stormLog: URL = diagnosticsRoot.appendingPathComponent("render_storms.log")
     private static let stormLogMaxBytes = 256 * 1024
+
+    /// True for the snapshot / live-snapshot / soak harness processes.
+    static func isHarnessProcess(_ env: [String: String]) -> Bool {
+        ["SNAPSHOT", "LIVE_SNAPSHOT", "SOAK"].contains { name in
+            ["COMMANDEM_", "POLARIS_"].contains { env[$0 + name] != nil }
+        }
+    }
+
+    /// Where render_storms.log and hang_samples/ live. A harness process (debug
+    /// build launched from a workbench by `make live-snapshots` etc.) used to
+    /// write its STALL lines and hang samples into the REAL support dir, where
+    /// they evicted real captures and read as the owner's app (2026-11-12:
+    /// two of five kept samples were a live-snapshot harness). So a harness
+    /// gets its own per-process temp dir, unless the harness was already given
+    /// an explicit support-dir override (`make soak` does, and reads its own
+    /// render_storms.log for the pass/fail verdict), which is already isolated.
+    static func diagnosticsRoot(env: [String: String], resolved: URL, temp: URL, pid: Int32) -> URL {
+        guard isHarnessProcess(env) else { return resolved }
+        let overridden = ["COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR", "COMMANDEM_HOME", "POLARIS_HOME"].contains {
+            !(env[$0]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty
+        }
+        if overridden { return resolved }
+        return temp.appendingPathComponent("commandem-harness-renderwatch-\(pid)", isDirectory: true)
+    }
+
+    private static let diagnosticsRoot: URL = diagnosticsRoot(
+        env: ProcessInfo.processInfo.environment, resolved: ThemeStore.supportDir,
+        temp: FileManager.default.temporaryDirectory, pid: ProcessInfo.processInfo.processIdentifier)
+
+    /// Run loop modes in which main is waiting inside a tracking loop (menu
+    /// pop-up, event tracking, modal panel) rather than computing.
+    static func isTrackingRunLoopMode(_ mode: String?) -> Bool {
+        guard let mode else { return false }
+        return mode == "NSEventTrackingRunLoopMode" || mode == "NSModalPanelRunLoopMode"
+            || mode == "kCFRunLoopEventTracking"
+    }
+
+    /// Read from the background sampler: CFRunLoopCopyCurrentMode is the
+    /// cheapest signal (one call, no main-thread hop, which would be blocked).
+    private static func mainRunLoopIsTracking() -> Bool {
+        isTrackingRunLoopMode(CFRunLoopCopyCurrentMode(CFRunLoopGetMain())?.rawValue as String?)
+    }
 
     /// Shared: ISO8601DateFormatter is thread-safe, and persist is on the hot-ish path of every wedge line.
     private static let stampFormatter = ISO8601DateFormatter()
@@ -1861,7 +1911,7 @@ enum RenderWatch {
 
     /// Directory holding auto-captured freeze stacks. Kept small: only the most
     /// recent few matter, and each `sample` is tens of KB.
-    private static let hangSampleDir: URL = ThemeStore.supportDir
+    private static let hangSampleDir: URL = diagnosticsRoot
         .appendingPathComponent("hang_samples", isDirectory: true)
     private static let hangSampleKeep = 5
 

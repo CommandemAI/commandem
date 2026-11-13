@@ -101,8 +101,7 @@ struct ProjectOverviewContent: View, Equatable {
             OverviewQuietLine(systemImage: "questionmark.circle", title: "Needs you",
                               detail: "Not available. " + why, tone: .neutral)
         case .ok(let rows) where rows.isEmpty:
-            OverviewQuietLine(systemImage: "checkmark.circle", title: "Nothing needs you",
-                              detail: "Nothing is waiting on you in this project. Run results count from the last 48 hours.", tone: .good)
+            OverviewEmptyNeedsYouLine()
         case .ok(let rows):
             HomeCard("Needs you", systemImage: "hand.raised.fill", count: rows.count, tone: .needsYou) {
                 VStack(alignment: .leading, spacing: Space.xs) {
@@ -304,6 +303,27 @@ private struct OverviewTileView: View {
 }
 
 /// A collapsed one-liner for "nothing here" or "not available": no box.
+/// The ordinary successful-empty state, shared with the minimum-width render.
+struct OverviewEmptyNeedsYouLine: View {
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "checkmark.circle").font(.system(size: 13))
+                .foregroundStyle(HomeTone.good.color).accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                Text("Nothing needs you (runs from the last 48 hours)").fixedSize()
+                Text("Nothing needs you · 48h").fixedSize()
+                Text("Nothing needs you").fixedSize()
+            }
+            .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.xs)
+        .help("Nothing needs you. Run results count from the last 48 hours.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Nothing needs you. Run results count from the last 48 hours.")
+    }
+}
+
 private struct OverviewQuietLine: View {
     let systemImage: String
     let title: String
