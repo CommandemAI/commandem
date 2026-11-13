@@ -484,8 +484,9 @@ enum TrustGlyph {
         // declared_done but DOES carry a passing check (2026-11-13): a
         // half-filled ring, between the hollow ring and the verified check.
         case halfFill      // check_passed_unproven: passed, no base arm ran
-        // verified AND the check is approved: the same check in the same
-        // green with a small extra mark. Approval never changes the word.
+        // verified AND the check is approved: the same seal in the same
+        // green with a small extra plus (TrustGlyph.extraMark). Approval
+        // never changes the word.
         case approvedCheck
         case amberRing     // integrity_warning
         case xmark         // failed
@@ -540,16 +541,27 @@ enum TrustGlyph {
     /// real SwiftUI view, never a new `.onHover`/`@State`).
     static func systemImage(for shape: Shape) -> String {
         switch shape {
-        case .filledCheck: return "checkmark.circle.fill"
+        // The seal means exactly one thing in the app: verified by a check
+        // (failed on the unchanged base, passed on the work). Week and
+        // Overview used it for weaker evidence until 2026-11-13; they now
+        // draw it only for this state.
+        case .filledCheck: return "checkmark.seal.fill"
         case .hollowRing: return "circle"
         case .halfFill: return "circle.bottomhalf.filled"
-        case .approvedCheck: return "checkmark.seal.fill"
+        case .approvedCheck: return "checkmark.seal.fill" // plus extraMark
         case .amberRing: return "exclamationmark.circle"
         case .xmark: return "xmark.circle.fill"
         case .dash: return "minus.circle"
         case .archive: return "archivebox"
         case .questionMark: return "questionmark.circle"
         }
+    }
+
+    /// The small second symbol drawn beside the main one, or nil. Only the
+    /// approved mark has one: verified and verified-with-an-approved-check
+    /// share the seal, and the plus is the whole difference.
+    static func extraMark(for shape: Shape) -> String? {
+        shape == .approvedCheck ? "plus" : nil
     }
 
     /// A single Unicode character for a DOCUMENT-rendered row (an
@@ -640,10 +652,15 @@ struct TrustGlyphView: View, Equatable {
 
     var body: some View {
         let (shape, color) = TrustGlyph.forState(state, trust: trust, approved: approved)
-        Image(systemName: TrustGlyph.systemImage(for: shape))
-            .font(font)
-            .foregroundStyle(color)
-            .accessibilityLabel(TrustGlyph.label(for: trust, goLabel: label))
+        HStack(alignment: .top, spacing: 0) {
+            Image(systemName: TrustGlyph.systemImage(for: shape)).font(font)
+            if let extra = TrustGlyph.extraMark(for: shape) {
+                Image(systemName: extra).font(font.weight(.bold)).scaleEffect(0.55, anchor: .topLeading)
+            }
+        }
+        .foregroundStyle(color)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(TrustGlyph.label(for: trust, goLabel: label))
     }
 }
 

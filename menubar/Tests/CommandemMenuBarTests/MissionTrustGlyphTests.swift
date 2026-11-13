@@ -123,7 +123,22 @@ final class MissionTrustGlyphTests: XCTestCase {
         let shapes = [declared.shape, unproven.shape, verified.shape, approved.shape]
         XCTAssertEqual(Set(shapes).count, 4, "\(shapes)")
         XCTAssertEqual(Set(shapes.map(TrustGlyph.character(for:))).count, 4)
-        XCTAssertEqual(Set(shapes.map(TrustGlyph.systemImage(for:))).count, 4)
+        // The seal is the one verified symbol. Approved is the same seal
+        // plus a small extra mark; nothing else may draw the seal.
+        XCTAssertEqual(TrustGlyph.systemImage(for: verified.shape), "checkmark.seal.fill")
+        XCTAssertEqual(TrustGlyph.systemImage(for: approved.shape), TrustGlyph.systemImage(for: verified.shape))
+        XCTAssertNil(TrustGlyph.extraMark(for: verified.shape))
+        XCTAssertNotNil(TrustGlyph.extraMark(for: approved.shape))
+        for state in MissionTrustStateVocab.allCases where state != .verified {
+            for word in MissionTrustVocab.allCases where word != .verified {
+                let g = TrustGlyph.forState(state.rawValue, trust: word.rawValue, approved: true)
+                XCTAssertNotEqual(TrustGlyph.systemImage(for: g.shape), "checkmark.seal.fill",
+                                  "\(state.rawValue)/\(word.rawValue) draws the verified seal")
+                XCTAssertNil(TrustGlyph.extraMark(for: g.shape))
+            }
+        }
+        XCTAssertNotEqual(TrustGlyph.systemImage(for: unproven.shape), TrustGlyph.systemImage(for: verified.shape))
+        XCTAssertNotEqual(TrustGlyph.systemImage(for: unproven.shape), TrustGlyph.systemImage(for: declared.shape))
         XCTAssertEqual(unproven.color, StatusPalette.info)
         // Approval is a mark on verified, not another colour family.
         XCTAssertEqual(approved.color, verified.color)
