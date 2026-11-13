@@ -271,6 +271,9 @@ type Preferences struct {
 	// Missing/false stays OFF. It never grants permission to send a model turn,
 	// authenticate, or replace an executable whose activity is unknown.
 	CLIAutoUpdate bool `json:"cli_auto_update,omitempty" toml:"cli_auto_update,omitzero"`
+	// RequireMission refuses a run launched with neither --mission nor
+	// --no-mission. Default off: such a launch warns and proceeds.
+	RequireMission bool `json:"require_mission,omitempty" toml:"require_mission,omitzero"`
 	// CLIAutoUpdateAgents is an exact comma-separated subset of maintenance
 	// target IDs. Empty means all eligible targets only when CLIAutoUpdate is
 	// true; it never enables maintenance by itself. Per-target manager/activity
@@ -972,6 +975,7 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setBool("stash_guard_disabled", p.StashGuardDisabled, cur.StashGuardDisabled)
 	setBool("usage_auto_refresh", p.UsageAutoRefresh, cur.UsageAutoRefresh)
 	setBool("cli_auto_update", p.CLIAutoUpdate, cur.CLIAutoUpdate)
+	setBool("require_mission", p.RequireMission, cur.RequireMission)
 
 	setStr("local_llm_url", p.LocalLLMURL, cur.LocalLLMURL)
 	setStr("local_llm_model", p.LocalLLMModel, cur.LocalLLMModel)

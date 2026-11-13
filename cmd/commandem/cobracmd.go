@@ -181,7 +181,7 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status", "metrics": "status",
 	"complexity": "status",
-	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "vulns": "status", "codescan": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "journal": "status", "replay": "status", "links": "status", "vulns": "status", "codescan": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
@@ -688,6 +688,7 @@ func subcommands() []*cobra.Command {
 				fs.String("gate", "", "Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.")
 				fs.String("gate-revision", "", "Require --gate to still resolve to this exact reviewed revision before queueing.")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group).")
+				fs.Bool("no-mission", false, "Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.")
 				fs.Float64("max-budget-usd", 0, "Per-RUN cost cap in USD across every turn (plan, execute, resumes), replacing the $5 per-invocation backstop for this run. Can only lower spend: above the backstop, zero and negative are refused. Claude only (an agent whose cost is not tracked is refused); if a turn reports no cost the run stops. A capped run stops rather than failing over to another agent. One project only.")
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("launch [flags] <pattern>", "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
@@ -866,6 +867,7 @@ func subcommands() []*cobra.Command {
 				fs.String("evaluator-effort", "", "Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default).")
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with commandem kill.")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to this run's AgentRun + receipt. Must resolve against the target project's current roadmap.")
+				fs.Bool("no-mission", false, "Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.")
 			}, cmdAutopilot)),
 		withProjectCompletion(leafCobra("nudge [flags] <pattern> [\"message\"]",
 			"Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.",
@@ -886,6 +888,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.")
+				fs.Bool("no-mission", false, "Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.")
 				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
 				fs.Duration("wait-quota", 6*time.Hour, "This dispatch only: park workers for a known quota reset, up to this duration.")
 				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
@@ -926,6 +929,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
 				fs.String("mission", "", "Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.")
+				fs.Bool("no-mission", false, "Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.")
 				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
 				fs.Duration("wait-quota", 6*time.Hour, "This dispatch only: park workers for a known quota reset, up to this duration.")
 				fs.Bool("all", false, "Conduct across every registered project (the default candidate pool when no --group/--tag).")
@@ -1561,6 +1565,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("history", false, "Show recent check history for the matched project.")
 				fs.String("env", "", "Scope to one named [[environment]] (a project declaring none is unaffected).")
 			}, cmdMonitor)),
+		leafCobra("journal [show|marks|mark|enable|verify]", journalShortHelp, registerJournalFlags, cmdJournal),
 		leafCobra("observe",
 			"Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
 			func(fs *pflag.FlagSet) {

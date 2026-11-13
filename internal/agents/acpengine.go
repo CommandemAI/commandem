@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"io"
 	"os/exec"
 	"path/filepath"
@@ -344,6 +345,9 @@ func acpResultText(call acpToolCall) string {
 // human either way.
 func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
 	sid = resume
+	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
+		return sid, fmt.Errorf("refusing to start a turn: %w", verr)
+	}
 	cmd, closeProxy, err := cfg.buildCommand(ctx, opts)
 	if err != nil {
 		return sid, err

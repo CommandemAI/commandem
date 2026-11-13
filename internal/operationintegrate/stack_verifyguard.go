@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"io"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -141,8 +141,7 @@ func (out *guardOutput) Write(p []byte) (int, error) {
 }
 
 func verifierGit(ctx context.Context, repo string, limit int, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
-	cmd.Env = cleanGitEnv()
+	cmd := safegit.Command(ctx, repo, args...)
 	out := &guardOutput{limit: limit}
 	cmd.Stdout = out
 	cmd.Stderr = io.Discard

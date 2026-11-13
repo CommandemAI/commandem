@@ -244,6 +244,7 @@ func opApplyDispatchResults(operationID string, stageIdx int, lanes []operation.
 			}
 			lane.State = operation.LaneDispatched
 			lane.Branch = res.Branch
+			lane.Tip = opLaneTip(lane.Project, res.Branch)
 			lane.DiffStat = res.DiffStat
 			lane.Reason = res.Reason
 			lane.RunID = res.RunID

@@ -11,7 +11,11 @@ import (
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
-func TestPresentWorktreeCommitsThroughRepositoryHook(t *testing.T) {
+// The capture commit is the tool's own commit of agent output, so repository
+// hooks must NOT run (audit C1: a hook or agent-edited pre-commit config would
+// execute agent-chosen code outside the sandbox). This test used to pin the
+// opposite.
+func TestPresentWorktreeDoesNotRunRepositoryHooks(t *testing.T) {
 	repo := t.TempDir()
 	runGitCommitTest(t, repo, "init", "-q")
 	writeCommitTest(t, filepath.Join(repo, "base.txt"), "base\n", 0o600)
@@ -33,8 +37,8 @@ func TestPresentWorktreeCommitsThroughRepositoryHook(t *testing.T) {
 	if stat == "" {
 		t.Fatal("parent-side commit produced no diffstat")
 	}
-	if got, err := os.ReadFile(marker); err != nil || string(got) != "ran" {
-		t.Fatalf("pre-commit hook marker = %q, %v", got, err)
+	if got, err := os.ReadFile(marker); err == nil {
+		t.Fatalf("pre-commit hook ran during the capture commit: %q", got)
 	}
 	out := runGitCommitTest(t, repo, "show", "--format=%s", "--name-only", w.Branch)
 	for _, want := range []string{"commandem autopilot: test", "agent.txt"} {

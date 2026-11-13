@@ -1114,7 +1114,7 @@ func TestGooseMapEventFixture(t *testing.T) {
 func TestRecordLastChatSessionForAgent(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 
-	recordLastChatSessionForAgent("proj", "codex", "work", "codex-sess-1")
+	recordLastChatSessionForAgent("proj", "codex", "work", "codex-sess-1", PrivacyStandard)
 
 	st, err := LoadStore()
 	if err != nil {
@@ -1141,7 +1141,7 @@ func TestRecordLastChatSessionForAgent(t *testing.T) {
 	// An empty session id (a turn that never produced one) is a no-op, not a
 	// recorded empty string -- mirrors SetLastChatSession's own "" = clear
 	// contract not being invoked by accident.
-	recordLastChatSessionForAgent("proj2", "gemini", "", "")
+	recordLastChatSessionForAgent("proj2", "gemini", "", "", "")
 	st2, _ := LoadStore()
 	if st2.Get(ChatSessionStoreKey("proj2", "gemini", "")) != nil {
 		t.Error("an empty session id must not create a State record")

@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
@@ -824,7 +824,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	// never touches the live working tree. Same isolation as autopilot --worktree.
 	var wt *worktree.Worktree
 	if useWorktree && !resumeInPlace {
-		w, werr := worktree.Create(cfg.WorkingDir, "runner-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, werr := worktree.CreateForRun(cfg.WorkingDir, "runner-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if werr != nil {
 			logf("run %s: worktree creation failed: %v", run.RunID, werr)
 			run.Phase = agents.Failed
@@ -834,6 +834,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			return false
 		}
 		wt = w
+		run.StartCommit = w.Base() // actual worktree base at run start
 		runDir = w.Dir
 		logf("run %s: isolated in %s (branch %s)", run.RunID, w.Dir, w.Branch)
 	} else if useWorktree && resumeInPlace {
@@ -981,6 +982,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if wt != nil {
 			if ds := presentWorktree(wt, "commandem runner: "+shorten(run.Task, 50)); ds != "" {
 				run.WorktreeBranch = wt.Branch
+				run.WorktreeTip, _ = worktree.RecordedTip(wt.Branch)
+				run.WorktreeAnchor = recordedAnchor(wt.Branch)
 			}
 		}
 		if err := store.PutRun(run); err != nil {
@@ -1117,6 +1120,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 					return true
 				} else {
 					run.WorktreeBranch = branch
+					run.WorktreeTip, _ = worktree.RecordedTip(branch)
+					run.WorktreeAnchor = recordedAnchor(branch)
 					wt = nil
 				}
 			}
@@ -1163,8 +1168,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	var gateResult *gatecontract.GateResult
 	if run.GateContract != nil {
-		statusCmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
-		statusCmd.Dir = runDir
+		statusCmd := safegit.Command(ctx, runDir, "status", "--porcelain")
 		statusOut, statusErr := statusCmd.Output()
 		if statusErr != nil {
 			run.Phase = agents.Failed
@@ -1222,6 +1226,33 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: verify gate passed", run.RunID)
 	}
 
+	if wt != nil {
+		ierr := wt.CheckIntegrity()
+		run.RefChanges = wt.RefChanges()
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := wt.Commit("commandem runner: " + shorten(run.Task, 50)); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+			run.ReviewCaveats = wt.ReviewCaveats()
+			if nerr := notCapturedError(wt); ierr == nil && nerr != nil {
+				run.NotCaptured = wt.NotCapturedPaths()
+				ierr = nerr
+			}
+		}
+		if ierr != nil {
+			run.Phase, run.Reason, run.EndedAt = agents.Failed, "worktree-integrity", time.Now().UTC()
+			run.Err = fmt.Sprintf("run failed, its work was kept in %s for inspection and nothing was merged: %v", wt.Dir, ierr)
+			_ = store.PutRun(run)
+			_ = agents.AppendReceipt(agents.Receipt{OriginSignal: run.OriginSignal, Posture: run.Posture,
+				Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+				Agent: run.Agent, Effort: run.Effort, Reason: "worktree-integrity", DurationS: durS, CostUSD: execCost,
+				RunID: run.RunID, SessionID: sessionID, MissionRef: run.MissionRef,
+			}.WithCheck(runCheck(run, effectiveVerify), agents.CheckFailed))
+			logf("run %s: %s", run.RunID, run.Err)
+			return true
+		}
+	}
 	run.Phase = agents.Done
 	run.Reason = "done"
 	run.Plan = out + "\n\n--- executed ---\n" + xout
@@ -1271,6 +1302,9 @@ func checkpointContextReviewWorktree(wt *worktree.Worktree, message string) (bra
 			return "", "", fmt.Errorf("inspect partial worktree %s: %w", wt.Dir, checkErr)
 		}
 		if !committed {
+			if keepWorktreeForNested(wt) {
+				return "", "", nil
+			}
 			if err := wt.Discard(); err != nil {
 				return "", "", err
 			}
@@ -1279,8 +1313,10 @@ func checkpointContextReviewWorktree(wt *worktree.Worktree, message string) (bra
 	}
 	stat, _ = wt.Stat()
 	branch = wt.Branch
-	if err := wt.Remove(); err != nil {
-		return "", "", fmt.Errorf("remove checkpoint worktree %s: %w", wt.Dir, err)
+	if !keepWorktreeForNested(wt) {
+		if err := wt.Remove(); err != nil {
+			return "", "", fmt.Errorf("remove checkpoint worktree %s: %w", wt.Dir, err)
+		}
 	}
 	return branch, stat, nil
 }
