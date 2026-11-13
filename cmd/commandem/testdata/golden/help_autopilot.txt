@@ -28,6 +28,7 @@ Flags:
       --mission string             Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to this run's AgentRun + receipt. Must resolve against the target project's current roadmap.
       --model string               Model override (empty = role binding or the explicit agent default).
       --on-limit string            This run only: wait, failover, queue, or stop when provider quota is exhausted.
+      --origin-signal string       Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.
       --pristine-tests             Before each --verify check, restore test files from the run's base commit, so editing a test cannot make the gate pass. Detection (--verify-guard) reports tampering after the fact; this removes the payoff. Restores are counted in the receipt.
       --protect-file stringArray   With --sandbox: deny writes to an existing run-directory-relative file, directory, or glob even though the worktree is writable. Repeatable; invalid or unmatched patterns fail before provider launch.
       --read-only                  Inspection-only contract: capture HEAD, then fail on committed, staged, unstaged, or untracked divergence.

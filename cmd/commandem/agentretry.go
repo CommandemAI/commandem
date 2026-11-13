@@ -123,7 +123,8 @@ func retryRunFrom(source *agents.AgentRun, newID string, now time.Time) (*agents
 		return nil, fmt.Errorf("new run id is empty")
 	}
 	return &agents.AgentRun{
-		Agent: source.Agent, Account: source.Account, FallbackAccount: source.FallbackAccount,
+		OriginSignal: source.OriginSignal,
+		Agent:        source.Agent, Account: source.Account, FallbackAccount: source.FallbackAccount,
 		LimitFailover: append([]string(nil), source.LimitFailover...), LimitAction: source.LimitAction,
 		LimitRuleSource: source.LimitRuleSource, LimitRuleRevision: source.LimitRuleRevision,
 		GateContractID: source.GateContractID, GateContractRevision: source.GateContractRevision, GateContract: source.GateContract,

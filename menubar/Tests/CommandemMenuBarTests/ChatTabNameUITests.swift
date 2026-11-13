@@ -275,8 +275,13 @@ final class ChatTabNameUITests: XCTestCase {
             identity: nil, write: { _ in writes += 1 })
         defer { close(window) }
         let chip = try XCTUnwrap(bar.chipView(for: 17))
-        XCTAssertNil(chip.menu(for: try event()))
-        XCTAssertNil(chip.accessibilityCustomActions())
+        // A custom tab caption (Rename Tab) is display-only and never needs a
+        // source identity, so its row may exist. The @name capabilities may not.
+        let titles = (chip.menu(for: try event())?.items ?? []).map(\.title)
+        XCTAssertFalse(titles.contains("Copy @name"))
+        XCTAssertFalse(titles.contains("Rename @name\u{2026}"))
+        let actionNames = (chip.accessibilityCustomActions() ?? []).map(\.name)
+        XCTAssertFalse(actionNames.contains { $0.contains("@name") })
         XCTAssertEqual(reads, 0)
         XCTAssertEqual(writes, 0)
     }
