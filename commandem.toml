@@ -27456,4 +27456,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: owner decision 2026-11-13 (sidebar footer, native menu). Evidence: design-review 21: the footer avatar is a one-action button; no account switcher shows usage; lane JSON has no account; usage --fleet measured 18.9 s so no menu may call it. Change: G1 cached usage verb with limit_state, G2 account on lanes plus lanes_at_limit, S1 shared usage store, S2 footer row and native menu, S3 update and posture rows, S4 at-limit row, S5 vocabulary, S6 editor accessibility."
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-13 claude-5: all slices committed on agent/claude-5, not landed. G1 691409bc0, G2 e76813a75 plus writers ad055eb40, S1 d9db0a865, S2 e4168dc37, S3 3970aedda, S4 ad4efd78f, S6 6c34d227b, S5 next commit. Known by: Go unit and e2e tests (cached verb 12 ms e2e, 0.02 to 0.04 s on real data), 333 focused Swift tests green on the final tree. Owed before calling it done: make soak (new 60 s usage read), make live-snapshots of the window, opening the menu in a running app, the full swift-test-batch at merge."
+    at = "2026-11-13T14:15:12Z"
 # <<< commandem roadmap <<<
