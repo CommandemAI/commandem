@@ -159,6 +159,12 @@ extension TranscriptDoc.Style {
 /// ignored the pane. One child, no alignment-guide queries: it adds no
 /// negotiation depth.
 struct TranscriptLaneLayout: Layout {
+    /// Test instrument: child measurements since reset.
+    nonisolated(unsafe) static var childMeasureCount = 0
+    private func measure(_ child: LayoutSubview, _ p: ProposedViewSize) -> CGSize {
+        Self.childMeasureCount += 1
+        return child.sizeThatFits(p)
+    }
     var look: TranscriptRowLook
     var isUser: Bool
     /// False for flat / document text: the child gets the whole column.
@@ -171,25 +177,57 @@ struct TranscriptLaneLayout: Layout {
         return TranscriptLane.column(pane: pane, look: look.lane)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let child = subviews.first else { return .zero }
-        guard let pane = proposal.width, pane.isFinite else { return child.sizeThatFits(proposal) }
-        let ideal = child.sizeThatFits(.init(width: nil, height: nil)).width
-        let l = lane(pane: pane, childIdeal: ideal)
-        let size = child.sizeThatFits(.init(width: l.width, height: proposal.height))
-        return CGSize(width: pane, height: size.height)
+    /// Per-pass memo: the child's ideal width, and its size at one proposal.
+    /// SwiftUI reuses the cache between sizeThatFits and placeSubviews until
+    /// the subviews change, so a row is measured once per question, not four times.
+    struct Cache {
+        var ideal: CGFloat?
+        var sized: (width: CGFloat, height: CGFloat?, size: CGSize)?
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+    /// The ideal width is needed only to hug a bubble; document columns skip it.
+    private func ideal(_ child: LayoutSubview, _ cache: inout Cache) -> CGFloat {
+        if let i = cache.ideal { return i }
+        let i = measure(child, .init(width: nil, height: nil)).width
+        cache.ideal = i
+        return i
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    private func size(_ child: LayoutSubview, width: CGFloat, height: CGFloat?, _ cache: inout Cache) -> CGSize {
+        // Keyed by width alone: placement re-asks with the final height, but the
+        // child's width at this lane does not depend on it.
+        if let s = cache.sized, s.width == width { return s.size }
+        let size = measure(child, .init(width: width, height: height))
+        cache.sized = (width, height, size)
+        return size
+    }
+
+    private func laneFor(pane: CGFloat, _ child: LayoutSubview, _ cache: inout Cache) -> TranscriptLane.Column {
+        lane(pane: pane, childIdeal: constrained ? ideal(child, &cache) : 0)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        guard let pane = proposal.width, pane.isFinite else { return measure(child, proposal) }
+        let l = laneFor(pane: pane, child, &cache)
+        let s = size(child, width: l.width, height: proposal.height, &cache)
+        return CGSize(width: pane, height: s.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         guard let child = subviews.first else { return }
-        let ideal = child.sizeThatFits(.init(width: nil, height: nil)).width
-        let l = lane(pane: bounds.width, childIdeal: ideal)
-        let size = child.sizeThatFits(.init(width: l.width, height: bounds.height))
-        let w = min(size.width, l.width)
+        let l = laneFor(pane: bounds.width, child, &cache)
         let col = TranscriptLane.column(pane: bounds.width, look: look.lane)
-        let x: CGFloat
-        if constrained { x = isUser ? col.x + col.width - w : col.x } else { x = col.x }
+        var x = col.x
+        var width = l.width
+        if constrained {
+            let w = min(size(child, width: l.width, height: bounds.height, &cache).width, l.width)
+            x = isUser ? col.x + col.width - w : col.x
+            width = w
+        }
         child.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY), anchor: .topLeading,
-                    proposal: .init(width: constrained ? w : l.width, height: bounds.height))
+                    proposal: .init(width: width, height: bounds.height))
     }
 }
