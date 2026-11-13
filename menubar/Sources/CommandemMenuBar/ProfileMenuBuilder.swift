@@ -10,6 +10,7 @@ enum ProfileMenuAction: Equatable {
     case setDefaultAccount(provider: String, account: String)
     case accountSignIn(provider: String)
     case manageAccounts
+    case openLimitedChats
     case relaunch
     case setPrivacy(String)
     case privacySettings
@@ -48,6 +49,8 @@ struct ProfileMenuInput {
     var accounts: [String: [String]] = [:]
     /// provider -> false when its CLI is known to be missing. Unknown shows the row.
     var installed: [String: Bool] = [:]
+    /// Accounts at their limit that have chats on them (Go computes the join).
+    var lanesAtLimit: [FleetLanesAtLimit] = []
     /// A newer build is installed and this process is still the old one.
     var updatePending = false
     var chatsMidTurn = 0
@@ -196,6 +199,12 @@ enum ProfileMenuBuilder {
         for provider in ProfileUsageText.providers where input.installed[provider] != false {
             out.append(providerRow(provider, input))
         }
+        // The 2026-10-30 failure, as one quiet row that exists only when true.
+        let limited = input.lanesAtLimit.reduce(0) { $0 + max(0, $1.tabs) }
+        if limited > 0 {
+            let text = limitedChatsTitle(limited)
+            out.append(ProfileMenuRow(title: text, action: .openLimitedChats, accessibilityLabel: text + "."))
+        }
         if input.usageError != nil {
             out.append(ProfileMenuRow(title: ProfileUsageText.readFailed, enabled: false))
         }
@@ -221,6 +230,10 @@ enum ProfileMenuBuilder {
         out.append(ProfileMenuRow(title: "Edit profile…", action: .editProfile))
         out.append(ProfileMenuRow(title: "Settings…", action: .openSettings, keyEquivalent: ","))
         return out
+    }
+
+    static func limitedChatsTitle(_ count: Int) -> String {
+        count == 1 ? "1 chat is on an account at its limit" : "\(count) chats are on an account at its limit"
     }
 
     /// A value row: the current choice in the title, the choices in a submenu.
