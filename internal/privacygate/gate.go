@@ -201,7 +201,7 @@ func Check(req Request) (Result, error) {
 		FindingCounts:    result.Scan.Counts,
 		FindingDigests:   digests,
 		Restricted:       result.Scan.RestrictedContext,
-		Acknowledged:     req.Acknowledged && !req.Unattended,
+		Acknowledged:     req.Acknowledged && !req.Unattended && !AgentProcess(),
 		Unattended:       req.Unattended,
 		Unknowns:         unknowns,
 		RuleID:           decision.RuleID,
@@ -223,7 +223,9 @@ func decisionRefusal(req Request, result Result) error {
 	case privacy.DecisionRequireAck:
 		// A background run can never manufacture human consent. An explicit
 		// acknowledgement is honored only on an interactive launch.
-		if !req.Unattended && req.Acknowledged {
+		// A process inside an agent run or plugin is not a human either: its
+		// --privacy-ack flag or env is ignored (it used to be honored).
+		if !req.Unattended && !AgentProcess() && req.Acknowledged {
 			return nil
 		}
 		return &Refusal{Result: result, AckRequired: !req.Unattended}
