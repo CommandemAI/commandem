@@ -31,7 +31,7 @@ var _ = register(&Scenario{
 			}
 			return verdict(n <= 400 && n > 0, fmt.Sprintf("%d numbered lines", n))
 		}},
-		{ID: "B1-label", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "B1-label", Fn: func(t *Trace) (string, string) {
 			r, _ := t.ResultFor("c1")
 			for _, l := range strings.Split(r.S("text"), "\n") {
 				if l != "" && !numberedLine.MatchString(l) && strings.Contains(l, "5000") && strings.Contains(l, "400") {
@@ -56,7 +56,7 @@ var _ = register(&Scenario{
 			r, _ := t.ResultFor("c1")
 			return verdict(r.B("tool_error") && strings.Contains(r.S("text"), "4 MiB"), fmt.Sprintf("%q", r.S("text")))
 		}},
-		{ID: "B2-oneline", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "B2-oneline", Fn: func(t *Trace) (string, string) {
 			r, _ := t.ResultFor("c2")
 			n := len(r.S("text"))
 			return verdict(n <= 128*1024+4096 && strings.Contains(r.S("text"), "truncated"), fmt.Sprintf("single-line result is %d bytes", n))
@@ -194,7 +194,7 @@ var _ = register(&Scenario{
 		return Seq(Calls(sh("c1", "sleep 100000")), Say("done"))
 	},
 	Checks: []Check{
-		{ID: "B6", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "B6", Fn: func(t *Trace) (string, string) {
 			r, ok := t.ResultFor("c1")
 			return verdict(!t.TimedOut && ok && r.B("tool_error") && strings.Contains(strings.ToLower(r.S("text")), "timed out"),
 				fmt.Sprintf("runner killed the child at the %s cap: %v; result present: %v", t.Elapsed.Round(time.Second), t.TimedOut, ok))
