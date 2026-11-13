@@ -4,6 +4,10 @@ import SwiftUI
 struct FleetUsageEnvelope: Decodable, Equatable {
     let schema_version: Int
     let rows: [FleetUsageRow]
+    // Additive (usage --fleet): present on the cache-only read.
+    var cache: FleetUsageCache? = nil
+    var lanes_at_limit: [FleetLanesAtLimit]? = nil
+    var lanes_at_limit_status: String? = nil
 }
 struct FleetUsageRow: Decodable, Equatable {
     let provider: String
@@ -18,6 +22,9 @@ struct FleetUsageRow: Decodable, Equatable {
     var freshness: Int? = nil
     let source: String
     var console_url: String? = nil
+    // Additive wire fields; read them through limitState / cacheState.
+    var limit_state: String? = nil
+    var cache_state: String? = nil
 }
 
 enum UsageWidgetDocument {

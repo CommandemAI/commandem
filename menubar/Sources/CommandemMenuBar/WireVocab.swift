@@ -91,6 +91,16 @@ enum ChatLaneStateVocab: String, CaseIterable {
     case awaitingApproval = "awaiting-approval"
 }
 
+/// `usage --fleet` row limit_state. The thresholds live in Go.
+enum UsageLimitStateVocab: String, CaseIterable {
+    case ok, near, at, unknown
+}
+
+/// `usage --fleet --cached` cache_state, per row and for the report.
+enum UsageCacheStateVocab: String, CaseIterable {
+    case fresh, stale, empty
+}
+
 enum AutonomyTierVocab: String, CaseIterable {
     case standard, guarded
     case guardedWeb = "guarded-web"
