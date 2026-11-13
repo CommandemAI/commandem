@@ -146,7 +146,11 @@ func privateDemoLoad(c privatedemo.Config) (*privateDemoData, error) {
 			}
 			allowed := agents.AgentRun{RunID: run.RunID, Project: run.Project, Task: run.Task,
 				Mode: "plan", Phase: agents.Queued, Unattended: true, EnqueuedAt: run.EnqueuedAt}
-			if !reflect.DeepEqual(*run, allowed) {
+			// Link metadata (base project, binary stamp, ...) is stamped centrally on
+			// every stored run and carries no task content: ignore it in the comparison.
+			cp := *run
+			cp.RunLinks = agents.RunLinks{}
+			if !reflect.DeepEqual(cp, allowed) {
 				return nil, errors.New("private_demo_unsafe_queue")
 			}
 			ids[run.RunID] = true
