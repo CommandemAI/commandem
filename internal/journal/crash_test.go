@@ -4,11 +4,15 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -19,7 +23,7 @@ import (
 
 func child(ctx context.Context, mode string, j *Journal, count int, extra ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, os.Args[0])
-	cmd.Env = append(os.Environ(), "JOURNAL_TEST_HELPER="+mode, "JOURNAL_TEST_DIR="+j.Dir, "JOURNAL_TEST_COUNT="+strconv.Itoa(count))
+	cmd.Env = append(os.Environ(), "JOURNAL_TEST_HELPER="+mode, "JOURNAL_TEST_DIR="+j.Dir, "JOURNAL_TEST_COUNT="+strconv.Itoa(count), "JOURNAL_TEST_NOW="+j.clock().Format(time.RFC3339Nano))
 	cmd.Env = append(cmd.Env, extra...)
 	return cmd
 }
@@ -70,7 +74,7 @@ func TestCrashMidAppend(t *testing.T) {
 	}
 	for _, cut := range []int{1, -2, -1} {
 		t.Run(fmt.Sprint(cut), func(t *testing.T) {
-			j := fixture(t)
+			j := enabledFixture(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			cmd := child(ctx, "crash", j, 50, "JOURNAL_TEST_CUT="+strconv.Itoa(cut))
@@ -95,7 +99,8 @@ func TestCrashMidAppend(t *testing.T) {
 				t.Fatalf("crash seam failed to leave exactly one unterminated fragment: invalid=%d tail=%d", invalid, tail)
 			}
 			originalTail := int64(tail)
-			fragmentStart := int64(len(contents(t, j.segmentPath()))) - originalTail
+			rawBefore := contents(t, j.segmentPath())
+			fragmentStart := int64(len(rawBefore)) - originalTail
 			seen := map[string]bool{}
 			for _, e := range before {
 				seen[e.ID] = true
@@ -105,6 +110,57 @@ func TestCrashMidAppend(t *testing.T) {
 					t.Errorf("acknowledged id %s lost", id)
 				}
 			}
+			checkpointBefore := contents(t, j.checkpointPath())
+			if _, err = j.Append(context.Background(), event(t)); !errors.Is(err, ErrUnpublishedBatch) {
+				t.Fatalf("unpublished suffix was accepted/discarded implicitly: %v", err)
+			}
+			if !bytes.Equal(rawBefore, contents(t, j.segmentPath())) || !bytes.Equal(checkpointBefore, contents(t, j.checkpointPath())) {
+				t.Fatal("refused append changed source/publication")
+			}
+			scanned := map[string]bool{}
+			_, st, scanErr := j.Scan(Cursor{}, func(_ Ref, e Event) bool {
+				if e.Type == OwnerSeen {
+					scanned[e.ID] = true
+				}
+				return true
+			})
+			if !errors.Is(scanErr, ErrUnpublishedBatch) || len(scanned) != 50 || st.UnpublishedBytes != originalTail {
+				t.Fatalf("pre-repair actual Scan exposed unacknowledged bytes/lost ACKs: events=%d stats=%+v err=%v", len(scanned), st, scanErr)
+			}
+			for _, id := range acked {
+				if !scanned[id] {
+					t.Errorf("pre-repair Scan lost acknowledged id %s", id)
+				}
+			}
+			// Explicit administrative treatment on this private fixture; never inferred
+			// from a reader or silently performed by the next Append.
+			t.Setenv("COMMANDEM_AGENT_RUN", "")
+			t.Setenv("COMMANDEM_PLUGIN", "")
+			repairCtx, repairCancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer repairCancel()
+			result, err := j.Repair(repairCtx, false)
+			if err != nil || !result.Changed || len(result.Actions) != 1 {
+				t.Fatalf("explicit repair failed: %+v %v", result, err)
+			}
+			action := result.Actions[0]
+			if !action.Applied || action.Start != fragmentStart || action.End != int64(len(rawBefore)) {
+				t.Fatalf("repair preserved wrong range: %+v", action)
+			}
+			digest := sha256.Sum256(rawBefore[fragmentStart:])
+			if action.SHA256 != hex.EncodeToString(digest[:]) {
+				t.Fatalf("quarantine receipt digest differs from exact suffix: %+v", action)
+			}
+			artifact := filepath.Join(filepath.Dir(j.Dir), filepath.Base(j.Dir)+".quarantine", action.Artifact)
+			preserved, err := os.ReadFile(artifact)
+			if err != nil || !bytes.Equal(preserved, rawBefore[fragmentStart:]) {
+				t.Fatalf("quarantine lost/changed unacknowledged bytes: %q %v", preserved, err)
+			}
+			if fi, err := os.Stat(artifact); err != nil || fi.Mode().Perm() != 0600 {
+				t.Fatalf("quarantine not private: %v %v", fi, err)
+			}
+			if !bytes.Equal(contents(t, j.segmentPath()), rawBefore[:fragmentStart]) {
+				t.Fatal("repair changed the acknowledged prefix")
+			}
 			if _, err = j.Append(context.Background(), event(t)); err != nil {
 				t.Fatal(err)
 			}
@@ -112,53 +168,47 @@ func TestCrashMidAppend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			business, torn := 0, 0
-			for _, e := range after {
-				if e.Type == OwnerSeen {
-					business++
-				}
-				if e.Type == TornTail {
-					torn++
-					var p struct{ Offset, Bytes int64 }
-					if json.Unmarshal(e.Payload, &p) != nil {
-						t.Error("invalid torn-tail metadata")
-					}
-					if p.Bytes != originalTail || p.Offset != fragmentStart {
-						t.Errorf("torn range offset=%d bytes=%d, want offset=%d bytes=%d", p.Offset, p.Bytes, fragmentStart, originalTail)
-					}
-				}
-			}
+			business := 0
 			seenAfter := map[string]bool{}
 			for _, e := range after {
 				seenAfter[e.ID] = true
+				if e.Type == OwnerSeen {
+					business++
+				}
 			}
 			for _, id := range acked {
 				if !seenAfter[id] {
 					t.Errorf("repair suppressed acknowledged id %s", id)
 				}
 			}
-			if business != 51 {
-				t.Errorf("next complete event glued/lost: %d business events, want51", business)
+			if business != 51 || invalid != 0 || tail != 0 {
+				t.Fatalf("post-repair physical records: business=%d invalid=%d tail=%d", business, invalid, tail)
 			}
-			if torn != 1 {
-				t.Errorf("torn explanations=%d, want1", torn)
+			final := map[string]bool{}
+			_, _, err = j.Scan(Cursor{}, func(_ Ref, e Event) bool {
+				if e.Type == OwnerSeen {
+					final[e.ID] = true
+				}
+				return true
+			})
+			if err != nil || len(final) != 51 {
+				t.Fatalf("post-repair actual Scan: events=%d err=%v", len(final), err)
 			}
-			if tail != 0 {
-				t.Errorf("next append left %d trailing bytes", tail)
+			for _, id := range acked {
+				if !final[id] {
+					t.Errorf("post-repair Scan lost acknowledged id %s", id)
+				}
 			}
-			wantInvalid := 1
-			if cut == -1 {
-				wantInvalid = 0
+			if report := j.Verify(); report.HasSevere() || report.Count("invalid_unexplained") != 0 {
+				t.Fatalf("post-repair Verify not intact: %+v", report)
 			}
-			if invalid != wantInvalid {
-				t.Errorf("raw invalid fragment count=%d want%d (valid unterminated JSON is suppressed by its explanation)", invalid, wantInvalid)
-			}
+
 		})
 	}
 }
 func killSample(t *testing.T, bad bool) (acked, missing int) {
 	t.Helper()
-	j := fixture(t)
+	j := enabledFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	mode := "stream"

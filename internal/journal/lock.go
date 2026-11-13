@@ -3,7 +3,6 @@ package journal
 import (
 	"context"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"time"
@@ -51,55 +50,29 @@ func (j *Journal) lockMode(ctx context.Context, create bool) (func(), error) {
 		return nil, fmt.Errorf("%w: sentinel mode is %04o; require a regular file with private mode 0600 (left unchanged)", ErrLockUnavailable, info.Mode().Perm())
 	}
 	start := time.Now()
-	deadline := time.NewTimer(budget)
-	defer deadline.Stop()
-	attempts := 0
-	for {
-		if err = ctx.Err(); err != nil {
-			_ = f.Close()
-			return nil, err
-		}
-		attempts++
-		ok, err := j.fs().tryLock(f)
-		if err != nil {
-			_ = f.Close()
-			return nil, fmt.Errorf("%w: flock: %v", ErrLockUnavailable, err)
-		}
-		if ok {
-			// A lock on a removed/replaced inode is not this namespace's lock.
-			nowInfo, pathErr := os.Lstat(path)
-			if pathErr != nil || !nowInfo.Mode().IsRegular() || nowInfo.Mode().Perm() != 0600 || !os.SameFile(info, nowInfo) {
-				_ = j.fs().unlock(f)
-				_ = f.Close()
-				return nil, fmt.Errorf("%w: sentinel identity changed while acquiring (no journal write)", ErrLockUnavailable)
-			}
-			if err := ctx.Err(); err != nil {
-				_ = j.fs().unlock(f)
-				_ = f.Close()
-				return nil, err
-			}
-			if time.Since(start) >= budget {
-				_ = j.fs().unlock(f)
-				_ = f.Close()
-				return nil, fmt.Errorf("%w: late acquisition after %d attempts in %s", ErrLockBusy, attempts, time.Since(start).Round(time.Millisecond))
-			}
-			return func() {
-				_ = j.fs().unlock(f)
-				_ = f.Close()
-
-			}, nil
-		}
-		delay := time.NewTimer(time.Duration(5+rand.IntN(21)) * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			delay.Stop()
-			_ = f.Close()
-			return nil, ctx.Err()
-		case <-deadline.C:
-			delay.Stop()
-			_ = f.Close()
-			return nil, fmt.Errorf("%w: %d attempts in %s", ErrLockBusy, attempts, time.Since(start).Round(time.Millisecond))
-		case <-delay.C:
-		}
+	// Blocking flock queues in the kernel instead of repeatedly losing a
+	// nonblocking race. Its cancellation semantics must be calibrated on the
+	// supported kernel before this path is adopted.
+	if err := j.acquireBlocking(ctx, path, f, budget, start); err != nil {
+		// acquireBlocking owns f on every error, including unresolved timeouts.
+		return nil, err
 	}
+	// A lock on a removed/replaced inode is not this namespace's lock.
+	nowInfo, pathErr := os.Lstat(path)
+	if pathErr != nil || !nowInfo.Mode().IsRegular() || nowInfo.Mode().Perm() != 0600 || !os.SameFile(info, nowInfo) {
+		_ = j.fs().unlock(f)
+		_ = f.Close()
+		return nil, fmt.Errorf("%w: sentinel identity changed while acquiring (no journal write)", ErrLockUnavailable)
+	}
+	if err := ctx.Err(); err != nil {
+		_ = j.fs().unlock(f)
+		_ = f.Close()
+		return nil, err
+	}
+	if time.Since(start) >= budget {
+		_ = j.fs().unlock(f)
+		_ = f.Close()
+		return nil, fmt.Errorf("%w: late acquisition in %s", ErrLockBusy, time.Since(start).Round(time.Millisecond))
+	}
+	return func() { _ = j.fs().unlock(f); _ = f.Close() }, nil
 }

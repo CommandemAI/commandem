@@ -137,10 +137,13 @@ func (f *countingFile) Sync() error {
 	return f.appendFile.Sync()
 }
 func TestBatchIsOneWriteOneSync(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	ops := j.fs()
 	open := ops.openFile
 	writes, syncs := 0, 0
+	metadataPublishes := 0
+	publish := ops.writeCheckpoint
+	ops.writeCheckpoint = func(path string, raw []byte) error { metadataPublishes++; return publish(path, raw) }
 	ops.openFile = func(p string, flags int, m os.FileMode) (appendFile, error) {
 		f, err := open(p, flags, m)
 		if err != nil {
@@ -156,12 +159,15 @@ func TestBatchIsOneWriteOneSync(t *testing.T) {
 	if writes != 1 || syncs != 1 {
 		t.Errorf("batch operations writes=%d syncs=%d, want one each", writes, syncs)
 	}
+	if metadataPublishes != 1 {
+		t.Errorf("metadata publication calls=%d, want one separately from data Sync", metadataPublishes)
+	}
 	if len(refs) != 2 || refs[0].Offset <= 0 || refs[1].Offset <= refs[0].Offset {
 		t.Errorf("header/record offsets lost: %+v", refs)
 	}
 }
 func TestShortWriteRollsBack(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +192,7 @@ func TestShortWriteRollsBack(t *testing.T) {
 	}
 }
 func TestSyncErrorNamesPossiblyPersistedBytes(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	ops := j.fs()
 	open := ops.openFile
 	writes, syncs := 0, 0

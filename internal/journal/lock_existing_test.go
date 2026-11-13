@@ -25,7 +25,7 @@ func TestAuditExistingLockNeverCreatesSentinel(t *testing.T) {
 	}
 }
 func TestAuditExistingLockUsesNoCreateFlagsAndLeavesBytesAlone(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)
 	}

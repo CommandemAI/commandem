@@ -60,6 +60,13 @@ func helper(mode string) int {
 		return 23
 	}
 	j := &Journal{Dir: dir, AdmitSubject: ownedSubjectAdmission}
+	if raw := os.Getenv("JOURNAL_TEST_NOW"); raw != "" {
+		when, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			return 31
+		}
+		j.now = func() time.Time { return when }
+	}
 	count, err := strconv.Atoi(os.Getenv("JOURNAL_TEST_COUNT"))
 	if err != nil || count < 1 || count > 10000 {
 		return 24
@@ -69,7 +76,36 @@ func helper(mode string) int {
 		prefix = "writer"
 	}
 	if os.Getenv("JOURNAL_TEST_SPLIT") == "1" {
-		testFileRoute(j, 0, true, os.Getenv("JOURNAL_TEST_NO_LOCK") == "1")
+		noLock := os.Getenv("JOURNAL_TEST_NO_LOCK") == "1"
+		if os.Getenv("JOURNAL_TEST_SPLIT_BARRIER") == "1" {
+			if mode != "append" || !noLock {
+				return 32
+			}
+			// stdin/stdout are private pipes to this helper's own test parent. No
+			// files, production environment gate or cross-process store is added.
+			exchange := func(phase string) error {
+				token := byte('R')
+				if phase == "half" {
+					token = 'H'
+				} else if phase != "ready" {
+					return fmt.Errorf("unknown split phase")
+				}
+				if _, err := fmt.Fprintf(os.Stdout, "JOURNAL_SPLIT_BARRIER %s %s\n", prefix, phase); err != nil {
+					return err
+				}
+				var got [1]byte
+				if _, err := io.ReadFull(os.Stdin, got[:]); err != nil {
+					return err
+				}
+				if got[0] != token {
+					return fmt.Errorf("wrong split phase release")
+				}
+				return nil
+			}
+			testFileRoute(j, 0, true, true, exchange)
+		} else {
+			testFileRoute(j, 0, true, noLock)
+		}
 	}
 	for i := 1; i <= count; i++ {
 		id, err := newID()
