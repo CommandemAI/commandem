@@ -48,8 +48,11 @@ var knownPrefs = []struct {
 		Key: "privacy_owner_messages",
 		Desc: "how the privacy gate treats personal data in YOUR OWN chat messages: label (default; sent with a " +
 			"content-free label and a receipt), ask (acknowledge once per matched value), block (refused). " +
-			"`prefs privacy_owner_messages <value> <project>` sets one project. Credentials, strict mode and " +
-			"confidential/restricted projects are refused whatever it says. `privacy show` states the effective rule.",
+			"`prefs privacy_owner_messages <value> <project>` sets one project. Credentials are refused whatever " +
+			"it says, and so is strict mode with a provider that is neither local nor no-training. It does not " +
+			"apply in a confidential or restricted project: there the provider posture decides (satisfied: sent " +
+			"with a label and a receipt; not satisfied: refused). " +
+			"`privacy show` states the effective rule.",
 		Valid: []string{"label", "ask", "block"},
 	},
 	{
@@ -57,8 +60,10 @@ var knownPrefs = []struct {
 		Desc: "how the privacy gate treats personal data in text you did NOT write (relayed notes, automatic turns, " +
 			"agents, unknown clients) and in every unattended run: label (default; sent, logged on a receipt), " +
 			"ask (refused until you acknowledge it in a watched chat; an unattended run is refused), block (refused). " +
-			"`prefs privacy_other_messages <value> <project>` sets one project. Credentials, strict mode and " +
-			"confidential/restricted projects are refused whatever it says.",
+			"`prefs privacy_other_messages <value> <project>` sets one project. Credentials are refused whatever " +
+			"it says, and so is strict mode with a provider that is neither local nor no-training. It does not " +
+			"apply in a confidential or restricted project: there the provider posture decides (satisfied: sent " +
+			"with a label and a receipt; not satisfied: refused).",
 		Valid: []string{"label", "ask", "block"},
 	},
 	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},

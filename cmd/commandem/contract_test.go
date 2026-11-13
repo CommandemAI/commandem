@@ -135,8 +135,8 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "chat_privacy_authorship", authorship, v.ChatPrivacyAuthorship)
 	assertSetEqual(t, "privacy_trigger_kinds", privacygate.TriggerKinds, v.PrivacyTriggerKinds)
 	assertSetEqual(t, "privacy_owner_messages_rules", []string{privacygate.RuleLabel, privacygate.RuleAsk, privacygate.RuleBlock}, v.PrivacyOwnerRules)
-	assertSetEqual(t, "privacy_rule_sources", []string{privacygate.SourceDefault, privacygate.SourceGlobal, privacygate.SourceProject}, v.PrivacyRuleSources)
-	assertSetEqual(t, "privacy_rule_ids", []string{privacygate.RowOwnerLabel, privacygate.RowOwnerAsk, privacygate.RowOwnerBlock, privacygate.RowCoveredValue, privacygate.RowLogOnly, privacygate.RowOtherAsk, privacygate.RowOtherBlock}, v.PrivacyRuleIDs)
+	assertSetEqual(t, "privacy_rule_sources", []string{privacygate.SourceDefault, privacygate.SourceGlobal, privacygate.SourceProject, privacygate.SourceClassification}, v.PrivacyRuleSources)
+	assertSetEqual(t, "privacy_rule_ids", []string{privacygate.RowOwnerLabel, privacygate.RowOwnerAsk, privacygate.RowOwnerBlock, privacygate.RowCoveredValue, privacygate.RowLogOnly, privacygate.RowOtherAsk, privacygate.RowOtherBlock, privacygate.RowPostureLabel}, v.PrivacyRuleIDs)
 	assertSetEqual(t, "privacy_decision_causes", []string{
 		string(privacydata.CauseSatisfied), string(privacydata.CauseCredential), string(privacydata.CauseMinimumPosture),
 		string(privacydata.CauseClassificationPosture), string(privacydata.CauseRestrictedContext),
