@@ -211,7 +211,7 @@ Unified review inbox: ONE urgency-ranked list of everything fleet-wide that need
 | `--kind` | Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict. |
 | `--next` | Navigation only: print the next item waiting on you, in Home order, as "2 of 7: why". --json adds every row, per-source status (a failed source is named, never read as empty) and muted_count. Nothing is approved, dismissed or run. |
 | `--no-prs` | Skip the GitHub PR fan-out (no network; approvals + runs only). |
-| `--since` | Recency window for finished runs (Go duration; default 48h). |
+| `--since` | Recency window for successful runs and failure notifications (Go duration; default 48h); unseen failed/stopped runs remain until acknowledged. |
 | `--swarm` | Filter to one swarm's runs/items; id, id prefix or name. |
 
 ### `commandem limits [test|set] [<project>]`
@@ -1420,7 +1420,7 @@ List queued/in-flight/finished runner runs.
 | `--json` | Emit machine-readable JSON. |
 | `--md` | With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run). |
 | `--period` | With --receipts: only include receipts finished within this lookback (e.g. 7d, 30d, 168h). Empty = all time. |
-| `--prune` | Drop terminal runs (done/failed/killed) - in-flight kept - then list. |
+| `--prune` | Prune reviewed/successful terminal history; retain unseen failed/stopped runs and in-flight work, then list. |
 | `--receipts` | List recent finished-run receipts (cost/duration/reason/branch) instead of the queue. |
 | `--repair-caps` | Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start. |
 | `--run` | Show exactly this local run, including its full plan (no fleet pull). With --json: {"run": {...}}. |

@@ -61,6 +61,7 @@ type observeReference struct {
 }
 
 type observeSignal struct {
+	ReviewPending       *bool      `json:"review_pending,omitempty"`
 	Tier                int        `json:"tier"`
 	Fix                 observeFix `json:"fix"`
 	UsedPct             *float64   `json:"used_pct,omitempty"`
@@ -144,6 +145,9 @@ type observeDelta struct {
 // observeNeedsAction is the producer-owned business rule. Consumers may age
 // out an event locally, but must not independently regrade current signals.
 func observeNeedsAction(s observeSignal) bool {
+	if s.ReviewPending != nil && !*s.ReviewPending {
+		return false
+	}
 	return !s.Stale && (s.Severity == "critical" || s.Severity == "warning") &&
 		s.Kind != "project-health" && s.State != "unknown"
 }
@@ -160,6 +164,9 @@ const (
 // was not rechecked) from "this event has aged out". Kinds not listed are
 // live state and are never stale.
 func observeClassOf(s observeSignal) observeClass {
+	if s.ReviewPending != nil && *s.ReviewPending {
+		return observeLive
+	}
 	switch s.Kind {
 	case "service", "capacity", "project-health":
 		return observeCondition
@@ -486,6 +493,7 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 	if err != nil {
 		return nil, err
 	}
+	reviews, reviewErr := reviewState()
 	var out []observeSignal
 	quotaIndex := make(map[string]int)
 	for _, run := range store.ListRuns() {
@@ -557,7 +565,16 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 				freshUntil = observed.Add(observeRunEventWindow)
 			}
 		}
+		var pending *bool
+		if run.Phase == agents.Failed || run.Phase == agents.Killed {
+			p := reviewErr != nil || !reviews.Reviewed(run.RunID)
+			pending = &p
+			if p {
+				freshUntil = now.Add(observeSourceTTL("runs"))
+			}
+		}
 		signal := observeSignal{
+			ReviewPending: pending, Reason: run.Reason,
 			ID: "run:" + run.RunID, Source: "runs", Kind: "run", State: string(run.Phase), Severity: severity,
 			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: freshUntil, AgeUnknown: ageUnknown,
 			Project: run.Project, Agent: run.Agent, Provider: run.Agent, Account: run.Account,
@@ -581,7 +598,7 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		}
 		out = append(out, signal)
 	}
-	return out, nil
+	return out, reviewErr
 }
 
 func observeRunActions(run *agents.AgentRun) []string {
@@ -636,6 +653,7 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 	}
 	runs, nodeErrors := fleet.FetchRuns(ctx, nodes)
 	out := make([]observeSignal, 0, len(nodes)+len(runs))
+	reviews, reviewErr := reviewState()
 	runsByNode := map[string]int{}
 	for _, run := range runs {
 		runsByNode[run.Node]++
@@ -644,8 +662,14 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 		if run.Phase == string(agents.Failed) {
 			severity = "critical"
 		}
+		var pending *bool
+		if run.Phase == string(agents.Failed) || run.Phase == string(agents.Killed) {
+			p := reviewErr != nil || !reviews.Reviewed(id)
+			pending = &p
+		}
 		out = append(out, observeSignal{
-			ID: "fleet-run:" + id, Source: "fleet", Kind: "run", State: run.Phase, Severity: severity,
+			ReviewPending: pending,
+			ID:            "fleet-run:" + id, Source: "fleet", Kind: "run", State: run.Phase, Severity: severity,
 			Summary: run.Task, Evidence: "reported by node " + run.Node, ObservedAt: signalTime(run.StartedAt, now),
 			FreshUntil: now.Add(observeSourceTTL("fleet")), Project: run.Project, Node: run.Node,
 			CorrelationKey: "node:" + run.Node,
@@ -665,7 +689,7 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 			References: signalRefs(observeReference{Kind: "node", ID: node.Name, URL: node.BaseURL}), Actions: signalActions("open"),
 		})
 	}
-	return out, nil
+	return out, reviewErr
 }
 
 func collectCapacitySignals(ctx context.Context, now time.Time) ([]observeSignal, error) {
