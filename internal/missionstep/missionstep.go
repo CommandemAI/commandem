@@ -614,7 +614,9 @@ func gatherEvidence(in Input, refStr string) evidence {
 		// adds the approved mark. missiongrade.Trust decides the word.
 		f.BaseRejected = true
 		f.Outcome = verifier.Outcome(verdictOutcome(item.Verdict.Reason))
-		// A lane verdict stores no commit ids; the lane branch names the work.
+		// The integrator writes "baseline commit <sha>" as the first line of
+		// the base arm's output; the lane branch names the work.
+		f.BaseRef = baselineCommit(item.Verdict.BaseOutput)
 		if item.Lane.Branch != "" {
 			f.WorkRef = "branch " + item.Lane.Branch
 		}
@@ -625,6 +627,16 @@ func gatherEvidence(in Input, refStr string) evidence {
 		case verifier.PassedUnapproved:
 			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; the check is not approved")
 		default:
+			// No verifier tag: nothing upstream told a failing check apart
+			// from one that could not start. Apply the verifier's own test
+			// to the recorded base arm before calling it red.
+			if code, bad := baseArmCouldNotRun(item.Verdict.BaseGate); bad {
+				f.BaseRejected = false
+				f.Observed = missiongrade.ObservedCouldNotRun
+				f.Detail = fmt.Sprintf("the base arm exited %d, so the check did not run there and was never seen to fail", code)
+				ev.reasons = append(ev.reasons, fmt.Sprintf("%s: base arm exited %d; the check could not run on the unchanged baseline", context, code))
+				break
+			}
 			f.Observed = missiongrade.ObservedPassed
 			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; no verifier outcome is recorded")
 		}
@@ -632,6 +644,42 @@ func gatherEvidence(in Input, refStr string) evidence {
 	}
 
 	return ev
+}
+
+// baseArmCouldNotRun reports an executable base-arm check that was recorded
+// rejected but whose exit code says the command never ran: 126 (found, not
+// executable), 127 (not found) or negative (killed by a signal). A timeout or
+// a start error is already recorded as an infrastructure error, not rejected.
+//
+// Trigger: branch audit 2026-11-13. A lane verdict written before the
+// verifier tagged outcomes (2026-11-05) could hold a base check with status
+// rejected and exit 127, and operationVerdictProblem accepted it as red.
+func baseArmCouldNotRun(base *gatecontract.GateResult) (int, bool) {
+	if base == nil {
+		return 0, false
+	}
+	for _, claim := range base.Claims {
+		for _, check := range claim.Checks {
+			if check.ExitCode == nil || check.Status != gatecontract.ResultRejected {
+				continue
+			}
+			if c := *check.ExitCode; c == 126 || c == 127 || c < 0 {
+				return c, true
+			}
+		}
+	}
+	return 0, false
+}
+
+// baselineCommit returns the short commit id from the integrator's
+// "baseline commit <sha>" first line, or "" when the output has none.
+func baselineCommit(output string) string {
+	line, _, _ := strings.Cut(output, "\n")
+	sha, ok := strings.CutPrefix(strings.TrimSpace(line), "baseline commit ")
+	if !ok || strings.ContainsAny(sha, " \t") || sha == "" {
+		return ""
+	}
+	return shortSHA(sha)
 }
 
 // missionPredatesEvidenceConvention reports whether m's own activity

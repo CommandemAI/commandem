@@ -274,3 +274,31 @@ func TestReceiptTrustAgreesWithTheCard(t *testing.T) {
 		}
 	}
 }
+
+// An untagged lane verdict (written before the verifier tagged outcomes)
+// whose base arm "rejected" only because the command could not start is not
+// red on the base: exit 126 (not executable), 127 (not found) or a negative
+// exit (killed by a signal) says nothing about the unchanged project. It
+// reads could_not_run, never verified. A tagged verdict is left to the
+// verifier, which already applied the same test.
+func TestUntaggedBaseArmThatCouldNotRunIsNotRed(t *testing.T) {
+	for _, exit := range []int{126, 127, -1} {
+		in := verdictInput(t, "")
+		item := in.VerdictByMission["demo@m-00000001"][0]
+		code := exit
+		item.Verdict.BaseGate.Claims[0].Checks[0].ExitCode = &code
+		in.VerdictByMission["demo@m-00000001"][0] = item
+		got := Derive(in)
+		if got.Trust == TrustVerified || got.TrustState != string(missiongrade.TrustStateCouldNotRun) {
+			t.Fatalf("base arm exit %d: %s/%s, want integrity_warning/could_not_run (%s)", exit, got.Trust, got.TrustState, got.KnownBy)
+		}
+		if !strings.Contains(got.KnownBy, "base arm exited") {
+			t.Errorf("base arm exit %d: known_by %q does not name the base arm exit", exit, got.KnownBy)
+		}
+	}
+	// An ordinary failing exit on the base stays red, so the pass is verified.
+	in := verdictInput(t, "")
+	if got := Derive(in); got.TrustState != string(missiongrade.TrustStateVerified) {
+		t.Fatalf("base arm exit 1: %s, want verified", got.TrustState)
+	}
+}
