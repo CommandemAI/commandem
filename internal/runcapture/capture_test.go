@@ -41,9 +41,15 @@ type fx struct {
 }
 
 // newFx: a repo with one commit and a linked worktree on polaris/x/work.
-func newFx(t *testing.T, prep func(repo string)) *fx {
+func newFx(t *testing.T, prep func(repo string)) *fx { return newFxIn(t, t.TempDir(), prep) }
+
+// newFxIn is newFx with the repository and the worktree under root.
+func newFxIn(t *testing.T, root string, prep func(repo string)) *fx {
 	t.Helper()
-	repo, _ := filepath.EvalSymlinks(t.TempDir())
+	_ = os.MkdirAll(root, 0o755)
+	repo, _ := filepath.EvalSymlinks(root)
+	repo = filepath.Join(repo, "repo")
+	_ = os.MkdirAll(repo, 0o755)
 	g(t, repo, "init", "-q", "-b", "main")
 	_ = os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644)
 	g(t, repo, "add", "a.txt")
@@ -51,7 +57,7 @@ func newFx(t *testing.T, prep func(repo string)) *fx {
 		prep(repo)
 	}
 	g(t, repo, "commit", "-qm", "base")
-	tree := filepath.Join(t.TempDir(), "tree")
+	tree := filepath.Join(filepath.Dir(repo), "tree")
 	g(t, repo, "worktree", "add", "-q", "-b", "polaris/x/work", tree)
 	tree, _ = filepath.EvalSymlinks(tree)
 	anchor, err := AnchorOf(filepath.Join(repo, ".git"))
@@ -283,6 +289,7 @@ func TestAgentHistoryKeptOnlyWhenLinearAndNew(t *testing.T) {
 	g(t, f.tree, "add", "-A")
 	g(t, f.tree, "commit", "-qm", "agent two")
 	f.write(t, "dirty.txt", "uncommitted\n")
+	f.in.RunStart = time.Now().Add(-time.Minute)
 	res, err := Capture(context.Background(), f.in)
 	if err != nil {
 		t.Fatal(err)
@@ -305,6 +312,7 @@ func TestAgentHistoryKeptOnlyWhenLinearAndNew(t *testing.T) {
 	g(t, f2.repo, "checkout", "-q", "main")
 	g(t, f2.repo, "update-ref", "refs/heads/"+f2.branch, secret)
 	f2.write(t, "b.txt", "b\n")
+	f2.in.RunStart = time.Now().Add(-time.Minute)
 	res, err = Capture(context.Background(), f2.in)
 	if err != nil {
 		t.Fatal(err)
@@ -526,5 +534,45 @@ func TestAnOwnersOlderDanglingCommitIsNotAgentHistory(t *testing.T) {
 	res, err = Capture(context.Background(), f2.in)
 	if err != nil || !res.History.Kept {
 		t.Fatalf("a commit made during the run must be kept: %+v %v", res.History, err)
+	}
+}
+
+// Re-check F: another worktree's detached commit made DURING the run, and then
+// pointed at by the run branch, is not agent history (a detached HEAD is not a
+// ref, so reachability alone kept it).
+func TestHistoryFromAnotherWorktreesDetachedHeadIsSquashed(t *testing.T) {
+	need(t)
+	f := newFx(t, nil)
+	other := filepath.Join(t.TempDir(), "other")
+	g(t, f.repo, "worktree", "add", "-q", "--detach", other)
+	_ = os.WriteFile(filepath.Join(other, "owner.txt"), []byte("owner work\n"), 0o644)
+	g(t, other, "add", "-A")
+	g(t, other, "commit", "-qm", "owner detached work")
+	owner := g(t, other, "rev-parse", "HEAD")
+	g(t, f.repo, "update-ref", "refs/heads/"+f.branch, owner)
+	f.in.RunStart = time.Now().Add(-time.Minute)
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.History.Kept {
+		t.Fatalf("the owner's detached commit must not be kept as agent history: %+v", res.History)
+	}
+}
+
+// Re-check F: a resumed run has no start time, so its history is squashed.
+func TestResumedRunHistoryIsSquashed(t *testing.T) {
+	need(t)
+	f := newFx(t, nil)
+	f.write(t, "c1.txt", "1\n")
+	g(t, f.tree, "add", "-A")
+	g(t, f.tree, "commit", "-qm", "agent one")
+	f.in.RunStart = time.Time{}
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.History.Kept || !strings.Contains(res.History.Reason, "resumed") {
+		t.Fatalf("a resumed run's history must be squashed: %+v", res.History)
 	}
 }

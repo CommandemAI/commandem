@@ -234,3 +234,81 @@ cat
 		}
 	}
 }
+
+// --- read-denies (re-check H, I) ---
+
+func catUnderCaptureProfile(t *testing.T, path, scratch string, deny []string) error {
+	t.Helper()
+	n, a, ok := wrapCapture("/bin/cat", []string{path}, scratch, deny)
+	if !ok {
+		t.Fatal("no sandbox")
+	}
+	return exec.Command(n, a...).Run()
+}
+
+func TestReadDenyListCoversTheLocationsTheAuditFound(t *testing.T) {
+	need(t)
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", filepath.Join(home, "Library", "Application Support", "commandem"))
+	scratch := filepath.Join(home, "Library", "Application Support", "commandem", "captures", "c-x")
+	_ = os.MkdirAll(scratch, 0o755)
+	_ = os.WriteFile(filepath.Join(scratch, "own"), []byte("mine\n"), 0o600)
+	deny := credentialPaths()
+	for _, rel := range []string{
+		".claude.json", ".gemini/oauth_creds.json", ".antigravity/token", ".cursor/mcp.json", ".azure/accessTokens.json",
+		".cache/huggingface/token", ".huggingface/token", ".bash_history", ".zsh_history", ".python_history",
+		"Library/Application Support/Google/Chrome/Default/Login Data", "Library/Safari/History.db",
+		"Library/Application Support/Firefox/Profiles/p/cookies.sqlite", "Library/Application Support/Arc/StorableSidebar.json",
+		"Library/Application Support/BraveSoftware/x", "Library/Application Support/Microsoft Edge/x",
+		"Library/Cookies/Cookies.binarycookies", "Library/Mail/V10/x", "Library/Messages/chat.db",
+		"Library/Application Support/commandem/runs.json",
+		".ssh/id_ed25519", ".aws/credentials", ".netrc", ".config/gh/hosts.yml",
+	} {
+		p := filepath.Join(home, rel)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte("secret\n"), 0o600)
+		if err := catUnderCaptureProfile(t, p, scratch, deny); err == nil {
+			t.Errorf("%s was readable under the capture profile", rel)
+		}
+	}
+	other := filepath.Join(home, "Documents", "notes.txt")
+	_ = os.MkdirAll(filepath.Dir(other), 0o755)
+	_ = os.WriteFile(other, []byte("fine\n"), 0o644)
+	if err := catUnderCaptureProfile(t, other, scratch, deny); err != nil {
+		t.Errorf("an ordinary file must stay readable (the list is a deny list, not an allowlist): %v", err)
+	}
+	if err := catUnderCaptureProfile(t, filepath.Join(scratch, "own"), scratch, deny); err != nil {
+		t.Errorf("scratch inside the denied support dir must stay readable: %v", err)
+	}
+}
+
+func TestEnvFilesInThePrimaryCheckoutAreDenied(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f := newFx(t, nil)
+	_ = os.WriteFile(filepath.Join(f.repo, ".env"), []byte("KEY=1\n"), 0o600)
+	_ = os.MkdirAll(filepath.Join(f.repo, "svc", "api"), 0o755)
+	_ = os.WriteFile(filepath.Join(f.repo, "svc", "api", ".env.local"), []byte("KEY=2\n"), 0o600)
+	deny := denyPaths(f.in)
+	scratch := f.in.ScratchRoot
+	for _, p := range []string{filepath.Join(f.repo, ".env"), filepath.Join(f.repo, "svc", "api", ".env.local")} {
+		if err := catUnderCaptureProfile(t, p, scratch, deny); err == nil {
+			t.Errorf("%s was readable", p)
+		}
+	}
+	if err := catUnderCaptureProfile(t, filepath.Join(f.repo, "a.txt"), scratch, deny); err != nil {
+		t.Errorf("tracked files stay readable: %v", err)
+	}
+}
+
+func TestRunTreeUnderADeniedPathFailsWithAPlainMessage(t *testing.T) {
+	need(t)
+	home, _ := filepath.EvalSymlinks(t.TempDir())
+	t.Setenv("HOME", home)
+	f := newFxIn(t, filepath.Join(home, ".config", "gh", "proj"), nil)
+	_, err := Capture(context.Background(), f.in)
+	if err == nil || !strings.Contains(err.Error(), ".config/gh") || strings.Contains(err.Error(), "exit status 128") {
+		t.Fatalf("want a plain message naming the denied path, got %v", err)
+	}
+}
