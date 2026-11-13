@@ -35,7 +35,10 @@ type MissionStep struct {
 	TrustState string `json:"trust_state,omitempty"`
 	TrustLabel string `json:"trust_label,omitempty"`
 	KnownBy    string `json:"known_by,omitempty"`
-	RunRef     string `json:"run_ref,omitempty"`
-	ReceiptRef string `json:"receipt_ref,omitempty"`
-	LandedSHA  string `json:"landed_sha,omitempty"`
+	// CheckApproved is the optional stronger mark on a verified step: the
+	// check was also approved. It never gates Trust.
+	CheckApproved bool   `json:"check_approved,omitempty"`
+	RunRef        string `json:"run_ref,omitempty"`
+	ReceiptRef    string `json:"receipt_ref,omitempty"`
+	LandedSHA     string `json:"landed_sha,omitempty"`
 }

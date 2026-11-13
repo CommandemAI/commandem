@@ -368,15 +368,16 @@ func TestOperationVerdictDeriveAllScansLandOnceColdAndNeverWhenWarm(t *testing.T
 	}
 }
 
-// Owner decision: a check that passed but nobody approved never reads
-// verified. It reads unverified with the gate as source and a stated reason;
-// integrity_warning stays for refused, tampered and could-not-run verdicts.
+// Owner decision 2026-11-13: a check that failed on the base and passed on
+// the work reads verified whether or not anyone approved it (this reverses
+// the earlier "never reads verified"); integrity_warning stays for refused,
+// tampered and could-not-run verdicts.
 func TestOperationVerdictOutcomeTrust(t *testing.T) {
 	cases := []struct {
 		name, reason, trust, source string
 	}{
-		{"passed_unapproved reads unverified from the gate",
-			"passed_unapproved: passed a check nobody approved (verifier outcome: passed_unapproved)", TrustUnverified, SourceGate},
+		{"passed_unapproved reads verified from the gate",
+			"passed_unapproved: passed a check nobody approved (verifier outcome: passed_unapproved)", TrustVerified, SourceGate},
 		{"approved and passed reads verified",
 			"verified: an approved check passed (verifier outcome: verified)", TrustVerified, SourceGate},
 		{"tampered stays an integrity warning",

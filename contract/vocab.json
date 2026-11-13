@@ -296,7 +296,7 @@
     "project_tests",
     "none"
   ],
-  "mission_trust_states": ["verified", "passed_unapproved", "check_passed_unproven", "tampered", "could_not_run", "record_untrusted", "no_check", "not_discriminating", "needs_person", "failed", "claimed", "declared_done", "legacy", "unknown"],
+  "mission_trust_states": ["verified", "check_passed_unproven", "tampered", "could_not_run", "record_untrusted", "no_check", "not_discriminating", "needs_person", "failed", "claimed", "declared_done", "legacy", "unknown"],
   "debrief_gate_states": ["passed", "failed", "vacuous", "none", "unknown"],
   "debrief_gate_sources": ["outcome_gate", "verify_command", "verify_url", "until_command", "grade", "none", "unknown"],
   "debrief_change_states": ["known", "none", "unknown"],
