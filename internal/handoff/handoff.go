@@ -359,8 +359,8 @@ func buildLessons(project string) LessonsSection {
 	// brief.ProjectLessons is best-effort by its own doc comment (a memory
 	// read error renders no section rather than failing); this package
 	// inherits that same honest limit rather than inventing a second memory
-	// read path that could disagree with it (CLAUDE.md's "no new data
-	// source").
+	// read path that could disagree with it (the "no new data
+	// source" rule in docs/verb-index.md).
 	lessons := brief.ProjectLessons(project)
 	if len(lessons) == 0 {
 		return LessonsSection{Status: StatusEmpty, Detail: "no relevant lessons recorded for this project"}
