@@ -248,6 +248,9 @@ final class SnapshotTests: XCTestCase {
 #if DEBUG
         expected += ["26h-antigravity-models-ready.png", "26i-antigravity-setup-models.png"]
 #endif
+        // The chat look's cases: thinking timeline (streaming, settled), saved steps (collapsed, expanded,
+        // failures), the exchange hairline per look, and the agent-start row, each dark and light.
+        expected += ChatLookCohort.names
 #if DEBUG
         expected.append("03g-created-project-default-destination.png")
 #endif

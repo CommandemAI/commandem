@@ -189,9 +189,8 @@ final class MarkdownTextTests: XCTestCase {
         after
         """)
         XCTAssertEqual(segs.count, 4)
-        // The parser keeps the paragraph's trailing newline before a fence
-        // (pre-existing block content, unchanged by the merge).
-        XCTAssertEqual(plain(segs[0]), "before\n")
+        // The blank line closes the block; it is not an empty prose line.
+        XCTAssertEqual(plain(segs[0]), "before")
         guard case .code(let code, let lang) = segs[1] else { return XCTFail("expected code") }
         XCTAssertEqual(code, "func main() {}")
         XCTAssertEqual(lang, "go")

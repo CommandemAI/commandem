@@ -14,8 +14,10 @@ final class OperatorNoteIdentityTests: XCTestCase {
         suite = "OperatorNoteIdentityTests-\(UUID().uuidString)"
         defaults = ScratchDefaults(suiteName: suite)
         TestPrefsOverride.active = defaults
+        HarnessLookSwitch.note = .today // pins the legacy note card; the shipped look is in NoteThinkLookVariantTests
     }
     override func tearDown() {
+        HarnessLookSwitch.note = .shipped
         TestPrefsOverride.active = nil
         defaults.removePersistentDomain(forName: suite)
         super.tearDown()
@@ -209,6 +211,23 @@ final class OperatorNoteIdentityTests: XCTestCase {
         XCTAssertTrue(frag.string.contains("Reviewer \u{00B7} @side-lane"), frag.string)
     }
 
+    func testShippedDocumentHeaderStartsWithAnAvatarAttachmentAndRoleTitle() throws {
+        let priorNote = HarnessLookSwitch.note
+        HarnessLookSwitch.note = .shipped
+        defer { HarnessLookSwitch.note = priorNote }
+        let style = TranscriptDoc.Style(bodySize: 13, designName: "System")
+        let m = CommandemChat.ChatMessage(role: "user",
+            text: marker + "[operator from @side-lane as reviewer] looks good", automaticReason: .operatorNote)
+        let card = try XCTUnwrap(OperatorNoteCard.card(for: m))
+        let frag = TranscriptDoc.operatorNoteFragment(card, m: m, style: style, grouped: false, expanded: false)
+        let text = frag.string as NSString
+        let title = text.range(of: "Reviewer \u{00B7} @side-lane")
+        XCTAssertNotEqual(title.location, NSNotFound, frag.string)
+        let avatar = text.range(of: "\u{FFFC}")
+        XCTAssertNotEqual(avatar.location, NSNotFound, "the avatar attachment is in the header")
+        XCTAssertLessThan(avatar.location, title.location, "the avatar leads the title")
+    }
+
     // MARK: owner cards
 
     func testOwnerHeaderParsesAsOwnerCardAndAgentLabelsStayAgents() throws {
@@ -272,5 +291,17 @@ final class OperatorNoteIdentityTests: XCTestCase {
                                                      grouped: false, expanded: false)
         XCTAssertTrue(out.string.contains("Alex Rivera (you)"))
         XCTAssertTrue(out.string.contains("you \u{00B7}"))
+    }
+
+    func testShippedOwnerDocumentFragmentRendersTheOwnerTitle() throws {
+        let priorNote = HarnessLookSwitch.note
+        HarnessLookSwitch.note = .shipped
+        defer { HarnessLookSwitch.note = priorNote }
+        defaults.set("Fixture", forKey: UserProfilePrefs.nameKey)
+        let card = try XCTUnwrap(OperatorNoteCard.parse("[operator from the owner] hi"))
+        let m = CommandemChat.ChatMessage(role: "user", text: "x", automaticReason: .operatorNote)
+        let out = TranscriptDoc.operatorNoteFragment(card, m: m, style: .init(bodySize: 13, designName: "System"),
+                                                     grouped: false, expanded: false)
+        XCTAssertTrue(out.string.contains("Fixture (you)"), out.string)
     }
 }

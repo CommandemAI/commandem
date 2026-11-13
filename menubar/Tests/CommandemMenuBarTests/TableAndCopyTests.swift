@@ -118,14 +118,17 @@ final class WideTableChipTests: XCTestCase {
         let doc = TranscriptDoc.tableDoc(wideTable(), style: style, message: mid, ordinal: 2)
         let s = doc.string
         XCTAssertTrue(s.contains("Open full table"), s)
-        XCTAssertTrue(s.contains("Copy markdown"), s)
+        // One copy control (2026-11-13): the table chip, on the Open full table line.
+        XCTAssertTrue(s.contains("Copy\u{00A0}table") && !s.contains("Copy markdown"), s)
         // The links carry the ordinal + message id the dispatch re-parses.
         var found: [String] = []
         doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { v, _, _ in
             if let u = v as? URL { found.append(u.absoluteString) }
         }
         XCTAssertTrue(found.contains("commandem-msg://table-2/\(mid.uuidString)"), "\(found)")
-        XCTAssertTrue(found.contains("commandem-msg://tablecopy-2/\(mid.uuidString)"), "\(found)")
+        XCTAssertTrue(found.contains { $0.hasPrefix("commandem-chat://copyblock/") }, "\(found)")
+        // Narrow columns keep their headers whole; only the wide notes column gives way.
+        for header in ["capability", "commandem", "claude code", "vibe kanban"] { XCTAssertTrue(s.contains(header), header) }
     }
 
     func testNarrowTableGetsNoChip() {
