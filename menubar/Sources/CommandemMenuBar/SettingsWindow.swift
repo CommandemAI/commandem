@@ -762,7 +762,7 @@ struct SettingsWindowView: View {
                     set: { transcriptColourRaw = $0 })) {
                     ForEach(ChatColourLevel.selectable, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
-                Text("Calm colours who is speaking, code and results. Balanced adds tool-family marks, diff colours, a sender rail and call-outs. Vivid adds status words, numbers and zebra tables. Every colour is checked against the background, in either appearance.")
+                Text("Vivid is the default. Calm colours who is speaking, code and results. Balanced adds tool-family marks, diff colours, a sender rail and call-outs. Vivid adds status words, numbers and zebra tables. Every colour is checked against the background, in either appearance.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Wrap code in the conversation", isOn: $transcriptWrapCode)
