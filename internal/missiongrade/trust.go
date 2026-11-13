@@ -16,23 +16,28 @@ import (
 // verifier called the same evidence passed_unapproved at best. Mechanism: the
 // card had its own rule and this package had no production caller.
 //
-// The rule: verified is produced only for a verifier attempt whose outcome
-// is verified, which means the check failed on the base arm, passed on the
-// work arm and was approved (verifier spec 11 section 1). A check that passed
-// with no base arm is "check passed, not shown to discriminate". A check that
-// passed both arms' test but that nobody approved is passed_unapproved and
-// reads unverified (spec 11 VR5, spec 14 section 1.2 rule 3).
+// The rule (owner decision 2026-11-13, their selected option verbatim:
+// "Verified = fails on base, passes on work; approval optional"): verified is
+// produced for a discriminating pass, which means the check was seen to fail
+// on the unchanged base and pass on the work. Approval of the check is an
+// optional stronger mark on the same state (TrustResult.Approved, label
+// "Verified by an approved check") and never gates the word. A check that
+// passed with no base arm is "check passed, not shown to discriminate".
+//
+// This reverses the rule commit 5840a23ef shipped on this branch, which
+// required approval and read an unapproved discriminating pass as unverified
+// (spec 11 VR5, spec 14 section 1.2 rule 3). The verifier's own outcome names
+// are frozen wire values and did not change: its passed_unapproved is still
+// emitted, and is mapped here to verified without the approved mark.
 
 // TrustState is the named state behind the trust word (closed vocabulary,
 // contract/vocab.json mission_trust_states).
 type TrustState string
 
 const (
-	// TrustStateVerified: a verifier attempt ended verified.
+	// TrustStateVerified: the check failed on the unchanged base and passed
+	// on the work. Approved or not.
 	TrustStateVerified TrustState = TrustState(verifier.Verified)
-	// TrustStatePassedUnapproved: the check failed on the base arm and passed
-	// on the work arm, and nobody approved the check.
-	TrustStatePassedUnapproved TrustState = "passed_unapproved"
 	// TrustStateCheckPassedUnproven: a check passed, but no base arm ran, so
 	// nothing shows the check can fail.
 	TrustStateCheckPassedUnproven TrustState = "check_passed_unproven"
@@ -55,7 +60,7 @@ const (
 
 // AllTrustStates lists every state in the order of contract/vocab.json.
 func AllTrustStates() []string {
-	return []string{string(TrustStateVerified), string(TrustStatePassedUnapproved), string(TrustStateCheckPassedUnproven),
+	return []string{string(TrustStateVerified), string(TrustStateCheckPassedUnproven),
 		string(TrustStateTampered), string(TrustStateCouldNotRun), string(TrustStateRecordUntrusted),
 		string(TrustStateNoCheck), string(TrustStateNotDiscriminating), string(TrustStateNeedsPerson),
 		string(TrustStateFailed), string(TrustStateClaimed), string(TrustStateDeclaredDone),
@@ -112,6 +117,10 @@ type Finding struct {
 	// BaseRejected: a base arm ran and the check failed on it for a
 	// behavioural reason (the check was seen red on the unchanged project).
 	BaseRejected bool
+	// BaseRef and WorkRef name what each arm ran on (a short commit id or a
+	// branch), when the record carries it. Empty reads "commit not recorded".
+	BaseRef string
+	WorkRef string
 	// ApprovalConfirmed: the check's approval carries a proof that verifies.
 	// Always false until owner proof ships.
 	ApprovalConfirmed bool
@@ -147,6 +156,10 @@ type TrustResult struct {
 	// KnownBy says how the state is known: which check, which run, which arm.
 	// Never empty.
 	KnownBy string
+	// Approved is the optional stronger mark on a verified state: the check
+	// that discriminated was also approved (verifier outcome verified). It is
+	// never true for another state and never gates the word.
+	Approved bool
 	// Finding is the check result that decided State, nil when none did.
 	Finding *Finding
 }
@@ -160,7 +173,7 @@ var findingOrder = []TrustState{
 	TrustStateTampered, TrustStateCouldNotRun, TrustStateRecordUntrusted, TrustStateNoCheck,
 	TrustStateNotDiscriminating, TrustStateNeedsPerson,
 	TrustStateFailed,
-	TrustStatePassedUnapproved, TrustStateCheckPassedUnproven,
+	TrustStateCheckPassedUnproven,
 }
 
 // FindingState is the state one finding supports on its own.
@@ -185,14 +198,13 @@ func FindingState(f Finding) TrustState {
 		return TrustStateRecordUntrusted
 	}
 	switch f.Outcome {
-	case verifier.Verified:
+	case verifier.Verified, verifier.PassedUnapproved:
+		// Both verifier outcomes mean fails-first held: red on the base,
+		// green on the work. They differ only in approval, which is a mark
+		// (findingApproved), not a gate. Without the base arm on record the
+		// outcome word alone proves nothing.
 		if f.BaseRejected {
 			return TrustStateVerified
-		}
-		return TrustStateRecordUntrusted
-	case verifier.PassedUnapproved:
-		if f.BaseRejected {
-			return TrustStatePassedUnapproved
 		}
 		return TrustStateRecordUntrusted
 	case verifier.Tampered:
@@ -215,10 +227,10 @@ func FindingState(f Finding) TrustState {
 	switch f.Observed {
 	case ObservedPassed:
 		if f.BaseRejected {
-			// Seen red on the base arm and green on the work arm, with no
-			// approval on record: the same evidence the verifier calls
-			// passed_unapproved.
-			return TrustStatePassedUnapproved
+			// Both arms are on record (red on the base, green on the work)
+			// with no verifier outcome tag: the record is itself the
+			// discriminating evidence.
+			return TrustStateVerified
 		}
 		return TrustStateCheckPassedUnproven
 	case ObservedFailed:
@@ -241,7 +253,7 @@ func CardWord(s TrustState) string {
 	switch s {
 	case TrustStateVerified:
 		return CardVerified
-	case TrustStatePassedUnapproved, TrustStateCheckPassedUnproven, TrustStateDeclaredDone:
+	case TrustStateCheckPassedUnproven, TrustStateDeclaredDone:
 		return CardUnverified
 	case TrustStateTampered, TrustStateCouldNotRun, TrustStateRecordUntrusted, TrustStateNoCheck,
 		TrustStateNotDiscriminating, TrustStateNeedsPerson:
@@ -257,13 +269,11 @@ func CardWord(s TrustState) string {
 }
 
 // TrustStrength orders the states that say something FOR the work: verified,
-// then passed_unapproved, then check_passed_unproven, then claimed. Every
+// then check_passed_unproven, then claimed. Every
 // other state is 0. A client may use it to place a state; it grants nothing.
 func TrustStrength(s TrustState) int {
 	switch s {
 	case TrustStateVerified:
-		return 4
-	case TrustStatePassedUnapproved:
 		return 3
 	case TrustStateCheckPassedUnproven:
 		return 2
@@ -273,16 +283,15 @@ func TrustStrength(s TrustState) int {
 	return 0
 }
 
-// TrustLabel is the short plain-words name of a state.
-func TrustLabel(s TrustState, approvalConfirmed bool) string {
+// TrustLabel is the short plain-words name of a state. approved only changes
+// the verified label.
+func TrustLabel(s TrustState, approved bool) string {
 	switch s {
 	case TrustStateVerified:
-		if approvalConfirmed {
-			return "Verified by check"
+		if approved {
+			return "Verified by an approved check"
 		}
-		return "Verified by check (check approval not confirmed)"
-	case TrustStatePassedUnapproved:
-		return "Check passed, nobody approved the check"
+		return "Verified by check"
 	case TrustStateCheckPassedUnproven:
 		return "Check passed, not shown to discriminate"
 	case TrustStateTampered:
@@ -331,14 +340,17 @@ func findingKnownBy(s TrustState, f Finding) string {
 	var how string
 	switch s {
 	case TrustStateVerified:
-		how = "failed on the base arm and passed on the work arm; the check was approved"
-		if !f.ApprovalConfirmed {
-			how += " (approval not confirmed)"
+		how = "failed on base " + armRef(f.BaseRef) + ", passed on work " + armRef(f.WorkRef) + ", check " + checkRef(f.Check)
+		switch {
+		case findingApproved(f) && f.ApprovalConfirmed:
+			how += "; the check is approved"
+		case findingApproved(f):
+			how += "; the check is approved (approval not confirmed)"
+		default:
+			how += "; the check is not approved (approval is optional)"
 		}
-	case TrustStatePassedUnapproved:
-		how = "failed on the base arm and passed on the work arm; nobody approved the check"
 		if f.Outcome == "" {
-			how += " (no verifier outcome is recorded)"
+			how += " (no verifier outcome is recorded; the stored result records both arms)"
 		}
 	case TrustStateCheckPassedUnproven:
 		how = "passed on the work arm; no base arm ran, so nothing shows this check can fail"
@@ -371,6 +383,26 @@ func findingKnownBy(s TrustState, f Finding) string {
 	return out
 }
 
+// findingApproved reports the optional stronger mark: the verifier ended this
+// attempt verified, its word for an approved check that discriminated.
+func findingApproved(f Finding) bool {
+	return f.Untrusted == "" && f.BaseRejected && f.Outcome == verifier.Verified
+}
+
+func armRef(ref string) string {
+	if ref == "" {
+		return "(commit not recorded)"
+	}
+	return ref
+}
+
+func checkRef(name string) string {
+	if name == "" {
+		return "(name not recorded)"
+	}
+	return name
+}
+
 // Trust decides the trust state for one Mission. Pure.
 //
 // Order: a declared-done Mission with nothing on trunk reads declared_done (or
@@ -386,11 +418,24 @@ func Trust(in TrustInput) TrustResult {
 			"status was set to done; no commit on the default branch and no merged lane names this Mission")
 	}
 	for _, want := range findingOrder {
+		// Among findings in the same state an approved check decides, so the
+		// stronger mark is not lost behind an unapproved one.
+		pick := -1
 		for i := range in.Findings {
-			if FindingState(in.Findings[i]) == want {
-				f := in.Findings[i]
-				return trustResult(want, &f, findingKnownBy(want, f))
+			if FindingState(in.Findings[i]) != want {
+				continue
 			}
+			if pick < 0 {
+				pick = i
+			}
+			if want == TrustStateVerified && findingApproved(in.Findings[i]) {
+				pick = i
+				break
+			}
+		}
+		if pick >= 0 {
+			f := in.Findings[pick]
+			return trustResult(want, &f, findingKnownBy(want, f))
 		}
 	}
 	if in.Attempted {
@@ -424,6 +469,6 @@ func RunTrust(findings []Finding, run string) TrustResult {
 }
 
 func trustResult(s TrustState, f *Finding, knownBy string) TrustResult {
-	confirmed := f != nil && f.ApprovalConfirmed
-	return TrustResult{State: s, Card: CardWord(s), Label: TrustLabel(s, confirmed), KnownBy: knownBy, Finding: f}
+	approved := s == TrustStateVerified && f != nil && findingApproved(*f)
+	return TrustResult{State: s, Card: CardWord(s), Label: TrustLabel(s, approved), KnownBy: knownBy, Approved: approved, Finding: f}
 }
