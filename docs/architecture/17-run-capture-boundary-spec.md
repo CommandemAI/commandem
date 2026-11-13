@@ -37,7 +37,8 @@ UNTRUSTED SIDE (confined, every engine, every run tree):
   scratch `S`, no network (loopback included), no mach services. It never uses the agent's gitdir for the
   capture: `GIT_DIR=S/git` (authored by the trusted side, alternates to the primary), `GIT_WORK_TREE=R/tree`,
   `GIT_INDEX_FILE=S/index`, `TMPDIR=S/tmp`, `GIT_OPTIONAL_LOCKS=0`. Sequence:
-    read-tree <base>; update-index -q --refresh; add -A --ignore-errors; (drop gitlinks the base lacks, restore
+    copy of the run worktree's own index (and any sharedindex.<hex>) -> S/index; update-index -q --unmerged
+    --refresh; add -A --ignore-errors; (drop gitlinks the base lacks, restore
     base gitlinks); write-tree; commit-tree (throwaway, parent base); pack-objects --revs (<c> ^<base>) > S/out.pack
   Output is DATA: `out.pack`, a claimed tree id, optionally `hist.pack` + claimed agent head, new LFS objects,
   and a list of skipped nested repositories. Whatever executes (nested filters, fsmonitor) executes inside the
@@ -83,7 +84,13 @@ PROVEN
    `.git`, nested `.GIT` under a base gitlink, `* filter=evil` attribute, repo with no commit.
 3. Symlinks are stored as 120000 with the target as bytes (`leak_link -> /etc/passwd`, `outside_dir -> /etc`),
    never followed; exec bit kept; deleted file absent; ignored file absent; a staged-then-edited file is captured
-   as on disk (the agent's index state is irrelevant by construction: its index is never read) (P02C, P03).
+   as on disk, UPDATED (batch-20 re-checks 2 and 3): the capture starts from a COPY of the run worktree's own index, as the
+   owner's `git add -A` would, so staged, unstaged and committed index state, skip-worktree and assume-unchanged bits,
+   sparse state and split indexes are all handled as the owner's git handles them. The index is agent-written DATA: the
+   trusted side copies it (regular file, no symlink, capped, mtime kept) and only the confined git parses it,
+   including the snapshot listing used by verifySnapshot. There is no fallback: an index that is missing, unreadable
+   or that git cannot read refuses the capture with a plain reason and keeps the worktree. (P02C, P03 measured the
+   earlier directory-only capture.)
 4. Trusted import executes nothing from the data (P03, P07): index-pack, ls-tree, commit-tree, update-ref with
    hooks off. Control: the owner's own `reference-transaction` hook DOES fire on `git fetch <bundle>` and on
    `update-ref` when hooks are left on, so the trusted side must pass hooks off. Prefer index-pack over fetch.
@@ -96,7 +103,8 @@ PROVEN
    capturing through the owner's gitdir, and disappears. With git-lfs absent the capture fails loudly (rc 128).
    Run-tree creation: clonefile (`cp -c -R`) of the primary's `lfs/objects` gives a no-network smudge.
 7. Submodules (P05): an EMPTY starting index records an unpopulated base submodule as deleted (`D vendor/lib`).
-   The index must be seeded with `read-tree <base>`. Design trap found by probe.
+   The index must start from a real index (now the run worktree's own copy; it was `read-tree <base>` before batch-20
+   re-check 2, which lost staged state and sparse paths). Design trap found by probe.
 8. Cost trap (P06): plain `add -A` against a read-only alternate rewrote 7,972 loose objects (56 MB, 5.7 s) and a
    tree-only `pack-objects` shipped 34 MB. Unconfined control wrote 22. With `update-index --refresh` first and a
    commit-based pack: 22 objects, 78 KB pack. Mechanism (freshening an object in a read-only pack fails, so git
@@ -128,7 +136,10 @@ UNKNOWN (not probed, do not claim)
 - Where `add` runs: confined, scratch gitdir. Filters that can run: those the owner's global/system config
   defines (lfs), selected by the tree's attributes; plus anything a nested repo configures, in child processes.
   All inside the profile.
-- Dirty index, agent commits, detached HEAD, reset: irrelevant to the tree capture (it reads the directory).
+- Dirty index, agent commits, detached HEAD, reset: NOT irrelevant since batch-20 re-check 2: the tree is the run's index
+  plus `git add -A`. Staged and committed state is carried; a file marked assume-unchanged or skip-worktree, or an
+  equal-size edit with a restored modification time, is not captured (the owner's own git skips these too) and is
+  reported as a review caveat.
   Relevant only to history, which is verified data (section 2).
 - Nested repositories the agent created: not captured, listed in `Result.Skipped`, shown in Debrief
   ("not captured: nested repository at sub/"). Today they fail the run as tampering.

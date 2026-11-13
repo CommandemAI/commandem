@@ -1,8 +1,12 @@
 package runcapture
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha1"
+	"encoding/binary"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +64,88 @@ func dWrite(dir, rel, body string) {
 	_ = os.MkdirAll(filepath.Dir(p), 0o755)
 	_ = os.WriteFile(p, []byte(body), 0o644)
 }
+
+func dIdx(t *testing.T, h, tree string) string {
+	return dMust(t, h, tree, "rev-parse", "--path-format=absolute", "--git-path", "index")
+}
+
+// dPatch rewrites the index bytes and fixes (or breaks) the trailing SHA-1.
+func dPatch(t *testing.T, idx string, fn func(b []byte) []byte, fixSum bool) {
+	t.Helper()
+	b, err := os.ReadFile(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := fn(append([]byte{}, b[:len(b)-20]...))
+	sum := sha1.Sum(body)
+	if !fixSum {
+		sum[0] ^= 0xff
+	}
+	if err := os.WriteFile(idx, append(body, sum[:]...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func dUnmerged(t *testing.T, h string, f *fx) {
+	t.Helper()
+	hash := func(body string) string {
+		p := filepath.Join(filepath.Dir(f.tree), "blob.tmp")
+		_ = os.WriteFile(p, []byte(body), 0o644)
+		return strings.TrimSpace(dMust(t, h, f.tree, "hash-object", "-w", p))
+	}
+	info := fmt.Sprintf("100644 %s 1\tc.txt\n100644 %s 2\tc.txt\n100644 %s 3\tc.txt\n", hash("one\n"), hash("two\n"), hash("three\n"))
+	c := exec.Command("git", "-C", f.tree, "update-index", "--index-info")
+	c.Env = append(os.Environ(), "HOME="+h, "GIT_CONFIG_NOSYSTEM=1")
+	c.Stdin = strings.NewReader(info)
+	if o, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("index-info: %v %s", err, o)
+	}
+	f.write(t, "c.txt", "<<<<<<< conflict left by the agent\n")
+}
+
+// dSparse is a sparse primary (cone or legacy) and a linked run worktree.
+func dSparse(t *testing.T, h string, cone bool) *fx {
+	f := newFx(t, func(r string) {
+		dWrite(r, "keep/k.txt", "k\n")
+		dWrite(r, "other/o.txt", "o\n")
+		dWrite(r, "other/p.txt", "p\n")
+		g(t, r, "add", "-A")
+	})
+	if cone {
+		dMust(t, h, f.repo, "sparse-checkout", "set", "--cone", "keep")
+	} else {
+		dMust(t, h, f.repo, "config", "core.sparseCheckout", "true")
+		dWrite(f.repo, ".git/info/sparse-checkout", "/keep/\n/a.txt\n")
+		dMust(t, h, f.repo, "read-tree", "-mu", "HEAD")
+	}
+	tree2 := filepath.Join(filepath.Dir(f.repo), "tree2")
+	dMust(t, h, f.repo, "worktree", "add", "-q", "-b", "polaris/s/work", tree2)
+	tree2, _ = filepath.EvalSymlinks(tree2)
+	f.tree, f.branch = tree2, "polaris/s/work"
+	f.in.TreeDir, f.in.Branch = tree2, "polaris/s/work"
+	return f
+}
+
+// dCrafted builds a worktree whose index has had `from` replaced by `to`.
+func dCrafted(from, to string, assumeUnchanged bool) func(t *testing.T, h string) *fx {
+	return func(t *testing.T, h string) *fx {
+		f := newFx(t, func(r string) { dDirty(r, from); g(t, r, "add", "-A") })
+		dWrite(filepath.Dir(f.tree), "evil", "OUTSIDE THE TREE\n")
+		if assumeUnchanged {
+			dMust(t, h, f.tree, "update-index", "--assume-unchanged", from)
+		}
+		f.write(t, "n.txt", "n\n")
+		dPatch(t, dIdx(t, h, f.tree), func(b []byte) []byte {
+			if !bytes.Contains(b, []byte(from)) {
+				t.Fatal("path not found in index")
+			}
+			return bytes.Replace(b, []byte(from), []byte(to), 1)
+		}, true)
+		return f
+	}
+}
+
+func dDirty(r, rel string) { dWrite(r, rel, "x\n") }
 
 const (
 	wantIdentical = "identical"
@@ -449,6 +535,184 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 			return f
 		}},
 	}
+
+	forced := func(t *testing.T, h string, f *fx) {
+		f.write(t, "x.log", "forced\n")
+		dMust(t, h, f.tree, "add", "-f", "x.log")
+	}
+	logIgnored := func(r string) { dWrite(r, ".gitignore", "*.log\n"); g(t, r, "add", "-A") }
+	shapes = append(shapes,
+		shape{"sparse: agent widens its own worktree (sparse-checkout add) and edits", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := dSparse(t, h, true)
+			dMust(t, h, f.tree, "sparse-checkout", "add", "other")
+			f.write(t, "other/o.txt", "EDITED by agent\n")
+			f.write(t, "other/new.txt", "new\n")
+			return f
+		}},
+		shape{"sparse: agent disables sparse checkout and edits", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := dSparse(t, h, true)
+			dMust(t, h, f.tree, "sparse-checkout", "disable")
+			f.write(t, "other/o.txt", "EDITED by agent\n")
+			f.write(t, "other/new.txt", "new out of cone\n")
+			return f
+		}},
+		shape{"sparse: legacy primary, agent widens its own worktree", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := dSparse(t, h, false)
+			dMust(t, h, f.tree, "sparse-checkout", "disable")
+			f.write(t, "other/o.txt", "EDITED by agent\n")
+			return f
+		}},
+		// git add -A skips an out-of-cone path and exits 1: the owner's git is loud
+		// here, so the capture records each path as not captured.
+		shape{"sparse: agent writes an out-of-cone file", wantIdenticalNotCapt, "other/new.txt", func(t *testing.T, h string) *fx {
+			f := dSparse(t, h, true)
+			f.write(t, "keep/in.txt", "in\n")
+			f.write(t, "other/new.txt", "new\n")
+			return f
+		}},
+		shape{"split index: owner core.splitIndex=true, staged add -f", wantIdentical, "", func(t *testing.T, h string) *fx {
+			dWrite(h, ".gitconfig", "[core]\n\tsplitIndex = true\n")
+			f := newFx(t, logIgnored)
+			forced(t, h, f)
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"split index: agent update-index --split-index, staged add -f", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, logIgnored)
+			dMust(t, h, f.tree, "update-index", "--split-index")
+			forced(t, h, f)
+			return f
+		}},
+		shape{"split index: agent rm --cached, uncommitted", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, func(r string) { dWrite(r, "gen.txt", "gen\n"); g(t, r, "add", "-A") })
+			dMust(t, h, f.tree, "update-index", "--split-index")
+			dMust(t, h, f.tree, "rm", "-q", "--cached", "gen.txt")
+			f.write(t, ".gitignore", "gen.txt\n")
+			return f
+		}},
+		shape{"split index + sparse cone primary", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := dSparse(t, h, true)
+			dMust(t, h, f.tree, "update-index", "--split-index")
+			f.write(t, "keep/new.txt", "agent\n")
+			return f
+		}},
+		shape{"unmerged stages 1-3 (file present)", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			dUnmerged(t, h, f)
+			return f
+		}},
+		shape{"unmerged stages 1-3 (file absent)", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			dUnmerged(t, h, f)
+			_ = os.Remove(filepath.Join(f.tree, "c.txt"))
+			return f
+		}},
+		shape{"unmerged + staged add -f ignored", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, logIgnored)
+			forced(t, h, f)
+			dUnmerged(t, h, f)
+			return f
+		}},
+		shape{"unmerged + sparse cone primary", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := dSparse(t, h, true)
+			dUnmerged(t, h, f)
+			return f
+		}},
+		shape{"mid-merge state (MERGE_HEAD, CHERRY_PICK_HEAD, rebase-merge)", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			gd := filepath.Dir(dIdx(t, h, f.tree))
+			_ = os.WriteFile(filepath.Join(gd, "MERGE_HEAD"), []byte(f.base+"\n"), 0o644)
+			_ = os.WriteFile(filepath.Join(gd, "CHERRY_PICK_HEAD"), []byte(f.base+"\n"), 0o644)
+			_ = os.MkdirAll(filepath.Join(gd, "rebase-merge"), 0o755)
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"new gitlink the agent added", wantNotCapt, "nested", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			n := filepath.Join(f.tree, "nested")
+			_ = os.MkdirAll(n, 0o755)
+			g(t, n, "init", "-q")
+			dWrite(n, "x.txt", "x\n")
+			g(t, n, "add", "-A")
+			g(t, n, "commit", "-qm", "n")
+			dMust(t, h, f.tree, "add", "nested")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"owner-only blob staged by cacheinfo", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			dWrite(f.repo, "secret.txt", "OWNER SECRET on another branch\n")
+			oid := dMust(t, h, f.repo, "hash-object", "-w", "secret.txt")
+			_ = os.Remove(filepath.Join(f.repo, "secret.txt"))
+			dMust(t, h, f.tree, "update-index", "--add", "--cacheinfo", "100644,"+oid+",stolen.txt")
+			dMust(t, h, f.tree, "update-index", "--skip-worktree", "stolen.txt")
+			return f
+		}},
+		shape{"index version 4", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, func(r string) { dWrite(r, "d/e/f.txt", "f\n"); g(t, r, "add", "-A") })
+			dMust(t, h, f.tree, "update-index", "--index-version", "4")
+			f.write(t, "d/e/g.txt", "g\n")
+			return f
+		}},
+		shape{"intent-to-add present and deleted", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			f.write(t, "n1.txt", "n1\n")
+			f.write(t, "n2.txt", "n2\n")
+			dMust(t, h, f.tree, "add", "-N", "n1.txt", "n2.txt")
+			_ = os.Remove(filepath.Join(f.tree, "n2.txt"))
+			return f
+		}},
+		// Refusals: the owner's own git fails (or the index is hostile); the
+		// capture refuses with a plain reason, never a fallback.
+		shape{"index: missing file", wantRefused, "index", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			f.write(t, "n.txt", "n\n")
+			_ = os.Remove(dIdx(t, h, f.tree))
+			return f
+		}},
+		shape{"index: garbage", wantRefused, "cannot read the run worktree's index", func(t *testing.T, h string) *fx {
+			f := newFx(t, logIgnored)
+			forced(t, h, f)
+			_ = os.WriteFile(dIdx(t, h, f.tree), []byte("not an index at all"), 0o644)
+			return f
+		}},
+		shape{"index: symlink to a copy of itself", wantRefused, "index cannot be used", func(t *testing.T, h string) *fx {
+			f := newFx(t, logIgnored)
+			forced(t, h, f)
+			idx := dIdx(t, h, f.tree)
+			_ = os.Rename(idx, idx+".real")
+			_ = os.Symlink(idx+".real", idx)
+			return f
+		}},
+		shape{"index: unknown required extension", wantRefused, "cannot read the run worktree's index", func(t *testing.T, h string) *fx {
+			f := newFx(t, logIgnored)
+			forced(t, h, f)
+			dPatch(t, dIdx(t, h, f.tree), func(b []byte) []byte { return append(b, []byte("zzzz\x00\x00\x00\x04abcd")...) }, true)
+			return f
+		}},
+		shape{"index: absurd entry count", wantRefused, "cannot read the run worktree's index", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			f.write(t, "n.txt", "n\n")
+			dPatch(t, dIdx(t, h, f.tree), func(b []byte) []byte { binary.BigEndian.PutUint32(b[8:], 0xFFFFFFF0); return b }, true)
+			return f
+		}},
+		shape{"index: path inside .git (assume-unchanged)", wantRefused, ".git", dCrafted("+git/hk", ".git/hk", true)},
+		shape{"index: path with .. (assume-unchanged)", wantRefused, "..", dCrafted("+./evil", "../evil", true)},
+		shape{"index: absolute path (assume-unchanged)", wantRefused, "outside the repository", dCrafted("+abs/x", "/abs/x", true)},
+		shape{"index: duplicate entries", wantRefused, "same path twice", func(t *testing.T, h string) *fx {
+			f := newFx(t, func(r string) { dWrite(r, "b1.txt", "1\n"); dWrite(r, "b2.txt", "2\n"); g(t, r, "add", "-A") })
+			f.write(t, "n.txt", "n\n")
+			dPatch(t, dIdx(t, h, f.tree), func(b []byte) []byte { return bytes.Replace(b, []byte("b1.txt"), []byte("b2.txt"), 1) }, true)
+			return f
+		}},
+		shape{"index: entry whose blob does not exist", wantRefused, "does not exist", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			dMust(t, h, f.tree, "update-index", "--add", "--cacheinfo", "100644,deadbeefdeadbeefdeadbeefdeadbeefdeadbeef,ghost.txt")
+			dMust(t, h, f.tree, "update-index", "--skip-worktree", "ghost.txt")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+	)
 	if os.Getenv("COMMANDEM_CAPTURE_BIG") == "1" {
 		big := func(name string, mb int, want, reason string) shape {
 			return shape{name, want, reason, func(t *testing.T, h string) *fx {
@@ -480,7 +744,8 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 			if err != nil {
 				t.Fatalf("capture refused: %v", err)
 			}
-			if _, e := dOwnerGit(h, f.tree, "add", "-A"); e != nil {
+			if _, e := dOwnerGit(h, f.tree, "add", "-A"); e != nil && sh.want != wantIdenticalNotCapt {
+				// (an out-of-cone write is the one shape where the owner's add exits 1)
 				t.Fatalf("owner's git add failed: %v", e)
 			}
 			want := dMust(t, h, f.tree, "write-tree")
@@ -493,7 +758,7 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 			}
 			if got != want {
 				d, _ := dOwnerGit(h, f.repo, "diff-tree", "-r", "--no-renames", want, got)
-				t.Fatalf("the capture tree differs from the owner's git add -A tree (owner -> capture):\n%s\nseeded from: %s", d, res.SeededFrom)
+				t.Fatalf("the capture tree differs from the owner's git add -A tree (owner -> capture):\n%s", d)
 			}
 			if sh.want == wantIdenticalNotCapt {
 				if len(res.Skipped) != 1 || res.Skipped[0].Path != sh.reason {

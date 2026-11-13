@@ -107,11 +107,14 @@ func TestCaptureImportsTheTreeAsOneCommitOnTheBase(t *testing.T) {
 	}
 }
 
-// I1 + audit R3-1: own-gitdir-style hostile content (nested repository spelled
-// .GIT under a base gitlink with a clean filter and an fsmonitor, a `* filter`
-// attribute defined by a nested config) executes nothing outside the scratch
-// dir, and the capture still succeeds with the nested repo skipped.
-func TestHostileTreeExecutesNothingOutsideTheScratchDir(t *testing.T) {
+// Hostile nested content (a nested repository under a base gitlink with a clean
+// filter and an fsmonitor in its own config) does not break the capture: it
+// succeeds and the nested repository is skipped. This is NOT a confinement gate:
+// its fixture does not execute the planted code (it stays green with the
+// confinement stubbed out). The gates are TestConfinementGateHostileFilterWritesOnlyWhenUnconfined
+// here and TestCommitConfinesAHostileNestedRepository in internal/worktree, both
+// of which have a control arm proving the planted code runs unconfined.
+func TestHostileNestedRepositoryDoesNotBreakTheCapture(t *testing.T) {
 	need(t)
 	f := newFx(t, func(repo string) {
 		sha := sha1hex("gitlink-target")

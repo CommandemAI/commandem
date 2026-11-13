@@ -967,6 +967,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			if _, cerr := wt.Commit("commandem autopilot: " + shorten(goal, 50)); cerr != nil {
 				ierr = fmt.Errorf("capture failed: %w", cerr)
 			}
+			if rec != nil {
+				rec.ReviewCaveats = wt.ReviewCaveats()
+			}
 			if nerr := notCapturedError(wt); ierr == nil && nerr != nil {
 				if rec != nil {
 					rec.NotCaptured = wt.NotCapturedPaths()

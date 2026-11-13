@@ -176,7 +176,11 @@ type Debrief struct {
 	Posture *agents.EnginePosture `json:"posture,omitempty"`
 	// NotCaptured lists nested repositories the run created that the capture
 	// did not import (their content stays in the kept worktree).
-	NotCaptured    []string `json:"not_captured,omitempty"`
+	NotCaptured []string `json:"not_captured,omitempty"`
+	// ReviewCaveats: paths marked assume-unchanged or skip-worktree by the run
+	// that the owner's index did not have; the captured tree may differ from the
+	// files on disk there.
+	ReviewCaveats  []string `json:"review_caveats,omitempty"`
 	StartedAt      string   `json:"started_at"`
 	EndedAt        string   `json:"ended_at"`
 	DurationSecond int64    `json:"duration_seconds"`
@@ -283,6 +287,7 @@ func Build(in Inputs) Debrief {
 		d.Who = Who{Agent: run.Agent, Model: run.Model, Effort: run.Effort, Account: run.Account}
 		d.Posture = run.Posture
 		d.NotCaptured = run.NotCaptured
+		d.ReviewCaveats = run.ReviewCaveats
 	}
 	if rc != nil {
 		if d.Posture == nil {

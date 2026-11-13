@@ -1234,6 +1234,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			if _, cerr := wt.Commit("commandem runner: " + shorten(run.Task, 50)); cerr != nil {
 				ierr = fmt.Errorf("capture failed: %w", cerr)
 			}
+			run.ReviewCaveats = wt.ReviewCaveats()
 			if nerr := notCapturedError(wt); ierr == nil && nerr != nil {
 				run.NotCaptured = wt.NotCapturedPaths()
 				ierr = nerr

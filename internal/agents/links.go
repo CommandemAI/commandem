@@ -47,6 +47,10 @@ type RunLinks struct {
 	// NotCaptured lists nested repositories the run created that the capture
 	// deliberately did not import (their content stays in the kept worktree).
 	NotCaptured []string `json:"not_captured,omitempty"`
+	// ReviewCaveats lists paths the run marked assume-unchanged or skip-worktree
+	// that the owner's own index did not have: the captured tree may differ from
+	// the files on disk there. A review note, not a failure.
+	ReviewCaveats []string `json:"review_caveats,omitempty"`
 	// UnconfinedCapture is true when the run was created while the owner's
 	// COMMANDEM_UNCONFINED_CAPTURE opt-in was in force on a platform with no
 	// kernel sandbox: its capture runs as the owner on an untrusted tree.
@@ -332,6 +336,9 @@ func mergeStampedLinks(cur, r *AgentRun) {
 	}
 	if len(r.NotCaptured) == 0 {
 		r.NotCaptured = cur.NotCaptured
+	}
+	if len(r.ReviewCaveats) == 0 {
+		r.ReviewCaveats = cur.ReviewCaveats
 	}
 	if cur.UnconfinedCapture {
 		r.UnconfinedCapture = true

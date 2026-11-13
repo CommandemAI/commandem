@@ -100,3 +100,26 @@ func TestCaptureProfileScratchStaysReadableUnderADeniedParent(t *testing.T) {
 		t.Errorf("an ancestor of scratch must be statable under a deny on it (git realpaths its GIT_DIR): %v", err)
 	}
 }
+
+// The trusted side hands the snapshot back in "<scratch>.out": readable under the
+// profile (also when the support directory is denied), never writable.
+func TestCaptureProfileScratchOutDirIsReadableNotWritable(t *testing.T) {
+	if !Available() {
+		t.Skip("seatbelt is macOS-only")
+	}
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	support := filepath.Join(dir, "support")
+	scratch := filepath.Join(support, "captures", "c-1")
+	out := scratch + ".out"
+	_ = os.MkdirAll(scratch, 0o755)
+	_ = os.MkdirAll(out, 0o755)
+	_ = os.WriteFile(filepath.Join(out, "snap"), []byte("data\n"), 0o600)
+	n, a, _ := WrapCaptureDenying("/bin/cat", []string{filepath.Join(out, "snap")}, scratch, support)
+	if err := exec.Command(n, a...).Run(); err != nil {
+		t.Errorf("the .out directory must be readable: %v", err)
+	}
+	n, a, _ = WrapCaptureDenying("/bin/sh", []string{"-c", "echo x > " + filepath.Join(out, "w")}, scratch, support)
+	if err := exec.Command(n, a...).Run(); err == nil {
+		t.Error("the .out directory must not be writable")
+	}
+}

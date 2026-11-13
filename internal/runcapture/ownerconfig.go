@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
 )
@@ -35,10 +36,13 @@ var coreKeys = map[string]bool{
 	"core.ignorecase": true, "core.precomposeunicode": true, "core.autocrlf": true, "core.eol": true,
 	"core.safecrlf": true, "core.symlinks": true, "core.filemode": true, "core.whitespace": true,
 	"core.checkstat": true, "core.trustctime": true,
-	// sparse checkout state, so skip-worktree entries and out-of-cone paths are
-	// handled as the owner's git handles them
+	// sparse keys are handled separately (sparseKeys): from the repository's
+	// shared config, then from the RUN worktree's own config.worktree
 	"core.sparsecheckout": true, "core.sparsecheckoutcone": true, "index.sparse": true,
 }
+
+// sparseKeys select paths only; they cannot name a program.
+var sparseKeys = map[string]bool{"core.sparsecheckout": true, "core.sparsecheckoutcone": true, "index.sparse": true}
 
 // "required" is never copied: every driver is written required=true below, so a
 // driver that cannot run inside the confinement refuses the capture instead of
@@ -64,7 +68,7 @@ func readRegular(path string) ([]byte, bool) {
 	return b, err == nil
 }
 
-func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir string) (*ownerConfig, error) {
+func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir, runGitDir string) (*ownerConfig, error) {
 	oc := &ownerConfig{drivers: map[string]bool{}}
 	cfgPath := filepath.Join(gitdir, "config")
 	list, err := tg.run(ctx, nil, "config", "--list", "-z")
@@ -76,7 +80,7 @@ func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir string)
 		if !ok || key == "" {
 			continue
 		}
-		keep := coreKeys[key]
+		keep := coreKeys[key] && !sparseKeys[key]
 		if strings.HasPrefix(key, "filter.") {
 			i := strings.LastIndex(key, ".")
 			name := key[len("filter."):i]
@@ -92,6 +96,27 @@ func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir string)
 		}
 		if _, err := tg.run(ctx, nil, "config", "--file", cfgPath, "--add", key, val); err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrInvalidCapture, err)
+		}
+	}
+	// Sparse state: the repository's SHARED config first (never the primary
+	// worktree's own config.worktree), then the RUN worktree's own
+	// config.worktree and info/sparse-checkout read as data. An agent that widens
+	// or disables sparse checkout in its own worktree is captured accordingly.
+	if sl, err := tg.run(ctx, nil, "config", "--local", "--list", "-z"); err == nil {
+		for _, ent := range strings.Split(sl, "\x00") {
+			if k, v, ok := strings.Cut(ent, "\n"); ok && sparseKeys[k] && validBool(v) {
+				_, _ = tg.run(ctx, nil, "config", "--file", cfgPath, k, v)
+			}
+		}
+	}
+	if runGitDir != "" {
+		if b, ok := readRegular(filepath.Join(runGitDir, "config.worktree")); ok {
+			for k, v := range parseSparseKeys(string(b)) {
+				_, _ = tg.run(ctx, nil, "config", "--file", cfgPath, k, v)
+			}
+		}
+		if b, ok := readRegular(filepath.Join(runGitDir, "info", "sparse-checkout")); ok {
+			_ = os.WriteFile(filepath.Join(gitdir, "info", "sparse-checkout"), b, 0o600)
 		}
 	}
 	for name := range oc.drivers {
@@ -126,9 +151,6 @@ func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir string)
 	copyOwner("core.attributesfile", filepath.Join(xdg, "git", "attributes"), "global-attributes", "core.attributesFile")
 	if b, ok := readRegular(filepath.Join(in.Primary.CommonDir, "info", "exclude")); ok {
 		_ = os.WriteFile(filepath.Join(gitdir, "info", "exclude"), b, 0o600)
-	}
-	if b, ok := readRegular(filepath.Join(in.Primary.CommonDir, "info", "sparse-checkout")); ok {
-		_ = os.WriteFile(filepath.Join(gitdir, "info", "sparse-checkout"), b, 0o600)
 	}
 	if b, ok := readRegular(filepath.Join(in.Primary.CommonDir, "info", "attributes")); ok {
 		_ = os.WriteFile(filepath.Join(gitdir, "info", "attributes"), b, 0o600)
@@ -242,13 +264,7 @@ func snapshotIndex(src, O string) (string, error) {
 // the base's own. A process that outlived the confined step and edited the live
 // index (or the objects) afterwards produces a mismatch here and the capture is
 // refused; it cannot add a file to the tip.
-func verifySnapshot(ctx context.Context, tq *trusted, snap, tree string, baseLinks map[string]string) error {
-	t := *tq
-	t.index = snap
-	sOut, err := t.run(ctx, nil, "ls-files", "-s", "-z")
-	if err != nil {
-		return fmt.Errorf("%w: cannot read the index snapshot: %v", ErrInvalidCapture, err)
-	}
+func verifySnapshot(ctx context.Context, tq *trusted, sOut, tree string, baseLinks map[string]string) error {
 	cOut, err := tq.run(ctx, nil, "ls-tree", "-r", "-z", tree)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidCapture, err)
@@ -351,4 +367,199 @@ func indexPathFor(in Input) string {
 		return ""
 	}
 	return filepath.Join(gd, "index")
+}
+
+func validBool(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "false", "yes", "no", "on", "off", "1", "0":
+		return true
+	}
+	return false
+}
+
+// parseSparseKeys reads ONLY the three sparse keys out of a config file's text
+// (a minimal parser: sections and key = value lines). Nothing else in an
+// agent-written config.worktree is ever used, and nothing is parsed by git.
+func parseSparseKeys(text string) map[string]string {
+	out := map[string]string{}
+	section := ""
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' || line[0] == ';' {
+			continue
+		}
+		if line[0] == '[' {
+			end := strings.Index(line, "]")
+			if end < 0 {
+				section = ""
+				continue
+			}
+			section = strings.ToLower(strings.TrimSpace(line[1:end]))
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key := section + "." + strings.ToLower(strings.TrimSpace(k))
+		v = strings.TrimSpace(v)
+		if i := strings.IndexAny(v, "#;"); i >= 0 {
+			v = strings.TrimSpace(v[:i])
+		}
+		if sparseKeys[key] && validBool(v) {
+			out[key] = strings.ToLower(v)
+		}
+	}
+	return out
+}
+
+var sharedIndexRE = regexp.MustCompile(`^sharedindex\.[0-9a-f]{40,64}$`)
+
+// copySharedIndexes copies the split-index shared parts (sharedindex.<hex>) next
+// to the run worktree's index into the scratch gitdir: validated names, regular
+// files, capped. The confined git finds the one the index links to.
+func copySharedIndexes(srcDir, gitdir string) error {
+	ents, err := os.ReadDir(srcDir)
+	if err != nil {
+		return nil // no gitdir listing: the index copy will have failed first
+	}
+	n := 0
+	for _, e := range ents {
+		if !sharedIndexRE.MatchString(e.Name()) {
+			continue
+		}
+		if n++; n > 50 {
+			return fmt.Errorf("more than 50 shared index files")
+		}
+		if err := copyIndex(filepath.Join(srcDir, e.Name()), filepath.Join(gitdir, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func shortMsg(m string, n int) string {
+	m = strings.Join(strings.Fields(m), " ")
+	if len(m) > n {
+		m = m[:n]
+	}
+	return m
+}
+
+// listSnapshot produces, INSIDE the confinement, the entry list and the
+// per-path flags of the snapshot index, so the trusted side never parses
+// agent-written index bytes. The snapshot and its shared index files live in O,
+// which the profile cannot write; the config is the trusted-authored one.
+func listSnapshot(ctx context.Context, cg func(io.Reader, io.Writer, ...string) (string, error), curEnv *[]string, env []string, S, O, snap string, cfg []byte, in Input) (list string, flagged map[string]bool, err error) {
+	sg := filepath.Join(O, "snapgit")
+	for _, d := range []string{"objects", "refs"} {
+		if err := os.MkdirAll(filepath.Join(sg, d), 0o700); err != nil {
+			return "", nil, err
+		}
+	}
+	_ = os.WriteFile(filepath.Join(sg, "HEAD"), []byte("ref: refs/heads/capture\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(sg, "config"), cfg, 0o600)
+	if ents, e := os.ReadDir(filepath.Join(S, "git")); e == nil {
+		for _, en := range ents {
+			if sharedIndexRE.MatchString(en.Name()) {
+				if err := copyIndex(filepath.Join(S, "git", en.Name()), filepath.Join(sg, en.Name())); err != nil {
+					return "", nil, err
+				}
+			}
+		}
+	}
+	snapEnv := append([]string{}, env...)
+	for i, e := range snapEnv {
+		switch {
+		case strings.HasPrefix(e, "GIT_DIR="):
+			snapEnv[i] = "GIT_DIR=" + sg
+		case strings.HasPrefix(e, "GIT_INDEX_FILE="):
+			snapEnv[i] = "GIT_INDEX_FILE=" + snap
+		}
+	}
+	old := *curEnv
+	*curEnv = snapEnv
+	defer func() { *curEnv = old }()
+	list, err = cg(nil, nil, "ls-files", "-s", "-z")
+	if err != nil {
+		return "", nil, fmt.Errorf("the index snapshot cannot be listed: %w", err)
+	}
+	vout, err := cg(nil, nil, "ls-files", "-v", "-z")
+	if err != nil {
+		return "", nil, fmt.Errorf("the index snapshot cannot be listed: %w", err)
+	}
+	flagged = map[string]bool{}
+	for _, e := range strings.Split(vout, "\x00") {
+		if len(e) > 2 && e[1] == ' ' {
+			switch e[0] {
+			case 'S', 'h', 's':
+				flagged[e[2:]] = true
+			}
+		}
+	}
+	return list, flagged, nil
+}
+
+// caveatsFor lists the paths the run marked assume-unchanged or skip-worktree
+// that the owner's own index did not have flagged. Review notes only.
+func caveatsFor(ctx context.Context, tg *trusted, flagged map[string]bool) []string {
+	if len(flagged) == 0 {
+		return nil
+	}
+	owner := map[string]bool{}
+	if out, err := tg.run(ctx, nil, "ls-files", "-v", "-z"); err == nil {
+		for _, e := range strings.Split(out, "\x00") {
+			if len(e) > 2 && e[1] == ' ' {
+				switch e[0] {
+				case 'S', 'h', 's':
+					owner[e[2:]] = true
+				}
+			}
+		}
+	}
+	var out []string
+	for p := range flagged {
+		if !owner[p] {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// plainGitReason maps the raw text of a failed confined step to a reason a
+// person can read. The cause is named when it can be told, never guessed: a
+// process the run left running is blamed only when git says a lock is held.
+func plainGitReason(msg string) string {
+	l := strings.ToLower(msg)
+	switch {
+	case strings.Contains(l, "index.lock") || strings.Contains(l, "unable to create") && strings.Contains(l, ".lock"):
+		return "a process the run left running is holding the capture's files, so the capture could not finish (" + shortMsg(msg, 160) + ")"
+	case strings.Contains(l, "invalid path") || strings.Contains(l, "outside repository") || strings.Contains(l, "is outside") || strings.Contains(l, "empty filename"):
+		return "the run's index names a path outside the repository (" + shortMsg(msg, 160) + "); the capture is refused and the worktree kept"
+	case strings.Contains(l, "missing blob") || strings.Contains(l, "bad object") || strings.Contains(l, "invalid object") ||
+		strings.Contains(l, "not a valid object") || strings.Contains(l, "could not read") || strings.Contains(l, "unable to read") ||
+		strings.Contains(l, "missing object") || strings.Contains(l, "unable to find"):
+		return "the run's index refers to an object that does not exist in your repository (" + shortMsg(msg, 160) + "); the capture is refused and the worktree kept"
+	}
+	return "git could not finish reading the run's index (" + shortMsg(msg, 200) + "); the capture is refused and the worktree kept"
+}
+
+// plainImportReason maps index-pack --strict / validator text to a reason that
+// names what is unsafe about the captured tree.
+func plainImportReason(msg string) string {
+	l := strings.ToLower(msg)
+	switch {
+	case strings.Contains(l, "hasdotgit") || strings.Contains(l, "hasdot") || strings.Contains(l, "hasdotdot") || strings.Contains(l, "contains '.git'") || strings.Contains(l, "has dot"):
+		return "the captured tree has an entry named .git, . or .. (a path git itself would never store); the capture is refused and the worktree kept"
+	case strings.Contains(l, "duplicateentries") || strings.Contains(l, "duplicate"):
+		return "the captured tree names the same path twice; the capture is refused and the worktree kept"
+	case strings.Contains(l, "treenotsorted"):
+		return "the captured tree is not sorted the way git writes trees; the capture is refused and the worktree kept"
+	case strings.Contains(l, "fullpathname") || strings.Contains(l, "full pathname"):
+		return "the captured tree has an entry with a full path as its name; the capture is refused and the worktree kept"
+	case strings.Contains(l, "fsck error") || strings.Contains(l, "fsck"):
+		return "git's strict object check refused the captured data (" + shortMsg(msg, 200) + "); the capture is refused and the worktree kept"
+	}
+	return "the captured data failed validation (" + shortMsg(msg, 200) + "); the capture is refused and the worktree kept"
 }

@@ -69,6 +69,7 @@ type Worktree struct {
 	created time.Time         // run start: agent history must be newer than this
 	anchor  runcapture.Anchor // the owner's common dir by path + device + inode (the trusted side's only cwd)
 	skipped []runcapture.Skipped
+	caveats []string
 
 	// changes is the advisory ref record of the last CheckRefs.
 	changes []RefChange
@@ -236,6 +237,7 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 		return false, err
 	}
 	w.skipped = res.Skipped
+	w.caveats = res.Caveats
 	w.tip = res.Tip
 	tipMu.Lock()
 	tips[w.Branch] = res.Tip
@@ -280,6 +282,10 @@ func RecordedAnchor(branch string) (runcapture.Anchor, bool) {
 // SkippedPaths lists what the last capture deliberately did not capture
 // (nested repositories), for Debrief.
 func (w *Worktree) SkippedPaths() []runcapture.Skipped { return w.skipped }
+
+// ReviewCaveats are paths the last capture flagged for review: marked
+// assume-unchanged or skip-worktree by the run, not by the owner's index.
+func (w *Worktree) ReviewCaveats() []string { return w.caveats }
 
 // NotCapturedPaths are the nested repositories the last capture left in the
 // worktree (paths relative to its root).
