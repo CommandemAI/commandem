@@ -27044,6 +27044,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Composer wording now passes its actual native formatter/viewport controls and both pixel-qualified theme renders. The first light fixture was invalid: ChatTabMenuTestIsolation pins a dark imported foreground, so window appearance changes alone kept white text in the light view. Three per-caption pixel assertions were red while dark remained a healthy opposite; explicit fixture palettes now pass at paint attempt0 in both themes, without product styling changes. The queued pre-verification commit was cancelled before any Git child started. Separate Cold Local and Board baseline failures are retained and do not belong to this product wording verdict."
     at = "2026-11-13T01:33:43Z"
 
+  [[mission.comment]]
+    text = "Harbor sidebar polish: actual seeded Git subjects failed the 20-character readability control (35 characters), then all seven offline workspace tests passed after five distinct, short subjects were seeded. No new screenshot or publication; existing capture hold remains."
+    at = "2026-11-13T01:51:44Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"

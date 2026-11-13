@@ -55,6 +55,16 @@ PROJECTS = (
      'self.assertTrue(api["expired"](30, 30))', 'self.assertFalse(api["expired"](29, 30))'),
 )
 
+# Short, different local histories make the sidebar readable. These describe
+# the source/check fixtures below, not a delivered app or a provider outcome.
+COMMIT_SUBJECTS = {
+    "harbor-desk": ("docs: desk scenario", "feat: checkout rule", "test: overdue loans"),
+    "harbor-api": ("docs: capacity rules", "feat: capacity rule", "test: capacity"),
+    "harbor-pocket": ("docs: pending notes", "feat: pending notes", "test: pending notes"),
+    "harbor-guide": ("docs: return list", "feat: return items", "test: checklist"),
+    "harbor-ops": ("docs: retention", "feat: expiry rule", "test: expiry"),
+}
+
 
 def identity(prefix, *parts):
     return prefix + "-" + hashlib.sha256("/".join(parts).encode()).hexdigest()[:8]
@@ -178,7 +188,7 @@ def seed_workspace(root, day, *, environment=None):
               f"name = {quote(name)}\nworking_dir = {quote(str(repo))}\nforge = \"none\"\n")
         git_run(repo, "init", "--initial-branch=main", "--object-format=sha1", "--template=" + str(root / "home"))
         commits = []
-        for step, title in enumerate(["docs: describe synthetic lending scenario", "feat: add local lending rule", "test: add opposed local rule checks"]):
+        for step, title in enumerate(COMMIT_SUBJECTS[slug]):
             stamp = f"{day.isoformat()}T12:0{step}:00+00:00"
             env.update(GIT_AUTHOR_DATE=stamp, GIT_COMMITTER_DATE=stamp)
             if step == 0:
