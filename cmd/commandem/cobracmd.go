@@ -2111,6 +2111,14 @@ func subcommands() []*cobra.Command {
 				fs.String("show", "", "Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source.")
 				fs.Bool("list", false, "List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites.")
 				fs.Bool("fleet", false, "Collect compatible same-name declarations across every registered project; refuse protocol conflicts.")
+				fs.String("seal", "", "Seal a study tree (path or name under research-archive): dry run by default; --apply writes only new files under <support>/sealed. Deletes nothing.")
+				fs.String("seal-verify", "", "Re-prove a sealed study (path or id under <support>/sealed) against its manifest, unit ledger and committed anchor; read-only.")
+				fs.String("seal-drop", "", "Not enabled: no deletion step exists until the owner approves a drop list.")
+				fs.Bool("apply", false, "With --seal: write the seal (new files only).")
+				fs.Bool("include-recent", false, "With --seal: lift the 48h recently-modified guard.")
+				fs.String("seal-anchor", "", "Anchor directory for seal copies (default docs/seals in the current repository).")
+				fs.StringSlice("ack-missing", nil, "With --seal: acknowledge a missing prereg, results or transcripts (needs --reason).")
+				fs.String("reason", "", "With --ack-missing: why the gap is acknowledged.")
 				fs.Bool("json", false, "Emit lifecycle metadata or statistical evidence as JSON.")
 			}, cmdExperiment),
 		withLong(leafCobra("measure [all|directives|recipes|seeds|brief]",

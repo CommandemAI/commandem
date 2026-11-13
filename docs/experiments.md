@@ -242,4 +242,12 @@ estimate; it is not actual spend enforcement or proof of owner/model/route
 authentication. A real study still requires sample validation and owner go-ahead.
 See `docs/design-experiment-tracker.md` and `docs/experiments.md`.
 
+## Sealing old study trees
 
+`commandem experiment --seal <study>` (dry run) and `--seal-verify <id>` are the
+safe first half of cleaning `research-archive`. A seal copies the kept records
+to `<support>/sealed/<id>/`, writes a hash manifest and a per-attempt unit
+ledger (failed, aborted and never-started units are rows of their own), and
+replaces each checkout with its remote URL, base commit and patches only when
+every change is captured. It deletes nothing and `--seal-drop` refuses. See
+`docs/design-experiment-seal.md`.

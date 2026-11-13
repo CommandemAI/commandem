@@ -27262,6 +27262,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-12T22:32:11Z"
 
 [[mission]]
+  id = "m-daf420c7"
+  title = "Seal experiment studies before any cleanup"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 decision 8 and 'build the seal verb first; delete nothing until it exists'. Evidence: inventory shows research-archive 139.6 GB of which records are about 1.7 GB; SWE-bench checkouts hold local commits and untracked files with no remote; about 2,140 units lack transcripts in-tree. Built: internal/expseal + experiment --seal/--seal-verify (dry run default, writes only new seal files, verify red controls); --seal-drop is a refusing stub. Not built: drop, --pack, --transcript-root. See docs/design-experiment-seal.md."
+  issue = 0
+
+[[mission]]
   id = "m-0050bb9d"
   title = "Runs and health on one screen: Go groundwork"
   status = "now"

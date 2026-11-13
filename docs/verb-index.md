@@ -13,6 +13,9 @@ commandem --help
 commandem experiment --list --json # cross-project lifecycle metadata plus compatible local statistical suites
 commandem experiment --show Project::NAME --json # exact study status, documented approvals, spend/cap and findings; no execution
 commandem experiment --name NAME --manifest commandem.toml --json # ingest declared binary experiment results; docs/experiments.md
+commandem experiment --seal STUDY [--apply] [--json] # SEAL an old study tree into <support>/sealed/ (hash manifest, per-attempt unit ledger incl. failures, checkout capture as remote+commit+patches, anchor copy under docs/seals); dry run by default, writes only new files, deletes NOTHING; credential-shaped names are never opened; docs/design-experiment-seal.md
+commandem experiment --seal-verify ID [--json] # read-only re-proof of a seal (tampered file, missing unit row, erased failure, anchor mismatch -> exit 1)
+commandem experiment --seal-drop ID # hard-refusing stub: the deletion step is not enabled until the owner approves a drop list
 commandem status                # attention-grouped view across all known projects
 commandem status --json         # machine-readable; nested under sources.<name>
 commandem open <pattern>        # open project in claude (default)
