@@ -14,6 +14,7 @@ struct HomeRoadmapSummary: View {
     var showsHeader = true
 
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
+    @State private var sourceErrors: [String: String] = [:]
     @State private var loaded = false
     @State private var localCommentTarget: LocalCommentTarget?
     @State private var localCommentCounts: [String: Int] = [:]
@@ -35,7 +36,7 @@ struct HomeRoadmapSummary: View {
 
     var body: some View {
         Group {
-            if previewCards == nil && loaded && cards.isEmpty {
+            if previewCards == nil && loaded && cards.isEmpty && sourceErrors.isEmpty {
                 EmptyView()
             } else {
                 VStack(alignment: .leading, spacing: Space.sm) {
@@ -43,6 +44,10 @@ struct HomeRoadmapSummary: View {
                         if showsHeader { SectionHeader("Roadmap") }
                         Spacer()
                         Button("Open Plan") { onBoard() }.font(.caption)
+                    }
+                    if let note = FleetRoadmapRead.partialMessage(sourceErrors) {
+                        Text(note).font(.caption).foregroundStyle(StatusPalette.warn)
+                            .textSelection(.enabled)
                     }
                     // The active lanes as kanban columns, reflowing with width.
                     // Routes through the ONE shared MissionStatusPalette
@@ -67,8 +72,10 @@ struct HomeRoadmapSummary: View {
                     // live surface. The board payload already carries content-free
                     // native counts, so this remains one subprocess with no
                     // per-project fan-out.
-                    let fresh = await CommandemRoadmapBoard.load(commandemPath: model.commandemPath)
+                    let snapshot = await CommandemRoadmapBoard.loadSnapshot(commandemPath: model.commandemPath)
+                    let fresh = snapshot.missions
                     if fresh != cards { cards = fresh }
+                    if sourceErrors != snapshot.sourceErrors { sourceErrors = snapshot.sourceErrors }
                     let freshCounts = Dictionary(uniqueKeysWithValues:
                         fresh.map { ($0.id, $0.localCommentCount ?? 0) })
                     if freshCounts != localCommentCounts { localCommentCounts = freshCounts }

@@ -41,7 +41,7 @@ def main():
     result = {"ui_worktree_dirty": bool(dirty), "ui_base": BASE, "ui_build": "private fixed debug build; not the installed app", "cli_base": BASE, "harness": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "app_sha256": hashlib.file_digest(app.open('rb'), 'sha256').hexdigest(),
               "cli_sha256": hashlib.file_digest(cli.open('rb'), 'sha256').hexdigest(),
-              "layout_variant": os.environ.get("COMMANDEM_HARBOR_LAYOUT_COMPARISON","production"), "readiness_only": mode == "1", "real_provider_turns": 0, "themes": {}}
+              "layout_variant": os.environ.get("COMMANDEM_HARBOR_LAYOUT_COMPARISON","production"), "readiness_only": mode == "1", "real_provider_turns": 0, "passed": False, "themes": {}}
     print(run, flush=True)
     failed = False
     for theme in ("light", "dark"):
@@ -50,11 +50,27 @@ def main():
         argv = [sys.executable, str(ROOT / 'scripts/probe_harbor_simulation.py'),
                 '--app-executable', str(app), '--cli', str(cli), '--output-root', str(output), '--theme', theme, '--layout', os.environ.get('COMMANDEM_HARBOR_LAYOUT_COMPARISON','production')]
         if mode: argv.append('--readiness-only')
+        child_exit,child_error=None,None
         with (run / (theme+'.log')).open('xb') as log:
-            child = subprocess.run(['/usr/bin/caffeinate','-d','-i',*argv], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=360)
+            try:
+                child = subprocess.run(['/usr/bin/caffeinate','-d','-i',*argv], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=360)
+                child_exit=child.returncode
+            except subprocess.TimeoutExpired:
+                child_error='CAPTURE_THEME_FAILURE: '+theme+': probe exceeded its 360-second outer budget; process closure is unverified'
+                result['themes'][theme] = {'exit': None, 'log': str(run/(theme+'.log')),
+                    'passed': False, 'error': child_error, 'failure': 'probe_outer_timeout',
+                    'process_closure': 'unverified'}
+                result['passed'] = False
+                result['error'] = child_error
+                result['stopped_after_theme'] = theme
+                (run/'RESULT.json').write_text(json.dumps(result, indent=2))
+                # The timed-out harness may have left its app alive. Persist
+                # the failure before reading partial verdicts or starting dark.
+                raise SystemExit(1)
         packets = list(output.glob('app-simulation-probe-*/SIMULATION_LAUNCH.json'))
         simulation = list(output.glob('app-simulation-probe-*/SIMULATION_RESULT.json'))
-        row = {'exit': child.returncode, 'log':str(run/(theme+'.log'))}
+        probes = list(output.glob('app-simulation-probe-*/PROBE_RESULT.json'))
+        row = {'exit': child_exit, 'log':str(run/(theme+'.log'))}
         if len(packets) == 1:
             row['isolated_root'] = json.loads(packets[0].read_text())['root']
             row['images'] = [str(p) for p in sorted((Path(row['isolated_root'])/'coordination-captures').glob('*.png'))]
@@ -67,8 +83,19 @@ def main():
                 shutil.copyfile(source,target)
                 row['images'].append(str(target))
         if len(simulation)==1: row['result'] = json.loads(simulation[0].read_text())
+        if len(probes)==1:
+            row['probe'] = json.loads(probes[0].read_text())
+            row['shutdown'] = row['probe'].get('shutdown')
+            if row['probe'].get('error'):child_error=row['probe']['error'] if child_error is None else child_error+'; '+row['probe']['error']
+        elif child_error is None:child_error='exactly one probe verdict required; app result alone does not verify process closure'
+        if child_exit != 0 and child_error is None:child_error='probe exited with status '+str(child_exit)
+        row['passed']=child_exit==0 and row.get('probe',{}).get('passed') is True and child_error is None
+        if not row['passed']:row['error']=child_error or 'probe did not verify all simulation and shutdown gates'
         result['themes'][theme] = row
-        failed |= child.returncode != 0
+        failed |= not row['passed']
+        result['passed']=not failed and len(result['themes'])==2
+        errors=[name+': '+value['error'] for name,value in result['themes'].items() if value.get('error')]
+        result['error']='; '.join(errors) if errors else None
         (run/'RESULT.json').write_text(json.dumps(result, indent=2))
     if failed: raise SystemExit(1)
     print('Both themes completed; inspect every PNG before approval.', flush=True)

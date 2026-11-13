@@ -6679,6 +6679,15 @@ struct ProjectDetailView: View {
             let reported = chatRegistry?.existingChat(project: project.name, key: chatNamespace(id),
                                                        agent: agent)?.sessionModel ?? ""
             return ChatTabStrip.modelCaption(agent: agent, configured: configured, reported: reported)
+        }, localIdentity: { id in
+            guard agentFor(id) == "local" else { return nil }
+            let namespace = chatNamespace(id)
+            let configured = id == tabs.selected ? selectedModel
+                : ChatModelPrefs.model(for: project.name, agent: "local", preferenceKey: namespace)
+            let reported = chatRegistry?.existingChat(project: project.name, key: namespace,
+                                                       agent: "local")?.sessionModel ?? ""
+            return LocalModelTabCache.shared.identity(configured: configured, reported: reported,
+                                                       namespace: namespace)
         }, effort: { id in
             id == tabs.selected ? selectedEffort
                 : ChatEffortPrefs.effort(for: project.name, agent: agentFor(id),

@@ -39,6 +39,20 @@ class DemoWorkspaceTests(unittest.TestCase):
         return subprocess.run([shutil.which("git", path=os.defpath), *args], cwd=repo, env=env,
                               check=True, capture_output=True, text=True, timeout=15).stdout.strip()
 
+    def test_sidebar_history_is_short_varied_and_describes_the_fixture(self):
+        subjects = {}
+        for record in self.marker["projects"]:
+            repo = self.root / "projects" / record["slug"]
+            subject = self.git(repo, "log", "-1", "--format=%s")
+            subjects[record["slug"]] = subject
+            self.assertLessEqual(len(subject), 20, "Leave room for the sidebar's age and committed prefix")
+            self.assertTrue(subject.isascii())
+        self.assertEqual(subjects, {
+            "harbor-desk": "test: overdue loans", "harbor-api": "test: capacity",
+            "harbor-pocket": "test: pending notes", "harbor-guide": "test: checklist",
+            "harbor-ops": "test: expiry"})
+        self.assertEqual(len(set(subjects.values())), 5)
+
     def test_schema_references_and_week_are_canonical(self):
         root = self.root
         marker = json.loads((root / ".commandem-demo-workspace.json").read_text())
