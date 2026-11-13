@@ -36,6 +36,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/llm"
@@ -141,6 +142,20 @@ func sessionPath(workingDir, id string) string {
 }
 
 // NewSessionID is time-sortable plus enough randomness to never collide.
+// streamIdleTimeout is how long one provider round may stay silent before it is
+// cancelled. Generous by default (a large local model can take minutes to its
+// first token under a long prompt); COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT (a Go
+// duration) overrides it, and the stress battery uses that to keep its
+// stalled-server scenario short.
+func streamIdleTimeout() time.Duration {
+	if v := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 5 * time.Minute
+}
+
 // generatedSessionID is the shape NewSessionID produces. Only an id of this
 // shape may resume with no file (see RunTurnEvents); an arbitrary id that does
 // not exist is still refused.
@@ -578,8 +593,20 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		if err != nil {
 			return err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/chat/completions", strings.NewReader(string(body)))
+		// A server that accepts the request and then goes silent must not hold
+		// the turn forever: every received line re-arms an idle watchdog, and
+		// when it fires the round is cancelled with a named timeout.
+		idle := streamIdleTimeout()
+		roundCtx, cancelRound := context.WithCancel(ctx)
+		var stalled atomic.Bool
+		watchdog := time.AfterFunc(idle, func() { stalled.Store(true); cancelRound() })
+		stopWatch := func() { watchdog.Stop(); cancelRound() }
+		stalledErr := func() error {
+			return fmt.Errorf("local server stalled: no data for %s (timed out); the turn was stopped", idle)
+		}
+		req, err := http.NewRequestWithContext(roundCtx, http.MethodPost, base+"/chat/completions", strings.NewReader(string(body)))
 		if err != nil {
+			stopWatch()
 			return err
 		}
 		req.Header.Set("Content-Type", "application/json")
@@ -600,9 +627,14 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		}
 		resp, err := client.Do(req)
 		if err != nil {
+			stopWatch()
+			if stalled.Load() {
+				return stalledErr()
+			}
 			return fmt.Errorf("local server unreachable at %s: %w", base, err)
 		}
 		if resp.StatusCode != http.StatusOK {
+			defer stopWatch()
 			msg := []byte(nil)
 			if !opts.RedactErrors {
 				msg, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
@@ -634,6 +666,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		sc := bufio.NewScanner(limited)
 		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 		for sc.Scan() {
+			watchdog.Reset(idle)
 			line := strings.TrimSpace(sc.Text())
 			data, ok := strings.CutPrefix(line, "data:")
 			if !ok {
@@ -696,6 +729,11 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		}
 		readErr := sc.Err()
 		_ = resp.Body.Close()
+		wasStalled := stalled.Load()
+		stopWatch()
+		if wasStalled {
+			return stalledErr()
+		}
 		if readErr != nil {
 			return fmt.Errorf("stream read: %w", readErr)
 		}

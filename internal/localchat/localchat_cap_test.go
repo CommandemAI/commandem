@@ -32,3 +32,26 @@ func TestToolLoopStopsAtTwelveRounds(t *testing.T) {
 		t.Fatalf("%d requests, %d tool executions; want 12 and 12", requests.Load(), executed)
 	}
 }
+
+// A server that stalls mid-stream ends the turn with a named timeout instead of
+// hanging (scenario T1, U13).
+func TestStalledStreamEndsWithNamedTimeout(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT", "300ms")
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	err := RunTurnEvents(t.Context(), TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: srv.URL}, func(Event) {})
+	if err == nil || !strings.Contains(err.Error(), "stalled") || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("err = %v", err)
+	}
+}
