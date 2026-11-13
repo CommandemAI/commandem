@@ -14,6 +14,7 @@ import SwiftUI
 
 struct HomeCommandBar: View {
     let model: CommandemModel
+    var dispatchPrivacyMode: PrivacyMode = .standard
     let onSelect: (String) -> Void
     // Injected fixture for the snapshot harness: skips CommandCenterRoleCaption's
     // async reload (see its own doc comment). Nil preserves production behavior.
@@ -501,13 +502,20 @@ struct HomeCommandBar: View {
     // queueTask stages a plan-only task per group/tag project (`commandem
     // enqueue`; nothing runs until the runner starts) -- absorbed from the
     // retired Broadcast dialog so the inlet is the one broadcast surface.
+    static func queueTask(commandemPath: String?, arguments: [String],
+                          privacyMode: PrivacyMode) async -> CommandemExec.Result {
+        await CommandemExec.capture(commandemPath: commandemPath, arguments,
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
+    }
+
     private func queueTask() async {
         busy = true; error = ""
         defer { busy = false }
         var a = ["enqueue"]
         a += scopeArgs()
         a.append(text.trimmingCharacters(in: .whitespaces))
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, a)
+        let r = await Self.queueTask(commandemPath: model.commandemPath, arguments: a,
+                                     privacyMode: dispatchPrivacyMode)
         if r.ok {
             let where_ = scope == .group ? "group \(scopeGroup)" : "tag \(scopeTag)"
             model.flash("Queued plan-only task for \(where_) (review with commandem queue)")
@@ -1149,7 +1157,7 @@ struct HomeFleetFeed: View {
                     Task { _ = await model.approveAgentRun(runID: row.ref, project: row.project) }
                 } else {
                     CommandemDispatch.homeWidgetAction(
-                        commandemPath: model.commandemPath, arguments: arguments)
+                        commandemPath: model.commandemPath, arguments: arguments, privacyMode: .standard)
                 }
             })
         }
@@ -1163,14 +1171,14 @@ struct HomeFleetFeed: View {
             onOpen: { model.pendingWindowCommand = "runMonitor" },
             onAction: { row in
                 if row.owned {
-                    CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: row.nudgeArguments)
+                    CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: row.nudgeArguments, privacyMode: .standard)
                 } else { adoptStalledSession(row) }
             })
         case "repos": ReposWidget(rows: reposRows,
             onOpen: { model.pendingWindowCommand = "gitRollup" }, onAction: { model.navigate(to: $0) })
         case "reminders": RemindersWidget(rows: remindersRows,
             onOpen: { Task { await refreshReminders() } },
-            onAction: { CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: $0) })
+            onAction: { CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: $0, privacyMode: .standard) })
         case "machine": MachineWidget(rows: machineRows, onOpen: { Task { await refreshMachine() } })
         case "monitors": MonitorsWidget(rows: monitorsRows,
             onOpen: { model.pendingWindowCommand = "monitor" }, onAction: { model.navigate(to: $0) })
