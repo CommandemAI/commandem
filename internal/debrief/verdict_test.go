@@ -89,3 +89,32 @@ func TestReceiptVerdictCarriesTheStrictTrustState(t *testing.T) {
 		t.Fatalf("stop reason verified: trust_state = %q, want claimed", v.TrustState)
 	}
 }
+
+// The human Debrief text never prints the frozen stop reason "verified" as
+// the word. It prints the trust label from the one rule; --json keeps the
+// machine value and gains an additive trust object.
+func TestRenderPrintsTheTrustLabelNotTheStopReason(t *testing.T) {
+	rc := baseReceipt()
+	rc.Reason, rc.Graded = "verified", "pass"
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc})
+	if d.Result.Reason != "verified" {
+		t.Fatalf("frozen result.reason changed: %q", d.Result.Reason)
+	}
+	if d.Trust == nil || d.Trust.TrustState != "check_passed_unproven" || d.Trust.Trust != "unverified" {
+		t.Fatalf("trust = %+v, want unverified/check_passed_unproven", d.Trust)
+	}
+	text := Render(d)
+	if strings.Contains(text, "(verified)") || strings.Contains(strings.ToLower(text), "completed (verified") {
+		t.Fatalf("text prints the stop reason as the word:\n%s", text)
+	}
+	for _, want := range []string{"Trust:     Check passed, not shown to discriminate", "How known: project tests, run r-1", "(verify command passed)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+	// No receipt: nothing to grade, and the text says so without a label.
+	bare := Build(Inputs{Now: now, Run: baseRun()})
+	if bare.Trust != nil {
+		t.Fatalf("a run with no receipt got a trust reading: %+v", bare.Trust)
+	}
+}
