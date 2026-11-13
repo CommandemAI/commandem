@@ -246,9 +246,7 @@ func decisionRefusal(req Request, result Result, acknowledged bool) error {
 		r := &Refusal{Result: result, AckRequired: !req.Unattended}
 		if !req.Unattended && !AgentProcess() {
 			r.Categories = findingKinds(result.Scan.Findings)
-			// Only the owner's own text is answerable. A relayed note, an
-			// automatic turn or an undeclared client gets no occurrence to ack.
-			r.Ackable = result.Decision.RuleID != RowOwnerBlock && ownerAckable(req)
+			r.Ackable = ackable(req, result)
 			r.OccurrenceID = registerOccurrence(req, result, r.Ackable)
 			if r.OccurrenceID == "" {
 				r.Ackable = false

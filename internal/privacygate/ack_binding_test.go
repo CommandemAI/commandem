@@ -71,25 +71,25 @@ func TestAckIsNotSpendableWithDifferentCarriedContext(t *testing.T) {
 	}
 }
 
-// A refusal of text the owner did not write or send is never answerable over
-// the chat protocol, soft or hard: a relayed note or an automatic turn cannot
-// offer, and so cannot obtain, an acknowledgement.
-func TestNonOwnerRefusalIsNotAckable(t *testing.T) {
+// A configured pattern in text the owner did not write or send is not
+// answerable over the chat protocol: a relayed note or an automatic turn
+// cannot offer, and so cannot obtain, an acknowledgement for it. (Personal
+// data in such text is logged by default; the opt-in "ask" for it is covered
+// in log_only_test.go.)
+func TestNonOwnerPatternRefusalIsNotAckable(t *testing.T) {
 	dir := hardAckEnv(t)
-	for _, text := range []string{hardTextA, ownerEmailText} {
-		for _, author := range []string{"automatic", "relayed", "unknown", ""} {
-			_, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: text, Authorship: author})
-			r := refusal(err)
-			if r == nil {
-				t.Fatalf("%q from %q must refuse", text, author)
-			}
-			if r.Ackable {
-				t.Fatalf("%q from %q offered an acknowledgement", text, author)
-			}
-			if r.OccurrenceID != "" {
-				if e := Acknowledge(r.OccurrenceID); e != ErrAckNotAllowed {
-					t.Fatalf("%q from %q: ack = %v", text, author, e)
-				}
+	for _, author := range []string{"automatic", "relayed", "unknown", ""} {
+		_, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: hardTextA, Authorship: author})
+		r := refusal(err)
+		if r == nil {
+			t.Fatalf("%q must refuse", author)
+		}
+		if r.Ackable {
+			t.Fatalf("%q offered an acknowledgement", author)
+		}
+		if r.OccurrenceID != "" {
+			if e := Acknowledge(r.OccurrenceID); e != ErrAckNotAllowed {
+				t.Fatalf("%q: ack = %v", author, e)
 			}
 		}
 	}
