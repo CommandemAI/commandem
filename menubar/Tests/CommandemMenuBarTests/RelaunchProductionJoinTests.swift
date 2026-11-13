@@ -256,10 +256,28 @@ final class RelaunchProductionJoinTests: XCTestCase {
 
     private func withFixture(_ body: (Fixture, CommandemChat) async throws -> Void) async throws {
         _ = NSApplication.shared
-        guard !RelaunchProgress.shared.inProgress, AppUpdateWatch.guardEffectsForTesting == nil,
-              AppUpdateWatch.activeRelaunchConfirmationForTesting == nil,
-              AppUpdateWatch.activeRelaunchRefusalForTesting == nil,
-              ChatRegistry.shared.allChats().isEmpty else {
+        let registry = ChatRegistry.shared.allChats()
+        let progressIdle = !RelaunchProgress.shared.inProgress
+        let effectsUnmodified = AppUpdateWatch.guardEffectsForTesting == nil
+        let confirmationClear = AppUpdateWatch.activeRelaunchConfirmationForTesting == nil
+        let refusalClear = AppUpdateWatch.activeRelaunchRefusalForTesting == nil
+        let registryEmpty = registry.isEmpty
+        guard progressIdle, effectsUnmodified, confirmationClear, refusalClear, registryEmpty else {
+            // No raw caption/namespace is logged. Known synthetic writer families
+            // are admitted as fixed labels; everything else remains only a count.
+            let families = ["pane-find-links-fixture-", "pane-find-fixture-", "markdown-route-visible-"]
+            var counts = Dictionary(uniqueKeysWithValues: families.map { ($0, 0) })
+            counts["other"] = 0
+            for row in registry {
+                let family = families.first(where: { row.project.hasPrefix($0) }) ?? "other"
+                counts[family, default: 0] += 1
+            }
+            let receipt: [String: Any] = ["schema": 1, "progress_idle": progressIdle,
+                "effects_unmodified": effectsUnmodified, "confirmation_clear": confirmationClear,
+                "refusal_clear": refusalClear, "registry_empty": registryEmpty,
+                "registry_count": registry.count, "fixture_family_counts": counts]
+            let data = try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+            print("RELAUNCH_JOIN_ADMISSION_V1 " + String(decoding: data, as: UTF8.self))
             throw Invalid.fixture("INSTRUMENT_INVALID: production-join worker is not isolated")
         }
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: "guard-production-join-" + UUID().uuidString))
