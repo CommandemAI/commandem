@@ -67,6 +67,17 @@ func hasPromptFinding(findings []privacy.Finding) bool {
 	return false
 }
 
+// ownerGoverned reports whether the owner-message rule applies: only to a
+// finding in text the owner composed or sent, in a watched chat. This is the
+// SECOND of two independent guards that keep an unattended request or an
+// agent process off the owner rule. The first is ResolveAuthorship, which has
+// already forced such a request's authorship to agent; this one refuses on the
+// request's own flags even if a caller hands in an owner authorship. Each has
+// its own test (TestGuard...), and each test fails when its guard is removed.
+func ownerGoverned(author Authorship, unattended, agentProcess bool, findings []privacy.Finding) bool {
+	return !unattended && !agentProcess && author.owner() && hasPromptFinding(findings)
+}
+
 var ruleRank = map[string]int{RuleLabel: 0, RuleAsk: 1, RuleBlock: 2}
 
 // softFindings reports whether every finding is personal data or financial and
@@ -105,7 +116,7 @@ func coveredAcrossSegments(findings []privacy.Finding) bool {
 	acks.mu.Lock()
 	defer acks.mu.Unlock()
 	for _, d := range digests {
-		if !acks.covered[d] {
+		if !isCovered(d) {
 			return false
 		}
 	}
@@ -167,7 +178,7 @@ func applyOwnerContent(req Request, mode privacy.Mode, res Result) Result {
 	}
 	// Which rule governs. The owner rule covers only findings in text the
 	// owner composed or sent in a watched chat; anything else is "other".
-	ownerClass := watched && author.owner() && hasPromptFinding(res.Scan.Findings)
+	ownerClass := ownerGoverned(author, req.Unattended, AgentProcess(), res.Scan.Findings)
 	otherClass := !ownerClass || !softFindings(res.Scan.Findings)
 	rule, source, rows := "", "", [3]string{}
 	if ownerClass {

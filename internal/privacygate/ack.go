@@ -30,6 +30,19 @@ import (
 // own text, and for other text only when the owner opted into "ask" for it.
 const ackTTL = 10 * time.Minute
 
+// The memory is process-global, and one process can host many sessions (the
+// web server), so it is bounded in both size and age: a covered value is
+// forgotten after coveredTTL, at most maxCovered values and maxOccurrences
+// refusals are remembered, and the oldest go first.
+const (
+	coveredTTL     = 12 * time.Hour
+	maxCovered     = 4096
+	maxOccurrences = 256
+)
+
+// ackNow is the clock; a variable so a test can move it.
+var ackNow = time.Now
+
 var (
 	ErrAckUnknown    = errors.New("privacy acknowledgement: unknown occurrence")
 	ErrAckExpired    = errors.New("privacy acknowledgement: occurrence expired")
@@ -51,9 +64,45 @@ type occurrence struct {
 var acks = struct {
 	mu      sync.Mutex
 	occ     map[string]*occurrence
-	covered map[string]bool
+	covered map[string]time.Time // value digest -> when it stops being covered
 	key     []byte
-}{occ: map[string]*occurrence{}, covered: map[string]bool{}}
+}{occ: map[string]*occurrence{}, covered: map[string]time.Time{}}
+
+// isCovered reports an unexpired covered value. Callers hold acks.mu.
+func isCovered(digest string) bool {
+	expires, ok := acks.covered[digest]
+	if !ok {
+		return false
+	}
+	if !ackNow().Before(expires) {
+		delete(acks.covered, digest)
+		return false
+	}
+	return true
+}
+
+// cover remembers a value, dropping expired ones and then the soonest to
+// expire when the bound is reached. Callers hold acks.mu.
+func cover(digest string) {
+	now := ackNow()
+	if len(acks.covered) >= maxCovered {
+		for d, expires := range acks.covered {
+			if !now.Before(expires) {
+				delete(acks.covered, d)
+			}
+		}
+	}
+	for len(acks.covered) >= maxCovered {
+		oldest, when := "", time.Time{}
+		for d, expires := range acks.covered {
+			if oldest == "" || expires.Before(when) {
+				oldest, when = d, expires
+			}
+		}
+		delete(acks.covered, oldest)
+	}
+	acks.covered[digest] = now.Add(coveredTTL)
+}
 
 // bindingKey is random per process and never persisted. Callers hold acks.mu.
 func bindingKey() []byte {
@@ -90,7 +139,7 @@ func ResetAckMemory() {
 	acks.mu.Lock()
 	defer acks.mu.Unlock()
 	acks.occ = map[string]*occurrence{}
-	acks.covered = map[string]bool{}
+	acks.covered = map[string]time.Time{}
 }
 
 func findingDigests(findings []privacy.Finding) (digests []string, all bool) {
@@ -118,7 +167,7 @@ func coveredFindings(findings []privacy.Finding) bool {
 	acks.mu.Lock()
 	defer acks.mu.Unlock()
 	for _, d := range digests {
-		if !acks.covered[d] {
+		if !isCovered(d) {
 			return false
 		}
 	}
@@ -136,13 +185,13 @@ func registerOccurrence(req Request, res Result, ackable bool) string {
 	digests, _ := findingDigests(res.Scan.Findings)
 	acks.mu.Lock()
 	defer acks.mu.Unlock()
-	now := time.Now()
+	now := ackNow()
 	for k, o := range acks.occ { // bounded memory
 		if now.After(o.expires) {
 			delete(acks.occ, k)
 		}
 	}
-	if len(acks.occ) > 256 {
+	if len(acks.occ) >= maxOccurrences {
 		return ""
 	}
 	acks.occ[id] = &occurrence{digests: softDigests(res, digests), bind: binding(id, req), expires: now.Add(ackTTL), ackable: ackable}
@@ -169,7 +218,7 @@ func Acknowledge(id string) error {
 	switch {
 	case o == nil:
 		return ErrAckUnknown
-	case time.Now().After(o.expires):
+	case ackNow().After(o.expires):
 		delete(acks.occ, id)
 		return ErrAckExpired
 	case o.used:
@@ -179,7 +228,7 @@ func Acknowledge(id string) error {
 	}
 	o.used = true
 	for _, d := range o.digests {
-		acks.covered[d] = true
+		cover(d)
 	}
 	// With no value digests (configured patterns, declared categories, carried
 	// context) nothing is remembered beyond this occurrence: consumeAck admits
@@ -219,7 +268,7 @@ func consumeAck(req Request) bool {
 	}
 	acks.mu.Lock()
 	defer acks.mu.Unlock()
-	now := time.Now()
+	now := ackNow()
 	for id, o := range acks.occ {
 		if !o.used || o.spent || o.bind == nil || now.After(o.expires) {
 			continue
