@@ -212,8 +212,8 @@ struct TranscriptPalette {
             if let s = theme?.status {
                 st = (Self.hex(s.good), Self.hex(s.bad), Self.hex(s.warn), Self.hex(s.info))
             } else {
-                st = (pick("30D158", "34C759"), pick("FF453A", "FF3B30"),
-                      pick("FF9F0A", "FF9500"), pick("0A84FF", "007AFF"))
+                st = (pick(DesignTokens.Accent.greenHex, "34C759"), pick(DesignTokens.Accent.redHex, "FF3B30"),
+                      pick(DesignTokens.Accent.orangeHex, "FF9500"), pick(DesignTokens.Accent.blueHex, "007AFF"))
             }
         }
         t[.good] = fit(st.good); t[.bad] = fit(st.bad)
@@ -272,7 +272,7 @@ struct TranscriptPalette {
     nonisolated(unsafe) private static var cache: [String: TranscriptPalette] = [:]
 
     /// The system-blue accent used when no accent is chosen.
-    static func defaultAccent(dark: Bool) -> NSColor { hex(dark ? "0A84FF" : "007AFF") }
+    static func defaultAccent(dark: Bool) -> NSColor { hex(dark ? DesignTokens.Accent.blueHex : "007AFF") }
 
     static func accent(named name: String, dark: Bool) -> NSColor {
         if let c = AccentChoice(rawValue: name)?.color { return NSColor(c) }
