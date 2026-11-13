@@ -514,6 +514,10 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	refresh, _ := cmd.Flags().GetBool("refresh")
 
 	fleet, _ := cmd.Flags().GetBool("fleet")
+	if cached, _ := cmd.Flags().GetBool("cached"); cached && !fleet {
+		fmt.Fprintln(os.Stderr, "commandem: --cached applies only with --fleet")
+		return 2
+	}
 	if fleet {
 		if refresh || analysis || cmd.Flags().Changed("agent") {
 			fmt.Fprintln(os.Stderr, "commandem: --fleet cannot be combined with --agent, --refresh or --analysis")
@@ -521,7 +525,16 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		}
 		fleetTokenCacheRefresh, _ = cmd.Flags().GetBool("refresh-estimate")
 		now := time.Now()
-		report := readFleetUsageContext(cmd.Context(), now)
+		var report fleetUsageReport
+		if cached, _ := cmd.Flags().GetBool("cached"); cached {
+			if fleetTokenCacheRefresh {
+				fmt.Fprintln(os.Stderr, "commandem: --cached reads caches only and cannot be combined with --refresh-estimate")
+				return 2
+			}
+			report = readFleetUsageNoProbe(now)
+		} else {
+			report = readFleetUsageContext(cmd.Context(), now)
+		}
 		if jsonOut {
 			return emitJSON(report)
 		}

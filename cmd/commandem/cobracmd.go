@@ -1286,6 +1286,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("fleet", false, "Read local subscription windows and observed spend across providers (no probes).")
 				fs.Bool("refresh-estimate", false, "With --fleet: recompute the 7-day transcript estimate now instead of the 30-minute cache.")
+				fs.Bool("cached", false, "With --fleet: answer from cached account usage only. Starts no provider process and writes nothing; empty and stale caches are labelled.")
 				fs.String("agent", "claude", "Usage provider: claude or codex (read-only live account quota).")
 				fs.String("account", "", "Named Claude or Codex Profile (empty = inherited/default identity).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
