@@ -42,12 +42,12 @@ struct RunnerPanelView: View {
         case .start:
             return Confirmation(
                 title: "Start the runner with auto-execute?",
-                message: "It will execute awaiting-approval agent runs with write permission, unattended, until it stops. Stop it with Kill All.",
+                message: "It will execute awaiting-approval agent runs with write permission, unattended, until it stops. Stop it with Stop all runs.",
                 confirmLabel: "Start with auto-execute")
         case .install:
             return Confirmation(
                 title: "Install an unattended auto-executor?",
-                message: "Installs a login launchd agent that keeps executing queued agent runs with write permission while you are away. Remove it with `commandem runner --uninstall`.",
+                message: "The runner will start when you log in and keep executing queued agent runs with write permission while you are away. Undo it with `commandem runner --uninstall`.",
                 confirmLabel: "Install")
         }
     }
@@ -243,13 +243,13 @@ struct RunnerPanelView: View {
                     SectionHeader("Actions")
                     HStack(spacing: Space.md) {
                         Button("Start Runner") { request(.start) }
-                        Button("Kill All") {
+                        Button(RunBrake.stopAllTitle) {
                             Task { await kill() }
                         }
                         Button("Approve All") {
                             Task { await approveAll() }
                         }
-                        Button("Install launchd") { request(.install) }
+                        Button("Start at login") { request(.install) }
                     }
                 }
 
@@ -309,10 +309,9 @@ struct RunnerPanelView: View {
 
     private func kill() async {
         loading = true
-        let r = await CommandemExec.capture(
-            commandemPath: model.commandemPath, ["kill", "--all"])
+        let r = await RunBrake.stopAll(model: model)
         lastOutput = r.combined
-        if r.ok { model.flash("Kill signal sent") }
+        if r.ok { model.flash("Stop signal sent") }
         loading = false
         await loadStatus()
     }
@@ -332,7 +331,7 @@ struct RunnerPanelView: View {
         let args = Self.installArguments(workers: requestedWorkers, autoExecute: autoExecute)
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
         lastOutput = r.combined
-        if r.ok { model.flash("Runner launchd agent installed") }
+        if r.ok { model.flash("The runner will start when you log in.") }
         loading = false
     }
 

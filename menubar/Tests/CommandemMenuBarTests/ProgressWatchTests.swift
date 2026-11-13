@@ -70,7 +70,7 @@ final class ProgressWatchTests: XCTestCase {
                          started_at: nil, live: nil)
         }
         let line = ProgressWatch.statusLine(runs)
-        XCTAssertTrue(line.hasPrefix("5 fleet run(s) in flight:"), line)
+        XCTAssertTrue(line.hasPrefix("5 run(s) under way:"), line)
         XCTAssertTrue(line.contains("P1 [executing] 10tok"), line)
         XCTAssertTrue(line.contains("+2 more"), line) // 5 runs, 3 shown
         XCTAssertFalse(line.contains("P4"), line)      // clamped
