@@ -185,6 +185,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			evaluatorSeat.Agent, evaluatorSeat.Model, evaluatorSeat.Account, evaluatorSeat.Effort)
 	}
 	orderedFallbacks, err := resolveLimitFallbacks(binding, limitRule.Failover)
+	if err == nil {
+		err = admitFallbackRows(binding, orderedFallbacks, engineAdmission{Surface: engineSurfaceAutopilot, Phase: engineExecute,
+			AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, verifyURL, readOnly), Force: force})
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
