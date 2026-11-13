@@ -193,9 +193,9 @@ struct TranscriptFragmentHost: NSViewRepresentable {
             h.combine(utf8.count)
             h.combine(String(decoding: utf8.suffix(96), as: UTF8.self))
             if m.role == "thinking" {
-                // Hash the SAME bounded source the line scanner consumes, rather than samples that
-                // could miss an edit in a displayed line. Explicit full-step expansion is uncapped.
-                h.combine(expanded.contains(m.id) ? m.text
+                // Hash the SAME bounded source the timeline scanner consumes, including explicit
+                // expansion. The legacy row still draws the whole expanded record and keys it fully.
+                h.combine(style.thinkLook == .today && expanded.contains(m.id) ? m.text
                     : TranscriptDoc.thinkingScanSource(m, fromEnd: m.id == TranscriptDoc.streamingStepID).source)
             } else {
                 h.combine(m.text)
