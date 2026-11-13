@@ -48,6 +48,8 @@ func loadDebriefInputs(id string) (*debrief.Inputs, error) {
 		return nil, err
 	}
 	in.Run = st.GetRun(id)
+	// The run's durable privacy label (finding kinds only), read-only.
+	in.PersonalDataSent = agents.PrivacyRunLabel(id)
 	if in.Run == nil {
 		// Terminal runs past the live-store cap are kept in the archive.
 		archived, aerr := agents.RecentArchivedRuns(0)
