@@ -31,14 +31,82 @@ enum PlanMissionsDoc {
         }
     }
 
-    private static func gateColor(_ readiness: String?) -> NSColor {
+    // MARK: state words (design-review 13 section 4)
+
+    /// The one word on a Mission's line. One slot, first match wins:
+    /// an agent's live state, then Blocked by N, then the check's state, then
+    /// Ready, then "No check" (quiet). A finished Mission has none.
+    struct StateWord: Equatable {
+        enum Tone: Equatable { case bad, warn, good, quiet }
+        let text: String
+        let tone: Tone
+    }
+
+    static func stateWord(status: String, readiness: String?, blockedBy: Int,
+                          agent: String?) -> StateWord? {
+        if status == "done" { return nil }
+        if let agent { return StateWord(text: agent, tone: .warn) }
+        if blockedBy > 0 { return StateWord(text: "Blocked by \(blockedBy)", tone: .warn) }
         switch readiness ?? "missing" {
-        case "preflighted": return .systemGreen
-        case "failed": return .systemRed
-        case "needs_review", "draft", "stale": return .systemOrange
-        default: return .tertiaryLabelColor
+        case "failed": return StateWord(text: "Check failed", tone: .bad)
+        case "stale": return StateWord(text: "Check out of date", tone: .warn)
+        case "draft", "needs_review": return StateWord(text: "Check not reviewed", tone: .warn)
+        case "preflighted": return StateWord(text: "Ready", tone: .good)
+        default: return StateWord(text: "No check", tone: .quiet)
         }
     }
+
+    private static func color(_ tone: StateWord.Tone) -> NSColor {
+        switch tone {
+        case .bad: return .systemRed
+        case .warn: return .systemOrange
+        case .good: return .systemGreen
+        case .quiet: return .tertiaryLabelColor
+        }
+    }
+
+    /// How many things stand in front of each shown Mission: unfinished
+    /// prerequisites, references that do not resolve, and other dependency
+    /// problems. Resolved against EVERY loaded Mission (never just the scope),
+    /// or a project tab would call a cross-project prerequisite missing.
+    static func blockedCounts(rows: [CommandemRoadmapBoard.Mission],
+                              all: [CommandemRoadmapBoard.Mission]) -> [String: Int] {
+        guard all.contains(where: { !$0.dependsOn.isEmpty || !$0.dependencyIssues.isEmpty }) else { return [:] }
+        let shown = Set(rows.map(\.id))
+        var out: [String: Int] = [:]
+        for node in CommandemRoadmapBoard.dependencyNodes(all) where shown.contains(node.id) {
+            let otherIssues = node.issues.filter { issue in !node.unresolved.contains { issue.contains($0) } }
+            let n = node.blockedBy.count + node.unresolved.count + otherIssues.count
+            if n > 0 { out[node.id] = n }
+        }
+        return out
+    }
+
+    /// The agent word for a Mission with a linked run, by `ref`. Only a run
+    /// that really names the Mission counts; an unlinked run says nothing here.
+    static func agentWords(rows: [CommandemRoadmapBoard.Mission],
+                           statesByRef: [String: [String]]) -> [String: String] {
+        let rank = ["awaiting_approval": "Needs your approval", "running": "Agent running",
+                    "failed_check": "Agent check failed", "queued": "Agent queued"]
+        var out: [String: String] = [:]
+        for c in rows {
+            guard let states = statesByRef[c.ref] else { continue }
+            for key in ["awaiting_approval", "running", "failed_check", "queued"] where states.contains(key) {
+                out[c.id] = rank[key]; break
+            }
+        }
+        return out
+    }
+
+    /// What the document's lines depend on beyond the Missions themselves.
+    struct Style: Equatable {
+        /// The project column repeats one word 60 times in project scope.
+        var showProject = true
+        var blocked: [String: Int] = [:]
+        var agent: [String: String] = [:]
+    }
+
+    static func boardWord(_ status: String) -> String { status.prefix(1).uppercased() + status.dropFirst() }
 
     static func sectionTitle(_ status: String) -> String { status.uppercased() }
 
@@ -101,14 +169,15 @@ enum PlanMissionsDoc {
     /// Everything the document's pixels depend on, and nothing else. DocMemo
     /// keys on this so an unrelated body evaluation reuses the same instance.
     static func key(_ rows: [CommandemRoadmapBoard.Mission], selectedID: String?,
-                    showDone: Bool, counts: [String: Int]) -> Int {
+                    showDone: Bool, counts: [String: Int], style: Style = Style()) -> Int {
         var h = Hasher()
-        h.combine(selectedID); h.combine(showDone)
+        h.combine(selectedID); h.combine(showDone); h.combine(style.showProject)
         for s in order { h.combine(counts[s] ?? 0) }
         for c in rows {
             h.combine(c.id); h.combine(c.status); h.combine(c.title)
             h.combine(c.project); h.combine(c.tasksDone); h.combine(c.tasksTotal)
             h.combine(c.gateReadiness); h.combine(c.pinned)
+            h.combine(style.blocked[c.id]); h.combine(style.agent[c.id])
         }
         return h.finalize()
     }
@@ -118,20 +187,29 @@ enum PlanMissionsDoc {
         /// Mission ids in painted order (matches `visible`).
         let ids: [String]
         let ranges: [String: NSRange]
+        /// VoiceOver label per Mission id (title and state words). Absent = the
+        /// painted line, tabs read as commas.
+        var labels: [String: String] = [:]
     }
 
     // Tab stops are measured from the container edge, INCLUDING the card indent
     // (8), so each column is indent + the widths before it: marker 18, project
-    // 102, tasks 42, gate 104. A column too narrow for its text pushes it to the
-    // NEXT stop (a pinned marker once slid its whole line two columns right).
-    private static let projectTab: CGFloat = 8 + 18
-    private static let tasksTab: CGFloat = projectTab + 102
-    private static let gateTab: CGFloat = tasksTab + 42
-    private static let titleTab: CGFloat = gateTab + 104
+    // 102 (fleet scope only), tasks 42, state word 124. A column too narrow for
+    // its text pushes it to the NEXT stop (a pinned marker once slid its whole
+    // line two columns right).
+    private static func tabs(showProject: Bool) -> [CGFloat] {
+        var x: CGFloat = 8 + 18
+        var out: [CGFloat] = []
+        if showProject { out.append(x); x += 102 }
+        out.append(x); x += 42      // tasks
+        out.append(x); x += 124     // state word
+        out.append(x)               // title
+        return out
+    }
 
-    private static func lineStyle() -> NSParagraphStyle {
+    private static func lineStyle(showProject: Bool) -> NSParagraphStyle {
         let ps = NSMutableParagraphStyle()
-        ps.tabStops = [projectTab, tasksTab, gateTab, titleTab].map {
+        ps.tabStops = tabs(showProject: showProject).map {
             NSTextTab(textAlignment: .left, location: $0, options: [:])
         }
         ps.defaultTabInterval = 0
@@ -153,11 +231,12 @@ enum PlanMissionsDoc {
     }
 
     static func build(_ rows: [CommandemRoadmapBoard.Mission], selectedID: String?,
-                      counts: [String: Int]) -> Built {
+                      counts: [String: Int], style: Style = Style()) -> Built {
         let out = NSMutableAttributedString()
         var ranges: [String: NSRange] = [:]
         var ids: [String] = []
-        let line = lineStyle()
+        var labels: [String: String] = [:]
+        let line = lineStyle(showProject: style.showProject)
         let title = NSFont.systemFont(ofSize: 13, weight: .medium)
         let small = NSFont.systemFont(ofSize: 11)
         let mono = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
@@ -188,15 +267,20 @@ enum PlanMissionsDoc {
             }
             run(selected ? "\u{25B8}" : (pinned ? "\u{25C6}" : ""), small,
                 selected || pinned ? .controlAccentColor : .tertiaryLabelColor)
-            let project = c.project.count > projectCap
-                ? String(c.project.prefix(projectCap - 1)) + "\u{2026}" : c.project
-            run("\t" + project, small, .secondaryLabelColor)
+            if style.showProject {
+                let project = c.project.count > projectCap
+                    ? String(c.project.prefix(projectCap - 1)) + "\u{2026}" : c.project
+                run("\t" + project, small, .secondaryLabelColor)
+            }
+            // A missing value is BLANK, never a dash (13 section 4).
             if let total = c.tasksTotal, total > 0 {
                 run("\t\(c.tasksDone ?? 0)/\(total)", mono, .secondaryLabelColor)
             } else {
-                run("\t\u{2014}", mono, .tertiaryLabelColor)
+                run("\t", mono, .tertiaryLabelColor)
             }
-            run("\t" + gateLabel(c.gateReadiness), small, gateColor(c.gateReadiness))
+            let word = stateWord(status: c.status, readiness: c.gateReadiness,
+                                 blockedBy: style.blocked[c.id] ?? 0, agent: style.agent[c.id])
+            run("\t" + (word?.text ?? ""), small, word.map { color($0.tone) } ?? .tertiaryLabelColor)
             let t = c.title.count > titleCap ? String(c.title.prefix(titleCap)) + "\u{2026}" : c.title
             run("\t" + t, title, c.status == "done" ? .secondaryLabelColor : .labelColor)
             run("\n", small, .clear)
@@ -210,8 +294,9 @@ enum PlanMissionsDoc {
             }
             ranges[c.id] = range
             ids.append(c.id)
+            labels[c.id] = [c.title, boardWord(c.status), word?.text].compactMap { $0 }.joined(separator: ", ")
         }
-        return Built(text: out, ids: ids, ranges: ranges)
+        return Built(text: out, ids: ids, ranges: ranges, labels: labels)
     }
 }
 
@@ -351,9 +436,43 @@ enum PlanMissionActions {
     var onOpen: (String) -> Void = { _ in }
     var onMove: (Int) -> Void = { _ in }
     var menuItems: (String) -> [(title: String, action: () -> Void)] = { _ in [] }
+    /// Space on the selected line (the Table's Operation tick). nil = Space does nothing.
+    var onToggle: ((String) -> Void)?
+    var selectedID: String?
+    var labels: [String: String] = [:]
     private var handlers: [DeferredMenu.MenuHandler] = []
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// VoiceOver: one row element per Mission line, labelled with the title and
+    /// state words, carrying the same actions as the right-click menu.
+    override func accessibilityChildren() -> [Any]? {
+        guard let storage = textStorage, let lm = layoutManager, let tc = textContainer,
+              storage.length > 0 else { return [] }
+        var rows: [(String, NSRange)] = []
+        storage.enumerateAttribute(PlanMissionsDoc.missionIDAttr,
+                                   in: NSRange(location: 0, length: storage.length)) { v, range, _ in
+            if let id = v as? String { rows.append((id, range)) }
+        }
+        return rows.map { id, range in
+            let text = (storage.string as NSString).substring(with: range)
+            let fallback = text.split(separator: "\t").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+            let rect = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil),
+                                       in: tc).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            var screen = convert(rect, to: nil)
+            if let window { screen = window.convertToScreen(screen) }
+            let el = NSAccessibilityElement.element(withRole: .row, frame: screen,
+                                                    label: labels[id] ?? fallback, parent: self)
+            if let el = el as? NSAccessibilityElement {
+                el.setAccessibilitySelected(id == selectedID)
+                el.setAccessibilityCustomActions(menuItems(id).map { entry in
+                    NSAccessibilityCustomAction(name: entry.title) { entry.action(); return true }
+                })
+            }
+            return el
+        }
+    }
 
     private func missionID(at event: NSEvent) -> String? {
         let p = convert(event.locationInWindow, from: nil)
@@ -378,6 +497,8 @@ enum PlanMissionActions {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
+        case 49:                  // space: the Table's Operation tick
+            if let onToggle, let id = selectedID { onToggle(id) } else { super.keyDown(with: event) }
         case 125: onMove(1)       // down
         case 126: onMove(-1)      // up
         case 116: onMove(-10)     // page up
@@ -414,6 +535,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
     var onOpen: (String) -> Void
     var onMove: (Int) -> Void
     var menuItems: (String) -> [(title: String, action: () -> Void)]
+    var onToggle: ((String) -> Void)? = nil
 
     final class Coordinator {
         var key = 0
@@ -443,6 +565,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.autoresizingMask = .width
         tv.setAccessibilityLabel("Missions")
+        tv.setAccessibilityRole(.list)
         let scroll = NSScrollView()
         scroll.documentView = tv
         scroll.hasVerticalScroller = true
@@ -458,6 +581,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
         guard let tv = scroll.documentView as? PlanMissionsTextView else { return }
         let coordinator = context.coordinator
         tv.onSelect = onSelect; tv.onOpen = onOpen; tv.menuItems = menuItems
+        tv.onToggle = onToggle; tv.selectedID = selectedID; tv.labels = built.labels
         tv.onMove = { [weak coordinator] delta in coordinator?.reveal = true; onMove(delta) }
         // Identity, not a content hash (DecoratedDocView's own rule): the caller
         // memoizes `built`, so the same instance means the same pixels.

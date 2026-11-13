@@ -88,6 +88,7 @@ func TestCLIUpdateReceiptsPreserveClosureAndNotificationFacts(t *testing.T) {
 func TestCLIWorkflowAutoUnknownHealthNotificationAndRefusal(t *testing.T) {
 	for _, failing := range []bool{false, true} {
 		cmd, out, _ := cliWorkflowCommand(t, "json", "notify")
+		_ = os.Remove(cliHealthStatePath()) // each case starts with no notified set
 		tracking := workflowTracking()
 		tracking.Latest = func(context.Context, clitracking.Target) (clitracking.Latest, error) {
 			return clitracking.Latest{}, errors.New("offline fixture")
