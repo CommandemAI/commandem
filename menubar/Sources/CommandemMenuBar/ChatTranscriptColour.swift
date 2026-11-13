@@ -317,6 +317,16 @@ enum StatusWords {
 // MARK: - Inline tints (Vivid)
 
 extension TranscriptDoc {
+    /// Inline code is resolved with a tinted background (resolveInline); a link
+    /// carries `.link`. Neither may be recoloured. (Not "is the font fixed
+    /// pitch": a Monospaced chat design makes ALL prose fixed pitch.)
+    static func isLinkOrInlineCode(_ text: NSAttributedString, at location: Int) -> Bool {
+        guard location < text.length else { return false }
+        if text.attribute(.link, at: location, effectiveRange: nil) != nil { return true }
+        if text.attribute(.backgroundColor, at: location, effectiveRange: nil) != nil { return true }
+        return false
+    }
+
     /// Colour status words in an already-resolved run, by the strict rules in
     /// `StatusWords`. Foreground only; never inside code.
     static func tintStatusWords(_ text: NSMutableAttributedString, context: StatusWords.Context,
@@ -324,7 +334,7 @@ extension TranscriptDoc {
         for run in StatusWords.runs(in: text.string, context: context) {
             guard NSMaxRange(run.range) <= text.length else { continue }
             // Never recolour a link or inline code (they carry their own ink).
-            if text.attribute(.link, at: run.range.location, effectiveRange: nil) != nil { continue }
+            if Self.isLinkOrInlineCode(text, at: run.range.location) { continue }
             text.addAttribute(.foregroundColor, value: palette.color(run.token), range: run.range)
         }
     }
@@ -341,13 +351,13 @@ extension TranscriptDoc {
         let full = NSRange(location: 0, length: text.length)
         var n = 0
         for m in figure.matches(in: text.string, range: full) where n < StatusWords.maxMatches {
-            if text.attribute(.link, at: m.range.location, effectiveRange: nil) == nil {
+            if !isLinkOrInlineCode(text, at: m.range.location) {
                 text.addAttribute(.foregroundColor, value: palette.color(.synNumber), range: m.range)
                 n += 1
             }
         }
         for m in path.matches(in: text.string, range: full) where n < StatusWords.maxMatches {
-            if text.attribute(.link, at: m.range.location, effectiveRange: nil) == nil {
+            if !isLinkOrInlineCode(text, at: m.range.location) {
                 text.addAttribute(.foregroundColor, value: palette.color(.codeInk), range: m.range)
                 n += 1
             }
