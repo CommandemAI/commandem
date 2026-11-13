@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -240,5 +241,31 @@ func TestJoinWeekReceiptRefsMissionRefWinsOverSessionFallback(t *testing.T) {
 	}
 	if len(got[1].RoadmapRefs) != 1 || got[1].RoadmapRefs[0] != "Commandem#505" {
 		t.Fatalf("receipt without mission_ref should fall back to the session anchor unchanged: %#v", got[1])
+	}
+}
+
+// The weekly review's status "verified" keeps its older meaning (a done
+// commitment has a linked run). The linked receipt carries the strict trust
+// state from the one rule, so a reader is not left with only that word.
+func TestWeekReviewReceiptCarriesTheStrictTrustState(t *testing.T) {
+	now := time.Now().UTC()
+	receipts := []agents.Receipt{{
+		Project: "Commandem", MissionRef: "Commandem@m-11111111", Task: "ship", Kind: "autopilot",
+		Reason: "verified", RunID: "r-week", Graded: "pass", FinishedAt: now,
+	}}
+	finished := joinWeekReceiptRefs(receipts, nil, now.Add(-time.Hour))
+	if len(finished) != 1 {
+		t.Fatalf("finished = %#v", finished)
+	}
+	review := buildWeekReview([]weekCommitment{
+		{Ref: "Commandem@m-11111111", Project: "Commandem", Mission: 1, Title: "Ship", Status: "done"},
+	}, finished)
+	if len(review) != 1 || review[0].Status != "verified" || review[0].Receipt == nil {
+		t.Fatalf("frozen status changed: %#v", review)
+	}
+	rc := review[0].Receipt
+	if rc.TrustState != "check_passed_unproven" || rc.Trust != "unverified" ||
+		rc.TrustLabel != "Check passed, not shown to discriminate" || !strings.Contains(rc.KnownBy, "run r-week") {
+		t.Fatalf("receipt trust = %q/%q/%q/%q", rc.Trust, rc.TrustState, rc.TrustLabel, rc.KnownBy)
 	}
 }

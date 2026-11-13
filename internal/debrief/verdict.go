@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/missionstep"
 )
 
 // Verdict is the one reading of a finished run's receipt that every compact
@@ -16,11 +17,24 @@ import (
 // gate, are "unverified" and carry a Note naming what did pass. "failed" is a
 // failing gate or a run that ended in an error-like reason. "unknown" is a
 // receipt whose reason this build does not recognise and that no gate passed.
+//
+// Outcome is a frozen wire value and is NOT a grade: its "verified" predates
+// the one definition (docs/architecture/DECISIONS.md decision 5) and means a
+// gate passed on the work with no base run. The strict state rides beside it
+// in the additive trust fields (2026-11-13), decided by the same rule as the
+// Mission card (missionstep.ReceiptTrust, missiongrade). Trust is the card
+// word (mission_trust), TrustState the named state (mission_trust_states),
+// TrustLabel that state in plain words and KnownBy which check, run and arm
+// it rests on. A client shows TrustLabel and KnownBy as given.
 type Verdict struct {
 	Outcome    string `json:"outcome"`
 	GateState  string `json:"gate_state"`
 	GateSource string `json:"gate_source"`
 	Note       string `json:"note,omitempty"`
+	Trust      string `json:"trust,omitempty"`
+	TrustState string `json:"trust_state,omitempty"`
+	TrustLabel string `json:"trust_label,omitempty"`
+	KnownBy    string `json:"known_by,omitempty"`
 }
 
 var verdictFailedReasons = map[string]bool{
@@ -38,6 +52,8 @@ var verdictUnverifiedReasons = map[string]bool{
 func ReceiptVerdict(rc agents.Receipt, now time.Time) Verdict {
 	g := Build(Inputs{Now: now, Receipt: &rc}).Gate
 	v := Verdict{GateState: g.State, GateSource: g.Source}
+	tr := missionstep.ReceiptTrust(rc)
+	v.Trust, v.TrustState, v.TrustLabel, v.KnownBy = tr.Card, string(tr.State), tr.Label, tr.KnownBy
 	switch {
 	case g.State == "passed" && g.Source == "outcome_gate":
 		v.Outcome = "verified"

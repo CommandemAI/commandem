@@ -323,6 +323,23 @@ func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
 	}
 }
 
+// ReceiptTrust is the trust state one receipt supports on its own, for
+// surfaces that show a receipt with no Mission card beside it (`queue
+// --receipts --json` verdict, the weekly review, the macOS Receipts list and
+// Review). It reads the receipt exactly as the card does (applyReceiptEvidence)
+// and asks the same rule (missiongrade), so no surface holds a second copy.
+// A receipt's gate or grade ran on the work only, so this never returns
+// verified.
+func ReceiptTrust(rec agents.Receipt) missiongrade.TrustResult {
+	var ev evidence
+	applyReceiptEvidence(&ev, rec)
+	run := ""
+	if rec.RunID != "" {
+		run = "run " + rec.RunID
+	}
+	return missiongrade.RunTrust(ev.findings, run)
+}
+
 // verdictOutcomeTag returns the verifier outcome a lane verdict reason ends
 // with ("... (verifier outcome: tampered)"), or "" when it carries none.
 func verdictOutcomeTag(reason string) verifier.Outcome {

@@ -583,10 +583,21 @@ rule is `internal/missiongrade`). Limits that follow from it:
   "verified - project tests" and "verified - outcome gate" for a receipt
   with no base run. That is the last place the old meaning is shown.
 - **Frozen wire values keep their old, weaker meaning and are not grades:**
-  `debrief` `outcome: "verified"` (a passed outcome gate, no base run), the
-  receipt stop reason `verified` (the in-loop verify command passed) and the
-  weekly review's `verified` (a commitment has a linked run). New code must
-  not map any of them to "verified".
+  the receipt verdict's `outcome: "verified"` (a passed outcome gate, no base
+  run), the receipt stop reason `verified` (the in-loop verify command
+  passed) and the weekly review's `verified` (a commitment has a linked
+  run). New code must not map any of them to "verified". Since 2026-11-13
+  the strict state rides beside each one as additive fields `trust`,
+  `trust_state`, `trust_label` and `known_by`, decided by the same rule as
+  the card (`missionstep.ReceiptTrust`): on `verdict` in `queue --receipts
+  --json` (which covers the outcome and the stop reason, both on that row)
+  and on each receipt in `week --json` (`finished[]` and `review[].receipt`).
+  What is left: the macOS Project Overview tiles and chart still count and
+  label by the frozen `outcome` (`OverviewOutcome`, "Verified" for a passed
+  outcome gate); `week`'s text output and the weekly review status still use
+  the old word; and Debrief reads a passed gate more strictly than the card
+  does (it wants every claim passed), so the two can differ for a malformed
+  gate result.
 
 ## Spotlight and Finder indexing can slow builds and the app
 

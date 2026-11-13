@@ -22,6 +22,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/experiment"
+	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -33,19 +34,27 @@ import (
 const weekSchemaVersion = 1
 
 type weekReceipt struct {
-	Project     string    `json:"project"`
-	Task        string    `json:"task"`
-	Kind        string    `json:"kind"`
-	Agent       string    `json:"agent,omitempty"`
-	Account     string    `json:"account,omitempty"`
-	Model       string    `json:"model,omitempty"`
-	Reason      string    `json:"reason"`
-	RunID       string    `json:"run_id,omitempty"`
-	SessionID   string    `json:"session_id,omitempty"`
-	Branch      string    `json:"branch,omitempty"`
-	RoadmapRefs []string  `json:"roadmap_refs,omitempty"`
-	Graded      string    `json:"graded,omitempty"`
-	FinishedAt  time.Time `json:"finished_at"`
+	Project     string   `json:"project"`
+	Task        string   `json:"task"`
+	Kind        string   `json:"kind"`
+	Agent       string   `json:"agent,omitempty"`
+	Account     string   `json:"account,omitempty"`
+	Model       string   `json:"model,omitempty"`
+	Reason      string   `json:"reason"`
+	RunID       string   `json:"run_id,omitempty"`
+	SessionID   string   `json:"session_id,omitempty"`
+	Branch      string   `json:"branch,omitempty"`
+	RoadmapRefs []string `json:"roadmap_refs,omitempty"`
+	Graded      string   `json:"graded,omitempty"`
+	// The strict trust state for this receipt (missionstep.ReceiptTrust, the
+	// same rule as the Mission card). Additive, 2026-11-13: a review item's
+	// frozen status "verified" only means a done commitment has a linked
+	// run; these fields say what, if anything, checked that run.
+	Trust      string    `json:"trust,omitempty"`
+	TrustState string    `json:"trust_state,omitempty"`
+	TrustLabel string    `json:"trust_label,omitempty"`
+	KnownBy    string    `json:"known_by,omitempty"`
+	FinishedAt time.Time `json:"finished_at"`
 }
 
 type weekCommitment struct {
@@ -238,6 +247,7 @@ func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Ancho
 		} else {
 			refs = refsBySession[sessionKey{receipt.Project, receipt.SessionID}]
 		}
+		tr := missionstep.ReceiptTrust(receipt)
 		out = append(out, weekReceipt{
 			Project: receipt.Project, Task: receipt.Task, Kind: receipt.Kind,
 			Agent: receipt.Agent, Account: receipt.Account,
@@ -245,6 +255,7 @@ func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Ancho
 			SessionID: receipt.SessionID,
 			Branch:    receipt.Branch, RoadmapRefs: append([]string(nil), refs...),
 			Graded: receipt.Graded, FinishedAt: receipt.FinishedAt,
+			Trust: tr.Card, TrustState: string(tr.State), TrustLabel: tr.Label, KnownBy: tr.KnownBy,
 		})
 	}
 	return out
