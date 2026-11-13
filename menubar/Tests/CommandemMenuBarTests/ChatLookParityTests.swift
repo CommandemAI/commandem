@@ -20,7 +20,7 @@ final class ChatLookParityTests: XCTestCase {
     /// What unset preferences resolve to in the shipped app (Conversation).
     private func shippedDefault() -> TranscriptLookPrefs.Values {
         let suite = "parity-default-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: suite)!
+        let d = ScratchDefaults(suiteName: suite)!
         defer { d.removePersistentDomain(forName: suite) }
         return TranscriptLookPrefs.Values.read(from: d)
     }
