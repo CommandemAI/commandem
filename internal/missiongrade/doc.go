@@ -15,13 +15,20 @@
 // passes on the unchanged project is refused for unattended runs and only
 // warned about on watched ones.
 //
-// What "a check passed" means, here and in docs/architecture/DECISIONS.md
-// decision 5: the verifier's outcome is verified, so the check failed on the
-// base arm, passed on the work arm and was approved. When that approval
-// carries no proof yet the label is "verified by check (check approval not
-// confirmed)" and a done Mission stays stage done_unverified. A pass nobody
-// approved (passed_unapproved) and a pass with no base arm
-// (check_passed_unproven) have their own names and never read "verified".
+// What "verified" means, here and in docs/architecture/DECISIONS.md decision
+// 5 (owner decision 2026-11-13, their selected option verbatim: "Verified =
+// fails on base, passes on work; approval optional"): the check was seen to
+// fail on the unchanged base and pass on the work. Trust gives that the state
+// verified and the label "Verified by check" whether or not the check is
+// approved; the verifier's passed_unapproved outcome maps there. An approved
+// check (verifier outcome verified) keeps the same state and adds the mark
+// TrustResult.Approved with the label "Verified by an approved check".
+// Approval never gates the word. A pass with no base arm
+// (check_passed_unproven) has its own name and never reads "verified".
+//
+// Not yet aligned with that decision: Compute and DoneBasis below still grade
+// only the verifier outcome verified (an approved check). They have no
+// production caller; bring them to the rule when slice GP6 wires them.
 //
 // Two entry points share that meaning. Trust (trust.go) decides the trust
 // word on the Mission card from the receipts and lane verdicts linked to a
@@ -33,6 +40,7 @@
 // "verified" (and the receipt reason of the same name) is never read here: the
 // only input that can grade is a verifier Attempt resolved by the caller.
 // Nothing in this package is written to disk. On the wire today: the card's
-// trust_state, trust_label and known_by (through missionstep.Result). The
+// trust_state, trust_label, known_by and check_approved (through
+// missionstep.Result), and the same trust fields on receipt rows. The
 // stage and Done fields wait for slice GP6.
 package missiongrade

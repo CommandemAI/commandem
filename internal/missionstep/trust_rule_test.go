@@ -74,26 +74,41 @@ func TestDiscriminatingVerifierPassIsVerified(t *testing.T) {
 	if got.Trust != TrustVerified || got.TrustState != string(missiongrade.TrustStateVerified) || got.Source != SourceGate {
 		t.Fatalf("a verifier-verified lane (red on base, green on work, approved) did not read verified: %+v", got)
 	}
-	for _, want := range []string{"outcome gate mission-outcome", "op recorded-op stage 0 lane s0-l0", "failed on the base arm", "passed on the work arm"} {
+	for _, want := range []string{"outcome gate mission-outcome", "op recorded-op stage 0 lane s0-l0", "failed on base", "passed on work", "check mission-outcome"} {
 		if !strings.Contains(got.KnownBy, want) {
 			t.Errorf("known_by %q does not name %q", got.KnownBy, want)
 		}
 	}
-	if !strings.Contains(got.TrustLabel, "approval not confirmed") {
-		t.Errorf("label %q hides that no approval proof exists yet", got.TrustLabel)
+	if got.TrustLabel != "Verified by an approved check" || !got.CheckApproved {
+		t.Errorf("label %q approved %v, want the approved mark", got.TrustLabel, got.CheckApproved)
+	}
+	if !strings.Contains(got.KnownBy, "approval not confirmed") {
+		t.Errorf("known_by %q hides that no approval proof exists yet", got.KnownBy)
 	}
 }
 
-// A lane verdict with red-on-base and green-on-work but NO verifier outcome
-// (written before the verifier tagged outcomes) is not verified: nothing says
-// the check was approved.
-func TestDiscriminatingPassWithoutVerifierOutcomeIsNotVerified(t *testing.T) {
-	got := Derive(verdictInput(t, ""))
-	if got.Trust != TrustUnverified || got.TrustState != string(missiongrade.TrustStatePassedUnapproved) {
-		t.Fatalf("untagged discriminating pass = %s/%s, want unverified/passed_unapproved", got.Trust, got.TrustState)
+// Owner decision 2026-11-13: "Verified = fails on base, passes on work;
+// approval optional". A sound lane verdict records both arms as typed gate
+// results (base rejected, branch passed; operationVerdictProblem refuses
+// anything less), so it is the discriminating evidence itself and reads
+// verified with or without a verifier outcome tag. Approval is only a mark.
+func TestDiscriminatingPassIsVerifiedWithoutApproval(t *testing.T) {
+	for name, reason := range map[string]string{"no verifier outcome": "", "passed_unapproved": reasonUnapproved} {
+		got := Derive(verdictInput(t, reason))
+		if got.Trust != TrustVerified || got.TrustState != string(missiongrade.TrustStateVerified) {
+			t.Fatalf("%s: %s/%s, want verified/verified", name, got.Trust, got.TrustState)
+		}
+		if got.CheckApproved || got.TrustLabel != "Verified by check" {
+			t.Errorf("%s: approved %v label %q, want the unapproved verified label", name, got.CheckApproved, got.TrustLabel)
+		}
+		for _, want := range []string{"failed on base", "passed on work", "check "} {
+			if !strings.Contains(got.KnownBy, want) {
+				t.Errorf("%s: known_by %q does not say %q", name, got.KnownBy, want)
+			}
+		}
 	}
-	if !strings.Contains(got.KnownBy, "no verifier outcome is recorded") {
-		t.Errorf("known_by %q does not say no verifier outcome exists", got.KnownBy)
+	if kb := Derive(verdictInput(t, "")).KnownBy; !strings.Contains(kb, "no verifier outcome is recorded") {
+		t.Errorf("known_by %q does not say no verifier outcome exists", kb)
 	}
 }
 
@@ -145,9 +160,9 @@ func TestTrustMappingTable(t *testing.T) {
 		state, trust, step string
 		knownBy            string
 	}{
-		{"verifier verified", verdictInput(t, reasonVerified), "verified", TrustVerified, StepVerify, "the check was approved (approval not confirmed)"},
-		{"verifier passed_unapproved", verdictInput(t, reasonUnapproved), "passed_unapproved", TrustUnverified, StepVerify, "nobody approved the check"},
-		{"discriminating pass, no verifier outcome", verdictInput(t, ""), "passed_unapproved", TrustUnverified, StepVerify, "no verifier outcome is recorded"},
+		{"verifier verified", verdictInput(t, reasonVerified), "verified", TrustVerified, StepVerify, "the check is approved (approval not confirmed)"},
+		{"verifier passed_unapproved", verdictInput(t, reasonUnapproved), "verified", TrustVerified, StepVerify, "the check is not approved"},
+		{"discriminating pass, no verifier outcome", verdictInput(t, ""), "verified", TrustVerified, StepVerify, "no verifier outcome is recorded"},
 		{"verifier tampered", verdictInput(t, "branch_gate_tampered: x (verifier outcome: tampered)"), "tampered", TrustIntegrityWarning, StepBuild, "was changed"},
 		{"verifier could_not_run", verdictInput(t, "baseline_gate_infrastructure-error: x (verifier outcome: could_not_run)"), "could_not_run", TrustIntegrityWarning, StepBuild, "could not run"},
 		{"verifier no_check", verdictInput(t, "vacuous_gate: x (verifier outcome: no_check)"), "no_check", TrustIntegrityWarning, StepBuild, "no check of the Mission's own"},

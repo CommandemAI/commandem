@@ -163,6 +163,10 @@ type Result struct {
 	TrustLabel string `json:"trust_label,omitempty"`
 	// KnownBy says how the state is known: which check, which run, which arm.
 	KnownBy string `json:"known_by,omitempty"`
+	// CheckApproved is the optional stronger mark on a verified state: the
+	// check that failed on the base and passed on the work was also approved.
+	// Absent means not approved or not verified; it never gates Trust.
+	CheckApproved bool `json:"check_approved,omitempty"`
 
 	RunRef     string `json:"run_ref,omitempty"`
 	ReceiptRef string `json:"receipt_ref,omitempty"`
@@ -601,21 +605,28 @@ func gatherEvidence(in Input, refStr string) evidence {
 			}
 			continue
 		}
-		// The recorded verdict is sound: the gate rejected the unchanged
-		// baseline and passed the lane branch. Whether that reads verified
-		// depends on the verifier outcome the reason carries (an approved
-		// check) and is decided by missiongrade.Trust.
+		// The recorded verdict is sound: operationVerdictProblem accepted it
+		// only because it holds BOTH arms as typed gate results bound to the
+		// frozen contract (base rejected, branch passed). That is the
+		// discriminating evidence itself, so it reads verified with or
+		// without a verifier outcome tag (owner decision 2026-11-13: "Verified
+		// = fails on base, passes on work; approval optional"). The tag only
+		// adds the approved mark. missiongrade.Trust decides the word.
 		f.BaseRejected = true
 		f.Outcome = verifier.Outcome(verdictOutcome(item.Verdict.Reason))
+		// A lane verdict stores no commit ids; the lane branch names the work.
+		if item.Lane.Branch != "" {
+			f.WorkRef = "branch " + item.Lane.Branch
+		}
 		ev.gate = item.Verdict.BranchGate
 		switch f.Outcome {
 		case verifier.Verified:
-			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; the check was approved")
+			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; the check is approved")
 		case verifier.PassedUnapproved:
-			ev.reasons = append(ev.reasons, context+": passed a check nobody approved")
+			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; the check is not approved")
 		default:
 			f.Observed = missiongrade.ObservedPassed
-			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; no verifier outcome or approval is recorded")
+			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; no verifier outcome is recorded")
 		}
 		ev.findings = append(ev.findings, f)
 	}
@@ -750,6 +761,7 @@ func Derive(in Input) Result {
 		PredatesTracking: declaredDone && missionPredatesEvidenceConvention(in.Mission, in.EarliestTrailerAt),
 	})
 	r.Trust, r.TrustState, r.TrustLabel, r.KnownBy = tr.Card, string(tr.State), tr.Label, tr.KnownBy
+	r.CheckApproved = tr.Approved
 	if tr.Finding != nil && missiongrade.TrustStrength(tr.State) > 0 {
 		switch tr.Finding.Kind {
 		case missiongrade.FindingOutcomeGate:

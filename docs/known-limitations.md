@@ -551,16 +551,24 @@ miss.
 
 ## What "verified" means, and where it is not yet one thing (2026-11-13)
 
-"Verified" has one definition: the verifier ran the check on the unchanged
-base and on the work, the check failed on the base and passed on the work,
-and the check was approved (`docs/architecture/DECISIONS.md` decision 5; the
-rule is `internal/missiongrade`). Limits that follow from it:
+"Verified" has one definition: the check was seen to fail on the unchanged
+base and pass on the work. Approval of the check is an optional stronger
+mark (owner decision 2026-11-13, their selected option verbatim: "Verified =
+fails on base, passes on work; approval optional";
+`docs/architecture/DECISIONS.md` decision 5; the rule is
+`internal/missiongrade`). Limits that follow from it:
 
-- **No Mission reads "verified" today.** Nothing writes a check approval yet
-  (check authoring, spec 14 slice GP3, is not built), so the best real result
-  is "check passed, nobody approved the check". When approval ships, its
-  proof does not (spec 15), so the label will read "verified by check (check
-  approval not confirmed)" until that lands.
+- **Only operation lanes can read "verified" today.** They are the only runs
+  with a base arm on record. No run can carry the approved mark
+  (`check_approved`, "Verified by an approved check") yet: nothing writes a
+  check approval (check authoring, spec 14 slice GP3, is not built). When
+  approval ships, its proof does not (spec 15), so "how it is known" will
+  add "approval not confirmed" until that lands.
+- **"How it is known" names the lane branch, not commits.** A lane verdict
+  stores no commit ids, so the text reads "failed on base (commit not
+  recorded), passed on work branch <name>, check <name>".
+- **The Done label rule is not aligned yet.** `missiongrade.DoneBasis` (no
+  production caller until slice GP6) still grades only an approved check.
 - **A passed gate or project test on a receipt is not "verified".** Those run
   on the work only, with no base run, so the card reads "check passed, not
   shown to discriminate" (`trust_state: check_passed_unproven`, card word

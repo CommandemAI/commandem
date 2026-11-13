@@ -19,7 +19,10 @@ func TestTrustRuleTable(t *testing.T) {
 		{"verifier verified, red on base", gate(Finding{Outcome: verifier.Verified, BaseRejected: true}), TrustStateVerified, CardVerified},
 		{"verifier verified, base arm not seen red", gate(Finding{Outcome: verifier.Verified}), TrustStateRecordUntrusted, CardIntegrityWarning},
 		{"verifier verified, record refused", gate(Finding{Outcome: verifier.Verified, BaseRejected: true, Untrusted: "x"}), TrustStateRecordUntrusted, CardIntegrityWarning},
-		{"verifier passed_unapproved", gate(Finding{Outcome: verifier.PassedUnapproved, BaseRejected: true}), TrustStatePassedUnapproved, CardUnverified},
+		// Owner decision 2026-11-13: a discriminating pass is verified whether
+		// or not the check is approved.
+		{"verifier passed_unapproved, red on base", gate(Finding{Outcome: verifier.PassedUnapproved, BaseRejected: true}), TrustStateVerified, CardVerified},
+		{"verifier passed_unapproved, base arm not seen red", gate(Finding{Outcome: verifier.PassedUnapproved}), TrustStateRecordUntrusted, CardIntegrityWarning},
 		{"verifier passed_unapproved, record refused", gate(Finding{Outcome: verifier.PassedUnapproved, BaseRejected: true, Untrusted: "x"}), TrustStateRecordUntrusted, CardIntegrityWarning},
 		{"verifier tampered", gate(Finding{Outcome: verifier.Tampered, Untrusted: "x"}), TrustStateTampered, CardIntegrityWarning},
 		{"verifier could_not_run", gate(Finding{Outcome: verifier.CouldNotRun, Untrusted: "x"}), TrustStateCouldNotRun, CardIntegrityWarning},
@@ -29,7 +32,7 @@ func TestTrustRuleTable(t *testing.T) {
 		{"verifier needs_person", gate(Finding{Outcome: verifier.NeedsPerson}), TrustStateNeedsPerson, CardIntegrityWarning},
 		{"unknown verifier outcome", gate(Finding{Outcome: "shiny_new"}), TrustStateRecordUntrusted, CardIntegrityWarning},
 		{"no verifier, passed, no base arm", gate(Finding{Observed: ObservedPassed}), TrustStateCheckPassedUnproven, CardUnverified},
-		{"no verifier, passed, red on base", gate(Finding{Observed: ObservedPassed, BaseRejected: true}), TrustStatePassedUnapproved, CardUnverified},
+		{"no verifier, passed, red on base", gate(Finding{Observed: ObservedPassed, BaseRejected: true}), TrustStateVerified, CardVerified},
 		{"no verifier, failed", gate(Finding{Observed: ObservedFailed}), TrustStateFailed, CardFailed},
 		{"no verifier, vacuous", gate(Finding{Observed: ObservedVacuous}), TrustStateNotDiscriminating, CardIntegrityWarning},
 		{"no verifier, tampered", gate(Finding{Observed: ObservedTampered}), TrustStateTampered, CardIntegrityWarning},
@@ -50,7 +53,8 @@ func TestTrustRuleTable(t *testing.T) {
 	}
 }
 
-// Every verifier outcome has a state, and only outcome verified can yield the
+// Every verifier outcome has a state, and only a discriminating pass (outcome
+// verified or passed_unapproved, with the base arm seen red) can yield the
 // card word verified. A new outcome must be added to the rule on purpose.
 func TestEveryVerifierOutcomeMapsAndOnlyVerifiedSaysVerified(t *testing.T) {
 	for _, o := range verifier.AllOutcomes() {
@@ -59,7 +63,7 @@ func TestEveryVerifierOutcomeMapsAndOnlyVerifiedSaysVerified(t *testing.T) {
 			if s == TrustStateRecordUntrusted && !(!base && (o == verifier.Verified || o == verifier.PassedUnapproved)) {
 				t.Errorf("outcome %s (base rejected %v) has no state of its own", o, base)
 			}
-			if (CardWord(s) == CardVerified) != (o == verifier.Verified && base) {
+			if (CardWord(s) == CardVerified) != ((o == verifier.Verified || o == verifier.PassedUnapproved) && base) {
 				t.Errorf("outcome %s (base rejected %v) -> card %s", o, base, CardWord(s))
 			}
 		}
@@ -69,21 +73,75 @@ func TestEveryVerifierOutcomeMapsAndOnlyVerifiedSaysVerified(t *testing.T) {
 		if (CardWord(st) == CardVerified) != (st == TrustStateVerified) {
 			t.Errorf("state %s maps to card word %s", s, CardWord(st))
 		}
-		for _, confirmed := range []bool{false, true} {
-			if l := TrustLabel(st, confirmed); strings.Contains(strings.ToLower(l), "verified") != (st == TrustStateVerified) || l == "" {
+		for _, approved := range []bool{false, true} {
+			if l := TrustLabel(st, approved); strings.Contains(strings.ToLower(l), "verified") != (st == TrustStateVerified) || l == "" {
 				t.Errorf("state %s label %q: the word verified belongs to state verified only", s, l)
 			}
 		}
 	}
-	if TrustLabel(TrustStateVerified, false) == TrustLabel(TrustStateVerified, true) {
-		t.Error("an unconfirmed approval must not read as the bare verified label")
+	if got := TrustLabel(TrustStateVerified, false); got != "Verified by check" {
+		t.Errorf("unapproved verified label = %q", got)
+	}
+	if got := TrustLabel(TrustStateVerified, true); got != "Verified by an approved check" {
+		t.Errorf("approved verified label = %q", got)
+	}
+	for _, s := range AllTrustStates() {
+		if s == "passed_unapproved" {
+			t.Error("passed_unapproved is a verifier outcome, not a trust state: a discriminating pass is verified")
+		}
+	}
+}
+
+// Owner decision 2026-11-13: "Verified = fails on base, passes on work;
+// approval optional". Approval is a stronger mark on the same state and never
+// gates the word. known_by names both arms and the check.
+func TestApprovalIsAMarkNotAGate(t *testing.T) {
+	base := Finding{Kind: FindingOutcomeGate, Check: "g@r1", Run: "lane build", BaseRejected: true,
+		BaseRef: "1a2b3c4", WorkRef: "5d6e7f8"}
+	unapproved, approved, untagged := base, base, base
+	unapproved.Outcome = verifier.PassedUnapproved
+	approved.Outcome = verifier.Verified
+	untagged.Observed = ObservedPassed
+	for name, f := range map[string]Finding{"passed_unapproved": unapproved, "verified": approved, "no outcome": untagged} {
+		got := Trust(TrustInput{Findings: []Finding{f}, Attempted: true})
+		if got.State != TrustStateVerified || got.Card != CardVerified {
+			t.Errorf("%s: %s/%s, want verified/verified", name, got.State, got.Card)
+		}
+		if want := "failed on base 1a2b3c4, passed on work 5d6e7f8, check g@r1"; !strings.Contains(got.KnownBy, want) {
+			t.Errorf("%s: known_by %q does not say %q", name, got.KnownBy, want)
+		}
+		wantApproved := f.Outcome == verifier.Verified
+		if got.Approved != wantApproved {
+			t.Errorf("%s: approved = %v, want %v", name, got.Approved, wantApproved)
+		}
+		wantLabel := "Verified by check"
+		if wantApproved {
+			wantLabel = "Verified by an approved check"
+		}
+		if got.Label != wantLabel {
+			t.Errorf("%s: label %q, want %q", name, got.Label, wantLabel)
+		}
+	}
+	// An approved check outranks an unapproved one when both are on record.
+	got := Trust(TrustInput{Findings: []Finding{unapproved, approved}})
+	if !got.Approved {
+		t.Errorf("the approved finding must decide: %+v", got)
+	}
+	// With no commits recorded the text still names both arms.
+	bare := Finding{Kind: FindingOutcomeGate, Check: "g@r1", Run: "lane build", BaseRejected: true, Outcome: verifier.PassedUnapproved}
+	if kb := Trust(TrustInput{Findings: []Finding{bare}}).KnownBy; !strings.Contains(kb, "failed on base") || !strings.Contains(kb, "passed on work") {
+		t.Errorf("known_by %q does not name both arms", kb)
+	}
+	// Nothing short of a discriminating pass is approved.
+	if Trust(TrustInput{Findings: []Finding{{Kind: FindingProjectTests, Observed: ObservedPassed}}}).Approved {
+		t.Error("an unproven pass read approved")
 	}
 }
 
 // A check that passed with no proof it can fail is still clearly better than
 // a bare claim, and clearly below a pass seen red on the base arm.
 func TestTrustStrengthLadder(t *testing.T) {
-	ladder := []TrustState{TrustStateUnknown, TrustStateClaimed, TrustStateCheckPassedUnproven, TrustStatePassedUnapproved, TrustStateVerified}
+	ladder := []TrustState{TrustStateUnknown, TrustStateClaimed, TrustStateCheckPassedUnproven, TrustStateVerified}
 	for i := 1; i < len(ladder); i++ {
 		if TrustStrength(ladder[i]) <= TrustStrength(ladder[i-1]) {
 			t.Errorf("%s must rank above %s", ladder[i], ladder[i-1])
@@ -109,8 +167,9 @@ func TestTrustPrecedenceAcrossFindings(t *testing.T) {
 	}{
 		{"verified beats a problem", TrustInput{Findings: []Finding{tampered, verified}}, TrustStateVerified},
 		{"a problem beats a failure", TrustInput{Findings: []Finding{failed, tampered}}, TrustStateTampered},
-		{"a failure beats an unapproved pass", TrustInput{Findings: []Finding{unapproved, failed}}, TrustStateFailed},
-		{"an unapproved pass beats an unproven pass", TrustInput{Findings: []Finding{pass, unapproved}}, TrustStatePassedUnapproved},
+		{"an unapproved discriminating pass is verified and beats a failure", TrustInput{Findings: []Finding{failed, unapproved}}, TrustStateVerified},
+		{"a failure beats an unproven pass", TrustInput{Findings: []Finding{pass, failed}}, TrustStateFailed},
+		{"a discriminating pass beats an unproven pass", TrustInput{Findings: []Finding{pass, unapproved}}, TrustStateVerified},
 		{"a problem beats an unproven pass", TrustInput{Findings: []Finding{pass, tampered}}, TrustStateTampered},
 		{"declared done overrides a verified finding", TrustInput{Findings: []Finding{verified}, DeclaredDone: true}, TrustStateDeclaredDone},
 		{"declared done before tracking is legacy", TrustInput{DeclaredDone: true, PredatesTracking: true}, TrustStateLegacy},
