@@ -132,6 +132,9 @@ type fleetUsageReport struct {
 	// have chats on them. A pointer so "none" is an empty list, not an absent key.
 	LanesAtLimit       *[]fleetLanesAtLimit `json:"lanes_at_limit,omitempty"`
 	LanesAtLimitStatus string               `json:"lanes_at_limit_status,omitempty"`
+	// Source readability above keeps its frozen meaning. Coverage separately
+	// qualifies the freshness/completeness of the passive account/quota JOIN.
+	LanesAtLimitCoverage string `json:"lanes_at_limit_coverage,omitempty"`
 }
 
 // fleetLanesAtLimit answers "which chats sit on an account that cannot act"
@@ -182,6 +185,13 @@ func foldLanesAtLimit(rows []fleetUsageRow, chats []fleetChatOnAccount) []fleetL
 // readFleetChatsOnAccounts reads the two passive chat reports. Neither proves a
 // chat is alive; the count is what the app last recorded.
 func readFleetChatsOnAccounts(now time.Time) ([]fleetChatOnAccount, string) {
+	chats, sourceStatus, _ := readFleetChatsOnAccountsWithCoverage(now)
+	return chats, sourceStatus
+}
+
+// Return source readability separately from JOIN qualification. A readable old
+// ledger remains available even when accounts, mounts, or quota are incomplete.
+func readFleetChatsOnAccountsWithCoverage(now time.Time) ([]fleetChatOnAccount, string, string) {
 	chats := []fleetChatOnAccount{}
 	ledgerPath := support.InspectionPath("chat_processes.json")
 	snapshot, err := chatlanes.Read(ledgerPath)
@@ -189,6 +199,7 @@ func readFleetChatsOnAccounts(now time.Time) ([]fleetChatOnAccount, string) {
 	if err != nil {
 		status = fleetLaneCoverageInvalid
 	}
+	sourceStatus := status
 	if status == fleetLaneCoverageAvailable && len(snapshot.Warnings) > 0 {
 		status = fleetLaneCoveragePartial
 	}
@@ -240,7 +251,7 @@ func readFleetChatsOnAccounts(now time.Time) ([]fleetChatOnAccount, string) {
 		}
 		chats = append(chats, fleetChatOnAccount{Provider: tab.Agent, Account: tab.Account, Key: tab.PreferenceKey})
 	}
-	return chats, status
+	return chats, sourceStatus, status
 }
 
 // Coverage qualifies the JOIN, not the quota threshold. Retain positive records

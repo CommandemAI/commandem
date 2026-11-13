@@ -101,7 +101,7 @@ enum UsageCacheStateVocab: String, CaseIterable {
     case fresh, stale, empty
 }
 
-/// Passive account/lane JOIN coverage (`lanes_at_limit_status`). Cache age
+/// Passive account/lane JOIN coverage (`lanes_at_limit_coverage`). Cache age
 /// is a separate domain. Missing/newer raw values map to nil, never available.
 enum UsageLaneCoverageVocab: String, CaseIterable {
     case available, missing, invalid, partial, stale

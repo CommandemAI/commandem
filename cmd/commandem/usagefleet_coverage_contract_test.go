@@ -75,7 +75,7 @@ func TestUsageLaneCoverageProducerResultsBelongToCanonicalDomain(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			_, got := readFleetChatsOnAccounts(now)
+			_, _, got := readFleetChatsOnAccountsWithCoverage(now)
 			if got != mode {
 				t.Fatalf("coverage control did not reach %s: got %s", mode, got)
 			}

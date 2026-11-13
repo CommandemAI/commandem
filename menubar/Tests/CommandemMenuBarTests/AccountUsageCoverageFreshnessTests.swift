@@ -11,9 +11,9 @@ import XCTest
     }
     private func good(_ now: Date, status: String? = "available") -> CommandemExec.Result {
         let asOf = ISO8601DateFormatter().string(from: now.addingTimeInterval(-10))
-        let field = status.map { ",\"lanes_at_limit_status\":\"\($0)\"" } ?? ""
+        let field = status.map { ",\"lanes_at_limit_coverage\":\"\($0)\"" } ?? ""
         return .init(ok: true, output: """
-        {"schema_version":1,"rows":[{"provider":"codex","account":"work","kind":"subscription","window":"7d","used_pct":97,"source":"fixture","freshness":10,"as_of":"\(asOf)","limit_state":"at","cache_state":"fresh"}],"lanes_at_limit":[{"provider":"codex","account":"work","tabs":2}]\(field)}
+        {"schema_version":1,"lanes_at_limit_status":"available","rows":[{"provider":"codex","account":"work","kind":"subscription","window":"7d","used_pct":97,"source":"fixture","freshness":10,"as_of":"\(asOf)","limit_state":"at","cache_state":"fresh"}],"lanes_at_limit":[{"provider":"codex","account":"work","tabs":2}]\(field)}
         """, stderr: "", exitCode: 0)
     }
     func testCoverageSurvivesDecodeAndMissingRemainsUnknown() {

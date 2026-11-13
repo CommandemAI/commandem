@@ -50,7 +50,7 @@ func TestFleetPassiveLaneCoverageRequiresBothFreshCompleteSources(t *testing.T) 
 					t.Fatal(e)
 				}
 			}
-			chats, status := readFleetChatsOnAccounts(now)
+			chats, _, status := readFleetChatsOnAccountsWithCoverage(now)
 			if len(chats) != 1 || chats[0].Account != "default" {
 				t.Fatal("coverage qualification erased readable known lane evidence")
 			}
