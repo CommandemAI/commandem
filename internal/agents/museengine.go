@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"io"
 	"os"
 	"os/exec"
@@ -353,6 +354,9 @@ func (e *museTurnFailure) Error() string {
 
 func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (sid string, retErr error) {
 	sid = resume
+	if verr := safegit.VerifyDir(opts.WorkingDir); verr != nil {
+		return sid, fmt.Errorf("refusing to start a turn: %w", verr)
+	}
 	if err := museAdmission(opts, resume); err != nil {
 		return sid, err
 	}
