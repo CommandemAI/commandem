@@ -119,7 +119,8 @@ struct WorkspacePopoverButton: View {
             Image(systemName: currentActive.isEmpty ? "rectangle.3.group" : "rectangle.3.group.fill")
         }
         .help(currentActive.isEmpty ? "Workspaces (scope the sidebar to a project set)"
-                                    : "Workspace: \(currentActive) — click to switch")
+                                    : "Workspace: \(currentActive). Click to switch.")
+        .accessibilityLabel("Workspaces")
         .task(id: model.commandemPath) { await reload() }
         .onDisappear {
             loadID = nil
