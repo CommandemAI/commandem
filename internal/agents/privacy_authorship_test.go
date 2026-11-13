@@ -99,3 +99,23 @@ func TestPrivacyPreflightEmitsContentFreeLabelForOwnerText(t *testing.T) {
 		t.Fatalf("unattended must refuse with no label: err=%v labels=%v", err, got)
 	}
 }
+
+// CONTROL (slice 6): COMMANDEM_AGENT_RUN / COMMANDEM_PLUGIN with an ack flag
+// and an owner claim must still be refused. Before the fix privacyPreflight
+// cleared the override origin but not PrivacyAcknowledged.
+func TestAgentEnvCannotClaimOwnerOrAck(t *testing.T) {
+	for _, env := range []string{"COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN"} {
+		t.Run(env, func(t *testing.T) {
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			t.Setenv("COMMANDEM_AGENT_RUN", "")
+			t.Setenv("COMMANDEM_PLUGIN", "")
+			t.Setenv(env, "1")
+			for _, ack := range []bool{false, true} {
+				opts := privacyAuthorshipOpts(ChatOpts{WorkingDir: t.TempDir(), PrivacyAcknowledged: ack}, userTurn{Authorship: "owner_composed", PrivacyOrigin: "owner", PrivacyMessageID: "m-1"})
+				if err := privacyPreflight(opts, "local", "mail jane.doe@gmail.com", false, privacyRecoveryTurn); err == nil {
+					t.Fatalf("%s ack=%v: an agent process must be refused", env, ack)
+				}
+			}
+		})
+	}
+}
