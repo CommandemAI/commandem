@@ -10,6 +10,26 @@ import XCTest
 /// absence of every terminal observation is an INVALID fixture, not RED.
 @MainActor
 final class PassiveMarkdownRouteTests: PassiveMarkdownRouteFixture {
+    func testFixtureCloseUnregistersOwnedChatAndPreservesUnrelatedChat() throws {
+        let registry = ChatRegistry.shared
+        let unrelatedProject = "markdown-cleanup-unrelated-" + UUID().uuidString
+        let unrelatedKey = ChatRegistry.chatTabKey(paneKey: unrelatedProject, tab: 1)
+        let unrelated = registry.chat(project: unrelatedProject, key: unrelatedKey, agent: "codex")
+        defer { registry.closeChatTab(namespace: unrelatedKey) }
+        let mounted = try mount(retainedProjectPresent: true)
+        let owned = try XCTUnwrap(registry.existingChat(project: mounted.visibleProject,
+                                                       key: mounted.paneKey, agent: "claude"))
+        XCTAssertTrue(registry.allChats().contains { $0.chat === owned })
+        XCTAssertTrue(registry.existingChat(project: unrelatedProject, key: unrelatedKey, agent: "codex") === unrelated)
+
+        closeOwnedWindowsAndChats()
+
+        XCTAssertFalse(registry.allChats().contains { $0.chat === owned },
+                       "closing a fixture must release its exact registry controller, not only stop it")
+        XCTAssertTrue(registry.existingChat(project: unrelatedProject, key: unrelatedKey, agent: "codex") === unrelated,
+                      "fixture teardown must never reset unrelated registry state")
+    }
+
     func testMissingRetainedProjectRefusesVisibleProjectsSamePath() throws {
         let mounted = try mount(retainedProjectPresent: false)
         let delivered = witness(in: mounted.window) { observation in
@@ -157,14 +177,38 @@ class PassiveMarkdownRouteFixture: XCTestCase {
         _ = NSApplication.shared
     }
     override func tearDownWithError() throws {
-        for window in windows { window.orderOut(nil); window.contentView = nil; window.close() }
-        chats.forEach { $0.stop() }
+        closeOwnedWindowsAndChats()
         buffers.forEach { OpenBuffers.shared.close($0) }
         ChatTabStore.resetForTesting()
         try privateState?.restore()
         privateState = nil
         windows = []; chats = []; buffers = []
         try super.tearDownWithError()
+    }
+
+    // Close the presentation while its private tab preferences still exist.
+    func closeOwnedWindowsAndChats() {
+        for window in windows { window.orderOut(nil); window.contentView = nil; window.close() }
+        windows = []
+        let registry = ChatRegistry.shared
+        for chat in chats {
+            let namespace = chat.registryPreferenceKey
+            guard registry.existingChat(project: chat.registryProject, key: namespace,
+                                        agent: chat.registryAgent) === chat else {
+                chat.stop()
+                continue
+            }
+            // The root can retire only through the actual close lifecycle.
+            // Its fixture-only sibling has no allocated controller or process.
+            if !ChatRegistry.isChatTabKey(namespace), ChatTabStore.isOpen(namespace: namespace) {
+                if ChatTabStore.state(for: namespace).ids.count == 1 {
+                    _ = ChatTabStore.addTab(to: namespace)
+                }
+                _ = ChatTabStore.closeTab(0, in: namespace)
+            }
+            registry.closeChatTab(namespace: namespace)
+        }
+        chats = []
     }
 
     func mount(retainedProjectPresent: Bool, extraMarkdown: String = "") throws -> Mounted {

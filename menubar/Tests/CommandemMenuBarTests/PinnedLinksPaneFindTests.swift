@@ -49,6 +49,26 @@ final class PinnedLinksPaneFindTests: ProjectPaneFindFixture {
         return (window, dir, journal, payload)
     }
 
+    func testFixtureCloseUnregistersOwnedChatsAndPreservesUnrelatedChat() throws {
+        let registry = ChatRegistry.shared
+        let unrelatedProject = "links-cleanup-unrelated-" + UUID().uuidString
+        let unrelatedKey = ChatRegistry.chatTabKey(paneKey: unrelatedProject, tab: 1)
+        let unrelated = registry.chat(project: unrelatedProject, key: unrelatedKey, agent: "codex")
+        defer { registry.closeChatTab(namespace: unrelatedKey) }
+        let (_, key) = try mount(tab: .files)
+        let project = ChatRegistry.projectName(forPaneKey: key)
+        let owned = try XCTUnwrap(registry.existingChat(project: project, key: key, agent: "claude"))
+        XCTAssertTrue(registry.allChats().contains { $0.chat === owned })
+        XCTAssertTrue(registry.existingChat(project: unrelatedProject, key: unrelatedKey, agent: "codex") === unrelated)
+
+        closeOwnedWindowsAndChats()
+
+        XCTAssertFalse(registry.allChats().contains { $0.chat === owned },
+                       "closing a fixture must release its exact registry controller, not only stop it")
+        XCTAssertTrue(registry.existingChat(project: unrelatedProject, key: unrelatedKey, agent: "codex") === unrelated,
+                      "fixture teardown must never reset unrelated registry state")
+    }
+
     func testPrimaryLinksFindFiltersLoadedURLsWithoutRefetchOrWrite() throws {
         try verifyFind(secondary: false)
     }
