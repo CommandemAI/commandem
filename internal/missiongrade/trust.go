@@ -2,6 +2,7 @@ package missiongrade
 
 import (
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/verifier"
 )
@@ -117,6 +118,9 @@ type Finding struct {
 	// BaseRejected: a base arm ran and the check failed on it for a
 	// behavioural reason (the check was seen red on the unchanged project).
 	BaseRejected bool
+	// At is when the check result was recorded. Zero means not recorded. It
+	// only orders a problem against a verified result (laterProblem).
+	At time.Time
 	// BaseRef and WorkRef name what each arm ran on (a short commit id or a
 	// branch), when the record carries it. Empty reads "commit not recorded".
 	BaseRef string
@@ -168,6 +172,8 @@ type TrustResult struct {
 // any finding has decides the card. A verified attempt wins; then problems
 // with the evidence, then a real failure, then the weaker passes. A weaker
 // pass never hides a problem.
+// One exception lives in laterProblem: a tampered, untrusted or failed result
+// newer than the verified one overrides it.
 var findingOrder = []TrustState{
 	TrustStateVerified,
 	TrustStateTampered, TrustStateCouldNotRun, TrustStateRecordUntrusted, TrustStateNoCheck,
@@ -383,6 +389,54 @@ func findingKnownBy(s TrustState, f Finding) string {
 	return out
 }
 
+// overrideOrder is the precedence among problems that can override a verified
+// result: integrity first, then a real failure.
+var overrideOrder = []TrustState{TrustStateTampered, TrustStateRecordUntrusted, TrustStateFailed}
+
+// laterProblem finds a tampered, untrusted or failed finding that overrides
+// the verified result: the newest decisive evidence wins, integrity first.
+//
+// Trigger: branch audit 2026-11-13. findingOrder put verified first, so a
+// check that was tampered with, or failed, AFTER a verified run still read
+// verified. Rule: a problem recorded after the newest verified finding wins.
+// When either side has no time on record, an integrity problem (tampered,
+// record_untrusted) still wins, because nothing shows the pass came after it;
+// a failure does not, since an earlier red run followed by a verified one is
+// the ordinary path and must not be held against the work.
+func laterProblem(findings []Finding) (TrustState, Finding, string, bool) {
+	var verifiedAt time.Time
+	for _, f := range findings {
+		if FindingState(f) == TrustStateVerified && f.At.After(verifiedAt) {
+			verifiedAt = f.At
+		}
+	}
+	for _, want := range overrideOrder {
+		var best *Finding
+		note := ""
+		for i := range findings {
+			f := &findings[i]
+			if FindingState(*f) != want {
+				continue
+			}
+			dated := !f.At.IsZero() && !verifiedAt.IsZero()
+			switch {
+			case dated && f.At.After(verifiedAt):
+				if best == nil || f.At.After(best.At) {
+					best, note = f, "; this is newer than a verified result for the same work and overrides it"
+				}
+			case !dated && want != TrustStateFailed:
+				if best == nil {
+					best, note = f, "; a verified result is also on record, and nothing shows it came later"
+				}
+			}
+		}
+		if best != nil {
+			return want, *best, note, true
+		}
+	}
+	return "", Finding{}, "", false
+}
+
 // findingApproved reports the optional stronger mark: the verifier ended this
 // attempt verified, its word for an approved check that discriminated.
 func findingApproved(f Finding) bool {
@@ -434,6 +488,11 @@ func Trust(in TrustInput) TrustResult {
 			}
 		}
 		if pick >= 0 {
+			if want == TrustStateVerified {
+				if s, f, note, ok := laterProblem(in.Findings); ok {
+					return trustResult(s, &f, findingKnownBy(s, f)+note)
+				}
+			}
 			f := in.Findings[pick]
 			return trustResult(want, &f, findingKnownBy(want, f))
 		}

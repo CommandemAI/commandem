@@ -3,6 +3,7 @@ package missiongrade
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/verifier"
 )
@@ -165,7 +166,9 @@ func TestTrustPrecedenceAcrossFindings(t *testing.T) {
 		in   TrustInput
 		want TrustState
 	}{
-		{"verified beats a problem", TrustInput{Findings: []Finding{tampered, verified}}, TrustStateVerified},
+		// With no times on record an integrity problem wins over verified:
+		// nothing shows the pass came after it (TestLaterProblemOverridesEarlierVerified).
+		{"an undated integrity problem beats verified", TrustInput{Findings: []Finding{tampered, verified}}, TrustStateTampered},
 		{"a problem beats a failure", TrustInput{Findings: []Finding{failed, tampered}}, TrustStateTampered},
 		{"an unapproved discriminating pass is verified and beats a failure", TrustInput{Findings: []Finding{failed, unapproved}}, TrustStateVerified},
 		{"a failure beats an unproven pass", TrustInput{Findings: []Finding{pass, failed}}, TrustStateFailed},
@@ -206,5 +209,44 @@ func TestRunTrustUsesTheSameRule(t *testing.T) {
 	}
 	if got := RunTrust(nil, ""); got.KnownBy != "this run: no check evaluated this run" {
 		t.Fatalf("known_by with no run id = %q", got.KnownBy)
+	}
+}
+
+// Newest decisive evidence wins, integrity first: a tampered, untrusted or
+// failed finding recorded AFTER a verified one overrides it; recorded before,
+// the later verified pass stands. With no times on record an integrity
+// problem still wins (nothing shows the pass came after it); a failure does
+// not (an earlier red run followed by a verified one is the normal path).
+func TestLaterProblemOverridesEarlierVerified(t *testing.T) {
+	t0 := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
+	at := func(f Finding, h int) Finding { f.At = t0.Add(time.Duration(h) * time.Hour); return f }
+	verified := Finding{Kind: FindingOutcomeGate, Outcome: verifier.PassedUnapproved, BaseRejected: true}
+	tampered := Finding{Kind: FindingOutcomeGate, Outcome: verifier.Tampered}
+	failed := Finding{Kind: FindingProjectTests, Observed: ObservedFailed}
+	untrusted := Finding{Kind: FindingOutcomeGate, Untrusted: "the stored record contradicts itself"}
+	for _, c := range []struct {
+		name string
+		fs   []Finding
+		want TrustState
+	}{
+		{"tampered after verified", []Finding{at(verified, 1), at(tampered, 2)}, TrustStateTampered},
+		{"tampered after verified, listed first", []Finding{at(tampered, 2), at(verified, 1)}, TrustStateTampered},
+		{"tampered before verified", []Finding{at(tampered, 1), at(verified, 2)}, TrustStateVerified},
+		{"failed after verified", []Finding{at(verified, 1), at(failed, 2)}, TrustStateFailed},
+		{"failed before verified", []Finding{at(failed, 1), at(verified, 2)}, TrustStateVerified},
+		{"untrusted record after verified", []Finding{at(verified, 1), at(untrusted, 2)}, TrustStateRecordUntrusted},
+		{"untrusted record before verified", []Finding{at(untrusted, 1), at(verified, 2)}, TrustStateVerified},
+		{"integrity beats a failure when both are later", []Finding{at(verified, 1), at(failed, 3), at(tampered, 2)}, TrustStateTampered},
+		{"a second verified after the problem restores it", []Finding{at(verified, 1), at(tampered, 2), at(verified, 3)}, TrustStateVerified},
+		{"tampered with no time on record", []Finding{at(verified, 1), tampered}, TrustStateTampered},
+		{"failed with no time on record", []Finding{at(verified, 1), failed}, TrustStateVerified},
+	} {
+		got := Trust(TrustInput{Findings: c.fs})
+		if got.State != c.want {
+			t.Errorf("%s: state %s, want %s (known_by %q)", c.name, got.State, c.want, got.KnownBy)
+		}
+		if c.want != TrustStateVerified && !strings.Contains(got.KnownBy, "a verified result") {
+			t.Errorf("%s: known_by %q does not say it overrides a verified result", c.name, got.KnownBy)
+		}
 	}
 }

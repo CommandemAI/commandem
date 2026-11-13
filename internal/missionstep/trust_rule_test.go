@@ -3,6 +3,7 @@ package missionstep
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
@@ -300,5 +301,27 @@ func TestUntaggedBaseArmThatCouldNotRunIsNotRed(t *testing.T) {
 	in := verdictInput(t, "")
 	if got := Derive(in); got.TrustState != string(missiongrade.TrustStateVerified) {
 		t.Fatalf("base arm exit 1: %s, want verified", got.TrustState)
+	}
+}
+
+// A later tampered verdict for the same Mission overrides an earlier verified
+// one; in the other order the verified pass stands.
+func TestLaterTamperedLaneOverridesEarlierVerifiedOnTheCard(t *testing.T) {
+	early := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
+	late := early.Add(time.Hour)
+	build := func(verifiedAt, tamperedAt time.Time) Input {
+		in := verdictInput(t, reasonUnapproved)
+		good := in.VerdictByMission["demo@m-00000001"][0]
+		good.At = verifiedAt
+		bad := verdictInput(t, "branch_gate_tampered: x (verifier outcome: tampered)").VerdictByMission["demo@m-00000001"][0]
+		bad.OperationID, bad.At = "later-op", tamperedAt
+		in.VerdictByMission["demo@m-00000001"] = []LaneVerdictEvidence{good, bad}
+		return in
+	}
+	if got := Derive(build(early, late)); got.TrustState != "tampered" || got.Trust != TrustIntegrityWarning {
+		t.Fatalf("tampered after verified: %s/%s, want integrity_warning/tampered", got.Trust, got.TrustState)
+	}
+	if got := Derive(build(late, early)); got.TrustState != "verified" || got.Trust != TrustVerified {
+		t.Fatalf("verified after tampered: %s/%s, want verified/verified", got.Trust, got.TrustState)
 	}
 }

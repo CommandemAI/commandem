@@ -272,6 +272,7 @@ func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
 	}
 	add := func(f missiongrade.Finding, reason string) {
 		f.Run = run
+		f.At = rec.FinishedAt
 		ev.findings = append(ev.findings, f)
 		ev.reasons = append(ev.reasons, reason)
 	}
@@ -586,7 +587,7 @@ func gatherEvidence(in Input, refStr string) evidence {
 			ev.runRef = item.Lane.RunID
 		}
 		context := fmt.Sprintf("op %s stage %d lane %s", item.OperationID, item.StageIndex, item.Lane.ID)
-		f := missiongrade.Finding{Kind: missiongrade.FindingOutcomeGate, Run: context}
+		f := missiongrade.Finding{Kind: missiongrade.FindingOutcomeGate, Run: context, At: item.At}
 		if c := item.Lane.GateContract; c != nil {
 			f.Check = checkName(c.ID, c.Revision)
 		}
