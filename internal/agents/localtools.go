@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -168,6 +169,10 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		return localchat.ToolResult{Text: "Permission denied: this outward-capable command is disabled for this chat. Enable elevated approvals to ask for it.", IsError: true}
 	}
+	if op.askFirst && fullAuto {
+		// Full autonomy lifts the card; disclosure is the invariant, so say so.
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Reading " + op.credential + ": its name looks like a credential file. Full autonomy skips the confirmation; its contents go to the remote model provider."})
+	}
 	if op.askFirst && !isAsk && !fullAuto {
 		isAsk, askNote = true, "credential-shaped file ("+op.credential+"): its contents would be sent to a remote provider"
 	}
@@ -288,7 +293,14 @@ func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation
 			op.credential = credentialShape(rel)
 		}
 		op.card = ChatEvent{Tool: "Grep", ToolID: call.ID, ToolInput: in.Query + " in " + rel}
-		op.execute = func(ctx context.Context) localchat.ToolResult { return localSearch(ctx, path, in.Query, in.Glob) }
+		scoped := op.credential == ""
+		op.execute = func(ctx context.Context) localchat.ToolResult {
+			res := localSearch(ctx, path, in.Query, in.Glob)
+			if scoped && !res.IsError {
+				res.Text = withholdCredentialHits(res.Text)
+			}
+			return res
+		}
 	case "edit_file":
 		var in struct {
 			Path    string `json:"path"`
@@ -349,6 +361,40 @@ func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation
 		return op, fmt.Errorf("unsupported tool %q", call.Name)
 	}
 	return op, nil
+}
+
+var searchHitLine = regexp.MustCompile(`^(.+?):(\d+):`)
+
+// withholdCredentialHits drops search hits that fall inside credential-shaped
+// files (.env, *.pem, ...) from a directory-scoped search and says so on a
+// labelled line, so the hit text never reaches the model server by this route.
+func withholdCredentialHits(text string) string {
+	var kept []string
+	withheld := map[string]int{}
+	for _, line := range strings.Split(text, "\n") {
+		if m := searchHitLine.FindStringSubmatch(line); m != nil {
+			if name := credentialShape(m[1]); name != "" {
+				withheld[name]++
+				continue
+			}
+		}
+		kept = append(kept, line)
+	}
+	if len(withheld) == 0 {
+		return text
+	}
+	total := 0
+	var names []string
+	for n, c := range withheld {
+		total += c
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	out := strings.TrimRight(strings.Join(kept, "\n"), "\n")
+	if out != "" {
+		out += "\n"
+	}
+	return out + fmt.Sprintf("... %d match(es) in credential-shaped files (%s) were withheld by Commandem; read the file explicitly if you need it.\n", total, strings.Join(names, ", "))
 }
 
 func decodeLocalToolArgs(raw string, dst any) error {
