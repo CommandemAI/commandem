@@ -787,7 +787,7 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 		shape{"config.worktree: a setting Commandem does not carry", wantRefused, "does not carry", func(t *testing.T, h string) *fx {
 			f := newFx(t, nil)
 			extOn(t, h, f)
-			worktreeCfg(t, h, f, "user.name", "someone")
+			worktreeCfg(t, h, f, "core.sshCommand", "/tmp/ssh")
 			f.write(t, "n.txt", "n\n")
 			return f
 		}},
@@ -804,6 +804,56 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 			for i := 0; i < 51; i++ {
 				_ = os.WriteFile(filepath.Join(gd, fmt.Sprintf("sharedindex.%040x", i)), []byte("x"), 0o644)
 			}
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+	)
+
+	// Settings in config.worktree that cannot change what `git add -A` produces
+	// are passed through and carry nothing (the capture never fetches, never
+	// enables an fsmonitor program, never reads identity).
+	shapes = append(shapes,
+		shape{"config.worktree: tree-irrelevant keys (identity, gc, branch, remote, advice, color, maintenance, untrackedCache)", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "user.name", "someone", "user.email", "someone@example.com", "core.untrackedCache", "true",
+				"gc.auto", "0", "maintenance.auto", "false", "branch.main.remote", "origin", "remote.origin.url", "https://example.invalid/x.git",
+				"advice.detachedHead", "false", "color.ui", "false")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"config.worktree: core.fsmonitor (carries nothing)", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "core.fsmonitor", "false")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"config.worktree: a filter driver still refuses", wantRefused, "filter.x.clean", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "filter.x.clean", "cat")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"config.worktree: diff.external still refuses", wantRefused, "diff.external", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "diff.external", "/tmp/x")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"config.worktree: core.attributesFile still refuses", wantRefused, "core.attributesfile", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "core.attributesFile", "/tmp/attrs")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"config.worktree: include.path still refuses", wantRefused, "include.path", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "include.path", "/tmp/other.cfg")
 			f.write(t, "n.txt", "n\n")
 			return f
 		}},

@@ -447,6 +447,40 @@ var worktreeKeys = map[string]worktreeKey{
 	"core.bare":       {validBool, false}, // git writes core.bare=false here; harmless, not carried
 }
 
+// ignoredWorktreeKeys / ignoredWorktreePrefixes are settings in a run worktree's
+// config.worktree that cannot change what `git add -A` produces: bookkeeping git
+// writes, identity, and settings for operations the capture never performs
+// (fetching, gc, hooks of other commands). They are accepted and CARRY NOTHING:
+// in particular core.fsmonitor is never enabled in the scratch gitdir.
+// Anything that can name a program the capture would run, or change the tree,
+// and is not in worktreeKeys (core.hooksPath, filter.*, diff.*, merge.*,
+// core.attributesFile, core.excludesFile, core.worktree, core.sshCommand,
+// include/includeIf, alias.*, credential.*, ...) still refuses.
+var ignoredWorktreeKeys = map[string]bool{
+	"core.untrackedcache": true, "core.fsmonitor": true, "core.repositoryformatversion": true,
+	"core.logallrefupdates": true, "core.editor": true, "core.pager": true, "core.preloadindex": true,
+	"core.fscache": true, "core.commitgraph": true, "core.multipackindex": true, "core.compression": true,
+	"core.loosecompression": true, "core.abbrev": true, "core.quotepath": true, "core.hidedotfiles": true,
+	"core.splitindex": true, "core.warnambiguousrefs": true,
+}
+
+var ignoredWorktreePrefixes = []string{
+	"user.", "gc.", "maintenance.", "branch.", "remote.", "advice.", "color.", "pull.", "push.", "fetch.",
+	"rerere.", "help.", "log.", "format.", "tag.", "init.", "feature.", "pack.", "repack.", "splitindex.", "protocol.version",
+}
+
+func ignoredWorktreeKey(key string) bool {
+	if ignoredWorktreeKeys[key] {
+		return true
+	}
+	for _, p := range ignoredWorktreePrefixes {
+		if strings.HasPrefix(key, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // parseWorktreeConfig reads the run worktree's config.worktree with a strict
 // minimal parser. kv holds the allowed, validated settings; other lists every
 // key it does not carry (or whose value is not acceptable); an error means a
@@ -459,6 +493,9 @@ func parseWorktreeConfig(text string) (kv map[string]string, other []string, err
 			val = "true"
 		}
 		val = strings.ToLower(strings.TrimSpace(val))
+		if ignoredWorktreeKey(key) {
+			return // cannot change the tree `git add -A` produces; carries nothing
+		}
 		wk, known := worktreeKeys[key]
 		if !known || !wk.ok(val) {
 			other = append(other, key)
