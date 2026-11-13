@@ -1228,6 +1228,12 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	if wt != nil {
 		ierr := wt.CheckIntegrity()
 		run.RefChanges = wt.RefChanges()
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := wt.Commit("commandem runner: " + shorten(run.Task, 50)); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+		}
 		if ierr != nil {
 			run.Phase, run.Reason, run.EndedAt = agents.Failed, "worktree-integrity", time.Now().UTC()
 			run.Err = fmt.Sprintf("run failed, its work was kept in %s for inspection and nothing was merged: %v", wt.Dir, ierr)

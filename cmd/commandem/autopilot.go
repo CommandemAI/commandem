@@ -962,6 +962,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		if rec != nil {
 			rec.RefChanges = wt.RefChanges()
 		}
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := wt.Commit("commandem autopilot: " + shorten(goal, 50)); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+		}
 		if ierr != nil {
 			out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
 		}
