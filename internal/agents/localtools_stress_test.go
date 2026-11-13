@@ -136,3 +136,26 @@ func TestCredentialShapedReadLocalNoticeAndAPICard(t *testing.T) {
 		t.Fatalf("plain API read: %+v", res)
 	}
 }
+
+// Full autonomy on an API profile skips the card for a credential-shaped read,
+// but must still disclose; and a directory-scoped search withholds hits inside
+// credential-shaped files with a labelled line.
+func TestCredentialReadFullAutoDisclosesAndSearchWithholdsHits(t *testing.T) {
+	root := localToolFixture(t)
+	_ = os.WriteFile(filepath.Join(root, ".env"), []byte("TOKEN=abc123456789\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(root, "plain.txt"), []byte("TOKEN is documented here\n"), 0o644)
+	api := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true, toolGrantProvider: "api:team"}
+	var events []ChatEvent
+	res := handleLocalTool(t.Context(), api, localchat.ToolCall{ID: "r1", Name: "read_file", Arguments: `{"path":".env"}`},
+		func(e ChatEvent) { events = append(events, e) })
+	if res.IsError || len(events) != 1 || events[0].Event != "notice" || !strings.Contains(events[0].Text, "Full autonomy skips the confirmation") {
+		t.Fatalf("full-auto API read: res=%+v events=%+v", res, events)
+	}
+	for _, opts := range []ChatOpts{api, {Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true}} {
+		res = handleLocalTool(t.Context(), opts, localchat.ToolCall{ID: "s1", Name: "search", Arguments: `{"query":"TOKEN"}`}, func(ChatEvent) {})
+		if res.IsError || strings.Contains(res.Text, "abc123456789") || !strings.Contains(res.Text, "plain.txt") ||
+			!strings.Contains(res.Text, "withheld by Commandem") || !strings.Contains(res.Text, ".env") {
+			t.Fatalf("search = %+v", res)
+		}
+	}
+}
