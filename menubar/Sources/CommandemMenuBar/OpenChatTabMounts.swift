@@ -24,6 +24,11 @@ struct OpenChatTabMount: Equatable, Sendable {
     var membershipBytes: [Data] {
         identityBytes + [Data([ephemeral ? 1 : 0, fileTab ? 1 : 0])]
     }
+    // Account preservation is memory-only and may outlive a privacy refresh.
+    // It is not idle-start authority, which retains membershipBytes above.
+    var accountPinMembershipBytes: [Data] {
+        identityBytes + [Data([fileTab ? 1 : 0])]
+    }
 }
 
 /// Current pane leases, deliberately independent of saved preferences and the
@@ -40,6 +45,7 @@ final class OpenChatTabMounts {
     }
     private struct Entry {
         let revision: UUID
+        let accountPinRevision: UUID
         let tab: OpenChatTabMount
     }
     private struct Frame {
@@ -50,14 +56,25 @@ final class OpenChatTabMounts {
         let tab: OpenChatTabMount
         fileprivate let owners: [(Lease, UUID)]
     }
+    /// Only account preservation may use this witness. It never admits a
+    /// start/delivery and is not convertible to an ordinary Witness.
+    struct AccountPinWitness {
+        let tab: OpenChatTabMount
+        fileprivate let owners: [(Lease, UUID)]
+    }
     private var frames: [Lease: Frame] = [:]
 
     func update(_ lease: Lease, tabs: [OpenChatTabMount]) {
         guard !lease.retired else { return }
         var old: [[Data]: UUID] = [:]
-        for entry in frames[lease]?.entries ?? [] { old[entry.tab.membershipBytes] = entry.revision }
+        var oldAccountPins: [[Data]: UUID] = [:]
+        for entry in frames[lease]?.entries ?? [] {
+            old[entry.tab.membershipBytes] = entry.revision
+            oldAccountPins[entry.tab.accountPinMembershipBytes] = entry.accountPinRevision
+        }
         frames[lease] = Frame(entries: tabs.map {
-            Entry(revision: old[$0.membershipBytes] ?? UUID(), tab: $0)
+            Entry(revision: old[$0.membershipBytes] ?? UUID(),
+                  accountPinRevision: oldAccountPins[$0.accountPinMembershipBytes] ?? UUID(), tab: $0)
         })
     }
     func remove(_ lease: Lease) {
@@ -89,6 +106,27 @@ final class OpenChatTabMounts {
             }
             return false
         }
+    }
+
+    enum AccountSwitchSnapshot {
+        case ready([Witness])
+        case ambiguous
+    }
+    /// Explicit owner account changes inspect all current non-file mounts,
+    /// including private and already-started tabs. No disk or process inference.
+    var accountSwitchSnapshot: AccountSwitchSnapshot {
+        let groups = Dictionary(grouping: frames.values.flatMap(\.tabs)) {
+            Namespace(project: $0.project, key: $0.preferenceKey)
+        }
+        for tabs in groups.values where tabs.contains(where: { !$0.fileTab }) {
+            guard let first = tabs.first, tabs.allSatisfy({ $0 == first }) else { return .ambiguous }
+        }
+        let witnesses = consistentTabs.filter { !$0.fileTab }.map { tab in
+            Witness(tab: tab, owners: frames.flatMap { lease, frame in
+                frame.entries.compactMap { $0.tab == tab ? (lease, $0.revision) : nil }
+            })
+        }
+        return .ready(witnesses)
     }
 
     var reportedIdleTabs: [OpenChatTabMount] {
@@ -129,6 +167,37 @@ final class OpenChatTabMounts {
         // mount's ownership. Removing/replacing/moving a view changes its token.
         return witness.owners.contains { lease, revision in
             frames[lease]?.entries.contains { $0.revision == revision } == true
+        }
+    }
+
+    /// Capture a separate same-member incarnation while the strict witness
+    /// is current. Only privacy/chatStarted refreshes may keep this token.
+    func captureAccountPin(_ witness: Witness) -> AccountPinWitness? {
+        guard !witness.tab.fileTab, isCurrent(witness) else { return nil }
+        let owners = witness.owners.compactMap { lease, revision -> (Lease, UUID)? in
+            guard let entry = frames[lease]?.entries.first(where: {
+                $0.revision == revision && $0.tab == witness.tab
+            }) else { return nil }
+            return (lease, entry.accountPinRevision)
+        }
+        guard !owners.isEmpty else { return nil }
+        return AccountPinWitness(tab: witness.tab, owners: owners)
+    }
+
+    func isCurrentAccountPin(_ witness: AccountPinWitness) -> Bool {
+        let target = Namespace(project: witness.tab.project, key: witness.tab.preferenceKey)
+        let current = frames.values.flatMap(\.tabs).filter {
+            Namespace(project: $0.project, key: $0.preferenceKey) == target
+        }
+        guard !current.isEmpty, current.allSatisfy({
+            !$0.fileTab && $0.accountPinMembershipBytes == witness.tab.accountPinMembershipBytes
+        }) else { return false }
+        // Removing/re-adding the member, even on one retained pane lease,
+        // creates a new token. A replacement host cannot inherit the pin.
+        return witness.owners.contains { lease, revision in
+            frames[lease]?.entries.contains {
+                $0.accountPinRevision == revision && $0.tab.accountPinMembershipBytes == witness.tab.accountPinMembershipBytes
+            } == true
         }
     }
 

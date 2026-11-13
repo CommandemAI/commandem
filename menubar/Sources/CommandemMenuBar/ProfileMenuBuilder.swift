@@ -51,6 +51,11 @@ struct ProfileMenuInput {
     var installed: [String: Bool] = [:]
     /// Accounts at their limit that have chats on them (Go computes the join).
     var lanesAtLimit: [FleetLanesAtLimit] = []
+    /// Only Go's available join plus a successful recent read is complete.
+    var lanesAtLimitStatus: String? = nil
+    var lanesAtLimitCoverage: UsageLaneCoverageVocab? {
+        lanesAtLimitStatus.flatMap(UsageLaneCoverageVocab.init(rawValue:))
+    }
     /// A newer build is installed and this process is still the old one.
     var updatePending = false
     var chatsMidTurn = 0
@@ -94,6 +99,7 @@ enum ProfileUsageText {
         var text: String
         var spoken: String
         var state: UsageLimitStateVocab = .unknown
+        var stale = false
     }
 
     static let checking = "checking…"
@@ -120,7 +126,8 @@ enum ProfileUsageText {
     static func value(rows: [FleetUsageRow]?, provider: String, account: String,
                       now: Date, timeZone: TimeZone) -> Value {
         guard let rows else { return Value(text: checking, spoken: "Checking usage.") }
-        let mine = subscriptionRows(rows, provider: provider, account: account)
+        let mine = AccountUsageFreshness.rows(subscriptionRows(rows, provider: provider, account: account),
+                                             capturedAt: nil, now: now, forceStale: false)
         let windows = Array(mine.filter { ($0.used_pct ?? .nan).isFinite }.prefix(2))
         guard !windows.isEmpty else {
             // A window Go has evidence for but no percentage is one that reset.
@@ -134,7 +141,7 @@ enum ProfileUsageText {
         }
         var parts: [String] = []
         var spoken: [String] = []
-        var state = UsageLimitStateVocab.ok
+        var state = UsageLimitStateVocab.unknown
         for row in windows {
             let pct = Int((row.used_pct ?? 0).rounded())
             parts.append("\(windowName(row.window)) \(pct)%")
@@ -148,9 +155,17 @@ enum ProfileUsageText {
             let minutes = Calendar(identifier: .gregorian).dateComponents(in: timeZone, from: soonest).minute ?? 0
             spoken.append("Resets " + format(soonest, minutes == 0 ? "EEEE h a" : "EEEE h:mm a", timeZone) + ".")
         }
-        if windows.contains(where: { $0.cacheState == .stale }) {
+        let stale = windows.contains(where: { $0.cacheState == .stale })
+        if stale {
+            parts.append("stale")
+            spoken.append("Stale usage.")
+            let ages = windows.compactMap { $0.freshness }
+            let age = ages.count == windows.count ? ages.max() : nil
+            let ageText = AccountUsageFreshness.ageLabel(age)
+            parts.append(ageText)
+            spoken.append(ageText + ".")
             // A stale number is kept and labelled, never shown as current.
-            if let at = windows.compactMap({ $0.as_of.flatMap(formatter.date(from:)) }).min() {
+            if let at = windows.compactMap({ $0.as_of.flatMap(formatter.date(from:)) }).filter({ $0 <= now }).min() {
                 parts.append("as of " + format(at, "HH:mm", timeZone))
                 spoken.append("As of " + format(at, "h:mm a", timeZone) + ".")
             } else {
@@ -159,10 +174,11 @@ enum ProfileUsageText {
             }
         }
         if let word = stateWord(state) {
-            parts.insert(word, at: 0)
-            spoken.insert(word + ".", at: 0)
+            let qualified = stale ? "Last reported " + word.lowercased() : word
+            parts.insert(qualified, at: 0)
+            spoken.insert(qualified + ".", at: 0)
         }
-        return Value(text: parts.joined(separator: " · "), spoken: spoken.joined(separator: " "), state: state)
+        return Value(text: parts.joined(separator: " · "), spoken: spoken.joined(separator: " "), state: state, stale: stale)
     }
 
     static func worse(_ a: UsageLimitStateVocab, _ b: UsageLimitStateVocab) -> UsageLimitStateVocab {
@@ -202,8 +218,13 @@ enum ProfileMenuBuilder {
         // The 2026-10-30 failure, as one quiet row that exists only when true.
         let limited = input.lanesAtLimit.reduce(0) { $0 + max(0, $1.tabs) }
         if limited > 0 {
-            let text = limitedChatsTitle(limited)
+            let complete = input.lanesAtLimitCoverage == .available && input.usageError == nil
+            let text = complete ? limitedChatsTitle(limited)
+                : "Last recorded: " + limitedChatsTitle(limited) + "; coverage incomplete"
             out.append(ProfileMenuRow(title: text, action: .openLimitedChats, accessibilityLabel: text + "."))
+        }
+        if limited == 0 && input.lanesAtLimitCoverage != .available {
+            out.append(ProfileMenuRow(title: "Limited-chat count is unknown; coverage incomplete", enabled: false))
         }
         if input.usageError != nil {
             out.append(ProfileMenuRow(title: ProfileUsageText.readFailed, enabled: false))
@@ -277,7 +298,7 @@ enum ProfileMenuBuilder {
     /// The state word is spoken first, so it is never carried by colour alone.
     private static func spoken(_ label: String, _ account: String, _ value: ProfileUsageText.Value,
                                checked: Bool) -> String {
-        let lead = ProfileUsageText.stateWord(value.state).map { $0 + ". " } ?? ""
+        let lead = ProfileUsageText.stateWord(value.state).map { (value.stale ? "Last reported " + $0.lowercased() : $0) + ". " } ?? ""
         let body = value.spoken.hasPrefix(lead) ? String(value.spoken.dropFirst(lead.count)) : value.spoken
         return "\(lead)\(label), account \(account)\(checked ? ", default for new chats" : ""). \(body)"
     }
@@ -292,31 +313,36 @@ struct ProfileFooterSummary: Equatable {
     var state: UsageLimitStateVocab = .unknown
     var provider = ""
     var account = ""
+    var stale = false
+    var ageSeconds: Int? = nil
 
     /// The highest window among the default accounts, shown from 80 percent.
-    static func make(rows: [FleetUsageRow]?, defaultAccounts: [String: String]) -> ProfileFooterSummary {
+    static func make(rows: [FleetUsageRow]?, defaultAccounts: [String: String], now: Date = Date()) -> ProfileFooterSummary {
         guard let rows else { return ProfileFooterSummary() }
+        let presentedRows = AccountUsageFreshness.rows(rows, capturedAt: nil, now: now, forceStale: false)
         var best: (pct: Double, row: FleetUsageRow, account: String)?
         for provider in ProfileUsageText.providers {
             let account = defaultAccounts[provider] ?? "default"
-            for row in ProfileUsageText.subscriptionRows(rows, provider: provider, account: account) {
+            for row in ProfileUsageText.subscriptionRows(presentedRows, provider: provider, account: account) {
                 guard let pct = row.used_pct, pct.isFinite, pct >= (best?.pct ?? showAtPercent) else { continue }
                 if best == nil || pct > best!.pct { best = (pct, row, account) }
             }
         }
         guard let best else { return ProfileFooterSummary() }
         return ProfileFooterSummary(percent: Int(best.pct.rounded()), state: best.row.limitState,
-                                    provider: best.row.provider, account: best.account)
+                                    provider: best.row.provider, account: best.account,
+                                    stale: best.row.cacheState == .stale, ageSeconds: best.row.freshness)
     }
 
-    var figure: String? { percent.map { "\($0)%" } }
+    var figure: String? { percent.map { "\($0)%" + (stale ? " · stale · " + AccountUsageFreshness.ageLabel(ageSeconds) : "") } }
     var isAtLimit: Bool { state == .at }
 
     func accessibilityLabel(name: String, updatePending: Bool = false) -> String {
         let who = name.trimmingCharacters(in: .whitespaces)
         var text = "Profile and accounts" + (who.isEmpty ? "." : ", \(who).")
         if let percent {
-            text += " Highest usage \(percent) percent, \(ProfileUsageText.label(provider)) \(account)."
+            text += " \(stale ? "Last reported highest usage" : "Highest usage") \(percent) percent, \(ProfileUsageText.label(provider)) \(account)."
+            if stale { text += " Stale usage, " + AccountUsageFreshness.ageLabel(ageSeconds) + "." }
         }
         if updatePending { text += " Update installed." }
         return text

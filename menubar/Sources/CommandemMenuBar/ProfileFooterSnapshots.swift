@@ -69,7 +69,10 @@ extension Snapshot {
                  cache: String? = "fresh", evidence: String = "reported", resets: String? = nil,
                  asOf: String? = nil) -> FleetUsageRow {
             FleetUsageRow(provider: provider, account: account, kind: "subscription", window: window,
-                          evidence: evidence, used_pct: pct, resets_at: resets, as_of: asOf, source: "sample",
+                          evidence: evidence, used_pct: pct, resets_at: resets,
+                          // The fixture clock below is 12:00:00Z. Fresh sample rows
+                          // carry real age evidence relative to that frozen clock.
+                          as_of: asOf ?? (cache == "fresh" ? "2026-11-13T11:59:50Z" : nil), source: "sample",
                           limit_state: limit, cache_state: cache)
         }
         var input = ProfileMenuInput(ownerName: "Alex Rivera", rows: [
@@ -119,7 +122,9 @@ extension Snapshot {
         defaults.set("Alex Rivera", forKey: UserProfilePrefs.nameKey)
         defaults.set("#10B981", forKey: UserProfilePrefs.colorKey)
         for (scheme, dark) in [("light", false), ("dark", true)] {
-            shot("profile-editor-\(scheme)", into: dir, size: CGSize(width: 380, height: 340)) {
+            // The two-row avatar/action layout measures 361 pt high at
+            // this width. Keep a 400 pt capture canvas around the full editor.
+            shot("profile-editor-\(scheme)", into: dir, size: CGSize(width: 380, height: 400)) {
                 ProfileEditorSheet().defaultAppStorage(defaults).preferredColorScheme(dark ? .dark : .light)
             }
         }

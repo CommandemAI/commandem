@@ -86,20 +86,21 @@ func TestUsageFleetCachedBinary(t *testing.T) {
 
 			var stdout, stderr string
 			var code int
-			best := time.Hour
+			elapsed := make([]time.Duration, 0, 3)
 			for i := 0; i < 3; i++ {
 				start := time.Now()
 				stdout, stderr, code = c.runEnv(env, "usage", "--fleet", "--json", "--cached")
-				if d := time.Since(start); d < best {
-					best = d
+				elapsed = append(elapsed, time.Since(start))
+				if code != 0 {
+					t.Fatalf("cached read call %d failed: code=%d stderr=%s", i+1, code, stderr)
 				}
 			}
-			t.Logf("USAGE_FLEET_CACHED best_of_3=%s case=%s", best, tc.name)
+			t.Logf("USAGE_FLEET_CACHED samples=%v case=%s", elapsed, tc.name)
 			if code != 0 {
 				t.Fatalf("cached read failed: code=%d stderr=%s", code, stderr)
 			}
-			if best > time.Second {
-				t.Errorf("cached read took %s (best of 3); it must stay under 1 s", best)
+			if err := usageFleetCachedLatencyViolation(elapsed); err != nil {
+				t.Error(err)
 			}
 			if _, err := os.Stat(marker); !os.IsNotExist(err) {
 				t.Error("cached read started the codex binary")

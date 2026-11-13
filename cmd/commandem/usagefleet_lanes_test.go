@@ -49,7 +49,7 @@ func TestUsageFleetLanesAtLimit(t *testing.T) {
 	if len(wire.LanesAtLimit) != 1 || wire.LanesAtLimit[0].Provider != "claude" || wire.LanesAtLimit[0].Account != "default" || wire.LanesAtLimit[0].Tabs != 2 {
 		t.Fatalf("lanes_at_limit = %+v status=%q\n%s", wire.LanesAtLimit, wire.Status, out)
 	}
-	if wire.Status != "available" {
+	if wire.Status != "partial" { // Missing account/open-tab coverage is not a complete census.
 		t.Fatalf("status = %q", wire.Status)
 	}
 
