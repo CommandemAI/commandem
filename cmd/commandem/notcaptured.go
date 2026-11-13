@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/runcapture"
 	"os"
 	"strings"
 
@@ -43,4 +45,23 @@ func keepWorktreeForNested(wt *worktree.Worktree) bool {
 		return true
 	}
 	return false
+}
+
+// recordedAnchor converts the worktree package's anchor for a run branch into
+// the run record's form, so a later resume can verify it.
+func recordedAnchor(branch string) *agents.WorktreeAnchor {
+	a, ok := worktree.RecordedAnchor(branch)
+	if !ok {
+		return nil
+	}
+	return &agents.WorktreeAnchor{CommonDir: a.CommonDir, Dev: a.Dev, Ino: a.Ino}
+}
+
+// resumeAnchor is the anchor to verify when resuming a run's worktree, if the
+// run record has one (records from before the field existed resume unverified).
+func resumeAnchor(r *agents.AgentRun) []runcapture.Anchor {
+	if r == nil || r.WorktreeAnchor == nil {
+		return nil
+	}
+	return []runcapture.Anchor{{CommonDir: r.WorktreeAnchor.CommonDir, Dev: r.WorktreeAnchor.Dev, Ino: r.WorktreeAnchor.Ino}}
 }

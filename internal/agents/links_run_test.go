@@ -186,3 +186,22 @@ func TestReceiptForAnUnloadableRunReadsUnknown(t *testing.T) {
 		t.Fatalf("an orphan carries the launch decision, got %q orphan=%v", got[0].Privacy, got[0].RunOrphan)
 	}
 }
+
+func TestRunStampsUnconfinedCaptureOptInOnce(t *testing.T) {
+	old := sandboxAvailable
+	sandboxAvailable = func() bool { return false }
+	defer func() { sandboxAvailable = old }()
+	t.Setenv("COMMANDEM_UNCONFINED_CAPTURE", "1")
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	r := &AgentRun{}
+	stampNewRun(nil, r)
+	if !r.UnconfinedCapture {
+		t.Fatal("run created under the unconfined opt-in must record it")
+	}
+	r2 := &AgentRun{}
+	t.Setenv("COMMANDEM_UNCONFINED_CAPTURE", "")
+	stampNewRun(nil, r2)
+	if r2.UnconfinedCapture {
+		t.Fatal("no opt-in, no flag")
+	}
+}

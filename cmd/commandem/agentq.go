@@ -253,9 +253,9 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		var w *worktree.Worktree
 		var werr error
 		if r.WorktreeBranch != "" {
-			w, werr = worktree.ResumeAt(cfg.WorkingDir, r.WorktreeBranch, r.WorktreeTip)
+			w, werr = worktree.ResumeAt(cfg.WorkingDir, r.WorktreeBranch, r.WorktreeTip, resumeAnchor(r)...)
 		} else {
-			w, werr = worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+			w, werr = worktree.CreateForRun(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
 		}
 		if werr != nil {
 			r.Phase = agents.Failed
@@ -278,6 +278,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		if stat := presentWorktree(wt, "commandem approve: "+shorten(r.Task, 50)); stat != "" {
 			r.WorktreeBranch = wt.Branch
 			r.WorktreeTip, _ = worktree.RecordedTip(wt.Branch)
+			r.WorktreeAnchor = recordedAnchor(wt.Branch)
 		}
 		wt = nil
 	}

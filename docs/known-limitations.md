@@ -172,6 +172,7 @@ miss.
   enrolled (`commandem cap touchid`), phase 1 IS a real boundary against a
   confused/opportunistic agent -- see the committee-audit findings under
   "Agent runtime" in CLAUDE.md.
+- **Run capture.** On macOS a run's files are captured by a confined step that can write only its own scratch directory and has no network, and imported as checked data. The confined step can read anything you can read except the credential locations Commandem names (ssh, cloud and agent credentials, keychains, gnupg, netrc, docker config, the support directory's tokens), so a hostile run can still place your other readable files or environment values into its branch: review a run branch before pushing it. Nested repositories a run creates are not captured and are listed in Debrief. Not covered: Commandem's own git reads of a run tree or workbench during and after a run (Diff, status, health, review, handoff, workbench list and land, and the app's git calls) still run unconfined; an unsandboxed engine; the verify gate; durable workbenches; anything you build or check out from the branch. On Linux and Windows the capture is refused. `COMMANDEM_UNCONFINED_CAPTURE=1` lets the owner capture as themselves where no sandbox exists; every use prints a warning, and a run created under it records `unconfined_capture`.
 - **A codex run in a linked worktree can still repoint other branches, and
   the sandbox was only verified with `codex sandbox`, not a real run.**
   Real codex 0.167.0 under `workspace-write` left /tmp and $TMPDIR writable
@@ -191,25 +192,13 @@ miss.
   (TestCodexSandboxRunBranchCannotMoveOtherRefs). The grant is derived from the
   gitdir, common dir and branch RECORDED at worktree creation (process memory,
   not files the run can write), and a turn refuses to start in a worktree whose
-  plumbing drifted. Git hardening on a run tree bounds only worktrees Commandem created in the
-  current process and only at their root; a durable workbench, a resumed branch
-  after a restart, and any engine not listed as marking confinement run
-  post-run git as the owner with no kernel boundary, and a sandboxed run can
-  still delete objects in the shared object store; on Linux no capture is
-  confined (the spawn line says so). This lands as an interim boundary: the
-  capture is being redesigned structurally (a confined capture that produces
-  data, and a trusted import), see docs/architecture. What exists today:
-  `internal/safegit` verifies a recorded tree (pointer file, commondir, HEAD,
-  sha256 of the gitdir's config, config.worktree and info/attributes) and
-  refuses a nested `.git` (any case), a new gitlink or a changed `.gitmodules`
-  before git runs; an AST test, TestNoRawGitOnRunTrees, lists the known
-  remaining owner-read sites (sources/git, hooks.go, missionstep/land.go,
-  debrief/gitcli.go, swarmmerge). For a sandboxed engine that marks
-  confinement (codex exec and app-server, gemini -s, antigravity --sandbox,
-  claude --sandbox and the runner plan turn, the confined gemini, custom ACP
-  and grok transports) the capture and between-turn git also run in a seatbelt
-  profile; an LFS-style filter outside its roots then fails the capture, which
-  fails the run. For an UNSANDBOXED engine (claude without `--sandbox`) the
+  plumbing drifted. The capture of a run tree is described in the
+  "Run capture" entry above (docs/architecture/17-run-capture-boundary-spec.md);
+  what is left here is the codex grant. `internal/safegit` still verifies a
+  recorded tree (pointer file, commondir, HEAD, sha256 of the gitdir's config,
+  config.worktree and info/attributes) and an AST test, TestNoRawGitOnRunTrees,
+  lists the known remaining owner-read sites (sources/git, hooks.go,
+  missionstep/land.go, debrief/gitcli.go, swarmmerge). For an UNSANDBOXED engine (claude without `--sandbox`) the
   deny list is the boundary. An UNRECORDED linked tree is checked only for the
   commondir shape and gitdir back-link. The codex grant includes the shared
   object store (a per-run object directory is the follow-up, not built). The

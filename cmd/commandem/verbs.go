@@ -1750,7 +1750,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	var wt *worktree.Worktree
 	runDir := cfg.WorkingDir
 	if useWorktree {
-		w, werr := worktree.Create(cfg.WorkingDir, "ask-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, werr := worktree.CreateForRun(cfg.WorkingDir, "ask-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if werr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: --worktree: %v\n", werr)
 			return 1
@@ -1946,7 +1946,7 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	runDir := cfg.WorkingDir
 	var wt *worktree.Worktree
 	if !inPlace {
-		w, werr := worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, werr := worktree.CreateForRun(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if werr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: isolated worktree: %v (retry with --in-place)\n", werr)
 			st.Phase = agents.Planned

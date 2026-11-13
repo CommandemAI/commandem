@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/sandbox"
 	"os"
 	"strings"
 	"sync"
@@ -46,7 +47,25 @@ type RunLinks struct {
 	// NotCaptured lists nested repositories the run created that the capture
 	// deliberately did not import (their content stays in the kept worktree).
 	NotCaptured []string `json:"not_captured,omitempty"`
+	// UnconfinedCapture is true when the run was created while the owner's
+	// COMMANDEM_UNCONFINED_CAPTURE opt-in was in force on a platform with no
+	// kernel sandbox: its capture runs as the owner on an untrusted tree.
+	UnconfinedCapture bool `json:"unconfined_capture,omitempty"`
+	// WorktreeAnchor is the owner's repository (common dir, device, inode) the
+	// run's worktree was created against. A resume verifies it, so the anchor
+	// lives in the run record rather than only in process memory.
+	WorktreeAnchor *WorktreeAnchor `json:"worktree_anchor,omitempty"`
 }
+
+// WorktreeAnchor identifies a repository by path, device and inode.
+type WorktreeAnchor struct {
+	CommonDir string `json:"common_dir"`
+	Dev       uint64 `json:"dev"`
+	Ino       uint64 `json:"ino"`
+}
+
+// sandboxAvailable is a seam for tests.
+var sandboxAvailable = sandbox.Available
 
 // RunIDEnv names the variable a child process inherits so a run it creates can
 // record parent_run_id. It is attribution, not authority: an agent can unset it.
@@ -97,6 +116,9 @@ func stampNewRun(cur, r *AgentRun) {
 	}
 	if r.Privacy == "" {
 		r.Privacy = launchPrivacy() // once, at creation
+	}
+	if !r.UnconfinedCapture && os.Getenv("COMMANDEM_UNCONFINED_CAPTURE") == "1" && os.Getenv("COMMANDEM_AGENT_RUN") == "" && !sandboxAvailable() {
+		r.UnconfinedCapture = true
 	}
 	if p := strings.TrimSpace(os.Getenv(RunIDEnv)); p != "" && p != r.RunID && r.ParentRunID == "" {
 		r.ParentRunID = p
@@ -310,6 +332,12 @@ func mergeStampedLinks(cur, r *AgentRun) {
 	}
 	if len(r.NotCaptured) == 0 {
 		r.NotCaptured = cur.NotCaptured
+	}
+	if cur.UnconfinedCapture {
+		r.UnconfinedCapture = true
+	}
+	if r.WorktreeAnchor == nil {
+		r.WorktreeAnchor = cur.WorktreeAnchor
 	}
 }
 
