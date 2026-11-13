@@ -117,3 +117,65 @@ func TestCommitRefusesRepointedHEAD(t *testing.T) {
 		t.Fatalf("a repointed HEAD must be refused, got %v", err)
 	}
 }
+
+func gitIn(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	c := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	c.Env = append(cleanGitEnv(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+	out, err := c.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// H1: a run that points main at its own commit is failed and main restored; a
+// legitimate advance of main by someone else during the run is left alone.
+func TestCommitRestoresRefMovedIntoRunHistory(t *testing.T) {
+	repo := initRepo(t)
+	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
+	was := gitIn(t, repo, "rev-parse", main)
+	w, err := Create(repo, "h1", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, w.Dir, "add", "-A")
+	gitIn(t, w.Dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "agent")
+	gitIn(t, repo, "update-ref", "refs/heads/"+main, gitIn(t, w.Dir, "rev-parse", "HEAD"))
+	_, err = w.Commit("capture")
+	if !errors.Is(err, ErrRefsMoved) || !strings.Contains(err.Error(), "refs/heads/"+main) {
+		t.Fatalf("want ErrRefsMoved naming %s, got %v", main, err)
+	}
+	if got := gitIn(t, repo, "rev-parse", main); got != was {
+		t.Errorf("%s not restored: %s != %s", main, got, was)
+	}
+}
+
+func TestCommitLeavesLegitimateMainAdvanceAlone(t *testing.T) {
+	repo := initRepo(t)
+	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
+	w, err := Create(repo, "h1b", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(repo, "other.txt"), []byte("o\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "add", "-A")
+	gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "owner land")
+	landed := gitIn(t, repo, "rev-parse", main)
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Commit("capture"); err != nil {
+		t.Fatalf("a legitimate main advance must not fail the run: %v", err)
+	}
+	if got := gitIn(t, repo, "rev-parse", main); got != landed {
+		t.Errorf("legitimate advance was undone")
+	}
+}

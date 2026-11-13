@@ -133,7 +133,7 @@ func opIntegrateStage(ctx context.Context, operationID string, stageIdx int, for
 				verify = suite
 			}
 			candidates = append(candidates, operationintegrate.Candidate{
-				LaneID: l.ID, Branch: l.Branch, Verify: verify,
+				LaneID: l.ID, Branch: l.Branch, Tip: l.Tip, Verify: verify,
 				GateContract: l.GateContract, ReviewOnly: reviewOnly,
 			})
 		}
