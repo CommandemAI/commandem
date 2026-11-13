@@ -244,6 +244,20 @@ struct OperatorNoteSender: Equatable {
     }
 }
 
+/// A note sender's avatar inside the transcript document. Its OWN attachment type so the history seal can
+/// admit it by name (ChatHistoryViewport.sealNativeBody): a plain NSTextAttachment made the seal refuse the
+/// whole body ("unsupported-attribute key=NSAttachment"), so a restored session that held one note never
+/// installed a source projection and older history stopped paging (seen end to end in
+/// RestoredHistoryAppKitPagingTests, 2026-11-13). The image and bounds are set once, at creation, and the
+/// instance is never mutated afterwards; the seal keeps it by identity like the decoration objects.
+final class NoteAvatarAttachment: NSTextAttachment {
+    convenience init(image: NSImage, side: CGFloat, baseline: CGFloat) {
+        self.init(data: nil, ofType: nil)
+        self.image = image
+        bounds = CGRect(x: 0, y: baseline, width: side, height: side)
+    }
+}
+
 /// ALL avatar drawing lives here. Role: the role robot (`MascotFace
 /// .personaImage`) in a ring of the ROLE's color, the provider icon as a
 /// corner badge. No role: the provider icon on a neutral disc. Images are cached per configuration

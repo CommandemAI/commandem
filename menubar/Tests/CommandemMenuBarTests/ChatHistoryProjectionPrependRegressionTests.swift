@@ -164,7 +164,46 @@ final class ChatHistoryProjectionPrependRegressionTests: XCTestCase {
         }
     }
 
+    /// The shipped counterpart of the test below: a saved reasoning run expanded IN PLACE still seals (the
+    /// native installation is issued), and stays open when a prepend gives the run a new head, because the
+    /// old head is still a member.
+    func testShippedInlineSavedRunStaysSealedAndOpenAcrossPrependChangingItsHead() throws {
+        try withPrivateFixture { defaults, source in
+            let initial = Array(source[2...])
+            let oldHead = source[4].id
+            let older = olderMembers(source)
+            let next = older + initial
+            let host = Host(messages: initial, expandedRuns: [oldHead], defaults: defaults)
+            defer { host.close() }
+            let before = try native(host)
+            XCTAssertNotNil(before.owner.nativeInstallation, "an inline-expanded saved run must still seal")
+            let initialBody = try XCTUnwrap(before.text.textStorage).string
+            // The header of the expanded run ("Saved reasoning \u{00B7} N steps"); a lone reasoning row keeps its
+            // own "Saved reasoning" title and is not this.
+            XCTAssertEqual(occurrences("Saved reasoning \u{00B7}", in: initialBody), 1, initialBody)
+            XCTAssertTrue(initialBody.contains("in a window"), "the reader link carries the rest")
+            XCTAssertFalse(initialBody.contains("Tool call:"), "reasoning expansion does not also expand tool noise")
+            let installed = host.installs
+            host.replace(next, publication: 0)
+            let after = try native(host, after: installed)
+            XCTAssertTrue(after.text === before.text, "The update must use the existing native renderer")
+            let body = try XCTUnwrap(after.text.textStorage).string
+            XCTAssertEqual(occurrences("Saved reasoning \u{00B7}", in: body), 1, "the run stays open under its new head")
+            XCTAssertEqual(occurrences(prependedSummary, in: body), 1, "the prepended record is now its first line")
+            XCTAssertNotNil(after.owner.nativeInstallation, "and it still seals after the prepend")
+            XCTAssertLessThanOrEqual(body.utf16.count, HistoryReadingWindow.maximumPaintedCost)
+            // The reader behind the "in a window" link follows the run to its new head.
+            let initialRows = try XCTUnwrap(TranscriptDoc.savedRunDetailsMessages(oldHead, messages: initial, newMarker: nil))
+            let newRows = try XCTUnwrap(TranscriptDoc.savedRunDetailsMessages(older[0].id, messages: next, newMarker: nil))
+            XCTAssertEqual(newRows.map(\.id), older.map(\.id) + initialRows.map(\.id),
+                           "the reader gets the older rows followed by the initial rows")
+        }
+    }
+
     func testMountedSavedDetailsRetainSourceAcrossPrependChangingItsHead() throws {
+        // Pins the LEGACY look (owner decision 2026-11-13: saved runs expand in place, live thinking is a
+        // timeline). The window route and the old thinking groups remain under HarnessLookSwitch.think == .today.
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         try withPrivateFixture { defaults, source in
             // Remove the earlier assistant boundary so newly prepended members
             // join the central actual saved-history run. Keep its final boundary.

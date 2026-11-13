@@ -150,6 +150,8 @@ enum TranscriptDoc {
     /// Interior text padding. Pane-relative lane width and side placement
     /// belong to TranscriptBubbleTextContainer, not a fixed opposite gutter.
     static let bubbleInset: CGFloat = 12
+    /// x of the timeline hairline from the bubble path's leading edge (9pt outset plus the dot's centre).
+    static let timelineLineInset: CGFloat = 12.5
 
     /// The pref palette, mirrored from ChatAppearancePrefs.color (SwiftUI
     /// side). Kept in the same order so the Settings picker maps 1:1.
@@ -209,6 +211,13 @@ enum TranscriptDoc {
         var column: TranscriptLookPrefs.Column = .leading
         /// Colour layer (review 14). `off` for every non-chat surface.
         var colour: ChatColourLevel = .off
+        /// Harness-only design variants (ChatNoteLookVariants.swift); today's look unless the harness switch is set.
+        var noteLook: NoteLookVariant = HarnessLookSwitch.note
+        var thinkLook: ThinkLookVariant = HarnessLookSwitch.think
+        /// The chat's project directory and the file-index epoch (NoteFileRefs): a file reference in a note
+        /// is a link only when it resolves inside this directory. nil on every surface without a project.
+        var fileRoot: String? = nil
+        var fileRefEpoch: Int = 0
         /// Appearance and accent the palette is resolved for; the palette key
         /// rides the fragment key, so a light/dark, theme, accent or status
         /// palette change rebuilds fragments instead of serving stale colours.
@@ -346,11 +355,30 @@ enum TranscriptDoc {
         return MainActor.assumeIsolated { OperatorNoteSender.resolve(for: m)?.cacheToken ?? "-" }
     }
 
+    /// Notes and step blocks use solved palette inks even when ordinary transcript colour is Off.
+    /// Keep that identity through both the inner fragment cache and its document/host owners.
+    /// Ordinary Off messages retain their existing appearance-following system-colour cache path.
+    static func paletteCacheKey<Messages: Collection>(_ messages: Messages, style: Style) -> String
+        where Messages.Element == CommandemChat.ChatMessage {
+        if style.colour != .off { return style.paletteKey }
+        let hasPaletteConsumer = messages.contains { message in
+            if style.noteLook != .today, message.role == "user",
+               message.automaticReason == .operatorNote
+                || (message.historical && message.text.hasPrefix(ChatAutomaticReason.operatorNote.wirePrefix)) {
+                return true
+            }
+            return style.thinkLook != .today
+                && (message.role == "thinking" || isSavedActivityGroupMember(message))
+        }
+        return hasPaletteConsumer ? style.paletteKey : "-"
+    }
+
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
-                            grouped: Bool = false) -> String {
+                            grouped: Bool = false, rule: Bool = false) -> String {
         let noteStamp = m.role == "user" && m.text.contains("[operator from ")
-            ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m) : ""
-        let base = noteStamp + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(style.colour == .off ? "-" : style.paletteKey)"
+            ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m)
+                + ":root=" + (style.fileRoot ?? "-") + ":fe=\(style.fileRefEpoch)" : ""
+        let base = noteStamp + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
         let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"
         // Fold the copy-confirmation state into the key ONLY for messages that
@@ -374,17 +402,17 @@ enum TranscriptDoc {
     }
 
     static func fragment(_ m: CommandemChat.ChatMessage, style: Style,
-                         grouped: Bool = false) -> NSAttributedString {
+                         grouped: Bool = false, rule: Bool = false) -> NSAttributedString {
         // The small thumbnail cache owns image reuse; the 2,000 text-fragment
         // cache must not retain thousands of attachments after eviction.
         if !m.toolImages.isEmpty {
-            return buildFragment(m, style: style, grouped: grouped)
+            return buildFragment(m, style: style, grouped: grouped, rule: rule)
         }
-        let key = fragmentKey(m, style: style, grouped: grouped)
+        let key = fragmentKey(m, style: style, grouped: grouped, rule: rule)
         fragLock.lock()
         if let hit = fragCache[key] { fragLock.unlock(); return hit }
         fragLock.unlock()
-        let built = buildFragment(m, style: style, grouped: grouped)
+        let built = buildFragment(m, style: style, grouped: grouped, rule: rule)
         fragLock.lock()
         fragCache[key] = built
         fragOrder.append(key)
@@ -422,9 +450,9 @@ enum TranscriptDoc {
                                       style: Style,
                                       expandedBody: Bool = false,
                                       expandedTool: Bool = false,
-                                      grouped: Bool = false) -> NSAttributedString {
+                                      grouped: Bool = false, rule: Bool = false) -> NSAttributedString {
         applyLook(buildFragmentRaw(m, style: style, expandedBody: expandedBody,
-                                   expandedTool: expandedTool, grouped: grouped), style: style)
+                                   expandedTool: expandedTool, grouped: grouped, rule: rule), style: style)
     }
 
     /// U2 post-pass over one finished fragment: the global line spacing on
@@ -449,7 +477,7 @@ enum TranscriptDoc {
                                       style: Style,
                                       expandedBody: Bool = false,
                                       expandedTool: Bool = false,
-                                      grouped: Bool = false) -> NSAttributedString {
+                                      grouped: Bool = false, rule: Bool = false) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let ts = ChatMessageRow.chatTimestamp(m.timestamp)
 
@@ -498,10 +526,21 @@ enum TranscriptDoc {
                 if underline { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
                 return NSAttributedString(string: s, attributes: a)
             }
+            // An agent start is ONE phrase at every colour level: "Started agent: <description> (<type>)".
+            let agentRow = ToolFamily.agentSummary(name: m.toolName, input: m.toolInput)
             if let pal, style.colour.atLeast(.balanced) {
                 let family = ToolFamily.of(m.toolName)
                 out.append(toolRun(family.glyph + " ", color: family.token.map { pal.color($0) }))
-                if let verb = ToolFamily.verb(m.toolName) {
+                if let agentRow {
+                    let verb = ToolFamily.agentStartVerb
+                    if agentRow.hasPrefix(verb + " ") {
+                        out.append(toolRun(verb, color: outcome == .failed ? pal.color(.bad) : pal.color(.ink),
+                                           font: NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)))
+                        out.append(toolRun(String(agentRow.dropFirst(verb.count))))
+                    } else {
+                        out.append(toolRun(agentRow))
+                    }
+                } else if let verb = ToolFamily.verb(m.toolName) {
                     // Verb in ink (semibold); a failed run reddens ONLY the verb.
                     out.append(toolRun(verb, color: outcome == .failed ? pal.color(.bad) : pal.color(.ink),
                                        font: NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)))
@@ -509,14 +548,14 @@ enum TranscriptDoc {
                     out.append(toolRun(m.toolName))
                 }
             } else {
-                out.append(toolRun("\u{2699} \(m.toolName)"))
+                out.append(toolRun("\u{2699} \(agentRow ?? m.toolName)"))
             }
             if !m.filePath.isEmpty {
                 out.append(toolRun("  "))
                 let name = (m.filePath as NSString).lastPathComponent
                 out.append(toolRun(String(name.prefix(80)),
                                    link: linkURL(action: "open", message: m.id), underline: true))
-            } else if !m.toolInput.isEmpty {
+            } else if agentRow == nil, !m.toolInput.isEmpty {
                 out.append(toolRun("  " + String(m.toolInput.prefix(80))))
             }
             if let result = m.toolResult, !result.isEmpty {
@@ -762,7 +801,7 @@ enum TranscriptDoc {
             if header.length > 0 {
                 // An exchange separator (Balanced+): a hairline above a USER
                 // header, once per exchange. Not a line per message.
-                if let pal, style.colour.atLeast(.balanced), isUser, !grouped {
+                if let pal, style.colour.atLeast(.balanced), isUser, rule {
                     header.addAttribute(bandAttr, value: BandDecoration(kind: .hairlineTop,
                         color: pal.color(.ink), alpha: 0.14), range: NSRange(location: 0, length: header.length))
                 }
@@ -845,13 +884,15 @@ enum TranscriptDoc {
                 let bubbledUser = isUser ? !(documentLook || (isLongUser && style.longUserStyle == .document))
                                          : (rowLook.agentSoft && !documentLook)
                 if bubbledUser {
-                    var cards: [NSRange] = []
+                    var cards: [(NSRange, BlockDecoration)] = []
                     bodyBuf.enumerateAttribute(blockAttr, in: bodyRange) { v, r, _ in
-                        if let d = v as? BlockDecoration, d.kind == .code { cards.append(r) }
+                        if let d = v as? BlockDecoration, d.kind == .code { cards.append((r, d)) }
                     }
-                    for r in cards {
+                    for (r, d) in cards {
+                        // Clipped to the bubble; the card keeps its own colours (tint, bar, wash).
                         bodyBuf.addAttribute(blockAttr,
-                                             value: BlockDecoration(kind: .code, bandLead: bubbleInset, bandTrail: 12),
+                                             value: BlockDecoration(kind: .code, bandLead: bubbleInset, bandTrail: 12,
+                                                                    tint: d.tint, bar: d.bar, wash: d.wash, fill: d.fill),
                                              range: r)
                     }
                 }
@@ -1108,7 +1149,13 @@ enum TranscriptDoc {
                     // loose lines. The hanging indent keeps wrapped text
                     // aligned under the item, not under the bullet.
                     let depth = CGFloat(it.indent) * 16
-                    let ps = para(before: li == 0 ? 5 : 0,
+                    // The preceding prose already contributes its ordinary
+                    // block gap; a first-item before margin would add it twice.
+                    let followsProse: Bool = bi > 0 && {
+                        if case .prose = blocks[bi - 1] { return true }
+                        return false
+                    }()
+                    let ps = para(before: li == 0 && !followsProse ? 5 : 0,
                                   spacing: li == items.count - 1 ? 7 : 2,
                                   indent: depth + 16)
                     let mps = (ps.mutableCopy() as! NSMutableParagraphStyle)
@@ -1217,36 +1264,11 @@ enum TranscriptDoc {
                 // editor puts on a code block. It stays a LINK RUN, so the click
                 // handler + payload registry are untouched; only the paint
                 // changes, which is a decoration cost, not a layout one.
-                let copyLabel: String
-                let chipBG: NSColor
-                switch TranscriptDoc.copyResult(forHash: s.hashValue) {
-                // NBSP INSIDE the label, not a plain space (owner screenshot,
-                // 2026-09-08: the chip split across two lines with a blue bar
-                // trailing the first). A background-filled run breaks at any
-                // ordinary space, and when it does TextKit paints that fill
-                // across the REST of the line fragment -- so the pill lost its
-                // word to the next line and left what reads as a stray text
-                // selection behind it. NBSP makes the chip an atomic glyph run:
-                // it moves as one piece or not at all.
-                case .some(true):
-                    copyLabel = "\u{2713}\u{00A0}Copied"; chipBG = .systemGreen
-                case .some(false):
-                    copyLabel = "\u{26A0}\u{00A0}Failed"; chipBG = .systemRed
-                case .none:
-                    copyLabel = "\u{29C9}\u{00A0}Copy"
-                    chipBG = NSColor.controlAccentColor.withAlphaComponent(0.9)
-                }
-                // NBSP padding around the label so the background fill reads as a
-                // pill, not text-tight. White foreground now survives (the view's
-                // link override was neutralized to cursor-only in makeNSView).
-                let copyChip = NSAttributedString(
-                    string: "\u{00A0}" + copyLabel + "\u{00A0}",
-                    attributes: [
-                        .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
-                        .foregroundColor: NSColor.white,
-                        .backgroundColor: chipBG,
-                        .link: URL(string: "commandem-chat://copyblock/\(copyIndex)")!,
-                    ])
+                // One builder for the code and table copy controls (palette colours when the colour
+                // layer is on; the fixed system colours when it is off).
+                // The chip is tinted over the card it sits on (a diff keeps the neutral card, see below).
+                let chipSurface = pal.map { ["diff", "patch"].contains(effLang?.lowercased() ?? "") ? $0.cardBackground : $0.codeCardFill(level) }
+                let copyChip = TranscriptDoc.copyChip(payload: s, index: copyIndex, noun: nil, style: style, on: chipSurface)
                 // The isDark overload, guarded: xctest has no NSApplication
                 // (the documented reason SyntaxHighlightTests use it too).
                 let isDark = (NSApp as NSApplication?)?.effectiveAppearance
@@ -1289,7 +1311,10 @@ enum TranscriptDoc {
                     if let effLang {
                         header.append(NSAttributedString(string: effLang.uppercased(), attributes: [
                             .font: NSFont.systemFont(ofSize: 9, weight: .semibold),
-                            .foregroundColor: NSColor.controlAccentColor.withAlphaComponent(0.8),
+                            // The palette accent, legible on the card it sits on (was the system accent
+                            // whatever the theme).
+                            .foregroundColor: pal.map { legible($0.color(.you), on: $0.codeCardFill(level)) }
+                                ?? NSColor.controlAccentColor.withAlphaComponent(0.8),
                         ]))
                         header.append(NSAttributedString(string: "   "))
                     }
@@ -1309,7 +1334,14 @@ enum TranscriptDoc {
                     card.append(header)
                     card.append(code)
                 }
-                card.addAttribute(blockAttr, value: BlockDecoration(kind: .code),
+                // The card: the accent bar is the palette's at every colour level; Balanced and Vivid also
+                // wash the card faintly with it (Calm stays neutral). A diff keeps the neutral card: its
+                // own add and delete bands are the colour there.
+                let isDiff = ["diff", "patch"].contains(effLang?.lowercased() ?? "")
+                let wash = (pal == nil || isDiff) ? 0 : TranscriptPalette.codeCardWash(level)
+                card.addAttribute(blockAttr, value: BlockDecoration(kind: .code,
+                                      tint: wash > 0 ? pal?.color(.you) : nil,
+                                      bar: pal?.color(.you).withAlphaComponent(0.6), wash: wash, fill: chipSurface),
                                   range: trimmedTrailingNewlines(
                                       card.string, NSRange(location: 0, length: card.length)))
                 out.append(card)
@@ -1345,6 +1377,24 @@ enum TranscriptDoc {
     /// the chat pane's typical content width, not a live container query.
     static let tableWideBudget: CGFloat = 560
 
+    /// The widest a table may draw before any column is clamped: the look's whole text lane.
+    ///
+    /// TRIGGER: re-audit 2026-11-13, a cell cut with room beside it. EVIDENCE: the budget was the look's
+    /// measure minus 36 points, or a fixed 604 when the look has no measure, while the lane the text is
+    /// set in is the measure (or, with no measure, up to the 840-point automatic cap) minus the 12-point
+    /// trailing inset every paragraph carries. CHANGE: the budget IS that lane. No column is clamped while
+    /// the table fits it; when it does not, the narrow columns keep their natural width and the widest
+    /// share the rest (the water-fill below), and "Open full table" stays.
+    /// LIMIT, stated: the document is built width-independent (width is a layout concern, not a render
+    /// input, so a resize never rebuilds or re-seals history). A pane narrower than the look's lane
+    /// therefore ends an over-wide row at the pane's edge with the text system's ellipsis; a look with no
+    /// measure in a pane wider than about 880 points still clamps a table wider than 828.
+    static func tableLaneBudget(_ style: Style) -> CGFloat {
+        let lane = style.measure > 0 ? Swift.min(style.measure, 1200) : 840
+        return Swift.max(240, lane - 12)
+    }
+
+
     static func tableDoc(_ tbl: MarkdownText.ParsedTable, style: Style,
                          message: UUID? = nil, ordinal: Int = 0) -> NSAttributedString {
         let out = NSMutableAttributedString()
@@ -1363,11 +1413,41 @@ enum TranscriptDoc {
                 widths[i] = max(widths[i], c.size(withAttributes: [.font: body]).width)
             }
         }
-        let gutter: CGFloat = 18
-        let maxCol: CGFloat = 260
-        let anyColumnClamped = widths.contains { $0 > maxCol }
-        widths = widths.map { min($0, maxCol) }
-        let naturalWidth = widths.reduce(0, +) + gutter * CGFloat(max(0, widths.count - 1))
+        // THE LOOK'S COLUMN, not a fixed 260 points per column (owner screenshot 2026-11-13: cells ended in an
+        // ellipsis while the pane had room). A table that fits the look's text column is not clamped at all;
+        // one that does not gives the room to its narrow columns first and shares the rest among the wide
+        // ones. The document is built width-independent, so the budget is the look's measure (or the default
+        // budget when the look has none), not a live container query.
+        let pal: TranscriptPalette? = style.colour == .off ? nil : style.palette
+        let natural = widths
+        let budget = tableLaneBudget(style)
+        let naturalWidth = natural.reduce(0, +)
+        let gaps = CGFloat(max(0, widths.count - 1))
+        let minimumGutter: CGFloat = 8
+        // Optional whitespace yields before any cell text. Keep the usual
+        // 18pt spacing when it fits, and shrink only as far as needed to an
+        // 8pt readable floor. No live pane width enters the document build.
+        let gutter: CGFloat = gaps > 0 ? min(18, max(minimumGutter, (budget - naturalWidth) / gaps)) : 0
+        let available = budget - gutter * gaps
+        // Test the compact width directly so floating-point cancellation in
+        // the adaptive gutter cannot turn an exactly fitting cell into an ellipsis.
+        if naturalWidth + minimumGutter * gaps > budget, !natural.isEmpty {
+            // Water-fill: narrow columns keep their natural width, the wide ones share what is left.
+            // No column is cut below 96 points (a header must stay readable); a table that still does not
+            // fit simply runs wider than the column, as before, and offers the full table.
+            var cap = CGFloat.greatestFiniteMagnitude
+            var remaining = available
+            let sorted = natural.sorted()
+            for (i, w) in sorted.enumerated() {
+                let share = remaining / CGFloat(sorted.count - i)
+                if w > share { cap = share; break }
+                remaining -= w
+            }
+            cap = max(cap, 96)
+            widths = natural.map { min($0, cap) }
+        }
+        let anyColumnClamped = zip(natural, widths).contains { $0 > $1 + 0.5 }
+        let tableWidth = widths.reduce(0, +) + gutter * CGFloat(max(0, widths.count - 1))
 
         // GFM alignments are honoured: a right-aligned numeric column is the
         // whole reason the syntax exists, and the mono grid threw it away.
@@ -1418,7 +1498,6 @@ enum TranscriptDoc {
             }
             return String(s.prefix(lo)) + "\u{2026}"
         }
-        let pal: TranscriptPalette? = style.colour == .off ? nil : style.palette
         func line(_ cells: [String], font: NSFont, color: NSColor,
                   band: BandDecoration? = nil) -> NSAttributedString {
             let fitted = cells.enumerated().map { i, c in
@@ -1448,77 +1527,104 @@ enum TranscriptDoc {
         }
 
         let balanced = pal != nil && style.colour.atLeast(.balanced)
-        out.append(line(headers, font: bold, color: balanced ? pal!.color(.meta) : .labelColor,
-                        band: balanced ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.06, isHeader: true) : nil))
+        // Ink and rule come from the palette when the colour layer is on. A band (header, zebra) is ONE strip
+        // the width of the table, not the width of that row's text.
+        let bodyInk: NSColor = pal?.color(.ink) ?? .labelColor
+        out.append(line(headers, font: bold, color: balanced ? pal!.color(.meta) : bodyInk,
+                        band: balanced ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.06, isHeader: true,
+                                                        span: tableWidth) : nil))
         // The rule is a THIN underline attribute on a blank line, not a row of
         // dashes: dashes are the ASCII-art habit this replaces, and they
         // wander the moment the font is proportional.
-        out.append(NSAttributedString(string: " \n", attributes: [
+        // It runs the WIDTH OF THE TABLE: a space, then a tab to a stop at the table's far edge, both
+        // underlined (the underline on one space alone was a dot nobody could see).
+        let rulePara = NSMutableParagraphStyle()
+        rulePara.paragraphSpacing = 3
+        rulePara.tabStops = [NSTextTab(textAlignment: .left, location: max(tableWidth, 24))]
+        out.append(NSAttributedString(string: " \t\n", attributes: [
             .font: NSFont.systemFont(ofSize: 3),
-            .paragraphStyle: para(spacing: 3),
+            .paragraphStyle: rulePara,
             .underlineStyle: NSUnderlineStyle.single.rawValue,
-            .underlineColor: NSColor.separatorColor,
+            .underlineColor: pal?.color(.meta) ?? NSColor.separatorColor,
         ]))
         for (ri, r) in rows.enumerated() {
             // Zebra bands: Vivid only (a per-line band over every other row).
             let zebra = pal != nil && style.colour == .vivid && ri % 2 == 1
-            out.append(line(r, font: body, color: .labelColor,
-                            band: zebra ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.04) : nil))
-        }
-        // Phase 385: a table that CANNOT render faithfully in the pane --
-        // wider than the budget, columns clamped (cells truncated), or rows
-        // capped -- gets a browse affordance instead of a dead end: link runs
-        // the transcript's one dispatch routes to a full-table window (its
-        // own scroll view) and a copy-as-markdown. Only when the builder has
-        // a message id to address (bubble/sidecar bodies; fixtures without
-        // ids render chip-free, which also keeps old snapshots stable).
-        let overflows = naturalWidth > tableWideBudget || anyColumnClamped || tbl.rows.count > rows.count
-        if let mid = message, overflows {
-            let chip = NSMutableAttributedString()
-            chip.append(NSAttributedString(string: "\u{2922} Open full table", attributes: [
-                .font: style.chrome, .foregroundColor: NSColor.linkColor,
-                .link: linkURL(action: "table-\(ordinal)", message: mid),
-            ]))
-            chip.append(NSAttributedString(string: "   ", attributes: [.font: style.chrome]))
-            chip.append(NSAttributedString(string: "\u{29C9} Copy markdown", attributes: [
-                .font: style.chrome, .foregroundColor: NSColor.linkColor,
-                .link: linkURL(action: "tablecopy-\(ordinal)", message: mid),
-            ]))
-            chip.append(NSAttributedString(string: "\n", attributes: [.font: style.chrome]))
-            out.append(chip)
+            out.append(line(r, font: body, color: bodyInk,
+                            band: zebra ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.04,
+                                                         span: tableWidth) : nil))
         }
         if tbl.rows.count > rows.count {
             out.append(chrome("+\(tbl.rows.count - rows.count) more rows\n", style: style,
                               color: .tertiaryLabelColor))
         }
-        // COPY THE TABLE, as TSV -- the format that pastes into a spreadsheet
-        // or back into markdown intact. Same copyblock mechanism the code
-        // fences use, so there is one copy affordance vocabulary.
+        // ONE control line under the table: "Open full table" when the table cannot render faithfully here
+        // (columns clamped or rows capped), and the one copy control beside it (TSV: it pastes into a
+        // spreadsheet or back into markdown intact). The line carries no vertical spacing: a background
+        // fill paints the whole line fragment, spacing included.
+        // A table wider than the narrowest lane the chat is used at can still meet the pane's edge (the row
+        // then ends in the text system's own ellipsis), so it keeps the route to the full table as well.
+        let overflows = anyColumnClamped || tbl.rows.count > rows.count || tableWidth > tableWideBudget
         let tsv = ([headers] + tbl.rows.map { $0.map(plain) })
             .map { $0.joined(separator: "\t") }.joined(separator: "\n")
-        let idx = registerCopyPayload(tsv)
-        // Same button-chip vocabulary as the code-fence copy control.
-        //
-        // The gap ABOVE the chip is its own unfilled spacer line, NOT the
-        // chip's paragraphSpacing: `.backgroundColor` fills the whole line
-        // fragment including paragraphSpacing, so a `spacing: 8` on the chip
-        // line painted 8pt of dead chip below the label -- the label read as
-        // top-stuck, "not centered" (owner). The chip line now carries no
-        // vertical spacing, so its fill hugs the label and the text sits
-        // centered in the pill.
-        out.append(NSAttributedString(string: "\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 4), .paragraphStyle: para(spacing: 4),
-        ]))
-        out.append(NSAttributedString(string: "\u{00A0}\u{29C9}\u{00A0}Copy\u{00A0}table\u{00A0}\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
-            .foregroundColor: NSColor.white,
-            .backgroundColor: NSColor.controlAccentColor.withAlphaComponent(0.9),
-            .link: URL(string: "commandem-chat://copyblock/\(idx)")!,
-            // Right-aligned, matching the code-fence copy control's placement.
-            // No vertical spacing here -- the fill must hug the label.
-            .paragraphStyle: para(tail: -14, align: .right),
-        ]))
+        let footer = NSMutableAttributedString()
+        if let mid = message, overflows {
+            footer.append(NSAttributedString(string: "\u{2922} Open full table", attributes: [
+                .font: style.chrome, .foregroundColor: pal?.color(.link) ?? NSColor.linkColor,
+                .link: linkURL(action: "table-\(ordinal)", message: mid),
+            ]))
+            footer.append(NSAttributedString(string: "   ", attributes: [.font: style.chrome]))
+        }
+        footer.append(copyChip(payload: tsv, index: registerCopyPayload(tsv), noun: "table", style: style))
+        footer.append(NSAttributedString(string: "\n", attributes: [.font: style.chrome]))
+        footer.addAttribute(.paragraphStyle, value: para(), range: NSRange(location: 0, length: footer.length))
+        out.append(footer)
         return out
+    }
+
+    /// The copy control of a code card or a table: a link run on a filled chip. With the colour layer on it
+    /// is a quiet tint of the palette accent (good or bad for Copied and Failed), with legible ink.
+    /// With the layer off it keeps the fixed system colours.
+    static func copyChip(payload: String, index: Int, noun: String?, style: Style,
+                         on surface: NSColor? = nil) -> NSAttributedString {
+        let state = copyResult(forHash: payload.hashValue)
+        let label: String
+        // NBSP inside the label: a background-filled run that breaks at a space paints the rest of the line.
+        switch state {
+        case .some(true): label = "\u{2713}\u{00A0}Copied"
+        case .some(false): label = "\u{26A0}\u{00A0}Failed"
+        case .none: label = "\u{29C9}\u{00A0}Copy" + (noun.map { "\u{00A0}" + $0 } ?? "")
+        }
+        let fill: NSColor, ink: NSColor
+        if style.colour == .off {
+            fill = state == .some(true) ? .systemGreen
+                : (state == .some(false) ? .systemRed : NSColor.controlAccentColor.withAlphaComponent(0.9))
+            ink = .white
+        } else {
+            // A QUIET chip that belongs to its card (re-audit 2026-11-13: it was the full-strength `you`
+            // token, the same saturated blue in every look). The fill is a tint of the palette's accent over
+            // the surface the chip sits on (the code card, or the pane under a table), so it follows the
+            // look and the appearance; the label is the accent itself, solved to 4.6:1 on that fill.
+            let pal = style.palette
+            let token: TranscriptPalette.Token = state == .some(true) ? .good : (state == .some(false) ? .bad : .you)
+            let chip = copyChipColours(pal, token: token, on: surface ?? pal.background)
+            fill = chip.fill; ink = chip.ink
+        }
+        return NSAttributedString(string: "\u{00A0}" + label + "\u{00A0}", attributes: [
+            .font: NSFont.systemFont(ofSize: 10.5, weight: .semibold),
+            .foregroundColor: ink,
+            .backgroundColor: fill,
+            .link: URL(string: "commandem-chat://copyblock/\(index)")!,
+        ])
+    }
+
+    static let copyChipTint: CGFloat = 0.20
+
+    /// The copy control's fill and label on `surface`: a tint of `token`, and `token` made legible on it.
+    static func copyChipColours(_ pal: TranscriptPalette, token: TranscriptPalette.Token,
+                                on surface: NSColor) -> (fill: NSColor, ink: NSColor) {
+        let fill = TranscriptContrast.blend(pal.color(token), over: surface, alpha: copyChipTint)
+        return (fill, legible(pal.color(token), on: fill, min: 4.6))
     }
 
     /// Renders a ```options block as one tappable chip per option.
@@ -2499,8 +2605,8 @@ enum TranscriptDoc {
             if run.count == maximumSavedToolFragmentRows { label += " · bounded part" }
             let errors = run.filter(\.historyReportedError).count
             if errors > 0 { label += " · \(errors) source error record\(errors == 1 ? "" : "s")" }
-            label += " · View saved steps"
-            let text = NSMutableAttributedString(attributedString: toolRunLine(label, arrow: "›", head: head, failed: errors > 0))
+            label += HarnessLookSwitch.think == .today ? " · View saved steps" : " · Show steps"
+            let text = NSMutableAttributedString(attributedString: toolRunLine(label, arrow: HarnessLookSwitch.think == .today ? "›" : "\u{25BE}", head: head, failed: errors > 0))
             text.addAttribute(.link, value: linkURL(action: "toolrun", message: head), range: NSRange(location: 0, length: text.length - 1))
             text.addAttribute(.toolTip, value: ChatHistoryRows.savedToolRecordNote, range: NSRange(location: 0, length: text.length))
             return text
@@ -2669,15 +2775,23 @@ enum TranscriptDoc {
     /// unchanged. Rows are strictly adjacent: a tool or message between them
     /// ends the group.
     static func liveThinkingRunHeads(_ messages: [CommandemChat.ChatMessage],
-                                     boundary: Int = -1) -> [Int: UUID] {
-        func isLive(_ m: CommandemChat.ChatMessage) -> Bool { m.role == "thinking" && !m.historical }
+                                     boundary: Int = -1,
+                                     includeRestored: Bool = HarnessLookSwitch.think != .today) -> [Int: UUID] {
+        // The Timeline draws a lone step too (one look while a run grows from one step to many); the legacy
+        // look keeps its rule that only 2+ adjacent rows group.
+        let minimum = includeRestored ? 1 : 2
+        // Harness variants also group RESTORED thinking rows (role "thinking", historical), which
+        // today stack one header each (the owner capture).
+        func isLive(_ m: CommandemChat.ChatMessage) -> Bool {
+            m.role == "thinking" && (!m.historical || includeRestored)
+        }
         var out: [Int: UUID] = [:]
         var i = 0
         while i < messages.count {
             guard isLive(messages[i]) else { i += 1; continue }
             var j = i + 1
             while j < messages.count, j != boundary, isLive(messages[j]) { j += 1 }
-            if j - i >= 2 { for k in i..<j { out[k] = messages[i].id } }
+            if j - i >= minimum { for k in i..<j { out[k] = messages[i].id } }
             i = j
         }
         return out
@@ -2696,7 +2810,7 @@ enum TranscriptDoc {
         let n = reasoningStepCount(run)
         let base = "\u{1F4AD} \(n) reasoning step\(n == 1 ? "" : "s")"
         if !allEmpty, savedReasoningNeedsDetails(run) {
-            let text = NSMutableAttributedString(attributedString: toolRunLine(base + " · View saved activity", arrow: "›", head: head, failed: false))
+            let text = NSMutableAttributedString(attributedString: toolRunLine(base + (HarnessLookSwitch.think == .today ? " · View saved activity" : " · Show steps"), arrow: HarnessLookSwitch.think == .today ? "›" : "\u{25BE}", head: head, failed: false))
             text.addAttribute(.link, value: linkURL(action: "toolrun", message: head), range: NSRange(location: 0, length: text.length - 1))
             return text
         }
@@ -2904,8 +3018,9 @@ enum TranscriptDoc {
         // historyActivityKind == "thinking").
         let thinkingHeadOf = thinkingRunHeads(messages, boundary: boundary ?? -1)
         let expandedKeys = policy?.expandedRuns ?? []
+        let expandAll = HarnessLookSwitch.expandAllRuns
         let expandedRunHeads = Set(runMembers(messages, boundary: boundary ?? -1, foldSteps: style.foldSteps)
-            .compactMap { head, members in members.isDisjoint(with: expandedKeys) ? nil : head })
+            .compactMap { head, members in (expandAll || !members.isDisjoint(with: expandedKeys)) ? head : nil })
         // Membership is noncontiguous when tool records intervene. Collect
         // only reasoning members, in source order, once for this build.
         var thinkingRuns: [UUID: [CommandemChat.ChatMessage]] = [:]
@@ -2931,6 +3046,34 @@ enum TranscriptDoc {
                     .foregroundColor: NSColor.controlAccentColor,
                     .paragraphStyle: para(before: 10, spacing: 6),
                 ]))
+            }
+            if let head = liveThinkHeadOf[i], style.thinkLook != .today {
+                if m.id == head {
+                    let run = liveThinkRuns[head] ?? [m]
+                    let start = out.length
+                    out.append(thinkRunFragment(run, head: head, open: expandedRunHeads.contains(head),
+                                                expanded: policy?.expanded ?? [], style: style))
+                    representatives.append(head)
+                    for r in run {
+                        ranges[r.id] = NSRange(location: start, length: out.length - start)
+                        sourceMembership[r.id] = head
+                    }
+                }
+                continue
+            }
+            if let head = thinkingHeadOf[i], style.thinkLook != .today, expandedRunHeads.contains(head),
+               savedDetailReasoning.contains(head) {
+                if m.id == head {
+                    let run = thinkingRuns[head] ?? [m]
+                    let start = out.length
+                    out.append(savedInlineFragment(run, head: head, tools: false, style: style))
+                    representatives.append(head)
+                    for r in run {
+                        ranges[r.id] = NSRange(location: start, length: out.length - start)
+                        sourceMembership[r.id] = head
+                    }
+                }
+                continue
             }
             if let head = liveThinkHeadOf[i] {
                 let open = expandedRunHeads.contains(head)
@@ -2987,6 +3130,24 @@ enum TranscriptDoc {
             // actual tool/history-activity-tool_call/tool_output row is ever
             // hidden or counted.
             if let head = headOf[i], isToolRunMember(m) {
+                if style.thinkLook != .today, isSavedToolGroupMember(m), expandedRunHeads.contains(head) {
+                    if m.id == head {
+                        var run: [CommandemChat.ChatMessage] = []
+                        var k = i
+                        while k < messages.count, headOf[k] == head {
+                            if isToolRunMember(messages[k]) { run.append(messages[k]) }
+                            k += 1
+                        }
+                        let start = out.length
+                        out.append(savedInlineFragment(run, head: head, tools: true, style: style))
+                        representatives.append(head)
+                        for r in run {
+                            ranges[r.id] = NSRange(location: start, length: out.length - start)
+                            sourceMembership[r.id] = head
+                        }
+                    }
+                    continue
+                }
                 if isSavedToolGroupMember(m) || !expandedRunHeads.contains(head) {
                     if m.id == head {
                         var run: [CommandemChat.ChatMessage] = []
@@ -3010,47 +3171,15 @@ enum TranscriptDoc {
                     out.append(toolRunHeader(head, style: style))
                 }
             }
-            // An EXPANDED message bypasses the fragment cache on purpose: the
-            // cache is keyed by content and style, expansion is neither, and
-            // an expansion is a rare user-initiated act. Keeping it out of the
-            // key keeps the common path's cache hit rate at 100%.
             let start = out.length
-            let expandedBody = policy?.expanded.contains(m.id) ?? false
-            let expandedTool = policy?.expandedTools.contains(m.id) ?? false
             // Consecutive turns from the same speaker, close in time, form ONE
             // block with ONE header -- what every chat client does, and what
             // the per-message header was failing to do.
             let grouped = i > 0 && i != boundary
                 && continuesPrevious(messages[i - 1], m)
-            if expandedBody || expandedTool {
-                out.append(buildFragment(m, style: style,
-                                         expandedBody: expandedBody,
-                                         expandedTool: expandedTool,
-                                         grouped: grouped))
-            } else if let steps = answerSteps[i], !grouped {
-                // The FINAL answer of a closed turn: one header suffix,
-                // "· answer · 9 steps". The body never changes.
-                out.append(Self.withAnswerSuffix(fragment(m, style: style, grouped: grouped),
-                                                 steps: steps, style: style))
-            } else {
-                out.append(fragment(m, style: style, grouped: grouped))
-            }
-            if let policy {
-                switch m.role {
-                case "tool":
-                    // The open link + expand arrow are inline on the tool row
-                    // now (no separate action line).
-                    break
-                case "user", "assistant":
-                    // The hover bar carries these actions now; the inline row
-                    // is the opt-in fallback (Settings > Chat).
-                    if style.inlineActions {
-                        out.append(actionLine(m, style: style, policy: policy))
-                    }
-                default:
-                    break
-                }
-            }
+            let rule = Self.exchangeRule(messages, at: i, style: style)
+            out.append(messageFragment(m, style: style, grouped: grouped, rule: rule,
+                                       answerSteps: answerSteps[i], policy: policy))
             ranges[m.id] = NSRange(location: start, length: out.length - start)
             representatives.append(m.id)
             sourceMembership[m.id] = m.id
@@ -3061,6 +3190,38 @@ enum TranscriptDoc {
         let projection = SourceProjection(messages: messages, representatives: representatives,
             membership: sourceMembership, ranges: ranges, body: out, binding: sourceBinding)
         return BuiltDocument(text: out, ranges: ranges, sourceProjection: projection)
+    }
+
+    /// What the document appends for ONE ordinary message: its fragment (header, bubble, body), the
+    /// final-answer header suffix, and the opt-in action line. The build loop above and the live tail's
+    /// rows (TranscriptFragmentHost) both call this, so a message is drawn by the same code before and
+    /// after it ages out of the tail. `grouped` and `rule` are the caller's, computed from the neighbours.
+    static func messageFragment(_ m: CommandemChat.ChatMessage, style: Style, grouped: Bool, rule: Bool,
+                                answerSteps: Int?, policy: ActionPolicy?) -> NSAttributedString {
+        // An EXPANDED message bypasses the fragment cache on purpose: the
+        // cache is keyed by content and style, expansion is neither, and
+        // an expansion is a rare user-initiated act. Keeping it out of the
+        // key keeps the common path's cache hit rate at 100%.
+        let expandedBody = (policy?.expanded.contains(m.id) ?? false)
+            || (HarnessLookSwitch.expandAllNotes && OperatorNoteCard.card(for: m) != nil)
+        let expandedTool = policy?.expandedTools.contains(m.id) ?? false
+        let body: NSAttributedString
+        if expandedBody || expandedTool {
+            body = buildFragment(m, style: style, expandedBody: expandedBody, expandedTool: expandedTool,
+                                 grouped: grouped, rule: rule)
+        } else if let steps = answerSteps, !grouped {
+            // The FINAL answer of a closed turn: one header suffix,
+            // "· answer · 9 steps". The body never changes.
+            body = withAnswerSuffix(fragment(m, style: style, grouped: grouped, rule: rule), steps: steps, style: style)
+        } else {
+            body = fragment(m, style: style, grouped: grouped, rule: rule)
+        }
+        // The hover bar carries the message actions now; the inline row is the opt-in fallback
+        // (Settings > Chat). The open link and expand arrow of a tool row are inline on the row itself.
+        guard let policy, style.inlineActions, m.role == "user" || m.role == "assistant" else { return body }
+        let out = NSMutableAttributedString(attributedString: body)
+        out.append(actionLine(m, style: style, policy: policy))
+        return out
     }
 
     struct HistoryRenderInputs: Equatable {
@@ -3124,9 +3285,40 @@ enum TranscriptDoc {
             h.combine(m.sidecarAnswer?.count ?? -1)
         }
         h.combine(style)
-        h.combine(style.colour == .off ? "-" : style.paletteKey)
+        h.combine(paletteCacheKey(messages, style: style))
         h.combine(newMarker)
         return h.finalize()
+    }
+}
+
+extension TranscriptDoc.Style {
+    /// The chat's style from the pane's values: ONE construction for the settled document and the live
+    /// tail's document-built blocks (TranscriptFragmentHost), so the two cannot resolve different looks.
+    static func chat(fontSizeName: String, designName: String, bubbleName: String, agentName: String,
+                     look: TranscriptLookPrefs.Values, dark: Bool, accentName: String,
+                     foldSteps: Bool = true,
+                     longUserStyle: LongUserBubbleStyle = .current) -> TranscriptDoc.Style {
+        var s = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName),
+              designName: designName,
+              bubbleName: bubbleName,
+              showSender: ChatAppearancePrefs.showSender,
+              showStamp: ChatAppearancePrefs.showTimestamp,
+              bubbleRadius: ChatAppearancePrefs.bubbleRadius,
+              agentName: agentName,
+              foldSteps: foldSteps,
+              longUserStyle: longUserStyle)
+        s.apply(look: look)
+        s.dark = dark
+        s.accentName = accentName
+        return s
+    }
+
+    /// The same style with the chat's project directory, so a note's file references can resolve.
+    func inProject(_ root: String?) -> TranscriptDoc.Style {
+        var s = self
+        s.fileRoot = root
+        s.fileRefEpoch = root == nil ? 0 : NoteFileRefs.epoch
+        return s
     }
 }
 
@@ -3164,7 +3356,7 @@ final class BubbleDecoration: NSObject {
     let intrinsicTextWidth: CGFloat?
     /// How this turn is painted (design review 11). `legacy` is the original
     /// drawing, kept byte-for-byte; the rest are the new looks.
-    enum Treatment { case legacy, tint, stripe, rule, soft }
+    enum Treatment { case legacy, tint, stripe, rule, soft, hairline, accentCard, accentLine }
     let treatment: Treatment
     /// A 3pt sender rail drawn beside the turn (review 14), nil = none.
     let rail: NSColor?
@@ -3211,11 +3403,21 @@ final class BlockDecoration: NSObject {
     /// Colour layer: the bar/fill colour for a quote bar or callout; nil keeps
     /// the original neutral drawing.
     let tint: NSColor?
-    init(kind: Kind, bandLead: CGFloat? = nil, bandTrail: CGFloat? = nil, tint: NSColor? = nil) {
+    /// Code card only: the leading bar's colour (nil keeps the system accent), and how strongly `tint`
+    /// washes the card (0 = the neutral card).
+    let bar: NSColor?
+    let wash: CGFloat
+    /// Code card's final opaque palette surface, also used by its syntax solver. nil keeps legacy paint.
+    let fill: NSColor?
+    init(kind: Kind, bandLead: CGFloat? = nil, bandTrail: CGFloat? = nil, tint: NSColor? = nil,
+         bar: NSColor? = nil, wash: CGFloat = 0, fill: NSColor? = nil) {
         self.kind = kind
         self.bandLead = bandLead
         self.bandTrail = bandTrail
         self.tint = tint
+        self.bar = bar
+        self.wash = wash
+        self.fill = fill
     }
 }
 
@@ -3232,11 +3434,15 @@ final class BandDecoration: NSObject {
     let alpha: CGFloat
     /// The table header band (explicit, so nothing compares a float alpha).
     let isHeader: Bool
-    init(kind: Kind, color: NSColor, alpha: CGFloat, isHeader: Bool = false) {
+    /// A `.line` band of a table: the table's width, so the header and zebra bands are one strip across
+    /// every column instead of ending where that row's text ends. nil = hug the line's text.
+    let span: CGFloat?
+    init(kind: Kind, color: NSColor, alpha: CGFloat, isHeader: Bool = false, span: CGFloat? = nil) {
         self.kind = kind
         self.color = color
         self.alpha = alpha
         self.isHeader = isHeader
+        self.span = span
     }
 }
 
@@ -3272,6 +3478,25 @@ final class BubbleLayoutManager: NSLayoutManager {
     /// Draw origin captured in drawBackground, so fillBackgroundRectArray can
     /// compare the rects AppKit hands it against layout-space geometry.
     private var lastDrawOrigin: NSPoint = .zero
+
+    #if DEBUG
+    /// Passive native-draw receipt. No graphics context or source text escapes;
+    /// only an owned receiving test installs this per-instance observer.
+    struct BackgroundPaintReceipt {
+        let characters: NSRange
+        let origin: NSPoint
+        let bubble: NSRect
+        let clip: CGRect
+        let transform: CGAffineTransform
+    }
+    var backgroundPaintObserverForTesting: ((BackgroundPaintReceipt) -> Void)?
+    #endif
+
+    /// How wide a table band draws: the table's width plus the band's 6pt outset each side, never narrower
+    /// than the row's own text, never past the container. Pure, for tests.
+    static func bandWidth(text: CGFloat, span: CGFloat, room: CGFloat) -> CGFloat {
+        Swift.max(0, Swift.min(Swift.max(text, span + 12), room))
+    }
 
     /// Clamp an AppKit background fill to the glyphs it belongs to.
     ///
@@ -3404,6 +3629,13 @@ final class BubbleLayoutManager: NSLayoutManager {
                 // per-line rects step only on the LEFT and read as one bubble.
                 guard let path = self.bubblePath(for: range, in: tc, origin: origin,
                                                  dx: -9, dy: -bubbleVerticalPad) else { return }
+                #if DEBUG
+                if let observer = self.backgroundPaintObserverForTesting,
+                   let context = NSGraphicsContext.current?.cgContext {
+                    observer(BackgroundPaintReceipt(characters: range, origin: origin, bubble: path.bounds,
+                        clip: context.boundingBoxOfClipPath, transform: context.ctm))
+                }
+                #endif
                 // Sender rail (review 14 section 2.2): a 3pt bar beside the
                 // turn from the path pass 1 already computed. Zero extra
                 // enumeration; paint only.
@@ -3421,31 +3653,22 @@ final class BubbleLayoutManager: NSLayoutManager {
             ts.enumerateAttribute(TranscriptDoc.blockAttr, in: chars) { value, clipped, _ in
                 guard let deco = value as? BlockDecoration else { return }
                 let range = fullAttributeRange(ts, TranscriptDoc.blockAttr, clipped)
-                guard var rect = self.rect(for: range, in: tc, origin: origin,
-                                           dx: -6, dy: -3) else { return }
-                if let lead = deco.bandLead, let trail = deco.bandTrail {
-                    // Clip to the bubble's text band (+ the card's own 6pt
-                    // outset) so the fill never leaves the bubble.
-                    let minX = origin.x + lead - 6
-                    let maxX = origin.x + tc.size.width - trail + 6
-                    let clipped = NSRect(x: max(rect.minX, minX), y: rect.minY,
-                                         width: 0, height: rect.height)
-                    var lo = clipped.minX, hi = min(rect.maxX, maxX)
-                    // The message bubble HUGS its widest line, so also stay
-                    // within the drawn bubble's own bounds (2pt inside).
-                    if let bubbleRange = self.bubbleRange(containing: range.location),
-                       let b = self.bubblePath(for: bubbleRange, in: tc, origin: origin,
-                                               dx: -9, dy: -5)?.bounds {
-                        lo = max(lo, b.minX + 2)
-                        hi = min(hi, b.maxX - 2)
-                    }
-                    rect = NSRect(x: lo, y: rect.minY, width: max(0, hi - lo), height: rect.height)
-                }
+                guard let rect = self.blockRect(for: range, deco: deco, in: tc, origin: origin) else { return }
                 switch deco.kind {
                 case .code:
-                    NSColor.secondaryLabelColor.withAlphaComponent(0.13).setFill()
-                    NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
-                    NSColor.controlAccentColor.withAlphaComponent(0.55).setFill()
+                    // The card's corners follow the look: never rounder than the look's own bubbles (a
+                    // square look gets a near-square card), never rounder than the original 6.
+                    let radius = Swift.min(6, Swift.max(2, self.bubbleRadius))
+                    let cardPath = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+                    // Palette code inks were solved against this exact surface. Stacking a
+                    // system-grey underlay over a message bubble changes that contrast again.
+                    (deco.fill ?? NSColor.secondaryLabelColor.withAlphaComponent(0.13)).setFill()
+                    cardPath.fill()
+                    if deco.fill == nil, let tint = deco.tint, deco.wash > 0 {
+                        tint.withAlphaComponent(deco.wash).setFill()
+                        cardPath.fill()
+                    }
+                    (deco.bar ?? NSColor.controlAccentColor.withAlphaComponent(0.55)).setFill()
                     NSBezierPath(roundedRect: NSRect(x: rect.minX, y: rect.minY,
                                                      width: 3, height: rect.height),
                                  xRadius: 1.5, yRadius: 1.5).fill()
@@ -3517,7 +3740,7 @@ final class BubbleLayoutManager: NSLayoutManager {
                 let range = fullAttributeRange(ts, TranscriptDoc.bandAttr, clipped)
                 switch deco.kind {
                 case .line:
-                    guard let rect = self.rect(for: range, in: tc, origin: origin, dx: -6, dy: 0) else { return }
+                    guard let rect = self.lineBandRect(for: range, deco: deco, in: tc, origin: origin) else { return }
                     deco.color.withAlphaComponent(deco.alpha).setFill()
                     NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
                 case .pill:
@@ -3564,6 +3787,62 @@ final class BubbleLayoutManager: NSLayoutManager {
         return fullAttributeRange(ts, TranscriptDoc.bubbleAttr, NSRange(location: location, length: 1))
     }
 
+    /// The rect an inner block (a code card, a quote, a callout) is drawn in: its lines' enclosing rects,
+    /// clipped to the message bubble when the block sits inside one.
+    func blockRect(for range: NSRange, deco: BlockDecoration, in tc: NSTextContainer, origin: NSPoint) -> NSRect? {
+        guard var rect = self.rect(for: range, in: tc, origin: origin, dx: -6, dy: -3) else { return nil }
+        if let lead = deco.bandLead, let trail = deco.bandTrail {
+            // Clip to the bubble's text band (+ the card's own 6pt
+            // outset) so the fill never leaves the bubble.
+            let minX = origin.x + lead - 6
+            let maxX = origin.x + tc.size.width - trail + 6
+            var lo = max(rect.minX, minX), hi = min(rect.maxX, maxX)
+            // The message bubble HUGS its widest line, so also stay
+            // within the drawn bubble's own bounds (2pt inside).
+            if let bubbleRange = self.bubbleRange(containing: range.location),
+               let b = self.bubblePath(for: bubbleRange, in: tc, origin: origin,
+                                       dx: -9, dy: -5)?.bounds {
+                lo = max(lo, b.minX + 2)
+                hi = min(hi, b.maxX - 2)
+            }
+            rect = NSRect(x: lo, y: rect.minY, width: max(0, hi - lo), height: rect.height)
+        }
+        return rect
+    }
+
+    /// The rect a line band (a table's header or zebra strip, a diff's add or delete line) is drawn in.
+    ///
+    /// A diff band is CLIPPED TO ITS CARD (re-audit 2026-11-13, 39-chatlook-blocks-conversation: the delete
+    /// band ran about 12pt past the card's right edge). MECHANISM: a diff line's band range includes the
+    /// line's newline, and the enclosing rect of a newline runs to the end of the line fragment, which is
+    /// the lane's edge; the card is clipped to the message bubble (`blockRect`) and the band was not. The
+    /// last line has no newline inside the card, which is why only the lines above it overran.
+    func lineBandRect(for range: NSRange, deco: BandDecoration, in tc: NSTextContainer, origin: NSPoint) -> NSRect? {
+        guard var rect = self.rect(for: range, in: tc, origin: origin, dx: -6, dy: 0) else { return nil }
+        if let span = deco.span {
+            rect.size.width = Self.bandWidth(text: rect.width, span: span,
+                                             room: origin.x + tc.size.width - rect.minX)
+        }
+        if let ts = textStorage, range.location < ts.length,
+           let block = ts.attribute(TranscriptDoc.blockAttr, at: range.location, effectiveRange: nil) as? BlockDecoration,
+           block.kind == .code {
+            let blockRange = fullAttributeRange(ts, TranscriptDoc.blockAttr, NSRange(location: range.location, length: 1))
+            if let card = blockRect(for: blockRange, deco: block, in: tc, origin: origin) {
+                // Both add and delete rows fill the same card interior. The final row
+                // lacks a newline, so merely clipping its tight glyph rect leaves a short band.
+                rect.origin.x = card.minX + 3
+                rect.size.width = Swift.max(0, card.width - 3)
+            }
+        }
+        return rect.width > 0 ? rect : nil
+    }
+
+    /// A band inside a card: between the card's accent bar and its trailing edge. Pure, for tests.
+    static func clipBand(_ band: NSRect, toCard card: NSRect) -> NSRect {
+        let lo = Swift.max(band.minX, card.minX + 3), hi = Swift.min(band.maxX, card.maxX)
+        return NSRect(x: lo, y: band.minY, width: Swift.max(0, hi - lo), height: band.height)
+    }
+
     func rect(for charRange: NSRange, in tc: NSTextContainer,
                       origin: NSPoint, dx: CGFloat, dy: CGFloat) -> NSRect? {
         let glyphs = glyphRange(forCharacterRange: charRange, actualCharacterRange: nil)
@@ -3596,7 +3875,8 @@ final class BubbleLayoutManager: NSLayoutManager {
            let whole = bubbleRange(containing: charRange.location), NSEqualRanges(whole, charRange),
            let deco = textStorage?.attribute(TranscriptDoc.bubbleAttr, at: charRange.location,
                effectiveRange: nil) as? BubbleDecoration,
-           deco.isUser, deco.intrinsicTextWidth != nil {
+           (deco.isUser && deco.intrinsicTextWidth != nil) || (deco.treatment == .stripe && !deco.isUser)
+               || (deco.treatment == .accentCard && deco.intrinsicTextWidth == nil) {
             let col = (tc as? TranscriptBubbleTextContainer)?.column
             trailingEdge = origin.x + (col.map { $0.x + $0.width } ?? tc.size.width) - 12 - dx
         } else { trailingEdge = nil }
@@ -3639,6 +3919,26 @@ final class BubbleLayoutManager: NSLayoutManager {
         case .soft:
             deco.fill.withAlphaComponent(TranscriptRowLook.softAgentAlpha).setFill()
             NSBezierPath(roundedRect: path.bounds, xRadius: bubbleRadius, yRadius: bubbleRadius).fill()
+            return
+        case .accentCard, .accentLine:
+            // A rounded tinted card in the chat's bubble radius with a leading accent that follows the
+            // rounded shape (clipped to it: no square bar past the corners).
+            let b = path.bounds
+            let r = min(bubbleRadius, b.height / 2)
+            let shape = NSBezierPath(roundedRect: b, xRadius: r, yRadius: r)
+            deco.fill.withAlphaComponent(deco.treatment == .accentCard ? TranscriptRowLook.stripeAlpha : 0.05).setFill()
+            shape.fill()
+            NSGraphicsContext.saveGraphicsState()
+            shape.addClip()
+            deco.fill.withAlphaComponent(0.85).setFill()
+            NSRect(x: b.minX, y: b.minY, width: 3, height: b.height).fill()
+            NSGraphicsContext.restoreGraphicsState()
+            return
+        case .hairline:
+            // Timeline: a 1pt vertical line through the step dots, drawn behind the text.
+            let b = path.bounds
+            deco.fill.withAlphaComponent(0.55).setFill()
+            NSRect(x: b.minX + TranscriptDoc.timelineLineInset, y: b.minY + 7, width: 1, height: max(0, b.height - 14)).fill()
             return
         case .stripe, .rule:
             let b = path.bounds
@@ -4274,6 +4574,10 @@ struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @Environment(\.transcriptLook) private var look
     @Environment(\.colorScheme) private var colorScheme
+    /// The pane's row actions (note buttons, file references). nil in fixtures: those links are consumed.
+    @Environment(\.transcriptRowActions) private var rowActions
+    /// A landed file index re-keys the notes (NoteFileRefs.Epoch): rare, once per project and refresh.
+    @ObservedObject private var fileRefEpoch = NoteFileRefs.Epoch.shared
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
     // Observe the setting here: the enclosing transcript can compare equal
@@ -4355,6 +4659,9 @@ struct TranscriptDocView: NSViewRepresentable {
     var historyReadingReserve: ChatHistoryViewport.ReadingReserve? = nil
     // Declared only by the renderer owning the first scroll-content inset.
     var historyLeadingInset: CGFloat = 0
+    /// The normal prefix continues in native live-tail rows. Whole/saved-reading documents retain
+    /// their existing allocation; only a continued prefix excludes its empty terminal TextKit line.
+    var continuesInLiveTail = false
 
     static func renderDeliveryAllowed(viewport: ChatHistoryViewport?, presentation: UUID?) -> Bool {
         guard let viewport else { return presentation == nil } // exact absent-seam legacy behavior
@@ -4362,19 +4669,11 @@ struct TranscriptDocView: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
-        var s = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName),
-              designName: fontDesignName,
-              bubbleName: bubbleColorName,
-              showSender: ChatAppearancePrefs.showSender,
-              showStamp: ChatAppearancePrefs.showTimestamp,
-              bubbleRadius: ChatAppearancePrefs.bubbleRadius,
-              agentName: agentName,
+        .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
+              agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
               foldSteps: !historyUnfoldToolRuns,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
-        s.apply(look: look)
-        s.dark = colorScheme == .dark
-        s.accentName = accentName
-        return s
+            .inProject(rowActions?.projectRoot)
     }
 
     /// Created only at this representable's actual write sites. A copied
@@ -4487,6 +4786,28 @@ struct TranscriptDocView: NSViewRepresentable {
             return (body, full.maxY, leadingStart)
         }
 
+        #if DEBUG
+        /// Passive comparison of this installation's exact retained seal with
+        /// its own current native storage. No builder, layout, match issuance,
+        /// proof mutation or raw text/attribute values enter the diagnostic.
+        func installedBodyComparisonForTesting() -> [String: Any]? {
+            guard let actual = view?.textStorage else { return nil }
+            let difference = ChatHistoryViewport.nativeBodyComparisonForTesting(
+                sealedBody, actual, builtText: sealedBody)
+            // There is no separate raw-builder sample here; intentionally omit
+            // that formatter's built-text fields rather than imply one exists.
+            return ["sealed_length": difference.sealedLength, "actual_length": difference.actualLength,
+                "strings_equal": difference.stringsEqual,
+                "sealed_attribute_runs": difference.sealedAttributeRunCount,
+                "actual_attribute_runs": difference.actualAttributeRunCount,
+                "compared_segments": difference.comparedSegments, "mismatch_count": difference.mismatchCount,
+                "mismatches": difference.mismatches.map {
+                    ["key": $0.key, "sealed_type": $0.sealedType,
+                     "actual_type": $0.actualType, "reason": $0.reason]
+                }]
+        }
+        #endif
+
         func matches(view: NSTextView, owner: Coordinator) -> Bool {
             func refuses(_ phase: String) -> Bool {
                 #if DEBUG
@@ -4571,6 +4892,8 @@ struct TranscriptDocView: NSViewRepresentable {
         fileprivate var readingAllocation: ReadingAllocation?
         fileprivate var measuredBodyHeight: CGFloat?
         #if DEBUG
+        /// Opt-in per owned test coordinator, never a process-wide observer.
+        var historyMeasurementForTesting: (([String: Any]) -> Void)?
         var historyBodyHeightForTesting: Double? { measuredBodyHeight.map { Double($0) } }
         var historyAllocatedReserveHeightForTesting: Double { readingAllocation?.reserve?.height ?? 0 }
         #endif
@@ -4650,7 +4973,8 @@ struct TranscriptDocView: NSViewRepresentable {
         }
 
         var key: Int = 0
-        var heights: [CGFloat: CGFloat] = [:]
+        struct HeightKey: Hashable { let width: CGFloat; let continuesInLiveTail: Bool }
+        var heights: [HeightKey: CGFloat] = [:]
         // Rebuilds the document in place (set each updateNSView). Used to
         // repaint the per-block copy control's checkmark without waiting on a
         // docKey change.
@@ -4686,100 +5010,31 @@ struct TranscriptDocView: NSViewRepresentable {
         var onCopyToComposer: ((String) -> Void)?
         /// See TranscriptDocView.onOptionsSelectionChanged.
         var onOptionsSelectionChanged: (([String]) -> Void)?
+        /// A note card's button (action, message id). Set each updateNSView, where `messages` is in scope.
+        var onNoteAction: ((String, UUID) -> Bool)?
+        /// A file reference in a note ("AppUpdateWatch.swift:140").
+        var onOpenFileRef: ((String) -> Void)?
+        /// "Open full table" (message id, table ordinal within that message).
+        var onOpenTable: ((UUID, Int) -> Void)?
+        /// Says why a link was refused (the pane's flash). nil in fixtures.
+        var onFlash: ((String) -> Void)?
+        /// A roadmap reference in prose ("mission 4"): the pane shows the Roadmap tab. It used to reach the
+        /// OS as an unopenable `commandem-roadmap://` URL from this renderer.
+        var onOpenRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
 
+        /// The sinks this document offers the shared link dispatch (TranscriptLinkRouter.clicked).
+        var linkSinks: TranscriptLinkRouter.Sinks {
+            .init(dismantled: dismantled, toggleRun: onToggleRun, toggleFold: onToggleFold,
+                  openRoadmapRef: onOpenRoadmapRef, openFile: onOpenFile,
+                  openPath: onOpenPath, noteAction: onNoteAction, openFileRef: onOpenFileRef, openTable: onOpenTable,
+                  copyToComposer: onCopyToComposer, optionsSelectionChanged: onOptionsSelectionChanged,
+                  rebuild: { [weak self] in self?.rebuild?() }, flash: onFlash)
+        }
+
+        /// Every link click goes through the ONE dispatch the live tail's fragment host uses too. Without a
+        /// delegate answer NSTextView hands a URL to the OS; this never returns false for a URL.
         func textView(_ tv: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
-               hit.action == "toolrun" {
-                guard !dismantled else { return true }
-                onToggleRun?(hit.id)
-                return true
-            }
-            // The fold toggle (the elision line's "Show full message" / an
-            // expanded body's "Fold") -- routed up to SwiftUI state so the
-            // view re-measures at the new height.
-            if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
-               hit.action == "fold" {
-                onToggleFold?(hit.id)
-                return true
-            }
-            // A tool row's filename. Same routing as the fold above; without it
-            // the click fell through the `commandem-chat` guard below and
-            // LEAKED to the OS as an unopenable `commandem-msg://` URL.
-            if let url = link as? URL, let hit = TranscriptDoc.parseLink(url),
-               hit.action == "open" {
-                onOpenFile?(hit.id)
-                return true
-            }
-            // Foundation represents `[doc](/absolute/path.md)` as a URL with
-            // no scheme. The default NSTextView handler sends it to the OS as
-            // though it were a web URL, producing a dead click. Route it
-            // through Commandem's existing project-contained file opener.
-            if let url = link as? URL,
-               FileLinkOpen.routeMarkdownURL(url, open: { onOpenPath?($0) }) {
-                return true
-            }
-            guard let url = link as? URL, url.scheme == "commandem-chat" else { return false }
-            if url.host == "copyblock",
-               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
-               let payload = TranscriptDoc.copyPayload(i) {
-                NSPasteboard.general.clearContents()
-                let ok = NSPasteboard.general.setString(payload, forType: .string)
-                // Flip the control to a checkmark (or error mark), then revert.
-                TranscriptDoc.noteCopyResult(hash: payload.hashValue, ok: ok)
-                rebuild?()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-                    TranscriptDoc.clearCopyResult()
-                    self?.rebuild?()
-                }
-                return true
-            }
-            // MULTI-SELECT: toggle the checkbox, LIVE-MERGE the block's
-            // current selection into the composer draft (owner, 2026-10-21:
-            // "i select multiple options but they don't populate or stack in
-            // chat"), then rebuild so the box redraws. The toggle itself
-            // stays pure TranscriptDoc state -- it still flips even when no
-            // composer is wired (onOptionsSelectionChanged is optional).
-            if url.host == "optiontoggle" {
-                let comps = url.pathComponents.filter { $0 != "/" }
-                if let i = Int(comps.first ?? "") {
-                    TranscriptDoc.toggleOption(i)
-                    if comps.count > 1 {
-                        onOptionsSelectionChanged?(TranscriptDoc.checkedOptionTexts(blockSpec: comps[1]))
-                    }
-                    rebuild?()
-                    return true
-                }
-            }
-            // MULTI-SELECT SEND: re-affirm the same merge (the draft should
-            // already hold these lines from each toggle above -- this is not
-            // a second write path) and focus the composer, then clear the
-            // checked set so the next block starts fresh. Same computation
-            // as AppKitTranscriptView's Coordinator. "," not "-": see
-            // optionChips()'s construction for why a hyphen separator
-            // silently corrupts a negative id.
-            if url.host == "optionsend",
-               let spec = url.pathComponents.filter({ $0 != "/" }).first {
-                let picked = TranscriptDoc.checkedOptionTexts(blockSpec: spec)
-                if !picked.isEmpty {
-                    onOptionsSelectionChanged?(picked)
-                    TranscriptDoc.clearOptionChecks()
-                    rebuild?()
-                }
-                return true
-            }
-            // SINGLE-SELECT: load the option straight into the composer (edit
-            // or send), the same "select OR edit in one tap" contract as the
-            // multi-select send above.
-            if url.host == "option",
-               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
-               let text = TranscriptDoc.copyPayload(i) {
-                onCopyToComposer?(text)
-                return true
-            }
-            // Other in-app links (roadmap refs, file links) aren't wired into
-            // this leaf renderer yet; CONSUME them so they never leak to the OS
-            // as an unopenable URL. (Real external links open normally above.)
-            return true
+            return TranscriptLinkRouter.clicked(link, sinks: linkSinks)
         }
     }
     // The first update may precede mount. Reconnect through the actual native
@@ -4808,7 +5063,10 @@ struct TranscriptDocView: NSViewRepresentable {
         let layout = BubbleLayoutManager()
         layout.bubbleRadius = ChatAppearancePrefs.bubbleRadius
         let container = TranscriptBubbleTextContainer(size: NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
-        container.widthTracksTextView = true
+        // SwiftUI proposes the document width before it applies the new view
+        // frame. Tracking that old frame can reset a narrower proposal during
+        // ensureLayout and cache a zero height for a nonempty document.
+        container.widthTracksTextView = false
         container.lineFragmentPadding = 0
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
@@ -4953,6 +5211,23 @@ struct TranscriptDocView: NSViewRepresentable {
         context.coordinator.onOpenFile = { id in
             guard let m = msgs.first(where: { $0.id == id }), !m.filePath.isEmpty else { return }
             openCB?(m.filePath)
+        }
+        let noteActions = rowActions
+        context.coordinator.onFlash = noteActions?.flash
+        context.coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef
+        context.coordinator.onNoteAction = { action, id in
+            guard let noteActions, let m = msgs.first(where: { $0.id == id }) else { return false }
+            return OperatorNoteCard.perform(action, message: m, actions: noteActions)
+        }
+        context.coordinator.onOpenFileRef = { ref in
+            // ONE opener (NoteFileRefs.open, through the pane): it checks the project boundary. A host
+            // without it opens nothing rather than a path it cannot check.
+            noteActions?.openFileRef?(ref)
+        }
+        context.coordinator.onOpenTable = { id, ordinal in
+            guard let m = msgs.first(where: { $0.id == id }),
+                  let table = TranscriptDoc.tableAt(m.text, ordinal: ordinal) else { return }
+            FullTableWindow.show(table: table)
         }
         // Fold the expansion set into the key: an expand/collapse must rebuild
         // (and re-measure -- heights cleared) even though messages/style/marker
@@ -5105,14 +5380,44 @@ struct TranscriptDocView: NSViewRepresentable {
         #endif
         guard let w = proposal.width, w > 0, w.isFinite else { return nil }
         let coordinator = context.coordinator
+        guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
+        #if DEBUG
+        let trace = coordinator.historyMeasurementForTesting
+        var cacheHit = false
+        var measuredUsedRect: NSRect?
+        var containerBefore: NSSize?
+        if trace != nil { containerBefore = container.size }
+        #endif
+        // The cache key and TextKit layout must use the same width, including
+        // a cached width reached after measuring a different proposal.
+        let desiredContainer = NSSize(width: w, height: .greatestFiniteMagnitude)
+        let containerChanged = container.size != desiredContainer
+        if containerChanged { container.size = desiredContainer }
         let h: CGFloat
-        if let cached = coordinator.heights[w] { h = cached }
-        else {
-            guard let container = tv.textContainer, let lm = tv.layoutManager else { return nil }
-            container.size = NSSize(width: w, height: .greatestFiniteMagnitude)
+        let heightKey = Coordinator.HeightKey(width: w, continuesInLiveTail: continuesInLiveTail)
+        if let cached = coordinator.heights[heightKey] {
+            h = cached
+            if containerChanged { lm.ensureLayout(for: container) }
+            #if DEBUG
+            cacheHit = true
+            #endif
+        } else {
             lm.ensureLayout(for: container)
-            h = ceil(lm.usedRect(for: container).height)
-            coordinator.heights[w] = h // intrinsic body only; never accumulate reserve
+            let used = lm.usedRect(for: container)
+            if continuesInLiveTail {
+                let nativeBottom = lm.numberOfGlyphs > 0 && lm.extraLineFragmentRect.height > 0
+                    ? lm.lineFragmentRect(forGlyphAt: lm.numberOfGlyphs - 1, effectiveRange: nil).maxY : used.height
+                // Preserve native paint room below the last bubble, while the caller takes that room
+                // back out of the slot. Reuse the installed style; measurement adds no preference reads.
+                let density = coordinator.lastStyle?.densityScale ?? 1
+                h = ceil(nativeBottom) + ceil(TranscriptFragmentHost.bottomRoom(density: density))
+            } else {
+                h = ceil(used.height)
+            }
+            #if DEBUG
+            if trace != nil { measuredUsedRect = used }
+            #endif
+            coordinator.heights[heightKey] = h // intrinsic body only; never accumulate reserve
         }
         coordinator.measuredBodyHeight = h
         var extra: CGFloat = 0
@@ -5123,6 +5428,43 @@ struct TranscriptDocView: NSViewRepresentable {
             coordinator.readingAllocation = .init(installation: installation,
                 reserve: extra > 0 ? reserve : nil, width: w, bodyHeight: h)
         }
+        #if DEBUG
+        if let trace {
+            func finite(_ value: CGFloat) -> Any { value.isFinite ? Double(value) as Any : NSNull() }
+            func rect(_ value: NSRect) -> [Any] {
+                [finite(value.minX), finite(value.minY), finite(value.width), finite(value.height)]
+            }
+            func size(_ value: NSSize) -> [Any] { [finite(value.width), finite(value.height)] }
+            var firstCharacter = 0, firstGlyph = 0
+            tv.layoutManager?.getFirstUnlaidCharacterIndex(&firstCharacter, glyphIndex: &firstGlyph)
+            var record: [String: Any] = ["cache_hit": cacheHit, "proposal_width": finite(w),
+                "body_height": finite(h), "credited_reserve_height": finite(extra), "returned_height": finite(h + extra),
+                "storage_length": tv.textStorage?.length ?? -1,
+                "first_unlaid_character": firstCharacter, "first_unlaid_glyph": firstGlyph,
+                "view_frame": rect(tv.frame), "view_bounds": rect(tv.bounds),
+                "view_owned_coordinator": tv.delegate === coordinator,
+                "representable_publication": historyPublication,
+                "source_publication": coordinator.sourceProjectionInstallation.map { String($0.publication) } ?? "nil",
+                "source_key_matches_owner": coordinator.sourceProjectionInstallation.map { $0.key == coordinator.key } ?? false,
+                "source_install_phase": coordinator.sourceProjectionInstallationPhaseForTesting,
+                "source_match_phase": coordinator.sourceProjectionMatchPhaseForTesting,
+                "installed_source_count": coordinator.historyMessageIDs.count,
+                "native_write": coordinator.historyNativeWriteForTesting]
+            if let measuredUsedRect {
+                record["fresh_used_rect"] = rect(measuredUsedRect)
+                // Already generated by the original ensureLayout above. Cache
+                // hits do not query numberOfGlyphs or trigger another layout.
+                record["fresh_layout_glyph_count"] = tv.layoutManager?.numberOfGlyphs ?? -1
+            }
+            if let containerBefore { record["container_before"] = size(containerBefore) }
+            if let container = tv.textContainer {
+                record["container_after"] = size(container.size)
+                record["container_width_tracks_view"] = container.widthTracksTextView
+                record["container_height_tracks_view"] = container.heightTracksTextView
+            }
+            trace(record) // after the original cache/allocation calculation
+        }
+        #endif
         return CGSize(width: w, height: h + extra)
     }
 }

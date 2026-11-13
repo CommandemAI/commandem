@@ -5,6 +5,10 @@ import Foundation
 /// their own units. The renderer independently seals the actual folded output.
 enum SavedHistoryReadingUnits {
     static let maximumFragmentRows = 400
+    /// What one folded run (2+ saved steps, or 2+ reasoning records) is charged in the reading budget.
+    /// An inline expansion must fit it (NoteLookCaps.savedInlineChars), or an expanded reading document
+    /// outgrows the budget its window was selected against.
+    static let foldedRunAllowance = 1_024
     struct Unit {
         let range: Range<Int>
         let cost: Int
@@ -44,9 +48,9 @@ enum SavedHistoryReadingUnits {
                 let thinking = range.filter { ["thinking", "thinking_empty"].contains(entries[$0].activity ?? "") }
                 // Conservative folded-header allowance. A single readable
                 // reasoning row retains the existing full preview cost.
-                let toolCost = tools.count >= 2 ? 1_024 : (tools.first.map { entries[$0].cost } ?? 0)
+                let toolCost = tools.count >= 2 ? foldedRunAllowance : (tools.first.map { entries[$0].cost } ?? 0)
                 let reasoningCost = thinking.count >= 2 || thinking.contains(where: { entries[$0].activity == "thinking_empty" })
-                    ? 1_024 : (thinking.first.map { entries[$0].cost } ?? 0)
+                    ? foldedRunAllowance : (thinking.first.map { entries[$0].cost } ?? 0)
                 let sum = toolCost.addingReportingOverflow(reasoningCost)
                 units.append(.init(range: range, cost: sum.overflow ? Int.max : sum.partialValue))
                 at = next; count = maximumFragmentRows

@@ -54,6 +54,44 @@ struct HistoryReadingWindow {
         let hasUnloadedAfter: Bool
     }
 
+    /// What the last selection saw, in numbers (never content). A refused older page used to leave no
+    /// trace: the page was fetched, the selector refused, and the reader stayed where it was. This names
+    /// the rejection and the quantities that decide it, for the controller's log line and for tests.
+    struct Diagnostics: Equatable {
+        var direction = "none"
+        var outcome = "none"
+        var inventory = 0, current = 0
+        /// Rows of the painted window with no measured position: pinned, never evicted.
+        var pinnedUnknown = 0
+        var protected = 0
+        /// Units the pinned rows span, and what that span costs before any row is added.
+        var requiredUnits = 0, requiredCost = -1
+        var currentUnits = 0, currentCost = -1
+        /// The first unit the selection would add in its direction, and its cost (-1 = there is none).
+        var nextUnitCost = -1
+        var budget = HistoryReadingWindow.maximumPaintedCost
+        var selectedUnits = 0, selectedCost = -1, gained = 0
+        /// Rows the native publication step will insist on (visible rows, their coverage, explicit pins),
+        /// and whether the selection kept all of them.
+        var publicationRequired = 0
+        var publicationKept = "n/a"
+
+        var summary: String {
+            "direction=\(direction) outcome=\(outcome) inventory=\(inventory) current=\(current) pinnedUnknown=\(pinnedUnknown) "
+                + "protected=\(protected) requiredUnits=\(requiredUnits) requiredCost=\(requiredCost) currentUnits=\(currentUnits) "
+                + "currentCost=\(currentCost) nextUnitCost=\(nextUnitCost) budget=\(budget) selectedUnits=\(selectedUnits) "
+                + "selectedCost=\(selectedCost) gained=\(gained) publicationRequired=\(publicationRequired) "
+                + "publicationKept=\(publicationKept)"
+        }
+    }
+    /// The last selection's numbers. Written on the main thread by `select`; read by the paging controller.
+    nonisolated(unsafe) static var lastDiagnostics = Diagnostics()
+    #if DEBUG
+    /// Test control: the pre-fix selection, which pinned only the anchor and spent the budget on the
+    /// direction of travel before restoring the rows on screen.
+    nonisolated(unsafe) static var legacyCoverageOrderForTesting = false
+    #endif
+
     static let maximumPaintedRows = 60
     static let maximumPaintedCost = 12_000
     static let maximumPaintedSourceRows = 800
@@ -68,6 +106,25 @@ struct HistoryReadingWindow {
     static func select(ordered: [Entry], direction: Direction,
                        evidence: Evidence, currentToken: Token,
                        hasUnloadedBefore: Bool, hasUnloadedAfter: Bool)
+        -> Result<Selection, Rejection> {
+        var diagnostics = Diagnostics()
+        diagnostics.direction = direction == .older ? "older" : "newer"
+        diagnostics.inventory = ordered.count; diagnostics.current = evidence.currentIDs.count
+        let result = select(ordered: ordered, direction: direction, evidence: evidence, currentToken: currentToken,
+                            hasUnloadedBefore: hasUnloadedBefore, hasUnloadedAfter: hasUnloadedAfter,
+                            diagnostics: &diagnostics)
+        switch result {
+        case .success(let selection): diagnostics.outcome = "success"; diagnostics.selectedCost = selection.cost
+        case .failure(let rejection): diagnostics.outcome = "\(rejection)"
+        }
+        lastDiagnostics = diagnostics
+        return result
+    }
+
+    private static func select(ordered: [Entry], direction: Direction,
+                               evidence: Evidence, currentToken: Token,
+                               hasUnloadedBefore: Bool, hasUnloadedAfter: Bool,
+                               diagnostics: inout Diagnostics)
         -> Result<Selection, Rejection> {
         guard evidence.token == currentToken else { return .failure(.staleEvidence) }
         guard evidence.coverageComplete else { return .failure(.incompleteCoverage) }
@@ -141,16 +198,41 @@ struct HistoryReadingWindow {
         // bounded window; the exact anchor and explicit selection/find pins
         // remain. Reverse navigation reloads the evicted side under the same
         // rules. Unknown rows never become evictable merely to make progress.
+        //
+        // THE ROWS ON SCREEN STAY (2026-11-13). The native publication step refuses a window that drops a
+        // visible row or its coverage row (ChatHistoryViewport.preparePublication: visible, required
+        // coverage and pins must all be in the next ids). This selector used to pin only the anchor, spend
+        // the whole budget on the direction of travel, and restore the visible rows with what was left. A
+        // window that was already near the budget (a page of notes plus a saved turn: 11,743 of 12,000)
+        // had nothing left, so it selected forty older units and two current ones, "succeeded", and the
+        // publication step refused it without a word: the older page was fetched and never shown.
+        // Measured rows BELOW the coverage row are still what gives way.
         let unknown = currentSet.subtracting(measuredMembers)
-        let required = evidence.protectedIDs.union(unknown).union([evidence.anchorID])
+        var required = evidence.protectedIDs.union(unknown).union([evidence.anchorID])
+        var keepOnScreen = true
+        #if DEBUG
+        keepOnScreen = !legacyCoverageOrderForTesting
+        #endif
+        // Renderer-bound source history must meet the native publication contract.
+        // The legacy pure-geometry selector intentionally permits directional
+        // trailing eviction; it has no installed source projection to publish.
+        if keepOnScreen, evidence.sourceProjection != nil { required.formUnion(protected) }
+        diagnostics.publicationRequired = protected.count
         let units = SavedHistoryReadingUnits.make(ordered)
         let unitForIndex = Dictionary(uniqueKeysWithValues: units.enumerated().flatMap { unit, value in
             value.range.map { ($0, unit) }
         })
         let requiredIndices = required.compactMap { index[$0].flatMap { unitForIndex[$0] } }
+        diagnostics.pinnedUnknown = unknown.count; diagnostics.protected = evidence.protectedIDs.count
         guard var low = requiredIndices.min(), var high = requiredIndices.max(),
               let currentUnitLow = unitForIndex[currentLow], let currentUnitHigh = unitForIndex[currentHigh] else {
             return .failure(.anchorMissing)
+        }
+        diagnostics.requiredUnits = high - low + 1; diagnostics.currentUnits = currentUnitHigh - currentUnitLow + 1
+        diagnostics.currentCost = units[currentUnitLow...currentUnitHigh].reduce(0) { $0 + max(0, $1.cost) }
+        switch direction {
+        case .older: diagnostics.nextUnitCost = low > 0 ? units[low - 1].cost : -1
+        case .newer: diagnostics.nextUnitCost = high < units.count - 1 ? units[high + 1].cost : -1
         }
         func bounds(_ low: Int, _ high: Int) -> Range<Int> { units[low].range.lowerBound..<units[high].range.upperBound }
         func totalCost(_ low: Int, _ high: Int) -> Int? {
@@ -163,6 +245,7 @@ struct HistoryReadingWindow {
             return sum
         }
         guard var cost = totalCost(low, high) else { return .failure(.protectedBudget) }
+        diagnostics.requiredCost = cost
         let candidateLow: Int, candidateHigh: Int
         switch direction {
         case .older: candidateLow = max(0, currentUnitLow - step); candidateHigh = currentUnitHigh
@@ -185,6 +268,9 @@ struct HistoryReadingWindow {
             guard high > currentUnitHigh else { return .failure(.noProgress) }
         }
         let ids = ordered[bounds(low, high)].map(\.id)
+        diagnostics.publicationKept = "\(protected.isSubset(of: Set(ids)))"
+        diagnostics.selectedUnits = high - low + 1
+        diagnostics.gained = direction == .older ? currentUnitLow - low : high - currentUnitHigh
         guard required.isSubset(of: Set(ids)), ids.contains(evidence.anchorID),
               SavedHistoryReadingUnits.bounded(Array(ordered[bounds(low, high)])) else { return .failure(.protectedBudget) }
         return .success(Selection(ids: ids, anchorID: evidence.anchorID, cost: cost,

@@ -145,6 +145,17 @@ struct TranscriptPalette {
     func color(_ t: Token) -> NSColor { tokens[t] ?? .labelColor }
     func swiftUI(_ t: Token) -> Color { Color(nsColor: color(t)) }
 
+    /// How strongly the accent washes a code card: nothing at Calm, faint at Balanced and Vivid.
+    static func codeCardWash(_ level: ChatColourLevel) -> CGFloat {
+        level == .vivid ? 0.07 : (level == .balanced ? 0.05 : 0)
+    }
+    /// The code card's fill at a colour level (the neutral card, washed). Code inks are solved against THIS,
+    /// so the wash can never take a token below the legibility floor.
+    func codeCardFill(_ level: ChatColourLevel) -> NSColor {
+        let wash = Self.codeCardWash(level)
+        return wash > 0 ? TranscriptContrast.blend(color(.you), over: cardBackground, alpha: wash) : cardBackground
+    }
+
     /// The tint for a sender: a fixed hue per ENGINE (review 14 section 1).
     func agent(named name: String) -> Token {
         let n = name.lowercased()

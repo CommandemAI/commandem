@@ -218,9 +218,12 @@ final class ChatHistoryViewport {
                     copy = font.copy()
                 } else if let color = value as? NSColor {
                     copy = color.copy()
-                } else if value is BubbleDecoration || value is BlockDecoration || value is BandDecoration {
+                } else if value is BubbleDecoration || value is BlockDecoration || value is BandDecoration
+                            || value is NoteAvatarAttachment {
                     // These final types (BandDecoration joined with the chat look) have immutable fields and intentionally
-                    // use identity to distinguish adjacent decoration runs.
+                    // use identity to distinguish adjacent decoration runs. NoteAvatarAttachment (a note sender's
+                    // avatar) is set once at creation and kept by identity too; any OTHER attachment (a tool
+                    // image, a pasted file) still refuses the whole body.
                     copy = value
                 } else {
                     rejection = "unsupported-attribute key=\(key.rawValue) type=\(String(describing: type(of: value)))"

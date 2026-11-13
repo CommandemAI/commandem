@@ -852,6 +852,11 @@ struct MarkdownText: View {
         var inCode = false
 
         func flushProse() {
+            // A blank line that only CLOSES a paragraph is not content. It used to stay on the prose block
+            // whenever the next block was a list, a fence, a table, a heading or a quote ("What is left:",
+            // blank, "- item" gave the prose "What is left:\n"), and both renderers drew that trailing
+            // newline as an empty line: the doubled gap before a list (re-audit 2026-11-13).
+            while let last = prose.last, last.trimmingCharacters(in: .whitespaces).isEmpty { prose.removeLast() }
             let joined = prose.joined(separator: "\n")
             if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 out.append(.prose(joined))

@@ -68,11 +68,11 @@ final class AppKitSavedActivityRouteTests: XCTestCase {
         _ = NSApplication.shared
         try await body(defaults)
     }
-    private func link(_ mount: Mounted, id: UUID) throws -> (URL, Int) {
+    private func link(_ mount: Mounted, id: UUID, action: String = "toolrun") throws -> (URL, Int) {
         let storage = try XCTUnwrap(mount.text.textStorage)
         var links: [(URL, Int)] = []
         storage.enumerateAttribute(.link, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-            guard let url = value as? URL, let parsed = TranscriptDoc.parseLink(url), parsed.action == "toolrun", parsed.id == id else { return }
+            guard let url = value as? URL, let parsed = TranscriptDoc.parseLink(url), parsed.action == action, parsed.id == id else { return }
             links.append((url, range.location))
         }
         // One group can style several consecutive runs with the same URL.
@@ -88,6 +88,9 @@ final class AppKitSavedActivityRouteTests: XCTestCase {
             from: JSONSerialization.data(withJSONObject: row)))
     }
     func testNativeSavedLinkOpensExactlyPaintedFragmentOnceWithoutInlineExpansion() async throws {
+        // Pins the LEGACY look (owner decision 2026-11-13: saved runs expand in place, live thinking is a
+        // timeline). The window route and the old thinking groups remain under HarnessLookSwitch.think == .today.
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         try await withDefaults { defaults in
             let source = try (0..<30).map { try self.saved($0) }
             var calls: [([CommandemChat.ChatMessage], UUID)] = []
@@ -132,6 +135,9 @@ final class AppKitSavedActivityRouteTests: XCTestCase {
         }
     }
     func testCallbackUpdateWithoutRepaintCannotRebindThePaintedSource() async throws {
+        // Pins the LEGACY look (owner decision 2026-11-13: saved runs expand in place, live thinking is a
+        // timeline). The window route and the old thinking groups remain under HarnessLookSwitch.think == .today.
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         try await withDefaults { defaults in
             let source = try (0..<2).map { try self.saved($0) }
             var paintedCalls = 0, newerCalls = 0
@@ -149,4 +155,59 @@ final class AppKitSavedActivityRouteTests: XCTestCase {
         }
     }
 
+    // MARK: the shipped look (saved runs expand in place; the reader is one more link)
+
+    /// The shipped counterpart of the legacy window-route test: the run link expands IN PLACE and calls
+    /// nothing; "Show all N in a window" then opens exactly the painted fragment, once.
+    func testShippedSavedLinkExpandsInPlaceAndTheReaderLinkOpensThePaintedFragmentOnce() async throws {
+        try await withDefaults { defaults in
+            let source = try (0..<30).map { try self.saved($0) }
+            var calls: [([CommandemChat.ChatMessage], UUID)] = []
+            let mounted = try await self.mount(source, base: 4, defaults: defaults) { rows, id in calls.append((rows, id)) }
+            defer { mounted.close() }
+            let painted = Array(source.suffix(4)), head = painted[1].id
+            let click = try self.link(mounted, id: head), before = mounted.text.string
+            XCTAssertFalse(before.contains("Saved reasoning"), "INSTRUMENT_INVALID: the run must begin folded")
+            XCTAssertTrue(mounted.owner.textView(mounted.text, clickedOnLink: click.0, at: click.1))
+            XCTAssertEqual(calls.count, 0, "expanding in place opens no window")
+            XCTAssertTrue(mounted.owner.expandedRuns.contains(head))
+            XCTAssertTrue(mounted.text.string.contains("Saved reasoning"), mounted.text.string)
+            XCTAssertTrue(mounted.text.string.contains("Owned synthetic stored preview"), "the reasoning text shows in the chat")
+            let reader = try self.link(mounted, id: head, action: "toolrunwindow")
+            XCTAssertTrue(mounted.owner.textView(mounted.text, clickedOnLink: reader.0, at: reader.1))
+            XCTAssertEqual(calls.count, 1, "the reader link opens the window exactly once")
+            if let delivered = calls.first {
+                XCTAssertEqual(delivered.0.map(\.sourceID), painted.map(\.sourceID), "Only immutable PAINTED source may enter details")
+                XCTAssertEqual(delivered.1, head)
+                let fragment = try XCTUnwrap(SavedToolDetails.Fragment(messages: delivered.0, initialRecordID: delivered.1))
+                XCTAssertEqual(fragment.sourceRecordIDs, painted.map(\.sourceID))
+            }
+            XCTAssertTrue(mounted.owner.expandedRuns.contains(head), "opening the reader does not fold the run")
+            // And it folds back through the same link.
+            let fold = try self.link(mounted, id: head)
+            XCTAssertTrue(mounted.owner.textView(mounted.text, clickedOnLink: fold.0, at: fold.1))
+            XCTAssertFalse(mounted.owner.expandedRuns.contains(head))
+            XCTAssertEqual(mounted.text.string, before, "collapsed again, the document is what it was")
+            try self.posture(mounted.window)
+        }
+    }
+
+    /// The shipped counterpart of the rebind test: the reader link delivers to the callback sealed with the
+    /// painted slice, never to one installed afterwards.
+    func testShippedReaderLinkCannotRebindThePaintedSource() async throws {
+        try await withDefaults { defaults in
+            let source = try (0..<2).map { try self.saved($0) }
+            var paintedCalls = 0, newerCalls = 0
+            let mounted = try await self.mount(source, base: 2, defaults: defaults) { _, _ in paintedCalls += 1 }
+            defer { mounted.close() }
+            let expand = try self.link(mounted, id: source[0].id)
+            XCTAssertTrue(mounted.owner.textView(mounted.text, clickedOnLink: expand.0, at: expand.1))
+            XCTAssertTrue(mounted.text.string.contains("Saved steps"), mounted.text.string)
+            mounted.owner.onOpenSavedActivity = { _, _ in newerCalls += 1 }
+            let reader = try self.link(mounted, id: source[0].id, action: "toolrunwindow")
+            XCTAssertTrue(mounted.owner.textView(mounted.text, clickedOnLink: reader.0, at: reader.1))
+            XCTAssertEqual(paintedCalls, 1)
+            XCTAssertEqual(newerCalls, 0)
+        }
+    }
 }

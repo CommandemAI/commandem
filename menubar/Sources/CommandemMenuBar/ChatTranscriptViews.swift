@@ -89,6 +89,16 @@ struct ChatRowActions {
     /// An operator-note card's sender-name link: show the sending tab. Only
     /// offered while that tab is open; nil in fixtures.
     var openSenderTab: ((OperatorNoteSender.TabTarget) -> Void)? = nil
+    /// A file reference in a note was clicked ("AppUpdateWatch.swift:140"): resolve it inside the project
+    /// and open it, or say it could not be found. nil in fixtures (the plain path opener is used instead).
+    var openFileRef: ((String) -> Void)? = nil
+    /// The chat's project directory: a note's file reference is a link only when it resolves inside it.
+    var projectRoot: String? = nil
+    /// Puts text at the START of the composer draft, keeping what is already typed (a note's Reply).
+    /// nil in fixtures: the plain composer load is used.
+    var prefixComposer: ((String) -> Void)? = nil
+    /// Says something to the owner (a refused link). nil in fixtures.
+    var flash: ((String) -> Void)? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -186,6 +196,11 @@ struct ChatMessageRow: View, Equatable {
     // by the list (showSender pref AND this row starts a new speaker group), so
     // the live rows match the document renderer. Defaulted for fixtures/tests.
     var showSenderHeader: Bool = false
+    /// Set by the transcript for an ordinary user or assistant message: the row then draws the message
+    /// through the DOCUMENT builder (TranscriptFragmentHost), so code cards, quotes, tables, lists and diffs
+    /// are the same drawing in the newest rows as in the settled document. nil (fixtures, the legacy note
+    /// card, other roles) keeps the SwiftUI bubble.
+    var docContext: TranscriptFragmentHost.Single? = nil
     let actions: ChatRowActions
 
     // The bubble column's width is no longer a fixed 560: TranscriptLaneLayout
@@ -330,6 +345,7 @@ struct ChatMessageRow: View, Equatable {
             && l.userIndex == r.userIndex
             && l.contextTurn == r.contextTurn
             && l.showSenderHeader == r.showSenderHeader
+            && l.docContext == r.docContext
     }
 
     var body: some View {
@@ -359,10 +375,14 @@ struct ChatMessageRow: View, Equatable {
             }
         } else if message.role == "sidecar" {
             sidecarRow
+        } else if let docContext, message.role == "user" || message.role == "assistant" {
+            documentRow(docContext)
         } else {
             bubbleRow
         }
-        if ChatHistoryTranscriptPolicy.showsPreviewDisclosure(message) {
+        // The document-built row prints this note itself (TranscriptDoc.buildFragmentRaw).
+        if ChatHistoryTranscriptPolicy.showsPreviewDisclosure(message),
+           !(docContext != nil && (message.role == "user" || message.role == "assistant")) {
             Text(ChatHistoryRows.previewLimitNote)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -475,6 +495,7 @@ struct ChatMessageRow: View, Equatable {
         // alarming failure -- see ChatMessage.isNeutralToolFailure.
         let neutralFailure = message.isNeutralToolFailure
         let showError = message.toolError && !declinedQuestion && !neutralFailure
+        let agentRow = ToolFamily.agentSummary(name: message.toolName, input: message.toolInput)
         return VStack(alignment: .leading, spacing: Space.xs) {
             Button {
                 actions.toggleTool(message.id)
@@ -490,8 +511,11 @@ struct ChatMessageRow: View, Equatable {
                         Image(systemName: "gearshape.2")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text(message.toolName)
+                    // An agent start reads as ONE phrase, from the formatter the settled document uses
+                    // ("Started agent: <description> (<type>)"), never the tool name beside raw JSON.
+                    Text(agentRow.map { ChatMessageRow.toolInputPreview($0) } ?? message.toolName)
                         .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
+                        .lineLimit(1).truncationMode(.tail)
                     if !message.filePath.isEmpty {
                         // A file tool touched a real path: show the basename as a
                         // click-to-open link (opens the file in the editor)
@@ -513,7 +537,7 @@ struct ChatMessageRow: View, Equatable {
                         .buttonStyle(.borderless)
                         .help("Open \(message.filePath) in your editor")
                         .accessibilityLabel("Open file \((message.filePath as NSString).lastPathComponent)")
-                    } else if !message.toolInput.isEmpty {
+                    } else if agentRow == nil, !message.toolInput.isEmpty {
                         // CAP THE STRING, not just the lines.
                         //
                         // `lineLimit(1)` bounds how many lines are DRAWN; it
@@ -576,7 +600,7 @@ struct ChatMessageRow: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (neutralFailure ? CommandemChat.ChatMessage.neutralLabel(failureKind: message.failureKind, text: message.toolResult) : (showError ? "failed" : "succeeded"))) : "running")")
+            .accessibilityLabel("Tool: \(agentRow ?? message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (neutralFailure ? CommandemChat.ChatMessage.neutralLabel(failureKind: message.failureKind, text: message.toolResult) : (showError ? "failed" : "succeeded"))) : "running")")
             .accessibilityHint(expanded ? "Collapse to hide output" : "Expand to show output")
             if expanded, message.toolResult != nil || !message.toolImages.isEmpty {
                 ScrollView {
@@ -622,6 +646,45 @@ struct ChatMessageRow: View, Equatable {
             .filter { $0.trimmingCharacters(in: .whitespaces) != "[image]" }
             .joined(separator: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A user or assistant message in the live tail, drawn by the document builder.
+    ///
+    /// TRIGGER: re-audit 2026-11-13, 39-chatlook-blocks-live: the newest six messages were drawn by this
+    /// row's SwiftUI markdown (grey code card, washed-out syntax ink, a raw "[!WARNING]", a different table,
+    /// no palette), so every reply restyled once it aged into the document.
+    /// MECHANISM: two body renderers. CHANGE: the header, bubble and body are ONE text view over the
+    /// fragment `TranscriptDoc.messageFragment` returns, the function the document's build loop calls.
+    /// What stays this row's own: the action bar and its menu, the queued dim, the accessibility label.
+    /// One text view replaces the markdown view's stack of blocks; no row is added.
+    private func documentRow(_ context: TranscriptFragmentHost.Single) -> some View {
+        let isUser = message.role == "user"
+        let presentation = ChatAutomaticReason.presentation(role: message.role, known: message.automaticReason,
+            historical: message.historical, text: message.text)
+        let rowLook = TranscriptRowLook.resolve(look: look, bubbleName: bubbleColorName,
+                                                bodySize: ChatAppearancePrefs.size(fontSizeName),
+                                                radius: ChatAppearancePrefs.bubbleRadius)
+        var one = context
+        one.expandedTool = toolExpanded
+        return VStack(alignment: .leading, spacing: 0) {
+            TranscriptFragmentHost(messages: [message], fontSizeName: fontSizeName, fontDesignName: fontDesignName,
+                                   bubbleColorName: bubbleColorName,
+                                   expanded: toolExpanded ? [message.id] : [],
+                                   onToggleFold: { _ in actions.toggleTool(message.id) },
+                                   single: one,
+                                   onToggleTool: { _ in actions.toggleTool(message.id) })
+            // The action bar under the message, on the message's own side of the look's column.
+            TranscriptLaneLayout(look: rowLook, isUser: false, constrained: false) {
+                footer.fixedSize()
+                    .frame(maxWidth: .infinity, alignment: (isUser && rowLook.userBubbled) ? .trailing : .leading)
+            }
+        }
+        .opacity(message.queued ? 0.55 : 1)
+        .contextMenu { menuItems }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(isUser ? (presentation.caption ?? "You") : agentName): \(presentation.body)")
+        .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
+        .tailSpaced(density: look.densityScale, underFragment: false)
     }
 
     // Apple-Messages-style bubbles: the user is a solid accent bubble
@@ -764,7 +827,10 @@ struct ChatMessageRow: View, Equatable {
             // centred column it stays under its own bubble.
             .padding(.bottom, footerReserve)
             .overlay(alignment: isUser ? .bottomTrailing : .bottomLeading) {
-                if !isSystem { footer }
+                // Its own natural size: under a very short bubble the overlay was proposed the bubble's
+                // width, and the timestamp wrapped one character per line across the reply
+                // (39-chatlook-blocks render, 2026-11-13).
+                if !isSystem { footer.fixedSize() }
             }
         }
         // The footer (action bar + timestamp) is an OVERLAY, not a VStack
@@ -883,7 +949,11 @@ struct ChatMessageRow: View, Equatable {
                 }
                 .opacity(0.5)
             }
-            if message.steering {
+            if let docContext, message.steering || (message.queued && docContext.headerShown)
+                || (!message.queued && docContext.headerShowsStamp) {
+                // The document-built header above already carries this (steering, queued, or the time).
+                EmptyView()
+            } else if message.steering {
                 // Phase 29: this send-while-busy message was DELIVERED INTO
                 // the running turn (steering), not held. A subtle bolt +
                 // accent "steering" caption, distinct from the muted grey
@@ -1083,6 +1153,8 @@ struct ChatThinkingIndicator: View, Equatable {
 /// thinking-only delta (or any other transcript change) skips it.
 struct ChatStreamingBubble: View, Equatable {
     @Environment(\.transcriptLook) private var look
+    /// The sender dot and name take the palette's engine hue, like the document's header (nil = colour off).
+    @Environment(\.transcriptPalette) private var palette
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text == rhs.text && lhs.fontDesignName == rhs.fontDesignName
             && lhs.fontSizeName == rhs.fontSizeName && lhs.groupedWithPrevious == rhs.groupedWithPrevious
@@ -1100,6 +1172,12 @@ struct ChatStreamingBubble: View, Equatable {
     // change even when the current streaming text and font are unchanged.
     var flat: Bool = ChatAppearancePrefs.flat
 
+    /// The engine hue the document's header uses, or nil with the colour layer off.
+    static func senderColour(_ palette: TranscriptPalette?, look: TranscriptLookPrefs.Values, agent: String) -> Color? {
+        guard let palette, look.colour != .off else { return nil }
+        return palette.swiftUI(palette.agent(named: agent))
+    }
+
     var body: some View {
         let size = ChatAppearancePrefs.size(fontSizeName)
         let chatFont = look.font(size: size,
@@ -1111,10 +1189,10 @@ struct ChatStreamingBubble: View, Equatable {
                     HStack(spacing: 4) {
                         Text("\u{25CF}")
                             .font(.system(size: max(size - 5, 7)))
-                            .foregroundStyle(Color(nsColor: .systemGray))
+                            .foregroundStyle(Self.senderColour(palette, look: look, agent: agentName) ?? Color(nsColor: .systemGray))
                         Text(agentName)
                             .font(.system(size: max(size - 2, 10), weight: .semibold))
-                            .foregroundStyle(Color(nsColor: .labelColor))
+                            .foregroundStyle(Self.senderColour(palette, look: look, agent: agentName) ?? Color(nsColor: .labelColor))
                     }
                     .accessibilityHidden(true)
                 }
@@ -1233,6 +1311,7 @@ struct ChatTodoPanel: View {
 
 struct ChatTranscriptView: View, Equatable {
     @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var palette
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @AppStorage(ChatAutoScrollPrefs.key) private var autoScrollMode = ChatAutoScrollPrefs.defaultMode
     let project: String
@@ -1484,8 +1563,193 @@ struct ChatTranscriptView: View, Equatable {
 
     /// The index splitting the displayed window into [settled doc | live
     /// SwiftUI rows]. 0 = no doc (short transcripts keep full affordances).
-    static func settledSplit(_ displayed: [CommandemChat.ChatMessage]) -> Int {
-        max(0, displayed.count - liveTailCount)
+    static func settledSplit(_ displayed: [CommandemChat.ChatMessage], boundary: Int? = nil,
+                             expanded: Set<UUID> = []) -> Int {
+        var split = max(0, displayed.count - liveTailCount)
+        // Never cut a thinking run in two: a run is ONE timeline block, so one that straddles the seam moves
+        // whole into the live tail (it is one view there, however many steps it has).
+        if split > 0, split < displayed.count {
+            while split > 0, TranscriptDoc.isTimelineThinking(displayed[split]),
+                  TranscriptDoc.isTimelineThinking(displayed[split - 1]) { split -= 1 }
+        }
+        // And never cut a group of saved activity: the document folds it into one summary line, while the
+        // live rows would print one row per saved record below it (seen in the 39-chatlook-steps-failure
+        // render: "10 saved steps" in the document, then five loose "Saved tool call" rows). That group moves
+        // whole into the document, where it is one line however many records it has.
+        if HarnessLookSwitch.think != .today, split > 0 {
+            while split < displayed.count, TranscriptDoc.isSavedActivityGroupMember(displayed[split]),
+                  TranscriptDoc.isSavedActivityGroupMember(displayed[split - 1]) { split += 1 }
+        }
+        // Closed status notes are immutable whole updates. If a native paragraph flow crosses the
+        // cut, keep it in the existing document: separate 1x views cannot preserve its half-point phase.
+        // Advance only (never enlarge the tail), never across New/open/card/ordinary/queued boundaries.
+        if split > 0 {
+            while split < displayed.count, split != boundary,
+                  isClosedTailStatus(displayed[split - 1], expanded: expanded),
+                  isClosedTailStatus(displayed[split], expanded: expanded) { split += 1 }
+        }
+        return split
+    }
+
+    /// Whether the live-tail row at `idx` carries the exchange hairline. It is the settled document's own
+    /// rule, so a user message does not gain a line the moment it ages out of the tail.
+    static func tailExchangeRule(_ displayed: [CommandemChat.ChatMessage], at idx: Int,
+                                 style: TranscriptDoc.Style) -> Bool {
+        displayed.indices.contains(idx) && displayed[idx].role == "user"
+            && TranscriptDoc.exchangeRule(displayed, at: idx, style: style)
+    }
+
+    /// The spacing the transcript's stack puts between rows (times the look's density). A hosted
+    /// document fragment cancels it, because the fragment carries the document's own gap (`tailSpaced`).
+    static let tailRowSpacing: CGFloat = 10
+
+    /// Whether the row at `idx` continues the previous speaker's turn: the document's own rule.
+    static func tailGrouped(_ displayed: [CommandemChat.ChatMessage], at idx: Int, boundary: Int?) -> Bool {
+        idx > 0 && idx != boundary && displayed.indices.contains(idx)
+            && TranscriptDoc.continuesPrevious(displayed[idx - 1], displayed[idx])
+    }
+
+    /// What the document's build loop would decide for the tail row at `idx`, or nil when the row keeps
+    /// the SwiftUI bubble (another role, the legacy note card, or the harness switch for the old look).
+    /// The final-answer step count stays nil: only the settled document names a closed turn, as before.
+    static func tailDocContext(_ displayed: [CommandemChat.ChatMessage], at idx: Int, boundary: Int?,
+                               style: TranscriptDoc.Style) -> TranscriptFragmentHost.Single? {
+        guard HarnessLookSwitch.tailBodies == .document, displayed.indices.contains(idx) else { return nil }
+        let m = displayed[idx]
+        guard m.role == "user" || m.role == "assistant", OperatorNoteCard.card(for: m) == nil else { return nil }
+        let grouped = tailGrouped(displayed, at: idx, boundary: boundary)
+        let showSender = ChatAppearancePrefs.showSender, showStamp = ChatAppearancePrefs.showTimestamp
+        return .init(grouped: grouped, rule: TranscriptDoc.exchangeRule(displayed, at: idx, style: style),
+                     headerShowsStamp: !grouped && showStamp, headerShown: !grouped && (showSender || showStamp))
+    }
+
+    private func tailStyle() -> TranscriptDoc.Style {
+        var style = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName), designName: fontDesignName,
+                                        bubbleName: bubbleColorName)
+        style.apply(look: look)
+        return style
+    }
+
+    /// One live-tail row. A run of thinking rows draws ONCE, at its first row, through the settled
+    /// document's own builder (TranscriptFragmentHost), so the tail shows the same Timeline the document
+    /// does; the run that ends the transcript is drawn by StreamingTail, joined to the thought in progress.
+    /// Everything else is the ordinary equatable ChatMessageRow.
+    @ViewBuilder
+    private func tailRow(_ idx: Int, _ m: CommandemChat.ChatMessage, displayed: [CommandemChat.ChatMessage],
+                         split: Int, boundaryIdx: Int?, busy: Bool, userIdx: [UUID: Int],
+                         historicalUserCount: Int, browsing: Bool) -> some View {
+        if HarnessLookSwitch.note != .today, OperatorNoteCard.card(for: m) != nil {
+            switch Self.tailStatus(displayed, at: idx, split: split, boundary: boundaryIdx, expanded: docExpanded) {
+            case .member:
+                EmptyView()
+            case .head(let statuses):
+                // One existing native host, same document builder and per-note link IDs/actions.
+                // Native paragraph baselines keep fractional pitch without per-row 1x grid snapping.
+                TranscriptFragmentHost(messages: statuses, fontSizeName: fontSizeName, fontDesignName: fontDesignName,
+                                       bubbleColorName: bubbleColorName, expanded: docExpanded,
+                                       onToggleFold: { toggleDocFold($0) })
+                    .tailSpaced(density: look.densityScale)
+                    .id(m.id)
+            case .none:
+                TranscriptFragmentHost(messages: [m], fontSizeName: fontSizeName, fontDesignName: fontDesignName,
+                                       bubbleColorName: bubbleColorName, expanded: docExpanded,
+                                       onToggleFold: { toggleDocFold($0) },
+                                       single: .init(grouped: Self.tailGrouped(displayed, at: idx, boundary: boundaryIdx)))
+                    .tailSpaced(density: look.densityScale)
+                    .id(m.id)
+            }
+        } else {
+        switch Self.tailThinking(displayed, at: idx, split: split, boundary: boundaryIdx,
+                                 streamOwnsTrailing: !browsing) {
+        case .member:
+            EmptyView()
+        case .head(let run):
+            TranscriptFragmentHost(messages: run, fontSizeName: fontSizeName, fontDesignName: fontDesignName,
+                                   bubbleColorName: bubbleColorName,
+                                   expanded: docExpanded, expandedRuns: docExpandedRuns,
+                                   onToggleFold: { toggleDocFold($0) },
+                                   onToggleRun: { toggleTailRun($0, run: run) })
+                .tailSpaced(density: look.densityScale)
+                .id(m.id)
+        case .none:
+            let document = Self.tailDocContext(displayed, at: idx, boundary: boundaryIdx, style: tailStyle())
+            if document == nil, m.role == "user", Self.tailExchangeRule(displayed, at: idx, style: tailStyle()) {
+                // The exchange hairline (Console and Page, after an assistant reply): the same rule and the
+                // same ink as the document's, inside the look's column.
+                TranscriptLaneLayout(
+                    look: TranscriptRowLook.resolve(look: look, bubbleName: bubbleColorName,
+                        bodySize: ChatAppearancePrefs.size(fontSizeName), radius: ChatAppearancePrefs.bubbleRadius),
+                    isUser: false, constrained: false) {
+                    Rectangle().fill((palette?.swiftUI(.ink) ?? Color.primary).opacity(0.14)).frame(height: 1)
+                }
+                .accessibilityHidden(true)
+            }
+            ChatMessageRow(message: m,
+                           bubbleColorName: bubbleColorName,
+                           fontDesignName: fontDesignName,
+                           fontSizeName: fontSizeName,
+                           densityName: densityName,
+                           busy: busy,
+                           toolExpanded: expandedTools.contains(m.id),
+                           userIndex: userIdx[m.id],
+                           contextTurn: m.role == "user" && !m.historical && !m.queued
+                               ? userIdx[m.id].map { max(1, $0 - historicalUserCount) }
+                               : nil,
+                           // Header on the FIRST message of each
+                           // speaker group (same rule as the doc's
+                           // `grouped`), gated on the pref + skipped
+                           // right after the "New" divider.
+                           showSenderHeader: showSender
+                               && (idx == 0 || idx == boundaryIdx
+                                   || !TranscriptDoc.continuesPrevious(displayed[idx - 1], m)),
+                           docContext: document,
+                           actions: actions)
+                .equatable()
+                .id(m.id)
+                .background {
+                    if AutoScrollLiveProbe.enabled {
+                        AutoScrollReaderProbe(messageID: m.id)
+                    }
+                    if AutoScrollLiveProbe.enabled, m.id == chat.messages.last?.id {
+                        AutoScrollBottomProbe(lastRowID: m.id)
+                    }
+                }
+        }
+        }
+    }
+
+    /// A run click in the settled document: a plain click toggles the run in place; a window key (the
+    /// "Show all N in a window" link, TranscriptDoc.windowKey) opens the bounded reader for that run.
+    private func settledRunClick(_ id: UUID, messages: [CommandemChat.ChatMessage], marker: Date?) {
+        if let rows = TranscriptDoc.legacyWindowRows(id, messages: messages, newMarker: marker) {
+            let record = TranscriptDoc.runClickTarget(id, messages: messages)
+            if let fragment = SavedToolDetails.Fragment(messages: rows, initialRecordID: record) {
+                savedToolDetails = fragment
+            } else { savedToolDetailsUnavailable = true }
+            return
+        }
+        docExpandedRuns = TranscriptDoc.togglingRunExpansion(id, messages: messages, newMarker: marker,
+                                                             expandedRuns: docExpandedRuns)
+    }
+
+    private func toggleDocFold(_ id: UUID) {
+        if docExpanded.contains(id) { docExpanded.remove(id) } else { docExpanded.insert(id) }
+    }
+
+    private func toggleTailRun(_ id: UUID, run: [CommandemChat.ChatMessage]) {
+        docExpandedRuns = TranscriptDoc.togglingRunExpansion(id, messages: run, newMarker: nil,
+                                                             expandedRuns: docExpandedRuns)
+    }
+
+    /// What StreamingTail needs to draw the live Timeline: how many trailing rows are its run, and the
+    /// transcript-owned expansion state (so a run keeps its state when it ages out of the leaf).
+    private func liveTimeline(_ displayed: [CommandemChat.ChatMessage], split: Int,
+                              boundaryIdx: Int?) -> StreamingTail.Timeline {
+        .init(bubbleColorName: bubbleColorName, density: look.densityScale,
+              trailing: Self.trailingThinkingCount(displayed, split: split, boundary: boundaryIdx),
+              expanded: docExpanded, expandedRuns: docExpandedRuns,
+              onToggleFold: { toggleDocFold($0) },
+              onToggleRun: { id, run in toggleTailRun(id, run: run) })
     }
 
     // fastFirstPaint clamps the FIRST painted frame after a project switch to
@@ -1507,11 +1771,13 @@ struct ChatTranscriptView: View, Equatable {
     // away); the floating "Latest" button re-pins. Fresh per project via the
     // transcript's .id(project) identity.
     @State private var atBottom = true
+    // Find and the explicit Latest wrapper already own their scroll target.
+    @State private var readingExitHasScrollRoute = false
     // Guards the atBottom feedback loop (see setAtBottom). Wall-clock of the
     // last accepted flip; a reversal inside the window is ignored.
     @State private var atBottomChangedAt = Date.distantPast
-    // The real enclosing NSScrollView, resolved by the chatBottom sentinel's
-    // EnclosingScrollViewReader (Mission 658 task 1). A follow drives this
+    // The real enclosing NSScrollView, resolved by the inside-scroll stack's
+    // persistent EnclosingScrollViewReader (Mission 658 task 1). A follow drives this
     // directly -- the document renderer's own reliable mechanism -- so a
     // bounded re-assert schedule can converge on the TRUE bottom even when a
     // single ScrollViewProxy.scrollTo call lands short against a lazy
@@ -1614,28 +1880,39 @@ struct ChatTranscriptView: View, Equatable {
     private func reassertBottom(_ proxy: ScrollViewProxy, openingConversation: Bool) {
         let handle = scrollHandle
         let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
-        guard delivery.permitted else { return }
+        let observationID = FallbackScrollConverge.observationID()
+        let permitted = delivery.permitted
+        FallbackScrollConverge.observe("reassert_requested", id: observationID, handle: handle, permitted: permitted)
+        guard permitted else { return }
         Task { @MainActor in
-            guard delivery.permitted else { return }
+            let permitted = delivery.permitted
+            FallbackScrollConverge.observe("task_entered", id: observationID, handle: handle, permitted: permitted)
+            guard permitted else { return }
             DeferredChatFollow.deliver(openingConversation: openingConversation) {
                 guard delivery.permitted else { return }
                 AutoScrollLiveProbe.didDeliverAutomaticFollow("task")
                 AutoScrollLiveProbe.traceAutomaticFollow("count-task") {
+                    FallbackScrollConverge.observe("task_proxy_before", id: observationID, handle: handle, permitted: delivery.permitted)
                     proxy.scrollTo("chatBottom", anchor: .bottom)
+                    FallbackScrollConverge.observe("task_proxy_after", id: observationID, handle: handle, permitted: delivery.permitted)
                 }
             }
         }
         DispatchQueue.main.async {
-            guard delivery.permitted else { return }
+            let permitted = delivery.permitted
+            FallbackScrollConverge.observe("main_queue_entered", id: observationID, handle: handle, permitted: permitted)
+            guard permitted else { return }
             DeferredChatFollow.deliver(openingConversation: openingConversation) {
                 guard delivery.permitted else { return }
                 AutoScrollLiveProbe.didDeliverAutomaticFollow("main-queue")
                 AutoScrollLiveProbe.traceAutomaticFollow("count-main-queue") {
+                    FallbackScrollConverge.observe("main_queue_proxy_before", id: observationID, handle: handle, permitted: delivery.permitted)
                     proxy.scrollTo("chatBottom", anchor: .bottom)
+                    FallbackScrollConverge.observe("main_queue_proxy_after", id: observationID, handle: handle, permitted: delivery.permitted)
                 }
             }
         }
-        FallbackScrollConverge.schedule(handle) {
+        FallbackScrollConverge.schedule(handle, observationID: observationID) {
             delivery.permitted && (openingConversation || ChatAutoScrollPrefs.mode() != .never)
         }
         AutoScrollLiveProbe.didQueueAutomaticFollow()
@@ -1658,7 +1935,13 @@ struct ChatTranscriptView: View, Equatable {
 
     private func jumpToLatest(_ proxy: ScrollViewProxy) {
         let wasBrowsing = history?.isBrowsing == true
+        let observationID = FallbackScrollConverge.observationID()
+        FallbackScrollConverge.observe(wasBrowsing ? "latest_reading_entry" : "latest_live_entry",
+                                      id: observationID, handle: scrollHandle)
+        if wasBrowsing { readingExitHasScrollRoute = true }
         leaveSavedHistory()
+        FallbackScrollConverge.observe("latest_after_leave", id: observationID, handle: scrollHandle,
+                                      permitted: ChatHistoryTranscriptDelivery(historyNavigation).permitted)
         setAtBottom(true)
         if wasBrowsing {
             // The current-live branch must first replace the reading document.
@@ -1698,6 +1981,13 @@ struct ChatTranscriptView: View, Equatable {
     }
 
     var body: some View {
+        // The document-built blocks (the settled document, the live tail's fragment hosts) reach the pane's
+        // row actions through the environment: the transcript expression below sits at the type checker's
+        // ceiling, and one more argument inside it does not compile.
+        transcript.environment(\.transcriptRowActions, actions)
+    }
+
+    private var transcript: some View {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
         let _ = SwitchProbe.markBody(project)
         let browsing = history?.isBrowsing == true
@@ -1786,8 +2076,9 @@ struct ChatTranscriptView: View, Equatable {
                     // the same displayed window is drawn. Dividers ("New",
                     // resumed-session) that fall inside the doc are rendered
                     // BY the doc with the same placement logic.
+                    let boundaryIdx = Self.firstNewBoundary(displayed, marker: newMarkerTS)
                     let split = ChatHistoryTranscriptPolicy.settledCount(browsing: browsing,
-                        count: displayed.count, latest: Self.settledSplit(displayed))
+                        count: displayed.count, latest: Self.settledSplit(displayed, boundary: boundaryIdx, expanded: docExpanded))
                     if split > 0 {
                         let runMessages = Array(displayed.prefix(split))
                         let runGeneration = chat.generation
@@ -1808,15 +2099,7 @@ struct ChatTranscriptView: View, Equatable {
                                           onToggleRun: { id in
                                               guard chat.generation == runGeneration, chat.sessionID == runSession,
                                                     history?.bindingID == runPresentation else { return }
-                                              if let rows = TranscriptDoc.savedRunDetailsMessages(id, messages: runMessages, newMarker: runMarker) {
-                                                  if let fragment = SavedToolDetails.Fragment(messages: rows, initialRecordID: id) {
-                                                      savedToolDetails = fragment
-                                                  } else { savedToolDetailsUnavailable = true }
-                                                  return
-                                              }
-                                              docExpandedRuns = TranscriptDoc.togglingRunExpansion(id,
-                                                  messages: Array(displayed.prefix(split)),
-                                                  newMarker: newMarkerTS, expandedRuns: docExpandedRuns)
+                                              settledRunClick(id, messages: runMessages, marker: runMarker)
                                           },
                                           // Route the doc's filename link through the
                                           // SAME action the hover bar's "open" uses, so
@@ -1843,13 +2126,18 @@ struct ChatTranscriptView: View, Equatable {
                                           },
                                           historyUnfoldToolRuns: browsing && !(history?.preservesFoldedRuns ?? false),
                                           historyReadingReserve: browsing ? history?.readingReserve : nil,
-                                          historyLeadingInset: hiddenCount == 0 ? Space.md : 0)
+                                          historyLeadingInset: hiddenCount == 0 ? Space.md : 0,
+                                          continuesInLiveTail: split < displayed.count)
                             // This is the actual proxy-owning scope. Reuse the
                             // existing explicit Latest policy and bottom target.
                             .environment(\.chatHistoryContextMenuRoutes,
                                 historyMenuRoutes(using: proxy))
                             .id(history?.bindingID)
                             .id("settledDoc")
+                            // Match the tail hosts: keep native bottom-edge paint room without adding
+                            // that paint allowance to the inter-message slot. Reading/whole Doc is unchanged.
+                            .padding(.bottom, split < displayed.count
+                                ? -ceil(TranscriptFragmentHost.bottomRoom(density: look.densityScale)) : 0)
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams
                         // inside its own slice).
@@ -1875,7 +2163,6 @@ struct ChatTranscriptView: View, Equatable {
                     // profile (sizeThatFits/placeChildren) showed as the dominant
                     // switch-lag cost. Per-row `.equatable()` skips the unchanged
                     // rows on a streaming re-eval.
-                    let boundaryIdx = Self.firstNewBoundary(displayed, marker: newMarkerTS)
                     ForEach(Array(displayed.enumerated().dropFirst(split)), id: \.element.id) { idx, m in
                         if idx == boundaryIdx, idx >= split {
                             // "New" divider: where this project's unseen
@@ -1891,35 +2178,8 @@ struct ChatTranscriptView: View, Equatable {
                             .padding(.vertical, Space.xs)
                             .accessibilityLabel("New messages below")
                         }
-                        ChatMessageRow(message: m,
-                                       bubbleColorName: bubbleColorName,
-                                       fontDesignName: fontDesignName,
-                                       fontSizeName: fontSizeName,
-                                       densityName: densityName,
-                                       busy: busy,
-                                       toolExpanded: expandedTools.contains(m.id),
-                                       userIndex: userIdx[m.id],
-                                       contextTurn: m.role == "user" && !m.historical && !m.queued
-                                           ? userIdx[m.id].map { max(1, $0 - historicalUserCount) }
-                                           : nil,
-                                       // Header on the FIRST message of each
-                                       // speaker group (same rule as the doc's
-                                       // `grouped`), gated on the pref + skipped
-                                       // right after the "New" divider.
-                                       showSenderHeader: showSender
-                                           && (idx == 0 || idx == boundaryIdx
-                                               || !TranscriptDoc.continuesPrevious(displayed[idx - 1], m)),
-                                       actions: actions)
-                            .equatable()
-                            .id(m.id)
-                            .background {
-                                if AutoScrollLiveProbe.enabled {
-                                    AutoScrollReaderProbe(messageID: m.id)
-                                }
-                                if AutoScrollLiveProbe.enabled, m.id == chat.messages.last?.id {
-                                    AutoScrollBottomProbe(lastRowID: m.id)
-                                }
-                            }
+                        tailRow(idx, m, displayed: displayed, split: split, boundaryIdx: boundaryIdx, busy: busy,
+                                userIdx: userIdx, historicalUserCount: historicalUserCount, browsing: browsing)
                         if m.historical,
                            idx + 1 < displayed.count,
                            !displayed[idx + 1].historical {
@@ -1940,7 +2200,8 @@ struct ChatTranscriptView: View, Equatable {
                     if !browsing {
                         StreamingTail(chat: chat,
                                       fontDesignName: fontDesignName,
-                                      fontSizeName: fontSizeName)
+                                      fontSizeName: fontSizeName,
+                                      timeline: liveTimeline(displayed, split: split, boundaryIdx: boundaryIdx))
                         // Bottom sentinel: its presence in the lazy container's
                         // realized window IS the at-bottom signal (the classic
                         // technique; no scroll-geometry API on macOS 14). Also
@@ -1955,11 +2216,6 @@ struct ChatTranscriptView: View, Equatable {
                             .background {
                                 if AutoScrollLiveProbe.enabled { AutoScrollBottomProbe(isSentinel: true) }
                             }
-                            // Resolve SwiftUI's internal NSScrollView here (inside
-                            // the LazyVStack, where enclosingScrollView is defined)
-                            // so the bounded reassert schedule can drive it
-                            // directly (Mission 658 task 1).
-                            .background(EnclosingScrollViewReader { scrollHandle.scroll = $0 })
                             .onAppear {
                                 let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
                                 guard delivery.permitted else { return }
@@ -1979,6 +2235,11 @@ struct ChatTranscriptView: View, Equatable {
                     // visible.
                 }
                 .padding(Space.md)
+                // The native follow port must survive reading mode and a lazy
+                // bottom that has not realized yet. Keep the SAME resolver on
+                // the persistent inside-scroll content, rather than on the
+                // latest-only sentinel that reading removes from the tree.
+                .background(EnclosingScrollViewReader { scrollHandle.scroll = $0 })
             }
             .sheet(item: $savedToolDetails) { SavedToolDetailsView(fragment: $0) }
             .alert("Saved details unavailable", isPresented: $savedToolDetailsUnavailable) {
@@ -2057,9 +2318,22 @@ struct ChatTranscriptView: View, Equatable {
                         historyNavigation: historyNavigation)
                 }
             }
+            .onChange(of: browsing) { reading in
+                if reading { readingExitHasScrollRoute = false; return }
+                if readingExitHasScrollRoute { readingExitHasScrollRoute = false; return }
+                guard let history, history.isAvailable, !history.isBrowsing else { return }
+                let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
+                guard delivery.permitted else { return }
+                // Controller and owned-bottom exits also replace a large lazy
+                // reading document. Converge just as the explicit Latest route
+                // does, including its existing navigation rule in Never mode.
+                setAtBottom(true)
+                reassertBottom(proxy, openingConversation: true)
+            }
             .onChange(of: findScrollTarget) { target in
                 guard let target else { return }
                 let wasBrowsing = history?.isBrowsing == true
+                if wasBrowsing { readingExitHasScrollRoute = true }
                 leaveSavedHistory()
                 let delivery = ChatHistoryTranscriptDelivery(historyNavigation)
                 guard delivery.permitted else { return }
@@ -2069,7 +2343,8 @@ struct ChatTranscriptView: View, Equatable {
                 // TranscriptDoc's header).
                 let displayed = Self.displayedMessages(messages: chat.messages,
                                                        showAll: showAllHistory)
-                let split = Self.settledSplit(displayed)
+                let split = Self.settledSplit(displayed,
+                    boundary: Self.firstNewBoundary(displayed, marker: newMarkerTS), expanded: docExpanded)
                 let inDoc = displayed.prefix(split).contains { $0.id == target }
                 let deliver = {
                     guard delivery.permitted else { return }
@@ -2242,7 +2517,17 @@ extension ChatPaneView {
             },
             resumeLatest: chatNamespace == project ? nil : { resumeLatestSession() },
             onOptionsSelectionChanged: { applyOptionsSelection($0) },
-            openSenderTab: { openSenderTab($0) })
+            openSenderTab: { openSenderTab($0) },
+            openFileRef: { ref in
+                NoteFileRefs.open(ref, project: project, model: model, paneKey: chatNamespace)
+            },
+            projectRoot: model.projects.first(where: { $0.name == project })?.workingDir,
+            prefixComposer: { prefix in
+                // Never replace a draft in progress: the prefix goes in front of it (ComposerPrefill).
+                draft = ComposerPrefill.prefixed(prefix, draft: draft)
+                composerFocusNonce += 1
+            },
+            flash: { model.flash($0) })
     }
 
     /// Select the sender's tab (the card header link). Same pane or another

@@ -132,6 +132,11 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             // preference and renders only the long-exchange fixture.
             if ProcessInfo.processInfo.environment["COMMANDEM_CHATLOOK"] == "1" {
                 Snapshot.renderChatLooks(into: dir)
+            } else if let cohort = ProcessInfo.processInfo.environment["COMMANDEM_NOTELOOK"],
+                      cohort == "cohort" || cohort == "tail-vs-document" {
+                Snapshot.renderChatLookCohort(into: dir, tailComparisonOnly: cohort == "tail-vs-document")
+            } else if let kind = ProcessInfo.processInfo.environment["COMMANDEM_NOTELOOK"], !kind.isEmpty {
+                Snapshot.renderNoteLooks(into: dir, kind: kind)
             } else {
                 Snapshot.renderAll(into: dir)
             }
@@ -2192,6 +2197,7 @@ enum Snapshot {
         renderShortChatOptionsSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
+        renderChatLookCohort(into: dir)
         renderMascotPersonaSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
         renderChatTabPersonaGeminiSamples(into: dir)

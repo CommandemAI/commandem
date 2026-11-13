@@ -44,6 +44,8 @@ final class TranscriptToolRunTests: XCTestCase {
     }
 
     func testThinkingRowShowsContentAndExpandsLongThoughts() {
+        // The LEGACY row (`ThinkLookVariant.today`); the Timeline's counterparts are in ThinkingTimelineExpansionTests.
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         // Owner: "i want to SEE the thinking messages displayed" -- a short
         // thought renders WHOLE, no arrow, nothing hidden.
         let think = msg("thinking", "the user wants X, so I should check Y first")
@@ -90,6 +92,14 @@ final class TranscriptToolRunTests: XCTestCase {
         XCTAssertEqual(ThinkingPresentation.text("unclosed **marker"),
                        "unclosed **marker", "incomplete Markdown remains visible")
 
+        // The Timeline (shipped): every provider-authored update is visible, markers stripped, on one step.
+        let timeline = TranscriptDoc.build([msg("user", "go"), msg("thinking", stored), msg("assistant", "ok")],
+            style: style, newMarker: nil, policy: .init(canRetry: false, expanded: [], expandedTools: [])).string
+        XCTAssertTrue(timeline.contains("Inspecting the parser \u{00B7} Designing the fix"), timeline)
+        XCTAssertFalse(timeline.contains("**"), "the Timeline hides Markdown delimiters too")
+
+        // The LEGACY row (`ThinkLookVariant.today`): bulleted, italic.
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         let thought = msg("thinking", stored)
         let rendered = TranscriptDoc.build(
             [msg("user", "go"), thought, msg("assistant", "ok")],
@@ -616,6 +626,8 @@ extension TranscriptToolRunTests {
     // "N steps" until expanded.
     @MainActor
     func testRealisticMixedCodexHistoryDoesNotBuryRealMessages() {
+        // Pins the LEGACY look: the retained-inline-key refusal is the window-route policy (owner decision 2026-11-13).
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         let token = "gAAAAABq42Nh" + String(repeating: "Q", count: 120)
         let heredoc = "text(await tools.exec_command({cmd:\"python3 - <<'EOF'\n"
             + String(repeating: "print('line')\n", count: 200) + "EOF\"}))"
@@ -669,6 +681,43 @@ extension TranscriptToolRunTests {
         let detail = detailRows.flatMap { SavedToolDetails.Fragment(messages: $0, initialRecordID: firstToolCall.id) }
         XCTAssertTrue(detail?.records.contains { $0.summary.contains("Encrypted agent message") } == true)
         XCTAssertFalse(detail?.records.contains { ($0.excerpt ?? "").contains(token) } == true)
+    }
+
+    @MainActor
+    func testShippedCollapsedMixedCodexHistoryDoesNotBuryRealMessages() {
+        let priorThink = HarnessLookSwitch.think
+        HarnessLookSwitch.think = .shipped; defer { HarnessLookSwitch.think = priorThink }
+        let token = "gAAAAABq42Nh" + String(repeating: "Q", count: 120)
+        let heredoc = "text(await tools.exec_command({cmd:\"python3 - <<'EOF'\n"
+            + String(repeating: "print('line')\n", count: 200) + "EOF\"}))"
+        let messages: [CommandemChat.ChatMessage] = [
+            msg("user", "please reconcile the queue and report back"),
+            emptyThinking(), emptyThinking(), emptyThinking(),
+            historyActivity("tool_call", toolName: "exec", toolInput: heredoc),
+            historyActivity("tool_output", text: #"{"chunk_id":1,"exit_code":0,"output":"done\nmore"}"#),
+            emptyThinking(),
+            historyActivity("tool_call", toolName: "send_message",
+                toolInput: #"{"target":"queue_reconcile","message":"\#(token)"}"#),
+            historyActivity("tool_output", text: #"{"chunk_id":2,"output":"ack"}"#),
+            msg("assistant", "Reconciled the queue; 12 stale entries were removed."),
+            msg("user", "thanks, anything else to flag?"),
+            msg("assistant", "No, everything else checked out clean."),
+        ]
+        let doc = TranscriptDoc.build(messages, style: style, newMarker: nil,
+                                      policy: .init(canRetry: false, expanded: [], expandedTools: []))
+        let text = doc.string
+        XCTAssertTrue(text.contains("Reconciled the queue; 12 stale entries were removed."))
+        XCTAssertTrue(text.contains("No, everything else checked out clean."))
+        XCTAssertFalse(text.contains("This source record contains no display text."))
+        XCTAssertFalse(text.contains(token), "the Fernet token must never appear, folded or not")
+        XCTAssertFalse(text.contains("gAAAAA"))
+        XCTAssertFalse(text.contains("print('line')"), "the heredoc body stays collapsed by default")
+        XCTAssertFalse(text.contains("Saved tool call: exec"))
+        XCTAssertFalse(text.contains("Saved tool output"))
+        XCTAssertFalse(text.contains("Encrypted agent message to queue_reconcile"))
+        XCTAssertTrue(text.contains("saved step"), "the tool records fold into a saved-steps summary: " + text)
+        XCTAssertTrue(text.contains("Show steps"), "the shipped summary offers Show steps: " + text)
+        XCTAssertTrue(text.contains("reasoning step"), "the reasoning records fold into a summary: " + text)
     }
 
     // The literal owner trigger, isolated: a resumed Codex chat's PAGED
@@ -742,10 +791,51 @@ extension TranscriptToolRunTests {
                       "the real narration/answer stays visible, never folded")
     }
 
+    // The shipped counterparts of the two legacy tests around this one: a saved run expands IN PLACE, in
+    // plain text (no literal asterisks), an encrypted payload stays a summary and its token never prints,
+    // and a heredoc body never prints either (one capped line per record).
+    @MainActor
+    func testShippedSavedRunsExpandInPlaceInPlainTextAndNeverPrintSecretsOrBodies() {
+        let run = [historyActivity("thinking", text: "**Checking source documentation**"),
+                   historyActivity("thinking", text: "**Checking SSH alias configuration**")]
+        let reasoning = [msg("user", "go")] + run + [msg("assistant", "done")]
+        let open = TranscriptDoc.build(reasoning, style: style, newMarker: nil,
+            policy: .init(canRetry: false, expanded: [], expandedTools: [], expandedRuns: [run[0].id])).string
+        XCTAssertTrue(open.contains("Saved reasoning"))
+        XCTAssertTrue(open.contains("Checking source documentation") && open.contains("Checking SSH alias configuration"))
+        XCTAssertFalse(open.contains("**"), "markdown bold markers never show literally")
+
+        let token = "gAAAAABq42Nh" + String(repeating: "Q", count: 120)
+        let heredoc = "text(await tools.exec_command({cmd:\"python3 - <<'EOF'\n"
+            + String(repeating: "print('line')\n", count: 200) + "EOF\"}))"
+        let call = historyActivity("tool_call", toolName: "exec", toolInput: heredoc)
+        let tools: [CommandemChat.ChatMessage] = [
+            msg("user", "please reconcile the queue"), call,
+            historyActivity("tool_output", text: #"{"chunk_id":1,"exit_code":0,"output":"done\nmore"}"#),
+            historyActivity("tool_call", toolName: "send_message",
+                toolInput: #"{"target":"queue_reconcile","message":"\#(token)"}"#),
+            historyActivity("tool_output", text: #"{"chunk_id":2,"output":"ack"}"#),
+            msg("assistant", "Reconciled the queue."),
+        ]
+        let expanded = TranscriptDoc.build(tools, style: style, newMarker: nil,
+            policy: .init(canRetry: false, expanded: [], expandedTools: [], expandedRuns: [call.id])).string
+        XCTAssertTrue(expanded.contains("Saved steps"), expanded)
+        XCTAssertTrue(expanded.contains("Encrypted agent message to queue_reconcile"), "the per-call summary shows once expanded")
+        XCTAssertFalse(expanded.contains(token), "the Fernet token must never appear, folded or not")
+        XCTAssertFalse(expanded.contains("gAAAAA"))
+        XCTAssertLessThanOrEqual(expanded.components(separatedBy: "print('line')").count - 1, 12,
+                                 "one capped line per record: the heredoc body is not dumped")
+        XCTAssertTrue(expanded.contains("Reconciled the queue."))
+        XCTAssertTrue(expanded.contains("in a window"), "the reader stays the route to the full records")
+    }
+
     // Saved reasoning uses the same bounded details resource, while its main
     // document header remains compact and live thinking keeps inline expansion.
     @MainActor
     func testSavedReadableThinkingDetailsShowsPlainTextNotLiteralAsterisks() {
+        // Pins the LEGACY look (owner decision 2026-11-13: saved runs expand in place, live thinking is a
+        // timeline). The window route and the old thinking groups remain under HarnessLookSwitch.think == .today.
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         let run = [historyActivity("thinking", text: "**Checking source documentation**"),
                    historyActivity("thinking", text: "**Checking SSH alias configuration**")]
         let messages = [msg("user", "go")] + run + [msg("assistant", "done")]

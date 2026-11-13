@@ -74,7 +74,7 @@ enum ChatMessageMenu {
     static func perform(_ action: Action, message: CommandemChat.ChatMessage,
                         contextTurn: Int?, actions: ChatRowActions) {
         switch action {
-        case .copy: actions.copy(message.text)
+        case .copy: actions.copy(OperatorNoteCard.readableCopy(message))
         case .reply: actions.reply(message.text)
         case .readAloud: actions.readAloud?(message.text)
         case .inspectContext:

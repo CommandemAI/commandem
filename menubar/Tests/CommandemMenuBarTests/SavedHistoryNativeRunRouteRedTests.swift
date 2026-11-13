@@ -84,12 +84,19 @@ final class SavedHistoryNativeRunRouteRedTests: XCTestCase {
         XCTAssertEqual(owner.historyMessageIDs,messages.map(\.id))
         XCTAssertEqual(Set(owner.ranges.keys),Set(messages.map(\.id)))
         if saved {
-            XCTAssertFalse(painted.contains("OWNED_NATIVE_ROUTE_INPUT"),"SAVED_NATIVE_ROUTE_EXPANDED_SOURCE_BODIES_INLINE")
+            // Owner decision 2026-11-13: saved steps expand IN the chat. What this test protects is unchanged:
+            // a click must never paint four hundred source bodies. It now paints a bounded preview (inside
+            // the folded run's reading allowance) and a link to the bounded reader for the rest.
+            let bodies=painted.components(separatedBy:"OWNED_NATIVE_ROUTE_INPUT").count-1
+            XCTAssertGreaterThan(bodies,0,"SAVED_NATIVE_ROUTE_DID_NOT_EXPAND_IN_PLACE")
+            XCTAssertLessThanOrEqual(bodies,NoteLookCaps.savedInlineRecords,"SAVED_NATIVE_ROUTE_EXPANDED_SOURCE_BODIES_INLINE")
+            XCTAssertTrue(painted.contains("in a window"),"SAVED_NATIVE_ROUTE_LOST_THE_READER")
             XCTAssertLessThanOrEqual(painted.utf8.count,12_000,"SAVED_NATIVE_ROUTE_EXCEEDED_MAIN_DOCUMENT_BUDGET")
+            XCTAssertNotNil(ChatHistoryViewport.sealNativeBody(try XCTUnwrap(text.textStorage)),"SAVED_NATIVE_ROUTE_EXPANSION_BROKE_THE_SEAL")
         } else {
             XCTAssertTrue(painted.contains("OWNED_NATIVE_ROUTE_INPUT"),"LIVE_INLINE_EXPANSION_WAS_DISABLED")
         }
     }
-    func testActualSavedGroupClickCannotExpandFourHundredSourceBodiesInline() throws { try deliver(saved:true) }
+    func testActualSavedGroupClickExpandsABoundedPreviewNeverFourHundredSourceBodies() throws { try deliver(saved:true) }
     func testActualLiveGroupClickRetainsOrdinaryInlineExpansion() throws { try deliver(saved:false) }
 }

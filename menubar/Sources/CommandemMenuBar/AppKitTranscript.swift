@@ -544,7 +544,25 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 else { expandedTools.insert(id) }
                 rebuild?()
                 return true
+            case "thinkall":
+                // "N earlier steps" of an opened thinking timeline (the fold set, under the run's own key).
+                let key = TranscriptDoc.allStepsKey(id)
+                if expanded.contains(key) { expanded.remove(key) } else { expanded.insert(key) }
+                rebuild?()
+                return true
+            case "toolrunwindow":
+                // Harness variants: the bounded reader window for the FULL saved run.
+                if let rows = TranscriptDoc.savedRunDetailsMessages(id, messages: paintedMessages, newMarker: paintedMarker) {
+                    paintedSavedActivityCallback?(rows, id)
+                }
+                return true
             case "toolrun":
+                if HarnessLookSwitch.think != .today {
+                    // Inline expansion (harness): in-memory per-turn state, no preference write.
+                    if expandedRuns.contains(id) { expandedRuns.remove(id) } else { expandedRuns.insert(id) }
+                    rebuild?()
+                    return true
+                }
                 if let rows = TranscriptDoc.savedRunDetailsMessages(id, messages: paintedMessages, newMarker: paintedMarker) {
                     paintedSavedActivityCallback?(rows, id)
                     return true // no inline saved expansion or external URL fallback
@@ -562,7 +580,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             guard let a = actions, let m = message(id) else { return false }
             switch action {
             case "copy":
-                a.copy(m.text)
+                a.copy(OperatorNoteCard.readableCopy(m))
                 flashCopied()
             case "share":
                 guard let s = a.share else { return false }
@@ -576,6 +594,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 guard let card = OperatorNoteCard.card(for: m), card.replyCommand != nil
                 else { return false }
                 a.copyToComposer(card.replyDraft)
+            case "notecopy":
+                guard let card = OperatorNoteCard.card(for: m), let command = card.replyCommand else { return false }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(command, forType: .string)
+                flashCopiedPublic()
             case "notetab":
                 // Resolved at click time: only a tab that is open right now.
                 guard let tab = MainActor.assumeIsolated({ OperatorNoteSender.resolve(for: m)?.tab }),
@@ -647,6 +670,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // than routed to the pane, because copying is this view's business
             // and a pane round trip would re-render it (the same reasoning the
             // expansion toggles are handled locally).
+            if url.scheme == "commandem-chat", url.host == "fileref",
+               let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
+               let ref = TranscriptDoc.copyPayload(i) {
+                // A file reference in a note: resolved inside the project at click time.
+                actions?.openFileRef?(ref) // the one opener that checks the project boundary
+                return true
+            }
             if url.scheme == "commandem-chat", url.host == "copyblock",
                let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? ""),
                let payload = TranscriptDoc.copyPayload(i) {
@@ -734,12 +764,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // Local Markdown links belong to the pane's file-opening policy.
             // Returning false for a scheme-less /path sends it to macOS and
             // produces "The application can't be opened" instead of a preview.
-            if let actions,
-               FileLinkOpen.routeMarkdownURL(url, open: actions.openFile) {
-                return true
-            }
-            guard let hit = TranscriptDoc.parseLink(url) else { return false }
-            return dispatch(hit.action, id: hit.id)
+            if let hit = TranscriptDoc.parseLink(url) { return dispatch(hit.action, id: hit.id) }
+            // Every other link: the transcript's one choke point (never AppKit's default open).
+            return TranscriptLinkRouter.activate(url, openPath: actions?.openFile, flash: actions?.flash)
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }

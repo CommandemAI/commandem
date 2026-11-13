@@ -250,6 +250,11 @@ struct ChatPaneView: View {
               measure: transcriptMeasure, columnRaw: transcriptColumnRaw,
               colourRaw: transcriptColourRaw)
     }
+    /// The composer's top edge, in the chat look's own tone (a computed property: the pane body is at the
+    /// type checker's ceiling).
+    private var composerEdge: TranscriptComposerEdge {
+        TranscriptComposerEdge(palette: transcriptLook.colour == .off ? nil : transcriptPalette)
+    }
     /// Colour tokens for the live rows, resolved for this pane's appearance.
     var transcriptPalette: TranscriptPalette {
         _ = paneThemeGeneration
@@ -1763,7 +1768,7 @@ struct ChatPaneView: View {
                 boundedHistoryTranscript
             }
 
-            Divider()
+            composerEdge
             ChatSpeechTurnDriver(chat: chat, project: project, loopArmed: $spokenTurnLoop) {
                 spokenListenTrigger &+= 1
             }

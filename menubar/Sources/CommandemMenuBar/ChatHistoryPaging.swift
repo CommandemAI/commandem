@@ -415,8 +415,28 @@ final class ChatHistoryPaging {
         case .success(let selection):
             publishWindow(selection, viewport: viewport)
             if expectedRestore == nil { finishIntent() }
-        case .failure(let rejection): finishIntent(); publish(status: .selectorRefused(rejection))
+        case .failure(let rejection):
+            Self.noteRefusal("newer window not installed", rejection)
+            finishIntent(); publish(status: .selectorRefused(rejection))
         }
+    }
+
+    /// The last selector refusal, as one line (the rejection and HistoryReadingWindow's numbers).
+    nonisolated(unsafe) static var lastRefusalForDiagnostics = ""
+    /// The statuses published lately, newest last: status names and response phases only, never content.
+    /// A page that is fetched and not installed leaves its reason here (a selector refusal is one of
+    /// several ways out of `finish`; the others publish a status and nothing else).
+    nonisolated(unsafe) static var statusTrailForDiagnostics: [String] = []
+
+    static func noteStatus(_ entry: String) {
+        statusTrailForDiagnostics.append(entry)
+        if statusTrailForDiagnostics.count > 32 { statusTrailForDiagnostics.removeFirst(16) }
+    }
+
+    static func noteRefusal(_ what: String, _ rejection: Window.Rejection) {
+        let line = "\(what): selector refused \(rejection) (\(Window.lastDiagnostics.summary))"
+        lastRefusalForDiagnostics = line
+        NSLog("commandem-history: %@", line)
     }
 
     // Exact native completion receipt. A failed Oracle criterion is a failure,
@@ -531,6 +551,7 @@ final class ChatHistoryPaging {
         // Pass through each original predicate at its original short-circuit
         // position. No repeated scope/native measurement or extra layout.
         func recordResponse(_ phase: String, viewport: Viewport? = nil) {
+            Self.noteStatus("response=" + phase)
             responseQualificationForTesting = [
                 "phase=\(phase)", "batchPub=\(batch.token.publication)",
                 "requestPub=\(token.publication)", "batchInteraction=\(batch.token.interaction)",
@@ -712,6 +733,9 @@ final class ChatHistoryPaging {
                 publishWindow(selected, viewport: viewport, bodyLimited: bodyLimited,
                               sourceLimited: sourceLimited)
             case .failure(let rejection):
+                // The page was fetched and cached, and the reader did not move. Say so, with the numbers
+                // that decided it (never content): this path used to be silent.
+                Self.noteRefusal("older page fetched but not installed", rejection)
                 publish(bodyLimited: bodyLimited, sourceLimited: sourceLimited,
                         status: .selectorRefused(rejection))
             }
@@ -924,6 +948,7 @@ final class ChatHistoryPaging {
                          ids: [UUID]? = nil, anchor: UUID? = nil,
                          bodyLimited: Bool? = nil, sourceLimited: Bool? = nil,
                          status: Status, advancePublication: Bool = false) {
+        Self.noteStatus("status=\(status)" + (selection.map { " window=\($0.ids.count) cost=\($0.cost)" } ?? ""))
         let token = Window.Token(presentation: batch.token.presentation,
             publication: batch.token.publication &+ (advancePublication ? 1 : 0),
             interaction: batch.token.interaction)
@@ -940,6 +965,10 @@ final class ChatHistoryPaging {
         publicationSequence += 1
         let next = publicationSequence // never reuse a refused target token
         guard preparePublication(viewport, selection.ids, next) else {
+            // A selected window the native side would not take: named, with the selector's numbers.
+            let line = "window selected but publication refused (\(Window.lastDiagnostics.summary))"
+            Self.lastRefusalForDiagnostics = line
+            NSLog("commandem-history: %@", line)
             publish(bodyLimited: bodyLimited, sourceLimited: sourceLimited, status: .publicationRefused)
             return
         }

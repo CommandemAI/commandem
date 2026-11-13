@@ -20,15 +20,69 @@ struct StreamingTail: View {
     let fontDesignName: String
     let fontSizeName: String
 
+    /// What the transcript hands this leaf for the live Timeline. `trailing` is how many rows at the end
+    /// of the transcript are the thinking run this leaf draws (the transcript skips them); the expansion
+    /// state is the transcript's, passed by value.
+    struct Timeline {
+        var bubbleColorName = "Blue"
+        /// The look's density, for the row spacing the hosted block cancels.
+        var density: CGFloat = 1
+        var trailing = 0
+        var expanded: Set<UUID> = []
+        var expandedRuns: Set<UUID> = []
+        var onToggleFold: ((UUID) -> Void)? = nil
+        var onToggleRun: ((UUID, [CommandemChat.ChatMessage]) -> Void)? = nil
+    }
+    var timeline = Timeline()
+
+    /// The rows of the live Timeline: the transcript's trailing thinking run, then the thought in progress
+    /// as its latest step (under a fixed id, tail-capped like every live text). Pure, for tests.
+    static func timelineRun(settled: [CommandemChat.ChatMessage], thinking: String,
+                            provider: String) -> [CommandemChat.ChatMessage] {
+        // Only an unbroken run of thinking rows: a stale count can never pull another row in.
+        var run = Array(settled.reversed().prefix(while: { $0.role == "thinking" }).reversed())
+        if !thinking.isEmpty {
+            let readable = CommandemChat.readableThinkingText(thinking, provider: provider)
+            var step = CommandemChat.ChatMessage(role: "thinking", text: String(LiveTextCap.tail(readable).shown))
+            step.id = TranscriptDoc.streamingStepID
+            step.timestamp = Date(timeIntervalSince1970: 0)
+            run.append(step)
+        }
+        return run
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatStreamingTail")
-        if !chat.thinking.isEmpty, ChatAppearancePrefs.showThinking {
-            ChatThinkingIndicator(text: chat.thinking, provider: chat.thinkingProvider)
-                .equatable()
-                .id("thinking")
-                .background {
-                    if AutoScrollLiveProbe.enabled { AutoScrollThinkingProbe() }
-                }
+        if HarnessLookSwitch.think == .today {
+            // The legacy look: one grey card for the thought in progress.
+            if !chat.thinking.isEmpty, ChatAppearancePrefs.showThinking {
+                ChatThinkingIndicator(text: chat.thinking, provider: chat.thinkingProvider)
+                    .equatable()
+                    .id("thinking")
+                    .background {
+                        if AutoScrollLiveProbe.enabled { AutoScrollThinkingProbe() }
+                    }
+            }
+        } else {
+            // The Timeline while it streams: the same block the settled document draws, through the same
+            // builder, with the thought in progress as its latest step. Both hot reads (chat.thinking and
+            // the transcript's last rows) happen here, in the sanctioned leaf.
+            let run = Self.timelineRun(
+                settled: timeline.trailing > 0 ? Array(chat.messages.suffix(timeline.trailing)) : [],
+                thinking: ChatAppearancePrefs.showThinking ? chat.thinking : "",
+                provider: chat.thinkingProvider)
+            if !run.isEmpty {
+                TranscriptFragmentHost(messages: run, fontSizeName: fontSizeName, fontDesignName: fontDesignName,
+                                       bubbleColorName: timeline.bubbleColorName,
+                                       expanded: timeline.expanded, expandedRuns: timeline.expandedRuns,
+                                       onToggleFold: timeline.onToggleFold,
+                                       onToggleRun: { id in timeline.onToggleRun?(id, run) })
+                    .tailSpaced(density: timeline.density)
+                    .id("thinking")
+                    .background {
+                        if AutoScrollLiveProbe.enabled { AutoScrollThinkingProbe() }
+                    }
+            }
         }
         if !chat.streaming.isEmpty {
             // groupedWithPrevious mirrors the settled doc's grouped-turn rule
