@@ -14,7 +14,16 @@ import XCTest
 @MainActor
 final class ChatLookParityTests: XCTestCase {
 
-    private struct Case { let name: String; var look: TranscriptLookPrefs.Values; var colour: String }
+    private struct Case { let name: String; var look: TranscriptLookPrefs.Values; var colour: String
+                          var expectedUser: TranscriptRowLook.User = .solid }
+
+    /// What unset preferences resolve to in the shipped app (Conversation).
+    private func shippedDefault() -> TranscriptLookPrefs.Values {
+        let suite = "parity-default-\(UUID().uuidString)"
+        let d = UserDefaults(suiteName: suite)!
+        defer { d.removePersistentDomain(forName: suite) }
+        return TranscriptLookPrefs.Values.read(from: d)
+    }
 
     private func cases() -> [Case] {
         func v(_ u: TranscriptLookPrefs.UserFill, _ a: TranscriptLookPrefs.AgentFill, _ m: CGFloat,
@@ -24,12 +33,13 @@ final class ChatLookParityTests: XCTestCase {
             return x
         }
         return [
-            .init(name: "default blue", look: .init(), colour: "Blue"),
-            .init(name: "default flat", look: .init(), colour: "None"),
-            .init(name: "default green", look: .init(), colour: "Green"),
-            .init(name: "conversation", look: v(.tint, .soft, 680, .centered), colour: "Blue"),
-            .init(name: "page", look: v(.stripe, .none, 640, .centered), colour: "Blue"),
-            .init(name: "console", look: v(.stripe, .none, 780, .leading), colour: "None"),
+            .init(name: "shipped default", look: shippedDefault(), colour: "Blue", expectedUser: .tint),
+            .init(name: "legacy solid blue", look: .init(), colour: "Blue", expectedUser: .solid),
+            .init(name: "legacy flat", look: .init(), colour: "None", expectedUser: .plain),
+            .init(name: "legacy solid green", look: .init(), colour: "Green", expectedUser: .solid),
+            .init(name: "conversation", look: v(.tint, .soft, 680, .centered), colour: "Blue", expectedUser: .tint),
+            .init(name: "page", look: v(.stripe, .none, 640, .centered), colour: "Blue", expectedUser: .stripe),
+            .init(name: "console", look: v(.stripe, .none, 780, .leading), colour: "None", expectedUser: .rule),
         ]
     }
 
@@ -57,6 +67,7 @@ final class ChatLookParityTests: XCTestCase {
                                                     radius: ChatAppearancePrefs.bubbleRadius)
             let s = style(c)
             XCTAssertEqual(s.rowLook, rowLook, "\(c.name): both renderers read one resolver")
+            XCTAssertEqual(rowLook.user, c.expectedUser, "\(c.name): the resolver gives the expected treatment")
 
             // USER: decoration treatment and text colour in the real fragment.
             let user = TranscriptDoc.fragment(CommandemChat.ChatMessage(role: "user", text: "hello there"), style: s)
@@ -92,14 +103,19 @@ final class ChatLookParityTests: XCTestCase {
         }
     }
 
-    func testTheTailNoLongerReadsAFixedWidthOrAFixedGreyFill() {
-        // The two old disagreements, pinned: a 560pt cap and a 0.22 grey agent fill.
-        let rl = TranscriptRowLook.resolve(look: .init(), bubbleName: "Blue", bodySize: 14, radius: 14)
-        XCTAssertEqual(rl.agentFillAlpha, 0, "default agent has no fill in either renderer")
+    func testTheShippedDefaultResolvesToConversationInBothRenderers() {
+        let rl = TranscriptRowLook.resolve(look: shippedDefault(), bubbleName: "Blue", bodySize: 14, radius: 14)
+        XCTAssertEqual(rl.user, .tint)
+        XCTAssertTrue(rl.agentSoft)
+        XCTAssertEqual(rl.agentFillAlpha, 0.14, accuracy: 0.0001, "the soft agent fill, not the old grey 0.22")
+        // Pane-relative, never the old fixed 560pt: a 704pt bubble at any wide pane.
         let wide = TranscriptLane.bubbleLane(pane: 1400, look: rl.lane, isUser: false, intrinsic: 5000)
-        XCTAssertEqual(wide.width, 840 + 24, accuracy: 0.001, "pane-relative (78%, capped at 840), not 560")
+        XCTAssertEqual(wide.width, 680 + 24, accuracy: 0.001)
+        XCTAssertEqual(wide.x, (1400 - 920) / 2, accuracy: 0.001, "agent bubbles sit at the column's leading end")
+        let user = TranscriptLane.bubbleLane(pane: 1400, look: rl.lane, isUser: true, intrinsic: 5000)
+        XCTAssertEqual(user.x + user.width, (1400 - 920) / 2 + 920, accuracy: 0.001, "user at the trailing end")
         let narrow = TranscriptLane.bubbleLane(pane: 600, look: rl.lane, isUser: false, intrinsic: 5000)
-        XCTAssertEqual(narrow.width, 600 * 0.78 + 24, accuracy: 0.001)
+        XCTAssertEqual(narrow.width, 600, accuracy: 0.001, "a narrow pane fills")
     }
 
     // MARK: Width: the document's container against the tail's layout
@@ -171,15 +187,30 @@ final class ChatLookParityTests: XCTestCase {
         }
     }
 
-    func testTheDefaultLookIsUnchangedByTheLaneWork() {
+    func testTheNeutralLookIsUnchangedByTheLaneWork() {
+        // Non-chat surfaces use Values() (neutral): the original rule, 1:1.
         let rl = TranscriptRowLook.resolve(look: .init(), bubbleName: "Blue", bodySize: 14, radius: 14)
         XCTAssertTrue(rl.lane.isDefault)
         let col = TranscriptLane.column(pane: 1000, look: rl.lane)
         XCTAssertEqual(col, TranscriptLane.Column(x: 0, width: 1000))
-        // And the original container rule, 1:1.
         for pane in [200, 400, 900, 1400, 3000] as [CGFloat] {
             XCTAssertEqual(TranscriptBubbleTextContainer.maximumTextWidth(for: pane),
                            max(1, min(pane - 24, min(840, max(220, pane * 0.78)))), accuracy: 0.0001)
         }
+    }
+    // MARK: Layout measure count (audit item 4)
+
+    func testTheLaneLayoutMeasuresTheChildOncePerQuestionWhenUnconstrained() {
+        let rl = TranscriptRowLook.resolve(look: .init(), bubbleName: "Blue", bodySize: 14, radius: 14)
+        TranscriptLaneLayout.childMeasureCount = 0
+        _ = tailChildFrame(pane: 900, look: rl, isUser: false, constrained: false)
+        let unconstrained = TranscriptLaneLayout.childMeasureCount
+        TranscriptLaneLayout.childMeasureCount = 0
+        _ = tailChildFrame(pane: 900, look: rl, isUser: false, constrained: true)
+        let constrained = TranscriptLaneLayout.childMeasureCount
+        // Unconstrained rows (Page, Console, every tool row) need no ideal width and the
+        // size is reused for placement: one measure. Constrained rows add one cached ideal.
+        XCTAssertLessThanOrEqual(unconstrained, 1, "unconstrained measured \(unconstrained) times")
+        XCTAssertLessThanOrEqual(constrained, 2, "constrained measured \(constrained) times")
     }
 }
