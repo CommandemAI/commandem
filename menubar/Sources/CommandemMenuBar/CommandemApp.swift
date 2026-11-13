@@ -384,6 +384,8 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
         return probe
     }
     func updateNSView(_ nsView: NSView, context: Context) {
+        // A SwiftUI toolbar reset can restore the system title-bar paint; re-assert every update.
+        if let w = nsView.window, w.styleMask.contains(.titled) { TitlebarChrome.unify(w) }
         guard context.coordinator.lastKey != key else { return }
         context.coordinator.lastKey = key
         context.coordinator.update(leading: leading(), center: center(), trailing: trailing())
