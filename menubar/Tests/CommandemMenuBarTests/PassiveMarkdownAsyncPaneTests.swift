@@ -77,7 +77,7 @@ final class PassiveMarkdownAsyncPaneTests: XCTestCase {
                                                     attributes: [.posixPermissions: 0o700])
         }
         suite = "commandem-passive-markdown-async-" + UUID().uuidString
-        defaults = UserDefaults(suiteName: suite)!
+        defaults = ScratchDefaults(suiteName: suite)!
         priorDefaults = TestPrefsOverride.active
         for key in ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"] {
             environment.updateValue(getenv(key).map { String(cString: $0) }, forKey: key)

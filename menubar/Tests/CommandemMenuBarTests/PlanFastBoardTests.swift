@@ -105,7 +105,7 @@ final class PlanFastBoardTests: XCTestCase {
     private func withFixture(initialMode: String = "Table", initialScope: String = "all",
                              _ body: (Fixture) async throws -> Void) async throws {
         let suite = "commandem-plan-fast-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         // Seed owned defaults before constructing/mounting the real view so its
         // initial @AppStorage values already match the requested fixture mode.
         defaults.set(initialMode, forKey: "commandem.plan.view")

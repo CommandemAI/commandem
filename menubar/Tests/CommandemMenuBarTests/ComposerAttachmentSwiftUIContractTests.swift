@@ -11,7 +11,7 @@ final class ComposerAttachmentSwiftUIContractTests: XCTestCase {
     private func isolateDefaults() throws -> () -> Void {
         let previous = TestPrefsOverride.active
         let suite = "commandem-attachment-contract-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         TestPrefsOverride.active = defaults
         return {
             TestPrefsOverride.active = previous

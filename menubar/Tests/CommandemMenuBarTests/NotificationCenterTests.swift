@@ -59,7 +59,7 @@ final class NotificationCenterTests: XCTestCase {
     @MainActor
     func isolatedStore() -> (NotificationCenterStore, UserDefaults, String) {
         let suite = "NotificationCenterTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return (NotificationCenterStore(defaults: defaults), defaults, suite)
     }

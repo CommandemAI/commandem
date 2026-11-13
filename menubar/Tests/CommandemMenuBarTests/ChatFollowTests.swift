@@ -40,7 +40,7 @@ final class ChatFollowTests: XCTestCase {
         // suite + a UUID-unique project removes both the on-disk and the
         // in-memory (pending/lastWrite) collision surface.
         let suiteName = "commandem-chat-lastread-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

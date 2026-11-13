@@ -129,7 +129,7 @@ final class CreatedProjectStagedActionTests: XCTestCase {
     }
     private func isolatedModel() throws -> (CommandemModel, () -> Void) {
         let suite = "created-project-staged-unit-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in XCTFail("INVALID_OWNER_MIRROR") })
