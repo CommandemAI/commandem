@@ -106,6 +106,8 @@ enum PlanMissionsDoc {
         var agent: [String: String] = [:]
     }
 
+    static func boardWord(_ status: String) -> String { status.prefix(1).uppercased() + status.dropFirst() }
+
     static func sectionTitle(_ status: String) -> String { status.uppercased() }
 
     /// The per-project Missions tab's scope: one project's Missions (now, next,
@@ -185,6 +187,9 @@ enum PlanMissionsDoc {
         /// Mission ids in painted order (matches `visible`).
         let ids: [String]
         let ranges: [String: NSRange]
+        /// VoiceOver label per Mission id (title and state words). Absent = the
+        /// painted line, tabs read as commas.
+        var labels: [String: String] = [:]
     }
 
     // Tab stops are measured from the container edge, INCLUDING the card indent
@@ -230,6 +235,7 @@ enum PlanMissionsDoc {
         let out = NSMutableAttributedString()
         var ranges: [String: NSRange] = [:]
         var ids: [String] = []
+        var labels: [String: String] = [:]
         let line = lineStyle(showProject: style.showProject)
         let title = NSFont.systemFont(ofSize: 13, weight: .medium)
         let small = NSFont.systemFont(ofSize: 11)
@@ -288,8 +294,9 @@ enum PlanMissionsDoc {
             }
             ranges[c.id] = range
             ids.append(c.id)
+            labels[c.id] = [c.title, boardWord(c.status), word?.text].compactMap { $0 }.joined(separator: ", ")
         }
-        return Built(text: out, ids: ids, ranges: ranges)
+        return Built(text: out, ids: ids, ranges: ranges, labels: labels)
     }
 }
 
@@ -429,9 +436,43 @@ enum PlanMissionActions {
     var onOpen: (String) -> Void = { _ in }
     var onMove: (Int) -> Void = { _ in }
     var menuItems: (String) -> [(title: String, action: () -> Void)] = { _ in [] }
+    /// Space on the selected line (the Table's Operation tick). nil = Space does nothing.
+    var onToggle: ((String) -> Void)?
+    var selectedID: String?
+    var labels: [String: String] = [:]
     private var handlers: [DeferredMenu.MenuHandler] = []
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// VoiceOver: one row element per Mission line, labelled with the title and
+    /// state words, carrying the same actions as the right-click menu.
+    override func accessibilityChildren() -> [Any]? {
+        guard let storage = textStorage, let lm = layoutManager, let tc = textContainer,
+              storage.length > 0 else { return [] }
+        var rows: [(String, NSRange)] = []
+        storage.enumerateAttribute(PlanMissionsDoc.missionIDAttr,
+                                   in: NSRange(location: 0, length: storage.length)) { v, range, _ in
+            if let id = v as? String { rows.append((id, range)) }
+        }
+        return rows.map { id, range in
+            let text = (storage.string as NSString).substring(with: range)
+            let fallback = text.split(separator: "\t").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+            let rect = lm.boundingRect(forGlyphRange: lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil),
+                                       in: tc).offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+            var screen = convert(rect, to: nil)
+            if let window { screen = window.convertToScreen(screen) }
+            let el = NSAccessibilityElement.element(withRole: .row, frame: screen,
+                                                    label: labels[id] ?? fallback, parent: self)
+            if let el = el as? NSAccessibilityElement {
+                el.setAccessibilitySelected(id == selectedID)
+                el.setAccessibilityCustomActions(menuItems(id).map { entry in
+                    NSAccessibilityCustomAction(name: entry.title) { entry.action(); return true }
+                })
+            }
+            return el
+        }
+    }
 
     private func missionID(at event: NSEvent) -> String? {
         let p = convert(event.locationInWindow, from: nil)
@@ -456,6 +497,8 @@ enum PlanMissionActions {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
+        case 49:                  // space: the Table's Operation tick
+            if let onToggle, let id = selectedID { onToggle(id) } else { super.keyDown(with: event) }
         case 125: onMove(1)       // down
         case 126: onMove(-1)      // up
         case 116: onMove(-10)     // page up
@@ -492,6 +535,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
     var onOpen: (String) -> Void
     var onMove: (Int) -> Void
     var menuItems: (String) -> [(title: String, action: () -> Void)]
+    var onToggle: ((String) -> Void)? = nil
 
     final class Coordinator {
         var key = 0
@@ -521,6 +565,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
         tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.autoresizingMask = .width
         tv.setAccessibilityLabel("Missions")
+        tv.setAccessibilityRole(.list)
         let scroll = NSScrollView()
         scroll.documentView = tv
         scroll.hasVerticalScroller = true
@@ -536,6 +581,7 @@ struct PlanMissionsDocView: NSViewRepresentable {
         guard let tv = scroll.documentView as? PlanMissionsTextView else { return }
         let coordinator = context.coordinator
         tv.onSelect = onSelect; tv.onOpen = onOpen; tv.menuItems = menuItems
+        tv.onToggle = onToggle; tv.selectedID = selectedID; tv.labels = built.labels
         tv.onMove = { [weak coordinator] delta in coordinator?.reveal = true; onMove(delta) }
         // Identity, not a content hash (DecoratedDocView's own rule): the caller
         // memoizes `built`, so the same instance means the same pixels.

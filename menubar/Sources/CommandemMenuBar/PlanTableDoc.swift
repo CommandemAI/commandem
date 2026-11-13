@@ -200,6 +200,7 @@ enum PlanTableDoc {
             .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: ps]))
         var ranges: [String: NSRange] = [:]
         var ids: [String] = []
+        var labels: [String: String] = [:]
         var remaining = rows.count
         for g in inputs.groups where remaining > 0 {
             if let label = g.label {
@@ -233,10 +234,15 @@ enum PlanTableDoc {
                 }
                 ranges[m.id] = range
                 ids.append(m.id)
+                let state = PlanMissionsDoc.stateWord(status: m.status, readiness: m.gateReadiness,
+                                                      blockedBy: 0, agent: nil)?.text
+                labels[m.id] = [m.title, statusWord(m.status), state,
+                                inputs.operationSelected.contains(m.id) ? "in Operation preview" : nil]
+                    .compactMap { $0 }.joined(separator: ", ")
             }
             remaining -= min(remaining, g.cards.count)
         }
-        return PlanMissionsDoc.Built(text: out, ids: ids, ranges: ranges)
+        return PlanMissionsDoc.Built(text: out, ids: ids, ranges: ranges, labels: labels)
     }
 }
 
