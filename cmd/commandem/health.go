@@ -200,6 +200,12 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 			prev := hs.Projects[hp.ProjectName]
 			hs.Projects[hp.ProjectName] = health.UpdateFindings(prev, hp.Checks, now)
 		}
+		// Drop history for projects that are no longer registered. The live
+		// set is the FULL registry plus archived entries, never the
+		// tag/group/pattern-filtered view above.
+		if n := health.PruneState(&hs, registeredProjectNames()); n > 0 {
+			fmt.Fprintf(os.Stderr, "commandem: pruned health history for %d unregistered project(s)\n", n)
+		}
 		return health.SaveState(hs)
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: save health state: %v\n", err)
@@ -356,4 +362,26 @@ func checkLabel(c health.Result) string {
 		label = c.Name
 	}
 	return fmt.Sprintf("%s: %s", label, c.Message)
+}
+
+// registeredProjectNames is every registered project name plus archived ones
+// (an archived project is hidden, not gone, and keeps its acks). It returns nil
+// when the registry cannot be read or is empty, which makes pruning a no-op.
+func registeredProjectNames() map[string]bool {
+	all, err := registry.Load()
+	if err != nil || len(all) == 0 {
+		return nil
+	}
+	names := make(map[string]bool, len(all))
+	for _, c := range all {
+		names[c.Name] = true
+	}
+	if dir := registry.ArchiveDir(); dir != "" {
+		if archived, aerr := registry.LoadFrom(dir); aerr == nil {
+			for _, c := range archived {
+				names[c.Name] = true
+			}
+		}
+	}
+	return names
 }

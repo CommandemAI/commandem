@@ -77,7 +77,7 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-graceful-pause-resume-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

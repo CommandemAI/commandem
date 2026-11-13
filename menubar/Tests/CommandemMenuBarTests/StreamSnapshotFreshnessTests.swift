@@ -5,7 +5,7 @@ import XCTest
 final class StreamSnapshotFreshnessTests: XCTestCase {
     private func fixture() -> (CommandemModel, CommandemStream) {
         let suite = "audit-freshness-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
                                    synchronizeManifestPreferences: false)
         return (model, CommandemStream(model: model))

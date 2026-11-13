@@ -12,7 +12,7 @@ final class OperatorNoteIdentityTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suite = "OperatorNoteIdentityTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = ScratchDefaults(suiteName: suite)
         TestPrefsOverride.active = defaults
     }
     override func tearDown() {

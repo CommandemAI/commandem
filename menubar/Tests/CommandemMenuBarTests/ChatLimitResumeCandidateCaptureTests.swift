@@ -130,7 +130,7 @@ final class ChatLimitResumeCandidateCaptureTests: XCTestCase {
 
     private func captureSettings(enabled: Bool?, name: String, into images: URL) throws -> Data {
         let suite = "commandem.limit-resume-capture." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         defaults.removePersistentDomain(forName: suite)
         TestPrefsOverride.active = defaults
@@ -150,7 +150,7 @@ final class ChatLimitResumeCandidateCaptureTests: XCTestCase {
 
     private func captureActualStageFailureHold(into images: URL) async throws -> Data {
         let suite = "commandem.limit-resume-hold-capture." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         defaults.removePersistentDomain(forName: suite)
         TestPrefsOverride.active = defaults

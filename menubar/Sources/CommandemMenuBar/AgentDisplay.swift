@@ -94,7 +94,9 @@ enum AgentPickerMenu {
     }
 
     static func subtitle(for agent: String, installed: Bool?) -> String? {
-        let summary = AgentDisplay.summary(for: agent)
+        let summary = agent == "local"
+            ? LocalModelTabCache.shared.identity(configured: ChatModelPrefs.globalModel(for: "local")).pickerSubtitle ?? AgentDisplay.summary(for: agent)
+            : AgentDisplay.summary(for: agent)
         if installed == false { return ["Not installed.", summary].compactMap { $0 }.joined(separator: " ") }
         return summary
     }
