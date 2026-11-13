@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "verifier-accuracy-real-slice-20261113",
+  "sealed_at": "2026-11-13T11:48:50Z",
+  "manifest_sha256": "670fafe2b3f90dfe1a6b1dd7980455a112c6218ac15a4a6319ea013b5b330574",
+  "units_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "planned_ids_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "kept_files": 333,
+  "kept_bytes": 11933659,
+  "dropped_paths": 1,
+  "dropped_bytes": 4814,
+  "drop_list_sha256": "c80b16b448b57819a117d962cb771b7fb55ef5642a832a4fc0afeaf31a058342",
+  "counts": {
+    "planned": 0,
+    "attempts": 0,
+    "by_state": {}
+  },
+  "denominator_source": "none",
+  "sealer_commit": "v1.1.0-6090-gada0faff3"
+}

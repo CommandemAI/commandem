@@ -18,6 +18,17 @@ import (
 // "Added global MCP server" and its own `mcp add --help` has no project/scope
 // flag at all, so there is no project-scoped equivalent to target).
 
+// mcpAgentTestHome isolates both the user home and Codex's higher-priority
+// config override. A chat-launched test process can inherit CODEX_HOME even
+// after HOME is replaced, including in tests that expect a refusal.
+func mcpAgentTestHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", filepath.Join(home, ".codex"))
+	return home
+}
+
 // --- Gemini writer ---
 
 func TestMCPAddAgentGeminiWritesProjectSettings(t *testing.T) {
@@ -94,8 +105,7 @@ func TestMCPAddAgentGeminiRefusesCorrupt(t *testing.T) {
 // --- Codex writer ---
 
 func TestMCPAddAgentCodexWritesGlobalConfigToml(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := mcpAgentTestHome(t)
 	mcpTestProject(t, "codexproj")
 
 	code, out := execVerb(t, "mcp", "add", "codexproj", "fetch", "--agent", "codex")
@@ -123,8 +133,7 @@ func TestMCPAddAgentCodexWritesGlobalConfigToml(t *testing.T) {
 }
 
 func TestMCPAddAgentCodexAdditivePreservesOtherContent(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := mcpAgentTestHome(t)
 	mcpTestProject(t, "codexproj2")
 
 	cfgDir := filepath.Join(home, ".codex")
@@ -154,8 +163,7 @@ func TestMCPAddAgentCodexAdditivePreservesOtherContent(t *testing.T) {
 }
 
 func TestMCPAddAgentCodexRefusesCorruptToml(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := mcpAgentTestHome(t)
 	mcpTestProject(t, "codexbad")
 
 	cfgDir := filepath.Join(home, ".codex")
@@ -185,8 +193,7 @@ func TestMCPAddAgentCodexRefusesCorruptToml(t *testing.T) {
 // refused for codex specifically, rather than writing a broken literal
 // "${NAME}" string that would pass that text to the spawned server as-is.
 func TestMCPAddAgentCodexRefusesStdioEnvVars(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := mcpAgentTestHome(t)
 	mcpTestProject(t, "codexslack")
 
 	code, out := execVerb(t, "mcp", "add", "codexslack", "slack", "--agent", "codex",
@@ -208,8 +215,7 @@ func TestMCPAddAgentCodexRefusesStdioEnvVars(t *testing.T) {
 // token (github-readonly) IS fully supported for codex -- consistent with
 // the existing literal-value precedent Claude's own --bearer already uses.
 func TestMCPAddAgentCodexRemoteWritesLiteralHeader(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := mcpAgentTestHome(t)
 	mcpTestProject(t, "codexgh")
 
 	code, out := execVerb(t, "mcp", "add", "codexgh", "github-readonly", "--agent", "codex", "--bearer", "ghp_test")
@@ -232,8 +238,7 @@ func TestMCPAddAgentCodexRemoteWritesLiteralHeader(t *testing.T) {
 // --- --agent all ---
 
 func TestMCPAddAgentAllWritesClaudeAndGeminiReportsCodexSkip(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	home := mcpAgentTestHome(t)
 	dir := mcpTestProject(t, "allproj")
 
 	code, out := execVerb(t, "mcp", "add", "allproj", "slack", "--agent", "all",
@@ -269,8 +274,7 @@ func TestMCPAddAgentAllWritesClaudeAndGeminiReportsCodexSkip(t *testing.T) {
 }
 
 func TestMCPAddAgentAllJSONReportsPerAgent(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
+	mcpAgentTestHome(t)
 	mcpTestProject(t, "alljsonproj")
 
 	code, out := execVerb(t, "mcp", "add", "alljsonproj", "fetch", "--agent", "all", "--json")
