@@ -5,10 +5,12 @@ import "time"
 // RunRow is one queued/in-flight/finished agent run as GET /api/queue
 // renders it. Relocated verbatim from cmd/commandem/web.go's webRunJSON.
 type RunRow struct {
-	RunID   string `json:"run_id"`
-	Project string `json:"project"`
-	Task    string `json:"task"`
-	Phase   string `json:"phase"`
+	// OriginSignal identifies the health signal this work was staged to fix.
+	OriginSignal string `json:"origin_signal,omitempty"`
+	RunID        string `json:"run_id"`
+	Project      string `json:"project"`
+	Task         string `json:"task"`
+	Phase        string `json:"phase"`
 	// Additive fields (never rename/remove: the iOS client decodes these).
 	Kind      string `json:"kind,omitempty"`       // conduct | orchestrate | autopilot | "" (enqueue/ask)
 	Account   string `json:"account,omitempty"`    // non-secret provider Profile attribution
@@ -59,15 +61,17 @@ type Readiness struct {
 // field here really exists (same JSON tag, same kind) on agents.Receipt,
 // one-directionally, so a rename on the Receipt side is still caught.
 type ReceiptSummary struct {
-	Project   string  `json:"project"`
-	Task      string  `json:"task"`
-	Kind      string  `json:"kind"`
-	Reason    string  `json:"reason"`
-	Turns     int     `json:"turns,omitempty"`
-	CostUSD   float64 `json:"cost_usd,omitempty"`
-	DurationS int     `json:"duration_s,omitempty"`
-	Branch    string  `json:"branch,omitempty"`
-	DiffStat  string  `json:"diff_stat,omitempty"`
+	// OriginSignal identifies the health signal this work was staged to fix.
+	OriginSignal string  `json:"origin_signal,omitempty"`
+	Project      string  `json:"project"`
+	Task         string  `json:"task"`
+	Kind         string  `json:"kind"`
+	Reason       string  `json:"reason"`
+	Turns        int     `json:"turns,omitempty"`
+	CostUSD      float64 `json:"cost_usd,omitempty"`
+	DurationS    int     `json:"duration_s,omitempty"`
+	Branch       string  `json:"branch,omitempty"`
+	DiffStat     string  `json:"diff_stat,omitempty"`
 	// FinishedAt is time.Time (not string): agents.Receipt.FinishedAt is
 	// time.Time and -- unlike most fields here -- it is NEVER actually
 	// omitted on a real receipt (see receipt.go's note on why it's exempt

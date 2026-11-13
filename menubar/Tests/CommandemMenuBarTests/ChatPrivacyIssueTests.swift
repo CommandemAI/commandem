@@ -28,7 +28,7 @@ final class ChatPrivacyIssueTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         suite = "commandem-chat-privacy-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         priorDefaults = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         environment = Dictionary(uniqueKeysWithValues: ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"].map { key in

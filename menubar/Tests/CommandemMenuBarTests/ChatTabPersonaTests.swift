@@ -11,7 +11,7 @@ final class ChatTabPersonaTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suite = "ChatTabPersonaTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = ScratchDefaults(suiteName: suite)
         TestPrefsOverride.active = defaults
     }
     override func tearDown() {
@@ -122,6 +122,40 @@ final class ChatTabPersonaTests: XCTestCase {
         XCTAssertTrue(ChatTabPersonaMenu.feedback(nil, queued: false).contains("cleared"))
     }
 
+    func testClaudeSwapNoticeIsHonestAndOffersTheCleanAlternative() {
+        let n = ChatTabPersonaMenu.feedback(dev, queued: true, engine: "claude")
+        XCTAssertTrue(n.contains("Applies on your next message"))
+        XCTAssertTrue(n.contains("Tool limits are enforced"))
+        XCTAssertTrue(n.contains("added to the conversation as a message"))
+        XCTAssertTrue(n.contains("earlier persona's instructions remain in history"))
+        XCTAssertTrue(n.contains("start a new chat with this persona"))
+        XCTAssertTrue(n.contains("history is not carried over"))
+        // Not queued (no live process): the plain start-time wording stays.
+        XCTAssertFalse(ChatTabPersonaMenu.feedback(dev, queued: false, engine: "claude").contains("added to the conversation"))
+        // Other engines keep their own notices.
+        XCTAssertFalse(ChatTabPersonaMenu.feedback(dev, queued: true, engine: "codex").contains("remain in history"))
+        XCTAssertTrue(ChatTabPersonaMenu.swapsByMessage(engine: "claude"))
+        XCTAssertFalse(ChatTabPersonaMenu.swapsByMessage(engine: "gemini"))
+    }
+
+    func testClaudeSwapChoiceTextNamesBothChoices() {
+        XCTAssertEqual(ChatTabPersonaMenu.newChatStart, "Start a new chat")
+        XCTAssertEqual(ChatTabPersonaMenu.newChatKeep, "Keep this chat")
+        let d = ChatTabPersonaMenu.newChatDetail(personaTitle: "Strict Reviewer")
+        XCTAssertTrue(d.contains("Strict Reviewer"))
+        XCTAssertTrue(d.contains("earlier persona's instructions remain in the history"))
+        XCTAssertTrue(d.contains("history is not carried over"))
+    }
+
+    func testPartialHelloLabelAfterASwapDecodesAndShowsInTheStartNotice() throws {
+        let label = "Persona: partly enforced. Tool limits enforced. New instructions were added to the conversation; the earlier persona's instructions remain in history."
+        let json = #"{"event":"hello","ts":"t","provider":"claude","persona":"strict-reviewer","persona_enforcement":"partial","persona_label":""# + label + #""}"#
+        let ev = try decodeHello(json)
+        XCTAssertEqual(ev.personaEnforcement, "partial")
+        XCTAssertEqual(ChatTabPersonaMenu.startNotice(title: "Strict Reviewer", label: ev.personaLabel ?? ""),
+                       "Strict Reviewer. " + label)
+    }
+
     // MARK: per-engine enforcement label (Go-computed, carried on the hello)
 
     private func decodeHello(_ json: String) throws -> ChatEvent {
@@ -217,7 +251,7 @@ final class ChatTabPersonaLoadoutTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suite = "ChatTabPersonaLoadoutTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = ScratchDefaults(suiteName: suite)
     }
     override func tearDown() {
         defaults.removePersistentDomain(forName: suite)

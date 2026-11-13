@@ -173,7 +173,7 @@ final class ComposerRecallMountedTests: XCTestCase {
             """
             try script.write(to: executable, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-            defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             priorDefaults = TestPrefsOverride.active
             priorJournal = InteractionEventJournal.pathOverride
             environment = Dictionary(uniqueKeysWithValues: ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"].map {
@@ -489,7 +489,7 @@ final class ComposerRecallMountedTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(namespace, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: namespace))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: namespace))
         let priorDefaults = TestPrefsOverride.active
         let priorJournal = InteractionEventJournal.pathOverride
         InteractionEventJournal.flushForTesting()
