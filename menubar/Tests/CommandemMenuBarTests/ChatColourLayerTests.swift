@@ -186,6 +186,21 @@ final class ChatColourLayerTests: XCTestCase {
         XCTAssertEqual(try colour(.vivid), style(.vivid).palette.color(.good))
     }
 
+    func testInlineCodeIsNeverTintedByStatusWordsOrFigures() throws {
+        let m = CommandemChat.ChatMessage(role: "assistant", text: "Run `ERROR` and `12ms` then ERROR took 12ms.")
+        let s = style(.vivid)
+        let f = TranscriptDoc.fragment(m, style: s)
+        let ns = f.string as NSString
+        func ink(_ r: NSRange) throws -> NSColor {
+            try XCTUnwrap(f.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? NSColor)
+        }
+        let codeError = ns.range(of: "ERROR"), codeFigure = ns.range(of: "12ms")
+        let proseError = ns.range(of: "ERROR", options: [], range: NSRange(location: codeError.upperBound, length: ns.length - codeError.upperBound))
+        XCTAssertNotEqual(try ink(codeError), s.palette.color(.bad), "ERROR inside backticks stays code ink")
+        XCTAssertNotEqual(try ink(codeFigure), s.palette.color(.synNumber), "12ms inside backticks stays code ink")
+        XCTAssertEqual(try ink(proseError), s.palette.color(.bad), "the same word in prose is tinted")
+    }
+
     // MARK: Diff
 
     func testDiffLinesClassifyAndColour() throws {
