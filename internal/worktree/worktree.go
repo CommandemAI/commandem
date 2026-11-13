@@ -86,7 +86,7 @@ func Create(repoDir, label, uniq string) (*Worktree, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add: %w", err)
 	}
-	return newWorktree(repoDir, dir, branch, strings.TrimSpace(base)), nil
+	return finishCreate(repoDir, dir, branch, strings.TrimSpace(base))
 }
 
 // CreateAt makes a worktree on a new (unnamed-branch-less, detached) checkout
@@ -116,7 +116,7 @@ func CreateAt(repoDir, label, uniq, commit string) (*Worktree, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add: %w", err)
 	}
-	return newWorktree(repoDir, dir, branch, resolved), nil
+	return finishCreate(repoDir, dir, branch, resolved)
 }
 
 // Resume checks out an existing isolated run branch into a fresh temporary
@@ -146,7 +146,7 @@ func Resume(repoDir, branch string) (*Worktree, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add existing branch: %w", err)
 	}
-	return newWorktree(repoDir, dir, branch, strings.TrimSpace(base)), nil
+	return finishCreate(repoDir, dir, branch, strings.TrimSpace(base))
 }
 
 // Commit stages everything the agent changed and commits it on the branch, so
@@ -172,10 +172,32 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 	if _, e := w.pgit("diff", "--cached", "--quiet", "--no-ext-diff"); e == nil {
 		return false, nil
 	}
-	if _, err := w.pgit(
-		"-c", "user.name=polaris", "-c", "user.email=polaris@localhost",
-		"commit", "--no-verify", "--no-gpg-sign", "-m", message); err != nil {
+	// Plumbing, not `git commit`: porcelain follows HEAD -> branch -> any symref
+	// the run planted in its own ref file and would advance THAT ref. commit-tree
+	// writes only an object, and update-ref --no-deref moves exactly the run's
+	// branch, compare-and-swap against the value we just verified.
+	tree, err := w.pgit("write-tree")
+	if err != nil {
 		return false, fmt.Errorf("commit: %w", err)
+	}
+	old, err := w.pgit("rev-parse", "--verify", "refs/heads/"+w.Branch)
+	if err != nil {
+		return false, fmt.Errorf("commit: %w", err)
+	}
+	old = strings.TrimSpace(old)
+	newSHA, err := w.pgit("-c", "user.name=polaris", "-c", "user.email=polaris@localhost",
+		"commit-tree", strings.TrimSpace(tree), "-p", old, "-m", message)
+	if err != nil {
+		return false, fmt.Errorf("commit: %w", err)
+	}
+	newSHA = strings.TrimSpace(newSHA)
+	if _, err := w.pgit("update-ref", "--no-deref", "-m", "commandem capture", "refs/heads/"+w.Branch, newSHA, old); err != nil {
+		return false, fmt.Errorf("commit: %w", err)
+	}
+	// Nothing may have moved except the run's own branch; re-check after the
+	// commit as well as before it.
+	if err := w.CheckIntegrity(); err != nil {
+		return false, err
 	}
 	return true, nil
 }
@@ -215,6 +237,18 @@ func (w *Worktree) Stat() (string, error) {
 // agent granted its own gitdir can repoint commondir or the .git file at a
 // directory it controls; any later git would then run its config and hooks.
 var ErrTampered = errors.New("worktree git plumbing changed during the run")
+
+// finishCreate records the pins and refuses a worktree whose plumbing could not
+// be recorded: an unpinned worktree would verify trivially, which is fail-open.
+func finishCreate(repo, dir, branch, base string) (*Worktree, error) {
+	w := newWorktree(repo, dir, branch, base)
+	if !w.pin.recorded {
+		_, _ = git(repo, "worktree", "remove", "--force", dir)
+		_ = os.RemoveAll(dir)
+		return nil, fmt.Errorf("worktree %s: could not record its git plumbing; refusing an unverifiable worktree", dir)
+	}
+	return w, nil
+}
 
 func newWorktree(repo, dir, branch, base string) *Worktree {
 	w := &Worktree{Repo: repo, Dir: dir, Branch: branch, base: base}
@@ -271,6 +305,9 @@ func (w *Worktree) Verify() error {
 	}
 	if hb, err := os.ReadFile(filepath.Join(w.pin.gitdir, "HEAD")); err != nil || (w.pin.head != "" && string(hb) != w.pin.head) {
 		return fmt.Errorf("%w: HEAD was repointed (a capture commit would land on another branch)", ErrTampered)
+	}
+	if out, err := w.pgit("symbolic-ref", "-q", "refs/heads/"+w.Branch); err == nil && strings.TrimSpace(out) != "" {
+		return fmt.Errorf("%w: the run branch became a symbolic ref (a commit would land on %s)", ErrTampered, strings.TrimSpace(out))
 	}
 	if _, err := os.Stat(filepath.Join(w.pin.gitdir, "config.worktree")); (err == nil) != w.pin.hadWTCfg {
 		return fmt.Errorf("%w: config.worktree appeared", ErrTampered)
