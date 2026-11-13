@@ -244,5 +244,11 @@ func emitStress(res stressResult, jsonOut bool) {
 	for _, r := range res.Real {
 		fmt.Printf("\nreal arm %s: harness pass %d, fail %d, not-exercised %d, infra %d; model score %d/%d (reported apart)\n  study: %s\n",
 			r.Facts.Model, r.Harness.Pass, r.Harness.Fail, r.Harness.NotExercised, r.Harness.Infra, r.ModelScore.Passed, r.ModelScore.Total, r.StudyDir)
+		if len(r.Suspect) > 0 {
+			fmt.Printf("  SUSPECT in %d run(s): shared files in the real support dir changed during the run (size or mtime; the live app writes there too, so not attributed and not ruled out):\n", len(r.Suspect))
+			for _, line := range r.Suspect {
+				fmt.Println("    " + line)
+			}
+		}
 	}
 }

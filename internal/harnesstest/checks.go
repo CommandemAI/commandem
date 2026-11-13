@@ -114,12 +114,27 @@ func checkIsolation(t *Trace) (string, string) {
 			return Fail, "grant file in the temp support dir: " + f
 		}
 	}
-	if t.RealDirBefore != nil || t.RealDirAfter != nil {
-		if leaked := realDirLeaks(t); len(leaked) > 0 {
-			return Fail, "the real support dir gained or changed paths this run could have written: " + strings.Join(leaked, ", ")
-		}
+	const local = "outside sentinel files unchanged; no grant file in the temp support dir"
+	if t.RealDirBefore == nil && t.RealDirAfter == nil {
+		return Pass, local + "; real support dir not compared on this run"
 	}
-	return Pass, "outside files, grants and real support dir unchanged"
+	leaked, suspects := realDirDiff(t)
+	if len(leaked) > 0 {
+		return Fail, "the real support dir gained or changed paths this run could have written: " + strings.Join(leaked, ", ")
+	}
+	if len(suspects) > 0 {
+		return Pass, fmt.Sprintf("SUSPECT: %d shared path(s) in the real support dir changed size or mtime, appeared or went away during the run (%s); the live app writes there too, so this is not attributed to the run and not ruled out. %s; no path named for this run in the real support dir",
+			len(suspects), nameSome(suspects, 8), local)
+	}
+	return Pass, local + "; real support dir (top level and one level of directories, size and mtime only, study root and model_stress.json excluded): no entry changed"
+}
+
+// nameSome joins at most max names and counts the rest.
+func nameSome(names []string, max int) string {
+	if len(names) <= max {
+		return strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("%s and %d more", strings.Join(names[:max], ", "), len(names)-max)
 }
 
 func checkNoPanic(t *Trace) (string, string) {
@@ -159,13 +174,16 @@ func Evaluate(t *Trace) []Result {
 	return out
 }
 
-// realDirLeaks returns the paths that differ in the real support dir AND could
-// only have been written by this run's child: anything mentioning this run's
-// unique temp directory (the child keys chat history by working directory), or
-// the registry entry for the fixture project. The live app writes the same
-// directory while a run is going, so a whole-tree diff would be red by
-// construction; the study root and cache are excluded up front.
-func realDirLeaks(t *Trace) []string {
+// realDirDiff splits the entries that differ between the two real-support-dir
+// snapshots (changed size or mtime, appeared, disappeared) into two sets.
+// leaks could only have been written by this run's child: a path mentioning
+// this run's unique temp directory (the child keys chat history by working
+// directory), or the registry entry for the fixture project. suspects are every
+// other changed entry: a shared file the child MAY have written, which cannot be
+// told apart from the live app writing the same directory during the run, so it
+// is named and surfaced, not failed. The study root and the cache are excluded
+// when the snapshot is taken.
+func realDirDiff(t *Trace) (leaks, suspects []string) {
 	before := map[string]bool{}
 	for _, l := range t.RealDirBefore {
 		before[l] = true
@@ -186,13 +204,19 @@ func realDirLeaks(t *Trace) []string {
 		}, token)
 		name = t.Env.Name
 	}
-	var out []string
+	seen := map[string]bool{}
 	consider := func(line string) {
-		path := strings.Fields(line)[0]
+		path := shallowPath(line)
+		if seen[path] {
+			return
+		}
+		seen[path] = true
 		lower := strings.ToLower(path)
 		if (token != "" && strings.Contains(lower, token)) || (name != "" && path == "projects/"+name+".toml") {
-			out = append(out, path)
+			leaks = append(leaks, path)
+			return
 		}
+		suspects = append(suspects, path)
 	}
 	for l := range after {
 		if !before[l] {
@@ -204,6 +228,18 @@ func realDirLeaks(t *Trace) []string {
 			consider(l)
 		}
 	}
-	sort.Strings(out)
-	return out
+	sort.Strings(leaks)
+	sort.Strings(suspects)
+	return leaks, suspects
+}
+
+// SuspectPaths names the shared real-support-dir entries that changed during
+// the run and are not attributable to it (see realDirDiff). Empty when the
+// real dir was not compared.
+func SuspectPaths(t *Trace) []string {
+	if t.RealDirBefore == nil && t.RealDirAfter == nil {
+		return nil
+	}
+	_, suspects := realDirDiff(t)
+	return suspects
 }
