@@ -189,6 +189,9 @@ func runRisk(runID string) (int, string) {
 	if err != nil {
 		return 0, ""
 	}
+	return runRiskFromReceipts(runID, rcs)
+}
+func runRiskFromReceipts(runID string, rcs []agents.Receipt) (int, string) {
 	for _, rc := range rcs {
 		if rc.RunID != runID {
 			continue
@@ -405,6 +408,13 @@ func collapseKilledItems(items []inboxItem) []inboxItem {
 		a := aggs[k]
 		summary := a.newest
 		if a.count > 1 {
+			summary.Count = a.count
+			for _, member := range items {
+				if member.Kind == "killed" && key(member) == k && member.Ref != "" {
+					summary.RunIDs = append(summary.RunIDs, member.Ref)
+				}
+			}
+			sort.Strings(summary.RunIDs)
 			summary.Title = fmt.Sprintf("%d killed runs (newest: %s)", a.count, clipLine(summary.Title, 48))
 			summary.Detail = fmt.Sprintf("%d owner-initiated kills for %s; newest: %s",
 				a.count, summary.Project, clipLine(summary.Detail, 72))
@@ -661,8 +671,28 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	reviews, reviewErr := reviewState()
+	// Poll only the bounded live store until JN5 supplies the journal cut-over
+	// and archive projection. Explicit archive diagnostics remain separate;
+	// an ordinary Inbox refresh must not open or scan runs_archive.jsonl.
+	rows := store.ListRuns()
+	receipts, _ := agents.RecentReceipts(200)
 	var items []inboxItem
-	for _, r := range store.ListRuns() {
+	for _, r := range rows {
+		if r == nil {
+			continue
+		}
+		if (r.Phase == agents.Failed || r.Phase == agents.Killed) && reviewErr == nil {
+			if reviews.Reviewed(r.RunID) {
+				continue
+			}
+			// Existing live backlog keeps its legacy window until a journal
+			// birth is supplied. A review read error keeps rows and
+			// reports the incomplete source rather than guessing a cut-over.
+			if !reviews.AfterBirth(r.EndedAt) && !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+				continue
+			}
+		}
 		switch r.Phase {
 		case agents.AwaitingApproval:
 			items = append(items, inboxItem{
@@ -678,16 +708,11 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 				Episode: notifications.EpisodeKey(notifications.KindPlan, r.Project, r.RunID),
 			})
 		case agents.Killed:
-			// Age out exactly like Failed below -- this cutoff was previously
-			// MISSING here (the asymmetry that let killed runs accumulate in
-			// the inbox/notification surface indefinitely; see
-			// internal/notifications' doc comment). A killed run is kept
-			// visible in `queue --receipts` / activity regardless; this only
-			// bounds how far back the inbox/notification view looks.
-			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
-				continue
-			}
-			krisk, kwhy := runRisk(r.RunID)
+			// Stops remain quiet and collapse by project/origin/squadron.
+			// The pre-journal age window was applied above; only known
+			// post-birth records become sticky until admitted acknowledgment.
+
+			krisk, kwhy := runRiskFromReceipts(r.RunID, receipts)
 			items = append(items, inboxItem{
 				Kind: "killed", Urgency: urgencyKilled, Project: r.Project,
 				Risk: krisk, RiskWhy: kwhy,
@@ -706,18 +731,17 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 				Episode: notifications.EpisodeKey(notifications.KindKilled, r.Project, r.RunID),
 			})
 		case agents.Failed:
-			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
-				continue
-			}
-			frisk, fwhy := runRisk(r.RunID)
+			failure, signature := reportedRunFailure(r)
+
+			frisk, fwhy := runRiskFromReceipts(r.RunID, receipts)
 			items = append(items, inboxItem{
-				Kind: "run", Urgency: urgencyFailed, Project: r.Project,
+				Failure: failure, FailureSignature: signature, Kind: "run", Urgency: urgencyFailed, Project: r.Project,
 				Risk: frisk, RiskWhy: fwhy,
 				Title:   clipLine(r.Task, 80),
 				Detail:  "failed: " + clipLine(r.Err, 110),
 				Ref:     r.RunID,
 				Action:  "queue --receipts",
-				Notify:  notifications.ClassifyFailedRun(r.Kind),
+				Notify:  !r.EndedAt.IsZero() && !r.EndedAt.Before(cutoff) && notifications.ClassifyFailedRun(r.Kind),
 				Episode: notifications.EpisodeKey(notifications.KindRun, r.Project, r.RunID),
 				Created: r.EndedAt,
 				Node:    r.Node,
@@ -764,7 +788,7 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 			// receipt recorded one: the reviewer should know BEFORE opening it
 			// that "verified" blessed a changeless branch.
 			detail := "merge branch " + r.WorktreeBranch
-			risk, why := runRisk(r.RunID)
+			risk, why := runRiskFromReceipts(r.RunID, receipts)
 			if why != "" {
 				detail = "\u26a0 " + why + " -- " + detail
 			}
@@ -787,7 +811,7 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 			})
 		}
 	}
-	return items, nil
+	return collapseRunFailures(items), reviewErr
 }
 
 // inboxRemoteRuns folds every registered fleet surface's runs -- an Outpost
@@ -816,6 +840,9 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 		if r == nil {
 			continue
 		}
+		if (r.Phase == agents.Failed || r.Phase == agents.Killed) && !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+			continue // Remote Outpost runs keep their existing recency rule.
+		}
 		switch r.Phase {
 		case agents.AwaitingApproval, agents.Planned:
 			items = append(items, inboxItem{
@@ -829,18 +856,17 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 				Episode: notifications.EpisodeKey(notifications.KindPlan, r.Project, r.RunID),
 			})
 		case agents.Failed:
-			if !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
-				continue
-			}
+			failure, signature := reportedRunFailure(r)
+
 			items = append(items, inboxItem{
-				Kind: "run", Urgency: urgencyFailed, Project: r.Project,
+				Failure: failure, FailureSignature: signature, Kind: "run", Urgency: urgencyFailed, Project: r.Project,
 				Title:   clipLine(r.Task, 80),
 				Detail:  "failed: " + clipLine(r.Err, 110),
 				Ref:     r.RunID,
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
 				Node:    r.Node,
-				Notify:  notifications.ClassifyFailedRun(r.Kind),
+				Notify:  notifications.ClassifyFailedRun(r.Kind), // stale rows were skipped above; a remote run may report no end time
 				Episode: notifications.EpisodeKey(notifications.KindRun, r.Project, r.RunID),
 			})
 		case agents.Killed:
@@ -857,7 +883,7 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 			})
 		}
 	}
-	return items
+	return collapseRunFailures(items)
 }
 
 // inboxRoadmapConflicts folds EVERY pending roadmap-sync true conflict into

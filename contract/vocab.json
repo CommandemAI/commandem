@@ -64,6 +64,9 @@
     "profile_switch",
     "compaction"
   ],
+  "run_failure_kinds": ["run-failed", "manifest-syntax", "quota", "agent-missing", "check-failed"],
+  "receipt_branch_states": ["open", "merged", "rejected", "gone", "no-changes"],
+  "bridge_fix_states": ["none", "staged", "running", "failed", "resolved", "unconfirmed"],
   "persona_enforcement": [
     "enforced",
     "partial",
@@ -317,5 +320,14 @@
     "known",
     "none",
     "unknown"
-  ]
+  ],
+  "mission_stages": ["needs_spec", "ready", "blocked", "working", "needs_review", "done_verified", "done_unverified"],
+  "stage_reasons": ["check_passed", "accepted", "check_approval_unconfirmed", "claimed", "no_record", "could_not_check", "approval", "plan", "finished_run", "question", "ask_task", "needs_person", "check_to_review", "run", "chat", "dependency", "dependency_issue", "no_spec", "design_draft", "ready"],
+  "stage_drifts": ["working_outside_now", "now_without_spec", "done_with_live_run", "open_but_verified"],
+  "done_bases": ["check", "owner", "judges", "claim", "unknown"],
+  "done_confirmations": ["confirmed", "not_confirmed", "not_applicable"],
+  "done_overrides": ["check_tampered", "check_failed_after_done", "check_not_discriminating", "could_not_check", "judges_found_issues", "flaky_check"],
+  "check_states": ["none", "default_only", "draft", "proven_red", "accepted", "accepted_unconfirmed", "edited_since_accept", "preflight_old"],
+  "plan_primary_actions": ["write_spec", "draft_check", "review_check", "hand_to_agent", "open_in_bridge", "review", "recheck", "accept", "open_blocker", "reopen"],
+  "verification_outcomes": ["tampered", "could_not_run", "no_check", "failed", "not_discriminating", "needs_person", "passed_unapproved", "verified"]
 }

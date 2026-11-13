@@ -1,0 +1,251 @@
+import AppKit
+import SwiftUI
+
+// The owner's choice set for the chat look (design review 11 and 14).
+//
+// ONE realistic long exchange rendered through the REAL ChatTranscriptView, so
+// the settled TextKit document (the older messages) and the SwiftUI live rows
+// (the newest six) both appear, for every look x colour level x appearance x
+// width. Runs only when COMMANDEM_CHATLOOK=1 rides a snapshot launch; it uses a
+// THROWAWAY UserDefaults suite for every read and for @AppStorage, so it can
+// never touch the owner's real chat preferences.
+extension Snapshot {
+
+    /// A fictional but realistic exchange: a question, tool steps (with a real
+    /// failure), a final answer with every block kind, a diff, an operator
+    /// note and an options block. 21 messages: the first 15 are the document,
+    /// the last 6 are live rows.
+    @MainActor static func chatLookFixture() -> [CommandemChat.ChatMessage] {
+        let t0 = Date().addingTimeInterval(-3 * 3600)
+        var minute = 0.0
+        func stamp() -> Date { minute += 1.5; return t0.addingTimeInterval(minute * 60) }
+        func msg(_ role: String, _ text: String, _ tweak: ((inout CommandemChat.ChatMessage) -> Void)? = nil)
+            -> CommandemChat.ChatMessage {
+            var m = CommandemChat.ChatMessage(role: role, text: text)
+            m.timestamp = stamp()
+            tweak?(&m)
+            return m
+        }
+        func tool(_ name: String, _ input: String, file: String = "", result: String = "ok", error: Bool = false,
+                  failureKind: String = "") -> CommandemChat.ChatMessage {
+            msg("tool", "") { m in
+                m.toolID = "fx-\(UUID().uuidString.prefix(6))"
+                m.toolName = name; m.toolInput = input; m.filePath = file
+                m.toolResult = result; m.toolError = error; m.failureKind = failureKind
+            }
+        }
+        let goFence = (1...30).map { i -> String in
+            switch i {
+            case 1: return "// RetryBudget is how long a check may keep retrying before it gives up."
+            case 2: return "func RetryBudget(cfg Config) time.Duration {"
+            case 3: return "\tif cfg.Timeout <= 0 {"
+            case 4: return "\t\treturn defaultBudget // 30 * time.Second"
+            case 5: return "\t}"
+            case 6: return "\tbudget := cfg.Timeout * time.Duration(cfg.Attempts)"
+            case 7: return "\tif budget > maxBudget {"
+            case 8: return "\t\tbudget = maxBudget"
+            case 9: return "\t}"
+            case 10: return "\treturn budget"
+            case 11: return "}"
+            case 12: return ""
+            case 13: return "// Run executes one check and returns its outcome."
+            case 14: return "func Run(ctx context.Context, c Check, cfg Config) (Result, error) {"
+            case 15: return "\tctx, cancel := context.WithTimeout(ctx, RetryBudget(cfg))"
+            case 16: return "\tdefer cancel()"
+            case 17: return "\tvar last error"
+            case 18: return "\tfor attempt := 0; attempt < cfg.Attempts; attempt++ {"
+            case 19: return "\t\tres, err := c.Probe(ctx)"
+            case 20: return "\t\tif err == nil {"
+            case 21: return "\t\t\treturn res, nil"
+            case 22: return "\t\t}"
+            case 23: return "\t\tlast = err"
+            case 24: return "\t\tselect {"
+            case 25: return "\t\tcase <-ctx.Done():"
+            case 26: return "\t\t\treturn Result{}, fmt.Errorf(\"retry budget spent after %d attempts: %w\", attempt+1, last)"
+            case 27: return "\t\tcase <-time.After(backoff(attempt)):"
+            case 28: return "\t\t}"
+            case 29: return "\t}"
+            default: return "\treturn Result{}, last\n}"
+            }
+        }.joined(separator: "\n")
+
+        let finalAnswer = """
+        # Fixed: harbor-api deploy check
+
+        The check was failing for one reason, and it is now fixed and covered by a test.
+
+        ## What was wrong
+
+        The merge changed the retry budget from a **count** to a **duration**, but `check.Run` still passed `3`. Every check therefore gave up after 3ms. See the [merge notes](https://example.com/harbor/merge-4412) for the original change.
+
+        ### What I changed
+
+        - Pass `cfg.Timeout * cfg.Attempts` instead of a bare count
+          - the clamp in `RetryBudget` is unchanged
+          - the default stays 30s when no timeout is set
+        - Update `TestRetryBudget`, which still encoded the old unit
+        - Add a regression case for a zero timeout
+
+        > Retrying is cheap; retrying forever is not. The clamp stays.
+
+        ### Result
+
+        | Package | Tests | Status | Time | Notes |
+        | --- | --- | --- | --- | --- |
+        | internal/check | 48 | passed | 1.9s | the fixed package |
+        | internal/probe | 31 | passed | 0.8s | unchanged |
+        | internal/report | 22 | failed | 0.4s | needs the golden file |
+        | cmd/harbor | 12 | skipped | 0s | requires a network |
+
+        ```go
+        \(goFence)
+        ```
+
+        Run the package on its own with `go test ./internal/check/...` or the whole suite:
+
+        ```bash
+        go test ./... && golangci-lint run
+        ```
+
+        All checks in `internal/check` pass in 1.9s; the 50% flake rate from yesterday is gone.
+        """
+
+        let diff = """
+        Here is the change:
+
+        ```diff
+        --- a/internal/check/retry.go
+        +++ b/internal/check/retry.go
+        @@ -41,7 +41,7 @@ func Run(ctx context.Context, c Check, cfg Config) (Result, error) {
+         	var last error
+        -	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.Attempts))
+        +	ctx, cancel := context.WithTimeout(ctx, RetryBudget(cfg))
+         	defer cancel()
+        -	for attempt := 0; attempt < 3; attempt++ {
+        +	for attempt := 0; attempt < cfg.Attempts; attempt++ {
+         		res, err := c.Probe(ctx)
+        ```
+        """
+
+        let wire = ChatAutomaticReason.operatorNote.wirePrefix
+        let hint = "\n\n(To reply to @release-lane only: commandem announce --to @release-lane --yes -- Commandem \"<your reply>\"; its current lane address is codex@8a60477f-1111-2222-3333-444455556666)"
+        let note = msg("user", wire + "[operator from @release-lane] The release train leaves at 17:00. Anything that is not landed by then waits for tomorrow." + "\n\nSuggested replies: Land it | Hold" + hint) {
+            $0.automaticReason = .operatorNote
+        }
+
+        return [
+            msg("user", "The harbor-api deploy check started failing after yesterday's merge. Can you find out why and fix it?"),
+            msg("assistant", "I'll start with the check config and the failing test, then work out what changed."),
+            tool("Read", "internal/check/config.go", file: "internal/check/config.go"),
+            tool("Read", "internal/check/retry.go", file: "internal/check/retry.go"),
+            tool("Grep", "RetryBudget"),
+            tool("Read", "internal/check/retry_test.go", file: "internal/check/retry_test.go"),
+            msg("assistant", "Found it. The merge turned the retry budget into a duration, but one caller still passes a count, so every check gives up after 3ms."),
+            tool("Edit", "internal/check/retry.go", file: "internal/check/retry.go"),
+            tool("Edit", "internal/check/check.go", file: "internal/check/check.go"),
+            tool("Bash", "go test ./internal/check/...", result: "--- FAIL: TestRetryBudget (0.00s)\n    retry_test.go:27: budget = 3ns, want 30s\nFAIL", error: true),
+            msg("assistant", "One test still encodes the old unit. Updating it."),
+            tool("Edit", "internal/check/retry_test.go", file: "internal/check/retry_test.go"),
+            tool("Bash", "go test ./...", result: "ok  \tharbor/internal/check\t1.9s"),
+            tool("Bash", "golangci-lint run", result: "0 issues."),
+            msg("assistant", finalAnswer),
+            // ---- the six live rows start here ----
+            msg("user", "Show me the diff so I can review it."),
+            msg("assistant", diff),
+            note,
+            msg("assistant", "Understood. I will not start anything new before the train leaves."),
+            tool("Bash", "git status --short", result: " M internal/check/retry.go\n M internal/check/check.go\n M internal/check/retry_test.go"),
+            msg("assistant", "Which follow-up should I take next\n\n```options\nOpen the pull request now\nAdd the golden file for internal/report first\nWait for the 17:00 train and land after\n```\n"),
+        ]
+    }
+
+    /// A preset's look as the transcript's environment value.
+    static func chatLook(for preset: ChatStylePreset?, colour: ChatColourLevel) -> TranscriptLookPrefs.Values {
+        let v = (preset ?? .bubbles).values
+        var look = TranscriptLookPrefs.Values(
+            familyRaw: "", lineSpacingRaw: v.lineSpacing, wrapCode: false, densityRaw: v.density,
+            userFillRaw: v.userFill, agentFillRaw: v.agentFill, measure: v.measure, columnRaw: v.column)
+        look.colour = colour
+        return look
+    }
+
+    @MainActor static func renderChatLooks(into dir: String) {
+        let suiteName = "snapshot-chatlook-" + UUID().uuidString
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let trace = { (name: String) in FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8)) }
+        let messages = chatLookFixture()
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+
+        struct Variant { let slug: String; let preset: ChatStylePreset?; let colour: ChatColourLevel }
+        var variants: [Variant] = [.init(slug: "baseline-default", preset: nil, colour: .off)]
+        for preset in [ChatStylePreset.page, .conversation, .console] {
+            for level in ChatColourLevel.selectable {
+                variants.append(.init(slug: "\(preset.rawValue)-\(level.rawValue)", preset: preset, colour: level))
+            }
+        }
+        let only = ProcessInfo.processInfo.environment["COMMANDEM_CHATLOOK_ONLY"] ?? ""
+        for variant in variants where only.isEmpty || variant.slug.contains(only) {
+            // Every preset writes ITS keys into the throwaway suite, so the
+            // pref-reading paths (radius, sender, stamp) match the look.
+            (variant.preset ?? .bubbles).apply(to: defaults)
+            let values = (variant.preset ?? .bubbles).values
+            let look = chatLook(for: variant.preset, colour: variant.colour)
+            for (scheme, dark) in [("dark", true), ("light", false)] {
+                for width in [900, 1400] as [CGFloat] {
+                    let name = "36-chatlook-\(variant.slug)-\(scheme)-\(Int(width))"
+                    trace(name)
+                    shot(name, into: dir, size: CGSize(width: width, height: 3300)) {
+                        ChatLookFixtureView(messages: messages, values: values, look: look, dark: dark,
+                                            defaults: defaults, actions: noop)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Hosts the real transcript (document + live rows) with the same environment
+/// the chat pane supplies, and a private defaults store for @AppStorage.
+private struct ChatLookFixtureView: View {
+    let chat: CommandemChat
+    let values: ChatStylePreset.Values
+    let look: TranscriptLookPrefs.Values
+    let dark: Bool
+    let defaults: UserDefaults
+    let actions: ChatRowActions
+
+    @MainActor init(messages: [CommandemChat.ChatMessage], values: ChatStylePreset.Values,
+                    look: TranscriptLookPrefs.Values, dark: Bool, defaults: UserDefaults, actions: ChatRowActions) {
+        let c = CommandemChat()
+        c.messages = messages
+        c.connected = true
+        chat = c
+        self.values = values; self.look = look; self.dark = dark
+        self.defaults = defaults; self.actions = actions
+    }
+
+    var body: some View {
+        ChatTranscriptView(project: "harbor-api", chat: chat,
+                           bubbleColorName: values.color, fontDesignName: values.design,
+                           fontSizeName: values.size, showAllHistory: true, expandedTools: [],
+                           findScrollTarget: nil, isResume: false, onShowAllHistory: {}, actions: actions)
+            .equatable()
+            .environment(\.transcriptLook, look)
+            .environment(\.transcriptPalette,
+                         look.colour == .off ? nil : TranscriptPalette.current(dark: dark))
+            .environment(\.chatAgentName, ChatAgentPrefs.label("claude"))
+            .defaultAppStorage(defaults)
+            .preferredColorScheme(dark ? .dark : .light)
+            .background(Color(nsColor: dark ? NSColor(srgbRed: 0.137, green: 0.141, blue: 0.157, alpha: 1)
+                                            : NSColor.white))
+    }
+}

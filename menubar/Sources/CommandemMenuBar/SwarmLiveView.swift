@@ -41,7 +41,7 @@ struct SwarmLiveView: View {
 
     private var displayName: String {
         let n = record?.displayName ?? report?.displayName
-        return (n?.isEmpty == false ? n! : nil) ?? swarmID ?? "swarm"
+        return (n?.isEmpty == false ? n! : nil) ?? swarmID ?? "squadron"
     }
 
     private var currentCaps: SwarmsModel.Caps? { record?.caps }
@@ -110,9 +110,9 @@ struct SwarmLiveView: View {
     private var controlBar: some View {
         HStack(spacing: Space.sm) {
             Button(role: .destructive) { stopAll() } label: {
-                Label("Stop all", systemImage: "stop.fill")
+                Label("Stop this squadron", systemImage: "stop.fill")
             }
-            .help("Marks the swarm stopping:\nno further pending worker starts,\n"
+            .help("Marks the squadron stopping:\nno further pending worker starts,\n"
                 + "and every live worker halts at its next turn boundary.\n\nNo confirmation -- this is the brake.")
 
             Button { steerSheet = SteerSheetState(worker: nil) } label: {
@@ -132,14 +132,14 @@ struct SwarmLiveView: View {
             Button { addSheetOpen = true } label: {
                 Label("Add worker…", systemImage: "plus")
             }
-            .help("Add a new pending worker to this swarm.\n\nOnly takes effect while the swarm's launcher is alive\nand the swarm isn't stopping or finished.")
+            .help("Add a new pending worker to this squadron.\n\nOnly takes effect while the squadron's launcher is alive\nand the squadron isn't stopping or finished.")
 
             Spacer()
 
             Button { exportReport() } label: {
                 Label("Export", systemImage: "square.and.arrow.up")
             }
-            .help("Save this swarm's report as Markdown (`swarm report --md`).")
+            .help("Save this squadron's report as a Markdown file.")
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
@@ -178,7 +178,7 @@ struct SwarmLiveView: View {
     private func stopAll() {
         guard let swarmID else { return }
         model.runCaptured(SwarmsModel.stopArgs(swarmID), path: model.commandemPath,
-            success: "Swarm stop requested", failure: "Stop failed", onSuccess: onMutated)
+            success: "Squadron stop requested", failure: "Stop failed", onSuccess: onMutated)
     }
 
     private func killWorker(_ worker: String) {
@@ -335,7 +335,7 @@ private struct SwarmBudgetSheet: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text("Applies at the next turn boundary; an in-flight turn can still overshoot. A running "
-                + "worker never exceeds the caps this swarm was launched with -- the CLI refuses a raise "
+                + "worker never exceeds the caps this squadron was launched with -- the CLI refuses a raise "
                 + "above that ceiling, naming it.")
                 .font(.caption2).foregroundStyle(.secondary)
             LabeledContent("Max turns") { TextField("unchanged", text: $maxTurns).textFieldStyle(.roundedBorder) }
@@ -368,7 +368,7 @@ private struct SwarmAddWorkerSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             Text("Add worker").font(.title3).bold()
-            Text("Only takes effect while this swarm's launcher is alive and the swarm isn't stopping "
+            Text("Only takes effect while this squadron's launcher is alive and the squadron isn't stopping "
                 + "or finished -- the CLI refuses otherwise, naming the reason.")
                 .font(.caption).foregroundStyle(.secondary)
             LabeledContent("Project") { TextField("exact name or unique pattern", text: $project).textFieldStyle(.roundedBorder) }

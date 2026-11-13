@@ -6,6 +6,7 @@ import XCTest
 // either side of the build boundary fails one of the two tests.
 final class WireVocabTests: XCTestCase {
     struct Vocab: Decodable {
+        let run_failure_kinds: [String]
         let buckets: [String]
         let agent_phases: [String]
         let check_statuses: [String]
@@ -64,6 +65,7 @@ final class WireVocabTests: XCTestCase {
     }
 
     func testWireVocabMatchesContract() throws {
+        assertSet("run_failure_kinds", RunFailureKindVocab.allCases.map(\.rawValue), try loadFixture().run_failure_kinds)
         let v = try loadFixture()
         assertSet("buckets", AttentionBucket.allCases.map(\.rawValue), v.buckets)
         assertSet("agent_phases", AgentPhase.allCases.map(\.rawValue), v.agent_phases)

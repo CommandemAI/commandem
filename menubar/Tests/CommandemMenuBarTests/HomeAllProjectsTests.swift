@@ -421,7 +421,7 @@ final class HomeAllProjectsTests: XCTestCase {
         // even though a fresh layout mounts no widget at all.
         let overview = try source("OverviewDialog.swift")
         for needle in ["HomeHeaderLine(", "NeedsYouPanel(", "HomeFleetFeed(", "startWorkSection",
-                       "HomeCollapsible(\"Roadmap\"", "HomeCollapsible(\"Activity\""] {
+                       "HomeCollapsible(\"Roadmap\"", "HomeCollapsible(\"Log\""] {
             XCTAssertTrue(overview.contains(needle), "Overview lost \(needle)")
         }
         let feed = try source("HomeCommandCenter.swift")

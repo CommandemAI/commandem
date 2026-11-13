@@ -4,10 +4,18 @@ Usage:
   commandem experiment [flags]
 
 Flags:
-      --fleet             Collect compatible same-name declarations across every registered project; refuse protocol conflicts.
-  -h, --help              help for experiment
-      --json              Emit lifecycle metadata or statistical evidence as JSON.
-      --list              List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites.
-      --manifest string   With --list/--show, read lifecycle metadata only from this exact source; also selects local statistical inputs. (default "commandem.toml")
-      --name string       Report one declared statistical experiment.
-      --show string       Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source.
+      --ack-missing strings   With --seal: acknowledge a missing prereg, results or transcripts (needs --reason).
+      --apply                 With --seal: write the seal (new files only).
+      --fleet                 Collect compatible same-name declarations across every registered project; refuse protocol conflicts.
+  -h, --help                  help for experiment
+      --include-recent        With --seal: lift the 48h recently-modified guard.
+      --json                  Emit lifecycle metadata or statistical evidence as JSON.
+      --list                  List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites.
+      --manifest string       With --list/--show, read lifecycle metadata only from this exact source; also selects local statistical inputs. (default "commandem.toml")
+      --name string           Report one declared statistical experiment.
+      --reason string         With --ack-missing: why the gap is acknowledged.
+      --seal string           Seal a study tree (path or name under research-archive): dry run by default; --apply writes only new files under <support>/sealed. Deletes nothing.
+      --seal-anchor string    Anchor directory for seal copies (default docs/seals in the current repository).
+      --seal-drop string      Not enabled: no deletion step exists until the owner approves a drop list.
+      --seal-verify string    Re-prove a sealed study (path or id under <support>/sealed) against its manifest, unit ledger and committed anchor; read-only.
+      --show string           Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source.

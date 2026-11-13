@@ -276,6 +276,7 @@ struct SettingsWindowView: View {
     @AppStorage(TranscriptLookPrefs.lineSpacingKey) private var transcriptLineSpacingRaw = ""
     @AppStorage(TranscriptLookPrefs.wrapCodeKey) private var transcriptWrapCode = false
     @AppStorage(TranscriptLookPrefs.densityKey) private var transcriptDensityRaw = ""
+    @AppStorage(TranscriptLookPrefs.colourKey) private var transcriptColourRaw = ""
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
     @AppStorage(ChatAppearancePrefs.speedKey) private var chatAnimationSpeed = "Normal"
     @AppStorage(ChatAppearancePrefs.senderKey) private var chatShowSender = true
@@ -756,6 +757,14 @@ struct SettingsWindowView: View {
                     set: { transcriptDensityRaw = $0 })) {
                     ForEach(TranscriptLookPrefs.Density.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
                 }
+                Picker("Colour in chat", selection: Binding(
+                    get: { ChatColourLevel.parse(transcriptColourRaw.isEmpty ? nil : transcriptColourRaw).rawValue },
+                    set: { transcriptColourRaw = $0 })) {
+                    ForEach(ChatColourLevel.selectable, id: \.rawValue) { Text($0.label).tag($0.rawValue) }
+                }
+                Text("Vivid is the default. Calm colours who is speaking, code and results. Balanced adds tool-family marks, diff colours, a sender rail and call-outs. Vivid adds status words, numbers and zebra tables. Text and accent colours are checked against the background in either appearance; bubble fills are not.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("Wrap code in the conversation", isOn: $transcriptWrapCode)
                 Text("Font family replaces the font design for message text; code stays monospaced. Transcript density spaces messages apart and is separate from the app-wide Control Density. Wrapping is display-only: copied and exported code is unchanged.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -1187,6 +1196,9 @@ struct SettingsWindowView: View {
         ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey, ChatAutoScrollPrefs.key,
         TranscriptLookPrefs.familyKey, TranscriptLookPrefs.lineSpacingKey,
         TranscriptLookPrefs.wrapCodeKey, TranscriptLookPrefs.densityKey,
+        TranscriptLookPrefs.userFillKey, TranscriptLookPrefs.agentFillKey,
+        TranscriptLookPrefs.measureKey, TranscriptLookPrefs.columnKey,
+        TranscriptLookPrefs.colourKey,
         ChatTabFallbackPrefs.key, AgentPickerPrefs.showAllKey,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.chatTabIconsOnly", "commandem.tabIconSize", ThemePrefs.toolbarStyleKey,
