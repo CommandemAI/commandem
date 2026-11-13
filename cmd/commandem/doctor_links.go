@@ -24,6 +24,7 @@ func computeLinkCoverage() (linkcoverage.Report, error) {
 		runs = append(runs, linkcoverage.Run{
 			RunID: r.RunID, Project: r.Project, Kind: r.Kind,
 			Phase: string(r.Phase), EndedAt: r.EndedAt,
+			Privacy: r.Privacy, StartCommit: r.StartCommit, ParentRunID: r.ParentRunID, Worktree: r.Worktree,
 		})
 	}
 	store, err := agents.LoadStoreReadOnly()
