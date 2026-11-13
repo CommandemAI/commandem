@@ -1757,10 +1757,13 @@ struct HomeFleetFeed: View {
     }
     private func refreshUsage() async {
         guard !editingLayout, wants("usage") else { return }
-        let env = await fetch(["usage", "--fleet", "--json"], as: FleetUsageEnvelope.self)
-        let next = env?.schema_version == 1 ? env?.rows : nil
+        // The shared store owns the read (the footer menu reads the same rows).
+        // Home only keeps the probing verb warm on its slow tick, as before.
+        let store = AccountUsageStore.shared
+        await store.warm(commandemPath: model.commandemPath)
+        let next = store.rows
         guard !Task.isCancelled else { return }
-        markFailed("usage", next == nil)
+        markFailed("usage", store.lastError != nil)
         if next != usageRows { usageRows = next }
     }
     private func refreshReceipts() async {
