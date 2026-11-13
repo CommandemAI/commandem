@@ -236,6 +236,15 @@ final class SnapshotTests: XCTestCase {
             "44c-replay.png",
             "44g-context.png",
             "44h-receipt-report.png",
+            // Trust states (2026-11-13): Mission rows and panel, the glyph
+            // legend, and receipt rows, light and dark.
+            "21m-roadmap-trust-glyphs.png",
+            "21n-roadmap-trust-states-light.png",
+            "21o-roadmap-trust-verified-approved.png",
+            "21p-trust-state-legend-light.png",
+            "21p-trust-state-legend-dark.png",
+            "44h-receipt-trust-glyphs.png",
+            "44i-receipt-trust-states-light.png",
             "59d-matrix-bridge-review.png",
             "59l-chat-tab-agent-marks.png",
             "59m-chat-tab-icons-only.png",

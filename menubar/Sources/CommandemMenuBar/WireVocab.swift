@@ -351,6 +351,36 @@ enum MissionTrustVocab: String, CaseIterable {
     case legacy
 }
 
+/// Mirrors missiongrade.AllTrustStates() (contract/vocab.json
+/// `mission_trust_states`): the named evidence state behind the card's
+/// coarse `mission_trust` word. Go decides it (missiongrade.Trust, the one
+/// rule, 2026-11-13); the app only picks a glyph for it and shows Go's own
+/// `trust_label` and `known_by` text. Never derive a state here.
+/// `verified` means the check failed on the unchanged base and passed on the
+/// work; an approved check is the same state plus `check_approved`.
+/// `unknown` doubles as the decode fallback for a missing or future value.
+enum MissionTrustStateVocab: String, CaseIterable {
+    case verified
+    case checkPassedUnproven = "check_passed_unproven"
+    case tampered
+    case couldNotRun = "could_not_run"
+    case recordUntrusted = "record_untrusted"
+    case noCheck = "no_check"
+    case notDiscriminating = "not_discriminating"
+    case needsPerson = "needs_person"
+    case failed
+    case claimed
+    case declaredDone = "declared_done"
+    case legacy
+    case unknown
+
+    /// The state for a wire string. A missing, empty or unrecognised value
+    /// (an older CLI, or a state added after this build) reads `unknown`.
+    static func from(_ raw: String?) -> MissionTrustStateVocab {
+        raw.flatMap(MissionTrustStateVocab.init(rawValue:)) ?? .unknown
+    }
+}
+
 /// Mirrors missionstep.Sources(): what established a Verify-level Trust
 /// (owner decision 2, docs/design-mission-phase-trust.md -- a passing
 /// project test and a passed outcome gate both render the same filled

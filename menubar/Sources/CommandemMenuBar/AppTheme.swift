@@ -479,7 +479,14 @@ enum MissionStatusPalette {
 enum TrustGlyph {
     enum Shape: Hashable {
         case filledCheck   // verified
-        case hollowRing    // unverified
+        case hollowRing    // unverified (declared done, no evidence)
+        // check_passed_unproven shares the card word `unverified` with
+        // declared_done but DOES carry a passing check (2026-11-13): a
+        // half-filled ring, between the hollow ring and the verified check.
+        case halfFill      // check_passed_unproven: passed, no base arm ran
+        // verified AND the check is approved: the same check in the same
+        // green with a small extra mark. Approval never changes the word.
+        case approvedCheck
         case amberRing     // integrity_warning
         case xmark         // failed
         case dash          // ungated ("something happened, nothing evaluated it")
@@ -508,6 +515,26 @@ enum TrustGlyph {
         }
     }
 
+    /// The glyph for a step or receipt row: the named state picks the shape
+    /// where it says more than the coarse card word does, otherwise the card
+    /// word decides exactly as before. Trigger (2026-11-13 audit): a passed
+    /// project test with no base arm drew the same filled check as verified,
+    /// and after the Go fix it drew declared_done's hollow ring. Neither is
+    /// what the evidence says. This is a lookup from Go's state to a mark;
+    /// it never decides a state. `state` nil or unrecognised (an older CLI)
+    /// falls through to `forTrust`.
+    static func forState(_ state: String?, trust: String, approved: Bool = false) -> (shape: Shape, color: Color) {
+        switch MissionTrustStateVocab.from(state) {
+        case .checkPassedUnproven:
+            return (.halfFill, StatusPalette.info)
+        case .verified where approved:
+            // Go's `check_approved` mark. Same colour family as verified.
+            return (.approvedCheck, StatusPalette.good)
+        default:
+            return forTrust(trust)
+        }
+    }
+
     /// SF Symbol name for a plain, static `Image(systemName:)` leaf (the
     /// render-doctrine-approved form for a Roadmap/Receipts row that is a
     /// real SwiftUI view, never a new `.onHover`/`@State`).
@@ -515,6 +542,8 @@ enum TrustGlyph {
         switch shape {
         case .filledCheck: return "checkmark.circle.fill"
         case .hollowRing: return "circle"
+        case .halfFill: return "circle.bottomhalf.filled"
+        case .approvedCheck: return "checkmark.seal.fill"
         case .amberRing: return "exclamationmark.circle"
         case .xmark: return "xmark.circle.fill"
         case .dash: return "minus.circle"
@@ -531,6 +560,8 @@ enum TrustGlyph {
         switch shape {
         case .filledCheck: return "\u{2713}"   // check
         case .hollowRing: return "\u{25CB}"    // open circle
+        case .halfFill: return "\u{25D0}"         // circle, left half filled
+        case .approvedCheck: return "\u{2713}\u{207A}" // check with a small superscript plus
         case .amberRing: return "\u{26A0}"     // warning triangle-ish ring
         case .xmark: return "\u{2717}"         // x
         case .dash: return "\u{2012}"          // figure dash (quiet, distinct from a letter)
@@ -552,6 +583,35 @@ enum TrustGlyph {
         default: return "Unknown"
         }
     }
+
+    /// Render cap for a `known_by` line drawn as always-visible text. Go's
+    /// text is one sentence today; a read cap is not a render cap.
+    static let knownByDisplayCap = 400
+
+    /// The words for a row: Go's `trust_label` as given when the CLI sent
+    /// one, else the coarse card word's label. The app never composes its
+    /// own name for a state.
+    static func label(for trust: String, goLabel: String?) -> String {
+        if let goLabel, !goLabel.isEmpty { return goLabel }
+        return label(for: trust)
+    }
+
+    /// "How it is known" for a hover or secondary line: Go's label and
+    /// `known_by` when present, else `fallback` (the older `why` text).
+    /// Supporting reasons follow on their own line. Pure, so tests pin it.
+    static func hoverText(label: String?, knownBy: String?, fallback: String, reasons: [String]? = nil) -> String {
+        var lines: [String] = []
+        if let knownBy, !knownBy.isEmpty {
+            if let label, !label.isEmpty { lines.append(label) }
+            lines.append("How it is known: " + knownBy)
+        } else if !fallback.isEmpty {
+            lines.append(fallback)
+        } else if let label, !label.isEmpty {
+            lines.append(label)
+        }
+        if let reasons, !reasons.isEmpty { lines.append(reasons.joined(separator: "; ")) }
+        return lines.joined(separator: "\n")
+    }
 }
 
 /// TrustGlyphView: the ONE static leaf every real-SwiftUI-row surface
@@ -567,15 +627,23 @@ enum TrustGlyph {
 struct TrustGlyphView: View, Equatable {
     let trust: String
     var font: Font = .caption
+    /// Go's named state and label (step.trust_state / trust_label, or a
+    /// receipt verdict's). Nil on an older CLI: the card word decides.
+    var state: String? = nil
+    var label: String? = nil
+    /// Go's `check_approved`: the verified check was also approved.
+    var approved: Bool = false
 
-    static func == (l: TrustGlyphView, r: TrustGlyphView) -> Bool { l.trust == r.trust }
+    static func == (l: TrustGlyphView, r: TrustGlyphView) -> Bool {
+        l.trust == r.trust && l.state == r.state && l.label == r.label && l.approved == r.approved
+    }
 
     var body: some View {
-        let (shape, color) = TrustGlyph.forTrust(trust)
+        let (shape, color) = TrustGlyph.forState(state, trust: trust, approved: approved)
         Image(systemName: TrustGlyph.systemImage(for: shape))
             .font(font)
             .foregroundStyle(color)
-            .accessibilityLabel(TrustGlyph.label(for: trust))
+            .accessibilityLabel(TrustGlyph.label(for: trust, goLabel: label))
     }
 }
 

@@ -583,13 +583,15 @@ fails on base, passes on work; approval optional";
   show is "check passed, not shown to discriminate". The reason text sits in
   Commandem's own support directory; a process that can write there can write
   the word.
-- **The macOS app does not show the named state yet.** It draws the glyph for
-  the coarse card word, so "check passed, not shown to discriminate" and
-  "marked done, no evidence" share the hollow ring until the app reads
-  `trust_state` and `trust_label`. The Receipts list still derives its own
-  word in Swift (`receiptTrust`, `ReceiptsView.swift`) and still prints
-  "verified - project tests" and "verified - outcome gate" for a receipt
-  with no base run. That is the last place the old meaning is shown.
+- **The macOS app shows Go's state and holds no rule of its own** (since
+  2026-11-13). Mission rows, the Mission panel, the Plan board step cell,
+  the Receipts list and Review draw a glyph for `trust_state` and show
+  `trust_label` and `known_by` as given. A receipt from a CLI that sent no
+  trust state reads "Trust not reported"; the app does not guess from the
+  gate or grade. Limits: the Roadmap list rows show no trust glyph at all
+  (that list was redesigned before this work; the glyph and words are on
+  the Mission panel, the Plan board and the done document); the receipt
+  row's `known_by` is a hover, so it is not reachable by keyboard alone.
 - **Frozen wire values keep their old, weaker meaning and are not grades:**
   the receipt verdict's `outcome: "verified"` (a passed outcome gate, no base
   run), the receipt stop reason `verified` (the in-loop verify command
