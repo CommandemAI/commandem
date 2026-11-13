@@ -71,3 +71,22 @@ func TestDebriefRendersReviewCaveats(t *testing.T) {
 		t.Fatalf("the debrief must carry the review caveat:\n%s", out)
 	}
 }
+
+// Owner decision 2026-11-13 (log only): an unattended run that sent personal
+// data shows one quiet line naming the kinds, never a value, and nothing at
+// all when there was none.
+func TestDebriefShowsPersonalDataSentAsOneQuietLine(t *testing.T) {
+	rc := baseReceipt()
+	rc.PersonalDataSent = []string{"email_address", "payment_card"}
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Git: fakeGit{}})
+	if len(d.PersonalDataSent) != 2 {
+		t.Fatalf("debrief lost the labelled kinds: %+v", d.PersonalDataSent)
+	}
+	out := Render(d)
+	if strings.Count(out, "Personal data sent: email_address, payment_card (logged on a privacy receipt, not blocked)") != 1 {
+		t.Fatalf("the rendered debrief must say what was sent, once:\n%s", out)
+	}
+	if strings.Contains(Render(Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt(), Git: fakeGit{}})), "Personal data") {
+		t.Error("a run that sent none must not show the line")
+	}
+}

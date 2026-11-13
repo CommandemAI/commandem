@@ -849,6 +849,7 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 	// Production uses this single-turn wrapper for headless runs. Their
 	// existing run Inbox owns refusal recovery, including later ACP checks.
 	opts.privacyRecoveryNonChat = true
+	opts.privacyRunID = RunIDFrom(ctx)
 	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local", privacyRecoveryNonChat); err != nil {
 		return "", err
 	}
