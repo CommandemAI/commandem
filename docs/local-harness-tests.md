@@ -68,3 +68,16 @@ approval and privacy handling.
 - Image payloads in the local tool loop: out of scope for this battery (no tool
   returns an image and user images are refused for this adapter); the one
   scenario, I1, checks the refusal and the array-content case only.
+
+## Where the battery writes
+
+- Fake arm: nothing outside a temp directory. Each scenario runs the child with
+  `HOME` and `COMMANDEM_HOME` (the Go core's support-dir override) pointing
+  under that temp directory, so the owner's real state is untouched.
+  (`COMMANDEM_SUPPORT_DIR` is only the Swift app's narrower knob; the Go core
+  does not read it.)
+- Real arm, default `--out`: the study root
+  `<support dir>/research-archive/local-harness-stress-v1/` (created at run
+  time, with a frozen copy of the preregistration) and the cache
+  `<support dir>/model_stress.json`. These are the only real-state writes;
+  the isolation check excludes exactly them.
