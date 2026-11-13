@@ -30,7 +30,8 @@ final class SnapshotTests: XCTestCase {
 
     func testRenderAllProducesExpectedPNGs() throws {
         guard let bin = builtAppBinary() else {
-            throw XCTSkip("CommandemMenuBar binary not found in .build/ (run `swift build` first or let `swift test` build it).")
+            XCTFail("Mandatory snapshot cohort did not run: renderer binary is missing")
+            return
         }
         let dir = NSTemporaryDirectory() +
             "commandem-snapshot-tests-\(UUID().uuidString)"
@@ -39,17 +40,19 @@ final class SnapshotTests: XCTestCase {
             atPath: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
 
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: bin)
         var env = ProcessInfo.processInfo.environment
         env["POLARIS_SNAPSHOT"] = dir
-        p.environment = env
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        try p.run()
-        p.waitUntilExit()
-        XCTAssertEqual(p.terminationStatus, 0,
-                       "snapshot binary must exit 0; non-zero = crashed mid-render")
+        let result = try SnapshotChildLifetime.run(executable: URL(fileURLWithPath: bin), environment: env,
+            repository: URL(fileURLWithPath: packageRoot()).deletingLastPathComponent(),
+            receiptURL: URL(fileURLWithPath: dir).appendingPathComponent("renderer-lifetime.json"))
+        XCTAssertTrue(result.receipt.renderer_reaped, "Actual renderer wait must close before assertions")
+        XCTAssertTrue(result.receipt.guardian_reaped, "Owned group identity must retire after final signals")
+        XCTAssertTrue(result.receipt.owned_group_absent, "An exited renderer leader alone is insufficient")
+        XCTAssertEqual(result.receipt.cleanup_status, "closed", "Unknown cleanup fails the cohort")
+        XCTAssertEqual(result.receipt.outcome, "child_exit", "Renderer must finish within its owned 600-second deadline")
+        XCTAssertEqual(result.watchdogStatus, 0, "Snapshot child failed: \(result.receipt.outcome)")
+        XCTAssertEqual(result.receipt.renderer_returncode, 0, "Snapshot renderer must exit zero")
+        guard result.watchdogStatus == 0 else { return }
 
         // Snapshot.renderAll's shot() list, minus the composite
         // 02-window which is known to abort under the off-screen
@@ -279,8 +282,7 @@ final class SnapshotTests: XCTestCase {
 
     // builtAppBinary resolves the SwiftPM-built executable across
     // debug + release configurations + arm64/x86_64 layouts.
-    // Returns nil if no binary is present so the test cleanly skips
-    // on a fresh clone where the user hasn't built yet.
+    // Missing binary fails the mandatory cohort; it must not silently skip.
     private func builtAppBinary() -> String? {
         let pkgRoot = packageRoot()
         let candidates = [
