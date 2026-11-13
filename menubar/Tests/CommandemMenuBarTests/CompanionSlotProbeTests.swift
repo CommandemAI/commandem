@@ -89,7 +89,7 @@ final class CompanionSlotProbeTests: XCTestCase {
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
         let fx = Self.fixture(missions: 180)
-        let all = ["pulse", "banner", "health", "suggest", "campaigns", "doc",
+        let all = ["banner", "health", "suggest", "campaigns", "doc",
                    // `missions` dominates, so it is bisected too: the header
                    // (title + the segmented Picker) against the open-mission
                    // segment (documents + the one live row).
@@ -590,7 +590,6 @@ final class CompanionSlotProbeTests: XCTestCase {
         // single reading. Absolute numbers still move with load; the paired
         // relationship does not.
         RoadmapNextActionRow.eqCallsForTesting = 0
-        RoadmapPulseStrip.eqCallsForTesting = 0
         var full: [TimeInterval] = [], glance: [TimeInterval] = []
         for _ in 0..<5 {                      // paired, never batched
             full.append(tickPass({ i in
@@ -608,8 +607,7 @@ final class CompanionSlotProbeTests: XCTestCase {
         print("companion-slot: full=\(us(f))us glance=\(us(g))us "
               + "ratio=\(String(format: "%.1f", f / max(g, 1e-9)))x "
               + "spread=\(us(spread))us load=\(String(format: "%.2f", Self.loadPerCore()))/core")
-        print("companion-slot: equatable == calls: banner=\(RoadmapNextActionRow.eqCallsForTesting) "
-              + "pulse=\(RoadmapPulseStrip.eqCallsForTesting)")
+        print("companion-slot: equatable == calls: banner=\(RoadmapNextActionRow.eqCallsForTesting)")
 
         XCTAssertGreaterThan(us(g), 0, "probe measured nothing")
 
