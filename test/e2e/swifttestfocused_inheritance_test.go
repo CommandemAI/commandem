@@ -262,8 +262,8 @@ func TestSwiftTestFocusedInheritancePropagatesSelectedFakeFailure(t *testing.T) 
 printf '%s\0' "$@" >> "$CM_INHERITANCE_RECEIPT"
 printf '\0' >> "$CM_INHERITANCE_RECEIPT"
 if [ "$#" = 4 ] && [ "$1" = build ] && [ "$2" = --build-tests ] && [ "$3" = --jobs ] && [ "$4" = 2 ]; then exit 0; fi
-if [ "$#" != 5 ] || [ "$1" != test ] || [ "$2" != --jobs ] || [ "$3" != 2 ] || [ "$4" != --filter ]; then exit 91; fi
-if [[ "FixtureTarget.$CM_INHERITANCE_BAD_CLASS/testBad" =~ $5 ]]; then
+if [ "$#" != 7 ] || [ "$1" != test ] || [ "$2" != --jobs ] || [ "$3" != 2 ] || [ "$4" != --skip ] || [ "$5" != '(^|\.)SnapshotTests/' ] || [ "$6" != --filter ]; then exit 91; fi
+if [[ "FixtureTarget.$CM_INHERITANCE_BAD_CLASS/testBad" =~ $7 ]]; then
     printf 'FAKE_SWIFT_RECEIVER bad_class=%s delivered=true\n' "$CM_INHERITANCE_BAD_CLASS"
     exit 23
 fi
@@ -286,7 +286,7 @@ exit 0
 				t.Fatalf("unexpected fake build/test calls: %q", calls)
 			}
 			args := strings.Split(calls[1], "\x00")
-			if len(args) != 5 || !reflect.DeepEqual(args[:4], []string{"test", "--jobs", "2", "--filter"}) {
+			if len(args) != 7 || !reflect.DeepEqual(args[:6], []string{"test", "--jobs", "2", "--skip", `(^|\.)SnapshotTests/`, "--filter"}) {
 				t.Fatalf("unexpected fake test argv: %q", args)
 			}
 		})
