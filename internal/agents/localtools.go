@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"github.com/CommandemAI/commandem/internal/childenv"
 	"github.com/CommandemAI/commandem/internal/expseal"
+	"github.com/CommandemAI/commandem/internal/safegit"
 	"github.com/CommandemAI/commandem/internal/secrets"
 	"io"
 	"io/fs"
@@ -613,7 +614,7 @@ func localSearchFallback(ctx context.Context, path, query, glob string) localcha
 		base = filepath.Dir(path)
 		files = []string{path}
 	} else {
-		cmd := exec.CommandContext(ctx, "git", "-C", path, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+		cmd := safegit.Command(ctx, path, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 		if out, gerr := cmd.Output(); gerr == nil {
 			for _, rel := range strings.Split(string(out), "\x00") {
 				if rel != "" {
