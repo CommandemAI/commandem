@@ -1,24 +1,20 @@
 package main
 
 import (
-	"github.com/Scarcrux/commandem/internal/safegit"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
-// opLaneTip reads the commit a lane's branch points at right after its run
-// returned, so integration can later detect the ref having been repointed.
-// Empty on any failure (integration then falls back to reading the ref).
+// opLaneTip returns the commit Commandem itself recorded when it captured the
+// lane's run (worktree.Commit), never a value re-read from the branch ref,
+// which a run or a sibling lane could have repointed (second audit S4). Empty
+// when this process recorded none; integration then has no tip to pin and says
+// so rather than trusting the ref.
 func opLaneTip(project, branch string) string {
 	if strings.TrimSpace(branch) == "" {
 		return ""
 	}
-	cfg, err := opResolveRegistryProject(project)
-	if err != nil {
-		return ""
-	}
-	out, err := safegit.Command(nil, cfg.WorkingDir, "rev-parse", "--verify", "-q", "refs/heads/"+branch+"^{commit}").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
+	sha, _ := worktree.RecordedTip(branch)
+	return sha
 }
