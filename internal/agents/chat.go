@@ -1691,6 +1691,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 		c := exec.CommandContext(ctx, claudeBin, argv...)
 		c.Dir = opts.WorkingDir
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
+		applyRunID(c, ctx)                                               // privacy of this chat reaches tool calls it makes
 		reapProcessGroup(c)                                              // group-reap claude + MCP grandchildren on teardown
 		stderr.Reset()
 		c.Stderr = stderr
@@ -1764,6 +1765,7 @@ func spawnClaudeAttempt(ctx context.Context, opts ChatOpts, resumeID *string, st
 }
 
 func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retErr error) {
+	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
 	releaseMaintenance, maintenanceErr := cliupdate.BeginAgentUse("claude")
 	if maintenanceErr != nil {
 		return maintenanceErr

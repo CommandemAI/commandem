@@ -26,6 +26,51 @@ func WithRunID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, runIDKey{}, id)
 }
 
+type privacyKey struct{}
+
+// WithPrivacy returns ctx carrying the privacy decision (standard, incognito,
+// strict, unknown) every provider child spawned under it should see as
+// COMMANDEM_PRIVACY_MODE. Like the run id it rides the context, never
+// os.Setenv: one web server process serves chats of different privacy at once.
+func WithPrivacy(ctx context.Context, mode string) context.Context {
+	if strings.TrimSpace(mode) == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, privacyKey{}, mode)
+}
+
+// PrivacyFrom returns the privacy carried by ctx, or "".
+func PrivacyFrom(ctx context.Context) string {
+	m, _ := ctx.Value(privacyKey{}).(string)
+	return m
+}
+
+// ChatPrivacy is the privacy of a chat launch from the options the privacy
+// gate itself uses (the CLI flags and env, or the web and iOS per-request
+// fields, all end up in ChatOpts). An unrecognised mode is unknown, never
+// silently standard.
+func ChatPrivacy(opts ChatOpts) string {
+	switch strings.ToLower(strings.TrimSpace(opts.PrivacyMode)) {
+	case PrivacyStrict:
+		return PrivacyStrict
+	case PrivacyIncognito:
+		return PrivacyIncognito
+	case "", PrivacyStandard:
+		if opts.Incognito {
+			return PrivacyIncognito
+		}
+		return PrivacyStandard
+	}
+	return PrivacyUnknown
+}
+
+// WithRun carries both the run id and the run's recorded privacy, so a child
+// commandem (a tool call inside the run) creates its runs with the same
+// privacy.
+func WithRun(ctx context.Context, runID, privacy string) context.Context {
+	return WithPrivacy(WithRunID(ctx, runID), privacy)
+}
+
 // RunIDFrom returns the run id carried by ctx, or "".
 func RunIDFrom(ctx context.Context) string {
 	id, _ := ctx.Value(runIDKey{}).(string)
@@ -37,20 +82,30 @@ func RunIDFrom(ctx context.Context) string {
 // nested `commandem ask` inside a run still names its parent. A nil env means
 // "inherit the process environment" and is expanded first.
 func withRunIDEnv(env []string, ctx context.Context) []string {
-	id := RunIDFrom(ctx)
-	if id == "" {
+	id, privacy := RunIDFrom(ctx), PrivacyFrom(ctx)
+	if id == "" && privacy == "" {
 		return env
 	}
 	if env == nil {
 		env = os.Environ()
 	}
-	out := make([]string, 0, len(env)+1)
+	out := make([]string, 0, len(env)+2)
 	for _, e := range env {
-		if !strings.HasPrefix(e, RunIDEnv+"=") {
-			out = append(out, e)
+		if id != "" && strings.HasPrefix(e, RunIDEnv+"=") {
+			continue
 		}
+		if privacy != "" && strings.HasPrefix(e, PrivacyEnv+"=") {
+			continue
+		}
+		out = append(out, e)
 	}
-	return append(out, RunIDEnv+"="+id)
+	if id != "" {
+		out = append(out, RunIDEnv+"="+id)
+	}
+	if privacy != "" {
+		out = append(out, PrivacyEnv+"="+privacy)
+	}
+	return out
 }
 
 // applyRunID sets the run id on a provider child's environment.
