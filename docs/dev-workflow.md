@@ -46,6 +46,8 @@ commandem orchestrate <proj> --task ... --execute --yes --detach
 commandem conduct     "<goal>" --all      --execute --yes --detach
 ```
 
+> Superseded (2026-11-12): the surfaces are named Fleet, Bridge, Outpost, Crew, Squadron and Log, and screens follow Plan, Bridge, Review; "Command Center" is the old label.
+
 `--detach` re-execs the run in its **own session** (setsid — no controlling
 terminal, its own process group), decoupled from whatever launched it (a
 terminal that closes *or* the menubar app quitting/relaunching). Output goes to

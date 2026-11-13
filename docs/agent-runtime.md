@@ -103,6 +103,8 @@ and **no silent execution**:
   race, a worker's late `Executing->Done` write loses to `kill`'s
   `Killed` instead of clobbering it. `kill` treats that refusal as a
   benign "already finished" race, not an error.
+> Superseded (2026-11-12): the surfaces are named Fleet, Bridge, Outpost, Crew, Squadron and Log, and screens follow Plan, Bridge, Review; "Command Center" is the old label.
+
 - `commandem autopilot` (`internal/autopilot`) is the run-to-goal
   extension: it auto-approves tools (`--mode bypassPermissions`, under
   the SAME RiskyToolDenylist floor) and auto-sends a continuation prompt
@@ -179,6 +181,10 @@ and **no silent execution**:
   with fake engine binaries only; the paid real-engine check is planned in
   docs/plan-real-engine-canary.md and has NOT run, so call this
   "fake-engine verified".
+> Superseded (2026-11-12): the user-facing name Swarm is now Squadron (and Team is now Crew); the `swarm` and `op` verbs have shipped, so "that door stays closed" is dated. The "no self-starting" constraint is unchanged.
+
+> Superseded (2026-11-12): the surfaces are named Fleet, Bridge, Outpost, Crew, Squadron and Log, and screens follow Plan, Bridge, Review; "Command Center" is the old label.
+
 - `commandem orchestrate` (`internal/orchestrate`) is the DELIBERATE,
   BOUNDED parallel fan-out: when a goal genuinely decomposes into
   independent sub-tasks, it runs them concurrently instead of serially.
@@ -222,6 +228,8 @@ and **no silent execution**:
   shut). A per-project health gate drops unhealthy projects with a note
   (unless `--force`) so one bad project can't block the broadcast. This is
   the line held deliberately: broadcast a bounded, isolated, reviewable
+> Superseded (2026-11-12): the user-facing name Swarm is now Squadron (and Team is now Crew); the `swarm` and `op` verbs have shipped, so "that door stays closed" is dated. The "no self-starting" constraint is unchanged.
+
   fan-out YES; a self-starting auto-merging swarm NO.
 
 **Fan-out operating policy (learned from the 2026-09-05 5-task run, ~$13.40).**
