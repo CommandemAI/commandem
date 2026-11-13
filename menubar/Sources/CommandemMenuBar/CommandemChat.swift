@@ -7829,7 +7829,9 @@ final class ChatRegistry: ObservableObject {
         for c in chats.values where c.registryProject == project && c.registryPreferenceKey == preferenceKey
             && c.isRunning && ChatTabPersonaMenu.restartsForPersona(engine: c.lastStartedAgent ?? "claude") {
             c.pendingModelSwitch = true
-            c.notice = "Persona changed. Applies on your next message."
+            c.notice = ChatTabPersonaMenu.swapsByMessage(engine: c.lastStartedAgent ?? "claude")
+                ? "Persona changed. " + ChatTabPersonaMenu.swapNoticeClaude
+                : "Persona changed. Applies on your next message."
             queued = true
         }
         return queued

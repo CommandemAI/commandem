@@ -51,6 +51,9 @@
           "kind": {
             "type": "string"
           },
+          "origin_signal": {
+            "type": "string"
+          },
           "project": {
             "type": "string"
           },
@@ -103,6 +106,9 @@
             "type": "string"
           },
           "node": {
+            "type": "string"
+          },
+          "origin_signal": {
             "type": "string"
           },
           "out_tokens": {

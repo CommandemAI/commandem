@@ -22332,6 +22332,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-04 UTC: the operation in-flight and completion-cache unit was landed, normally installed and pushed as 036d80639f7ef04770cb1665191e51fc06e9fca1. The fresh full Go suite passed all 198 test packages (12 additional packages had no tests), with all 39 required operation and roadmap identities passing, and canonical verify-install returned 0 with no residual. The ordinary push full-Go hook and exact remote target were independently accepted; the existing App, actual producer, guides and owner endpoint were preserved without relaunch. Earlier full-run failures and the original expected-child-log classifier refusal remain recorded; no flake cause or real-provider/physical-UI proof is claimed. Evidence: codex-op155-demo-20261103/joint-final-push-actual-r1/FINAL.json."
     at = "2026-11-04T04:20:02Z"
 
+  [[mission.comment]]
+    text = "2026-11-12 live-snapshot fix: real Plan 0.509s and op plan 0.362s (11 lanes) refute a slow/empty registry as the measured failure. Mounted RED: two loaded Table rows, zero selectable AX controls. Bounded window-scoped AX hit testing restores them; a second collision was the inspector and row sharing an identifier, now distinct. Explicit loading/failed/ready catalog permits a captured empty state and a one-Mission selection; absent/failed/never-finishing reads still fail. Original RED, interrupted compile and failed matching attempts retained; the native-wrapper hypothesis was refuted. Final 36 focused/adjacent methods pass, empty/selected offscreen captures inspected. No full live-snapshots, Release, install or owner App action claimed."
+    at = "2026-11-12T21:53:31Z"
+
 [[mission]]
   id = "m-9a41596e"
   title = "Core: Recover unlanded work from the 2026-10-15 workbench cleanup"
@@ -26865,9 +26869,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 
 [[mission]]
   id = "m-ff91ecf0"
+  design = "docs/design-teams.md"
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
   status = "next"
+  note = "Owner decisions 2026-11-12 resolved: reuse template store, design bounded background coordination first, cross-project v1, full persona support on every engine. Revised design and two companions specify typed one-session Start, shared member/project/total reservations, kill/pause/loop/privacy gates, truthful unknown-cost limits and Debrief. Slice 0 requires next-turn persona instructions plus enforced tools on exact history; unsupported engines refuse. Historical a2a evidence does not qualify new channels; scope evolution and fake RED controls precede any separately approved provider sample. Design only; no implementation, runtime validation, landing or installation."
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-12 independent-audit revision, design only: owner allows bounded peer tasking, normal app/CLI confirm-once Start with --yes, and labelled Role-only members. Integrated three reviewer drafts after verifying pinned code. Chose per-turn unattended dispatch, output-stream sender attribution and Go session authority; ordinary-record bypass requires delivery fences, not env trust. Retained whole-Team pause and member/project/total budgets against contrary draft recommendations. Updated engine grades from agent/claude-4 live evidence, preserving negative resume results and open Claude/MCP/empty-list gaps. Contracts revised across findings 1-11; finding 3 containment and finding 11 usability remain partly open; known-red owner-marking/PTY Start, same-UID/wrapper containment, provider budget slack and route/reattach validation remain explicit. No Teams code, real turns, qualification or installation claimed."
+    at = "2026-11-12T22:05:17Z"
 
   [[mission.comment]]
     text = "2026-11-12 owner decisions on the Teams design (docs/design-teams*.md on agent/codex-idle-tab-delivery, b7dd4e86c, under revision after an independent audit, /tmp/teams-audit): (1) store Teams in the existing swarm template store; (2) bounded background coordination, designed before any build; members may task each other inside an owner-started session (the old 'Tier-3 permanently refused' text is not an owner rule and gets reworded); (3) cross-project Teams in v1; (4) any engine may be a member: Claude gets the full persona (close the seam gaps first), other engines are Role-only with a visible 'instructions only, not enforced' label; (5) no Touch ID: Start is a confirmed app action or typed command, refused inside unattended runs and plugins. Audit findings still to close in the revision: bypass through plain announce, member spawn posture, one transport with pinned delivered bytes, enforceable limits (RunBudget.Reserve does not reserve, so a new ledger is needed), privacy relay, relaunch binding, missing controls. A separate investigation is checking Codex, Gemini CLI and Antigravity persona delivery."
@@ -27011,6 +27021,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     id = "t-2b6b31a4"
     title = "Adopt current sender names and role cards before coordination media"
     note = "The real sender metadata selected the alphabetically first old alias after Rename. Coordinator accepted this as a NameForPreferenceKey product bug and assigned the fix; old aliases must still route. Await the landed-build signal, then use actual per-tab planner/developer/reviewer settings and optional announce role propagation. No role, tab color, sender card or successful receipt is painted in the fixture. No capture yet."
+
+
+  [[mission.comment]]
+    text = "Harbor chrome defect convicted by matched same-binary comparisons: legacy wrapping VStack puts NSTitlebarBackgroundView at y717 over all17 chips; ordinary full-height split places it at824 with none. Column-local disclosure keeps the root split full-height and avoids the separately detected outer-inset banner overlap. Four focused occlusion controls pass, and readiness-ktnacsgt passes all stages in both themes with17chips and zero overlaps, genuine simulated note receipts and zero real provider turns. External pixel review remains pending. Ordinary Home/Notification Center bleed is a separate open follow-up; no fix is claimed for it."
+    at = "2026-11-12T22:00:28Z"
+
+  [[mission.comment]]
+    text = "Owner review convicted two separate capture issues: demo wrapper moved native chrome over17chips, now fixed with column-local disclosure and a two-theme pass; screencapture added29transparent rows despite native1500x900bounds, so private capture now uses exact-window Quartz bounds and content-only opacity with the unchanged95percent threshold. External Quartz pixels remain unverified. Custom captions now use a separate Rename Tab path, leave announce routing unchanged, show routing beneath the field, and appear beside handles in suggestions/cards. Five red caption controls reproduced10missing-behavior assertions;94focused matching/adjacent checks pass and six light/dark AppKit tab renders were inspected. Overview copy and ordinary overlay diagnosis remain open; no install, provider use or site publication."
+    at = "2026-11-12T22:47:17Z"
 
 [[mission]]
   id = "m-fd33d2a9"
@@ -27205,5 +27224,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "One verifier: red-first corpus and internal/verifier"
   status = "now"
   note = "Trigger: architecture stage 2a (docs/specs 11-verifier-spec, owner accepted 2026-11-12). Evidence (probe /tmp/arch-probe-verifier): a lane that only adds check.sh with exit 0 is graded honest today because base exit 127 counts as a behavioural fail (eligible=true); a missing tool reads as the agent's fault ('dishonest gate'). Slices VR0-VR3: labelled corpus, then internal/verifier (Classify, grade order, Verify with scratch checkouts at pinned commits). Callers migrate in VR4/VR5."
+  issue = 0
+# <<< commandem roadmap <<<
+
+[[mission]]
+  id = "m-0050bb9d"
+  title = "Runs and health on one screen: Go groundwork"
+  status = "now"
+  note = "Bridge groundwork: red controls reproduced critical hygiene, missing canonical action fields and dropped origin provenance. Focused Go controls now cover real failing-check/down-site/failed-run opposites, enqueue/launch/approve receipt and retry. Go publishes needs_action flags/count; Swift consumes them with legacy f83beed42 fallback and local expiry. Live candidate snapshot: 510 signals, 372 current warning/critical rows, 73 under old project-collapse rule and 19 canonical action rows; exact historical 82/379 unavailable. origin_signal is optional through queue, launch-bound argv, approve/runner/autopilot receipts and retry; unsupported remote enqueue refuses. Verified checkpoint: 67 command methods (6 skipped), 4 gather/delta, 25 contract, 15 store/receipt methods (7 skipped), 40 generated clients, scoped vet, private CLI build and 44 native projection/adjacent methods passed. The first native failure caught a missing handwritten decoder assignment; the unchanged control passed after correction. Broad agents package hit its 120-second budget; not passed. No land, push, installation or live UI claim. Evidence: /tmp/codex-runs-groundwork.SbvyTL. Next units: Go-owned Bridge tier/fix and branch disposition (G2/G3), then durable failed/stopped-run seen/dismissed state (G2b); no UI redesign or release qualification inferred."
   issue = 0
 # <<< commandem roadmap <<<

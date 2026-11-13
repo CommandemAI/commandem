@@ -176,8 +176,8 @@ def request_image(output, child, last_request, ordinal, deadline, diagnostics, t
         log_path = output / (name + ".capture.log")
         try:
             with log_path.open("xb") as log:
-                subprocess.run(["/usr/sbin/screencapture", "-x", "-o", "-t", "png", "-l",
-                                str(value["window_id"]), str(pending)], check=True,
+                subprocess.run([sys.executable, "-IB", str(ROOT / "scripts/capture_owned_window.py"),
+                                str(child.pid), str(value["window_id"]), str(pending)], check=True,
                                timeout=max(0.001, min(15, deadline - time.monotonic())),
                                stdout=log, stderr=subprocess.STDOUT)
         except subprocess.SubprocessError as error:

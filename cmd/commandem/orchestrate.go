@@ -1110,6 +1110,7 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 // callers (orchestrateAcross's verbatim broadcast and conduct's LLM-tailored
 // plan).
 type acrossRunOpts struct {
+	originSignal string
 	// onAdmittedRun is installed per operation assignment, never globally.
 	onAdmittedRun func(fleetRunAdmission) error
 	// Operation-only, captured at authorization. Other callers leave these nil.
@@ -1742,6 +1743,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 	// its native unattended mode. Never a blanket "bypassPermissions".
 	posture := agents.PostureFor(o.agent, false, "bypassPermissions")
 	r := &agents.AgentRun{
+		OriginSignal:    o.originSignal,
 		Posture:         &posture,
 		Role:            string(roles.Worker),
 		Agent:           o.agent,

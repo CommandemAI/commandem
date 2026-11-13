@@ -115,6 +115,24 @@ type Cost struct {
 	EstState string   `json:"est_state,omitempty"`
 }
 
+// MarshalJSON omits usd unless the cost is reported. A not_reported run used to
+// carry "usd": 0, which a consumer that ignores state reads as "$0 spent"
+// (engine canary P7, 2026-11-12). The Go field stays a plain float64 so
+// in-process readers are unchanged; the wire key is simply absent (Swift's
+// lossy optional decode treats it as nil).
+func (c Cost) MarshalJSON() ([]byte, error) {
+	type plain Cost
+	aux := struct {
+		plain
+		USD *float64 `json:"usd,omitempty"`
+	}{plain: plain(c)}
+	if c.State == "reported" {
+		v := c.USD
+		aux.USD = &v
+	}
+	return json.Marshal(aux)
+}
+
 type Mission struct {
 	Status           string `json:"status"`
 	ChangedDuringRun string `json:"changed_during_run"`

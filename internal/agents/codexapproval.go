@@ -262,7 +262,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	// "untrusted": codex routes every command outside its own known-safe set
 	// through the request handler, which under fullAuto accepts with no card
 	// and still declines a deny-rule match.
-	approvalPolicy, threadSandbox, turnSandbox := "on-request", "workspace-write", map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false}
+	approvalPolicy, threadSandbox, turnSandbox := "on-request", "workspace-write", map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false, "excludeSlashTmp": true, "excludeTmpdirEnvVar": true}
 	if codexFullAuto(opts) {
 		approvalPolicy, threadSandbox, turnSandbox = "untrusted", "danger-full-access", map[string]any{"type": "dangerFullAccess"}
 	}

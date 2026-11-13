@@ -44,6 +44,11 @@ import (
 // doctrine hardest: explicit opt-in confirmation, always-on turn + budget
 // backstops, honors `commandem kill`, and logs every turn (no silent run).
 func cmdAutopilot(cmd *cobra.Command, args []string) int {
+	originSignal, originErr := originSignalFlag(cmd)
+	if originErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", originErr)
+		return 2
+	}
 	// AUTHORIZATION PIN (release gate H2): freeze the owner's global policy as
 	// it stands NOW, so a run cannot rewrite policy.toml mid-flight and lift
 	// the hard floor on itself next turn. See policy.PinGlobal.
@@ -688,7 +693,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
 		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
-			missionRef: missionRef})
+			missionRef: missionRef, originSignal: originSignal})
 	if rec != nil {
 		runIDSlot = rec.RunID
 		rec.LimitRuleRevision = limitRule.Revision
@@ -1029,6 +1034,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		runPosture = rec.Posture
 	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
+		OriginSignal:    originSignal,
 		Posture:         runPosture,
 		RunID:           steerRunID(),
 		Role:            string(roles.Worker),
