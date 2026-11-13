@@ -545,7 +545,10 @@ func localSearch(ctx context.Context, path, query, glob string) localchat.ToolRe
 		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 1 {
 			return localchat.ToolResult{Text: "No matches found."}
 		}
-		return localchat.ToolResult{Text: "Search failed: " + err.Error() + "\n" + out.String(), IsError: true}
+		// rg can emit credential-file matches before an I/O error or signal.
+		// The failure is named, but partial stdout/stderr must not become tool
+		// content before the caller's success-only credential-hit filter.
+		return localchat.ToolResult{Text: "Search failed: " + err.Error() + ". Partial search output was withheld by Commandem.", IsError: true}
 	}
 	return localchat.ToolResult{Text: out.String()}
 }

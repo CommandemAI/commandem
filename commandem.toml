@@ -27443,6 +27443,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-13 push-gate fixture repair: original TestWebLocalSavedActivitySerializedBudgetRemainsReadable failed INSTRUMENT_INVALID with 16 of 45 calls delivered because the fake proposed 45 in one message. The unchanged 16-call cap explicitly refuses overflow and its opposed flood control passed. The corrected fake uses three provider rounds of 15 with globally unique call IDs in one user turn; four provider requests and 45 actual executions are required. All original serialized byte, readable history, newest output and REST 32 details plus 13 earlier assertions pass. Six focused methods passed (eight including subtests). No product cap was raised; the coordinator earlier 3x15 variant is not retained, so its exact failure remains unattributed. Full Go qualification and ordinary push remain pending."
     at = "2026-11-13T14:44:01Z"
 
+  [[mission.comment]]
+    text = "2026-11-13 security follow-up from cloud review: the stress search path returned rg partial stdout/stderr on error before the success-only credential-file filter. Failing-first shared-handler fake rg controls convicted exit 2 and TERM for both Local and API routing (4 failed leak subcases); exit 0 and exit 1 opposites passed. Now non-exit-1 errors discard all captured partial output and return a named failure with a withholding reason. Four focused methods passed across the matching and adjacent runs, including normal credential disclosures/withholding, with scoped vet passed. No provider or real credential was used. The shell/TERM fixture is POSIX-only and explicitly skipped on Windows. Normal commit, ff land and ordinary push are next."
+    at = "2026-11-13T15:24:30Z"
+
 [[mission]]
   id = "m-4d39baec"
   title = "Carry originating chat privacy through app dispatches"
@@ -27468,6 +27472,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: release-readiness audits 2026-11-12 and 2026-11-13 (/tmp/release-readiness/REPORT.md step 3, REPORT-2.md): no fresh-clone build has ever been shown. Change: produce a curated export with no credentials and no signing identity, build it on a second Mac, record the transcript, fix what breaks (report items 1.4, 1.5, 1.6). Owner approved recording the beta path as Missions on 2026-11-13."
   issue = 0
   estimate = "M"
+
+  [[mission.comment]]
+    text = "2026-11-13 beta portability follow-ups reported by the coordinator from the independent Linux run (not reproduced by this lane; no fix in this unit): one Gemini fixture uses macOS stat -f and two screenshot tests reached the 30-minute Linux timeout. Preserve the Linux raw evidence under /tmp/cloud-round2; exact screenshot method identities still need the run census before assignment. This does not qualify Linux screenshots or change their limits."
+    at = "2026-11-13T15:24:30Z"
 
 [[mission]]
   id = "m-de85dc8e"
