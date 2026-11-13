@@ -890,6 +890,7 @@ struct HomeFleetFeed: View {
     @State private var receipts: [AgentReceipt] = []
     @State private var inboxRows: [InboxWidgetRow]? = nil
     @State private var nextActionRows: [NextActionWidgetRow]? = nil
+    @State private var nextActionSourceErrors: [String: String] = [:]
     @State private var reposRows: ReposWidgetEnvelope? = nil
     @State private var remindersRows: [RemindersWidgetRow]? = nil
     @State private var machineRows: MachineWidgetData? = nil
@@ -1152,7 +1153,7 @@ struct HomeFleetFeed: View {
                 }
             })
         }
-        case "nextaction": NextActionWidget(rows: nextActionRows,
+        case "nextaction": NextActionWidget(rows: nextActionRows, sourceErrors: nextActionSourceErrors,
             onOpen: { model.pendingWindowCommand = "roadmapBoard" },
             onWork: { row in
                 MissionChatDraft.stage(row.draft, project: row.project, commandemPath: model.commandemPath)
@@ -1664,10 +1665,15 @@ struct HomeFleetFeed: View {
     }
     private func refreshNextAction() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "nextaction" }) else { return }
-        let env = await fetch(["roadmap", "--json"], as: NextActionWidgetEnvelope.self)
+        let result = await FleetRoadmapRead.capture(commandemPath: model.commandemPath, board: false)
+        let env = result.ok ? result.output.data(using: .utf8).flatMap {
+            try? JSONDecoder().decode(NextActionWidgetEnvelope.self, from: $0)
+        } : nil
         let next = env.map { $0.projects ?? [] }
         guard !Task.isCancelled else { return }
         if next != nextActionRows { nextActionRows = next }
+        let errors = env?.sourceErrors ?? [:]
+        if errors != nextActionSourceErrors { nextActionSourceErrors = errors }
     }
     private func refreshStalled() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "stalled" }) else { return }
