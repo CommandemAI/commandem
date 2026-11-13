@@ -147,3 +147,19 @@ func TestFifoPlantedInTheScratchDirCannotHangTheCapture(t *testing.T) {
 		t.Fatal("the trusted importLFS blocked on a FIFO planted in the scratch dir")
 	}
 }
+
+// Audit item 5: a filter that never exits must not hang the run. Every confined
+// and trusted step has a deadline, and the process group is killed with it.
+func TestAFilterThatNeverExitsCannotHangTheCapture(t *testing.T) {
+	need(t)
+	f, _ := auditHostile(t, "#!/bin/sh\nsleep 600\n")
+	f.in.StepTimeout = 3 * time.Second
+	start := time.Now()
+	_, err := Capture(context.Background(), f.in)
+	if err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("a hung step must fail with a timeout, got %v", err)
+	}
+	if d := time.Since(start); d > 30*time.Second {
+		t.Fatalf("the capture took %v to give up", d)
+	}
+}
