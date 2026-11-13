@@ -46,10 +46,12 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         var longUserStyle = "block"
         // Review 11: the structural look. Presets own these too, so applying
         // one cannot leave a stale line spacing or measure behind.
-        var userFill = "solid"
-        var agentFill = "none"
-        var measure = 0.0
-        var column = "leading"
+        // Defaults are the Conversation look, the chat default; Bubbles,
+        // VS Code and Compact set the old structural values explicitly.
+        var userFill = "tint"
+        var agentFill = "soft"
+        var measure = 680.0
+        var column = "centered"
         var lineSpacing = ""
         var density = ""
 
@@ -66,10 +68,10 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
                   inlineActions: defaults.object(forKey: ChatAppearancePrefs.inlineActionsKey) as? Bool ?? false,
                   thinkingIcon: defaults.string(forKey: ChatAppearancePrefs.thinkingIconKey) ?? "",
                   longUserStyle: defaults.string(forKey: ChatAppearancePrefs.longUserStyleKey) ?? "block",
-                  userFill: defaults.string(forKey: TranscriptLookPrefs.userFillKey) ?? "solid",
-                  agentFill: defaults.string(forKey: TranscriptLookPrefs.agentFillKey) ?? "none",
-                  measure: (defaults.object(forKey: TranscriptLookPrefs.measureKey) as? NSNumber)?.doubleValue ?? 0,
-                  column: defaults.string(forKey: TranscriptLookPrefs.columnKey) ?? "leading",
+                  userFill: defaults.string(forKey: TranscriptLookPrefs.userFillKey) ?? "tint",
+                  agentFill: defaults.string(forKey: TranscriptLookPrefs.agentFillKey) ?? "soft",
+                  measure: (defaults.object(forKey: TranscriptLookPrefs.measureKey) as? NSNumber)?.doubleValue ?? 680,
+                  column: defaults.string(forKey: TranscriptLookPrefs.columnKey) ?? "centered",
                   lineSpacing: defaults.string(forKey: TranscriptLookPrefs.lineSpacingKey) ?? "",
                   density: defaults.string(forKey: TranscriptLookPrefs.densityKey) ?? "")
         }
@@ -78,24 +80,29 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
     var values: Values {
         var v = Values()
         switch self {
-        case .bubbles: break // Exact current defaults, including the long-message block.
+        case .bubbles:
+            // The original solid bubbles, now explicit (the default is Conversation).
+            v.userFill = "solid"; v.agentFill = "none"; v.measure = 0; v.column = "leading"
+        case .conversation: break
         case .vsCode:
+            v.userFill = "solid"; v.agentFill = "none"; v.measure = 0; v.column = "leading"
             v.color = "None"
             v.design = "Monospaced"
             v.radius = 0
             v.longUserStyle = "document"
         case .compact:
+            v.userFill = "solid"; v.agentFill = "none"; v.measure = 0; v.column = "leading"
             v.size = "90" // A supported zoom choice; step folding is already on by default.
             v.speed = "Fast"
         case .page:
+            v.agentFill = "none"
             v.userFill = "stripe"; v.measure = 640; v.column = "centered"
             v.lineSpacing = "comfortable"
-        case .conversation:
-            v.userFill = "tint"; v.agentFill = "soft"; v.measure = 680; v.column = "centered"
         case .console:
             v.color = "None"; v.design = "Monospaced"; v.radius = 0; v.longUserStyle = "document"
             // 90% zoom of the 14pt body gives 12.6pt mono, the nearest zoom step to the spec's 13pt.
             v.size = "90"
+            v.agentFill = "none"
             v.userFill = "stripe"; v.measure = 780; v.column = "leading"
             v.density = "compact"
         }
