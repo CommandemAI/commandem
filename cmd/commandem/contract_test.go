@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/debrief"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/launch"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -448,4 +450,50 @@ func TestDebriefVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "debrief_tristate", debrief.TriState, v["debrief_tristate"])
 	assertSetEqual(t, "debrief_left_dirty", debrief.LeftDirtyStates, v["debrief_left_dirty"])
 	assertSetEqual(t, "debrief_next_ids", debrief.NextIDs, v["debrief_next_ids"])
+}
+
+// TestStageVocabularyMatchesFixture pins internal/missiongrade's closed
+// vocabularies (Mission stage, reasons, drifts, done basis, confirmation,
+// overrides, check states, primary actions, verification outcomes) against
+// contract/vocab.json. The Swift WireVocab mirror is a separate slice.
+func TestStageVocabularyMatchesFixture(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(b, &all); err != nil {
+		t.Fatal(err)
+	}
+	raw := map[string][]string{}
+	for k, m := range all {
+		var arr []string
+		if json.Unmarshal(m, &arr) == nil {
+			raw[k] = arr
+		}
+	}
+	var stages []string
+	for _, s := range missiongrade.AllStages() {
+		stages = append(stages, string(s))
+	}
+	for key, want := range map[string][]string{
+		"mission_stages":        stages,
+		"stage_reasons":         missiongrade.AllReasons(),
+		"stage_drifts":          missiongrade.AllDrifts(),
+		"done_bases":            missiongrade.AllBases(),
+		"done_confirmations":    missiongrade.AllConfirmations(),
+		"done_overrides":        missiongrade.AllOverrides(),
+		"check_states":          missiongrade.AllCheckStates(),
+		"plan_primary_actions":  missiongrade.AllPrimaryActions(),
+		"verification_outcomes": missiongrade.AllVerificationOutcomes(),
+	} {
+		got, ok := raw[key]
+		if !ok {
+			t.Errorf("contract/vocab.json has no %q block", key)
+			continue
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: drift\n  go:      %v\n  fixture: %v", key, want, got)
+		}
+	}
 }

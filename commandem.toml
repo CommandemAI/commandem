@@ -27238,4 +27238,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: all 41 outbox notifications in 7 days were kind cli_health (~5/day, near-identical text). Mechanism: clis --notify re-sent the whole drift set on every run. Fix: persist the notified set; notify only when an item is new; resolution is quiet."
   issue = 0
+
+[[mission]]
+  id = "m-094e8661"
+  title = "Mission grades: stage and done-basis rule (GP0, GP1)"
+  status = "now"
+  note = "Trigger: architecture spec 14. Evidence: no stage/done_basis exists; debrief emits outcome 'verified' for a passed outcome gate with no baseline (17 F1). Slices: GP0 vocabulary+types+fixture block, GP1 pure Compute/DoneBasis. Owner decisions: check > owner > judges; verified only with a confirmed check approval; blocked stays a stage; an owner click counts as the owner."
+  issue = 0
 # <<< commandem roadmap <<<
