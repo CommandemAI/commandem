@@ -20,6 +20,15 @@ import (
 // baseline is a non-agent context; a test that needs one set does so via
 // t.Setenv (auto-restored per test).
 func TestMain(m *testing.M) {
+	// A test binary is never the `local-turn` engine. agents.localAgent execs
+	// os.Executable() with `local-turn <prompt>`; inside a test that is THIS
+	// binary, which would run the whole suite again, and any test that reaches
+	// that spawn would chain test binaries without end (a 7-process orphan chain
+	// was found 2026-11-12). Refuse the argv before any initialization.
+	if len(os.Args) > 1 && os.Args[1] == "local-turn" {
+		fmt.Fprintln(os.Stderr, "test binary refuses to act as the local-turn engine")
+		os.Exit(3)
+	}
 	// This package's test executable is not the CLI receiver. Refuse its
 	// internal worker argv before initialization so a final-boundary publisher
 	// cannot recursively execute this entire suite. The cmd package exercises

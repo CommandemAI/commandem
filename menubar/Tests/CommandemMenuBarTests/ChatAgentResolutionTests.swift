@@ -20,7 +20,7 @@ final class ChatAgentResolutionTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-agent-resolution-test-\(UUID().uuidString)"
-        isolatedDefaults = UserDefaults(suiteName: suiteName)
+        isolatedDefaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = isolatedDefaults
     }
 

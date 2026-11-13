@@ -29,7 +29,7 @@ final class ComposerStripV2ReachabilityTests: XCTestCase {
     private func withComposer(width: CGFloat, _ check: ([NSButton], Value) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "composer-v2-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }

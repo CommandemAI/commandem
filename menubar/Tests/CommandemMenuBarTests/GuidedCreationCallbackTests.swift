@@ -134,7 +134,7 @@ final class GuidedCreationCallbackTests: XCTestCase {
         try Data(fake.utf8).write(to: cli, options: [.withoutOverwriting])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cli.path)
         let suite = "guided-completion-defaults-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active; TestPrefsOverride.active = defaults
         defer {
             if !retainOwnedFixtureUntilProcessExit {

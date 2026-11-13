@@ -673,6 +673,7 @@ func subcommands() []*cobra.Command {
 			}, cmdApproveTool),
 		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.",
 			func(fs *pflag.FlagSet) {
+				fs.String("origin-signal", "", "Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.")
 				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
 				fs.String("agent", "", "Provider override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).")
@@ -690,6 +691,7 @@ func subcommands() []*cobra.Command {
 			}, cmdEnqueue)),
 		withProjectCompletion(leafCobra("launch [flags] <pattern>", "Front door for Mission work: preview its limits (and what enforces each), what counts as done and past runs, writing nothing. --execute --revision delegates to enqueue or autopilot. See also: enqueue, autopilot, op.",
 			func(fs *pflag.FlagSet) {
+				fs.String("origin-signal", "", "Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.")
 				fs.String("mission", "", "The Mission to launch (<project>@m-xxxxxxxx, or m-xxxxxxxx). Required.")
 				fs.String("via", "enqueue", "Existing path to delegate to: enqueue (stages a plan-only run) or autopilot (runs unattended now).")
 				fs.String("agent", "", "Agent override (empty = role binding).")
@@ -825,6 +827,7 @@ func subcommands() []*cobra.Command {
 			}, cmdIssue)),
 		withProjectCompletion(leafCobra("autopilot [flags] <pattern> <goal...>", "Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).",
 			func(fs *pflag.FlagSet) {
+				fs.String("origin-signal", "", "Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.")
 				fs.String("until", "", "Shell goal-check; exit 0 ends the run (e.g. \"go test ./...\").")
 				fs.Int("max-turns", 25, "Hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap across turns (0 = no cap).")
@@ -1917,6 +1920,7 @@ func subcommands() []*cobra.Command {
 				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
 				fs.Bool("board", false, "With no project: emit Missions as kanban cards (workbenches hidden by default).")
 				fs.Bool("include-workbenches", false, "With no project: include agent-workbench lanes in the board or rollup; hidden by default.")
+				fs.Bool("partial-ok", false, "With no project and --json: exit 0 when some projects' manifests are unreadable. The payload still names each one under source_errors and stderr still reports it; the default exits 1 so scripts never mistake a partial read for a full one.")
 				fs.Int("promote", 0, "Create a GitHub issue from Mission N and link it, tasks rendered as a checklist (gh; confirms unless --yes).")
 				fs.Bool("pull", false, "Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (field-level merge; app wins the app-owned fields).")
 				fs.Bool("sync", false, "Field-level two-way sync with the linked issues: auto-merge each field by rule (done-wins tasks, closed-wins, app-wins title/status, earlier-wins due), pushing + pulling in one pass; true conflicts surface as ONE inbox card. Offline-tolerant; also runs opportunistically after edits.")
@@ -1983,6 +1987,7 @@ func subcommands() []*cobra.Command {
 				fs.String("output", "", "Custom output path for the backup archive.")
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
 				fs.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
+				fs.Bool("include-large", false, "Also archive the large non-state trees the default skips (research-archive, orchestration, codex-accounts, caches, diagnostics, ...); can be hundreds of GB.")
 			}, cmdBackup),
 		leafCobra("sync-state [flags]",
 			"Sync commandem state across machines via iCloud Drive.",

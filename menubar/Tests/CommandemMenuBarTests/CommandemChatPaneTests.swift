@@ -21,7 +21,7 @@ final class CommandemChatPaneTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-pane-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

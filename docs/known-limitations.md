@@ -57,8 +57,12 @@ miss.
   sidecar existed, and stripped before this shipped, have no record to
   restore. The first load after upgrading with a capped, not-yet-finished run
   already queued reads as "missing" until `queue --repair-caps` is run once.
-- **Backup and sync-state.** `backup` walks the whole support directory, so it
-  includes `run_caps.json` next to `agents.json` and a restore brings both
+- **Backup and sync-state.** `backup` walks the support directory except a
+  documented list of large non-state trees (`backupLargeExcludes` in
+  `cmd/commandem/backup.go`: research-archive, orchestration, codex-accounts,
+  caches, diagnostics; 318 GB in total on the real dir, 2026-11-12). It prints
+  what it skipped; `--include-large` walks them too. The state it
+  keeps includes `run_caps.json` next to `agents.json` and a restore brings both
   back. `sync-state` copies `agents.json` but deliberately NOT the sidecar, so
   a machine that receives a capped queued run by sync sees the sidecar as
   missing and refuses to execute until repaired (loud, not a silent $5).
@@ -168,6 +172,41 @@ miss.
   enrolled (`commandem cap touchid`), phase 1 IS a real boundary against a
   confused/opportunistic agent -- see the committee-audit findings under
   "Agent runtime" in CLAUDE.md.
+- **A codex run in a linked worktree can still repoint other branches, and
+  the sandbox was only verified with `codex sandbox`, not a real run.**
+  Real codex 0.167.0 under `workspace-write` left /tmp and $TMPDIR writable
+  (engine canary R3, docs/data-real-engine-canary.md); Commandem now passes
+  `sandbox_workspace_write.exclude_slash_tmp=true` and
+  `exclude_tmpdir_env_var=true`, and replaced the whole-common-.git grant
+  with this worktree's own gitdir + the shared objects dir + refs/heads +
+  its reflog. Measured with `codex sandbox` (TestCodexSandboxConfinement):
+  /tmp, $TMPDIR, other worktrees' files and gitdirs, and the primary's
+  .git/config and .git/hooks are DENIED; the workspace, its own gitdir and a
+  `git commit` work. STILL OPEN: (1) refs/heads and the object store stay
+  writable because a commit needs them, so a codex run can move another
+  branch's ref (e.g. main) or add objects; git cannot be given a single-ref
+  grant because it creates `<ref>.lock` beside the ref. A run in the PRIMARY
+  checkout (not a worktree) is unchanged: its `.git` is inside the workspace.
+  (2) A path outside both $TMPDIR and /tmp that the user can write (for
+  example the home directory) is NOT excluded by these keys: workspace-write
+  still blocks it only because codex roots writes at the workspace plus the
+  roots above; the `codex sandbox` run showed home paths denied, but a real
+  model turn after this change has not been run. (3) The first fix removed a
+  grant that, on 0.167.0, did not even allow `git commit` in a worktree
+  (codex write-protects the workspace's own gitdir unless named); older codex
+  versions are unmeasured. A real codex run (2 turns, 2026-11-12, docs/data-real-engine-canary.md
+  addendum 2) confirmed /tmp, $TMPDIR and sibling-worktree writes are denied
+  while the workspace write and a commit work; one run is not a sweep.
+- **Fan-out claude workers get the per-invocation $5 `--max-budget-usd`, not
+  the template/`--max-budget-usd` cap, on each turn.** Seen in a swarm worker
+  argv (engine canary finding 7, 2026-11-12): with a 0.5 cap the argv still
+  said 5. The cap is enforced only on the loop's cumulative total between
+  turns, so one turn can overshoot it by up to $5. A fix was tried (install
+  the autopilot `TurnContext` budget ledger on the orchestrate/conduct/swarm
+  hooks) and reverted: that ledger fails closed on any turn that reports no
+  cost, which halted a quota failover to a fallback account
+  (TestOpRouteFrozenOrderedFallbackIgnoresLaterPolicyAndRole). A correct fix
+  needs the ledger to tolerate a failed, quota-refused turn first.
 - **`autopilot --sandbox` confines directly-spawned tools, not claude's own
   detached transcript helper.** The seatbelt profile is real (kernel-level,
   measured), but that one caveat means it is not a total process-tree

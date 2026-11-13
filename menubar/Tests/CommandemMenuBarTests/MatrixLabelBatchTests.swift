@@ -49,7 +49,7 @@ final class MatrixLabelBatchTests: XCTestCase {
 
     func testReviewPackDraftResumesOnlyExactPack() throws {
         let suite = "MatrixLabelBatchTests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let decisions = ["candidate-1": MatrixLabelDecision.related,
                          "candidate-2": MatrixLabelDecision.skip]

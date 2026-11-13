@@ -1,0 +1,254 @@
+# Dependencies, migration triggers, beacon retirement, releases
+
+> Moved verbatim from the root CLAUDE.md (original line ranges: 4365,4541 4871,4941). Unedited; see STALE.md.
+
+## Dependencies
+
+Stdlib-first; a dep is added only when stdlib genuinely doesn't fit
+and a documented trigger fired. Current direct deps (NOT zero — that
+old claim was wrong):
+
+- `github.com/fsnotify/fsnotify` - local Markdown collaboration filesystem
+  notifications. Version 1.10.1 includes the upstream kqueue Close fix (PR
+  [#740](https://github.com/fsnotify/fsnotify/pull/740), shipped in 1.10.0):
+  recycling watchers otherwise retains directory and child-file descriptors.
+  A bounded exact-inode probe reproduced that leak on 1.9.0; the matching
+  upgraded probe and focused/race checks qualify the prerequisite.
+- `golang.org/x/sync` (errgroup) - the multi-source status fan-out.
+  Anticipated trigger, fired as planned.
+- `github.com/BurntSushi/toml` - parsing the in-repo `commandem.toml`
+  project manifest (the SPEC.md project contract). Was not in the
+  original trigger list; justified by the manifest feature.
+- `go.yaml.in/yaml/v3` - portable agent definitions and Managed Agents
+  import/export in YAML. Owner decision D1 in `docs/design-agent-builder.md`
+  requires TOML, YAML and JSON as encodings of one typed schema. A real YAML
+  parser and its node API avoid a hand-written subset and preserve the
+  source information needed by the separate format-preserving edit unit.
+- `github.com/charmbracelet/bubbletea` + `lipgloss` - the `commandem ui`
+  TUI. Trigger ("TUI becomes a real need") fired.
+- `golang.org/x/term` - reading the CapBroker passphrase without echo
+  (phase 136). The "don't hand-roll a terminal password read" case; also pulls
+  x/crypto's argon2 (the seal KDF), already in the tree via webpush.
+- `github.com/SherClockHolmes/webpush-go` - the `commandem web` PWA's Web
+  Push. The encrypted Web Push wire format (RFC 8291 aes128gcm + RFC 8292
+  VAPID ES256 JWT) is exactly the "don't hand-roll crypto" case the dep
+  doctrine allows; pulls in `golang-jwt/jwt` + `x/crypto`. Justified by the
+  push feature; the only place the web surface leaves stdlib.
+- `github.com/evanw/esbuild` (`pkg/api`) - the JS/TS/JSX bundler for
+  `web/gen` (Mission 805, docs/design-web-client.md), which builds the
+  mobile-first web client's `web/dist/app.js` + `app.css` at `go generate`
+  time. Stdlib has no bundler, minifier, or JSX transform, and hand-rolling
+  one is exactly the "don't reimplement what a library already solves" case;
+  esbuild is itself written in Go, so importing `pkg/api` directly is the
+  same bundler the npm `esbuild` package wraps, with zero Node and zero
+  per-platform native-binary fetch. GUARANTEE, made a test rather than an
+  assertion: `cmd/commandem` never imports it — `web/gen/main.go` is a
+  separate `package main` the shipped binary's import graph never reaches,
+  so `go install github.com/Scarcrux/commandem/cmd/commandem@latest` never
+  links or downloads it (`TestGoInstallExcludesWebBuildTooling`, shown
+  failing when the import was moved into `cmd/commandem` on purpose, then
+  passing once reverted). The built `web/dist/` output is committed, so
+  this dependency is a DEV-TIME tool only, never a runtime one.
+
+Direct deps added since: `github.com/spf13/cobra` (verb dispatch,
+shipped `abe1392`) and `github.com/spf13/pflag` (cobra's flag
+library, listed as a direct dep because `leafCobra` uses it for
+per-verb native flags). Still NOT taken: `anthropics/anthropic-sdk-go`
+(the chat proxy shells the `claude` CLI + a documented PreToolUse
+hook instead — Commercial ToS bars reverse-engineering its internal
+protocol, so no SDK).
+
+## Migration trigger status
+
+Triggers this doc set, and where they actually stand (kept honest so
+they're not silently overshot):
+
+- **cobra @ ~6 subcommands** - **SHIPPED + COMPLETED (`abe1392` ->
+  `92057f2`).** The thin wrapper landed first (cobra owns dispatch +
+  auto-generated `-h` per verb + the alphabetized index, while each
+  verb's stdlib-flag parsing inside `cmdXxx` ran unchanged via
+  DisableFlagParsing). The per-verb native-flag migration then
+  followed in two stages. Stage one (`leafWithFlags`) had cobra parse
+  flags then reconstruct `--name=value` argv for cmdXxx's existing
+  stdlib FlagSet -- two parses, but cmdXxx stayed unchanged AND the
+  flag-before-positional quirk was fixed. Stage two (`leafCobra`,
+  done across four waves `f83a9e6`/`382d7f1`/`ba2e2da`/`92057f2`)
+  finished the job for all 67 flag-carrying verbs: each `cmdXxx` now
+  takes `(*cobra.Command, []string)` and reads its flags off the
+  command (the typed getter matching the registered pflag type), so
+  the second FlagSet + the argv reconstruction are GONE -- one flag
+  declaration per verb, no drift surface. `leafWithFlags` is deleted.
+  The migration also surfaced + fixed three latent flag bugs
+  (`web`/`daemon` `--allow-dispatch` never registered; autopilot/eval
+  `--max-turns`/`--max-tokens` read as the wrong type). Flag-less
+  verbs (run/next/add/remove/migrate) stay on plain `leaf` with their
+  own stdlib parsing. Exit codes flow through the `*exitErr` sentinel;
+  `commandem bogus` still exits 2.
+- **`internal/store/`** - **SHIPPED (`c2df16a` + `bf280bc`).**
+  `WriteAtomic` + `AppendLine` are the entire surface; thirteen call
+  sites migrated (state.json, agents.json, lock.json,
+  check_state.json, quota_samples, ratelimit.jsonl, history.jsonl,
+  gh cache, registry tomls, health.json, monitor.json, control
+  audit log, doctor registry fixups). Deliberately **not** a Store interface
+  -- each call site owns its own schema, mutex, and read-modify
+  flow; trying to abstract those produced worse coupling than the
+  repetition. The atomic writer into user-tracked dirs (`.polaris-tmp`
+  + cleanup-on-failure, distinct from store.WriteAtomic) now lives in
+  `internal/brief` as `brief.AtomicWrite` (it moved out of cmd with the
+  internal/health extraction; the `brief` verb, the queue write, and
+  the health CLAUDE.md fix share it). The
+  duplicated support-dir path (once called the main debt) is PAID:
+  `internal/support` is the single resolver every store calls, so the
+  STATE-PATH half of a cross-platform port has one home. The port is
+  NOT one file, though (a claim earlier wording overstated): a
+  portability check found commandem cross-compiles clean for Linux
+  (POSIX). The CORE dispatch/notify/service paths are now PORTED behind
+  build tags (the OSS-contributor Linux port): `internal/actions`
+  (`open_darwin`/`_linux` seam: osascript/Terminal.app -> xdg-open +
+  a best-effort `$TERMINAL`/`x-terminal-emulator` launch; Pathem
+  degrades to a clean "macOS-only" message), `cmd/commandem/notify_*`
+  (osascript display-notification -> `notify-send`, graceful no-op with
+  a stderr note when absent), and `internal/launchd` (launchd plists +
+  launchctl -> **systemd USER units** under `~/.config/systemd/user`
+  via `systemctl --user`: a KeepAlive job maps to a Restart=always
+  Service, a StartInterval job to a Type=oneshot Service + a `.timer`,
+  and the runner stays a no-Restart oneshot so `commandem kill` is never
+  undone; the public Install/Uninstall/Status/*PlistPath API is
+  unchanged, so callers didn't move). `GOOS=linux go build ./...`
+  succeeds and the OS-split logic is unit-tested (terminal-argv,
+  systemd unit/timer content). STUBBED / graceful-degrade on Linux (not
+  full impls, by design): the VS Code focus source
+  (`internal/sources/vscode` reads a `~/Library/...` path that simply
+  doesn't exist on Linux, so it returns empty -- best-effort by
+  contract, no crash) and the iCloud-hygiene checks
+  (syncstate/doctor/health -- iCloud is Mac-only; they no-op cleanly).
+  Windows now builds (`GOOS=windows GOARCH=amd64|arm64 go build ./...`,
+  commit `e8193643`, 2026-10-09): `internal/store`'s locking went through
+  `internal/filelock` (real `LockFileEx` on Windows), and the other
+  Unix-only syscalls were isolated behind build tags, with most
+  process/service surfaces (agent spawn, checks, notifications,
+  launchd/systemd install) returning an explicit unsupported-on-Windows
+  error rather than a real implementation -- see
+  `docs/windows-port-seams.md` and `docs/known-limitations.md`.
+- **`internal/stream/`** - **SHIPPED (`fc1e672`).** Encoder +
+  SchemaVersion + IsLoopback + Diff live in the package. The polling
+  glue (ack/snooze state, attention diffing, the keepalive/dedup) stays
+  in `cmd/commandem`, but the *fetch* half of it -- the fetchSnapshot
+  fetch+merge+cache pipeline the doc recorded as staying in cmd -- was
+  later extracted to `internal/snapshot` (see below); the companion
+  decision re-fired once it had nine consumers. Byte-for-byte identical
+  wire output; no consumer change. Follow-up `b3635f2` fixed an
+  empty-host loopback false positive. SchemaVersion is now 2: the
+  `approvals` event bumped it; the per-project `bucket` field added to
+  the `snapshot` event (2026-06) is additive and did NOT bump it (old
+  consumers ignore unknown keys).
+- **`internal/health/` + `internal/snapshot/`** - **SHIPPED (2026-06).**
+  The cmd/internal split had numerically inverted (cmd ~2x internal's
+  LOC). `internal/health` took the 1,401-LOC `health.go` (checks +
+  auto-fix + finding state); the verb file is now ~250 LOC of flags +
+  fan-out + printing. `internal/snapshot` took the fetchSnapshot
+  pipeline (nine cmd consumers). Both are behavior-preserving extractions
+  (`--json` byte-identical). The brief directives source + AtomicWrite
+  moved to `internal/brief` in the same pass (shared by brief/queue/
+  health). `control.go`/`web.go`'s byte-identical bearer-auth +
+  token-bucket were deduped into `cmd/commandem/httpauth.go`.
+- **menubar -> Xcode @ ~500 Swift LOC** - OVERSHOT (~205 kLOC across
+  ~577 files as of 2026-11-12; the figures here are the original split's). The monolith (CommandemWindow.swift, once 4,235 LOC) was
+  extracted into four files (Window/ChatPane/Panes/Dialogs); the
+  Dialogs file (~2,165 LOC, ~16 dialogs) was then split one-file-per-
+  dialog (`a6fa9ec`) into 13 files + CommandemDialogsShared.swift, leaving
+  CommandemDialogs.swift an 80-line logic hub. PolarisChatPane (~1,730) is
+  now the largest and the next split candidate when it grows. Deferred
+  to Xcode: SwiftPM still builds hermetically + git-friendly; migrate
+  only if the `.app` wrapping in `build.sh` actually breaks.
+- **cmd env seam (clock/exec/exit injection) @ golden-test demand** -
+  **DEFERRED, on purpose.** The golden-output test harness
+  (`golden_test.go` + `testdata/golden/`) and the structural
+  surface-contract harness (`surface_test.go`) both ship and cover the
+  verb surface WITHOUT a seam: `execVerb` (the cobra-tree test driver)
+  already captures output, help text is cobra-deterministic, and the
+  empty-state `--json` shapes are stable under a seeded HOME. A full
+  Clock/Exec/Exit dependency-injection seam across ~80 handlers was
+  scoped (a 6-agent pass) at ~2,000 LOC to make ~5 more inherently
+  non-deterministic verbs (status/health/version-check) golden-able --
+  it buys little and has no second consumer, so it stays deferred per
+  the extract-on-proven-reuse rule. Trigger to revisit: a SECOND
+  consumer needs injected time/exec (e.g. the TUI state machine or an
+  agent planner), not just "more golden coverage". The
+  *behavioral* coverage the seam would have bought is instead provided
+  -- at higher fidelity -- by the e2e harness below, which needs no
+  handler refactor.
+
+
+## Beacon-source retirement (EXECUTED 2026-05)
+
+**DONE.** `internal/sources/beacon` is deleted. Step 1 (registry-
+first dispatch resolver) shipped in `e5dfba5`; steps 2-4 (drop the
+source + the `fetchSnapshot`/`resolveProject` beacon arms + guards +
+`beacon.Available()`; de-beacon the errors) followed - the commandem
+registry is the sole project source. **`--json` schema change:** the
+project list now rides under `sources.polaris` (the merged array),
+replacing the old raw `sources.beacon` passthrough, which was the
+*only* place projects appeared in `--json` - a consumer that parsed
+`sources.beacon` must move to `sources.polaris`. **Kept (NOT beacon
+as a source):** beacon the app, commandem's own history
+(`internal/checks`), and the `commandem migrate` on-ramp
+(`registry.MigrateFromBeacon` reads beacon's TOML files directly -
+a stable filesystem path, not the retired `--json` adapter). The
+historical plan below is retained as the record of how it went.
+
+`internal/sources/beacon` (the `beacon status/projects --json`
+adapter) was superseded by commandem's own registry
+(`internal/registry` + `polarisSrc`). This was the deliberate
+direction, not drift: commandem is the command center / system of
+record; beacon is a sensor.
+
+**Scope of the retirement (read this first):** it retires *beacon as
+a project source*, NOT beacon the app. Beacon stays the alert /
+long-running-job sensor, and commandem still ingests beacon's *history*
+as one status input (see "Scope boundary"). Only the registry/project
+adapter goes away.
+
+Coupling at the time (traced, so the plan was honest):
+
+- **Status** (`fetchSnapshot` in `cmd/commandem/status.go`): was a
+  `switch { case polarisSrc.Available(): ... case beacon.Available():
+  ... default: error }`. The registry was already preferred; beacon
+  was the fallback. Low coupling.
+- **Dispatch** (`resolveProjectViaBeacon`, used by
+  open/ack/snooze/log/...): was beacon-ONLY, and hard-errored if
+  `beacon` was off PATH. This was the real blocker (dispatch had no
+  registry-based resolver yet).
+
+Ordered plan (all steps executed):
+
+1. Gave dispatch a registry-first resolver (mirror the status
+   switch): registry/`polarisSrc` lookup, beacon only as fallback.
+   This was the load-bearing step; it removed the dispatch hard
+   dependency. (Unified resolution into one `resolveProject` shared
+   by status + dispatch.)
+2. With dispatch off beacon, beacon source was status-fallback-only.
+3. Removed `internal/sources/beacon`, the `case beacon.Available()`
+   arm, and the `beacon.Available()` guards; updated the `default`
+   "no project source" error to drop the beacon mention.
+4. Dropped the now-stale `reference_beacon_cli_seam` risk: with the
+   adapter gone, a beacon `--json` schema change can no longer
+   break commandem.
+
+Execution trigger: step 1 was done first (a pure improvement).
+Steps 3-4 fired when the registry became the de facto system of
+record (the status beacon-fallback arm was observed dead in normal
+use). All steps completed 2026-05.
+
+## Releases
+
+Tags follow semver: `v0.1.0`, `v0.2.0`, etc. **There is no hand-maintained version constant** — that was the bug `cmd/commandem/version.go` replaces. The tag *is* the version: `make install` stamps it via `git describe`, and `go install ...@vX.Y.Z` reports it from the module build info. So a release is just the tag — nothing in source to bump:
+
+```bash
+git tag -a v0.X.0 -m "summary of release"
+git push origin --tags
+```
+
+After tagging, `commandem version` on a clean checkout reports the new tag, and `commandem version --check` on older installs reports it as available.
+
+

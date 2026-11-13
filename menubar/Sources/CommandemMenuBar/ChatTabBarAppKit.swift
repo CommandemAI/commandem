@@ -1385,6 +1385,19 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
                     ChatTabPersonaPrefs.setNewConversation(true, project: project, preferenceKey: key)
                 }
             }
+            // Claude cannot replace a session's system prompt: the swap is a
+            // message. Offer the clean alternative, a new chat.
+            if let option, ChatTabPersonaMenu.swapsByMessage(engine: engine),
+               ChatRegistry.shared.hasLiveSession(project: project, preferenceKey: key) {
+                let alert = NSAlert()
+                alert.messageText = ChatTabPersonaMenu.newChatTitle
+                alert.informativeText = ChatTabPersonaMenu.newChatDetail(personaTitle: option.title)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newChatStart)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newChatKeep)
+                if alert.runModal() == .alertFirstButtonReturn {
+                    ChatTabPersonaPrefs.setNewConversation(true, project: project, preferenceKey: key)
+                }
+            }
             let queued = ChatRegistry.shared.queuePersonaSwitch(project: project, preferenceKey: key)
             let loadout = option.flatMap {
                 ChatTabPersonaLoadout.request(for: $0, project: project, preferenceKey: key)

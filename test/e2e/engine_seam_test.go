@@ -261,3 +261,31 @@ func TestApproveDoesNotWaiveTheVerifyGateForCodex(t *testing.T) {
 		t.Error("codex was run")
 	}
 }
+
+// Engine canary P5 (2026-11-12): enqueue accepted --agent goose|antigravity|local
+// and staged a run the runner would always refuse. It must refuse up front,
+// before any run record, and never run an engine.
+func TestEnqueueRefusesEnginesTheRunnerAlwaysRefuses(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	env, invoked := engineSeamEnv(t, c, "goose", "agy", "antigravity", "codex")
+	cases := map[string]string{
+		"goose":       "no sandbox",
+		"antigravity": "not verified",
+		"local":       "offer the model no tools",
+	}
+	for agent, want := range cases {
+		_, se, code := c.runEnv(env, "enqueue", "alpha", "--agent", agent, "do the thing")
+		if code == 0 || !strings.Contains(se, want) {
+			t.Errorf("%s: code %d stderr %q; want a non-zero exit naming %q", agent, code, se, want)
+		}
+		if agent == "local" && strings.Contains(se, "gemini or goose") {
+			t.Errorf("local refusal still suggests goose as an unattended option: %q", se)
+		}
+	}
+	if invoked() {
+		t.Error("an engine binary was run")
+	}
+	noRunRecords(t, c)
+}

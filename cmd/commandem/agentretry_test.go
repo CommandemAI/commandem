@@ -18,7 +18,7 @@ func TestRetryCommandStagesNewRunAndPreservesTerminalSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := &agents.AgentRun{
-		RunID: "old", Project: "Commandem", Task: "Fix Monitor", Phase: agents.Failed,
+		RunID: "old", Project: "Commandem", Task: "Fix Monitor", Phase: agents.Failed, OriginSignal: "run:original",
 		Mode: "plan", VerifyCmd: "go test ./...", EnqueuedAt: time.Now().Add(-time.Hour),
 		EndedAt: time.Now().Add(-time.Minute), Err: "exit 1",
 	}
@@ -46,7 +46,7 @@ func TestRetryCommandStagesNewRunAndPreservesTerminalSource(t *testing.T) {
 		t.Fatalf("terminal source changed: %#v", got)
 	}
 	if got := reloaded.GetRun(result.RunID); got == nil || got.Phase != agents.Queued ||
-		got.VerifyCmd != source.VerifyCmd || got.Task != source.Task {
+		got.VerifyCmd != source.VerifyCmd || got.Task != source.Task || got.OriginSignal != source.OriginSignal {
 		t.Fatalf("queued retry = %#v", got)
 	}
 }

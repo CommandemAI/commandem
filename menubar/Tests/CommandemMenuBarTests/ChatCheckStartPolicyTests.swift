@@ -19,7 +19,7 @@ final class ChatCheckStartPolicyTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         let suite = "commandem.tests.chat-check-start-policy." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let priorDefaults = TestPrefsOverride.active
         let priorJournal = InteractionEventJournal.pathOverride
         let startupEnvironment = ProcessInfo.processInfo.environment

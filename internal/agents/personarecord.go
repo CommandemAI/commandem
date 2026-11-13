@@ -27,6 +27,12 @@ type PersonaRecord struct {
 	Slug string `json:"slug,omitempty"`
 	Hash string `json:"hash"`
 	At   string `json:"at"`
+	// Swapped (Claude only, additive): the persona was changed on an existing
+	// session, so the session's own system prompt still carries the ORIGINAL
+	// persona and the current one reached it as a conversation message. It
+	// stays set for the life of the session so a relaunch keeps the label
+	// honest.
+	Swapped bool `json:"swapped,omitempty"`
 }
 
 type personaRecordFile struct {
@@ -94,6 +100,12 @@ func LookupPersonaRecord(engine, session string) (PersonaRecord, bool) {
 // SavePersonaRecord records what a session now carries. A file written by a
 // newer binary (schema above ours) is never rewritten.
 func SavePersonaRecord(engine, session string, p *ChatPersona) error {
+	return savePersonaRecord(engine, session, p, false)
+}
+
+// savePersonaRecord is SavePersonaRecord with the Claude swap marker. A marker
+// already on the session's record is never cleared.
+func savePersonaRecord(engine, session string, p *ChatPersona, swapped bool) error {
 	if session == "" {
 		return nil
 	}
@@ -108,6 +120,7 @@ func SavePersonaRecord(engine, session string, p *ChatPersona) error {
 		if p != nil {
 			rec.Slug = p.Slug
 		}
+		rec.Swapped = swapped || f.Sessions[personaRecordKey(engine, session)].Swapped
 		f.Sessions[personaRecordKey(engine, session)] = rec
 		if len(f.Sessions) > personaRecordMax {
 			type kv struct {

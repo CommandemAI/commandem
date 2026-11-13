@@ -11,7 +11,17 @@
 # classes relevant to what changed, plus a small always-run smoke set.
 # The full, unfiltered suite moves to the MERGE BATCH: the integration
 # lane runs it once before landing (`make swift-test-full`; see
-# CLAUDE.md's commit-conventions / pre-commit section).
+# docs/dev-workflow.md's commit-conventions / pre-commit section).
+#
+# WORKBENCH COMMITS ARE COMPILE-ONLY (owner decision 2026-11-12): in a LINKED
+# worktree (a workbench: `git rev-parse --git-dir` differs from
+# `--git-common-dir`) the hook runs only the compile check (`swift build
+# --build-tests`, through the build slot) and SKIPS the focused `swift test
+# --filter`; the tests run in the merge batch. In the PRIMARY checkout the
+# focused tests run as before. Escape hatches: COMMANDEM_COMMIT_TESTS=1
+# forces the focused tests in a workbench; COMMANDEM_FULL_SWIFT_TEST=1 still
+# forces the full suite. Every run prints one `swift-test-focused: mode=...`
+# line (compile-only | focused | full).
 #
 # Selection rules (documented here so a future reader can audit them
 # without reverse-engineering the regex below):
@@ -30,8 +40,8 @@
 #      guard breakage a localized diff would not otherwise surface: the
 #      Go<->Swift wire-vocabulary contract (WireVocabTests), the stream
 #      decode contract (StreamArgumentsTests), the hot-read render-
-#      discipline regression gate documented in CLAUDE.md's
-#      render-performance doctrine (RenderStormGuardTests), and two
+#      discipline regression gate documented in
+#      docs/render-performance.md's render-performance doctrine (RenderStormGuardTests), and two
 #      REPO-WIDE scanners that any file can break regardless of its own
 #      stem/test coverage -- AgentCopyGuardTests (no hardcoded
 #      selected-agent copy anywhere under Sources/) and
@@ -95,6 +105,29 @@ SLOT_LABEL="swift-test-focused"
 # MORE load-bearing here than in go-test-all.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# HOOK TIMING (2026-11-12, build-optimization findings): commit-time and
+# pre-push cost were estimates because no hook logged its own duration. One
+# tab-separated line per run goes to <git common dir>/commandem-hook/
+# hook-timing.log, shared by every worktree of the repository:
+#   start(UTC) end(UTC) seconds hook tree(HEAD^{tree}) exit-code worktree
+# Observation only: best-effort, never changes the hook's exit status.
+_ct_start="$(date +%s)"
+_ct_start_iso="$(date -u +%FT%TZ)"
+_ct_hook_timing_log() {
+    local rc=$?
+    {
+        local end dir
+        end="$(date +%s)"
+        dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/commandem-hook"
+        mkdir -p "$dir"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_ct_start_iso" "$(date -u +%FT%TZ)" \
+            "$((end - _ct_start))" "swift-test-menubar" "$(git rev-parse 'HEAD^{tree}')" "$rc" "$(pwd -P)" \
+            >> "$dir/hook-timing.log"
+    } 2>/dev/null || true
+    return $rc
+}
+[ "$DRYRUN" = "1" ] || trap _ct_hook_timing_log EXIT
+
 if [ "$DRYRUN" != "1" ] && ! /usr/bin/xcrun --find swift >/dev/null 2>&1; then
     echo "(Xcode Swift not available; skipping menubar test)"
     exit 0
@@ -107,7 +140,16 @@ cd menubar || exit 1
 SMOKE_CLASSES=(WireVocabTests StreamArgumentsTests RenderStormGuardTests
                AgentCopyGuardTests ResetCompletenessTests)
 
+# Linked worktree (workbench)? Not a git repo (a test fixture) reads as primary.
+IS_WORKBENCH=0
+_gd="$(git -C "$ROOT" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+_gc="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+if [ -n "$_gd" ] && [ -n "$_gc" ] && [ "$_gd" != "$_gc" ]; then
+    IS_WORKBENCH=1
+fi
+
 if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
+    echo "swift-test-focused: mode=full"
     if [ "$DRYRUN" = "1" ]; then
         echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- would run the full suite (dry run)."
         exit 0
@@ -117,6 +159,17 @@ if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
     slot_run ./swiftpm.sh test --jobs 2
     exit $?
 fi
+
+if [ "$IS_WORKBENCH" = "1" ] && [ "${COMMANDEM_COMMIT_TESTS:-}" != "1" ]; then
+    echo "swift-test-focused: mode=compile-only"
+    if [ "$DRYRUN" != "1" ]; then
+        echo "swift-test-focused: building (package + test targets)..."
+        slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+    fi
+    echo "swift-test-focused: tests skipped because this is a workbench; they run in the merge batch (make swift-test-full). COMMANDEM_COMMIT_TESTS=1 forces them here."
+    exit 0
+fi
+echo "swift-test-focused: mode=focused"
 
 # Changed files: whatever pre-commit (or a manual caller) passed us,
 # restricted to *.swift under menubar/ that still exist (a deleted file

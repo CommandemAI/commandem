@@ -34,7 +34,7 @@ final class LocalCatalogRefreshTests: XCTestCase {
         // suite instead of racing other `swift test` processes on the real,
         // shared UserDefaults.standard domain.
         let suiteName = "commandem-local-catalog-refresh-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             ChatProviderModels.installLocalCatalogFixture(saved)

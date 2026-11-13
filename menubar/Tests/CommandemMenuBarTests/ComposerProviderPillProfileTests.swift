@@ -35,7 +35,7 @@ final class ComposerProviderPillProfileTests: XCTestCase {
                           check: (NSMenu) throws -> Void) throws {
         _ = NSApplication.shared
         let suiteName = "commandem-profile-picker-test-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

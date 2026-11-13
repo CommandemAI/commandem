@@ -37,7 +37,7 @@ final class LocalCatalogManualRefreshTests: XCTestCase {
         let isolatedDefaults: UserDefaults
 
         init() throws {
-            isolatedDefaults = UserDefaults(suiteName: suiteName)!
+            isolatedDefaults = ScratchDefaults(suiteName: suiteName)!
             TestPrefsOverride.active = isolatedDefaults
             root = FileManager.default.temporaryDirectory
                 .appendingPathComponent("local-manual-refresh-" + UUID().uuidString)

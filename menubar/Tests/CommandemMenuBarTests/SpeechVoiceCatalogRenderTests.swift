@@ -42,7 +42,7 @@ final class SpeechVoiceCatalogRenderTests: XCTestCase {
 
         init() throws {
             name = "commandem.audio-render-fixture." + UUID().uuidString
-            defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
             defaults.set(savedID, forKey: SpeechPlaybackPrefs.voiceKey)
             defaults.set(0.42, forKey: SpeechPlaybackPrefs.rateKey)
             defaults.set(0.61, forKey: SpeechPlaybackPrefs.volumeKey)
