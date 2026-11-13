@@ -535,6 +535,9 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		} else {
 			report = readFleetUsageContext(cmd.Context(), now)
 		}
+		chats, lanesStatus := readFleetChatsOnAccounts(now)
+		lanes := foldLanesAtLimit(report.Rows, chats)
+		report.LanesAtLimit, report.LanesAtLimitStatus = &lanes, lanesStatus
 		if jsonOut {
 			return emitJSON(report)
 		}
