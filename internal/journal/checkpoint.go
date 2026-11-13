@@ -138,7 +138,7 @@ func (j *Journal) checkpointForPrefix(segment string, size int64) (CommitCheckpo
 	return c, nil
 }
 func (j *Journal) validateCheckpointLocked(c CommitCheckpoint) (int64, error) {
-	if c.Phase != "active" {
+	if c.Phase != phaseActive {
 		return 0, ErrCheckpointIntegrity
 	}
 	got, err := j.checkpointForPrefix(c.Segment, c.Bytes)
@@ -256,3 +256,8 @@ func (j *Journal) syncDataDirectoryLocked() error {
 	}
 	return nil
 }
+
+// phaseActive is the checkpoint phase of an activated journal. A named
+// constant (not an inline literal) so it is never mistaken for the attention
+// bucket "active" by the raw bucket-literal lint in internal/rules.
+const phaseActive = "active"

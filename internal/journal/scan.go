@@ -383,7 +383,7 @@ func (j *Journal) collectSnapshotLocked(opt scanOptions) (scanReadResult, error)
 		r.Stats.Sources = append(r.Stats.Sources, SourceStatus{Name: "journal.commit.json", Error: err.Error()})
 		return r, err
 	}
-	if cp.Phase != "active" {
+	if cp.Phase != phaseActive {
 		err := fmt.Errorf("%w: journal initialization is not committed", ErrCheckpointIntegrity)
 		r.Stats.Sources = append(r.Stats.Sources, SourceStatus{Name: "journal.commit.json", Error: err.Error()})
 		return r, err

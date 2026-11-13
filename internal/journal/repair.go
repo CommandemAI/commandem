@@ -202,7 +202,7 @@ func (j *Journal) planRepairBirthLocked(ctx context.Context, allowMissingBirth b
 		return plan, errors.Join(ErrRepairUnsafe, err)
 	}
 	plan.checkpoint = c
-	if c.Phase != "active" {
+	if c.Phase != phaseActive {
 		return plan, fmt.Errorf("%w: known initialization belongs to explicit Enable resume, not repair truncation", ErrRepairUnsafe)
 	}
 	_, stampErr := os.Lstat(j.birthPath())

@@ -75,7 +75,7 @@ func (j *Journal) validateExistingSeal(s segmentFile) (segmentSeal, bool, error)
 	return seal, true, nil
 }
 func (j *Journal) sealCommittedSegment(c CommitCheckpoint) (segmentSeal, error) {
-	if c.Phase != "active" || !validSegmentName(c.Segment) {
+	if c.Phase != phaseActive || !validSegmentName(c.Segment) {
 		return segmentSeal{}, ErrCheckpointIntegrity
 	}
 	s := segmentFile{Name: c.Segment, Month: c.Segment[:7], Path: filepath.Join(j.Dir, c.Segment)}
