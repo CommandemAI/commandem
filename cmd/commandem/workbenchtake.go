@@ -10,9 +10,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -43,14 +46,55 @@ type takeResult struct {
 	Created  bool   `json:"created"`
 	PoolSize int    `json:"pool_size"`
 	Advanced int    `json:"advanced_commits,omitempty"`
+	// ReservedUntil is when the hand-out's reservation lapses at the latest
+	// (RFC 3339). Additive.
+	ReservedUntil string `json:"reserved_until,omitempty"`
 }
 
+// reservationStore is the per-project reservation file under the support dir.
+func reservationStore(baseName string) workbench.Reservations {
+	return workbench.Reservations{Path: filepath.Join(support.Dir(), "workbench-reservations", workbench.Slugify(baseName)+".json")}
+}
+
+// workbenchTake serialises the whole take decision under a per-project lock
+// and records a reservation for the slot it hands out, so two callers racing
+// the same moment can never be given one slot (2026-11-12). See
+// internal/workbench/reserve.go.
 func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) int {
 	prov := workbench.Slugify(provider)
 	if prov == "" {
 		fmt.Fprintln(os.Stderr, "commandem: workbench take needs a provider name, e.g. `claude`.")
 		return 2
 	}
+	store := reservationStore(base.Name)
+	code := 1
+	err := store.WithLock(workbench.TakeLockWait, func() error {
+		code = workbenchTakeLocked(base, prov, store, jsonOut)
+		return nil
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	return code
+}
+
+// workbenchRelease clears one slot's reservation explicitly.
+func workbenchRelease(base *registry.ProjectConfig, slot string) int {
+	slot = workbench.Slugify(slot)
+	if slot == "" {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem workbench take --release <slot> [<project>]")
+		return 2
+	}
+	if err := reservationStore(base.Name).Clear(slot); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "commandem: released any reservation on %s.\n", slot)
+	return 0
+}
+
+func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbench.Reservations, jsonOut bool) int {
 	repo := base.WorkingDir
 	size := workbenchPoolSize()
 
@@ -67,6 +111,64 @@ func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) 
 	byAgent := map[string]workbench.State{}
 	for _, b := range benches {
 		byAgent[b.Agent] = b
+	}
+	held, _, rerr := store.Load()
+	if rerr != nil {
+		if errors.Is(rerr, workbench.ErrReservationsNewer) {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
+		} else {
+			fmt.Fprintf(os.Stderr, "commandem: cannot read workbench reservations: %v\n", rerr)
+		}
+		return 1
+	}
+	now := time.Now()
+	resByAgent := map[string]workbench.Reservation{}
+	for _, r := range held {
+		resByAgent[r.Slot] = r
+	}
+	dirty := false // reservations changed by this decision
+	// settle applies the reservation rules for one slot and reports a reason
+	// when the slot is still reserved for another taker.
+	settle := func(agent string, st workbench.State, exists bool) string {
+		r, has := resByAgent[agent]
+		if !has {
+			return ""
+		}
+		if !exists || st.Missing {
+			delete(resByAgent, agent)
+			dirty = true
+			return ""
+		}
+		v, why := workbench.DecideReservation(r, !st.Dirty, st.Ahead == 0, workbench.OwnerAlive(r), now, workbench.ReservationTTL, workbench.ReservationGrace)
+		if v == workbench.ReservationLive {
+			return why
+		}
+		delete(resByAgent, agent)
+		dirty = true
+		return ""
+	}
+	flush := func() error {
+		if !dirty {
+			return nil
+		}
+		out := make([]workbench.Reservation, 0, len(resByAgent))
+		for _, r := range resByAgent {
+			out = append(out, r)
+		}
+		return store.Save(out)
+	}
+	ownerPID, ownerStart := workbench.DiscoverOwner()
+	// reserve records the hand-out BEFORE the lock is released.
+	reserve := func(agent string, r *takeResult) bool {
+		rec := workbench.Reservation{Slot: agent, PID: ownerPID, PIDStart: ownerStart, Caller: os.Getpid(), At: now.UTC()}
+		resByAgent[agent] = rec
+		dirty = true
+		if err := flush(); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot record the slot reservation: %v\n", err)
+			return false
+		}
+		r.ReservedUntil = rec.Until(workbench.ReservationTTL).UTC().Format(time.RFC3339)
+		return true
 	}
 
 	var why []string
@@ -85,6 +187,10 @@ func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) 
 			}
 			_, _ = registry.Remove(workbench.ProjectFor(base.Name, agent))
 			ok = false
+		}
+		if reason := settle(agent, st, ok); reason != "" {
+			why = append(why, agent+": "+reason)
+			continue
 		}
 		if !ok {
 			if firstAbsent == 0 {
@@ -108,10 +214,14 @@ func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) 
 				}
 				advanced = st.Behind
 			}
-			return emitTake(takeResult{
+			res := takeResult{
 				Project: workbench.ProjectFor(base.Name, agent), Provider: prov, Agent: agent,
 				Dir: st.Dir, Branch: st.Branch, PoolSize: size, Advanced: advanced,
-			}, jsonOut)
+			}
+			if !reserve(agent, &res) {
+				return 1
+			}
+			return emitTake(res, jsonOut)
 		}
 	}
 
@@ -122,17 +232,24 @@ func workbenchTake(base *registry.ProjectConfig, provider string, jsonOut bool) 
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", cerr)
 			return 1
 		}
-		return emitTake(takeResult{
+		res := takeResult{
 			Project: workbench.ProjectFor(base.Name, agent), Provider: prov, Agent: agent,
 			Dir: dir, Branch: branch, Created: true, PoolSize: size,
-		}, jsonOut)
+		}
+		if !reserve(agent, &res) {
+			return 1
+		}
+		return emitTake(res, jsonOut)
+	}
+	if err := flush(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: cannot update workbench reservations: %v\n", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "commandem: all %d %s workbench slot(s) for %s are in use:\n", size, prov, base.Name)
+	fmt.Fprintf(os.Stderr, "commandem: all %d %s workbench slot(s) for %s are in use or reserved:\n", size, prov, base.Name)
 	for _, w := range why {
 		fmt.Fprintf(os.Stderr, "  %s\n", w)
 	}
-	fmt.Fprintln(os.Stderr, "Land or finish one (`commandem workbench land <slot>`), then take again. Raise the pool with `commandem prefs --set workbench_pool_size N`.")
+	fmt.Fprintln(os.Stderr, "Land or finish one (`commandem workbench land <slot>`), then take again. A reservation lapses on its own (owner gone, or 30 minutes untouched); clear one now with `commandem workbench take --release <slot>`. Raise the pool with `commandem prefs --set workbench_pool_size N`.")
 	return 1
 }
 
