@@ -1740,6 +1740,8 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With evaluate: provider (defaults to project preference, then claude).")
 				fs.String("account", "", "With evaluate: named Profile (default: inherited default Profile).")
 				fs.String("mode", "standard", "With evaluate: privacy mode to preview (standard|incognito|strict).")
+				fs.String("text-file", "", "With evaluate: preview THIS text (a file path, or - for stdin) so the preview agrees with the send. Without it the preview scans an empty prompt and says nothing about a message.")
+				fs.String("authorship", "", "With evaluate --text-file: who composed it (owner_composed, owner_relayed, automatic, relayed, agent, unknown). Default unknown.")
 			}, cmdPrivacy)),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
