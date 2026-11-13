@@ -1,7 +1,6 @@
 package journal
 
 import (
-	"github.com/Scarcrux/commandem/internal/support"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +15,7 @@ func harnessOrigin() bool {
 	return false
 }
 func defaultDir(dir string) bool {
-	return os.Getenv("COMMANDEM_HOME") == "" && os.Getenv("POLARIS_HOME") == "" && filepath.Clean(dir) == filepath.Clean(support.InspectionPath("journal"))
+	return protectedDefaultDir(dir)
 }
 func (j *Journal) guards() error {
 	mode := strings.ToLower(os.Getenv("COMMANDEM_PRIVACY_MODE"))
@@ -35,8 +34,11 @@ func (j *Journal) guards() error {
 			return err
 		}
 	}
-	if j.fs().isDefault(j.Dir) && harnessOrigin() {
-		return ErrTestOrigin
+	if harnessOrigin() {
+		protected, known := protectedRootStatus(j.Dir)
+		if protected || !known || j.fs().isDefault(j.Dir) {
+			return ErrTestOrigin
+		}
 	}
 	if j.Dir == "" || !filepath.IsAbs(j.Dir) {
 		return ErrInvalidEvent

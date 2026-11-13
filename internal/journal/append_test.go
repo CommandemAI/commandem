@@ -19,7 +19,7 @@ func fixture(t *testing.T) *Journal {
 	t.Setenv("POLARIS_HOME", "")
 	t.Setenv("COMMANDEM_CHAT_INCOGNITO", "")
 	t.Setenv("COMMANDEM_PRIVACY_MODE", "")
-	return &Journal{Dir: filepath.Join(root, "journal")}
+	return &Journal{Dir: filepath.Join(root, "journal"), AdmitSubject: ownedSubjectAdmission}
 }
 func event(t *testing.T) Event {
 	t.Helper()
