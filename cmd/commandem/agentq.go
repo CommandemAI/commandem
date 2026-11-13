@@ -362,6 +362,12 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	if wt != nil && xerr == nil {
 		ierr := wt.CheckIntegrity()
 		r.RefChanges = wt.RefChanges()
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := wt.Commit("commandem approve: " + shorten(r.Task, 50)); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+		}
 		if ierr != nil {
 			gateFailureReason = "worktree-integrity"
 			xerr = fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)

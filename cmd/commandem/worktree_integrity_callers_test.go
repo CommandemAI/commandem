@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -174,5 +175,45 @@ func TestApproveRefusesToResumeABranchMovedSinceItsRecordedTip(t *testing.T) {
 	err = executeRun(context.Background(), store, run, true)
 	if err == nil || !strings.Contains(err.Error(), "recorded") {
 		t.Fatalf("resuming a moved branch must be refused, got %v", err)
+	}
+}
+
+// S-e: a capture that fails (an LFS-style required filter that cannot run)
+// must fail the run with a plain reason, not leave it Done with no branch.
+func failingCaptureFilter(t *testing.T, projectDir string) {
+	t.Helper()
+	for _, a := range [][]string{
+		{"config", "filter.bad.clean", "false"}, {"config", "filter.bad.required", "true"},
+	} {
+		c := exec.Command("git", append([]string{"-C", projectDir}, a...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(projectDir, ".gitattributes"), []byte("*.dat filter=bad\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range [][]string{{"add", ".gitattributes"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "attrs"}} {
+		if out, err := exec.Command("git", append([]string{"-C", projectDir}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+}
+
+func TestRunnerFailsTheRunWhenTheCaptureFails(t *testing.T) {
+	projectDir, _, _ := approveFixture(t)
+	failingCaptureFilter(t, projectDir)
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "capfail-runner", Project: "role-fixture", Task: "t", Phase: agents.Planning}
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		return "p", 0, nil
+	}
+	execute := func(_ context.Context, dir, _, _, _, _ string, _ int) (string, string, float64, error) {
+		_ = os.WriteFile(filepath.Join(dir, "x.dat"), []byte("big\n"), 0o644)
+		return "o", "s", 0, nil
+	}
+	runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, true, "true", plan, execute)
+	if run.Phase != agents.Failed || !strings.Contains(run.Err, "capture failed") {
+		t.Fatalf("a failed capture must fail the run, got phase=%q reason=%q err=%q", run.Phase, run.Reason, run.Err)
 	}
 }
