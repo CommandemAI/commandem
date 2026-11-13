@@ -47,9 +47,18 @@ var knownPrefs = []struct {
 	{
 		Key: "privacy_owner_messages",
 		Desc: "how the privacy gate treats personal data in YOUR OWN chat messages: label (default; sent with a " +
-			"content-free label), ask (acknowledge once per matched value), block (refused, as before). " +
-			"`prefs privacy_owner_messages <value> <project>` sets one project. Credentials, unattended runs, " +
-			"strict and incognito modes and confidential/restricted projects ignore it. `privacy show` states the effective rule.",
+			"content-free label and a receipt), ask (acknowledge once per matched value), block (refused). " +
+			"`prefs privacy_owner_messages <value> <project>` sets one project. Credentials, strict mode and " +
+			"confidential/restricted projects are refused whatever it says. `privacy show` states the effective rule.",
+		Valid: []string{"label", "ask", "block"},
+	},
+	{
+		Key: "privacy_other_messages",
+		Desc: "how the privacy gate treats personal data in text you did NOT write (relayed notes, automatic turns, " +
+			"agents, unknown clients) and in every unattended run: label (default; sent, logged on a receipt), " +
+			"ask (refused until you acknowledge it in a watched chat; an unattended run is refused), block (refused). " +
+			"`prefs privacy_other_messages <value> <project>` sets one project. Credentials, strict mode and " +
+			"confidential/restricted projects are refused whatever it says.",
 		Valid: []string{"label", "ask", "block"},
 	},
 	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},
@@ -330,16 +339,17 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	// The owner-message privacy rule is a permission-shaped setting: an agent
-	// run or plugin may not change what the gate does with owner text.
-	if key == "privacy_owner_messages" && (len(rest) > 1 || clear) &&
-		(os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
-		fmt.Fprintln(os.Stderr, "commandem: `prefs privacy_owner_messages` is refused inside an unattended agent run or plugin. Run it yourself.")
+	// The privacy message rules are permission-shaped settings: an agent run
+	// or plugin may not change what the gate does with anyone's text.
+	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages"
+	if privacyRuleKey && (len(rest) > 1 || clear) &&
+		(os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
+		fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is refused inside an unattended agent run or plugin. Run it yourself.\n", key)
 		return 1
 	}
 	// Per-project form: owner settings only (never the committed manifest,
 	// which an agent in the workspace can write).
-	if key == "privacy_owner_messages" && ((len(rest) == 3) || (clear && len(rest) == 2)) {
+	if privacyRuleKey && ((len(rest) == 3) || (clear && len(rest) == 2)) {
 		pattern := rest[len(rest)-1]
 		cfg, code := resolveProject(pattern)
 		if cfg == nil {
@@ -350,14 +360,18 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		err := support.MutatePreferences(func(p *support.Preferences) error {
+			projects := &p.PrivacyOwnerMessagesProjects
+			if key == "privacy_other_messages" {
+				projects = &p.PrivacyOtherMessagesProjects
+			}
 			if clear {
-				delete(p.PrivacyOwnerMessagesProjects, cfg.Name)
+				delete(*projects, cfg.Name)
 				return nil
 			}
-			if p.PrivacyOwnerMessagesProjects == nil {
-				p.PrivacyOwnerMessagesProjects = map[string]string{}
+			if *projects == nil {
+				*projects = map[string]string{}
 			}
-			p.PrivacyOwnerMessagesProjects[cfg.Name] = rest[1]
+			(*projects)[cfg.Name] = rest[1]
 			return nil
 		})
 		if err != nil {
@@ -365,9 +379,9 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if clear {
-			fmt.Printf("commandem: cleared privacy_owner_messages for %s.\n", cfg.Name)
+			fmt.Printf("commandem: cleared %s for %s.\n", key, cfg.Name)
 		} else {
-			fmt.Printf("commandem: privacy_owner_messages = %s for %s\n", rest[1], cfg.Name)
+			fmt.Printf("commandem: %s = %s for %s\n", key, rest[1], cfg.Name)
 		}
 		return 0
 	}
@@ -654,6 +668,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return "label"
 		}
 		return prefs.PrivacyOwnerMessages
+	case "privacy_other_messages":
+		if prefs.PrivacyOtherMessages == "" {
+			return "label"
+		}
+		return prefs.PrivacyOtherMessages
 	case "agent_format":
 		return prefs.AgentFormat
 	case "snooze_duration":
@@ -895,6 +914,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.Agent = value // knownPrefs.Valid already gated it to a real agent
 	case "privacy_owner_messages":
 		prefs.PrivacyOwnerMessages = value // knownPrefs.Valid gated it
+	case "privacy_other_messages":
+		prefs.PrivacyOtherMessages = value // knownPrefs.Valid gated it
 	case "agent_format":
 		prefs.AgentFormat = value // knownPrefs.Valid gates the three canonical encodings
 	case "snooze_duration":
@@ -1048,6 +1069,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.Agent = ""
 	case "privacy_owner_messages":
 		prefs.PrivacyOwnerMessages = ""
+	case "privacy_other_messages":
+		prefs.PrivacyOtherMessages = ""
 	case "agent_format":
 		prefs.AgentFormat = ""
 	case "snooze_duration":

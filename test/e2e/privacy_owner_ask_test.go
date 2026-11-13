@@ -33,8 +33,8 @@ func TestPrefsPrivacyOwnerMessagesAndEffectiveRule(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &r); err != nil {
 			t.Fatal(err, out)
 		}
-		if r.Effective.Credentials.Rule != "refuse" || r.Effective.Unattended.Rule != "refuse" {
-			t.Fatalf("fixed rules moved: %+v", r.Effective)
+		if r.Effective.Credentials.Rule != "refuse" {
+			t.Fatalf("credentials must always refuse: %+v", r.Effective)
 		}
 		return r.Effective.OwnerMessages.Rule, r.Effective.OwnerMessages.Source
 	}
@@ -65,6 +65,52 @@ func TestPrefsPrivacyOwnerMessagesAndEffectiveRule(t *testing.T) {
 	}
 	if rule, src := effective(); rule != "block" || src != "global_setting" {
 		t.Fatalf("after clear = %s/%s", rule, src)
+	}
+	// Text the owner did not write, and unattended runs: log only by default,
+	// stricter by opt-in, stated per authorship.
+	other := func() (nonOwner, unattended, relayed, relayedSource, composed string) {
+		out, errb, code := c.run("privacy", "show", "priv-eff", "--json")
+		if code != 0 {
+			t.Fatalf("privacy show: %d %s", code, errb)
+		}
+		var r struct {
+			Effective struct {
+				NonOwner   struct{ Rule string }                    `json:"non_owner_content"`
+				Unattended struct{ Rule string }                    `json:"unattended_runs"`
+				Authorship map[string]struct{ Rule, Source string } `json:"authorship"`
+				Refused    []string                                 `json:"always_refused"`
+			} `json:"effective"`
+		}
+		if err := json.Unmarshal([]byte(out), &r); err != nil {
+			t.Fatal(err, out)
+		}
+		if len(r.Effective.Authorship) != 6 || len(r.Effective.Refused) == 0 {
+			t.Fatalf("effective must state every authorship and what is always refused: %s", out)
+		}
+		a := r.Effective.Authorship
+		return r.Effective.NonOwner.Rule, r.Effective.Unattended.Rule, a["relayed"].Rule, a["relayed"].Source, a["owner_composed"].Rule
+	}
+	if n, u, rel, src, own := other(); n != "label" || u != "label" || rel != "label" || src != "default" || own != "block" {
+		t.Fatalf("default other rule = %s %s %s %s %s", n, u, rel, src, own)
+	}
+	if _, errb, code := c.run("prefs", "privacy_other_messages", "ask"); code != 0 {
+		t.Fatalf("set other: %s", errb)
+	}
+	if n, u, rel, src, _ := other(); n != "ask" || u != "refuse" || rel != "ask" || src != "global_setting" {
+		t.Fatalf("ask other rule = %s %s %s %s", n, u, rel, src)
+	}
+	if _, errb, code := c.run("prefs", "privacy_other_messages", "block", "priv-eff"); code != 0 {
+		t.Fatalf("project set other: %s", errb)
+	}
+	if n, u, _, src, _ := other(); n != "block" || u != "block" || src != "project_setting" {
+		t.Fatalf("project other rule = %s %s %s", n, u, src)
+	}
+	if _, errb, code := c.runEnv([]string{"COMMANDEM_PLUGIN=1"}, "prefs", "privacy_other_messages", "label"); code == 0 || !strings.Contains(errb, "refused") {
+		t.Fatalf("a plugin must be refused: %d %s", code, errb)
+	}
+	out, _, _ := c.run("prefs", "--json")
+	if !strings.Contains(out, `"privacy_other_messages"`) || !strings.Contains(out, `"privacy_other_messages_projects"`) {
+		t.Fatalf("prefs --json must show the setting: %s", out)
 	}
 }
 

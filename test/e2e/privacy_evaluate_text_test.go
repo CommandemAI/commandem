@@ -54,15 +54,27 @@ func TestPrivacyEvaluateUsesTheRealText(t *testing.T) {
 	if owner.Decision.Decision != "allow" || !owner.Decision.Labelled || owner.Decision.RuleID != "owner_label" || len(owner.Categories) != 1 || owner.Categories[0] != "email_address" {
 		t.Fatalf("owner draft = %+v %v", owner.Decision, owner.Categories)
 	}
-	// incognito and strict are previewed with their own rules, not by relabelling
-	if m := owner.ModeDecisions["incognito"]; m.Decision != "require_ack" || m.Labelled {
+	// incognito changes retention, not the rule: personal data is still logged
+	// and labelled. Strict is previewed with its own posture rule.
+	if m := owner.ModeDecisions["incognito"]; m.Decision != "allow" || !m.Labelled {
 		t.Fatalf("incognito = %+v", m)
 	}
 	if m := owner.ModeDecisions["strict"]; m.Labelled {
 		t.Fatalf("strict must not be labelled: %+v", m)
 	}
-	// missing authorship is unknown: refused (ack required), exactly like the send
-	if r := eval(nil, draft, "--text-file", "-"); r.Decision.Decision != "require_ack" || r.Decision.Labelled {
+	// missing authorship is unknown: logged under the non-owner rule, exactly
+	// like the send; never the owner rule.
+	if r := eval(nil, draft, "--text-file", "-"); r.Decision.Decision != "allow" || !r.Decision.Labelled || r.Decision.RuleID != "log_only_default" {
 		t.Fatalf("unknown authorship = %+v", r.Decision)
+	}
+	// the opt-in stricter rule for text the owner did not write
+	if _, errb, code := c.run("prefs", "privacy_other_messages", "ask"); code != 0 {
+		t.Fatalf("set: %s", errb)
+	}
+	if r := eval(nil, draft, "--text-file", "-", "--authorship", "relayed"); r.Decision.Decision != "require_ack" || r.Decision.RuleID != "other_ask" {
+		t.Fatalf("relayed under ask = %+v", r.Decision)
+	}
+	if r := eval(nil, draft, "--text-file", "-", "--authorship", "owner_composed"); r.Decision.RuleID != "owner_label" {
+		t.Fatalf("owner text must keep its own rule: %+v", r.Decision)
 	}
 }

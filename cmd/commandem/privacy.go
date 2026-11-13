@@ -49,22 +49,59 @@ type privacyEffective struct {
 	UnattendedRuns  privacyRuleLine `json:"unattended_runs"`
 	Credentials     privacyRuleLine `json:"credentials"`
 	NotCovered      string          `json:"not_covered"`
+	// Additive: the rule and its source for personal data per authorship
+	// (contract/vocab.json chat_privacy_authorship), in a watched chat.
+	Authorship map[string]privacyRuleLine `json:"authorship,omitempty"`
+	// Additive: what is refused whatever the two settings say.
+	AlwaysRefused []string `json:"always_refused,omitempty"`
 }
 
+// effectivePrivacy states what the gate does with personal data in this
+// project. Default (owner decision 2026-11-13): log only, for every
+// authorship, watched or unattended. The two settings only make it stricter.
 func effectivePrivacy(project string, policy privacydata.ProjectPolicy) *privacyEffective {
-	rule, source := support.ReadOwnerMessagesRule(project)
-	why := map[string]string{
-		privacygate.SourceDefault: "built-in default; no setting",
-		privacygate.SourceGlobal:  "global setting privacy_owner_messages",
-		privacygate.SourceProject: "this project's setting (commandem prefs privacy_owner_messages <value> <project>)",
-	}[source]
+	sourceWhy := func(key, source string) string {
+		return map[string]string{
+			privacygate.SourceDefault: "built-in default; no setting",
+			privacygate.SourceGlobal:  "global setting " + key,
+			privacygate.SourceProject: "this project's setting (commandem prefs " + key + " <value> <project>)",
+		}[source]
+	}
+	meaning := map[string]string{
+		privacygate.RuleLabel: "sent, with a label and a receipt",
+		privacygate.RuleAsk:   "refused until you acknowledge it once",
+		privacygate.RuleBlock: "refused",
+	}
+	owner, ownerSource := support.ReadOwnerMessagesRule(project)
+	other, otherSource := support.ReadOtherMessagesRule(project)
+	ownerWhy := meaning[owner] + "; " + sourceWhy("privacy_owner_messages", ownerSource)
+	otherWhy := meaning[other] + "; " + sourceWhy("privacy_other_messages", otherSource)
+	unattended := privacyRuleLine{Rule: other, Source: otherSource, Why: otherWhy}
+	if other == privacygate.RuleAsk {
+		unattended.Rule = "refuse"
+		unattended.Why = "refused: the setting is ask and no one is there to answer; " + sourceWhy("privacy_other_messages", otherSource)
+	}
 	e := &privacyEffective{
-		OwnerMessages:   privacyRuleLine{Rule: rule, Source: source, Why: why},
-		InsertedContent: privacyRuleLine{Rule: rule, Source: source, Why: "text something else placed in the composer that you sent counts as yours, labelled 'includes inserted content'"},
-		NonOwnerContent: privacyRuleLine{Rule: "ask", Why: "relayed, automatic and unknown-authorship text is refused until you acknowledge it once; never labelled away"},
-		UnattendedRuns:  privacyRuleLine{Rule: "refuse", Why: "no one to ask; no setting, ack or authorship claim changes it"},
+		OwnerMessages:   privacyRuleLine{Rule: owner, Source: ownerSource, Why: ownerWhy},
+		InsertedContent: privacyRuleLine{Rule: owner, Source: ownerSource, Why: "text something else placed in the composer that you sent counts as yours, labelled 'includes inserted content'"},
+		NonOwnerContent: privacyRuleLine{Rule: other, Source: otherSource, Why: "relayed notes, automatic turns, agents and unknown clients: " + otherWhy},
+		UnattendedRuns:  unattended,
 		Credentials:     privacyRuleLine{Rule: "refuse", Why: "credential-like material is always blocked"},
 		NotCovered:      "files an agent reads after launch and where it sends them; see autopilot --sandbox and the egress allow-list",
+		Authorship:      map[string]privacyRuleLine{},
+		AlwaysRefused: []string{
+			"credentials",
+			"confidential or restricted projects, an explicit minimum posture and restricted paths, when the provider posture does not satisfy them",
+			"strict mode with a provider that is neither local nor no-training",
+			"your configured sensitive patterns and declared data categories (acknowledge in a watched chat)",
+		},
+	}
+	for _, a := range privacygate.AuthorshipValues {
+		line := privacyRuleLine{Rule: other, Source: otherSource, Why: otherWhy}
+		if a == privacygate.AuthorOwnerComposed || a == privacygate.AuthorOwnerRelayed {
+			line = privacyRuleLine{Rule: owner, Source: ownerSource, Why: ownerWhy}
+		}
+		e.Authorship[string(a)] = line
 	}
 	switch c := policy.EffectiveClassification(); {
 	case c == privacydata.ClassificationConfidential || c == privacydata.ClassificationRestricted:
@@ -241,7 +278,7 @@ func printPrivacyResult(result privacyCLIResult, jsonOut bool) int {
 		fmt.Println("\nEffective rule")
 		fmt.Printf("  Owner-written messages  %-8s (%s)\n", e.OwnerMessages.Rule, e.OwnerMessages.Why)
 		fmt.Printf("  Inserted or relayed     %-8s (%s)\n", e.InsertedContent.Rule, e.InsertedContent.Why)
-		fmt.Printf("  Other-authored text     %-8s (%s)\n", e.NonOwnerContent.Rule, e.NonOwnerContent.Why)
+		fmt.Printf("  Text you did not write  %-8s (%s)\n", e.NonOwnerContent.Rule, e.NonOwnerContent.Why)
 		fmt.Printf("  Unattended runs         %-8s (%s)\n", e.UnattendedRuns.Rule, e.UnattendedRuns.Why)
 		fmt.Printf("  Credentials             %-8s (%s)\n", e.Credentials.Rule, e.Credentials.Why)
 		fmt.Printf("  Not covered             %s\n", e.NotCovered)

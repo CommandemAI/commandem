@@ -25,9 +25,9 @@ import (
 // authorship (see binding). It used to be keyed to the decision shape alone,
 // so any later request of that shape, from any authorship, could spend it.
 //
-// An acknowledgement is offered and accepted only for text the owner wrote or
-// sent (owner_composed, owner_relayed) from a process that is not an agent run
-// or plugin. A relayed note or an automatic turn can never obtain one.
+// An acknowledgement is offered and accepted only in a watched chat, from a
+// process that is not an agent run or plugin (see ackable): for the owner's
+// own text, and for other text only when the owner opted into "ask" for it.
 const ackTTL = 10 * time.Minute
 
 var (
@@ -190,18 +190,31 @@ func Acknowledge(id string) error {
 	return nil
 }
 
-// ownerAckable reports whether a refusal of this request may be answered over
-// the chat protocol at all: only the owner's own text, never an unattended
-// request or an agent process.
-func ownerAckable(req Request) bool {
-	return !req.Unattended && !AgentProcess() && ResolveAuthorship(req.Authorship, req.Unattended).owner()
+// ackable reports whether a refusal of this request may be answered over the
+// chat protocol. Never for an unattended request or an agent process (no one
+// is there to click), never under a rule of block. The owner's own text is
+// answerable; text the owner did not write is answerable only under the
+// opt-in rule "ask" for non-owner text (RowOtherAsk), where the owner asked to
+// be asked. The ack is the owner's action: the text's authorship is unchanged
+// and the binding still ties the ack to that exact text and authorship.
+func ackable(req Request, res Result) bool {
+	if req.Unattended || AgentProcess() {
+		return false
+	}
+	switch res.Decision.RuleID {
+	case RowOwnerBlock, RowOtherBlock:
+		return false
+	case RowOtherAsk:
+		return true
+	}
+	return ResolveAuthorship(req.Authorship, req.Unattended).owner()
 }
 
 // consumeAck spends an acknowledged occurrence when this request is exactly
 // the one that was refused (same text, carried context and resolved
 // authorship). Single use. Anything else leaves the acknowledgement unspent.
 func consumeAck(req Request) bool {
-	if !ownerAckable(req) {
+	if req.Unattended || AgentProcess() {
 		return false
 	}
 	acks.mu.Lock()

@@ -166,6 +166,50 @@ The existing `internal/secrets` checks are reusable primitives, not the gate:
 today they redact display output and scan commits, but do not mediate every
 outbound request.
 
+### Addendum 2026-11-13: personal data is logged, not refused
+
+Owner decision, 2026-11-13: "Log-only everywhere for personal data; refuse only
+credentials and projects I marked restricted". It followed the owner's remark
+"i thought we changed the privacy settings to just log concerns without making
+them critical", and supersedes the parts of the guardrail redesign (design
+review 19, rows 4, 12 and 14) that refused or asked about personal data.
+
+What is logged and sent. A personal-data finding (email address, US SSN
+shape, payment card number) in the text of a request is admitted for every
+authorship (the owner's typing, inserted text, relayed notes, automatic turns,
+agents, unknown clients), in a watched chat or an unattended run, in standard
+and incognito mode. Each such send writes a privacy receipt carrying the
+resolved authorship, the rule id, the finding kinds and the unattended flag,
+and a watched chat shows a quiet label on the message. No value, line or path
+is recorded. If the receipt cannot be written the request is refused, because
+the receipt is the only record.
+
+What is still refused, whatever the settings say:
+
+- any credential finding;
+- a confidential or restricted project, an explicit minimum posture, or
+  restricted paths, when the provider posture does not satisfy them;
+- strict mode with a provider that is neither local nor no-training;
+- the owner's own configured sensitive patterns and declared data categories
+  (acknowledge in a watched chat; refused in an unattended run).
+
+Opt-in stricter rules, each `label` (default), `ask` or `block`, global with a
+per-project override in the owner's settings (never the committed manifest):
+
+- `commandem prefs privacy_owner_messages <value> [<project>]` for the owner's
+  own messages in a watched chat;
+- `commandem prefs privacy_other_messages <value> [<project>]` for text the
+  owner did not write and for every unattended run. Under `ask` a watched chat
+  can acknowledge the exact refused message once; an unattended run is
+  refused, because no one is there to answer.
+
+`commandem privacy show <project> --json` states the rule and its source for
+each authorship under `effective.authorship`, and lists what is always refused.
+
+This gate sees the text Commandem sends. It does not see files a provider
+client reads after launch or where an agent sends them; `autopilot --sandbox`
+and the egress allow-list bound that.
+
 ### The opaque-client boundary
 
 For API-shaped integrations, Commandem can evaluate and optionally redact the

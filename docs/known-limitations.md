@@ -655,3 +655,35 @@ not comprehensively mediated. Whether agy reloads a changed hook file during a
 turn or subagent launch remains unverified; there was no new live-provider turn.
 The native response to hook-executable failure or malformed stdout also remains
 unverified. These checks reduce known admission gaps, not prove confinement.
+
+## Privacy gate: what is logged and what is refused
+
+- **Personal data is logged, not refused.** (2026-11-13, owner decision:
+  "Log-only everywhere for personal data; refuse only credentials and projects
+  I marked restricted") An email address, SSN-shaped value or card number in
+  the text of a request is sent, with a content-free privacy receipt and, in
+  a watched chat, a quiet label. This holds for unattended runs too. It is
+  refused only if you opt in (`commandem prefs privacy_owner_messages` or
+  `privacy_other_messages` set to `ask` or `block`). Credentials, strict mode,
+  confidential or restricted projects, your configured sensitive patterns and
+  your declared data categories are still refused. Detail:
+  `docs/design-545-privacy-suite.md`, the 2026-11-13 addendum.
+- **The detectors are scored on a constructed corpus only.** (2026-11-13)
+  Precision and recall are measured on
+  `internal/privacy/testdata/owner_context_corpus.json`, which is author-built.
+  It measures neither live prevalence nor live recall. A missed detection is a
+  missed log line; a false positive is noise in a label.
+- **An address after `ssh` or `git` on the same line is read as a login
+  target when its host suffix is not public.** (2026-11-13) For example
+  "ssh access for jane@acme.corp" is not labelled. Without the command word,
+  `jane@acme.corp` is detected. Under log-only this costs a missed label, not
+  a wrong send.
+- **The gate sees outgoing text, not what an agent reads later.** Files a
+  provider client opens after launch, and where it sends them, are outside
+  this gate. `autopilot --sandbox` and the egress allow-list are the boundary.
+- **Authorship is a client's declaration, not authentication.** A process
+  with the owner's user id that can post events, or an agent inside a watched
+  chat that pipes into `commandem chat`, can declare `owner_composed`. That
+  changes which opt-in rule applies and nothing else: it never lifts a
+  credential, posture, strict or configured-pattern refusal.
+

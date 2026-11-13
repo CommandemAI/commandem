@@ -319,6 +319,12 @@ type Preferences struct {
 	// incognito modes and confidential/restricted projects ignore both.
 	PrivacyOwnerMessages         string            `json:"privacy_owner_messages,omitempty" toml:"privacy_owner_messages,omitempty"`
 	PrivacyOwnerMessagesProjects map[string]string `json:"privacy_owner_messages_projects,omitempty" toml:"privacy_owner_messages_projects,omitempty"`
+	// PrivacyOtherMessages is the same rule for text the owner did not write
+	// (relayed, automatic, agent, unknown) and for every unattended run.
+	// Default label: logged on a receipt, not refused (owner decision
+	// 2026-11-13). ask and block are the opt-in stricter choices.
+	PrivacyOtherMessages         string            `json:"privacy_other_messages,omitempty" toml:"privacy_other_messages,omitempty"`
+	PrivacyOtherMessagesProjects map[string]string `json:"privacy_other_messages_projects,omitempty" toml:"privacy_other_messages_projects,omitempty"`
 
 	// AgentFormat is the encoding a NEW agent definition
 	// (.commandem/agents/<slug>.{toml,yaml,json}) is written in when nothing
@@ -776,6 +782,14 @@ func validatePreferences(p Preferences) error {
 			return fmt.Errorf("invalid privacy_owner_messages_projects entry %q = %q", name, v)
 		}
 	}
+	if v := p.PrivacyOtherMessages; v != "" && !ValidPrivacyOwnerMessages[v] {
+		return fmt.Errorf("invalid privacy_other_messages %q (want \"label\", \"ask\" or \"block\")", v)
+	}
+	for name, v := range p.PrivacyOtherMessagesProjects {
+		if !ValidPrivacyOwnerMessages[v] || strings.TrimSpace(name) == "" {
+			return fmt.Errorf("invalid privacy_other_messages_projects entry %q = %q", name, v)
+		}
+	}
 	if f := p.AgentFormat; f != "" && f != "toml" && f != "yaml" && f != "json" {
 		return fmt.Errorf("invalid agent_format %q (want \"toml\", \"yaml\" or \"json\")", p.AgentFormat)
 	}
@@ -944,6 +958,8 @@ func savePreferencesLocked(path string, p Preferences) error {
 	setStr("agent_format", p.AgentFormat, cur.AgentFormat)
 	setStr("privacy_owner_messages", p.PrivacyOwnerMessages, cur.PrivacyOwnerMessages)
 	lines = tomledit.SetStringMapInSection(lines, "privacy_owner_messages_projects", p.PrivacyOwnerMessagesProjects, cur.PrivacyOwnerMessagesProjects, "")
+	setStr("privacy_other_messages", p.PrivacyOtherMessages, cur.PrivacyOtherMessages)
+	lines = tomledit.SetStringMapInSection(lines, "privacy_other_messages_projects", p.PrivacyOtherMessagesProjects, cur.PrivacyOtherMessagesProjects, "")
 	setStr("snooze_duration", p.SnoozeDuration, cur.SnoozeDuration)
 	setStr("usage_refresh_interval", p.UsageRefreshInterval, cur.UsageRefreshInterval)
 	setStr("cli_auto_update_agents", p.CLIAutoUpdateAgents, cur.CLIAutoUpdateAgents)
