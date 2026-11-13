@@ -47,6 +47,7 @@ final class AccountUsageStore {
         var rows: [FleetUsageRow]
         var cache: FleetUsageCache?
         var lanesAtLimit: [FleetLanesAtLimit]
+        var lanesAtLimitStatus: String? = nil
     }
 
     /// nil until the first successful read of this launch ("checking…").
@@ -54,9 +55,24 @@ final class AccountUsageStore {
     private(set) var lastSuccess: Date?
     /// The last read's failure, cleared by the next success.
     private(set) var lastError: String?
+    private(set) var lastWarmError: String?
 
-    var rows: [FleetUsageRow]? { snapshot?.rows }
+    // Kept raw snapshots are historical evidence. Presentation ages them on
+    // every read, including when repeated refreshes fail for the same reason.
+    private(set) var lastObservation: Date?
+    private(set) var lastSuccessfulReadStarted: Date?
+    var rows: [FleetUsageRow]? {
+        _ = lastObservation
+        return snapshot.map { AccountUsageFreshness.rows($0.rows, capturedAt: lastSuccessfulReadStarted, now: now(), forceStale: lastError != nil || lastWarmError != nil) }
+    }
     var lanesAtLimit: [FleetLanesAtLimit] { snapshot?.lanesAtLimit ?? [] }
+    var lanesAtLimitStatus: String? {
+        _ = lastObservation
+        guard let raw = snapshot?.lanesAtLimitStatus else { return nil }
+        guard lastError == nil, lastWarmError == nil, let capturedAt = lastSuccessfulReadStarted, now() >= capturedAt,
+              now().timeIntervalSince(capturedAt) <= AccountUsageFreshness.laneLifetime else { return UsageLaneCoverageVocab.stale.rawValue }
+        return raw
+    }
 
     typealias Fetch = @Sendable (_ commandemPath: String?, _ args: [String]) async -> CommandemExec.Result
 
@@ -107,8 +123,9 @@ final class AccountUsageStore {
         guard !refreshing else { return }
         refreshing = true
         defer { refreshing = false }
+        let startedAt = now()
         let result = await fetch(commandemPath ?? path(), Self.cachedArguments)
-        apply(result)
+        apply(result, startedAt: startedAt)
     }
 
     /// Runs the probing verb for its side effect on the caches, then re-reads.
@@ -118,7 +135,9 @@ final class AccountUsageStore {
         if !warming {
             warming = true
             lastWarm = now()
-            _ = await fetch(resolved, Self.warmArguments)
+            let result = await fetch(resolved, Self.warmArguments)
+            if result.ok { lastWarmError = nil }
+            else { lastWarmError = "The usage refresh failed; retained values are not current." }
             warming = false
         }
         await refresh(commandemPath: resolved)
@@ -149,10 +168,12 @@ final class AccountUsageStore {
             return .failure("The usage read returned schema \(envelope.schema_version), which this app does not know.")
         }
         return .snapshot(Snapshot(rows: envelope.rows, cache: envelope.cache,
-                                  lanesAtLimit: envelope.lanes_at_limit ?? []))
+                                  lanesAtLimit: envelope.lanes_at_limit ?? [],
+                                  lanesAtLimitStatus: envelope.lanes_at_limit_status))
     }
 
-    private func apply(_ result: CommandemExec.Result) {
+    private func apply(_ result: CommandemExec.Result, startedAt: Date) {
+        lastObservation = now()
         switch Self.decode(ok: result.ok, output: result.output, stderr: result.stderr) {
         case .failure(let reason):
             if lastError != reason { lastError = reason }
@@ -160,6 +181,7 @@ final class AccountUsageStore {
             if snapshot != next { snapshot = next }
             if lastError != nil { lastError = nil }
             lastSuccess = now()
+            lastSuccessfulReadStarted = startedAt
         }
     }
 
@@ -167,7 +189,56 @@ final class AccountUsageStore {
     /// Snapshot and test seam: install a state without running a command.
     func setForTesting(_ snapshot: Snapshot?, error: String? = nil) {
         self.snapshot = snapshot
+        lastSuccess = snapshot == nil ? nil : now()
+        lastSuccessfulReadStarted = lastSuccess
+        lastObservation = now()
         lastError = error
+        lastWarmError = nil
     }
 #endif
+}
+
+/// Local presentation arithmetic only; no probe, file access or quota threshold.
+enum AccountUsageFreshness {
+    static let staleAfter: TimeInterval = 900
+    static let laneLifetime: TimeInterval = 45
+    static func age(_ row: FleetUsageRow, capturedAt: Date? = nil, now: Date) -> Int? {
+        var candidates: [Int] = []
+        if let raw = row.as_of {
+            let parser = ISO8601DateFormatter()
+            var stamp = parser.date(from: raw)
+            if stamp == nil { parser.formatOptions.insert(.withFractionalSeconds); stamp = parser.date(from: raw) }
+            guard let stamp, stamp <= now else { return nil }
+            candidates.append(Int(now.timeIntervalSince(stamp)))
+        }
+        if let seconds = row.freshness {
+            guard seconds >= 0 else { return nil }
+            var elapsed = 0
+            if let capturedAt {
+                guard capturedAt <= now else { return nil }
+                elapsed = Int(now.timeIntervalSince(capturedAt))
+            }
+            guard seconds <= Int.max - elapsed else { return nil }
+            candidates.append(seconds + elapsed)
+        }
+        return candidates.max()
+    }
+    static func rows(_ rows: [FleetUsageRow], capturedAt: Date?, now: Date, forceStale: Bool) -> [FleetUsageRow] {
+        rows.map { source in
+            var row = source
+            guard row.used_pct != nil else { return row } // unknown never becomes zero
+            let age = age(row, capturedAt: capturedAt, now: now)
+            row.freshness = age
+            if forceStale || age == nil || Double(age ?? 0) > staleAfter || row.cacheState == .stale || row.cacheState == .empty {
+                row.cache_state = UsageCacheStateVocab.stale.rawValue
+            }
+            return row
+        }
+    }
+    static func ageLabel(_ seconds: Int?) -> String {
+        guard let seconds else { return "age unknown" }
+        if seconds < 60 { return "age \(seconds)s" }
+        if seconds < 3600 { return "age \(seconds / 60)m" }
+        return "age \(seconds / 3600)h \((seconds % 3600) / 60)m"
+    }
 }
