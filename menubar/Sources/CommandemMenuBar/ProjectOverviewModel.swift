@@ -777,7 +777,7 @@ enum OverviewAgents {
         }
         if let lc = r.lastCompleted {
             // last_completed carries a reason, not a verdict: say so.
-            return OverviewResult(outcome: nil, text: "Finished (\(lc.reason))" + age(lc.finishedAt, now: now), note: nil)
+            return OverviewResult(outcome: nil, text: "Trust not reported" + age(lc.finishedAt, now: now), note: nil)
         }
         return nil
     }

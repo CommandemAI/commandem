@@ -12,6 +12,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/spf13/cobra"
 )
@@ -118,7 +119,7 @@ func cmdChatCheck(cmd *cobra.Command, args []string) int {
 	if code := emitJSON(a); code != 0 {
 		return code
 	}
-	if err != nil || a.Status != "verified" {
+	if err != nil || (a.Status != "verified" && a.TrustState != string(missiongrade.TrustStateVerified)) {
 		return 1
 	}
 	return 0
