@@ -95,6 +95,29 @@ SLOT_LABEL="swift-test-focused"
 # MORE load-bearing here than in go-test-all.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# HOOK TIMING (2026-11-12, build-optimization findings): commit-time and
+# pre-push cost were estimates because no hook logged its own duration. One
+# tab-separated line per run goes to <git common dir>/commandem-hook/
+# hook-timing.log, shared by every worktree of the repository:
+#   start(UTC) end(UTC) seconds hook tree(HEAD^{tree}) exit-code worktree
+# Observation only: best-effort, never changes the hook's exit status.
+_ct_start="$(date +%s)"
+_ct_start_iso="$(date -u +%FT%TZ)"
+_ct_hook_timing_log() {
+    local rc=$?
+    {
+        local end dir
+        end="$(date +%s)"
+        dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/commandem-hook"
+        mkdir -p "$dir"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_ct_start_iso" "$(date -u +%FT%TZ)" \
+            "$((end - _ct_start))" "swift-test-menubar" "$(git rev-parse 'HEAD^{tree}')" "$rc" "$(pwd -P)" \
+            >> "$dir/hook-timing.log"
+    } 2>/dev/null || true
+    return $rc
+}
+[ "$DRYRUN" = "1" ] || trap _ct_hook_timing_log EXIT
+
 if [ "$DRYRUN" != "1" ] && ! /usr/bin/xcrun --find swift >/dev/null 2>&1; then
     echo "(Xcode Swift not available; skipping menubar test)"
     exit 0

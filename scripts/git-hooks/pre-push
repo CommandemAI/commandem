@@ -43,6 +43,29 @@ set -uo pipefail
 # the repo (or worktree) top level, where normal discovery is correct.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# HOOK TIMING (2026-11-12, build-optimization findings): commit-time and
+# pre-push cost were estimates because no hook logged its own duration. One
+# tab-separated line per run goes to <git common dir>/commandem-hook/
+# hook-timing.log, shared by every worktree of the repository:
+#   start(UTC) end(UTC) seconds hook tree(HEAD^{tree}) exit-code worktree
+# Observation only: best-effort, never changes the hook's exit status.
+_ct_start="$(date +%s)"
+_ct_start_iso="$(date -u +%FT%TZ)"
+_ct_hook_timing_log() {
+    local rc=$?
+    {
+        local end dir
+        end="$(date +%s)"
+        dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/commandem-hook"
+        mkdir -p "$dir"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_ct_start_iso" "$(date -u +%FT%TZ)" \
+            "$((end - _ct_start))" "pre-push" "$(git rev-parse 'HEAD^{tree}')" "$rc" "$(pwd -P)" \
+            >> "$dir/hook-timing.log"
+    } 2>/dev/null || true
+    return $rc
+}
+trap _ct_hook_timing_log EXIT
+
 # Read the stdin ref list ONCE, up front, into a variable. git's pre-push
 # protocol feeds the ref list over a pipe (fd 0), which can only be
 # consumed once -- so both the push-audit line below (which now records
