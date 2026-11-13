@@ -260,7 +260,10 @@ func decisionRefusal(req Request, result Result, acknowledged bool) error {
 
 // Decide is the ONE decision function. `commandem privacy evaluate` and the
 // mandatory launch seam both call it, so a preview and the launch it previews
-// consume identical inputs and produce identical output. Decide performs no
+// consume identical inputs and produce identical output WHEN the preview is
+// given the same text and authorship (`privacy evaluate --text-file`); a
+// preview without text scans an empty prompt and says nothing about a message.
+// Decide performs no
 // network access and writes no receipt; Check adds the receipt and the refusal.
 func Decide(req Request) (Result, error) {
 	mode, err := privacy.ParseMode(req.PrivacyMode)
