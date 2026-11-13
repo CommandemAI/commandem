@@ -22336,6 +22336,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-12 live-snapshot fix: real Plan 0.509s and op plan 0.362s (11 lanes) refute a slow/empty registry as the measured failure. Mounted RED: two loaded Table rows, zero selectable AX controls. Bounded window-scoped AX hit testing restores them; a second collision was the inspector and row sharing an identifier, now distinct. Explicit loading/failed/ready catalog permits a captured empty state and a one-Mission selection; absent/failed/never-finishing reads still fail. Original RED, interrupted compile and failed matching attempts retained; the native-wrapper hypothesis was refuted. Final 36 focused/adjacent methods pass, empty/selected offscreen captures inspected. No full live-snapshots, Release, install or owner App action claimed."
     at = "2026-11-12T21:53:31Z"
 
+  [[mission.comment]]
+    text = "2026-11-13 independent Plan witness regression: the ordinary 20-method focused run reproduced only testLoadedEmptyAndSingleMissionHaveExplicitCatalogWitness failing because product mode intentionally hides the live-snapshot witness. Scope the harness marker to that witness-specific test and restore its exact prior value. All original assertions and the product-absence opposite remain; the unchanged three focused classes then passed all 20 methods with no failures or skips. No product code, capture availability, install or live-window claim changed."
+    at = "2026-11-13T19:53:40Z"
+
 [[mission]]
   id = "m-9a41596e"
   title = "Core: Recover unlanded work from the 2026-10-15 workbench cleanup"
