@@ -73,6 +73,9 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 			}
 			marker := filepath.Join(home, "private-hook-ran")
 			if kind == "commit_failure_retained" {
+				// Repository hooks no longer run on the capture commit (audit C1),
+				// so the failure is induced with a held index lock instead. The
+				// hook stays installed to prove it is NOT delivered.
 				hooks := filepath.Join(home, "private-hooks")
 				if err := os.Mkdir(hooks, 0o700); err != nil {
 					t.Fatal(err)
@@ -82,6 +85,10 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				git(repo, "config", "core.hooksPath", hooks)
+				gitdir := strings.TrimSpace(git(w.Dir, "rev-parse", "--absolute-git-dir"))
+				if err := os.WriteFile(filepath.Join(gitdir, "index.lock"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if kind == "remove_ignored_locked" {
 				git(repo, "worktree", "lock", "--reason", "private lifecycle fixture", w.Dir)
@@ -116,8 +123,8 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 				if branch != "" || stat != "" || grade != "" || !strings.Contains(note, "commit failed") || !strings.Contains(note, w.Dir) || dirErr != nil {
 					t.Fatal("commit failure did not retain checkout", branch, stat, note, grade, dirErr)
 				}
-				if data, err := os.ReadFile(marker); err != nil || string(data) != "rejected" {
-					t.Fatal("instrument_invalid: private rejection not delivered", err)
+				if _, err := os.ReadFile(marker); err == nil {
+					t.Fatal("repository hook ran during the capture commit")
 				}
 				if git(w.Dir, "rev-parse", "HEAD") != wantHead || !strings.Contains(git(w.Dir, "status", "--porcelain"), "payload.txt") {
 					t.Fatal("failed commit lost private work")
