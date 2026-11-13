@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -24,6 +25,22 @@ type Worktree struct {
 	Dir    string // the isolated worktree dir (under os.TempDir)
 	Branch string // the new branch the agent works on
 	base   string // the commit HEAD pointed at when created (the diff base)
+
+	// Pins recorded at creation, before any agent runs. The agent may be granted
+	// write access to this worktree's own gitdir, so after the run nothing in
+	// the worktree's git plumbing can be trusted: Verify compares these, and the
+	// post-run git calls run with GIT_DIR/GIT_COMMON_DIR forced to them.
+	pin pins
+}
+
+type pins struct {
+	gitFile   string // exact content of <Dir>/.git
+	gitdir    string // absolute per-worktree git dir
+	common    string // absolute shared git dir
+	commondir string // exact content of <gitdir>/commondir
+	head      string // exact content of <gitdir>/HEAD (symbolic ref to Branch)
+	hadWTCfg  bool   // <gitdir>/config.worktree existed at creation
+	recorded  bool
 }
 
 // Base is the immutable commit from which this isolated branch was created.
@@ -54,7 +71,7 @@ func Create(repoDir, label, uniq string) (*Worktree, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add: %w", err)
 	}
-	return &Worktree{Repo: repoDir, Dir: dir, Branch: branch, base: strings.TrimSpace(base)}, nil
+	return newWorktree(repoDir, dir, branch, strings.TrimSpace(base)), nil
 }
 
 // CreateAt makes a worktree on a new (unnamed-branch-less, detached) checkout
@@ -84,7 +101,7 @@ func CreateAt(repoDir, label, uniq, commit string) (*Worktree, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add: %w", err)
 	}
-	return &Worktree{Repo: repoDir, Dir: dir, Branch: branch, base: resolved}, nil
+	return newWorktree(repoDir, dir, branch, resolved), nil
 }
 
 // Resume checks out an existing isolated run branch into a fresh temporary
@@ -114,25 +131,35 @@ func Resume(repoDir, branch string) (*Worktree, error) {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add existing branch: %w", err)
 	}
-	return &Worktree{Repo: repoDir, Dir: dir, Branch: branch, base: strings.TrimSpace(base)}, nil
+	return newWorktree(repoDir, dir, branch, strings.TrimSpace(base)), nil
 }
 
 // Commit stages everything the agent changed and commits it on the branch, so
 // the branch is a self-contained, reviewable unit. Returns false (no error) if
 // the agent changed nothing. Uses an explicit commandem identity so it works even
 // in a repo with no configured user.
+//
+// This runs OUTSIDE the agent's sandbox on a tree the agent wrote, so it is
+// hardened: the git plumbing is verified against what was recorded at creation
+// (Verify), git is pinned to those dirs, and hooks and the fsmonitor are off.
+// Disabling hooks is deliberate and correct here: this is the tool's own capture
+// commit of agent output, not a developer commit, and a hook (or a pre-commit
+// config the agent edited) would execute agent-chosen code as the owner.
 func (w *Worktree) Commit(message string) (changed bool, err error) {
-	if _, err := git(w.Dir, "add", "-A"); err != nil {
+	if err := w.Verify(); err != nil {
+		return false, err
+	}
+	if _, err := w.pgit("add", "-A"); err != nil {
 		return false, err
 	}
 	// `diff --cached --quiet` exits non-zero (err != nil) when something is
 	// staged; exits 0 (err == nil) when the index matches HEAD == no change.
-	if _, e := git(w.Dir, "diff", "--cached", "--quiet"); e == nil {
+	if _, e := w.pgit("diff", "--cached", "--quiet", "--no-ext-diff"); e == nil {
 		return false, nil
 	}
-	if _, err := git(w.Dir,
+	if _, err := w.pgit(
 		"-c", "user.name=polaris", "-c", "user.email=polaris@localhost",
-		"commit", "-m", message); err != nil {
+		"commit", "--no-verify", "--no-gpg-sign", "-m", message); err != nil {
 		return false, fmt.Errorf("commit: %w", err)
 	}
 	return true, nil
@@ -142,7 +169,10 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 // agent committed ITSELF, which Commit's clean-index check cannot see (a clean
 // index after `add -A` means "nothing uncommitted", not "nothing done").
 func (w *Worktree) HasCommits() (bool, error) {
-	head, err := git(w.Dir, "rev-parse", "HEAD")
+	if err := w.Verify(); err != nil {
+		return false, err
+	}
+	head, err := w.pgit("rev-parse", "HEAD")
 	if err != nil {
 		return false, err
 	}
@@ -151,13 +181,104 @@ func (w *Worktree) HasCommits() (bool, error) {
 
 // Diff returns the unified diff of the branch vs its base (what the agent did).
 func (w *Worktree) Diff() (string, error) {
-	return git(w.Dir, "diff", w.base, "HEAD")
+	if err := w.Verify(); err != nil {
+		return "", err
+	}
+	return w.pgit("diff", "--no-ext-diff", "--no-textconv", w.base, "HEAD")
 }
 
 // Stat returns a short diffstat summary (files changed, +ins, -dels), trimmed.
 func (w *Worktree) Stat() (string, error) {
-	out, err := git(w.Dir, "diff", "--shortstat", w.base, "HEAD")
+	if err := w.Verify(); err != nil {
+		return "", err
+	}
+	out, err := w.pgit("diff", "--no-ext-diff", "--no-textconv", "--shortstat", w.base, "HEAD")
 	return strings.TrimSpace(out), err
+}
+
+// ErrTampered means the worktree's git plumbing changed after creation. An
+// agent granted its own gitdir can repoint commondir or the .git file at a
+// directory it controls; any later git would then run its config and hooks.
+var ErrTampered = errors.New("worktree git plumbing changed during the run")
+
+func newWorktree(repo, dir, branch, base string) *Worktree {
+	w := &Worktree{Repo: repo, Dir: dir, Branch: branch, base: base}
+	w.pin = recordPins(dir)
+	return w
+}
+
+func recordPins(dir string) pins {
+	var p pins
+	b, err := os.ReadFile(filepath.Join(dir, ".git"))
+	if err != nil {
+		return p
+	}
+	p.gitFile = string(b)
+	gd := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(p.gitFile), "gitdir:"))
+	if !filepath.IsAbs(gd) {
+		gd = filepath.Join(dir, gd)
+	}
+	gd = filepath.Clean(gd)
+	cd, err := os.ReadFile(filepath.Join(gd, "commondir"))
+	if err != nil {
+		return p
+	}
+	p.gitdir, p.commondir = gd, string(cd)
+	c := strings.TrimSpace(p.commondir)
+	if !filepath.IsAbs(c) {
+		c = filepath.Join(gd, c)
+	}
+	p.common = filepath.Clean(c)
+	if hb, herr := os.ReadFile(filepath.Join(gd, "HEAD")); herr == nil {
+		p.head = string(hb)
+	}
+	_, werr := os.Stat(filepath.Join(gd, "config.worktree"))
+	p.hadWTCfg = werr == nil
+	p.recorded = true
+	return p
+}
+
+// Verify checks that the .git pointer file and <gitdir>/commondir are byte-equal
+// to what creation recorded. A worktree built without pins (never from Create,
+// CreateAt or Resume) verifies trivially.
+func (w *Worktree) Verify() error {
+	if !w.pin.recorded {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(w.Dir, ".git"))
+	if err != nil || string(b) != w.pin.gitFile {
+		return fmt.Errorf("%w: the .git pointer file was modified", ErrTampered)
+	}
+	cd, err := os.ReadFile(filepath.Join(w.pin.gitdir, "commondir"))
+	if err != nil || string(cd) != w.pin.commondir {
+		return fmt.Errorf("%w: commondir was modified", ErrTampered)
+	}
+	if hb, err := os.ReadFile(filepath.Join(w.pin.gitdir, "HEAD")); err != nil || (w.pin.head != "" && string(hb) != w.pin.head) {
+		return fmt.Errorf("%w: HEAD was repointed (a capture commit would land on another branch)", ErrTampered)
+	}
+	if _, err := os.Stat(filepath.Join(w.pin.gitdir, "config.worktree")); (err == nil) != w.pin.hadWTCfg {
+		return fmt.Errorf("%w: config.worktree appeared", ErrTampered)
+	}
+	return nil
+}
+
+// pgit runs git in the worktree with the verified git dirs pinned and the two
+// config-driven code-execution paths (fsmonitor, hooks) switched off.
+func (w *Worktree) pgit(args ...string) (string, error) {
+	pre := []string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}
+	cmd := exec.Command("git", append(append([]string{"-C", w.Dir}, pre...), args...)...)
+	env := cleanGitEnv()
+	if w.pin.recorded {
+		env = append(env, "GIT_DIR="+w.pin.gitdir, "GIT_COMMON_DIR="+w.pin.common, "GIT_WORK_TREE="+w.Dir)
+	}
+	cmd.Env = append(env, "GIT_EXTERNAL_DIFF=", "GIT_CONFIG_NOSYSTEM=0")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("%v: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.String(), nil
 }
 
 // Remove deletes the worktree DIR but keeps the branch (for later review/merge).
