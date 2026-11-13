@@ -61,7 +61,7 @@ final class ChatTransportAdoptionTests: XCTestCase {
     /// afterward -- a leaked override would silently redirect later tests
     /// in the same worker process).
     private func withIsolatedPrefs(_ body: (UserDefaults) -> Void) {
-        let suite = UserDefaults(suiteName: "chat-transport-adoption-test-\(UUID())")!
+        let suite = ScratchDefaults(suiteName: "chat-transport-adoption-test-\(UUID())")!
         TestPrefsOverride.active = suite
         defer { TestPrefsOverride.active = nil }
         body(suite)

@@ -223,7 +223,7 @@ final class ChatCheckFreshProcessPersistenceTests: XCTestCase {
                         "cold process identity is not fresh")
             try require(absent(warm.identity.pid) && absent(warm.identity.group, group: true), "warm process/group still live or unknown")
         }
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         if phase == "warm" { try require((defaults.persistentDomain(forName: suite) ?? [:]).isEmpty, "warm suite not new") }
         let priorDefaults = TestPrefsOverride.active, priorJournal = InteractionEventJournal.pathOverride
         defer {

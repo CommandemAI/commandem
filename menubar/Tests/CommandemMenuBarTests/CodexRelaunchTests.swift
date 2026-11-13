@@ -14,7 +14,7 @@ final class CodexRelaunchTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-codex-relaunch-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

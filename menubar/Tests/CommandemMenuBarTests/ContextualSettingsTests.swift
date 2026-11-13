@@ -35,14 +35,14 @@ final class ContextualSettingsTests: XCTestCase {
 
     func testLastChatTabPreferenceDefaultsAndRoundTrips() throws {
         let name = "commandem.tests.tabfallback." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertEqual(ChatTabFallbackPrefs.mode(in: defaults), .roadmap)
         defaults.set("future-mode", forKey: ChatTabFallbackPrefs.key)
         XCTAssertEqual(ChatTabFallbackPrefs.mode(in: defaults), .roadmap)
         for mode in ChatTabFallbackPrefs.Mode.allCases {
             defaults.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
-            let reopened = try XCTUnwrap(UserDefaults(suiteName: name))
+            let reopened = try XCTUnwrap(ScratchDefaults(suiteName: name))
             XCTAssertEqual(ChatTabFallbackPrefs.mode(in: reopened), mode)
         }
         XCTAssertTrue(SettingsWindowView.resettableKeys.contains(ChatTabFallbackPrefs.key))
@@ -53,7 +53,7 @@ final class ContextualSettingsTests: XCTestCase {
 
     func testFallbackActionReadsLatestChoiceAndPreservesTheSoleConversation() throws {
         let name = "Fallback action fixture " + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         // ISOLATION: ProjectViewState.tab's didSet writes ChatTabPrefs
         // (no injectable `defaults` parameter) via TestPrefsOverride --
         // armed with the SAME isolated suite so that side effect lands
@@ -77,7 +77,7 @@ final class ContextualSettingsTests: XCTestCase {
 
     func testSettingsFallbackControlSavesTheActualNativeSelection() async throws {
         let name = "commandem.tests.tabfallback.control." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let _ = NSApplication.shared
         let host = NSHostingView(rootView:
@@ -127,7 +127,7 @@ final class ContextualSettingsTests: XCTestCase {
         // shared UserDefaults.standard domain.
         let key = "commandem.settingsTab"
         let suiteName = "commandem-open-settings-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

@@ -22,7 +22,7 @@ final class ChatTabRootParityTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-tab-root-parity-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
     }

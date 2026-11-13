@@ -108,7 +108,7 @@ final class NativeAppearanceFollowupTests: XCTestCase {
 
     private func withDefaults(_ body: (UserDefaults, String) throws -> Void) throws {
         let suite = "native-appearance-followup-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let prior = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = prior; defaults.removePersistentDomain(forName: suite) }

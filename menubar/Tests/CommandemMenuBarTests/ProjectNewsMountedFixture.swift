@@ -45,7 +45,7 @@ final class ProjectNewsMountedFixture {
         self.placement = placement
         self.pipeline = pipeline ?? Pipeline()
         preferenceNamespace = "news-mounted-prefs-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: preferenceNamespace) else {
+        guard let defaults = ScratchDefaults(suiteName: preferenceNamespace) else {
             throw Failure(description: "Cannot create isolated AppStorage suite")
         }
         self.defaults = defaults

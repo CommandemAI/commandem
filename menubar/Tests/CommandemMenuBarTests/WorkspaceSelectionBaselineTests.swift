@@ -531,7 +531,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try script.write(to: url, atomically: false, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
         }
-        let suite = "workspace-selection-\(UUID().uuidString)", defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let suite = "workspace-selection-\(UUID().uuidString)", defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let oldPreferences = TestPrefsOverride.active, oldJournal = InteractionEventJournal.pathOverride
         let keys = ["COMMANDEM_HOME", "POLARIS_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"]
         let environment = ProcessInfo.processInfo.environment

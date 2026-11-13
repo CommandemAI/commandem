@@ -498,7 +498,7 @@ enum Snapshot {
     /// interaction claim. The canonical unisolated renderAll route is unchanged.
     static func renderWebsiteShowcaseSamples(into dir: String) {
         let suiteName = "snapshot-website-showcase-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
         let priorDefaults = TestPrefsOverride.active
         let priorTheme = ThemeStore.verificationOverride
         let priorJournal = InteractionEventJournal.pathOverride
@@ -710,13 +710,13 @@ enum Snapshot {
         let modelKey = ChatModelPrefs.defaultKey + ".local"
         let savedModel = UserDefaults.standard.object(forKey: modelKey)
         defer {
-            if let savedModel { UserDefaults.standard.set(savedModel, forKey: modelKey) }
-            else { UserDefaults.standard.removeObject(forKey: modelKey) }
+            if let savedModel { HarnessPrefs.store.set(savedModel, forKey: modelKey) }
+            else { HarnessPrefs.store.removeObject(forKey: modelKey) }
             ChatProviderModels.installLocalCatalogFixture(savedCatalog)
-            if let savedOverlay { UserDefaults.standard.set(savedOverlay, forKey: AgentModelPreferences.key) }
-            else { UserDefaults.standard.removeObject(forKey: AgentModelPreferences.key) }
+            if let savedOverlay { HarnessPrefs.store.set(savedOverlay, forKey: AgentModelPreferences.key) }
+            else { HarnessPrefs.store.removeObject(forKey: AgentModelPreferences.key) }
         }
-        UserDefaults.standard.set(AgentModelPreferences.encode(.init()), forKey: AgentModelPreferences.key)
+        HarnessPrefs.store.set(AgentModelPreferences.encode(.init()), forKey: AgentModelPreferences.key)
         ChatModelPrefs.setGlobalModel("fixture:7b-q4_K_M", for: "local")
         ChatProviderModels.installLocalCatalogFixture(.init(
             server: "https://configured-server.invalid/v1", state: "ready",
@@ -875,7 +875,7 @@ enum Snapshot {
     /// visible number, not substitute the 3% session quota for 80% context/weekly.
     static func renderComposerMetricClaritySamples(into dir: String) {
         let suite = "snapshot-composer-metrics-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suite) else { return }
+        guard let defaults = ScratchDefaults(suiteName: suite) else { return }
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
@@ -935,7 +935,7 @@ enum Snapshot {
         // The real session-event seam persists picks. Keep those fixture-only
         // writes in an explicitly private suite, never the owner's defaults.
         let suite = "snapshot-composer-v2-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suite) else { return }
+        guard let defaults = ScratchDefaults(suiteName: suite) else { return }
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
@@ -1585,7 +1585,7 @@ enum Snapshot {
         // Pin the owner-default "block" long-user style in a throwaway suite so
         // the capture never depends on (or writes) the real defaults domain.
         let suiteName = "commandem.snapshot.bubble-code"
-        let suite = UserDefaults(suiteName: suiteName)!
+        let suite = ScratchDefaults(suiteName: suiteName)!
         suite.removePersistentDomain(forName: suiteName)
         suite.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
         let priorOverride = TestPrefsOverride.active
@@ -1670,7 +1670,7 @@ enum Snapshot {
         defer { OwnerMacProfile.nameOverride = nil; OwnerMacProfile.setForTesting(nil) }
         for (label, values, picture) in profiles {
             OwnerMacProfile.setForTesting(picture)
-            let d = UserDefaults(suiteName: suite)!
+            let d = ScratchDefaults(suiteName: suite)!
             d.removePersistentDomain(forName: suite)
             for (k, v) in values { d.set(v, forKey: k) }
             TestPrefsOverride.active = d
@@ -1784,7 +1784,7 @@ enum Snapshot {
 
     static func renderComposerRefinementSamples(into dir: String) {
         let suiteName = "snapshot-composer-refinement-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
         let priorDefaults = TestPrefsOverride.active
         let priorTheme = ThemeStore.verificationOverride
         let priorJournal = InteractionEventJournal.pathOverride
@@ -1968,7 +1968,7 @@ enum Snapshot {
     /// The WindowGroup live case separately proves Home -> exact handoff.
     static func renderGuidedCreatedDestination(into dir: String) {
         let suiteName = "commandem-test-guided-destination-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {
@@ -3047,7 +3047,7 @@ enum Snapshot {
             FileHandle.standardError.write(Data("gesture_settings_fixture_failed\n".utf8))
             return
         }
-        UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("agents", forKey: "commandem.settingsTab")
         trace("26-settings-full")
         shot("26-settings-full", into: dir, size: CGSize(width: 640, height: 1400)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
@@ -3056,7 +3056,7 @@ enum Snapshot {
         shot("26-settings-pane", into: dir, size: CGSize(width: 640, height: 560)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
-        UserDefaults.standard.set("security", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("security", forKey: "commandem.settingsTab")
         trace("26a-settings-security")
         shot("26a-settings-security", into: dir, size: CGSize(width: 640, height: 900)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
@@ -3065,45 +3065,45 @@ enum Snapshot {
         // conversation visuals belong to Appearance, and companion geometry
         // belongs to Layout. These renders keep the categories from drifting
         // back together after the sidebar was grouped.
-        UserDefaults.standard.set("chat-defaults", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("chat-defaults", forKey: "commandem.settingsTab")
         trace("26a-settings-chat")
         shot("26a-settings-chat", into: dir, size: CGSize(width: 640, height: 720)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         let priorFallback = UserDefaults.standard.object(forKey: ChatTabFallbackPrefs.key)
         for mode in ChatTabFallbackPrefs.Mode.allCases {
-            UserDefaults.standard.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
+            HarnessPrefs.store.set(mode.rawValue, forKey: ChatTabFallbackPrefs.key)
             shot("26a-settings-last-tab-\(mode.rawValue)", into: dir,
                  size: CGSize(width: 520, height: 180)) {
                 Form { Section("Conversation behavior") { ChatTabFallbackSetting() } }
                     .formStyle(.grouped)
             }
         }
-        if let priorFallback { UserDefaults.standard.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
-        else { UserDefaults.standard.removeObject(forKey: ChatTabFallbackPrefs.key) }
+        if let priorFallback { HarnessPrefs.store.set(priorFallback, forKey: ChatTabFallbackPrefs.key) }
+        else { HarnessPrefs.store.removeObject(forKey: ChatTabFallbackPrefs.key) }
         // The settings pane at its real in-window width (nav 190 + a 720 form):
         // no label wraps and no popup value truncates.
         for tab in ["agents", "chat", "appearance", "layout", "audio", "notifications", "system"] {
-            UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
+            HarnessPrefs.store.set(tab, forKey: "commandem.settingsTab")
             shot("26g-settings-wide-\(tab)", into: dir, size: CGSize(width: 920, height: 900)) {
                 SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
             }
         }
-        UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("appearance", forKey: "commandem.settingsTab")
         trace("26a-settings-appearance")
         shot("26a-settings-appearance", into: dir, size: CGSize(width: 640, height: 900)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
-        UserDefaults.standard.set("layout", forKey: "commandem.settingsTab")
-        UserDefaults.standard.set(FileLinkOpen.Destination.pane.rawValue,
+        HarnessPrefs.store.set("layout", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set(FileLinkOpen.Destination.pane.rawValue,
                                   forKey: FileLinkOpen.prefKey)
         trace("26a-settings-layout")
         shot("26a-settings-layout", into: dir, size: CGSize(width: 640, height: 900)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
-        UserDefaults.standard.set(FileLinkOpen.Destination.application.rawValue,
+        HarnessPrefs.store.set(FileLinkOpen.Destination.application.rawValue,
                                   forKey: FileLinkOpen.prefKey)
-        UserDefaults.standard.set("/Applications/Visual Studio Code.app",
+        HarnessPrefs.store.set("/Applications/Visual Studio Code.app",
                                   forKey: FileLinkOpen.applicationPathKey)
         trace("26a-settings-layout-file-app")
         shot("26a-settings-layout-file-app", into: dir,
@@ -3113,11 +3113,11 @@ enum Snapshot {
         // Audio owns both sides of the spoken interaction loop: physical input
         // diagnosis and system-voice output. Pin its compact pane separately so
         // a future settings reorganization cannot silently hide either half.
-        UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("audio", forKey: "commandem.settingsTab")
         // Synthetic value-state views, not a live macOS voice-list certificate.
         // Explicit read-only owners cannot enqueue a producer on mount/Refresh.
         let audioSnapshotSuite = "commandem-audio-catalog-snapshots-\(UUID().uuidString)"
-        if let audioDefaults = UserDefaults(suiteName: audioSnapshotSuite) {
+        if let audioDefaults = ScratchDefaults(suiteName: audioSnapshotSuite) {
             let voice = SpeechVoiceValue(identifier: "fixture.catalog.voice",
                 name: "Fixture voice", language: "en-US")
             let cases: [(String, SpeechVoiceCatalogState, String, CGFloat)] = [
@@ -3146,7 +3146,7 @@ enum Snapshot {
         // Notification delivery is a first-class settings destination rather
         // than a submenu hidden under Chat or System. The tall render verifies
         // every type remains reachable and the compact render catches clipping.
-        UserDefaults.standard.set("notifications", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("notifications", forKey: "commandem.settingsTab")
         trace("26b-settings-notifications")
         shot("26b-settings-notifications", into: dir, size: CGSize(width: 640, height: 1100)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
@@ -3155,19 +3155,19 @@ enum Snapshot {
              size: CGSize(width: 640, height: 620)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
-        UserDefaults.standard.set("work-modes", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("work-modes", forKey: "commandem.settingsTab")
         trace("26c-settings-missions")
         shot("26c-settings-missions", into: dir, size: CGSize(width: 640, height: 560)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         // Mobile pairing is a first-class Settings destination. Pin both its
         // sidebar placement and the full QR/device-management surface.
-        UserDefaults.standard.set("mobile", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("mobile", forKey: "commandem.settingsTab")
         trace("26d-settings-mobile")
         shot("26d-settings-mobile", into: dir, size: CGSize(width: 640, height: 620)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
-        UserDefaults.standard.set("keyboard", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("keyboard", forKey: "commandem.settingsTab")
         trace("26e-settings-input")
         // Tall enough to include "Gesture feedback" and "Mouse buttons &
         // trackpad" (added between Mouse gestures and Gesture binding
@@ -3200,20 +3200,20 @@ enum Snapshot {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.recovery)
         }
         if let priorSettingsTab {
-            UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
+            HarnessPrefs.store.set(priorSettingsTab, forKey: "commandem.settingsTab")
         } else {
-            UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
+            HarnessPrefs.store.removeObject(forKey: "commandem.settingsTab")
         }
         if let priorFileDestination {
-            UserDefaults.standard.set(priorFileDestination, forKey: FileLinkOpen.prefKey)
+            HarnessPrefs.store.set(priorFileDestination, forKey: FileLinkOpen.prefKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: FileLinkOpen.prefKey)
+            HarnessPrefs.store.removeObject(forKey: FileLinkOpen.prefKey)
         }
         if let priorFileApplication {
-            UserDefaults.standard.set(priorFileApplication,
+            HarnessPrefs.store.set(priorFileApplication,
                                       forKey: FileLinkOpen.applicationPathKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: FileLinkOpen.applicationPathKey)
+            HarnessPrefs.store.removeObject(forKey: FileLinkOpen.applicationPathKey)
         }
         trace("26c-missions")
         shot("26c-missions", into: dir, size: CGSize(width: 860, height: 720)) {
@@ -4320,13 +4320,13 @@ enum Snapshot {
                                          total: rmPreview.total, failing: rmPreview.failing,
                                          campaigns: sortPreviewCampaigns, next: rmPreview.next)
         let priorRoadmapSort = UserDefaults.standard.string(forKey: "commandem.roadmapSort.Commandem")
-        UserDefaults.standard.set(RoadmapSortMode.priority.rawValue, forKey: "commandem.roadmapSort.Commandem")
+        HarnessPrefs.store.set(RoadmapSortMode.priority.rawValue, forKey: "commandem.roadmapSort.Commandem")
         shot("21q-roadmap-sort-pinned", into: dir, size: CGSize(width: 560, height: 700)) {
             RoadmapView(project: "Commandem", model: m, preview: sortPreview)
                 .preferredColorScheme(.dark)
         }
-        if let priorRoadmapSort { UserDefaults.standard.set(priorRoadmapSort, forKey: "commandem.roadmapSort.Commandem") }
-        else { UserDefaults.standard.removeObject(forKey: "commandem.roadmapSort.Commandem") }
+        if let priorRoadmapSort { HarnessPrefs.store.set(priorRoadmapSort, forKey: "commandem.roadmapSort.Commandem") }
+        else { HarnessPrefs.store.removeObject(forKey: "commandem.roadmapSort.Commandem") }
 
         // Board Messages are addressed project-to-project handoffs, visually
         // separate from native Comments and agent Chat. Mount the real pane with
@@ -4845,7 +4845,7 @@ enum Snapshot {
         // this temporarily overrides and restores the real default
         // (UserDefaults.standard) around the single shot.
         trace("36d-feed-filter-features")
-        let feedDefaults = UserDefaults.standard
+        let feedDefaults = HarnessPrefs.store
         let priorSignificanceFilter = feedDefaults.string(forKey: "commandem.feed.significanceFilter")
         feedDefaults.set("features", forKey: "commandem.feed.significanceFilter")
         shot("36d-feed-filter-features", into: dir, size: CGSize(width: 620, height: 260)) {
@@ -5018,7 +5018,7 @@ enum Snapshot {
         // manifest/CLI load, and all data is synthetic.
         do {
             let suite = "snapshot-resizable-" + UUID().uuidString
-            if let defaults = UserDefaults(suiteName: suite) {
+            if let defaults = ScratchDefaults(suiteName: suite) {
                 let previous = TestPrefsOverride.active
                 TestPrefsOverride.active = defaults
                 defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
@@ -5278,9 +5278,9 @@ enum Snapshot {
         }
         // The Plan filters live in the shared defaults domain; render from a clean one.
         let priorMissionsTheater = UserDefaults.standard.object(forKey: "commandem.plan.theater") as? String
-        UserDefaults.standard.removeObject(forKey: "commandem.plan.theater")
+        HarnessPrefs.store.removeObject(forKey: "commandem.plan.theater")
         defer {
-            if let priorMissionsTheater { UserDefaults.standard.set(priorMissionsTheater, forKey: "commandem.plan.theater") }
+            if let priorMissionsTheater { HarnessPrefs.store.set(priorMissionsTheater, forKey: "commandem.plan.theater") }
         }
         for (tag, width, height) in [("narrow", 650.0, 640.0), ("wide", 1500.0, 760.0)] {
             for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
@@ -5556,7 +5556,7 @@ enum Snapshot {
         // and the kanban card). Dark, per the lane's own task.
         trace("23j-plan-sort-menu-pinned")
         let priorPlanSort = UserDefaults.standard.string(forKey: "commandem.planSort")
-        UserDefaults.standard.set(RoadmapSortMode.priority.rawValue, forKey: "commandem.planSort")
+        HarnessPrefs.store.set(RoadmapSortMode.priority.rawValue, forKey: "commandem.planSort")
         var pinnedBoardCards = boardCards
         pinnedBoardCards[1].pinned = true // "web / Fuzzy search", priority nil -- would sort last unpinned
         pinnedBoardCards[4].pinned = true // "api / Response caching", priority 3
@@ -5565,8 +5565,8 @@ enum Snapshot {
                              previewCampaigns: [], previewTasks: boardTasks)
                 .preferredColorScheme(.dark)
         }
-        if let priorPlanSort { UserDefaults.standard.set(priorPlanSort, forKey: "commandem.planSort") }
-        else { UserDefaults.standard.removeObject(forKey: "commandem.planSort") }
+        if let priorPlanSort { HarnessPrefs.store.set(priorPlanSort, forKey: "commandem.planSort") }
+        else { HarnessPrefs.store.removeObject(forKey: "commandem.planSort") }
 
         // Owner decision 5 (docs/design-operation-runner.md; shipped
         // `op plan --theater`, commit 020821481): the Table view's "Group by
@@ -5576,28 +5576,28 @@ enum Snapshot {
         // rest, rather than silently dropping them.
         trace("23k-plan-grouped-by-theater")
         let priorGroupByTheater = UserDefaults.standard.object(forKey: "commandem.plan.groupByTheater") as? Bool
-        UserDefaults.standard.set(true, forKey: "commandem.plan.groupByTheater")
+        HarnessPrefs.store.set(true, forKey: "commandem.plan.groupByTheater")
         shot("23k-plan-grouped-by-theater", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewCampaigns: [], previewTasks: boardTasks)
         }
-        if let priorGroupByTheater { UserDefaults.standard.set(priorGroupByTheater, forKey: "commandem.plan.groupByTheater") }
-        else { UserDefaults.standard.removeObject(forKey: "commandem.plan.groupByTheater") }
+        if let priorGroupByTheater { HarnessPrefs.store.set(priorGroupByTheater, forKey: "commandem.plan.groupByTheater") }
+        else { HarnessPrefs.store.removeObject(forKey: "commandem.plan.groupByTheater") }
 
         // Theater drill-down: filter set to "Clients" while the second card
         // declares "clients" (mixed case). The rail must show ONE entry with
         // both cards counted, and the scope note under the theater list.
         trace("23l-plan-theater-filter")
         let priorTheaterFilter = UserDefaults.standard.object(forKey: "commandem.plan.theater") as? String
-        UserDefaults.standard.set("Clients", forKey: "commandem.plan.theater")
+        HarnessPrefs.store.set("Clients", forKey: "commandem.plan.theater")
         var mixedCaseCards = boardCards
         if let i = mixedCaseCards.firstIndex(where: { $0.title == "Roadmap PM board" }) { mixedCaseCards[i].theater = "Clients" }
         shot("23l-plan-theater-filter", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: mixedCaseCards,
                              previewCampaigns: [], previewTasks: boardTasks)
         }
-        if let priorTheaterFilter { UserDefaults.standard.set(priorTheaterFilter, forKey: "commandem.plan.theater") }
-        else { UserDefaults.standard.removeObject(forKey: "commandem.plan.theater") }
+        if let priorTheaterFilter { HarnessPrefs.store.set(priorTheaterFilter, forKey: "commandem.plan.theater") }
+        else { HarnessPrefs.store.removeObject(forKey: "commandem.plan.theater") }
 
         trace("24-peer-review")
         let prs: [CommandemReviews.PR] = [
@@ -6144,7 +6144,7 @@ enum Snapshot {
         // renderer. Save and restore every preset key, so this harness never
         // changes the owner's appearance preferences.
         do {
-            let defaults = UserDefaults.standard
+            let defaults = HarnessPrefs.store
             let saved = ChatStylePreset.managedKeys.map { ($0, defaults.object(forKey: $0)) }
             defer {
                 for (key, value) in saved {
@@ -7637,7 +7637,7 @@ enum Snapshot {
                                    initialAgent: "providers")
         }
         let priorAgentModels = UserDefaults.standard.string(forKey: AgentModelPreferences.key)
-        UserDefaults.standard.set(
+        HarnessPrefs.store.set(
             AgentModelPreferences.syncingAPIProfiles([.fixture], raw: priorAgentModels),
             forKey: AgentModelPreferences.key)
         trace("58d-api-provider-chat-picker")
@@ -7646,9 +7646,9 @@ enum Snapshot {
                                commandemPath: nil)
         }
         if let priorAgentModels {
-            UserDefaults.standard.set(priorAgentModels, forKey: AgentModelPreferences.key)
+            HarnessPrefs.store.set(priorAgentModels, forKey: AgentModelPreferences.key)
         } else {
-            UserDefaults.standard.removeObject(forKey: AgentModelPreferences.key)
+            HarnessPrefs.store.removeObject(forKey: AgentModelPreferences.key)
         }
         trace("58b-antigravity-permissions")
         shot("58b-antigravity-permissions", into: dir, size: CGSize(width: 860, height: 680)) {
@@ -8150,7 +8150,7 @@ enum Snapshot {
         // the highlight must sit in a uniform gap from the capsule, ends included.
         let pillPriorTheme = ThemeStore.verificationOverride
         let pillPriorStyle = UserDefaults.standard.string(forKey: ThemePrefs.toolbarStyleKey)
-        UserDefaults.standard.set("glass", forKey: ThemePrefs.toolbarStyleKey)
+        HarnessPrefs.store.set("glass", forKey: ThemePrefs.toolbarStyleKey)
         for dark in [true, false] {
             ThemeStore.verificationOverride = toolbarFixtureThemeForBar(dark: dark)
             let mode = dark ? "dark" : "light"
@@ -8176,8 +8176,8 @@ enum Snapshot {
             }
         }
         ThemeStore.verificationOverride = pillPriorTheme
-        if let pillPriorStyle { UserDefaults.standard.set(pillPriorStyle, forKey: ThemePrefs.toolbarStyleKey) }
-        else { UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey) }
+        if let pillPriorStyle { HarnessPrefs.store.set(pillPriorStyle, forKey: ThemePrefs.toolbarStyleKey) }
+        else { HarnessPrefs.store.removeObject(forKey: ThemePrefs.toolbarStyleKey) }
         shot("59o-chat-tab-icons-only-mixed", into: dir, size: CGSize(width: 320, height: 48)) {
             ChatTabRedesignSnapshot(items: mixedItems, iconsOnly: true)
         }
@@ -8323,7 +8323,7 @@ enum Snapshot {
             ("59i-toolbar-underline-light", false, true),
         ] {
             trace(name)
-            UserDefaults.standard.set(forceUnderline ? "underline" : "", forKey: ThemePrefs.toolbarStyleKey)
+            HarnessPrefs.store.set(forceUnderline ? "underline" : "", forKey: ThemePrefs.toolbarStyleKey)
             ThemeStore.verificationOverride = toolbarStyleFixtureTheme(dark: dark)
             shot(name, into: dir, size: CGSize(width: 1000, height: 190)) {
                 VStack(alignment: .leading, spacing: Space.sm) {
@@ -8342,9 +8342,9 @@ enum Snapshot {
             }
         }
         if let priorToolbarStyle {
-            UserDefaults.standard.set(priorToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
+            HarnessPrefs.store.set(priorToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey)
+            HarnessPrefs.store.removeObject(forKey: ThemePrefs.toolbarStyleKey)
         }
         ThemeStore.verificationOverride = priorToolbarTheme
 
@@ -9368,7 +9368,7 @@ enum Snapshot {
     /// appearance, near-white on white. Proven against the live window
     /// (docs: composer light-mode icons verdict 2026-11-04).
     private static func withAppearancePref(dark: Bool, _ body: () -> Void) {
-        let d = UserDefaults.standard
+        let d = HarnessPrefs.store
         let prior = d.volatileDomain(forName: UserDefaults.argumentDomain)
         var merged = prior
         merged[ThemePrefs.modeKey] = dark ? "dark" : "light"

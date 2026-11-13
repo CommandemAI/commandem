@@ -90,7 +90,7 @@ final class ComposerSessionInfoActionTests: XCTestCase {
     func testSlashNativeActionPresentsTheReportedSessionInItsOwnedPopover() async throws {
         _ = NSApplication.shared
         let suite = "commandem-session-info-action-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {
