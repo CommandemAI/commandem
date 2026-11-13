@@ -552,3 +552,14 @@ selection validates the old committed pointer before rollover; append rechecks
 it after selection/possible rollover; publication computes the new prefix hash
 and line count. This unit currently retains all three rather than attributing
 the measured sync cost to hashing or silently dropping an integrity check.
+
+### Consumer lookup preflight
+
+`Journal.CheckWriteContext(ctx)` exposes the same complete package context guard
+before a CLI consumer looks up subjects. It checks cancellation before and after
+the guard and creates no journal paths. This is not business admission: success
+does not classify a run, enable recording, authenticate the owner or authorize a
+later write. The writer must still repeat its ordinary guards and trusted subject
+classification. The future JN4 binding must use this shared check before lookup,
+not copy an override-based approximation. Production write bindings remain absent
+until producer privacy is explicitly released.
