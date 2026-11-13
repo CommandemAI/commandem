@@ -20,7 +20,7 @@ struct GlobalActivityView: View {
             HStack {
                 if !inPane {
                     Image(systemName: "clock.arrow.circlepath").font(.title2)
-                    Text("Activity timeline").font(.title2).bold()
+                    Text("Log").font(.title2).bold()
                 }
                 Spacer()
                 if loading {

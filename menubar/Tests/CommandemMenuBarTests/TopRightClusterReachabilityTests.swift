@@ -81,7 +81,7 @@ final class TopRightClusterReachabilityTests: XCTestCase {
         XCTAssertFalse(t.contains(#"Label("Home""#), "the top-bar house is the only Home")
         XCTAssertEqual(KBCommandAction.palette.first { $0.id == "overview" }?.title, "All projects")
         XCTAssertFalse(t.contains(#"Label("Overview""#))
-        XCTAssertTrue(t.contains(#"Label("All activity""#))
+        XCTAssertTrue(t.contains(#"Label("Log""#))
         XCTAssertFalse(t.contains(#"Label("Activity log""#))
         // Command ids stay compatible.
         XCTAssertEqual(KBCommandAction.palette.first { $0.id == "overview" }?.command, "palette:overview")

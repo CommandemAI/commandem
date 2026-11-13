@@ -1125,7 +1125,7 @@ struct CommandemWindowView: View {
                 openHome(inlet: "announce")
             },
             PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) },
-            PaletteCommand(title: "Agent runs (\(ProductWorkspace.monitor.title))") { openMonitor(.runs) },
+            PaletteCommand(title: "Run signals") { openMonitor(.runs) },
             PaletteCommand(title: "Git across projects") { openWorkPane(.gitRollup) },
             PaletteCommand(title: "Standing directives (brief)") { openWorkPane(.brief) },
             PaletteCommand(title: "Engineering health (\(ProductWorkspace.monitor.title))") { openMonitor(.projects) },
@@ -1148,7 +1148,7 @@ struct CommandemWindowView: View {
             },
             PaletteCommand(title: "All Settings") { showSettingsPane() },
             PaletteCommand(title: "Activity chart") { openWorkPane(.insights) },
-            PaletteCommand(title: "Activity log") { openWorkPane(.activity) },
+            PaletteCommand(title: "Log") { openWorkPane(.activity) },
             PaletteCommand(title: "Tool approvals") { openNeedsYou(.approvals) },
             PaletteCommand(title: "Review inbox") { openNeedsYou(.inbox) },
             PaletteCommand(title: "Run receipts") { openReceipts() },
@@ -3361,14 +3361,14 @@ struct CommandemWindowView: View {
                     if let sel = selection { chatRegistry.viewState(for: sel).tab = .stats }
                 } label: { Label("Stats (current project)", systemImage: "chart.pie") }
                 .disabled(selection == nil)
-                Button { openWorkPane(.activity) } label: { Label("All activity", systemImage: "clock.arrow.circlepath") }
+                Button { openWorkPane(.activity) } label: { Label("Log", systemImage: "clock.arrow.circlepath") }
                 Divider()
                 Button { openWorkPane(.agents) } label: { Label("Agents", systemImage: "brain") }
                 Button { openWorkPane(.runner) } label: { Label("Runner", systemImage: "play.circle") }
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { openWorkPane(.discover) } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { openWorkPane(.branchReview) } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
-                Button { openMonitor(.runs) } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
+                Button { openMonitor(.runs) } label: { Label("Run signals", systemImage: "gauge.with.dots.needle.67percent") }
                 Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
                     .accessibilityIdentifier("commandcenter.toolbar.receipts")
                 Button { openWorkPane(.gitRollup) } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
@@ -6214,6 +6214,10 @@ struct ProjectDetailView: View {
             case .board: return "Messages"
             case .shell: return "Terminal"
             case .activity: return "Checks"
+            // The run_command tail. "Log" is the activity feed's screen name
+            // (design-review 10 question 5), so this tab reads "Output". The
+            // raw value stays "Log" (persisted tabs, tabLog shortcut).
+            case .log: return "Output"
             case .actions: return Self.controlTitle
             default: return rawValue
             }

@@ -2375,7 +2375,7 @@ struct CommandemCommands: Commands {
 				Button(ProductWorkspace.experiments.title + "…") { run("experiments") }
 				Button(ProductWorkspace.automations.title + "…") { run("automations") }
                 Button(ProductWorkspace.fleet.title + "…") { run("fleet") }
-                Button("Activity") { run("activity") }
+                Button("Log") { run("activity") }
                 Button("Git Rollup…") { run("gitRollup") }
             }
             Divider()

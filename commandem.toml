@@ -27289,4 +27289,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner decision 2026-11-12: default look Conversation, default colour level Vivid; Calm, Balanced and the other looks stay selectable. Vivid's status-word, figure and trailing-question detectors are unscored heuristics, on by owner decision; a small labelled corpus (ChatColourCorpusTests) reports precision but does not gate. Legacy preset users (stored managed keys, no structural keys) keep the old solid/leading look via ChatLookMigration. Scope note: the light syntax palette in SyntaxHighlight.swift (AA-safe string/number/type colours) changed for EVERY surface that uses it (Files, sidebar preview), not only chat. Chat code uses the active theme through TranscriptPalette."
     at = "2026-11-13T00:57:15Z"
+
+[[mission]]
+  id = "m-c0dcc75e"
+  title = "Bridge and Review screens: build slices (Swift-1)"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 decided screens follow Plan, Bridge, Review with the naval names (Fleet/Bridge/Outpost/Crew/Squadron/Log). Order of slices comes from /tmp/design-review/18-plan-and-bridge-build-order.md (S1 lane: B1 vocabulary + brake helper, B2 BridgePlan/BridgeDoc/ReviewDoc no entry point, then B3..B8, X1). Evidence so far: slice B1 = labels only, CLI verbs and wire values unchanged; ScreenNameGuardTests scans Sources for retired screen names. Confidence: render claims stay hypotheses until B2 probes and the B3 soak."
+  issue = 0
+
+  [[mission.comment]]
+    text = "AFFORDANCE LEDGER (written before B2 code; rows re-inventoried from AgentsDialog.swift, RunMonitorDialog.swift AgentRunRow, BranchReviewDialog.swift BranchRowCard, 2026-11-12). Scrolled regions render as one document, never a stack of composed rows.\nAgent runs list -> BridgeDoc. STAYS as link runs on the row: Open (project chat), Stop (kill --run id), Approve / Task only / Transfer reviewed / Cancel (approve --run id [--context]), Allow / Deny tool, Debrief, Retry, Retry on another account, Replay. MOVES: Approve all awaiting, Stop all runs and Allow runs again go to the fixed header outside the document (one RunBrake helper); the account / model / token chips and the live line collapse to one row line (live line capped); pipeline stage strip becomes one phase word. LOST: per-row hover chrome and per-row Equatable SwiftUI buttons. VERIFIED no row context menu exists in AgentsDialog (grep: none); the one context-menu comment is in the dead RunMonitorView. Task text capped at 120 chars (full text behind Open).\nBranch review list -> ReviewDoc. STAYS as link runs: Diff, Merge, Reject (today Discard), Debrief, Retry. Merge and Reject keep today's confirm (MergeConfirmSheet / discard dialog) because ReviewDoc only emits link actions; the sheets stay in the host. MOVES: the inline diff preview becomes the Diff sheet (the file's own comment records the 5.6s inline-diff wedge). LOST (stated, owner may object): seeing a diff without a click; the one-line on-device Summarize gloss and the AI Review / Change Stack buttons on each card move behind the Diff sheet (not built in B2). Branch state comes from the receipt's branch_state; absent field renders \"unknown\", never \"open\".\nCaps ported into the builders: task 120 chars, evidence 200, 8 rows per open section then \"N more\", UTF-8 byte cap per field, whole-document byte cap, so one unbounded string cannot recreate the wedge. No fabricated values: missing Mission link or missing tier prints \"unknown\" / \"not linked\", never zero or a green word."
+    at = "2026-11-13T01:11:09Z"
+
+  [[mission.comment]]
+    text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
+    at = "2026-11-13T01:58:29Z"
 # <<< commandem roadmap <<<

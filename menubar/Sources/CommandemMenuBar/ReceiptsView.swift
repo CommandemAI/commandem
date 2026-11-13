@@ -991,6 +991,10 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     // written before that lane lands, or on a run never anchored to a
     // Mission -- both read as nil, never a fabricated value.
     var mission_ref: String? = nil
+    /// open|merged|rejected|gone from local Git (`queue --receipts --json`); nil = an older
+    /// CLI or unreadable repository, shown as unknown, never guessed.
+    var branch_state: String? = nil
+    var origin_signal: String? = nil
     let finished_at: String
 
     var id: String { finished_at + project + task }

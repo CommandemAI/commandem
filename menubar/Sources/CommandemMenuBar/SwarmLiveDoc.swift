@@ -70,7 +70,7 @@ enum SwarmLiveDoc {
     /// decorated with this swarm's per-worker link runs. Returns the plain
     /// (no-links) rendering when neither record nor report carries an id
     /// (nothing selected yet), matching SwarmListDoc.detailText's own
-    /// "Select a swarm." fallback.
+    /// "Select a squadron." fallback.
     static func docText(record: SwarmsModel.Record?, report: SwarmsModel.Report?,
                         now: Date = Date()) -> AttributedString {
         guard let swarmID = record?.id ?? report?.id else {
