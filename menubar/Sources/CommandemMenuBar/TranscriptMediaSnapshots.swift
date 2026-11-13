@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -30,7 +31,64 @@ struct TranscriptMediaFixture {
               writeImage(to: fixture.root.appendingPathComponent("docs/mobile.png"), width: 600, height: 900, hue: 0.08),
               writeImage(to: base.appendingPathComponent("transient/tool-capture.png"), width: 1024, height: 640, hue: 0.36)
         else { fixture.remove(); return nil }
+        // Two short generated clips (landscape mp4, portrait mov) and a file
+        // that only claims to be a video. A machine with no encoder still
+        // gets the image cases; the video lines then keep their text.
+        _ = writeVideo(to: fixture.root.appendingPathComponent("recordings/walkthrough.mp4"),
+                       width: 640, height: 360, seconds: 12, hue: 0.62)
+        _ = writeVideo(to: fixture.root.appendingPathComponent("recordings/portrait.mov"),
+                       width: 360, height: 640, seconds: 4, hue: 0.9)
+        try? Data("this is not a video".utf8).write(to: fixture.root.appendingPathComponent("recordings/broken.mp4"))
         return fixture
+    }
+
+    /// A tiny H.264 clip written with AVAssetWriter (a few KB: flat frames with
+    /// a moving bar). False when the encoder is unavailable.
+    @discardableResult
+    static func writeVideo(to url: URL, width: Int, height: Int, seconds: Int, hue: CGFloat, fps: Int32 = 10) -> Bool {
+        try? FileManager.default.removeItem(at: url)
+        let type: AVFileType = url.pathExtension.lowercased() == "mov" ? .mov : .mp4
+        guard let writer = try? AVAssetWriter(outputURL: url, fileType: type) else { return false }
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+        ])
+        input.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+        ])
+        guard writer.canAdd(input) else { return false }
+        writer.add(input)
+        guard writer.startWriting() else { return false }
+        writer.startSession(atSourceTime: .zero)
+        let total = seconds * Int(fps)
+        for frame in 0..<total {
+            var waited = 0
+            while !input.isReadyForMoreMediaData, waited < 5000 { usleep(1000); waited += 1 }
+            var made: CVPixelBuffer?
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, [
+                kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true,
+            ] as CFDictionary, &made)
+            guard let buffer = made else { return false }
+            CVPixelBufferLockBaseAddress(buffer, [])
+            if let context = CGContext(data: CVPixelBufferGetBaseAddress(buffer), width: width, height: height,
+                                       bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
+                                       space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                                           | CGBitmapInfo.byteOrder32Little.rawValue) {
+                draw(in: context, width: CGFloat(width), height: CGFloat(height), hue: hue,
+                     progress: CGFloat(frame) / CGFloat(max(1, total)))
+            }
+            CVPixelBufferUnlockBaseAddress(buffer, [])
+            guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps)) else {
+                return false
+            }
+        }
+        input.markAsFinished()
+        let done = DispatchSemaphore(value: 0)
+        writer.finishWriting { done.signal() }
+        done.wait()
+        return writer.status == .completed
     }
 
     func remove() { try? FileManager.default.removeItem(at: base) }
@@ -108,6 +166,21 @@ extension Snapshot {
 
                 ![Private notes](/etc/private-notes.png)
                 """),
+            msg("assistant", """
+                I recorded the walkthrough. Double-click the poster to open it.
+
+                [walkthrough.mp4](recordings/walkthrough.mp4)
+
+                The same flow on a phone:
+
+                ![Phone recording](recordings/portrait.mov)
+
+                A file the decoder cannot read stays a file link, and a hosted video stays a plain link:
+
+                [broken.mp4](recordings/broken.mp4)
+
+                [Hosted demo](https://example.com/videos/demo.mp4)
+                """),
         ]
         // The six newest messages are live rows; these keep the media above in
         // the settled document, which is what this case is about.
@@ -124,7 +197,8 @@ extension Snapshot {
 
     /// Files to load before a shot, so it shows pictures and not placeholders.
     static func transcriptMediaPreloads() -> [String] {
-        ["docs/dashboard.png", "docs/mobile.png"]
+        ["docs/dashboard.png", "docs/mobile.png",
+         "recordings/walkthrough.mp4", "recordings/portrait.mov", "recordings/broken.mp4"]
     }
 
     static let transcriptMediaSnapshotNames: [String] = {
@@ -163,7 +237,7 @@ extension Snapshot {
             for (scheme, dark) in [("dark", true), ("light", false)] {
                 let name = "37-media-\(variant.slug)-\(scheme)"
                 FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
-                shot(name, into: dir, size: CGSize(width: 760, height: 1500)) {
+                shot(name, into: dir, size: CGSize(width: 760, height: 2200)) {
                     TranscriptMediaFixtureView(messages: messages, values: values, look: look, dark: dark,
                                                defaults: defaults, actions: noop, root: fixture.root.path)
                 }

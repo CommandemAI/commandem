@@ -115,6 +115,8 @@ enum TranscriptImage {
 
     enum Overlay: Equatable {
         case none
+        /// A play glyph, and the duration once it is known.
+        case play(duration: String?)
         /// The file could not be decoded.
         case unavailable
     }
@@ -152,6 +154,31 @@ enum TranscriptImage {
                 ])
                 let size = text.size()
                 text.draw(at: NSPoint(x: target.midX - size.width / 2, y: target.midY - size.height / 2))
+            case .play(let duration):
+                // A dark disc with a white triangle: legible on any frame.
+                let side = min(44, min(target.width, target.height) * 0.6)
+                let disc = NSRect(x: target.midX - side / 2, y: target.midY - side / 2, width: side, height: side)
+                NSColor.black.withAlphaComponent(0.5).setFill()
+                NSBezierPath(ovalIn: disc).fill()
+                let glyph = NSBezierPath()
+                glyph.move(to: NSPoint(x: disc.minX + side * 0.38, y: disc.minY + side * 0.28))
+                glyph.line(to: NSPoint(x: disc.minX + side * 0.38, y: disc.minY + side * 0.72))
+                glyph.line(to: NSPoint(x: disc.minX + side * 0.74, y: disc.midY))
+                glyph.close()
+                NSColor.white.setFill()
+                glyph.fill()
+                if let duration {
+                    let text = NSAttributedString(string: duration, attributes: [
+                        .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+                        .foregroundColor: NSColor.white,
+                    ])
+                    let size = text.size()
+                    let badge = NSRect(x: target.maxX - size.width - 14, y: target.minY + 6,
+                                       width: size.width + 8, height: size.height + 2)
+                    NSColor.black.withAlphaComponent(0.55).setFill()
+                    NSBezierPath(roundedRect: badge, xRadius: 4, yRadius: 4).fill()
+                    text.draw(at: NSPoint(x: badge.minX + 4, y: badge.minY + 1))
+                }
             }
             NSGraphicsContext.restoreGraphicsState()
             frame.border.setStroke()
@@ -422,8 +449,15 @@ class TranscriptTextView: NSTextView {
 
     override func mouseDown(with event: NSEvent) {
         super.mouseDown(with: event)
-        guard event.clickCount == 2, let ts = textStorage,
-              let url = TranscriptImage.url(selected: selectedRange(), in: ts) else { return }
+        guard event.clickCount == 2, let ts = textStorage else { return }
+        // A video poster opens through LinkOpen (Open With and the per-kind
+        // default apply). It is never played in place and never sent to the
+        // image pane.
+        if let video = TranscriptMedia.video(selected: selectedRange(), in: ts) {
+            TranscriptMedia.openVideo(video, route: linkOpenRoute)
+            return
+        }
+        guard let url = TranscriptImage.url(selected: selectedRange(), in: ts) else { return }
         onOpenImage?(url)
     }
 }

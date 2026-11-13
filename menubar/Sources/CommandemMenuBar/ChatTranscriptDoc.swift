@@ -1135,6 +1135,9 @@ enum TranscriptDoc {
         for (bi, blk) in blocks.enumerated() {
             switch blk {
             case .prose(let s):
+                // A file link alone on its line to a local in-project video
+                // becomes a poster; false (the usual case) changes nothing.
+                if TranscriptMedia.appendProse(s, into: out, style: style, message: message) { continue }
                 let pr = NSMutableAttributedString(
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body,
                                                     codeColor: vivid ? pal?.color(.codeInk) : nil, linkPolicy: linkPolicy))
