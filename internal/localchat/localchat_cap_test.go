@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // The 12-round cap holds for localchat itself (it was asserted only for the
@@ -51,7 +52,7 @@ func TestStalledStreamEndsWithNamedTimeout(t *testing.T) {
 	defer srv.Close()
 	defer close(release)
 	err := RunTurnEvents(t.Context(), TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: srv.URL}, func(Event) {})
-	if err == nil || !strings.Contains(err.Error(), "stalled") || !strings.Contains(err.Error(), "timed out") {
+	if err == nil || !strings.Contains(err.Error(), "stalled") || !strings.Contains(err.Error(), "timed out") || !strings.Contains(err.Error(), "COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -138,5 +139,52 @@ func TestStopBetweenCallsSkipsTheRest(t *testing.T) {
 		HandleTool: func(context.Context, ToolCall) ToolResult { ran++; cancel(); return ToolResult{Text: "ok"} }}, func(Event) {})
 	if ran != 1 {
 		t.Fatalf("%d calls ran after Stop, want 1", ran)
+	}
+}
+
+// Time to the first byte is a separate, longer allowance than the idle limit, so
+// a cold model load is not killed by the idle limit; each message names its
+// limit and override, and an override in effect is disclosed as a notice.
+func TestFirstByteAllowanceIsSeparateAndMessagesNameTheOverride(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT", "200ms")
+	t.Setenv("COMMANDEM_LOCAL_LLM_FIRST_BYTE_TIMEOUT", "3s")
+	cold := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(600 * time.Millisecond) // longer than the idle limit, shorter than first-byte
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"loaded\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer cold.Close()
+	var notices []string
+	var reply string
+	err := RunTurnEvents(t.Context(), TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: cold.URL},
+		func(e Event) {
+			if e.Event == "notice" {
+				notices = append(notices, e.Text)
+			}
+			if e.Event == "message" {
+				reply = e.Text
+			}
+		})
+	if err != nil || reply != "loaded" {
+		t.Fatalf("cold load was cut off: err=%v reply=%q", err, reply)
+	}
+	if len(notices) != 1 || !strings.Contains(notices[0], "COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT=200ms") || !strings.Contains(notices[0], "COMMANDEM_LOCAL_LLM_FIRST_BYTE_TIMEOUT=3s") {
+		t.Fatalf("override notice = %v", notices)
+	}
+
+	t.Setenv("COMMANDEM_LOCAL_LLM_FIRST_BYTE_TIMEOUT", "300ms")
+	release := make(chan struct{})
+	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer silent.Close()
+	defer close(release)
+	err = RunTurnEvents(t.Context(), TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: silent.URL}, func(Event) {})
+	if err == nil || !strings.Contains(err.Error(), "before the first byte") || !strings.Contains(err.Error(), "COMMANDEM_LOCAL_LLM_FIRST_BYTE_TIMEOUT") {
+		t.Fatalf("first-byte message = %v", err)
 	}
 }

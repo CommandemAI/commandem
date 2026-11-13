@@ -288,3 +288,18 @@ now BUILDABLE -- the planned `runClaude` stream-json rewrite is
 real work, not a gamble. Not yet built; tracked.
 
 
+
+## Local tool loop limits (watched local chat and API-profile tool loop)
+
+| Limit | Default | Override (Go duration) | What happens |
+|---|---|---|---|
+| Shell call | 2 minutes | `COMMANDEM_LOCAL_SHELL_TIMEOUT` | the command is killed; the tool result names the limit and the variable |
+| Provider stream, time to first byte | 10 minutes | `COMMANDEM_LOCAL_LLM_FIRST_BYTE_TIMEOUT` | the turn ends with a named timeout (a cold model load can take minutes, so this is longer than the idle limit) |
+| Provider stream, idle after the first byte | 5 minutes | `COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT` | the turn ends with a named timeout |
+| Tool calls per assistant message | 16 | none | calls beyond the cap are answered with a named refusal |
+| Model rounds per turn | 12 | none | named error |
+| Identical invalid calls in a row | 3 | none | the turn stops with "repeated identical invalid tool call" |
+
+An override in effect is disclosed as a `notice` on the turn (the stream limits once per turn, the shell
+limit on each shell call). The defaults are judgement calls, not measurements; the stress battery
+(`commandem model --stress`, docs/local-harness-tests.md) uses short overrides to keep its hang scenarios fast.
