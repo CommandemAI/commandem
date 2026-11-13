@@ -44,6 +44,7 @@ Flags:
       --mission string         Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.
       --model string           Model override for every run (empty = role binding).
       --name string            Name this swarm (shown by queue/kill --swarm; default derives from the goal).
+      --no-mission             Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.
       --on-limit string        This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.
       --projects string        Conduct across this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).
       --read-only              Inspection-only contract for every worker: reject any repository divergence from its captured base.

@@ -980,7 +980,7 @@ func TestDriftAlarmIsNonTerminalNotice(t *testing.T) {
 	in := strings.NewReader(`{"type":"brand_new_frame_type","session_id":"s1"}` + "\n")
 	var got []ChatEvent
 	var pending atomic.Int32
-	if _, err := pumpOutput(in, t.TempDir(), "p", "", func(e ChatEvent) { got = append(got, e) },
+	if _, err := pumpOutput(in, t.TempDir(), "p", "", "", func(e ChatEvent) { got = append(got, e) },
 		&pending, nil, nil, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}

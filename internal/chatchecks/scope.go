@@ -10,8 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -63,7 +63,7 @@ func (s Store) path(id string) (string, error) {
 	return filepath.Join(s.Root, id, "scope.json"), nil
 }
 func git(ctx context.Context, dir string, input []byte, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := safegit.Command(ctx, dir, args...)
 	for _, e := range os.Environ() {
 		if !strings.HasPrefix(e, "GIT_") {
 			cmd.Env = append(cmd.Env, e)

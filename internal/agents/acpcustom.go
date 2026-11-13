@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"os"
 	"os/exec"
 	"time"
@@ -75,6 +76,7 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			cmd := exec.CommandContext(ctx, bin, profile.Args...)
 			cmd.Dir = opts.WorkingDir
 			cmd.Env = env
+			applyRunID(cmd, ctx)
 			return cmd, func() {}, nil
 		case acpagent.SandboxConfined:
 			if !sandbox.Available() {
@@ -91,11 +93,13 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			}
 			cmd := exec.CommandContext(ctx, name, args...)
 			cmd.Dir = opts.WorkingDir
+			worktree.MarkConfined(opts.WorkingDir)
 			px := "http://" + proxy.Addr()
 			cmd.Env = append(env,
 				"HTTPS_PROXY="+px, "HTTP_PROXY="+px, "ALL_PROXY="+px,
 				"https_proxy="+px, "http_proxy="+px, "all_proxy="+px,
 				"NO_PROXY=", "no_proxy=")
+			applyRunID(cmd, ctx)
 			return cmd, func() { _ = proxy.Close() }, nil
 		default:
 			// Unreachable in practice: every read of a Profile (acpagent.Load,

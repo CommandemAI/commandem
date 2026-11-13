@@ -33,6 +33,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
 	"os/exec"
 	"sort"
@@ -106,6 +107,10 @@ func boundOutput(s string) string {
 type Candidate struct {
 	LaneID string
 	Branch string
+	// Tip is the commit recorded when the lane's run returned. When set, the
+	// integrator uses it and refuses a lane whose branch ref has since moved
+	// (a run, or anything else, repointing it). Empty = legacy, read the ref.
+	Tip    string
 	Verify string
 	// GateContract is the frozen Mission definition; it takes precedence over
 	// Verify without flattening authored checks into a shell command.
@@ -245,6 +250,9 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 	// in its own right, never short-circuited by a bad per-lane gate) onto
 	// one throwaway scratch worktree branched from trunk.
 	scratch, err := worktree.Create(repoDir, "op-integrate", strconv.FormatInt(now.UnixNano(), 36))
+	if scratch != nil {
+		scratch.ToolOwned()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("operationintegrate: create scratch worktree: %w", err)
 	}
@@ -489,8 +497,7 @@ func isClean(repoDir string) (bool, error) {
 // Relaying it into Integration.Notes is what makes "make install FAILED"
 // visible in `op status`/`op report`, not just a missable OS notification.
 func mergeFFRelay(dir, branch string) (string, error) {
-	cmd := exec.Command("git", "-C", dir, "merge", "--ff-only", branch)
-	cmd.Env = cleanGitEnv()
+	cmd := safegit.CommandWithHooks(nil, dir, "merge", "--ff-only", branch)
 	out, err := cmd.CombinedOutput()
 	trimmed := strings.TrimSpace(string(out))
 	if err != nil {
@@ -504,8 +511,7 @@ func mergeFFRelay(dir, branch string) (string, error) {
 }
 
 func runGit(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = cleanGitEnv()
+	cmd := safegit.Command(nil, dir, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

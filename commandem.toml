@@ -27246,6 +27246,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-db5579d0"
+  title = "Mission links: coverage instrument (doctor --links)"
+  status = "now"
+  note = "Trigger: architecture stage 1 (owner accepted 2026-11-12). Evidence: 1 of the last 15 receipts names a Mission; 334 old receipts lack a run id. Slice 0: read-only doctor --links coverage instrument with a five-row red control (50%, two named rows with exact reasons); measured before the link fields land so the change is measured."
+  issue = 0
+
+[[mission]]
   id = "m-67df6ce3"
   title = "Screens follow Plan, Bridge, Review; naval naming set"
   status = "next"
@@ -27274,6 +27281,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Plan screens for agent work: build slices (Swift-2)"
   status = "now"
   note = "TRIGGER: owner 2026-11-12: Plan shows what agents are doing and holds them to it; keep all five views and fix each; counts row plus a one-line Next suggestion. Stated by the owner: \"Not blocked by another Mission.\" is the sentence for an unblocked Mission. ORDER: /tmp/design-review/18-plan-and-bridge-build-order.md (S2 lane: P1+P2 one cycle, then P3+P4). Stage grouping NOT in scope (waits for Mission links): where stage would appear nothing is shown.\nEVIDENCE (design-review 13): the orange banner is the app dropping a valid payload when `roadmap --board --json` exits 1 (one unreadable manifest elsewhere); first Mission row at y=517 of 952 with two vocabularies (In flight/Queued/Shipped vs Now/Next/Later/Done).\nP1: decode stdout on a non-zero exit; source errors become one quiet footer line. P2: pulse tiles removed, counts row, one-line Next.\nAFFORDANCE LEDGER, Plan Table -> one document (PlanTableDoc), written before the code. STAYS: click selects, arrows move, double-click opens, Pin/Unpin by right-click, theater group headers, Operation tick (ballot glyph at line start, toggled by right-click Add/Remove Operation preview; the Mission panel keeps its tick). MOVES: comment badge -> Notes column + right-click Comments; column header is the first line of the document. LOST: per-row hover, separate comment-badge click target, status dot. COLUMNS: drawn only when a shown row has the field; Project only in fleet scope; blank, never a dash. CAPS: title 160, project 14, 200 rows then Show more. Old PlanTableLine/PlanTableRow types stay (Snapshot/LiveSnapshot/SuperPane reference them; lane Swift-1 owns those files)."
+  issue = 0
+
+[[mission]]
+  id = "m-03953128"
+  title = "Close unattended Codex sandbox escape and admission bypasses"
+  status = "next"
   issue = 0
 
 [[mission]]

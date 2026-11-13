@@ -5,9 +5,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -169,7 +169,7 @@ func collectEvaluatorDiff(ctx context.Context, dir, base string, isolated bool) 
 }
 
 func boundedGitOutput(ctx context.Context, dir string, limit int64, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := safegit.Command(ctx, dir, args...)
 	stdout := cappedOutput{limit: int(limit)}
 	stderr := cappedOutput{limit: 2048}
 	cmd.Stdout = &stdout

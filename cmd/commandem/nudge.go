@@ -278,6 +278,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 			Phase: agents.Executing, Unattended: true, PID: os.Getpid(), ProcStarted: agents.ProcLstart(os.Getpid()),
 			EnqueuedAt: now, StartedAt: now, LimitRuleRevision: limitRule.Revision,
 			LimitRuleSource: limitRule.Sources["on_exhausted"], LimitFailover: append([]string(nil), limitRule.Failover...),
+			RunLinks: agents.RunLinks{Privacy: runStore.InheritedPrivacy(cfg.Name, resumeID)},
 		}
 		if err := runStore.PutRun(runRecord); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: persist nudge run: %v\n", err)

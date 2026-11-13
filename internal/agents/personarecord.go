@@ -60,7 +60,7 @@ func personaHash(p *ChatPersona) string {
 		h.Write([]byte("limited"))
 	}
 	if p.DeclaresMCP {
-		h.Write([]byte("mcp"))
+		h.Write([]byte("mcp:" + strings.Join(p.MCPAllowed, ",")))
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }

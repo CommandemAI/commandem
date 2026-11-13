@@ -27,6 +27,7 @@ Flags:
       --max-turns int              Hard cap on continuation turns. (default 25)
       --mission string             Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to this run's AgentRun + receipt. Must resolve against the target project's current roadmap.
       --model string               Model override (empty = role binding or the explicit agent default).
+      --no-mission                 Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.
       --on-limit string            This run only: wait, failover, queue, or stop when provider quota is exhausted.
       --origin-signal string       Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.
       --pristine-tests             Before each --verify check, restore test files from the run's base commit, so editing a test cannot make the gate pass. Detection (--verify-guard) reports tampering after the fact; this removes the payoff. Restores are counted in the receipt.

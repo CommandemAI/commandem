@@ -103,7 +103,7 @@ func TestDispatchMissionRefPlans(t *testing.T) {
 				{"without_flag", "", ""},
 				{"dangling", "role-fixture@m-ffffffff", "does not resolve"},
 				{"wrong_project", "other-fixture@m-1234abcd", "target project"},
-				{"bare_id", "m-1234abcd", "--mission"},
+				{"bare_id", "m-1234abcd", "BARE"},
 				{"malformed", "not-a-ref", "--mission"},
 			}
 			for _, tc := range cases {
@@ -113,8 +113,18 @@ func TestDispatchMissionRefPlans(t *testing.T) {
 					if tc.raw != "" {
 						args = append(args, "--mission", tc.raw)
 					}
+					diagnostic := tc.diagnostic
+					if diagnostic == "BARE" {
+						// A bare id names the target project's own Mission: accepted on the
+						// single-project --task path (resolveMissionChoice), still refused on
+						// the multi-project paths that need the full reference.
+						diagnostic = "--mission"
+						if mode == "task" {
+							diagnostic = ""
+						}
+					}
 					code, out, diag := roleVerb(t, args...)
-					if tc.diagnostic == "" {
+					if diagnostic == "" {
 						if code != 0 || !json.Valid([]byte(out)) || !strings.Contains(out, `"dry_run": true`) {
 							t.Fatalf("dry plan: exit=%d stdout=%q stderr=%q", code, out, diag)
 						}
@@ -131,8 +141,8 @@ func TestDispatchMissionRefPlans(t *testing.T) {
 						if plan.MissionRef != wantRef {
 							t.Fatalf("dry plan mission_ref=%q, want canonical %q; stdout=%q", plan.MissionRef, wantRef, out)
 						}
-					} else if code != 2 || out != "" || !strings.Contains(diag, tc.diagnostic) {
-						t.Fatalf("expected Mission usage refusal %q: exit=%d stdout=%q stderr=%q", tc.diagnostic, code, out, diag)
+					} else if code != 2 || out != "" || !strings.Contains(diag, diagnostic) {
+						t.Fatalf("expected Mission usage refusal %q: exit=%d stdout=%q stderr=%q", diagnostic, code, out, diag)
 					}
 					requireNoDispatchMissionEffects(t)
 				})

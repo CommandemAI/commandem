@@ -118,7 +118,7 @@ func TestPrivacyOverrideRuntimeBackpressureCannotWedgeReader(t *testing.T) {
 	done := make(chan struct{})
 	readerDone := make(chan error, 1)
 	go func() {
-		_, err := pumpOutput(out, opts.WorkingDir, opts.Project, opts.Account, func(ChatEvent) {}, &pending, nil, tail, nil, nil, nil, roadmap)
+		_, err := pumpOutput(out, opts.WorkingDir, opts.Project, opts.Account, "", func(ChatEvent) {}, &pending, nil, tail, nil, nil, nil, roadmap)
 		readerDone <- err
 	}()
 	start := time.Now()

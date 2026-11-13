@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/codexprice"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"io"
 	"math"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sort"
@@ -254,9 +254,9 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		var w *worktree.Worktree
 		var werr error
 		if r.WorktreeBranch != "" {
-			w, werr = worktree.Resume(cfg.WorkingDir, r.WorktreeBranch)
+			w, werr = worktree.ResumeAt(cfg.WorkingDir, r.WorktreeBranch, r.WorktreeTip, resumeAnchor(r)...)
 		} else {
-			w, werr = worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+			w, werr = worktree.CreateForRun(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
 		}
 		if werr != nil {
 			r.Phase = agents.Failed
@@ -266,6 +266,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			return fmt.Errorf("execute failed: %s", r.Err)
 		}
 		wt, runDir = w, w.Dir
+		r.StartCommit = w.Base() // actual worktree base at run start
 		fmt.Printf("commandem: run %s: executing in isolated worktree %s (branch %s)\n", r.RunID, w.Dir, w.Branch)
 	}
 	// finishWorktree commits whatever the agent changed onto the branch and
@@ -277,6 +278,8 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		}
 		if stat := presentWorktree(wt, "commandem approve: "+shorten(r.Task, 50)); stat != "" {
 			r.WorktreeBranch = wt.Branch
+			r.WorktreeTip, _ = worktree.RecordedTip(wt.Branch)
+			r.WorktreeAnchor = recordedAnchor(wt.Branch)
 		}
 		wt = nil
 	}
@@ -336,8 +339,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	var gateResult *gatecontract.GateResult
 	gateFailureReason := ""
 	if xerr == nil && r.GateContract != nil {
-		statusCmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
-		statusCmd.Dir = runDir
+		statusCmd := safegit.Command(ctx, runDir, "status", "--porcelain")
 		statusOut, statusErr := statusCmd.Output()
 		if statusErr != nil {
 			gateFailureReason = "gate-infrastructure-error"
@@ -357,6 +359,25 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		if output, err := check.CombinedOutput(); err != nil {
 			r.VerifyFailed = true
 			xerr = fmt.Errorf("verify failed: %w: %s", err, output)
+		}
+	}
+	if wt != nil && xerr == nil {
+		ierr := wt.CheckIntegrity()
+		r.RefChanges = wt.RefChanges()
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := wt.Commit("commandem approve: " + shorten(r.Task, 50)); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+			r.ReviewCaveats = wt.ReviewCaveats()
+			if nerr := notCapturedError(wt); ierr == nil && nerr != nil {
+				r.NotCaptured = wt.NotCapturedPaths()
+				ierr = nerr
+			}
+		}
+		if ierr != nil {
+			gateFailureReason = "worktree-integrity"
+			xerr = fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
 		}
 	}
 	r.EndedAt = time.Now().UTC()
@@ -618,11 +639,12 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
-	missionRef, merr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	choice, merr := resolveMissionChoice(cmd, *cfg, "enqueue")
 	if merr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", merr)
 		return 2
 	}
+	missionRef := choice.Ref
 	task := strings.Join(args[1:], " ")
 	gateRevision := ""
 	var frozenGate *gatecontract.GateContract
@@ -695,6 +717,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		VerifyCmd:      verifyCmd,
 		GateContractID: gateID, GateContractRevision: gateRevision, GateContract: frozenGate,
 		MissionRef: missionRef, MaxBudgetUSD: maxBudget,
+		RunLinks: agents.RunLinks{MissionID: choice.ID, MissionBasis: choice.Basis},
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: enqueue failed: %v\n", err)
@@ -1924,6 +1947,9 @@ func parseRunBudgetFlag(cmd *cobra.Command) (float64, error) {
 // it and handed only the remainder; the total is written back to run.SpentUSD
 // (persisted by the caller's next PutRun). No cap: ctx is returned unchanged.
 func withRunBudget(ctx context.Context, run *agents.AgentRun) context.Context {
+	if run != nil {
+		ctx = agents.WithRun(ctx, run.RunID, run.Privacy) // the child sees its own run id and privacy
+	}
 	if run == nil || run.MaxBudgetUSD <= 0 {
 		return ctx
 	}

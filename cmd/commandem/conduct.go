@@ -42,6 +42,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	policy.PinGlobal()
 
 	missionRaw, _ := cmd.Flags().GetString("mission")
+	noMission, _ := cmd.Flags().GetBool("no-mission")
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
@@ -122,6 +123,11 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	missionRef, err := resolveDispatchMissionRefFlag(missionRaw, projects)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	missionID, missionBasis, berr := multiMissionBasis(missionRef, noMission, "conduct", execute)
+	if berr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", berr)
 		return 2
 	}
 	// Background the whole conductor run (decompose + dispatch) if asked, so it
@@ -292,7 +298,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		swarm:  spec,
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget, budgetExplicit: cmd.Flags().Changed("max-budget-usd"),
 		agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
-		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole, readOnly: readOnly, missionRef: missionRef,
+		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole, readOnly: readOnly, missionRef: missionRef, missionID: missionID, missionBasis: missionBasis,
 		onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
 	})
 	if rerr != nil {

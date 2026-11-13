@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -229,8 +230,7 @@ func RunControl(parent context.Context, root string, check GateCheck, fixturePat
 func inspectProtectedInput(root string, input ProtectedInput) (ProtectedInputSnapshot, *PreflightDiagnostic, bool) {
 	snapshot := ProtectedInputSnapshot{Kind: input.Kind, Path: input.Path, Revision: input.Revision, ExpectedSHA256: input.SHA256}
 	if input.Kind == ProtectedBaseRevision {
-		cmd := exec.Command("git", "rev-parse", "HEAD")
-		cmd.Dir = root
+		cmd := safegit.Command(nil, root, "rev-parse", "HEAD")
 		out, err := cmd.Output()
 		if err != nil {
 			snapshot.Status = InputMissing

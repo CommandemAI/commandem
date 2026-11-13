@@ -400,14 +400,15 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	deps, _ := cmd.Flags().GetBool("deps")
 	missions, _ := cmd.Flags().GetBool("missions")
 	ownerEye, _ := cmd.Flags().GetBool("owner-eye")
+	linksMode, _ := cmd.Flags().GetBool("links")
 	exclusive := 0
-	for _, b := range []bool{deps, missions, ownerEye} {
+	for _, b := range []bool{deps, missions, ownerEye, linksMode} {
 		if b {
 			exclusive++
 		}
 	}
 	if exclusive > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: doctor --deps, --missions, and --owner-eye are mutually exclusive.")
+		fmt.Fprintln(os.Stderr, "commandem: doctor --deps, --missions, --owner-eye, and --links are mutually exclusive.")
 		return 2
 	}
 
@@ -423,6 +424,10 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	// local state. Read-only like every other doctor mode; never applies.
 	if ownerEye {
 		return cmdDoctorOwnerEye(asJSON)
+	}
+	// --links is the stage-1 link coverage instrument (read-only).
+	if linksMode {
+		return cmdDoctorLinks(asJSON)
 	}
 
 	projects, invalid, err := registry.LoadFromCollect(registry.Dir())
@@ -512,6 +517,9 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	// Never touches the network -- both inputs are already-local history.
 	pushAuditResults := sweepPushAudit(projects)
 
+	// Link coverage: a non-failing signal (never changes the exit code).
+	linkRep, linkErr := computeLinkCoverage()
+
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
 		jsonBuildFails := sweepHookBuildFailures(projects)
@@ -539,6 +547,7 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 			"stale_fleet_nodes": staleFleetNodes,
 			"push_audit":        pushAuditResults,
 			"dead_workbenches":  deadWB,
+			"links":             linkJSON(linkRep, linkErr),
 		}, "", "  ")
 		fmt.Println(string(out))
 		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
@@ -653,6 +662,12 @@ func cmdDoctor(cmd *cobra.Command, args []string) int {
 	}
 
 	printPushAuditFindings(pushAuditResults)
+
+	if linkErr == nil {
+		fmt.Println()
+		fmt.Print(linkRep.Text())
+		fmt.Println("   detail:  commandem doctor --links")
+	}
 
 	if !apply && (len(issues) > 0 || len(conflicts) > 0 || len(brokenHooks) > 0) {
 		fmt.Println()

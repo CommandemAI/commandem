@@ -145,3 +145,66 @@ func WrapConfinedWithProtectedFiles(name string, args, writable, protected []str
 	prof := augmentProfileWithProtectedPaths(ConfinedProfile(writable), protected)
 	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
 }
+
+// CaptureProfile is the DENY-DEFAULT seatbelt profile for the run-capture
+// boundary (docs/architecture/17): read anywhere, write only the scratch
+// subpath (and /dev/null), no network at all (loopback included) and no mach
+// services. Unlike ConfinedProfile it does not start from (allow default):
+// probed, the pasteboard service is reachable under allow-default and not
+// here. scratch must be a path Commandem owns, outside the run tree, /tmp and
+// $TMPDIR; it is resolved so a symlinked /var does not silently deny the
+// process its own scratch.
+func CaptureProfile(scratch string) string { return CaptureProfileDenying(scratch) }
+
+// CaptureProfileDenying is CaptureProfile plus read denies. SBPL is last-match
+// wins, so the denies follow the broad file-read allow: each path (a file or a
+// directory subtree) becomes unreadable to the confined process. The capture
+// step needs to read the run tree and the owner's objects, never credentials.
+func CaptureProfileDenying(scratch string, deny ...string) string {
+	if rp, err := filepath.EvalSymlinks(scratch); err == nil {
+		scratch = rp
+	}
+	var b strings.Builder
+	b.WriteString(`(version 1)(deny default)(allow process-fork)(allow process-exec)`)
+	b.WriteString(`(allow signal (target same-sandbox))(allow sysctl-read)(allow file-read*)`)
+	fmt.Fprintf(&b, `(allow file-write* (subpath %q))`, scratch)
+	b.WriteString(`(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper"))`)
+	b.WriteString(`(allow file-ioctl (literal "/dev/null") (literal "/dev/dtracehelper"))`)
+	for _, d := range deny {
+		if d == "" {
+			continue
+		}
+		if rp, err := filepath.EvalSymlinks(d); err == nil {
+			d = rp
+		}
+		fmt.Fprintf(&b, `(deny file-read* (subpath %q))`, d)
+	}
+	// Scratch stays readable even when a deny covers a parent of it (the support
+	// directory is denied and holds the scratch root).
+	fmt.Fprintf(&b, `(allow file-read* (subpath %q))`, scratch)
+	// "<scratch>.out" is the trusted side's hand-back directory: readable (the
+	// index snapshot is listed inside the confinement from there), never writable.
+	fmt.Fprintf(&b, `(allow file-read* (subpath %q))`, scratch+".out")
+	// git resolves every ancestor of its GIT_DIR (lstat); a denied ancestor
+	// would fail the step with "Invalid path ... Operation not permitted". Only
+	// the metadata of each ancestor is allowed back, never its contents.
+	for d := filepath.Dir(scratch); d != "/" && d != "." && d != ""; d = filepath.Dir(d) {
+		fmt.Fprintf(&b, `(allow file-read-metadata (literal %q))`, d)
+	}
+	return b.String()
+}
+
+// WrapCapture returns the argv that runs name+args under CaptureProfile.
+// ok=false (original argv) when the sandbox is unavailable; the caller owns
+// fail-closed (the capture is refused rather than run unconfined).
+func WrapCapture(name string, args []string, scratch string) (string, []string, bool) {
+	return WrapCaptureDenying(name, args, scratch)
+}
+
+// WrapCaptureDenying is WrapCapture with read denies (see CaptureProfileDenying).
+func WrapCaptureDenying(name string, args []string, scratch string, deny ...string) (string, []string, bool) {
+	if !Available() {
+		return name, args, false
+	}
+	return sandboxExecPath, append([]string{"-p", CaptureProfileDenying(scratch, deny...), name}, args...), true
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"os"
 	"os/signal"
 	"sort"
@@ -79,6 +80,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	policy.PinGlobal()
 
 	missionRaw, _ := cmd.Flags().GetString("mission")
+	noMission, _ := cmd.Flags().GetBool("no-mission")
 	taskList, _ := cmd.Flags().GetStringArray("task")
 	fanout, _ := cmd.Flags().GetInt("fanout")
 	execute, _ := cmd.Flags().GetBool("execute")
@@ -164,7 +166,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 	if all || group != "" || tag != "" || theater != "" || goal != "" || len(explicitProjects) > 0 {
 		return orchestrateAcross(orchestrateAcrossOpts{
-			all: all, group: group, tag: tag, theater: theater, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw,
+			all: all, group: group, tag: tag, theater: theater, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw, noMission: noMission,
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget, budgetExplicit: explicitBudget > 0,
 			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
@@ -189,11 +191,12 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
-	missionRef, missionErr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	missionChoice, missionErr := resolveMissionChoiceWarn(cmd, *cfg, "orchestrate", execute)
 	if missionErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", missionErr)
 		return 2
 	}
+	missionRef := missionChoice.Ref
 	requestedModel, requestedEffort := model, effort
 	binding := executionRole(resolveTaskRunRole(*cfg, "implement", "", agentName, model, explicitCommandRole(cmd)))
 	var accountErr error
@@ -399,6 +402,10 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	orderedByTask := make(map[int][]roleRow, len(taskBindings))
 	for id, binding := range taskBindings {
 		fallbacks, err := resolveLimitFallbacks(binding, limitRule.Failover)
+		if err == nil {
+			err = admitFallbackRows(binding, fallbacks, engineAdmission{Surface: engineSurfaceFanout, Phase: engineExecute,
+				AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly), BudgetCapUSD: explicitBudget})
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: limits: %v\n", err)
 			return 2
@@ -449,7 +456,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return orchestrate.SubResult{Reason: "stopped", Err: "swarm stop requested or worker removed before launch"}
 		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
-			kind: "orchestrate", agent: binding.Agent, account: binding.Account, missionRef: missionRef,
+			kind: "orchestrate", agent: binding.Agent, account: binding.Account, missionRef: missionRef, missionID: missionChoice.ID, missionBasis: missionChoice.Basis,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
 			swarmID: launch.swarmID(), swarmWorker: launch.workerFor(slot(st.ID)),
 		})
@@ -464,13 +471,14 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 
 		wtMu.Lock()
-		w, err := worktree.Create(cfg.WorkingDir, fmt.Sprintf("orch-%s-%d", cfg.Name, st.ID), uniq+"-"+strconv.Itoa(st.ID))
+		w, err := worktree.CreateForRun(cfg.WorkingDir, fmt.Sprintf("orch-%s-%d", cfg.Name, st.ID), uniq+"-"+strconv.Itoa(st.ID))
 		wtMu.Unlock()
 		if err != nil {
 			res := orchestrate.SubResult{Reason: "error", Err: err.Error()}
 			finishFleetRun(runStore, rec, res)
 			return res
 		}
+		rec.StartCommit = w.Base() // the commit the worktree was cut from, not the HEAD at enqueue time
 		var snap readonlyrun.Snapshot
 		if readOnly {
 			snap, err = readonlyrun.CaptureClean(w.Dir)
@@ -557,7 +565,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			RunID: func() string { return rec.RunID }, Project: cfg.Name, WorkingDir: w.Dir,
 			FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 		})
-		out := autopilot.Run(ctx, autopilot.Config{
+		out := autopilot.Run(agents.WithRun(ctx, rec.RunID, rec.Privacy), autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
 		if rec != nil {
@@ -577,6 +585,28 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			}
 		}
 
+		ierr := w.CheckIntegrity()
+		if rec != nil {
+			rec.RefChanges = w.RefChanges()
+		}
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+			if rec != nil {
+				rec.ReviewCaveats = w.ReviewCaveats()
+			}
+			if nerr := notCapturedError(w); ierr == nil && nerr != nil {
+				if rec != nil {
+					rec.NotCaptured = w.NotCapturedPaths()
+				}
+				ierr = nerr
+			}
+		}
+		if ierr != nil {
+			out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", w.Dir, ierr)
+		}
 		branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, cfg.CheckCommand)
 		res := orchestrate.SubResult{
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD, VerifyFails: out.VerifyFails,
@@ -747,6 +777,13 @@ func commitWorktreeQuiet(w *worktree.Worktree, wtMu *sync.Mutex, checkCmd string
 	// An agent may commit during its turn. Then the index is clean and Commit
 	// reports false, but base..HEAD still contains reviewable work (and is the
 	// evidence that rejects an inspection-only run).
+	if keepWorktreeForNested(w) {
+		g, gd := gradeBranch(w.Dir, checkCmd)
+		if stat == "" {
+			return "", "", fmt.Sprintf("%v", notCapturedError(w)), g, gd
+		}
+		return w.Branch, stat, fmt.Sprintf("%v", notCapturedError(w)), g, gd
+	}
 	if !changed && stat == "" {
 		wtMu.Lock()
 		_ = w.Discard()
@@ -791,6 +828,7 @@ func truncTask(s string, n int) string {
 // orchestrateAcrossOpts carries the cross-project orchestrate flags.
 type orchestrateAcrossOpts struct {
 	missionRaw       string
+	noMission        bool
 	role             string
 	all              bool
 	group, tag, goal string
@@ -870,6 +908,11 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	missionRef, err := resolveDispatchMissionRefFlag(o.missionRaw, projects)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	missionID, missionBasis, berr := multiMissionBasis(missionRef, o.noMission, "orchestrate", o.execute)
+	if berr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", berr)
 		return 2
 	}
 	// Per-project health gate: drop unhealthy ones with a note (unless --force),
@@ -993,7 +1036,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Printf("\ncommandem: %s across %d project(s) (fan-out %d)...\n", kind, len(targets), fanout)
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
-		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget, budgetExplicit: o.budgetExplicit, missionRef: missionRef,
+		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget, budgetExplicit: o.budgetExplicit, missionRef: missionRef, missionID: missionID, missionBasis: missionBasis,
 		agent: o.agent, account: o.account, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
 		onLimit: o.onLimit, waitQuota: o.waitQuota, waitQuotaSet: o.waitQuotaSet,
@@ -1103,6 +1146,13 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 			*field.dst = field.value
 		}
 	}
+	if route.missionRef != "" {
+		// An operation lane's Mission was planned from the roadmap, not typed.
+		opts.missionBasis = "planned"
+		if p, ok := roadmap.ParseRef(route.missionRef); ok {
+			opts.missionID = p.ID
+		}
+	}
 	return opts, nil
 }
 
@@ -1148,6 +1198,9 @@ type acrossRunOpts struct {
 	// (op lanes in one stage each carry their own). Empty = no Mission
 	// attached. Carried onto registerFleetRun's AgentRun.MissionRef.
 	missionRef string
+	// missionID and missionBasis are the stage-1 link fields for the run:
+	// the bare Mission id, and flag | none | planned ("" = never asked).
+	missionID, missionBasis string
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -1272,6 +1325,10 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 
 			fallbacks, err = resolveLimitFallbacks(b, rule.Failover)
+			if err == nil {
+				err = admitFallbackRows(b, fallbacks, engineAdmission{Surface: engineSurfaceFanout, Phase: engineExecute,
+					AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor, BudgetCapUSD: o.explicitBudgetUSD()})
+			}
 			if err != nil {
 				return fmt.Errorf("%s limits: %w", a.proj.Name, err)
 			}
@@ -1385,8 +1442,11 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				}
 			}
 			wtMu.Lock()
-			w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
+			w, werr := worktree.CreateForRun(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
 			wtMu.Unlock()
+			if werr == nil && rec != nil {
+				rec.StartCommit = w.Base() // actual worktree base at run start
+			}
 			if werr != nil {
 				return orchestrate.SubResult{Reason: "error", Err: werr.Error()}
 			}
@@ -1539,7 +1599,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				RunID: func() string { return rec.RunID }, Project: p.Name, WorkingDir: w.Dir,
 				FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 			})
-			out := autopilot.Run(ctx, autopilot.Config{
+			out := autopilot.Run(agents.WithRun(ctx, rec.RunID, rec.Privacy), autopilot.Config{
 				Goal: workerGoal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
 			if rec != nil {
@@ -1559,6 +1619,28 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				}
 			}
 
+			ierr := w.CheckIntegrity()
+			if rec != nil {
+				rec.RefChanges = w.RefChanges()
+			}
+			if ierr == nil {
+				// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+				if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
+					ierr = fmt.Errorf("capture failed: %w", cerr)
+				}
+				if rec != nil {
+					rec.ReviewCaveats = w.ReviewCaveats()
+				}
+				if nerr := notCapturedError(w); ierr == nil && nerr != nil {
+					if rec != nil {
+						rec.NotCaptured = w.NotCapturedPaths()
+					}
+					ierr = nerr
+				}
+			}
+			if ierr != nil {
+				out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", w.Dir, ierr)
+			}
 			branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, p.CheckCommand)
 			res := orchestrate.SubResult{
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD, VerifyFails: out.VerifyFails,
@@ -1767,6 +1849,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		StartedAt:       now,
 		MissionRef:      o.missionRef,
 	}
+	r.MissionID, r.MissionBasis = o.missionID, o.missionBasis
 	if o.gate != nil {
 		r.GateContract, r.GateContractID, r.GateContractRevision = o.gate, o.gate.ID, o.gate.Revision
 	}

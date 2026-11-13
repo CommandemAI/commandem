@@ -164,8 +164,12 @@ and **no silent execution**:
   Claude's argv is pinned byte-identical to the pre-seam calls
   (TestEngineTurnClaudeArgvIsByteIdenticalToTheDirectCalls). Autopilot keeps
   its own claude branch (quota-stall wrapping, `--sandbox`); folding it in is
-  open. Owner decisions 2026-11-12, all refusals happening before a run
-  record exists: a tool-less `local` run is refused on every execute seam;
+  open. The seam is not every execute path: `ask`, `nudge` and autopilot's
+  own branch spawn outside it (legacy `approve <project>` is admitted through
+  `admitEngine` since 2026-11-12). Owner decisions 2026-11-12, with refusals
+  happening before a run record exists on the fan-out and enqueue paths (the
+  runner and `approve --run` refuse on an existing record and mark it
+  Failed): a tool-less `local` run is refused on every execute seam;
   an explicit dollar cap (`--max-budget-usd`, a template `max_budget_usd`) on
   an engine that reports no cost is refused and names `--max-turns`; goose
   and antigravity are refused in fan-outs, the runner and `approve --run`
