@@ -17,8 +17,6 @@ enum FullTableWindow {
         let view = FullTableView(table: table)
         if let w = current {
             w.contentView = NSHostingView(rootView: view)
-            // Already open: leave it where the user has it. A hidden one is placed again.
-            if !w.isVisible { MainActor.assumeIsolated { WindowPlacement.place(w, name: "table") } }
             w.makeKeyAndOrderFront(nil)
             return
         }
@@ -29,8 +27,7 @@ enum FullTableWindow {
         w.title = "Table"
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: view)
-        // Opens on the opening window's screen, relative to it (owner report 2026-11-13).
-        MainActor.assumeIsolated { WindowPlacement.place(w, name: "table") }
+        w.center()
         current = w
         w.makeKeyAndOrderFront(nil)
     }

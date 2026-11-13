@@ -3121,20 +3121,27 @@ struct CommandemWindowView: View {
     // search lives in the command palette (no filter field here). The leading
     // inset clears the traffic lights; no bottom divider (per request).
     @ViewBuilder private var sidebarMenu: some View {
-        SidebarFilterHeader(selection: $filter, options: [
-            SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
-            SidebarFilterOption(value: SidebarFilter.attention, label: "Needs you", id: "commandcenter.sidebar.filter.attention"),
-            SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(visible(model.activeProjects).count))",
-                                id: "commandcenter.sidebar.filter.active",
-                                shortLabel: "Active \(visible(model.activeProjects).count)"),
-        ]) {
-            WorkspacePopoverButton(model: model).sidebarIconHit()
+        HStack(spacing: Space.sm) {
+            // The traffic lights live in the title bar above now, not beside
+            // this row, so only a small left margin is needed.
+            Spacer().frame(width: 6)
+            Picker("", selection: $filter) {
+                Text("All").tag(SidebarFilter.all)
+                    .accessibilityIdentifier("commandcenter.sidebar.filter.all")
+                Text("Needs you").tag(SidebarFilter.attention)
+                    .accessibilityIdentifier("commandcenter.sidebar.filter.attention")
+                Text("Active (\(visible(model.activeProjects).count))").tag(SidebarFilter.active)
+                    .accessibilityIdentifier("commandcenter.sidebar.filter.active")
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .accessibilityIdentifier("commandcenter.sidebar.filter")
+            WorkspacePopoverButton(model: model)
+            Button { selectSidebarActivity(.files) } label: {
+                Image(systemName: sidebarActivity == .files ? "folder.fill" : "folder")
+            }
+            .help("Browse the selected project's files")
+            .disabled(selection == nil)
             Menu {
-                // The folder icon that used to sit in the row (the least-used of the three) lives
-                // here, so the row keeps all three filter segments at the 258 pt minimum.
-                Button { selectSidebarActivity(.files) } label: { Label("Browse files", systemImage: "folder") }
-                    .disabled(selection == nil)
-                Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button { showingImportFolder = true } label: { Text("Import from a folder…") }
@@ -3253,18 +3260,16 @@ struct CommandemWindowView: View {
                 Image(systemName: "slider.horizontal.3")
             }
             .menuStyle(.borderlessButton).fixedSize()
-            .help("Add, select, group, sort, browse files, and manage the sidebar")
-            .accessibilityLabel("Sidebar options")
-            .sidebarIconHit()
+            .help("Add, select, group, sort, and manage the sidebar")
         }
         .buttonStyle(.borderless).font(.body)
-        .frame(minHeight: 38).frame(maxWidth: .infinity)
+        .padding(.horizontal, Space.sm).frame(height: 38).frame(maxWidth: .infinity)
         // .sidebar, NOT .surface: this row sits INSIDE the sidebar column (a top
         // safeAreaInset over the project list), so painting it with the generic
         // surface token made the theme visibly stop partway down the sidebar.
         // Same token as the list below it (themedListBackground(.sidebar)), so
         // the skin now reads as one continuous column.
-        .modifier(ChromeHeaderSurface(role: .sidebar, fallback: AnyShapeStyle(Material.bar), drag: windowDragArea))
+        .background(windowDragArea.themedSurface(.sidebar, fallback: .bar))
     }
 
     /// One line under the filter naming BOTH numbers (items and projects), read
@@ -4061,7 +4066,7 @@ struct CommandemWindowView: View {
             // HERE (the detail column) so it floats over the dual panes while the
             // sidebar stays visible.
             detailPanes
-                .modifier(ChromeColumnSurface(role: .base))
+                .themedSurface(.base, fallback: Color.clear)
                 // The live-value feed for the pane boxes (PaneLiveValue.swift),
                 // gated on the DISPLAY-FIELD delta: the box is written exactly
                 // when the old volatile key would have REMOUNTED the pane --
