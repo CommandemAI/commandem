@@ -129,6 +129,7 @@ func stampNewRun(cur, r *AgentRun) {
 	}
 }
 
+// (Receipt itself carries StartCommit, added on main; it is filled from the run here.)
 // ReceiptLinks is embedded in Receipt (its fields flatten into the same JSON
 // object). Key is receipt_id, not id: the Swift ReceiptJSON has a computed id.
 type ReceiptLinks struct {
@@ -141,7 +142,6 @@ type ReceiptLinks struct {
 	ParentRunID   string   `json:"parent_run_id,omitempty"`
 	BinaryVersion string   `json:"binary_version,omitempty"` // the binary that WROTE the receipt
 	BinaryCommit  string   `json:"binary_commit,omitempty"`
-	StartCommit   string   `json:"start_commit,omitempty"`
 	Privacy       string   `json:"privacy,omitempty"` // copied from the run (or the launch decision for an orphan)
 	NotCaptured   []string `json:"not_captured,omitempty"`
 }
