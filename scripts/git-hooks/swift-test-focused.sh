@@ -13,6 +13,16 @@
 # lane runs it once before landing (`make swift-test-full`; see
 # CLAUDE.md's commit-conventions / pre-commit section).
 #
+# WORKBENCH COMMITS ARE COMPILE-ONLY (owner decision 2026-11-12): in a LINKED
+# worktree (a workbench: `git rev-parse --git-dir` differs from
+# `--git-common-dir`) the hook runs only the compile check (`swift build
+# --build-tests`, through the build slot) and SKIPS the focused `swift test
+# --filter`; the tests run in the merge batch. In the PRIMARY checkout the
+# focused tests run as before. Escape hatches: COMMANDEM_COMMIT_TESTS=1
+# forces the focused tests in a workbench; COMMANDEM_FULL_SWIFT_TEST=1 still
+# forces the full suite. Every run prints one `swift-test-focused: mode=...`
+# line (compile-only | focused | full).
+#
 # Selection rules (documented here so a future reader can audit them
 # without reverse-engineering the regex below):
 #   1. A changed TEST file (its path contains /Tests/) contributes its
@@ -107,7 +117,16 @@ cd menubar || exit 1
 SMOKE_CLASSES=(WireVocabTests StreamArgumentsTests RenderStormGuardTests
                AgentCopyGuardTests ResetCompletenessTests)
 
+# Linked worktree (workbench)? Not a git repo (a test fixture) reads as primary.
+IS_WORKBENCH=0
+_gd="$(git -C "$ROOT" rev-parse --path-format=absolute --git-dir 2>/dev/null || true)"
+_gc="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+if [ -n "$_gd" ] && [ -n "$_gc" ] && [ "$_gd" != "$_gc" ]; then
+    IS_WORKBENCH=1
+fi
+
 if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
+    echo "swift-test-focused: mode=full"
     if [ "$DRYRUN" = "1" ]; then
         echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- would run the full suite (dry run)."
         exit 0
@@ -117,6 +136,17 @@ if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
     slot_run ./swiftpm.sh test --jobs 2
     exit $?
 fi
+
+if [ "$IS_WORKBENCH" = "1" ] && [ "${COMMANDEM_COMMIT_TESTS:-}" != "1" ]; then
+    echo "swift-test-focused: mode=compile-only"
+    if [ "$DRYRUN" != "1" ]; then
+        echo "swift-test-focused: building (package + test targets)..."
+        slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+    fi
+    echo "swift-test-focused: tests skipped because this is a workbench; they run in the merge batch (make swift-test-full). COMMANDEM_COMMIT_TESTS=1 forces them here."
+    exit 0
+fi
+echo "swift-test-focused: mode=focused"
 
 # Changed files: whatever pre-commit (or a manual caller) passed us,
 # restricted to *.swift under menubar/ that still exist (a deleted file
