@@ -7,12 +7,21 @@ import Foundation
 // menubar reflects state changes via the stream feed, not via
 // direct stdout capture.
 enum CommandemDispatch {
-    static func open(commandemPath: String?, project: String, agent: String? = nil) {
-        run(commandemPath, openArgs(project: project, agent: agent))
+    static func open(commandemPath: String?, project: String, agent: String? = nil,
+                     privacyMode: PrivacyMode = .standard) {
+        run(commandemPath, openArgs(project: project, agent: agent),
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
     }
 
     static func openArgs(project: String, agent: String? = nil) -> [String] {
         ["open", project, "--agent", agent ?? ChatAgentPrefs.agent(for: project)]
+    }
+
+    /// User-defined chat actions keep their captured origin through async launch.
+    static func chatAction(commandemPath: String?, arguments: [String],
+                           privacyMode: PrivacyMode) async -> CommandemExec.Result {
+        await CommandemExec.capture(commandemPath: commandemPath, arguments,
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
     }
 
     static func openCode(commandemPath: String?, project: String) {
@@ -112,8 +121,10 @@ enum CommandemDispatch {
 
     // enqueue queues a cross-project agent task (state-only; the runner,
     // when started, drains it). Used by the bulk "Queue task" action.
-    static func enqueue(commandemPath: String?, project: String, task: String) {
-        run(commandemPath, ["enqueue", project, task])
+    static func enqueue(commandemPath: String?, project: String, task: String,
+                        privacyMode: PrivacyMode) {
+        run(commandemPath, ["enqueue", project, task],
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
     }
 
     // tell posts a note to the cross-project message board (pull-based; the
@@ -147,8 +158,10 @@ enum CommandemDispatch {
     // on the target with the origin's context attached + posts a board note
     // (pull-based, nothing runs until the runner). `task` is a single arg (no
     // shell splitting -- run() passes argv directly).
-    static func handoff(commandemPath: String?, from: String, to: String, task: String) {
-        run(commandemPath, ["handoff", to, task, "--from", from])
+    static func handoff(commandemPath: String?, from: String, to: String, task: String,
+                        privacyMode: PrivacyMode) {
+        run(commandemPath, ["handoff", to, task, "--from", from],
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
     }
 
     // workspaceUse activates a workspace (empty name clears it -> all projects).
@@ -235,8 +248,10 @@ enum CommandemDispatch {
     // project's run_command (detached) / SIGTERM its process_pattern.
     // Explicit verbs, fire-and-forget; the stream reflects the state
     // change (running pid -> idle and back).
-    static func runJob(commandemPath: String?, project: String) {
-        run(commandemPath, ["run", project])
+    static func runJob(commandemPath: String?, project: String,
+                       privacyMode: PrivacyMode = .standard) {
+        run(commandemPath, ["run", project],
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
     }
 
     static func stopJob(commandemPath: String?, project: String) {
@@ -256,17 +271,20 @@ enum CommandemDispatch {
     }
 
     /// Home document links use the same argv-only process path as other actions.
-    static func homeWidgetAction(commandemPath: String?, arguments: [String]) {
+    static func homeWidgetAction(commandemPath: String?, arguments: [String],
+                                 privacyMode: PrivacyMode) {
         guard !arguments.isEmpty else { return }
-        run(commandemPath, arguments)
+        run(commandemPath, arguments,
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
     }
 
-    private static func run(_ path: String?, _ args: [String]) {
+    private static func run(_ path: String?, _ args: [String],
+                            environment: [String: String]? = nil) {
         guard let path else {
             NSLog("commandem menubar: dispatch \(args.joined(separator: " ")) skipped - commandem path not resolved yet")
             return
         }
-        runAsync(path: path, args: args)
+        runAsync(path: path, args: args, environment: environment)
     }
 
     // runAsync is the single Process-construction + launch + error-logging
@@ -275,10 +293,14 @@ enum CommandemDispatch {
     // onExit is called by Foundation on a background queue when the process
     // exits; default is a no-op (fire-and-forget). Callers that chain a
     // second dispatch (e.g. groupCreateWith) supply a real closure.
-    private static func runAsync(path: String, args: [String], onExit: @escaping () -> Void = {}) {
+    private static func runAsync(path: String, args: [String], environment: [String: String]? = nil,
+                                 onExit: @escaping () -> Void = {}) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = args
+        // Dispatches without a captured origin use Standard, never inherited
+        // privacy flags from the application's launch environment.
+        process.environment = environment ?? CommandemDispatchPrivacy.environment(privacyMode: .standard)
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         // Reap the process asynchronously to avoid zombie accumulation.
