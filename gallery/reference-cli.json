@@ -492,6 +492,13 @@
       "takes_project": true
     },
     {
+      "name": "journal",
+      "short": "Read content-free journal facts. Writes are not enabled pending privacy audit release. Not tamper proof; ordinary startup migration may occur.",
+      "group": "status",
+      "group_title": "Status \u0026 observation",
+      "takes_project": false
+    },
+    {
       "name": "kill",
       "short": "Hard kill the agent runtime + drop a cross-process stop sentinel.",
       "group": "agent",
