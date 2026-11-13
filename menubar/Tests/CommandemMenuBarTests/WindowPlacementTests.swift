@@ -74,9 +74,9 @@ final class WindowPlacementTests: XCTestCase {
     /// The real placement call on a real (off-screen, never shown) NSWindow, with a throwaway
     /// defaults suite: close without moving writes nothing; close after a move writes the frame.
     @MainActor
-    func testRememberOnCloseOnlyAfterAMove() throws {
+    func testRememberOnCloseOnlyAfterAMove() {
         let suite = "WindowPlacementTests.\(UUID().uuidString)"
-        let d = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        let d = UserDefaults(suiteName: suite)!
         defer { d.removePersistentDomain(forName: suite) }
         func make() -> NSWindow {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled, .closable],
@@ -117,9 +117,9 @@ final class WindowPlacementTests: XCTestCase {
     /// Re-placing a hidden window (the full-table reopen) refreshes the baseline, so closing it
     /// unmoved afterwards is not saved as a user move.
     @MainActor
-    func testReplaceThenCloseUnmovedSavesNothing() throws {
+    func testReplaceThenCloseUnmovedSavesNothing() {
         let suite = "WindowPlacementTests.\(UUID().uuidString)"
-        let d = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        let d = UserDefaults(suiteName: suite)!
         defer { d.removePersistentDomain(forName: suite) }
         func make() -> NSWindow {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled, .closable],
