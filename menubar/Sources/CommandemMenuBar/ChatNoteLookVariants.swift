@@ -142,12 +142,13 @@ enum NoteLookCaps {
     /// document's existing thinking preview cap (TranscriptDoc.thinkingPreviewCap, 1,200): it was raised to
     /// that so a real Codex reasoning summary (measured median 440 to 550 characters, max about 1,670) shows
     /// whole instead of as a preview, and the Timeline must not bring that cut back. Earlier steps of a
-    /// closed run are context and keep the short `stepChars` line. "Show full step" has no cap: explicit
-    /// expansion shows the whole stored update (the same earlier owner decision).
+    /// closed run are context and keep the short `stepChars` line. Explicit expansion shows the stored
+    /// update within the `thinkScanChars` source budget, naming any text left outside it.
     static let readStepChars = 1200
     /// Steps drawn after "N earlier steps" is opened; older ones are named, not drawn.
     static let allSteps = 60
-    /// How much of one thinking record is scanned for lines.
+    /// Maximum UTF-8 bytes of one thinking record scanned for lines. A character-count prefix would
+    /// not bound TextKit input for emoji or a single very long combining sequence.
     static let thinkScanChars = 16_000
 
     static func shouldFold(_ s: String) -> Bool {
@@ -728,9 +729,18 @@ extension TranscriptDoc {
     /// Shared bounded input for the key, settled-step memo and actual scanner. Equal-size edits
     /// inside a displayed source window must invalidate all three; trailing streaming content wins.
     static func thinkingScanSource(_ m: CommandemChat.ChatMessage, fromEnd: Bool) -> (source: String, clipped: Bool) {
-        guard m.text.utf8.count > NoteLookCaps.thinkScanChars else { return (m.text, false) }
-        return (fromEnd ? String(m.text.suffix(NoteLookCaps.thinkScanChars))
-                        : String(m.text.prefix(NoteLookCaps.thinkScanChars)), true)
+        let bytes = m.text.utf8
+        guard bytes.count > NoteLookCaps.thinkScanChars else { return (m.text, false) }
+        if fromEnd {
+            var start = bytes.index(bytes.endIndex, offsetBy: -NoteLookCaps.thinkScanChars)
+            // Move past continuation bytes so the suffix starts at a complete Unicode scalar.
+            while start != bytes.endIndex, (bytes[start] & 0xC0) == 0x80 { start = bytes.index(after: start) }
+            return (String(decoding: bytes[start...], as: UTF8.self), true)
+        }
+        var end = bytes.index(bytes.startIndex, offsetBy: NoteLookCaps.thinkScanChars)
+        // Move before continuation bytes so the prefix ends at a complete Unicode scalar.
+        while (bytes[end] & 0xC0) == 0x80 { end = bytes.index(before: end) }
+        return (String(decoding: bytes[..<end], as: UTF8.self), true)
     }
 
     private static func scanThinkLines(_ m: CommandemChat.ChatMessage, lineChars: Int, maxLines: Int, fromEnd: Bool,
@@ -798,7 +808,7 @@ extension TranscriptDoc {
     /// The Timeline (owner decision 2026-11-13): a header, then the last few steps on a vertical hairline,
     /// the latest emphasised. Closed it shows `timelineClosedSteps` steps of `stepLines` lines (the latest up
     /// to `readStepChars`, earlier ones one short line each); "N more" and "Show all" open it to `openSteps`
-    /// steps of `openStepLines` lines; a clipped step offers "Show full step" (the whole stored update), and
+    /// steps of `openStepLines` lines; a clipped step offers "Show full step" (within the scan budget), and
     /// steps older than the open cap offer "N earlier steps" (to `allSteps`).
     /// Every cap is a render cap: the stored text is untouched.
     private static func thinkTimeline(_ run: [CommandemChat.ChatMessage], head: UUID, open: Bool,
@@ -822,7 +832,11 @@ extension TranscriptDoc {
             return NSAttributedString(string: s, attributes: a)
         }
         let out = NSMutableAttributedString()
-        let steps = run.filter { $0.text.contains(where: { !$0.isWhitespace }) }
+        // Inspect characters only inside the source budget. A clipped all-whitespace prefix still
+        // represents an omitted update; its display explains the cap rather than scanning past it.
+        let steps = run.filter {
+            $0.text.utf8.count > NoteLookCaps.thinkScanChars || $0.text.contains(where: { !$0.isWhitespace })
+        }
         guard !steps.isEmpty else {
             out.append(piece("\u{2733} Thinking\n", color: meta, weight: .semibold))
             return out
@@ -839,7 +853,10 @@ extension TranscriptDoc {
             let latest = i == shown.count - 1
             let r: (lines: [String], clipped: Bool)
             if full {
-                r = thinkLines(m, lineChars: Int.max, maxLines: Int.max, whole: true)
+                // Expansion is a render budget, never permission for an unbounded layout. Keep the
+                // scanner and settled-step memo on the same bounded source as the tail's change key.
+                r = thinkLines(m, lineChars: NoteLookCaps.thinkScanChars, maxLines: Int.max,
+                               totalChars: NoteLookCaps.thinkScanChars)
             } else if open {
                 r = thinkLines(m, lineChars: read, maxLines: NoteLookCaps.openStepLines, fromEnd: streaming, totalChars: read)
             } else if latest {
@@ -900,7 +917,7 @@ extension TranscriptDoc {
                 }
             }
             if step.full {
-                if step.clipped { add(" \u{2026}", font: textFont, color: meta) }
+                if step.clipped { add(" \u{2026} more text not shown", font: textFont, color: meta) }
                 add("  Show less \u{2039}", font: linkFont, color: linkInk, link: linkURL(action: "fold", message: step.id))
             } else if step.clipped, !step.streaming {
                 if open {

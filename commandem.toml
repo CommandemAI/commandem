@@ -27524,6 +27524,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Batch 22 qualification is active on the isolated assembly workbench. First native gate failed: 7518 methods, 198 explicit skips and 17 failed methods; mandatory snapshot passed. The 39-run attribution identified exact stale Workspace help expectations, a new symbol menu row, two raw defaults suites, two incomplete Codex vendor fixtures previously skipped in batch 20, and seven stopped test controllers left registered by markdown/pinned-links fixtures. Focused corrections passed, including both Codex methods against the real pinned Go proxy and all 21 ordered relaunch/cleanup/recovery methods. Sidebar slowdown remains unconvicted; unchanged 10-second assertions now retain per-stage layout, capture and OCR timings. All failed evidence remains separate. No full final gate, assembled-window seam/placement, app installation or push is yet claimed."
     at = "2026-11-13T22:08:07Z"
 
+  [[mission.comment]]
+    text = "Batch 22 independent review follow-ups: note-authored links now admit only HTTP(S) and indexed in-project file references, including refused-label opposites through table flattening; ordinary message routing is unchanged. New controls were seen red before focused green. Expanded Timeline thinking now uses a scalar-aligned 16K UTF-8 display budget shared by scanner, memo and tail key, names omitted text, and keeps the stored source intact. Unicode and one-megabyte controls were red before the fix; the 11K expansion and legacy look remain qualified separately. Final full native and assembled-window gates are still open; no installation or push claim."
+    at = "2026-11-13T22:50:23Z"
+
 [[mission]]
   id = "m-2bf4cdbf"
   title = "Archived failure summary for the inbox"
@@ -27581,7 +27585,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: audit of the 980 px Plan screen. Evidence: tests PlanNarrowLayoutTests seen red (title room 10 pt, heading height 87, witness node present). Fix: witness gated to live snapshot, table columns fit to width with 180 pt title, heading fixed size with ViewThatFits. Real-window check pending (make live-snapshots)."
   issue = 0
-# <<< commandem roadmap <<<
 
 [[mission]]
   id = "m-112b8388"
@@ -27593,8 +27596,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Audit follow-up 2026-11-13 (b4e40e5e0, 27805790d, next): sidebar minimum is 258 pt, one-row filter with all segments; placement re-baselines each place(). Title bar: the header-row seam mechanism was NOT reproducible in an offscreen real titled window (shape-style fills already extend under the title bar there), so that part stays UNCONVICTED; directly controlled and seen red: transparent title bar re-applied each update, and a pane cover so scrolled content never shows behind the strip. Needs make live-snapshots: strip vs sidebar in light, dark, custom theme, full-screen, collapsed sidebar; open table / move main / reopen / close unmoved; second display."
     at = "2026-11-13T14:20:58Z"
-# <<< commandem roadmap <<<
 
   [[mission.comment]]
     text = "Coordinator deferred this window unit to batch 23. Product code removed from batch 22 by ordinary reverts. Open findings: Workspace popover lifetime across layout tiers; programmatic resize treated as a user move; assembled titlebar seam and auxiliary placement remain unverified. Source and three follow-ups preserved on their branch and backup/batch22-window-followups-8e493202a. No completion claim."
     at = "2026-11-13T22:45:00Z"
+# <<< commandem roadmap <<<
