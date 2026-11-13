@@ -1026,6 +1026,9 @@ struct CommandemApp: App {
                     // running stale code; surface it at launch, not only on
                     // the next activation.
                     AppUpdateWatch.recheckHookBuild(model)
+                    // Per-account usage for the footer menu and Home: read
+                    // from caches on a timer and on activation, never on a click.
+                    AccountUsageStore.shared.start { model.commandemPath }
                     // App-wide progress watcher (phase 322): completion
                     // follow-up + a periodic FREE status ping on the
                     // AutoContinue cadence, independent of any open pane.
