@@ -866,7 +866,7 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 				Action:  "queue --receipts",
 				Created: r.EndedAt,
 				Node:    r.Node,
-				Notify:  !r.EndedAt.IsZero() && !r.EndedAt.Before(cutoff) && notifications.ClassifyFailedRun(r.Kind),
+				Notify:  notifications.ClassifyFailedRun(r.Kind), // stale rows were skipped above; a remote run may report no end time
 				Episode: notifications.EpisodeKey(notifications.KindRun, r.Project, r.RunID),
 			})
 		case agents.Killed:
