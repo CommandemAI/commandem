@@ -1,0 +1,222 @@
+package runcapture
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+)
+
+// importPack runs the trusted import of the captured pack into the quarantine
+// and validates the claimed tree. index-pack --strict refuses .git/.GIT and
+// friends, bad modes, a symlinked .gitmodules and an option-like url; the
+// validator refuses what index-pack accepts: a gitlink the base lacks or
+// changed, a .gitmodules differing from the base, case-fold duplicate paths in
+// one tree, and a claimed id that is not a tree.
+func importPack(ctx context.Context, tq *trusted, in Input, packPath, claimed string) error {
+	if len(claimed) != 40 && len(claimed) != 64 {
+		return fmt.Errorf("%w: the claimed tree id %q is not an object id", ErrInvalidCapture, claimed)
+	}
+	f, err := os.Open(packPath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := tq.run(ctx, f, "index-pack", "--strict", fmt.Sprintf("--max-input-size=%d", in.MaxPackBytes), "--stdin"); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidCapture, err)
+	}
+	return validateTree(ctx, tq, in.Base, claimed, false)
+}
+
+// validateTree is the post-index-pack validator. allowGitmodules lifts only the
+// .gitmodules rule.
+func validateTree(ctx context.Context, tq *trusted, base, tree string, allowGitmodules bool) error {
+	if typ, err := tq.line(ctx, "cat-file", "-t", tree); err != nil || typ != "tree" {
+		return fmt.Errorf("%w: the claimed id is not a tree (%q %v)", ErrInvalidCapture, typ, err)
+	}
+	baseLinks := map[string]string{}
+	if out, err := tq.run(ctx, nil, "ls-tree", "-r", base); err == nil {
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "160000 ") {
+				f := strings.Fields(l[:strings.Index(l, "\t")])
+				baseLinks[l[strings.Index(l, "\t")+1:]] = f[2]
+			}
+		}
+	}
+	out, err := tq.run(ctx, nil, "ls-tree", "-r", "-t", tree)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidCapture, err)
+	}
+	seen := map[string]string{} // lower-cased full path -> original
+	for _, l := range strings.Split(out, "\n") {
+		if l == "" {
+			continue
+		}
+		tab := strings.Index(l, "\t")
+		f := strings.Fields(l[:tab])
+		mode, typ, id, p := f[0], f[1], f[2], l[tab+1:]
+		switch mode {
+		case "100644", "100755", "120000", "040000":
+		case "160000":
+			if b, ok := baseLinks[p]; !ok || b != id {
+				return fmt.Errorf("%w: gitlink %s is new or changed against the base", ErrInvalidCapture, p)
+			}
+		default:
+			return fmt.Errorf("%w: %s has the disallowed mode %s", ErrInvalidCapture, p, mode)
+		}
+		_ = typ
+		key := strings.ToLower(p)
+		if prev, dup := seen[key]; dup && prev != p {
+			return fmt.Errorf("%w: %q and %q differ only in case (a collision on a case-insensitive filesystem)", ErrInvalidCapture, prev, p)
+		}
+		seen[key] = p
+	}
+	if !allowGitmodules {
+		cur, e1 := tq.line(ctx, "rev-parse", "--verify", "-q", tree+":.gitmodules")
+		was, e2 := tq.line(ctx, "rev-parse", "--verify", "-q", base+"^{tree}:.gitmodules")
+		if (e1 == nil) != (e2 == nil) || (e1 == nil && cur != was) {
+			return fmt.Errorf("%w: .gitmodules differs from the base", ErrInvalidCapture)
+		}
+	}
+	return nil
+}
+
+// chooseParent decides whether the agent's own commits are kept as history.
+// Kept only when the branch head descends from Base, every commit in
+// Base..head has exactly one parent, NONE of them is reachable from any other
+// ref (linear-from-base alone accepted the owner's unmerged branch in the
+// probe), and every such commit's tree validates. Otherwise the capture is one
+// commit on Base and the verdict says why.
+func chooseParent(ctx context.Context, tg *trusted, in Input, head string) (string, HistoryVerdict) {
+	if head == in.Base {
+		return in.Base, HistoryVerdict{Reason: "the run branch is at the base"}
+	}
+	no := func(why string) (string, HistoryVerdict) { return in.Base, HistoryVerdict{Reason: why} }
+	if !in.KeepHistory {
+		return no("history was not requested")
+	}
+	if _, err := tg.run(ctx, nil, "merge-base", "--is-ancestor", in.Base, head); err != nil {
+		return no("the branch head does not descend from the recorded base")
+	}
+	out, err := tg.run(ctx, nil, "rev-list", "--parents", in.Base+".."+head)
+	if err != nil {
+		return no("cannot list the branch commits")
+	}
+	var commits []string
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		if l == "" {
+			continue
+		}
+		f := strings.Fields(l)
+		if len(f) != 2 {
+			return no("the branch history is not linear (a commit has " + fmt.Sprint(len(f)-1) + " parents)")
+		}
+		commits = append(commits, f[0])
+	}
+	if len(commits) == 0 || len(commits) > 200 {
+		return no("no commits, or more than 200")
+	}
+	// "New" = not reachable from the base or from any ref other than the run
+	// branch. Worktree HEADs are deliberately NOT used (rev-list --all includes
+	// the linked worktree's own HEAD, which is the run branch).
+	refs, err := tg.run(ctx, nil, "for-each-ref", "--format=%(objectname) %(refname)")
+	if err != nil {
+		return no("cannot list refs")
+	}
+	var stdin strings.Builder
+	stdin.WriteString(head + "\n^" + in.Base + "\n")
+	for _, l := range strings.Split(strings.TrimSpace(refs), "\n") {
+		f := strings.Fields(l)
+		if len(f) == 2 && f[1] != "refs/heads/"+in.Branch {
+			stdin.WriteString("^" + f[0] + "\n")
+		}
+	}
+	newOut, err := tg.run(ctx, strings.NewReader(stdin.String()), "rev-list", "--stdin")
+	if err != nil {
+		return no("cannot check whether the commits are new")
+	}
+	if n := len(strings.Fields(newOut)); n != len(commits) {
+		return no("some commits are already reachable from another ref in your repository")
+	}
+	for _, c := range commits {
+		tree, err := tg.line(ctx, "rev-parse", "--verify", "-q", c+"^{tree}")
+		if err != nil || validateTree(ctx, tg, in.Base, tree, false) != nil {
+			return no("a commit's tree failed validation")
+		}
+	}
+	return head, HistoryVerdict{Kept: true, Commits: len(commits), Reason: "linear from the base, all commits new (author identity is the agent's, as written)"}
+}
+
+// migrate moves the quarantine's objects into the primary's object store.
+func migrate(Q, common string) error {
+	objs := filepath.Join(common, "objects")
+	packs, _ := filepath.Glob(filepath.Join(Q, "pack", "*"))
+	for _, p := range packs {
+		if err := os.MkdirAll(filepath.Join(objs, "pack"), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(p, filepath.Join(objs, "pack", filepath.Base(p))); err != nil {
+			return err
+		}
+	}
+	return filepath.Walk(Q, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(Q, p)
+		if strings.HasPrefix(rel, "pack"+string(os.PathSeparator)) || strings.HasPrefix(rel, "info"+string(os.PathSeparator)) {
+			return nil
+		}
+		dst := filepath.Join(objs, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if _, e := os.Stat(dst); e == nil {
+			return nil
+		}
+		return os.Rename(p, dst)
+	})
+}
+
+// importLFS copies the LFS objects the confined capture produced into the
+// primary's lfs store after verifying each is named by the sha256 of its
+// content. Best effort: a pointer without its object is the same state as a
+// pointer the owner never pushed.
+func importLFS(S, common string) {
+	root := filepath.Join(S, "git", "lfs", "objects")
+	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		oid := info.Name()
+		f, e := os.Open(p)
+		if e != nil {
+			return nil
+		}
+		defer f.Close()
+		h := sha256.New()
+		if _, e := io.Copy(h, f); e != nil || hex.EncodeToString(h.Sum(nil)) != oid || len(oid) != 64 {
+			return nil
+		}
+		dst := filepath.Join(common, "lfs", "objects", oid[:2], oid[2:4], oid)
+		if _, e := os.Stat(dst); e == nil {
+			return nil
+		}
+		if e := os.MkdirAll(path.Dir(filepath.ToSlash(dst)), 0o755); e != nil {
+			return nil
+		}
+		_, _ = f.Seek(0, io.SeekStart)
+		out, e := os.Create(dst)
+		if e != nil {
+			return nil
+		}
+		_, _ = io.Copy(out, f)
+		_ = out.Close()
+		return nil
+	})
+}
