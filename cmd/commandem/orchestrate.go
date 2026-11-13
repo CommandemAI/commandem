@@ -191,7 +191,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
-	missionChoice, missionErr := resolveMissionChoice(cmd, *cfg, "orchestrate")
+	missionChoice, missionErr := resolveMissionChoiceWarn(cmd, *cfg, "orchestrate", execute)
 	if missionErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", missionErr)
 		return 2
@@ -888,7 +888,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
-	missionID, missionBasis, berr := multiMissionBasis(missionRef, o.noMission, "orchestrate")
+	missionID, missionBasis, berr := multiMissionBasis(missionRef, o.noMission, "orchestrate", o.execute)
 	if berr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", berr)
 		return 2

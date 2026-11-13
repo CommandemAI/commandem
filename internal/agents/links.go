@@ -63,7 +63,7 @@ func prepareRunLinks(r *AgentRun) {
 	if r.BaseProject != "" || r.Node != "" || isTerminalPhase(r.Phase) {
 		return
 	}
-	b := workbench.ResolveBase(r.Project)
+	b := resolveBaseFor(r.Project)
 	r.BaseProject, r.Worktree, r.BaseBasis = b.Project, b.Worktree, b.Basis
 	if r.StartCommit == "" {
 		r.StartCommit = b.HeadCommit
@@ -233,7 +233,7 @@ func stampReceipt(r *Receipt) {
 		r.MissionID = missionIDFromRef(r.MissionRef)
 	}
 	if r.BaseProject == "" && r.Project != "" {
-		b := workbench.ResolveBase(r.Project)
+		b := resolveBaseFor(r.Project)
 		r.BaseProject = b.Project
 		if r.Worktree == "" {
 			r.Worktree = b.Worktree
@@ -247,4 +247,14 @@ func loadRunForReceipt(runID string) *AgentRun {
 		return nil
 	}
 	return st.GetRun(runID)
+}
+
+// resolveBaseFor uses git unless this is the private demo, which forbids any
+// external process (its sentinel git fails the run); there the registry and the
+// name rule decide.
+func resolveBaseFor(project string) workbench.Base {
+	if os.Getenv("COMMANDEM_PRIVATE_DEMO") == "1" {
+		return workbench.ResolveBaseNoGit(project)
+	}
+	return workbench.ResolveBase(project)
 }
