@@ -1,13 +1,18 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 // Local media in the settled transcript (owner-approved 2026-11-13): a Markdown
-// image whose target is a file INSIDE the chat's project.
+// image, and a video poster, whose target is a file INSIDE the chat's project.
 //
 // Affordance ledger. The document stays one text view: each picture is one
 // attachment character plus a caption paragraph, no composed row.
 // - A local in-project image: a thumbnail, alt text as caption, double-click
 //   opens the original in the image pane (as a tool image does).
+// - A local in-project mp4/mov/m4v, as a Markdown image or a file link alone
+//   on its line: one poster frame with a play glyph; the caption's file name
+//   is a file link (click, Open With, per-kind default all apply), and a
+//   double-click on the poster opens through the same route. No playback.
 // - A remote http(s) image: a link labelled with the alt text. NEVER fetched.
 // - A data: URL, a path outside the project, a symlink that leaves it, a
 //   missing file: the textual `[image: alt]` the document always printed.
@@ -19,14 +24,16 @@ import SwiftUI
 // heights do not change when it arrives.
 enum TranscriptMedia {
     static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "heic", "heif", "webp", "bmp", "tiff", "tif"]
+    static let videoExtensions: Set<String> = ["mp4", "mov", "m4v"]
     /// The per-message image cap the tool images use.
     static let imagesPerMessage = 4
+    static let postersPerMessage = 2
     /// The largest box a picture is drawn in (the tool-image thumbnail box).
     static let maximumBox = NSSize(width: 320, height: 200)
     /// Reserved until a picture's own size is known: 16:9 at full width.
     static let reservedBox = NSSize(width: 320, height: 180)
 
-    enum Kind: Equatable { case image }
+    enum Kind: Equatable { case image, video }
 
     /// A regular file inside the project, with the facts one stat gives.
     struct LocalFile: Equatable {
@@ -98,7 +105,7 @@ enum TranscriptMedia {
         return .local(file)
     }
 
-    /// `path` as a regular image file inside `root`, or nil.
+    /// `path` as a regular image or video file inside `root`, or nil.
     ///
     /// Confinement is the helper the file links use (`FileLinkOpen.relativePath`:
     /// both ends standardized, so `..` cannot climb out), applied twice: to
@@ -113,6 +120,7 @@ enum TranscriptMedia {
         let ext = (real as NSString).pathExtension.lowercased()
         let kind: Kind
         if imageExtensions.contains(ext) { kind = .image }
+        else if videoExtensions.contains(ext) { kind = .video }
         else { return nil }
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: real),
               (attrs[.type] as? FileAttributeType) == .typeRegular else { return nil }
@@ -128,7 +136,7 @@ enum TranscriptMedia {
         /// The decoded thumbnail's pixel size (aspect is what matters).
         var size: NSSize?
         var duration: Double?
-        /// Decoding failed: the reference keeps its textual fallback.
+        /// Decoding failed: an image keeps `[image: alt]`, a video its link.
         var failed = false
     }
 
@@ -182,6 +190,7 @@ enum TranscriptMedia {
         func install(_ picture: NSImage?, facts: Facts?) {
             let overlay: TranscriptImage.Overlay
             if facts?.failed == true { overlay = .unavailable }
+            else if kind == .video { overlay = .play(duration: facts?.duration.map(TranscriptMedia.clock)) }
             else { overlay = .none }
             image = TranscriptImage.framed(picture, box: box, frame: look, overlay: overlay)
             settled = picture != nil || facts?.failed == true
@@ -236,8 +245,8 @@ enum TranscriptMedia {
         for file in files { start(file) }
     }
 
-    /// One load at a time, off the main thread: a transcript full of pictures
-    /// must not start a decoder per picture at once.
+    /// One load at a time, off the main thread: a transcript full of videos
+    /// must not start a decoder per poster at once.
     private static func start(_ file: LocalFile) {
         lock.lock()
         loadsStarted += 1
@@ -274,7 +283,31 @@ enum TranscriptMedia {
         switch file.kind {
         case .image:
             return TranscriptImage.decode(file.url).map { ($0, nil) }
+        case .video:
+            return await poster(for: file.url)
         }
+    }
+
+    /// One frame of a video, about a second in, or the first frame the decoder
+    /// can give. AVFoundation only: no playback, no audio, no new dependency.
+    static func poster(for url: URL) async -> (picture: NSImage, duration: Double?)? {
+        let asset = AVURLAsset(url: url)
+        var seconds: Double?
+        if let duration = try? await asset.load(.duration) {
+            let s = CMTimeGetSeconds(duration)
+            if s.isFinite, s > 0 { seconds = s }
+        }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: TranscriptImage.maxPixelSize, height: TranscriptImage.maxPixelSize)
+        let first = CMTime(seconds: min(1, (seconds ?? 2) / 2), preferredTimescale: 600)
+        for time in [first, .zero] {
+            if let frame = try? await generator.image(at: time) {
+                let cg = frame.image
+                return (NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), seconds)
+            }
+        }
+        return nil
     }
 
     /// Harness and test helper: load one file now and wait for it, so a
@@ -307,6 +340,12 @@ enum TranscriptMedia {
 
     // MARK: Document building
 
+    static func clock(_ seconds: Double) -> String {
+        let total = max(0, Int(seconds.rounded()))
+        let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
     static func humanSize(_ bytes: Int) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(max(0, bytes)), countStyle: .file)
     }
@@ -324,7 +363,12 @@ enum TranscriptMedia {
     /// attachments, and whose key cannot see a file appear or change).
     static func mayHoldMedia(_ text: String, style: TranscriptDoc.Style) -> Bool {
         guard style.mediaRoot != nil else { return false }
-        return text.contains("![")
+        return text.contains("![") || mayHoldVideoLink(text)
+    }
+
+    private static func mayHoldVideoLink(_ text: String) -> Bool {
+        guard text.contains("](") else { return false }
+        return videoExtensions.contains { text.range(of: "." + $0, options: .caseInsensitive) != nil }
     }
 
     private static func picture(_ file: LocalFile, caption: NSAttributedString,
@@ -335,6 +379,37 @@ enum TranscriptMedia {
         attachment.install(cached, facts: known)
         if cached == nil, known?.failed != true { request(file, for: attachment) }
         return TranscriptImage.block(attachment, caption: caption, frame: look)
+    }
+
+    /// A file link line: the name is the link, the size follows in meta.
+    private static func fileLine(_ file: LocalFile, facts: Facts?, look: TranscriptImage.Frame,
+                                 font: NSFont) -> NSMutableAttributedString {
+        let line = NSMutableAttributedString(string: String(file.url.lastPathComponent.prefix(80)), attributes: [
+            .font: font, .foregroundColor: NSColor.linkColor, .link: file.url,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ])
+        var tail = ""
+        if let duration = facts?.duration { tail += " · " + clock(duration) }
+        tail += " · " + humanSize(file.size)
+        line.append(NSAttributedString(string: tail, attributes: [.font: font, .foregroundColor: look.captionColor]))
+        return line
+    }
+
+    private static func appendVideo(_ file: LocalFile, into out: NSMutableAttributedString,
+                                    style: TranscriptDoc.Style) {
+        let look = TranscriptImage.Frame(style: style)
+        let known = knownFacts(file.key)
+        // Over the cap, or a file the decoder already refused: a labelled
+        // file link, no poster.
+        if count(.video, in: out) >= postersPerMessage || known?.failed == true {
+            let line = fileLine(file, facts: known, look: look, font: style.body)
+            line.append(NSAttributedString(string: "\n"))
+            line.addAttribute(.paragraphStyle, value: TranscriptDoc.para(spacing: 7),
+                              range: NSRange(location: 0, length: line.length))
+            out.append(line)
+            return
+        }
+        out.append(picture(file, caption: fileLine(file, facts: known, look: look, font: look.captionFont), look: look))
     }
 
     /// `case .image(alt, src)`. False = keep the textual `[image: alt]`.
@@ -356,6 +431,9 @@ enum TranscriptMedia {
             return true
         case .local(let file):
             switch file.kind {
+            case .video:
+                appendVideo(file, into: out, style: style)
+                return true
             case .image:
                 guard count(.image, in: out) < imagesPerMessage, knownFacts(file.key)?.failed != true else { return false }
                 let look = TranscriptImage.Frame(style: style)
@@ -367,6 +445,71 @@ enum TranscriptMedia {
                 return true
             }
         }
+    }
+
+    /// `[label](target)` and nothing else on the line.
+    static func soloLink(_ line: String) -> (label: String, target: String)? {
+        let s = line.trimmingCharacters(in: .whitespaces)
+        guard s.hasPrefix("["), s.hasSuffix(")"), let close = s.range(of: "](") else { return nil }
+        let label = String(s[s.index(after: s.startIndex)..<close.lowerBound])
+        var target = String(s[close.upperBound..<s.index(before: s.endIndex)])
+        guard !label.contains("]"), !target.contains(")"), !target.contains("](") else { return nil }
+        if let space = target.firstIndex(of: " ") { target = String(target[..<space]) }
+        return target.isEmpty ? nil : (label, target)
+    }
+
+    /// A prose block in which a file link ALONE ON ITS LINE targets a local
+    /// in-project video: that line becomes a poster, the rest stays prose.
+    /// False (the usual case) = the caller renders the block as it always did.
+    /// A remote video URL never matches, so it stays a plain link.
+    static func appendProse(_ s: String, into out: NSMutableAttributedString,
+                            style: TranscriptDoc.Style, message: UUID?) -> Bool {
+        guard style.mediaRoot != nil, mayHoldVideoLink(s) else { return false }
+        enum Part { case text(String), video(LocalFile) }
+        var parts: [Part] = []
+        var pending: [String] = []
+        var found = false
+        for line in s.components(separatedBy: "\n") {
+            if let link = soloLink(line), case .local(let file) = resolve(link.target, root: style.mediaRoot),
+               file.kind == .video {
+                if !pending.isEmpty { parts.append(.text(pending.joined(separator: "\n"))); pending = [] }
+                parts.append(.video(file))
+                found = true
+            } else {
+                pending.append(line)
+            }
+        }
+        guard found else { return false }
+        if !pending.isEmpty { parts.append(.text(pending.joined(separator: "\n"))) }
+        for part in parts {
+            switch part {
+            case .text(let text):
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    TranscriptDoc.appendMarkdown(text, into: out, style: style, message: message)
+                }
+            case .video(let file):
+                appendVideo(file, into: out, style: style)
+            }
+        }
+        return true
+    }
+
+    // MARK: Opening a video
+
+    /// The video when `range` is exactly one poster attachment (what a
+    /// double-click on it leaves selected).
+    static func video(selected range: NSRange, in text: NSAttributedString) -> URL? {
+        guard range.length == 1, range.location < text.length,
+              let attachment = text.attribute(.attachment, at: range.location, effectiveRange: nil) as? Attachment,
+              attachment.kind == .video else { return nil }
+        return attachment.url
+    }
+
+    /// Through LinkOpen, so Open With and the per-kind default apply. Never
+    /// plays in place.
+    @MainActor
+    static func openVideo(_ url: URL, route: LinkOpen.Route?) {
+        if let route { route.openFile(url.path, nil) } else { LinkOpen.open(url) }
     }
 
     /// The chat pane's project directory, for the transcript environment.
