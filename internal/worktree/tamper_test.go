@@ -179,3 +179,32 @@ func TestCommitLeavesLegitimateMainAdvanceAlone(t *testing.T) {
 		t.Errorf("legitimate advance was undone")
 	}
 }
+
+// S1 (second audit): the run may write `ref: refs/heads/<main>` into its OWN
+// branch ref. HEAD and commondir stay byte-identical, so Verify passed, and a
+// plain `git commit` then followed the symref and advanced main.
+func TestCommitDoesNotFollowASymbolicRunBranchOntoMain(t *testing.T) {
+	repo := initRepo(t)
+	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
+	was := gitIn(t, repo, "rev-parse", main)
+	w, err := Create(repo, "s1", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("agent work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	common := gitIn(t, w.Dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	own := filepath.Join(common, "refs", "heads", filepath.FromSlash(w.Branch))
+	if err := os.WriteFile(own, []byte("ref: refs/heads/"+main+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.Commit("capture")
+	if got := gitIn(t, repo, "rev-parse", main); got != was {
+		t.Fatalf("the capture commit advanced %s through a symbolic run branch: %s -> %s", main, was, got)
+	}
+	if !errors.Is(err, ErrTampered) {
+		t.Fatalf("a symbolic run branch must be refused with ErrTampered, got %v", err)
+	}
+}
