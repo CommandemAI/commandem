@@ -215,7 +215,7 @@ miss.
   (cmd/commandem/gatecmd.go), and `--verify` is required for non-claude
   engines, so for a gated run the kernel sandbox bounds the agent's own tools
   only, not its tests. Wrapping the gate in the same seatbelt profile is not
-  done. (2) A path outside both $TMPDIR and /tmp that the user can write (for
+  done. The persona fixes are partial: a declared `url` MCP server is started even if it was never in the owner's ambient config (the project persona file is agent-writable; gating on the ambient config is not built), gemini's MCP name limit still applies only when the persona also limits tools, and a deleted project persona file is refused only after that slug resolved from the project once on this machine. (2) A path outside both $TMPDIR and /tmp that the user can write (for
   example the home directory) is NOT excluded by these keys: workspace-write
   still blocks it only because codex roots writes at the workspace plus the
   roots above; the `codex sandbox` run showed home paths denied, but a real

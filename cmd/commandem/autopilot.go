@@ -499,7 +499,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		if turnAgent.Name() == "goose" {
 			fmt.Fprintln(os.Stderr, "commandem: "+gooseSandboxNotice(maxTurns))
 		} else {
-			fmt.Fprintf(os.Stderr, "commandem: --agent %s: running under the agent's native sandbox (mode %s); the claude tool floor does not apply here, --verify is the gate. Budget cap is advisory (the agent may report no cost); --max-turns=%d is the operative cap.\n",
+			fmt.Fprintf(os.Stderr, "commandem: --agent %s: running under the agent's native sandbox (mode %s); the claude tool floor does not apply here, --verify is the gate and it runs agent-written code OUTSIDE this sandbox. Budget cap is advisory (the agent may report no cost); --max-turns=%d is the operative cap.\n",
 				turnAgent.Name(), agents.UnattendedAgentMode, maxTurns)
 		}
 	}

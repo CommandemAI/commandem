@@ -21,9 +21,11 @@ func mcpNames(def agentdef.Definition) []string {
 
 // claudeMCPConfig builds the --mcp-config JSON from the persona's declared MCP
 // servers: a url server as a remote entry, the Commandem server as a stdio
-// entry. A declaration with neither has no launch spec and is dropped
-// (fail closed), so a persona that declares servers can only ever narrow the
-// ambient set, never widen it.
+// entry. Declared servers are the ONLY servers the chat runs (the ambient set
+// is not inherited), but they are ADDITIVE in one respect: a declared `url`
+// server is started even if it was never in the owner's ambient config, and a
+// project persona file is agent-writable. Gating that on the ambient config is
+// not built (docs/known-limitations.md).
 func claudeMCPConfig(def agentdef.Definition) string {
 	servers := map[string]any{}
 	for _, s := range def.MCPServers {
