@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"os"
 	"os/exec"
 	"time"
@@ -92,6 +93,7 @@ func acpCustomCommand(profile acpagent.Profile) func(ctx context.Context, opts C
 			}
 			cmd := exec.CommandContext(ctx, name, args...)
 			cmd.Dir = opts.WorkingDir
+			worktree.MarkConfined(opts.WorkingDir)
 			px := "http://" + proxy.Addr()
 			cmd.Env = append(env,
 				"HTTPS_PROXY="+px, "HTTP_PROXY="+px, "ALL_PROXY="+px,

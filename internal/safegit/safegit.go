@@ -20,9 +20,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/sandbox"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 )
@@ -35,6 +37,9 @@ var ErrTampered = errors.New("worktree git plumbing changed during the run")
 type Pinned interface {
 	Verify() error
 	PinEnv() []string
+	// ConfineRoots is non-nil when the run was sandboxed: git then runs inside
+	// a seatbelt profile that can write only these roots.
+	ConfineRoots() []string
 }
 
 var (
@@ -132,12 +137,37 @@ func build(ctx context.Context, dir string, hooks bool, args []string) *exec.Cmd
 			return cmd
 		}
 		cmd.Env = append(cmd.Env, p.PinEnv()...)
+		if roots := p.ConfineRoots(); roots != nil {
+			if err := Confine(cmd, roots); err != nil {
+				cmd.Err = err
+			}
+		}
 		return cmd
 	}
 	if err := CheckLinked(dir); err != nil {
 		cmd.Err = err
 	}
 	return cmd
+}
+
+// Confine rewrites cmd (a `git ...` command) to run under the seatbelt profile
+// that confines writes to roots and network to loopback. On a platform with no
+// seatbelt it leaves cmd alone (the remaining hardening applies); on macOS a
+// missing wrapper is an error, so the capture is refused rather than run
+// unconfined.
+func Confine(cmd *exec.Cmd, roots []string) error {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	if !sandbox.Available() {
+		return errors.New("the run was sandboxed but the seatbelt wrapper is unavailable: refusing to run git on its tree unconfined")
+	}
+	name, args, ok := sandbox.WrapConfined("git", cmd.Args[1:], roots)
+	if !ok {
+		return errors.New("could not confine git for a sandboxed run: refusing to run it unconfined")
+	}
+	cmd.Path, cmd.Args = name, append([]string{name}, args...)
+	return nil
 }
 
 // Output runs Command and returns stdout.

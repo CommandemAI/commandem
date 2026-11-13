@@ -58,6 +58,10 @@ type Worktree struct {
 	nestedAt  time.Time
 	nestedErr error
 
+	// confined: the run executed under a kernel sandbox, so every git command
+	// on this tree runs inside a seatbelt profile with the same writable roots.
+	confined bool
+
 	// changes is the advisory ref record of the last CheckRefs.
 	changes []RefChange
 
@@ -441,6 +445,11 @@ func (w *Worktree) scanNested() error {
 func (w *Worktree) pgit(args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", w.Dir}, args...)...)
 	cmd.Env = append(append(safegit.CleanEnv(), safegit.OverrideEnv(false)...), w.PinEnv()...)
+	if roots := w.ConfineRoots(); roots != nil {
+		if err := safegit.Confine(cmd, roots); err != nil {
+			return "", err
+		}
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -699,4 +708,40 @@ func (w *Worktree) recordTip() {
 	tipMu.Lock()
 	tips[w.Branch] = strings.TrimSpace(out)
 	tipMu.Unlock()
+}
+
+// MarkConfined records that the run in dir executes under a kernel sandbox
+// (codex workspace-write, autopilot --sandbox, a confined ACP engine). From
+// then on EVERY git command on that tree (the capture commit and the
+// between-turn status, diff and checkout calls) runs inside a seatbelt profile
+// with the run's writable roots and loopback-only network, so a filter,
+// textconv or merge driver that does execute is confined exactly like the
+// agent was. On a platform with no seatbelt wrapper the commands run with the
+// remaining hardening only (refusing would disable codex runs on Linux).
+func MarkConfined(dir string) {
+	if w, _ := safegit.Lookup(dir).(*Worktree); w != nil {
+		w.confined = true
+	}
+}
+
+// ConfineRoots is the writable set for a confined git command: the worktree,
+// its gitdir, the shared object store and the run branch's own ref and reflog
+// directories. Nil when the run was not sandboxed.
+func (w *Worktree) ConfineRoots() []string {
+	if !w.confined || !w.pin.recorded {
+		return nil
+	}
+	refDir := filepath.Dir(filepath.FromSlash(w.Branch))
+	return []string{
+		w.Dir, w.pin.gitdir,
+		filepath.Join(w.pin.common, "objects"),
+		filepath.Join(w.pin.common, "refs", "heads", refDir),
+		filepath.Join(w.pin.common, "logs", "refs", "heads", refDir),
+	}
+}
+
+// IsConfined reports whether MarkConfined was called for the run tree at dir.
+func IsConfined(dir string) bool {
+	w, _ := safegit.Lookup(dir).(*Worktree)
+	return w != nil && w.confined
 }

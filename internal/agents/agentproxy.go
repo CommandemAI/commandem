@@ -1482,6 +1482,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check",
 			"-c", "model_reasoning_summary=detailed"}
 		if codexSandbox(mode) == "workspace-write" {
+			worktree.MarkConfined(workingDir) // capture git runs in the same kind of profile
 			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)
 		}
@@ -1501,6 +1502,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode),
 			"-c", "model_reasoning_summary=detailed"}
 		if codexSandbox(mode) == "workspace-write" {
+			worktree.MarkConfined(workingDir) // capture git runs in the same kind of profile
 			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)
 		}
