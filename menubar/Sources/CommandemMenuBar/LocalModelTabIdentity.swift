@@ -10,10 +10,18 @@ struct LocalModelTabIdentity: Equatable, Sendable {
 
     var title: String { model ?? "Local (no model)" }
     var tooltip: String {
+        if let model {
+            guard let server else {
+                return "Local model · \(model) · server unknown · \(tier ?? "unknown") tier. Server details are not yet available from the local catalog."
+            }
+            if serverUnavailable {
+                return "Local model · \(model) · server availability unknown · \(tier ?? "unknown") tier. Last catalog: the local model server was unreachable at \(server). Refresh models to update server details."
+            }
+            return "Local model · \(model) · served by \(server) · \(tier ?? "unknown") tier"
+        }
         guard let server else { return "Local (no model). No local server is known. Choose a server in Agents & Models settings." }
         if serverUnavailable { return "Local (no model). Last catalog: the local model server is unreachable at \(server). Refresh models after starting it." }
-        guard let model else { return "Local (no model). No local model is selected or available on \(server)." }
-        return "Local model · \(model) · served by \(server) · \(tier ?? "unknown") tier"
+        return "Local (no model). No local model is selected or available on \(server)."
     }
     var pickerSubtitle: String? {
         guard let model, let server else { return nil }
@@ -71,9 +79,15 @@ final class LocalModelTabCache: @unchecked Sendable {
         let snapshot = catalog
         let last = namespace.flatMap { reported[Data($0.utf8)] }
         lock.unlock()
-        let selected = Self.token(actual) ?? last ?? Self.token(configured) ?? snapshot.defaultModel
-        return LocalModelTabIdentity(model: snapshot.server == nil || !snapshot.hasModels ? nil : selected,
-                                     server: snapshot.server, tier: selected.flatMap { snapshot.tiers[$0] },
+        // A received turn identifies its model even before catalog discovery,
+        // or after a stale catalog reported an unreachable server. Configuration
+        // alone still needs a usable catalog before it can name a model.
+        let observed = Self.token(actual) ?? last
+        let selected = observed ?? Self.token(configured) ?? snapshot.defaultModel
+        let model = observed ?? (snapshot.server != nil && snapshot.hasModels ? selected : nil)
+        return LocalModelTabIdentity(model: model,
+                                     server: snapshot.server,
+                                     tier: snapshot.hasModels ? model.flatMap { snapshot.tiers[$0] } : nil,
                                      serverUnavailable: snapshot.serverUnavailable)
     }
 
