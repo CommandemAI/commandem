@@ -13,7 +13,8 @@ import SwiftUI
 //   on its line: one poster frame with a play glyph; the caption's file name
 //   is a file link (click, Open With, per-kind default all apply), and a
 //   double-click on the poster opens through the same route. No playback.
-// - A remote http(s) image: a link labelled with the alt text. NEVER fetched.
+// - A remote http(s) image: a link labelled with the alt text. NEVER fetched,
+//   in the document and in the SwiftUI live tail alike (MarkdownImageView).
 // - A data: URL, a path outside the project, a symlink that leaves it, a
 //   missing file: the textual `[image: alt]` the document always printed.
 //
@@ -208,7 +209,10 @@ enum TranscriptMedia {
 
     private final class Waiter {
         weak var attachment: Attachment?
-        init(_ attachment: Attachment) { self.attachment = attachment }
+        /// A SwiftUI row waiting for the same picture (the live tail).
+        let done: ((NSImage?) -> Void)?
+        init(_ attachment: Attachment) { self.attachment = attachment; done = nil }
+        init(done: @escaping (NSImage?) -> Void) { self.done = done }
     }
     private static var waiting: [TranscriptImage.Key: [Waiter]] = [:]
     private static var chain: Task<Void, Never>?
@@ -221,13 +225,17 @@ enum TranscriptMedia {
     nonisolated(unsafe) static var loadsStarted = 0
 
     private static func request(_ file: LocalFile, for attachment: Attachment) {
+        request(file, waiter: Waiter(attachment))
+    }
+
+    private static func request(_ file: LocalFile, waiter: Waiter) {
         lock.lock()
         if waiting[file.key] != nil {
-            waiting[file.key]?.append(Waiter(attachment))
+            waiting[file.key]?.append(waiter)
             lock.unlock()
             return
         }
-        waiting[file.key] = [Waiter(attachment)]
+        waiting[file.key] = [waiter]
         if holdsLoadsForTesting {
             held.append(file)
             lock.unlock()
@@ -269,6 +277,7 @@ enum TranscriptMedia {
                 let waiters = waiting.removeValue(forKey: file.key) ?? []
                 lock.unlock()
                 for waiter in waiters {
+                    if let done = waiter.done { done(loaded?.picture); continue }
                     guard let attachment = waiter.attachment else { continue }
                     attachment.install(loaded?.picture, facts: facts)
                     NotificationCenter.default.post(name: didInstall, object: attachment)
@@ -330,6 +339,57 @@ enum TranscriptMedia {
             done.signal()
         }
         done.wait()
+    }
+
+    // MARK: A picture for a SwiftUI row (the live tail, a document preview)
+
+    /// What a Markdown image reference shows in a SwiftUI row, decided from
+    /// the text alone: no file is touched and nothing is fetched.
+    enum RowPresentation: Equatable {
+        /// A remote image: a link labelled with the alt text. NEVER fetched.
+        case link(label: String, url: URL)
+        /// A path that may be a file in the project; `rowPicture` decides.
+        case local
+        /// A data: URL, another scheme, or a surface with no media root.
+        case text
+    }
+
+    static func rowPresentation(alt: String, src: String, root: String?) -> RowPresentation {
+        let raw = src.trimmingCharacters(in: .whitespaces)
+        let lower = raw.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            guard let url = URL(string: raw), let host = url.host, !host.isEmpty else { return .text }
+            return .link(label: alt.isEmpty ? host : alt, url: url)
+        }
+        guard let root, !root.isEmpty, !raw.isEmpty else { return .text }
+        if hasScheme(raw), !lower.hasPrefix("file:") { return .text }
+        return .local
+    }
+
+    /// A relative reference in a document that has its own folder (the Files
+    /// preview) is resolved against that folder; confinement to the root
+    /// still applies afterwards.
+    private static func rowPath(_ src: String, base: URL?) -> String {
+        let raw = src.trimmingCharacters(in: .whitespaces)
+        guard let base, !raw.hasPrefix("/"), !raw.hasPrefix("~"), !hasScheme(raw) else { return src }
+        return base.path + "/" + raw
+    }
+
+    /// The thumbnail for a local in-project image named by a SwiftUI row, or
+    /// nil (outside the project, not an image, undecodable). The path checks
+    /// and the decode both run off the caller's actor, and the picture comes
+    /// from, and lands in, the cache the settled document uses: a message
+    /// that leaves the live tail finds its picture already there.
+    static func rowPicture(src: String, base: URL?, root: String?) async -> NSImage? {
+        guard rowPresentation(alt: "", src: src, root: root) == .local, let root else { return nil }
+        let path = rowPath(src, base: base)
+        let source = await Task.detached(priority: .utility) { resolve(path, root: root) }.value
+        guard case .local(let file) = source, file.kind == .image else { return nil }
+        if let hit = TranscriptImage.cached(file.key) { return hit }
+        if knownFacts(file.key)?.failed == true { return nil }
+        return await withCheckedContinuation { waiting in
+            request(file, waiter: Waiter(done: { waiting.resume(returning: $0) }))
+        }
     }
 
     static func resetForTesting() {
