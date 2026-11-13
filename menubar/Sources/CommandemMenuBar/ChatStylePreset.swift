@@ -94,6 +94,8 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
             v.userFill = "tint"; v.agentFill = "soft"; v.measure = 680; v.column = "centered"
         case .console:
             v.color = "None"; v.design = "Monospaced"; v.radius = 0; v.longUserStyle = "document"
+            // 90% zoom of the 14pt body gives 12.6pt mono, the nearest zoom step to the spec's 13pt.
+            v.size = "90"
             v.userFill = "stripe"; v.measure = 780; v.column = "leading"
             v.density = "compact"
         }
