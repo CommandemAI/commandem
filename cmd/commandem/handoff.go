@@ -141,6 +141,8 @@ func cmdHandoff(cmd *cobra.Command, args []string) int {
 		Kind:       "handoff",
 		EnqueuedAt: time.Now().UTC(),
 		VerifyCmd:  verifyCmd,
+		// The originating project's latest chat privacy rides along (see assist).
+		RunLinks: agents.RunLinks{Privacy: agents.StricterPrivacy(agents.LaunchPrivacy(), store.SessionPrivacy(origin))},
 	}
 	if err := store.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: handoff enqueue failed: %v\n", err)

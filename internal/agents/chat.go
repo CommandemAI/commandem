@@ -2458,7 +2458,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			}
 			approvalAwareEmit(e)
 		}
-		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
+		liveSessionID, scanErr = pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, ChatPrivacy(opts), finalOwnerEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap, switcher)
 		// Freeze the accepted-work state at this disconnect. Input accepted
 		// later during backoff must not manufacture a recovery continuation.
 		hadPendingAtDisconnect := pending.Load() > 0
@@ -2494,7 +2494,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			if opts.Account != "" && opts.Account != "default" {
 				storeProject += "#claude-account:" + opts.Account
 			}
-			_ = agentStore.SetLastChatSession(storeProject, liveSessionID)
+			_ = agentStore.SetLastChatSessionPrivacy(storeProject, liveSessionID, ChatPrivacy(opts))
 		}
 
 		// Prune the transcript claude just created if no user turn was ever
@@ -3221,7 +3221,7 @@ func sendTurns(ctx context.Context, stdin io.WriteCloser, turns <-chan []byte, e
 // mid-turn `pending` depth on each turn-terminal event, and records
 // claude's completed messages into the sidecar context tail. Returns the
 // live session id and any scanner error.
-func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder, roadmap *sessionRoadmapRecorder, switchers ...*modelSwitcher) (string, error) {
+func pumpOutput(stdout io.Reader, workingDir, project, account, privacy string, emit func(ChatEvent), pending *atomic.Int32, agentStore *Store, tail *convTail, rs *reseedHolder, rec *refusalRecorder, handoff *sessionHandoffRecorder, roadmap *sessionRoadmapRecorder, switchers ...*modelSwitcher) (string, error) {
 	var switcher *modelSwitcher
 	if len(switchers) > 0 {
 		switcher = switchers[0]
@@ -3289,7 +3289,7 @@ func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func
 				// that gets pruned on exit simply dangles and step 1's exists
 				// check falls through harmlessly.
 				if agentStore != nil {
-					_ = agentStore.SetLastChatSession(storeProject, e.Session)
+					_ = agentStore.SetLastChatSessionPrivacy(storeProject, e.Session, privacy)
 				}
 			}
 			if e.ContinuityReason != "" && e.ContinuityReason != ContinuityNone &&
