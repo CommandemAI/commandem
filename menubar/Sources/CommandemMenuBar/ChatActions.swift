@@ -188,6 +188,7 @@ extension ChatPaneView {
         guard fallback != chatModel else { return }
         chat.flaggedTurn = nil
         chat.pendingResend = flagged.text
+        chat.pendingResendAuthorship = .ownerRelayed // the owner's Retry resends it; an automatic reason weakens it
         chat.pendingResendAutomaticReason = automaticReason ?? flagged.automaticReason
         chat.pendingResendRoadmapRef = nil
         chatModel = fallback
@@ -212,6 +213,7 @@ extension ChatPaneView {
         guard let flagged = chat.flaggedTurn else { return }
         chat.flaggedTurn = nil
         chat.pendingResend = flagged.text
+        chat.pendingResendAuthorship = .ownerRelayed // the owner's Retry resends it; an automatic reason weakens it
         chat.pendingResendAutomaticReason = flagged.automaticReason
         chat.pendingResendRoadmapRef = nil
         chat.stop()
@@ -405,18 +407,19 @@ extension ChatPaneView {
     // then resumes the branched session and re-sends the edited text. The
     // original session is untouched; on any failure it degrades to a normal
     // send so the message is never lost.
-    func editAndRewind(text: String, beforeUserIndex: Int, roadmapRef: String? = nil) {
+    func editAndRewind(text: String, beforeUserIndex: Int, roadmapRef: String? = nil,
+                       authorship: ChatPrivacyAuthorship = .ownerRelayed) {
         leaveSavedHistoryForOwnSend()
         guard canEditWithRewind else {
             chat.notice = "Rewind is unavailable for this provider or privacy mode; sent as a new message. Earlier history is unchanged."
-            chat.send(text, roadmapRef: roadmapRef); return
+            chat.send(text, roadmapRef: roadmapRef, authorship: authorship); return
         }
         guard let sid = chat.sessionID, !sid.isEmpty else {
-            chat.send(text, roadmapRef: roadmapRef); return
+            chat.send(text, roadmapRef: roadmapRef, authorship: authorship); return
         }
         guard let target = Self.rewindTarget(chat.messages, beforeUserIndex: beforeUserIndex) else {
             model.flash("Couldn't locate that message in the session; sent as a new message instead")
-            chat.send(text, roadmapRef: roadmapRef); return
+            chat.send(text, roadmapRef: roadmapRef, authorship: authorship); return
         }
         let commandemPath = model.commandemPath
         Task { @MainActor in
@@ -424,13 +427,14 @@ extension ChatPaneView {
                 commandemPath: commandemPath, project: project,
                 session: sid, fromEnd: target.fromEnd, expect: target.expect) else {
                 model.flash("Couldn't rewind; sent as a new message instead")
-                chat.send(text, roadmapRef: roadmapRef)
+                chat.send(text, roadmapRef: roadmapRef, authorship: authorship)
                 return
             }
             chat.stop()
             let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
             // pendingResend is drained once the resumed session is ready.
             chat.pendingResend = text
+            chat.pendingResendAuthorship = authorship
             chat.pendingResendRoadmapRef = roadmapRef
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: commandemPath, project: project,
@@ -578,10 +582,12 @@ extension ChatPaneView {
         leaveSavedHistoryForOwnSend()
         chat.pendingAnnounceNote = nil
         if chat.isRunning {
-            chat.send(note.sendText, force: true)
+            // The owner pressed Send on another lane's note.
+            chat.send(note.sendText, force: true, authorship: .ownerRelayed)
             return
         }
         chat.pendingResend = note.sendText
+        chat.pendingResendAuthorship = .ownerRelayed
         chat.start(commandemPath: model.commandemPath, project: project,
                    mode: mode, resume: effectiveResume,
                    model: chatModel, effort: chatEffort, agent: chatAgent,
