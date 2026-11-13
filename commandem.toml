@@ -27224,4 +27224,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: owner 2026-11-12 asked to use Fable more efficiently. Evidence: CLAUDE.md is 373,389 bytes (~93k tokens) loaded by every agent start. Change: ~2.3k-token core plus verbatim docs under docs/. Effect: ~86.6k tokens saved per agent start (estimate at chars/4)."
   issue = 0
+
+[[mission]]
+  id = "m-095b4b03"
+  title = "Architecture stage 0: stop the bleeding"
+  status = "now"
+  note = "Trigger: red-team review 2026-11-12, owner accepted all eight recommendations. Stage 0: survive a bad manifest, backup excludes, prune health/state growth, manifest schema_version, commit design docs."
+  issue = 0
 # <<< commandem roadmap <<<

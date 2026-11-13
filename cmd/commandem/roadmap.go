@@ -100,12 +100,13 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
 		jsonOut, _ := cmd.Flags().GetBool("json")
 		includeWorkbenches, _ := cmd.Flags().GetBool("include-workbenches")
+		partialOK, _ := cmd.Flags().GetBool("partial-ok")
 		// --board: every mission across every project as kanban cards (the data
 		// behind the app/web roadmap board). Otherwise the cross-project rollup.
 		if board, _ := cmd.Flags().GetBool("board"); board {
-			return roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches)
+			return roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches, partialOK)
 		}
-		return roadmapRollupWithOptions(jsonOut, includeWorkbenches)
+		return roadmapRollupWithOptions(jsonOut, includeWorkbenches, partialOK)
 	}
 	p, code := resolveProject(args[0])
 	if p == nil {
@@ -146,7 +147,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				if doc != nil {
 					out["doc"] = doc
 				}
-				return emitRoadmapReadResult(out, map[string]string{p.Name: err.Error()})
+				return emitRoadmapReadResult(out, map[string]string{p.Name: err.Error()}, false)
 			}
 			if doc != nil {
 				return emitJSON(map[string]any{"project": p.Name, "missions": []registry.Mission{}, "doc": doc})
@@ -1452,10 +1453,10 @@ func roadmapMemoryQuery(project string, missions []registry.Mission) string {
 // first. `commandem roadmap` with no project pattern. The gathering + sort live
 // in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
-	return roadmapRollupWithOptions(jsonOut, false)
+	return roadmapRollupWithOptions(jsonOut, false, false)
 }
 
-func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
+func roadmapRollupWithOptions(jsonOut, includeWorkbenches, partialOK bool) int {
 	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches, ProjectNames: workspace.MemberNames()}
 	links := loadExperimentLinks(roadmapVisibleProjectNames(opts))
 	rows, totalDone, totalMissions, active, hidden, sourceErrors := roadmap.RollupChecked(opts)
@@ -1477,7 +1478,7 @@ func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
 		if theaters, err := roadmap.TheaterRollupWithOptions(opts); err == nil && len(theaters) > 0 {
 			out["theater_progress"] = theaters
 		}
-		return emitRoadmapReadResult(out, sourceErrors)
+		return emitRoadmapReadResult(out, sourceErrors, partialOK)
 	}
 	renderExperimentLinks(os.Stdout, links)
 	if cause := roadmap.SourceReadError(sourceErrors); cause != nil {
@@ -1526,10 +1527,10 @@ func roadmapRollupWithOptions(jsonOut, includeWorkbenches bool) int {
 // status-grouped text view for the terminal. The card list is built in
 // internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
-	return roadmapBoardOutputWithOptions(jsonOut, false)
+	return roadmapBoardOutputWithOptions(jsonOut, false, false)
 }
 
-func roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches bool) int {
+func roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches, partialOK bool) int {
 	opts := roadmap.Options{IncludeWorkbenches: includeWorkbenches, ProjectNames: workspace.MemberNames()}
 	links := loadExperimentLinks(roadmapVisibleProjectNames(opts))
 	cards, campaigns, hidden, sourceErrors := roadmap.BoardDataChecked(opts)
@@ -1559,7 +1560,7 @@ func roadmapBoardOutputWithOptions(jsonOut, includeWorkbenches bool) int {
 		// log` per PROJECT, not per Mission (attachCardSteps).
 		out := map[string]any{"missions": attachCardSteps(cards, loadMissionStepEvidence()), "campaigns": campaigns, "hidden_workbenches": hidden}
 		attachExperimentLinks(out, links)
-		return emitRoadmapReadResult(out, sourceErrors)
+		return emitRoadmapReadResult(out, sourceErrors, partialOK)
 	}
 	renderExperimentLinks(os.Stdout, links)
 	if cause := roadmap.SourceReadError(sourceErrors); cause != nil {
@@ -1721,7 +1722,13 @@ func progressBar(done, total, width int) string {
 	return "[" + strings.Repeat("#", filled) + strings.Repeat("·", width-filled) + "]"
 }
 
-func emitRoadmapReadResult(out map[string]any, sourceErrors map[string]string) int {
+// emitRoadmapReadResult prints a fleet/project roadmap read. A partial read
+// (some source unreadable) exits 1 by default so a script never mistakes it
+// for a full one. partialOK is the opt-in for a client that renders partial
+// results (the app's board): the payload still carries source_errors and
+// stderr still names every bad project, only the exit code is 0. Without it
+// the app discarded 1,600 readable Missions because one manifest was bad.
+func emitRoadmapReadResult(out map[string]any, sourceErrors map[string]string, partialOK bool) int {
 	if len(sourceErrors) > 0 {
 		out["source_errors"] = sourceErrors
 		fmt.Fprintln(os.Stderr, roadmap.SourceReadError(sourceErrors))
@@ -1729,7 +1736,7 @@ func emitRoadmapReadResult(out map[string]any, sourceErrors map[string]string) i
 	if code := emitJSON(out); code != 0 {
 		return code
 	}
-	if len(sourceErrors) > 0 {
+	if len(sourceErrors) > 0 && !partialOK {
 		return 1
 	}
 	return 0
