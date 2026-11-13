@@ -50,13 +50,119 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
     private func need(_ condition: Bool, _ reason: String) throws {
         if !condition { throw invalid(reason) }
     }
-    private func wait(_ reason: String, seconds: TimeInterval = 3, _ condition: () -> Bool) throws {
-        let end = Date().addingTimeInterval(seconds)
-        while !condition(), Date() < end {
+    private func wait(_ reason: String, seconds: TimeInterval = 3,
+                      diagnostics: (() -> [String: Any])? = nil,
+                      receiveTimeout: (([String: Any], String) -> Void)? = nil,
+                      file: StaticString = #fileID, line: UInt = #line,
+                      _ condition: () -> Bool) throws {
+        let started = Date(), end = started.addingTimeInterval(seconds)
+        var evaluations = 0
+        func sample() -> Bool { evaluations += 1; return condition() }
+        while !sample(), Date() < end {
             RunLoop.main.run(until: min(end, Date().addingTimeInterval(0.01)))
         }
-        try need(condition(), reason)
+        let passed = sample()
+        guard !passed else { return }
+        let observation: [String: Any] = ["reason": reason, "test": name,
+            "file": String(describing: file), "line": line, "seconds": seconds,
+            "elapsed_seconds": Date().timeIntervalSince(started), "evaluations": evaluations,
+            "clauses": diagnostics?() ?? [:]]
+        let bytes = (try? JSONSerialization.data(withJSONObject: observation, options: [.sortedKeys])) ?? Data("{\"diagnostic_encoding_failed\":true}".utf8)
+        let detail = bytes.count <= 32768 ? String(decoding: bytes, as: UTF8.self)
+            : "{\"diagnostic_payload_overflow\":true}"
+        let output = "MOUNTED_WAIT_TIMEOUT_V1 " + detail + "\n"
+        FileHandle.standardError.write(Data(output.utf8))
+        receiveTimeout?(observation, output)
+        try need(false, reason + " wait_timeout=" + detail)
     }
+    /// Real wait-helper controls, not a source-string or native-history claim.
+    /// Both synthetic false clauses must reach the actual timeout/throw/output
+    /// path. The all-true opposite must emit nothing. Existing waits stay at3s.
+    func testWaitDiagnosticsActualTimeoutDistinguishesFalseClauses() throws {
+        for (currentReading, nativeIDsMatch) in [(false, true), (true, false)] {
+            let latchedReading = true
+            let clauses: [String: Bool] = ["reading_latched": latchedReading,
+                "reading_current": currentReading, "reading_latch_matches": currentReading == latchedReading,
+                "native_ids_match": nativeIDsMatch]
+            var emissions: [([String: Any], String)] = []
+            var diagnosticsRead = 0
+            XCTAssertThrowsError(try wait("synthetic false-clause control", seconds: 0.02,
+                diagnostics: { diagnosticsRead += 1; return clauses },
+                receiveTimeout: { emissions.append(($0, $1)) },
+                file: "owned-synthetic-wait.swift", line: 442) {
+                    currentReading == latchedReading && nativeIDsMatch
+                }) { error in
+                    XCTAssertEqual((error as NSError).domain, "MountedShortFoldedAcceptance")
+                    XCTAssertTrue(error.localizedDescription.contains("INSTRUMENT_INVALID: synthetic false-clause control"))
+                    XCTAssertTrue(error.localizedDescription.contains("wait_timeout="))
+                }
+            XCTAssertEqual(diagnosticsRead, 1)
+            XCTAssertEqual(emissions.count, 1)
+            let emission = try XCTUnwrap(emissions.first)
+            XCTAssertEqual(emission.0["clauses"] as? [String: Bool], clauses)
+            let prefix = "MOUNTED_WAIT_TIMEOUT_V1 "
+            XCTAssertTrue(emission.1.hasPrefix(prefix))
+            XCTAssertTrue(emission.1.hasSuffix("\n"))
+            let decoded = try XCTUnwrap(try JSONSerialization.jsonObject(
+                with: Data(emission.1.dropFirst(prefix.count).utf8)) as? [String: Any])
+            XCTAssertEqual(decoded["reason"] as? String, "synthetic false-clause control")
+            XCTAssertEqual(decoded["file"] as? String, "owned-synthetic-wait.swift")
+            XCTAssertEqual((decoded["line"] as? NSNumber)?.intValue, 442)
+            XCTAssertEqual(decoded["seconds"] as? Double, 0.02)
+            XCTAssertGreaterThanOrEqual((decoded["evaluations"] as? NSNumber)?.intValue ?? 0, 2)
+            XCTAssertEqual(decoded["clauses"] as? [String: Bool], clauses)
+        }
+    }
+
+    func testWaitDiagnosticsHealthyOppositeDoesNotEmitOrInspectFailureClauses() throws {
+        var diagnosticsRead = 0, emissions = 0
+        XCTAssertNoThrow(try wait("synthetic healthy control", seconds: 0.02,
+            diagnostics: { diagnosticsRead += 1; return ["unexpected": true] },
+            receiveTimeout: { _, _ in emissions += 1 }) { true })
+        XCTAssertEqual(diagnosticsRead, 0)
+        XCTAssertEqual(emissions, 0)
+    }
+
+    func testWaitTimeoutCarriesActualCallerContextWithoutChangingAcceptance() throws {
+        let reason = "owned synthetic timeout context control"
+        let expectedFile: String = #fileID
+        var conditionCalls = 0
+        var actualFailure: NSError?
+        let callStart = #line
+        do {
+            try wait(reason, seconds: 0.02) {
+                conditionCalls += 1
+                return false
+            }
+            XCTFail("The actual false-condition wait must still throw")
+        } catch {
+            actualFailure = error as NSError
+        }
+        let callEnd = #line
+        // Both old and instrumented helpers must keep the same acceptance:
+        // false throws; true returns. Only failure context is being added.
+        XCTAssertGreaterThanOrEqual(conditionCalls, 2)
+        XCTAssertNoThrow(try wait("owned healthy opposite", seconds: 0.02) { true })
+        let failure = try XCTUnwrap(actualFailure, "Actual timeout failure was not delivered")
+        XCTAssertEqual(failure.domain, "MountedShortFoldedAcceptance")
+        XCTAssertTrue(failure.localizedDescription.hasPrefix("INSTRUMENT_INVALID: " + reason))
+        let marker = failure.localizedDescription.range(of: " wait_timeout=")
+        XCTAssertNotNil(marker, "Actual timeout NSError lacks caller-context JSON")
+        guard let marker else { return }
+        let payload = String(failure.localizedDescription[marker.upperBound...])
+        let observed = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any])
+        XCTAssertEqual(observed["reason"] as? String, reason)
+        XCTAssertEqual(observed["test"] as? String, name)
+        XCTAssertEqual(observed["file"] as? String, expectedFile)
+        let line = try XCTUnwrap((observed["line"] as? NSNumber)?.intValue)
+        XCTAssertGreaterThanOrEqual(line, callStart)
+        XCTAssertLessThanOrEqual(line, callEnd)
+        XCTAssertEqual((observed["evaluations"] as? NSNumber)?.intValue, conditionCalls)
+        XCTAssertEqual(observed["seconds"] as? Double, 0.02)
+        XCTAssertNotNil(observed["elapsed_seconds"] as? Double)
+        XCTAssertNotNil(observed["clauses"] as? [String: Any])
+    }
+
     private func descendants(_ view: NSView) -> [NSView] {
         [view] + view.subviews.flatMap(descendants)
     }
@@ -614,13 +720,76 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
             && Self.sha(Data(contentsOf: f.response)) == f.responseDigest, "fixture executable/response unchanged")
     }
 
-    private func currentNative(_ f: Fixture, exactIDs: [UUID]) throws -> Native {
+    private func currentNative(_ f: Fixture, exactIDs: [UUID],
+                               file: StaticString = #fileID, line: UInt = #line) throws -> Native {
         // Post-live lookup does not re-admit the sixteen-row recipe. Its real
         // incoming action has appended a seventeenth row. Reading installs
         // authenticate through source proof and the closed controller state,
         // not an intentionally absent bootstrap NativeInstallation receipt.
         let reading = f.history.isBrowsing
-        try wait("actual current native source window") {
+        // Preserve the original latch and acceptance conjunction. A persisted
+        // mode change can make this wait unsatisfiable; record it before choosing
+        // a treatment. The single failure log did not identify its false clause.
+        var observedReadingStates: [Bool] = [], readingTraceOverflow = false
+        func waitClauses() -> [String: Any] {
+            let current = f.history.isBrowsing
+            let batch = f.history.batch
+            let currentToken = f.history.viewport.currentToken
+            let publication = f.history.publication
+            var batchClauses: [String: Bool] = ["batch_present": false,
+                "batch_not_loading": false, "batch_not_restore_pending": false,
+                "batch_not_restore_failed": false, "batch_ids_match": false,
+                "batch_token_current": false, "batch_publication_current": false]
+            if let batch {
+                batchClauses["batch_present"] = true
+                batchClauses["batch_not_loading"] = !batch.loading
+                batchClauses["batch_not_restore_pending"] = !batch.restorePending
+                batchClauses["batch_not_restore_failed"] = !batch.restoreFailed
+                batchClauses["batch_ids_match"] = batch.windowIDs == exactIDs
+                batchClauses["batch_token_current"] = currentToken.map { batch.token == $0 } ?? false
+                batchClauses["batch_publication_current"] = batch.token.publication == publication
+            }
+            let texts = self.descendants(f.host).compactMap { $0 as? TranscriptDocView.HistoryMountTextView }
+            var nativeClauses: [[String: Any]] = []
+            for text in texts.prefix(4) {
+                let owner = text.delegate as? TranscriptDocView.Coordinator
+                let source = owner?.sourceProjectionInstallation
+                var clauses: [String: Bool] = ["coordinator_present": owner != nil, "source_present": source != nil,
+                    "history_ids_match": false, "viewport_match": false, "owned_window_match": text.window === f.window,
+                    "source_owner_match": false, "source_view_match": false,
+                    "source_publication_current": false, "projection_ids_match": false,
+                    "reading_or_bootstrap_receipt": false]
+                if let owner, let source {
+                    clauses["history_ids_match"] = owner.historyMessageIDs == exactIDs
+                    clauses["viewport_match"] = owner.historyViewport === f.history.viewport
+                    clauses["source_owner_match"] = source.owner === owner
+                    clauses["source_view_match"] = source.view === text
+                    clauses["source_publication_current"] = source.publication == publication
+                    clauses["projection_ids_match"] = source.projection.allSourceIDs == exactIDs
+                    clauses["reading_or_bootstrap_receipt"] = reading || owner.nativeInstallation != nil
+                }
+                nativeClauses.append(["clauses": clauses, "all_clauses": clauses.values.allSatisfy { $0 },
+                    "actual_id_count": owner?.historyMessageIDs.count ?? 0,
+                    "source_publication": source.map { String($0.publication) } ?? "missing"])
+            }
+            let observation: [String: Any] = ["reading_latched": reading, "reading_current": current,
+                "reading_latch_matches": current == reading, "observed_reading_states": observedReadingStates,
+                "reading_trace_overflow": readingTraceOverflow, "batch_required": reading,
+                "batch_clauses": batchClauses, "batch_gate": !reading || batchClauses.values.allSatisfy { $0 },
+                "batch_publication": batch.map { String($0.token.publication) } ?? "missing",
+                "history_publication": String(publication),
+                "viewport_publication": currentToken.map { String($0.publication) } ?? "missing",
+                "expected_id_count": exactIDs.count, "native_candidate_count": texts.count,
+                "native_candidate_overflow": texts.count > 4, "native_candidates": nativeClauses]
+            f.facts["current_native_wait_timeout"] = observation
+            return observation
+        }
+        try wait("actual current native source window", diagnostics: waitClauses, file: file, line: line) {
+            let observed = f.history.isBrowsing
+            if observedReadingStates.last != observed {
+                if observedReadingStates.count < 8 { observedReadingStates.append(observed) }
+                else { readingTraceOverflow = true }
+            }
             guard f.history.isBrowsing == reading else { return false }
             if reading {
                 guard let batch = f.history.batch, !batch.loading,
