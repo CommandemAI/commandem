@@ -74,7 +74,7 @@ func prepareRunLinks(r *AgentRun) {
 // stamp and the parent run id, once, when the run is first stored.
 func stampNewRun(cur, r *AgentRun) {
 	if cur != nil {
-		// An older binary's write may have dropped link fields; keep what we have.
+		mergeStampedLinks(cur, r)
 		return
 	}
 	v, c := BuildStamp()
@@ -257,4 +257,33 @@ func resolveBaseFor(project string) workbench.Base {
 		return workbench.ResolveBaseNoGit(project)
 	}
 	return workbench.ResolveBase(project)
+}
+
+// mergeStampedLinks enforces "stamped once" when a caller puts a FRESH struct
+// for an existing run: every link field the stored record already holds wins
+// (a stamped value is never overwritten and a dropped one is restored), and an
+// empty stored value is never invented. start_commit is the one exception: a
+// later writer may set it (the worktree base is only known after enqueue), so
+// the caller's non-empty value wins and the stored one fills an empty one.
+func mergeStampedLinks(cur, r *AgentRun) {
+	keep := func(dst *string, stored string) {
+		if stored != "" {
+			*dst = stored
+		}
+	}
+	keep(&r.MissionID, cur.MissionID)
+	keep(&r.MissionBasis, cur.MissionBasis)
+	keep(&r.BaseProject, cur.BaseProject)
+	keep(&r.Worktree, cur.Worktree)
+	keep(&r.BaseBasis, cur.BaseBasis)
+	keep(&r.ParentRunID, cur.ParentRunID)
+	keep(&r.BinaryVersion, cur.BinaryVersion)
+	keep(&r.BinaryCommit, cur.BinaryCommit)
+	keep(&r.Privacy, cur.Privacy)
+	if r.StartCommit == "" {
+		r.StartCommit = cur.StartCommit
+	}
+	if len(r.RefChanges) == 0 {
+		r.RefChanges = cur.RefChanges
+	}
 }
