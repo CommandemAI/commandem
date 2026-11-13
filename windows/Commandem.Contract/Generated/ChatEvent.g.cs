@@ -276,6 +276,18 @@ public sealed record ChatPrivacyIssue
 
     [JsonPropertyName("categories")]
     public List<string>? Categories { get; init; }
+
+    [JsonPropertyName("rule_id")]
+    public string? RuleId { get; init; }
+
+    [JsonPropertyName("rule_source")]
+    public string? RuleSource { get; init; }
+
+    [JsonPropertyName("authorship")]
+    public string? Authorship { get; init; }
+
+    [JsonPropertyName("cause")]
+    public string? Cause { get; init; }
 }
 
 public sealed record Item

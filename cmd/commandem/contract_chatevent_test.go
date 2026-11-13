@@ -56,6 +56,11 @@ func TestChatEventPrivacyMirrorsAgentsType(t *testing.T) {
 		"occurrence_id": {tag: "occurrence_id,omitempty", kind: reflect.String},
 		"ackable":       {tag: "ackable,omitempty", kind: reflect.Bool},
 		"categories":    {tag: "categories,omitempty", kind: reflect.Slice},
+		// Why it was refused, so a card that cannot be answered can say so.
+		"rule_id":     {tag: "rule_id,omitempty", kind: reflect.String},
+		"rule_source": {tag: "rule_source,omitempty", kind: reflect.String},
+		"authorship":  {tag: "authorship,omitempty", kind: reflect.String},
+		"cause":       {tag: "cause,omitempty", kind: reflect.String},
 	}
 	for _, typ := range []reflect.Type{reflect.TypeOf(agents.ChatEvent{}), reflect.TypeOf(contract.ChatEvent{})} {
 		field, ok := typ.FieldByName("Privacy")
