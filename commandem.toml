@@ -27355,4 +27355,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
     at = "2026-11-13T01:58:29Z"
+
+[[mission]]
+  id = "m-4d39baec"
+  title = "Carry originating chat privacy through app dispatches"
+  status = "now"
+  note = "Owner-approved Swift dispatch unit: capture PrivacyMode from the exact originating tab registry namespace when opening/submitting an action, retain through sheets and async fanout, and pass the same privacy variables as chat. Origin-free global actions are standard and clear inherited privacy keys. No destination-project or incognitoActive-only inference. One shared helper, actual per-site fake-child RED/GREEN controls, moved-tab capture and bypass source guard; Go changes remain in their assigned lane. Plan caller edits wait for batch19 base; no Window layout/body expansion."
+  issue = 0
 # <<< commandem roadmap <<<
