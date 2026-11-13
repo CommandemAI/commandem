@@ -36,7 +36,7 @@ final class ProfileMenuLimitRowTests: XCTestCase {
 
     /// Wired to the store: Go's lanes_at_limit reaches the menu input unchanged.
     func testStoreFeedsTheRow() async {
-        let json = #"{"schema_version":1,"rows":[],"lanes_at_limit_status":"available","lanes_at_limit":[{"provider":"codex","account":"work","tabs":2}]}"#
+        let json = #"{"schema_version":1,"rows":[],"lanes_at_limit_status":"available","lanes_at_limit_coverage":"available","lanes_at_limit":[{"provider":"codex","account":"work","tabs":2}]}"#
         let store = await AccountUsageStore(fetch: { _, _ in
             CommandemExec.Result(ok: true, output: json, stderr: "", exitCode: 0)
         })

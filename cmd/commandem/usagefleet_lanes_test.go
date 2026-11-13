@@ -39,7 +39,8 @@ func TestUsageFleetLanesAtLimit(t *testing.T) {
 			Account  string `json:"account"`
 			Tabs     int    `json:"tabs"`
 		} `json:"lanes_at_limit"`
-		Status string `json:"lanes_at_limit_status"`
+		Status   string `json:"lanes_at_limit_status"`
+		Coverage string `json:"lanes_at_limit_coverage"`
 	}
 	if err := json.Unmarshal([]byte(out), &wire); err != nil {
 		t.Fatal(err, out)
@@ -49,8 +50,11 @@ func TestUsageFleetLanesAtLimit(t *testing.T) {
 	if len(wire.LanesAtLimit) != 1 || wire.LanesAtLimit[0].Provider != "claude" || wire.LanesAtLimit[0].Account != "default" || wire.LanesAtLimit[0].Tabs != 2 {
 		t.Fatalf("lanes_at_limit = %+v status=%q\n%s", wire.LanesAtLimit, wire.Status, out)
 	}
-	if wire.Status != "partial" { // Missing account/open-tab coverage is not a complete census.
+	if wire.Status != "available" { // Frozen ledger readability is independent of JOIN completeness.
 		t.Fatalf("status = %q", wire.Status)
+	}
+	if wire.Coverage != "partial" {
+		t.Fatalf("coverage = %q", wire.Coverage)
 	}
 
 	// Below the limit nothing is listed, and the key is an empty list, not absent.

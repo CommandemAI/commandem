@@ -59,4 +59,19 @@ contract has a drift surface. The doctrine, so future changes keep it:
   The contract is pinned to a claude version in code comments;
   re-verify on upgrade.
 
+## Fleet usage lane coverage
 
+For `usage --fleet --json`, the existing `lanes_at_limit_status` reports only
+`chat_processes.json` readability: `available`, `missing` or `invalid`. A readable
+ledger does not establish complete account mapping, fresh quota evidence or a
+live chat.
+
+The additive optional `lanes_at_limit_coverage` separately qualifies the join of
+recorded chat processes, open tabs and cached account quotas. Its states are
+`available`, `missing`, `invalid`, `partial` and `stale`; only `available` means
+that the evidence needed for that join is complete and current.
+
+Older producers omit the new field. Missing or unfamiliar coverage means
+unknown, with no fallback to the legacy status. Consumers retain known positive
+`lanes_at_limit` records with an incomplete-coverage qualifier. An empty list
+with unknown coverage does not establish that no chat is on a limited account.
