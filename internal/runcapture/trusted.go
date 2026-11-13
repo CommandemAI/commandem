@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/gitbin"
 )
@@ -51,7 +52,10 @@ func (t *trusted) env() []string {
 
 // run executes git with args and returns stdout (stderr folded into the error).
 func (t *trusted) run(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, t.bin, args...)
+	stepCtx, cancel := context.WithTimeout(ctx, trustedStepTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(stepCtx, t.bin, args...)
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Dir = t.common
 	cmd.Env = t.env()
 	cmd.Stdin = stdin
@@ -67,3 +71,6 @@ func (t *trusted) line(ctx context.Context, args ...string) (string, error) {
 	o, err := t.run(ctx, nil, args...)
 	return strings.TrimSpace(o), err
 }
+
+// trustedStepTimeout bounds every trusted git step.
+var trustedStepTimeout = 3 * time.Minute

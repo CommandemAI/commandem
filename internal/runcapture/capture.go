@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/gitbin"
 	"github.com/Scarcrux/commandem/internal/sandbox"
@@ -56,6 +57,10 @@ type Input struct {
 	KeepHistory  bool
 	MaxPackBytes int64
 	ScratchRoot  string
+	// StepTimeout bounds EACH confined and trusted git step; Timeout bounds the
+	// whole capture. Defaults 5 and 20 minutes.
+	StepTimeout time.Duration
+	Timeout     time.Duration
 }
 
 // Skipped is something deliberately not captured.
@@ -88,6 +93,12 @@ var wrapCapture = func(name string, args []string, scratch string) (string, []st
 var testHookBeforeCAS func()
 
 func (in *Input) defaults() {
+	if in.StepTimeout <= 0 {
+		in.StepTimeout = 5 * time.Minute
+	}
+	if in.Timeout <= 0 {
+		in.Timeout = 20 * time.Minute
+	}
 	if in.MaxPackBytes <= 0 {
 		in.MaxPackBytes = 256 << 20
 	}
@@ -108,6 +119,8 @@ func randID() string {
 // Capture runs the whole boundary for one run tree.
 func Capture(ctx context.Context, in Input) (Result, error) {
 	in.defaults()
+	ctx, cancelAll := context.WithTimeout(ctx, in.Timeout)
+	defer cancelAll()
 	if !sandbox.Available() {
 		return Result{}, ErrCannotConfine
 	}
@@ -228,10 +241,14 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 		if !ok {
 			return "", ErrCannotConfine
 		}
-		cmd := exec.CommandContext(ctx, name, wrapped...)
+		stepCtx, cancel := context.WithTimeout(ctx, in.StepTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(stepCtx, name, wrapped...)
 		cmd.Env = env
 		cmd.Stdin = stdin
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) } // the whole group, not just sandbox-exec
+		cmd.WaitDelay = 2 * time.Second
 		var out, errb bytes.Buffer
 		if stdout != nil {
 			cmd.Stdout = stdout
@@ -247,6 +264,9 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 			// could otherwise write to the index between `add` and `write-tree`.
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
 		}
+		if stepCtx.Err() == context.DeadlineExceeded {
+			return errb.String(), fmt.Errorf("%w: git %s timed out after %v", ErrInvalidCapture, args[0], in.StepTimeout)
+		}
 		if err != nil {
 			return errb.String(), fmt.Errorf("git %s: %v", strings.Join(args, " "), err)
 		}
@@ -261,8 +281,13 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 	if _, err := cg(nil, nil, "read-tree", in.Base); err != nil {
 		return "", "", nil, err
 	}
-	_, _ = cg(nil, nil, "update-index", "-q", "--refresh") // before add: otherwise add rewrites every object
+	if _, rerr := cg(nil, nil, "update-index", "-q", "--refresh"); rerr != nil && errors.Is(rerr, ErrInvalidCapture) { // before add: otherwise add rewrites every object
+		return "", "", nil, rerr // a timeout is never ignored
+	}
 	addErr, aerr := cg(nil, nil, "add", "-A", "--ignore-errors")
+	if aerr != nil && errors.Is(aerr, ErrInvalidCapture) {
+		return "", "", nil, aerr
+	}
 	var failed []string
 	for _, l := range strings.Split(addErr, "\n") {
 		l = strings.TrimSpace(l)
