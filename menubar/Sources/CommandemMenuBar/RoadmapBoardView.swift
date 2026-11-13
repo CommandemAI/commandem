@@ -120,6 +120,8 @@ struct RoadmapBoardView: View {
     @State private var taskDetailsPending = false
     @State private var taskDetailsUnavailable = false
     @State private var working = false
+    /// The last board read came from a non-zero exit (a partial roadmap).
+    @State private var boardPartial = false
     /// How many Table rows the document draws (Show more adds a page).
     @State private var tableLimit = PlanTableDoc.rowCap
     @State private var rowActions = PlanRowActions()
@@ -838,12 +840,19 @@ struct RoadmapBoardView: View {
 
     /// Source problems as ONE quiet footer line, never a top banner (13 section 3).
     @ViewBuilder private var sourceIssueFooter: some View {
-        if planContextState == .available,
-           let line = PlanSourceIssues.line(presentedSourceErrors, project: projectScope) {
-            Label(line, systemImage: "exclamationmark.triangle")
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                .padding(.horizontal, Space.sm)
-                .accessibilityIdentifier("plan.sourceIssues")
+        let lines = planContextState == .available || boardPartial
+            ? PlanSourceIssues.lines(planContextState == .available ? presentedSourceErrors : [:],
+                                     project: projectScope, partialRead: boardPartial)
+            : []
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(lines, id: \.self) { line in
+                    Label(line, systemImage: "exclamationmark.triangle")
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
+            .padding(.horizontal, Space.sm)
+            .accessibilityIdentifier("plan.sourceIssues")
         }
     }
 
@@ -2339,6 +2348,7 @@ struct RoadmapBoardView: View {
         let board = await ports.board(path)
         guard generation == refreshGeneration.value, !Task.isCancelled else { return }
         if let board {
+            if boardPartial != board.partial { boardPartial = board.partial }
             publishRoadmap(board)
             // Preserve an actual enrichment failure until that leg succeeds.
             ports.publish?(refreshPublication)

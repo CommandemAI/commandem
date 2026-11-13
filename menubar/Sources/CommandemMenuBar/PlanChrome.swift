@@ -91,4 +91,21 @@ enum PlanSourceIssues {
         let text = RoadmapBoardView.partialSourceMessage(relevant)
         return text.count > 260 ? String(text.prefix(260)) + "\u{2026}" : text
     }
+
+    static let generalSentence = "Some sources could not be read"
+
+    /// Footer lines: the project-specific line when one matches, and ALWAYS the
+    /// general line when the read was partial (non-zero exit) or any source
+    /// reported an error other than the documented by-design note. It names the
+    /// kinds, so a failure that does not name this project is never hidden.
+    static func lines(_ errors: [String: String], project: String?, partialRead: Bool) -> [String] {
+        var out: [String] = []
+        if let specific = line(errors, project: project) { out.append(specific) }
+        let kinds = errors.filter { !isByDesign($0.value) }.keys.sorted()
+        if partialRead || !kinds.isEmpty {
+            out.append(kinds.isEmpty ? generalSentence + "."
+                                     : generalSentence + " (" + kinds.joined(separator: ", ") + ").")
+        }
+        return out
+    }
 }
