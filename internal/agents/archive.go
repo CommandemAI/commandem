@@ -25,43 +25,219 @@ package agents
 // literally the same struct, so there is nothing left to lose -- written at
 // the exact point a run is about to be dropped from the live store
 // (capTerminalRunsLocked, PruneTerminalRuns, PruneTerminalRunsOlderThan).
-// This is additive and does not change agents.json's schema or the
-// corruption-quarantine contract: the archive is its own file with its own
-// cap, read with the same tolerant/best-effort discipline as RecentReceipts.
+// All terminal records count toward the live ceiling. Pending failed/stopped
+// review evidence stays in the archive beyond its ordinary history cap. Prune
+// archives before deleting; an unsafe/full archive preserves the live rows.
+// RecentArchivedRuns retains its tolerant legacy read contract.
 
 import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"os"
+	"path/filepath"
+	"sort"
+	"time"
 
+	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func archivedRunsPath() string { return support.Path("runs_archive.jsonl") }
 
-// maxArchivedRuns bounds the archive itself so it can't grow unboundedly
+// maxArchivedRuns bounds eligible reviewed/successful history; unseen failures
+// are protected until the owner acknowledges them. It previously capped all
+// records, silently evicting pending failures. Keep the ordinary history bounded
 // over months/years of uptime -- the same housekeeping doctrine as
 // receipts.jsonl's 500-line cap, sized larger because this is the ONLY
 // durable copy of a killed run (receipts.jsonl is not).
 const maxArchivedRuns = 5000
 
-// archiveRunsLocked appends each run (already decided to be dropped from
-// the live store) to the archive log. Best-effort per entry: one failed
-// write is logged-equivalent (the error is swallowed, matching how the
-// rest of this package treats receipt/telemetry writes) and never blocks
-// the cap/prune itself -- the live store staying small is the primary
-// contract; archiving is the belt-and-suspenders guarantee on top of it.
-// Caller must already hold s.mu (same "Locked" convention as
-// capTerminalRunsLocked); this touches a different file than agents.json
-// so it cannot deadlock against that file's flock.
-func archiveRunsLocked(runs []*AgentRun) {
+// archiveRunsLocked batches the untouched run JSON under an exclusive lock.
+// It preserves unseen/unknown records and caps only disposable history. Failure
+// leaves both the archive and the live records intact; callers never half-prune.
+// The 128 MiB write ceiling refuses further archival instead of deleting data.
+func archiveRunsLocked(runs []*AgentRun) error {
+	if len(runs) == 0 {
+		return nil
+	}
+	path := archivedRunsPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
+		return fmt.Errorf("unsafe run archive; preserved")
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// A bounded lock attempt never drops data when another writer stalls.
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	var release func()
+	for {
+		unlock, ok, err := store.TryLock(path)
+		if err != nil {
+			return err
+		}
+		if ok {
+			release = unlock
+			break
+		}
+		select {
+		case <-timer.C:
+			return fmt.Errorf("run archive is busy; terminal records retained")
+		case <-tick.C:
+		}
+	}
+	defer release()
+	const ceiling = 128 << 20
+	var data []byte
+	if f, err := os.Open(path); err == nil {
+		data, err = io.ReadAll(io.LimitReader(f, ceiling+1))
+		f.Close()
+		if err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if len(data) > ceiling {
+		return fmt.Errorf("run archive exceeds 128 MiB; terminal records retained")
+	}
+	// A damaged line must not poison every later append. Preserve its exact
+	// bytes privately before replacing the archive with valid history.
+	var lines [][]byte
+	var damaged bytes.Buffer
+	for _, raw := range bytes.SplitAfter(data, []byte{'\n'}) {
+		line := bytes.TrimSuffix(raw, []byte{'\n'})
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var h struct {
+			RunID string `json:"run_id"`
+		}
+		if json.Unmarshal(line, &h) != nil || h.RunID == "" {
+			damaged.Write(raw)
+			continue
+		}
+		lines = append(lines, line)
+	}
 	for _, r := range runs {
 		b, err := json.Marshal(r)
 		if err != nil {
+			return err
+		}
+		lines = append(lines, b)
+	}
+	reviews, reviewErr := runreview.Read()
+	keep := make([]bool, len(lines))
+	eligible := 0
+	for i := len(lines) - 1; i >= 0; i-- {
+		var h struct {
+			RunID string `json:"run_id"`
+			Phase Phase  `json:"phase"`
+		}
+		if err := json.Unmarshal(lines[i], &h); err != nil {
+			return fmt.Errorf("new run record could not be archived: %w", err)
+		}
+		pending := (h.Phase == Failed || h.Phase == Killed) && (reviewErr != nil || !reviews.Reviewed(h.RunID))
+		// Unknown future phases are retained, not reinterpreted as disposable.
+		if pending || !isTerminalPhase(h.Phase) {
+			keep[i] = true
 			continue
 		}
-		_ = store.AppendLineCapped(archivedRunsPath(), b, 0o644, maxArchivedRuns)
+		if eligible < maxArchivedRuns {
+			keep[i] = true
+			eligible++
+		}
 	}
+	var out bytes.Buffer
+	for i, line := range lines {
+		if keep[i] {
+			if out.Len()+len(line)+1 > ceiling {
+				return fmt.Errorf("protected run history exceeds archive capacity; live records retained")
+			}
+			out.Write(line)
+			out.WriteByte('\n')
+		}
+	}
+	if damaged.Len() != 0 {
+		if err := quarantineArchiveLines(path, damaged.Bytes()); err != nil {
+			return err
+		}
+	}
+	return store.WriteAtomic(path, out.Bytes(), 0600)
+}
+
+// quarantineArchiveLines creates an exclusive, private copy of damaged bytes.
+// Content addressing makes a retry after a later archive write failure reuse the
+// same verified copy; a collision/conflict is never overwritten.
+func quarantineArchiveLines(path string, damaged []byte) error {
+	sum := sha256.Sum256(damaged)
+	dst := path + "." + hex.EncodeToString(sum[:8]) + ".corrupt"
+	if err := support.GuardTestWrite(dst); err != nil {
+		return err
+	}
+	verify := func() error {
+		fi, err := os.Lstat(dst)
+		if err != nil {
+			return err
+		}
+		if !fi.Mode().IsRegular() || fi.Mode().Perm() != 0600 {
+			return fmt.Errorf("unsafe/conflicting archive quarantine; original archive retained")
+		}
+		existing, err := os.ReadFile(dst)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(existing, damaged) {
+			return fmt.Errorf("archive quarantine conflict; original archive retained")
+		}
+		return nil
+	}
+	if _, err := os.Lstat(dst); err == nil {
+		return verify()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".run-archive-corrupt-")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
+	if _, err = f.Write(damaged); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	// Link publishes the complete synced copy atomically and refuses replacement.
+	if err = os.Link(tmp, dst); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return verify()
+		}
+		return err
+	}
+	dir, err := os.Open(filepath.Dir(dst))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 // RecentArchivedRuns returns up to n archived runs (oldest-first; n <= 0
@@ -90,4 +266,88 @@ func RecentArchivedRuns(n int) ([]*AgentRun, error) {
 		all = all[len(all)-n:]
 	}
 	return all, nil
+}
+
+// ArchivedReviewRuns reads only the fields needed by the pending-review list.
+// It skips large plans/transcripts, caps both the input and each record, and
+// reports an incomplete source instead of claiming an empty backlog.
+func ArchivedReviewRuns() ([]*AgentRun, error) {
+	path := filepath.Clean(archivedRunsPath())
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("unsafe archived review source")
+	}
+	return scanArchivedReviewRuns(path)
+}
+
+func scanArchivedReviewRuns(path string) ([]*AgentRun, error) {
+	f, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	const maxInput = 128 << 20
+	limited := &io.LimitedReader{R: f, N: maxInput + 1}
+	scanner := bufio.NewScanner(limited)
+	scanner.Buffer(make([]byte, 64<<10), 4<<20)
+	byID := map[string]*AgentRun{}
+	lines := 0
+	var sourceErr error
+	for scanner.Scan() {
+		lines++
+		if lines > 2*maxArchivedRuns {
+			sourceErr = fmt.Errorf("archived review source exceeds its record limit")
+			break
+		}
+		var h struct {
+			RunID       string    `json:"run_id"`
+			Project     string    `json:"project"`
+			Task        string    `json:"task"`
+			Phase       Phase     `json:"phase"`
+			Err         string    `json:"err"`
+			Kind        string    `json:"kind"`
+			Node        string    `json:"node"`
+			SwarmID     string    `json:"swarm_id"`
+			Agent       string    `json:"agent"`
+			Account     string    `json:"account"`
+			Reason      string    `json:"reason"`
+			QuotaWindow string    `json:"quota_window"`
+			VerifyCmd   string    `json:"verify_cmd"`
+			EndedAt     time.Time `json:"ended_at"`
+			EnqueuedAt  time.Time `json:"enqueued_at"`
+		}
+		if err = json.Unmarshal(scanner.Bytes(), &h); err != nil {
+			sourceErr = fmt.Errorf("archived review source has an unreadable record; backlog is incomplete")
+			continue
+		}
+		if h.RunID == "" {
+			sourceErr = fmt.Errorf("archived review source has a record without an id; backlog is incomplete")
+			continue
+		}
+		if h.Phase != Failed && h.Phase != Killed {
+			continue
+		}
+		byID[h.RunID] = &AgentRun{RunID: h.RunID, Project: h.Project, Task: h.Task, Phase: h.Phase, Err: h.Err, Kind: h.Kind, Node: h.Node, SwarmID: h.SwarmID, Agent: h.Agent, Account: h.Account, Reason: h.Reason, QuotaWindow: h.QuotaWindow, VerifyCmd: h.VerifyCmd, EndedAt: h.EndedAt, EnqueuedAt: h.EnqueuedAt}
+	}
+	if err = scanner.Err(); err != nil {
+		sourceErr = fmt.Errorf("archived review source exceeds its readable record bound: %w", err)
+	}
+	if limited.N <= 0 {
+		sourceErr = fmt.Errorf("archived review source exceeds 128 MiB; backlog is incomplete")
+	}
+	out := make([]*AgentRun, 0, len(byID))
+	for _, r := range byID {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].RunID < out[j].RunID })
+	return out, sourceErr
 }

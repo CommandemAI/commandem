@@ -118,6 +118,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
     @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
 
     @Environment(\.transcriptLook) private var look
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
+    @ThemeGeneration private var themeGeneration
 
     private var style: TranscriptDoc.Style {
         var s = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -131,6 +134,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
               foldSteps: ChatAppearancePrefs.foldSteps,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
         s.apply(look: look)
+        s.dark = colorScheme == .dark
+        s.accentName = accentName
+        _ = themeGeneration
         return s
     }
 
@@ -989,6 +995,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         }
         (tv.layoutManager as? BubbleLayoutManager)?.bubbleRadius = ChatAppearancePrefs.bubbleRadius
         (tv.layoutManager as? BubbleLayoutManager)?.bubbleVerticalPad = 5 * look.densityScale
+        (tv.textContainer as? TranscriptBubbleTextContainer)?.lane = style.rowLook.lane
         c.onShowAllHistory = onShowAllHistory
         c.onBrowseSavedHistory = onBrowseSavedHistory
         c.windowBase = windowBase

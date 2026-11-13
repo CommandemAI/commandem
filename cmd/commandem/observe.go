@@ -61,15 +61,21 @@ type observeReference struct {
 }
 
 type observeSignal struct {
-	ID         string    `json:"id"`
-	Source     string    `json:"source"`
-	Kind       string    `json:"kind"`
-	State      string    `json:"state"`
-	Severity   string    `json:"severity"`
-	Summary    string    `json:"summary"`
-	Evidence   string    `json:"evidence"`
-	ObservedAt time.Time `json:"observed_at"`
-	FreshUntil time.Time `json:"fresh_until"`
+	ReviewPending       *bool      `json:"review_pending,omitempty"`
+	Tier                int        `json:"tier"`
+	Fix                 observeFix `json:"fix"`
+	UsedPct             *float64   `json:"used_pct,omitempty"`
+	ConsecutiveFailures int        `json:"consecutive_failures,omitempty"`
+	Reason              string     `json:"reason,omitempty"`
+	ID                  string     `json:"id"`
+	Source              string     `json:"source"`
+	Kind                string     `json:"kind"`
+	State               string     `json:"state"`
+	Severity            string     `json:"severity"`
+	Summary             string     `json:"summary"`
+	Evidence            string     `json:"evidence"`
+	ObservedAt          time.Time  `json:"observed_at"`
+	FreshUntil          time.Time  `json:"fresh_until"`
 	// Stale is true when FreshUntil had passed at generation time. Additive:
 	// Severity keeps the source's original value; EffectiveSeverity is
 	// "stale" for a stale signal and equals Severity otherwise.
@@ -115,6 +121,7 @@ type observeSourceStatus struct {
 }
 
 type observeSnapshot struct {
+	BridgeSchema  int                            `json:"bridge_schema"`
 	SchemaVersion int                            `json:"schema_version"`
 	NeedsAction   int                            `json:"needs_action"`
 	Generation    string                         `json:"generation"`
@@ -124,6 +131,7 @@ type observeSnapshot struct {
 }
 
 type observeDelta struct {
+	BridgeSchema   int                            `json:"bridge_schema"`
 	NeedsAction    int                            `json:"needs_action"`
 	SchemaVersion  int                            `json:"schema_version"`
 	BaseGeneration string                         `json:"base_generation"`
@@ -137,6 +145,9 @@ type observeDelta struct {
 // observeNeedsAction is the producer-owned business rule. Consumers may age
 // out an event locally, but must not independently regrade current signals.
 func observeNeedsAction(s observeSignal) bool {
+	if s.ReviewPending != nil && !*s.ReviewPending {
+		return false
+	}
 	return !s.Stale && (s.Severity == "critical" || s.Severity == "warning") &&
 		s.Kind != "project-health" && s.State != "unknown"
 }
@@ -153,6 +164,9 @@ const (
 // was not rechecked) from "this event has aged out". Kinds not listed are
 // live state and are never stale.
 func observeClassOf(s observeSignal) observeClass {
+	if s.ReviewPending != nil && *s.ReviewPending {
+		return observeLive
+	}
 	switch s.Kind {
 	case "service", "capacity", "project-health":
 		return observeCondition
@@ -347,6 +361,9 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 
 	for i := range out.Signals {
 		sig := &out.Signals[i]
+		if sig.Kind == "project-health" && sig.Severity == "critical" {
+			sig.Severity = "warning"
+		}
 		if (sig.Kind == "capacity" || sig.Kind == "quota") && sig.State == "unknown" {
 			sig.Severity = "info"
 		}
@@ -375,6 +392,7 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 			out.NeedsAction++
 		}
 	}
+	applyObserveBridge(&out)
 	severityRank := map[string]int{"critical": 0, "warning": 1, "info": 2, "healthy": 3}
 	sort.SliceStable(out.Signals, func(i, j int) bool {
 		// Any signal past its freshness deadline sorts below every current
@@ -440,7 +458,7 @@ func diffObserve(previous, next observeSnapshot) observeDelta {
 	if remove == nil {
 		remove = []string{}
 	}
-	return observeDelta{NeedsAction: next.NeedsAction, SchemaVersion: next.SchemaVersion, BaseGeneration: previous.Generation,
+	return observeDelta{BridgeSchema: next.BridgeSchema, NeedsAction: next.NeedsAction, SchemaVersion: next.SchemaVersion, BaseGeneration: previous.Generation,
 		Generation: next.Generation, GeneratedAt: next.GeneratedAt, Upsert: upsert, Remove: remove, Sources: next.Sources}
 }
 
@@ -475,6 +493,7 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 	if err != nil {
 		return nil, err
 	}
+	reviews, reviewErr := reviewState()
 	var out []observeSignal
 	quotaIndex := make(map[string]int)
 	for _, run := range store.ListRuns() {
@@ -546,7 +565,18 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 				freshUntil = observed.Add(observeRunEventWindow)
 			}
 		}
+		var pending *bool
+		if (run.Phase == agents.Failed || run.Phase == agents.Killed) && (reviewErr != nil || reviews.AfterBirth(run.EndedAt)) {
+			// A zero cut-over keeps legacy aging. A read error is explicitly
+			// incomplete and conservatively preserves pending visibility.
+			p := reviewErr != nil || !reviews.Reviewed(run.RunID)
+			pending = &p
+			if p {
+				freshUntil = now.Add(observeSourceTTL("runs"))
+			}
+		}
 		signal := observeSignal{
+			ReviewPending: pending, Reason: run.Reason,
 			ID: "run:" + run.RunID, Source: "runs", Kind: "run", State: string(run.Phase), Severity: severity,
 			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: freshUntil, AgeUnknown: ageUnknown,
 			Project: run.Project, Agent: run.Agent, Provider: run.Agent, Account: run.Account,
@@ -570,7 +600,7 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		}
 		out = append(out, signal)
 	}
-	return out, nil
+	return out, reviewErr
 }
 
 func observeRunActions(run *agents.AgentRun) []string {
@@ -650,7 +680,7 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 		out = append(out, observeSignal{
 			ID: "node:" + node.Name, Source: "fleet", Kind: "node", State: state, Severity: severity,
 			Summary: node.Name + " is " + state, Evidence: evidence, ObservedAt: now.UTC(), FreshUntil: now.Add(observeSourceTTL("fleet")),
-			Node: node.Name, CorrelationKey: "node:" + node.Name,
+			ConsecutiveFailures: fleet.Health(node.Name).ConsecutiveFailures, Node: node.Name, CorrelationKey: "node:" + node.Name,
 			References: signalRefs(observeReference{Kind: "node", ID: node.Name, URL: node.BaseURL}), Actions: signalActions("open"),
 		})
 	}
@@ -695,7 +725,7 @@ func observeCapacityRows(report fleetUsageReport, now time.Time) []observeSignal
 		}
 		out = append(out, observeSignal{
 			ID: stableSignalID("capacity", row.Provider, account, row.Kind, row.Window), Source: "capacity", Kind: "capacity",
-			State: state, Severity: severity, Summary: strings.TrimSpace(row.Provider + " " + account + " " + row.Window),
+			UsedPct: row.UsedPct, State: state, Severity: severity, Summary: strings.TrimSpace(row.Provider + " " + account + " " + row.Window),
 			Evidence: evidence, ObservedAt: observed, FreshUntil: observed.Add(5 * time.Minute), AgeUnknown: capAgeUnknown, Provider: row.Provider, Account: account,
 			CorrelationKey: "account:" + row.Provider + ":" + account,
 			References:     signalRefs(observeReference{Kind: "account", ID: row.Provider + ":" + account, URL: row.ConsoleURL}),
@@ -723,7 +753,7 @@ func collectServiceSignals(_ context.Context, now time.Time) ([]observeSignal, e
 		}
 		observed := signalTime(entry.LastChecked, now)
 		out = append(out, observeSignal{
-			ID: "service:" + project, Source: "services", Kind: "service", State: string(entry.CurrentStatus), Severity: severity,
+			ConsecutiveFailures: entry.ConsecutiveDown, ID: "service:" + project, Source: "services", Kind: "service", State: string(entry.CurrentStatus), Severity: severity,
 			Summary:    project + " service is " + string(entry.CurrentStatus),
 			Evidence:   fmt.Sprintf("%d consecutive down; last persisted HTTP sample", entry.ConsecutiveDown),
 			ObservedAt: observed, FreshUntil: observed.Add(5 * time.Minute), AgeUnknown: entry.LastChecked.IsZero(), Project: project, CorrelationKey: "project:" + project,
@@ -842,7 +872,7 @@ func observeNotificationRows(current *snapshot.Snapshot, now time.Time) []observ
 			severity = "critical"
 		}
 		out = append(out, observeSignal{
-			ID: "attention:" + project.Name + ":" + string(reason), Source: "notifications", Kind: "attention",
+			Reason: string(reason), ID: "attention:" + project.Name + ":" + string(reason), Source: "notifications", Kind: "attention",
 			State: "needs-action", Severity: severity, Summary: project.Name + " needs attention",
 			Evidence: "current attention projection: " + string(reason), ObservedAt: now.UTC(), FreshUntil: now.Add(observeSourceTTL("notifications")),
 			Project: project.Name, CorrelationKey: "project:" + project.Name,

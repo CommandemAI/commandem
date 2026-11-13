@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/runreview"
 )
 
 // Stalled-session tiers. These MIRROR rules.Urgency (stalled 90, idle after
@@ -70,6 +72,10 @@ func InboxTier(kind, detail string) (tier string, ok bool) {
 
 // Item is one thing waiting on the owner.
 type Item struct {
+	Failure *runreview.Failure `json:"failure,omitempty"`
+	Count   int                `json:"count,omitempty"`
+	RunIDs  []string           `json:"run_ids,omitempty"`
+
 	ID         string `json:"id"`
 	Source     string `json:"source"` // "inbox" | "stalled"
 	Kind       string `json:"kind"`   // inbox kind, "stalled" or "check"

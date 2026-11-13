@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/runreview"
 )
 
 // TestPutRunRefusesTerminalResurrection is the kill/runner race: one
@@ -499,6 +501,13 @@ func mustReload(t *testing.T, path string) *Store {
 }
 
 func TestPruneTerminalRuns(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	memory := &runreview.Memory{}
+	restore := runreview.UseBackend(memory)
+	defer restore()
+	for _, id := range []string{"f", "k"} {
+		memory.Record(id, runreview.Acknowledgment{Kind: "seen", Actor: "owner", At: time.Now()})
+	}
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, _ := LoadStoreAt(path)
 	now := time.Now().UTC()
@@ -541,6 +550,7 @@ func TestPruneTerminalRuns(t *testing.T) {
 // guard for users who dispatch fleets but never run the runner's age-based
 // housekeeping.
 func TestTerminalRunCap(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, err := LoadStoreAt(path)
 	if err != nil {
@@ -595,6 +605,7 @@ func TestTerminalRunCap(t *testing.T) {
 }
 
 func TestPruneTerminalRunsOlderThan(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, err := LoadStoreAt(path)
 	if err != nil {

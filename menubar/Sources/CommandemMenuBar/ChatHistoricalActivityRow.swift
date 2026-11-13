@@ -12,6 +12,20 @@ struct ChatHistoricalActivityRow: View, Equatable {
     }
 
     var body: some View {
+        if ChatHistoryRows.isEmptyThinking(message) {
+            // An empty record has no text behind it: one dim line, never a
+            // heading (see ChatHistoryRows.quietReasoningLine).
+            Text(ChatHistoryRows.quietReasoningLine(message))
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .help(ChatHistoryRows.reasoningUnavailableNote)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            populatedBody
+        }
+    }
+
+    @ViewBuilder private var populatedBody: some View {
         let shown = ChatHistoryRows.activityBody(message, expanded: expanded)
         let expandable = ChatHistoryRows.activityExpandable(message)
         VStack(alignment: .leading, spacing: 4) {
