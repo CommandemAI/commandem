@@ -51,6 +51,8 @@ actor OpenChatTabPresence {
         let preference_key: String
         let agent: String
         let chat_started = false
+        // The account the tab would start on. Additive; omitted when unknown.
+        var account: String? = nil
     }
     private struct Snapshot: Encodable {
         let schema_version = 1
@@ -58,6 +60,14 @@ actor OpenChatTabPresence {
         let owner_lstart: String
         let observed_at: String
         let tabs: [Row]
+    }
+
+    /// The account a not-yet-started tab would start on, for providers that
+    /// have accounts. A preferences read; nothing is spawned or resolved.
+    nonisolated private static func accountFor(_ tab: OpenChatTabMount) -> String? {
+        guard AgentAccountPrefs.supports(tab.agent) else { return nil }
+        let value = AgentAccountPrefs.account(agent: tab.agent, for: tab.project, preferenceKey: tab.preferenceKey)
+        return value.isEmpty || value.utf8.count > 128 ? nil : value
     }
 
     /// Rooted descriptor operations avoid following a replacement file or a
@@ -85,7 +95,8 @@ actor OpenChatTabPresence {
               }) else { return false }
         let snapshot = Snapshot(owner_pid: pid, owner_lstart: birth,
             observed_at: NamedAnnounceRecord.stamp(now), tabs: tabs.map {
-                Row(project: $0.project, preference_key: $0.preferenceKey, agent: $0.agent)
+                Row(project: $0.project, preference_key: $0.preferenceKey, agent: $0.agent,
+                    account: accountFor($0))
             })
         guard let data = try? JSONEncoder().encode(snapshot), data.count <= 128 << 10 else { return false }
         if mkdir(directory.path, 0o700) != 0 && errno != EEXIST { return false }
