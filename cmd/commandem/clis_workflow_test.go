@@ -15,6 +15,7 @@ import (
 
 func cliWorkflowCommand(t *testing.T, flags ...string) (*cobra.Command, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
+	isolateCLIHealthState(t)
 	cmd := &cobra.Command{}
 	out, diagnostics := &bytes.Buffer{}, &bytes.Buffer{}
 	cmd.SetOut(out)

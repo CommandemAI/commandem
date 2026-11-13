@@ -284,6 +284,16 @@ enum ChatHistoryRows {
         }
     }
 
+    /// The one-line, quiet form of an EMPTY reasoning record ("1 reasoning
+    /// step"). It is NOT a heading: as a standalone "Reasoning step" title it
+    /// sat directly above the next message's sender header and read as that
+    /// answer's caption (review 11 section 4.1). The settled document already
+    /// folds these to this same dim line; the live row now matches it.
+    nonisolated static func quietReasoningLine(_ message: CommandemChat.ChatMessage) -> String {
+        let n = max(1, message.stepCount)
+        return "\u{1F4AD} \(n) reasoning step\(n == 1 ? "" : "s")"
+    }
+
     nonisolated static let reasoningUnavailableNote = "Reasoning text unavailable in this saved source."
     nonisolated static let savedToolRecordNote = "This is a saved call or output record, not a complete tool run. A group can be a bounded part of a longer saved sequence."
     nonisolated static func activityHelp(_ message: CommandemChat.ChatMessage) -> String? {

@@ -15,6 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/verifier"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
@@ -203,26 +204,6 @@ func mutationGuard(v Scope, c capture, gate gatecontract.GateContract) error {
 	}
 	return nil
 }
-func behavioralRed(c gatecontract.GateContract, r gatecontract.GateResult) bool {
-	if r.Status != gatecontract.ResultRejected {
-		return false
-	}
-	kinds := map[string]gatecontract.CheckKind{}
-	for _, claim := range c.Claims {
-		for _, check := range claim.Checks {
-			kinds[claim.ID+"/"+check.ID] = check.Kind
-		}
-	}
-	for _, claim := range r.Claims {
-		for _, check := range claim.Checks {
-			k := kinds[claim.ClaimID+"/"+check.CheckID]
-			if check.Status == gatecontract.ResultRejected && (k == gatecontract.CheckCommand || k == gatecontract.CheckTest || k == gatecontract.CheckArtifact) {
-				return true
-			}
-		}
-	}
-	return false
-}
 func redactResult(r *gatecontract.GateResult) {
 	if r == nil {
 		return
@@ -333,11 +314,9 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 	if err := mutationGuard(v, captured, gate); err != nil {
 		return a, err
 	}
-	base, err := worktree.CreateAt(v.Root, "chat-baseline", a.ID, v.Base)
-	if err != nil {
-		return a, err
-	}
-	defer base.Discard()
+	// The candidate checkout exists only so the frozen gate's controls and
+	// protected inputs can be preflighted against the real candidate. The
+	// verdict itself comes from one verifier attempt over a patch subject.
 	candidate, err := worktree.CreateAt(v.Root, "chat-candidate", a.ID, v.Base)
 	if err != nil {
 		return a, err
@@ -348,6 +327,7 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 			return a, err
 		}
 	}
+	added := make([]verifier.AddedFile, 0, len(captured.Added))
 	for _, f := range captured.Added {
 		p := filepath.Join(candidate.Dir, f.Name)
 		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
@@ -356,22 +336,11 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 		if err := os.WriteFile(p, f.Data, f.Mode); err != nil {
 			return a, err
 		}
+		added = append(added, verifier.AddedFile{Name: f.Name, Data: f.Data, Mode: f.Mode})
 	}
 	after, err := captureScope(ctx, v)
 	if err != nil || after.Digest != captured.Digest {
 		return a, errors.New("chat changed during candidate capture; no verdict is bound")
-	}
-	baseScope := v
-	baseScope.Workspace = base.Dir
-	beforeBase, err := captureScope(ctx, baseScope)
-	if err != nil {
-		return a, err
-	}
-	copyScope := v
-	copyScope.Workspace = candidate.Dir
-	beforeCandidate, err := captureScope(ctx, copyScope)
-	if err != nil {
-		return a, err
 	}
 	preflight := gatecontract.Preflight(ctx, gate, candidate.Dir, time.Now(), runner)
 	a.Preflight = &preflight
@@ -379,33 +348,84 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 		return a, errors.New("candidate controls or protected inputs no longer qualify the frozen gate")
 	}
 	gate.Preflight = &preflight
-	baseline := gatecontract.Evaluate(ctx, gate, base.Dir, "chat:"+id+":base", false, runner)
-	a.Baseline = &baseline
-	result := gatecontract.Evaluate(ctx, gate, candidate.Dir, "chat:"+id+":"+a.ID, len(captured.Files) > 0, runner)
-	a.Result = &result
-	afterBase, berr := captureScope(ctx, baseScope)
-	afterCandidate, err := captureScope(ctx, copyScope)
+	check := verifier.Check{Contract: &gate, Binding: verifier.BindingMissionRef}
+	if Acceptance != nil {
+		check.Accepted = Acceptance(gate)
+	}
+	rec := verifier.Verify(ctx, verifier.Request{
+		Project: v.Project, MissionRef: v.MissionRef, RunID: a.ID, Origin: "chat",
+		Subject: verifier.Subject{RepoDir: v.Root, BaseCommit: v.Base, Patch: captured.Patch, Added: added},
+		Check:   check,
+		Bounds:  armBounds(gate),
+	}, verifier.Deps{GateRunner: runner})
+	for _, arm := range rec.Arms {
+		switch arm.Label {
+		case "base":
+			a.Baseline = arm.Gate
+		case "work":
+			a.Result = arm.Gate
+		}
+	}
+	// The chat itself must not have moved while the check ran: the verdict is
+	// bound to the captured candidate or to nothing.
 	afterLive, lerr := captureScope(ctx, v)
-	if err != nil || lerr != nil || berr != nil || afterBase.Digest != beforeBase.Digest || afterCandidate.Digest != beforeCandidate.Digest || afterLive.Digest != captured.Digest {
+	if lerr != nil || afterLive.Digest != captured.Digest {
 		return a, errors.New("chat or evaluated candidate changed during checking; retained result is not a bound verdict")
 	}
-	switch {
-	case result.Status == gatecontract.ResultRejected || result.Status == gatecontract.ResultTampered:
-		a.Status = "failed"
-		a.Reason = "The isolated candidate failed its frozen Mission check."
-	case result.Status == gatecontract.ResultInfrastructureError || result.Status == gatecontract.ResultInconclusive:
-		a.Status = "inconclusive"
-		a.Reason = "The gate could not establish an outcome."
-	case len(captured.Files) == 0 || !behavioralRed(gate, baseline):
-		a.Status = "unverified"
-		a.Reason = "No nonvacuous baseline rejection and changed candidate pair was established."
-	case result.Status == gatecontract.ResultPassed:
-		a.Status = "verified"
-		a.Reason = "The isolated chat candidate passed its frozen Mission gate after a behavioral baseline rejection."
-	default:
-		a.Reason = "The gate did not establish a changed-candidate pass."
-	}
+	a.Status, a.Reason = chatStatus(rec)
 	return a, nil
+}
+
+// defaultChatArmTimeout is how long one arm of a chat check may take unless the
+// contract's own per-check timeouts add up to more. Main had no overall bound,
+// only each check's timeout_seconds; the verifier's 120 s default would read
+// every slower gate as inconclusive (audit V3).
+const defaultChatArmTimeout = 10 * time.Minute
+
+// armBounds sizes one verifier attempt for a contract: each arm gets 10
+// minutes, or the sum of the contract's own check timeouts (30 s for a check
+// that declares none) plus a minute, whichever is larger. The wall budget
+// covers both arms.
+func armBounds(gate gatecontract.GateContract) verifier.Bounds {
+	var sum time.Duration
+	for _, claim := range gate.Claims {
+		for _, check := range claim.Checks {
+			t := time.Duration(check.TimeoutSeconds) * time.Second
+			if t <= 0 {
+				t = 30 * time.Second
+			}
+			sum += t
+		}
+	}
+	arm := defaultChatArmTimeout
+	if need := sum + time.Minute; need > arm {
+		arm = need
+	}
+	return verifier.Bounds{ArmTimeout: arm, Wall: 2*arm + 2*time.Minute}
+}
+
+// Acceptance returns the acceptance recorded for exactly this gate revision,
+// or nil. No acceptance store exists yet, so it is nil and no chat check can
+// read "verified" in production; the hook exists so tests can exercise the
+// accepted path (replaced when check acceptance ships).
+var Acceptance func(gate gatecontract.GateContract) *verifier.Acceptance
+
+// chatStatus maps a verifier outcome to the chat-check wording. Only an
+// accepted check passing from a behavioural red is "verified".
+func chatStatus(rec verifier.Record) (status, reason string) {
+	switch rec.Outcome {
+	case verifier.Verified:
+		return "verified", "The isolated chat candidate passed its frozen Mission gate after a behavioral baseline rejection."
+	case verifier.PassedUnapproved:
+		return "unverified", "passed a check nobody approved"
+	case verifier.Failed:
+		return "failed", "The isolated candidate failed its frozen Mission check."
+	case verifier.Tampered:
+		return "failed", "The isolated candidate failed its frozen Mission check: " + rec.Reason
+	case verifier.CouldNotRun, verifier.NeedsPerson:
+		return "inconclusive", "The gate could not establish an outcome: " + rec.Reason
+	}
+	return "unverified", "No nonvacuous baseline rejection and changed candidate pair was established."
 }
 
 type Debrief struct {

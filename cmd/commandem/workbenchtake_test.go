@@ -4,8 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 func takeJSON(t *testing.T, provider, project string) (int, map[string]any) {
@@ -33,7 +37,11 @@ func TestWorkbenchTakeCreatesUpToPoolThenReuses(t *testing.T) {
 	if code != 0 || a["agent"] != "claude-1" || a["created"] != true {
 		t.Fatalf("first take = %d %+v", code, a)
 	}
-	// Slot 1 is free again (clean, landed, nobody inside): reuse, no new slot.
+	// Slot 1 is reserved for its taker until released; once released (clean,
+	// landed, nobody inside) it is reused, no new slot.
+	if code, out := execVerb(t, "workbench", "take", "--release", "claude-1", "pool"); code != 0 {
+		t.Fatalf("release: %d %s", code, out)
+	}
 	code, b := takeJSON(t, "claude", "pool")
 	if code != 0 || b["agent"] != "claude-1" || b["created"] == true {
 		t.Fatalf("second take must reuse claude-1: %d %+v", code, b)
@@ -74,6 +82,9 @@ func TestWorkbenchTakeBringsFreeSlotToTrunkAndSkipsUnlanded(t *testing.T) {
 	repo := wbpruneRepo(t, "trunky")
 	_, a := takeJSON(t, "claude", "trunky")
 	dir := a["dir"].(string)
+	if code, out := execVerb(t, "workbench", "take", "--release", "claude-1", "trunky"); code != 0 {
+		t.Fatalf("release: %d %s", code, out)
+	}
 
 	// Trunk advances while the slot sits idle.
 	if err := os.WriteFile(filepath.Join(repo, "next.txt"), []byte("n"), 0o644); err != nil {
@@ -98,5 +109,115 @@ func TestWorkbenchTakeBringsFreeSlotToTrunkAndSkipsUnlanded(t *testing.T) {
 	code, c := takeJSON(t, "claude", "trunky")
 	if code != 0 || c["agent"] != "claude-2" {
 		t.Fatalf("take with unlanded slot 1 = %d %+v", code, c)
+	}
+}
+
+func seedReservation(t *testing.T, project string, r workbench.Reservation) {
+	t.Helper()
+	if err := reservationStore(project).Save([]workbench.Reservation{r}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkbenchTakeReservedSlotIsBusyForOthersAndShownInLs(t *testing.T) {
+	wbpruneHome(t)
+	wbpruneRepo(t, "resv")
+	_, a := takeJSON(t, "claude", "resv")
+	if a["reserved_until"] == nil || a["reserved_until"] == "" {
+		t.Fatalf("take json lacks reserved_until: %+v", a)
+	}
+	// Same slot is not handed out again; a new one is created instead.
+	_, b := takeJSON(t, "claude", "resv")
+	if b["agent"] != "claude-2" {
+		t.Fatalf("reserved claude-1 was handed out again: %+v", b)
+	}
+	code, out := execVerb(t, "workbench", "ls", "resv")
+	if code != 0 || !strings.Contains(out, "reserved by pid") {
+		t.Fatalf("ls must say why claude-1 is busy: %d %s", code, out)
+	}
+}
+
+func TestWorkbenchTakeReservationExpiresWhenOwnerGoneAndSlotUntouched(t *testing.T) {
+	wbpruneHome(t)
+	wbpruneRepo(t, "gone")
+	takeJSON(t, "claude", "gone")
+	// Dead owner, reserved longer ago than the grace, slot untouched.
+	seedReservation(t, "gone", workbench.Reservation{Slot: "claude-1", PID: 2147483000, OwnerKnown: true,
+		At: time.Now().Add(-workbench.ReservationGrace - time.Minute).UTC()})
+	_, b := takeJSON(t, "claude", "gone")
+	if b["agent"] != "claude-1" || b["created"] == true {
+		t.Fatalf("expired reservation must be reclaimable: %+v", b)
+	}
+	// Dead owner but still inside the grace: stays busy.
+	seedReservation(t, "gone", workbench.Reservation{Slot: "claude-1", PID: 2147483000, OwnerKnown: true, At: time.Now().UTC()})
+	_, c := takeJSON(t, "claude", "gone")
+	if c["agent"] != "claude-2" {
+		t.Fatalf("reservation inside the grace must hold: %+v", c)
+	}
+}
+
+func TestWorkbenchTakeDropsReservationOnceWorkAppears(t *testing.T) {
+	wbpruneHome(t)
+	wbpruneRepo(t, "work")
+	_, a := takeJSON(t, "claude", "work")
+	if err := os.WriteFile(filepath.Join(a["dir"].(string), "wip.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _ := takeJSON(t, "claude", "work") // creates claude-2; settles claude-1
+	if code != 0 {
+		t.Fatalf("take: %d", code)
+	}
+	held, _, err := reservationStore("work").Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range held {
+		if r.Slot == "claude-1" {
+			t.Fatalf("reservation for a slot with work was kept: %+v", held)
+		}
+	}
+}
+
+func TestWorkbenchTakeUnknownOwnerHeldPastGraceUntilTTL(t *testing.T) {
+	wbpruneHome(t)
+	wbpruneRepo(t, "unk")
+	takeJSON(t, "claude", "unk")
+	// Fallback owner (the exiting take process): no grace, a lane may read for minutes.
+	seedReservation(t, "unk", workbench.Reservation{Slot: "claude-1", PID: 2147483000,
+		At: time.Now().Add(-10 * time.Minute).UTC()})
+	if _, b := takeJSON(t, "claude", "unk"); b["agent"] != "claude-2" {
+		t.Fatalf("unknown-owner reservation must hold past the grace: %+v", b)
+	}
+	seedReservation(t, "unk", workbench.Reservation{Slot: "claude-1", PID: 2147483000,
+		At: time.Now().Add(-workbench.ReservationTTL - time.Minute).UTC()})
+	if _, b := takeJSON(t, "claude", "unk"); b["agent"] != "claude-1" {
+		t.Fatalf("unknown-owner reservation must lapse at the TTL: %+v", b)
+	}
+}
+
+func TestWorkbenchTakeOwnerOverrideEnv(t *testing.T) {
+	wbpruneHome(t)
+	wbpruneRepo(t, "envo")
+	t.Setenv("COMMANDEM_TAKE_OWNER_PID", strconv.Itoa(os.Getpid()))
+	takeJSON(t, "claude", "envo")
+	held, _, err := reservationStore("envo").Load()
+	if err != nil || len(held) != 1 || held[0].PID != os.Getpid() || !held[0].OwnerKnown {
+		t.Fatalf("override not recorded: %+v %v", held, err)
+	}
+}
+
+func TestWorkbenchRmClearsReservationWhenFolderAlreadyGone(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "gonef")
+	takeJSON(t, "claude", "gonef")
+	if err := os.RemoveAll(wbpruneWorktree(repo, "gonef", "claude-1")); err != nil {
+		t.Fatal(err)
+	}
+	// git no longer knows the worktree either: rm takes the dead-entry path.
+	wbpruneGit(t, repo, nil, "worktree", "prune")
+	execVerb(t, "workbench", "rm", "claude-1", "gonef")
+	held, _, _ := reservationStore("gonef").Load()
+	if len(held) != 0 {
+		t.Fatalf("rm left a reservation for a removed slot: %+v", held)
 	}
 }

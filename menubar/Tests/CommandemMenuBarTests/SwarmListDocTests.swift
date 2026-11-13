@@ -49,7 +49,7 @@ final class SwarmListDocTests: XCTestCase {
         let (doc, hidden) = SwarmListDoc.docText(rows)
         let s = String(doc.characters)
         XCTAssertEqual(hidden, 0)
-        for want in ["dep-audit-payments", "running", "incomplete", "2✓", "1✗", "3…", "1☠", "Audit dependencies"] {
+        for want in ["dep-audit-payments", "running", "incomplete", "2 done", "1 failed", "3 waiting", "1 stopped", "Audit dependencies"] {
             XCTAssertTrue(s.contains(want), "missing \(want) in\n\(s)")
         }
     }
@@ -67,8 +67,8 @@ final class SwarmListDocTests: XCTestCase {
         let (doc, hidden) = SwarmListDoc.docText([])
         XCTAssertEqual(hidden, 0)
         let s = String(doc.characters)
-        XCTAssertTrue(s.contains("No swarms yet"))
-        XCTAssertTrue(s.contains("bounded group of agent workers"), "must explain what a swarm is")
+        XCTAssertTrue(s.contains("No squadrons yet"))
+        XCTAssertTrue(s.contains("bounded group of agent workers"), "must explain what a squadron is")
         for cmd in ["conduct", "orchestrate --goal", "recipe run --execute", "swarm run"] {
             XCTAssertTrue(s.contains(cmd), "missing launch path \(cmd) in\n\(s)")
         }
@@ -80,7 +80,7 @@ final class SwarmListDocTests: XCTestCase {
         let rows = (0..<(SwarmListDoc.maxRows + 7)).map { row(id: "sw-\($0)") }
         let (doc, hidden) = SwarmListDoc.docText(rows)
         XCTAssertEqual(hidden, 7)
-        XCTAssertTrue(String(doc.characters).contains("7 older swarm(s) not shown"))
+        XCTAssertTrue(String(doc.characters).contains("7 older squadron(s) not shown"))
     }
 
     func testGoalSliceBoundsALongGoal() {
@@ -108,7 +108,7 @@ final class SwarmListDocTests: XCTestCase {
 
     func testDetailTextWithNoSelectionIsAnExplicitPrompt() {
         let text = SwarmListDoc.detailText(record: nil, report: nil)
-        XCTAssertTrue(String(text.characters).contains("Select a swarm"))
+        XCTAssertTrue(String(text.characters).contains("Select a squadron"))
     }
 
     func testDetailTextFromRecordShowsRosterAndLiveWorkers() {

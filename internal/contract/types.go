@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
@@ -135,6 +136,12 @@ type StatusResponse struct {
 // contract/fixtures/inbox/zero_time.json and docs/design-api-contract.md
 // section 6.1.
 type InboxItem struct {
+	GroupID          string             `json:"group_id,omitempty"`
+	Failure          *runreview.Failure `json:"failure,omitempty"`
+	FailureSignature string             `json:"failure_signature,omitempty"`
+	Count            int                `json:"count,omitempty"`
+	RunIDs           []string           `json:"run_ids,omitempty"`
+
 	SwarmID string    `json:"swarm_id,omitempty"`
 	Kind    string    `json:"kind"` // approval | plan | blocked | reminder | killed | review | run | conflict
 	Urgency int       `json:"urgency"`

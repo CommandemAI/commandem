@@ -118,6 +118,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 #endif
         guard let out = ProcessInfo.processInfo
             .commandemEnv("SNAPSHOT"), !out.isEmpty else {
+            // Users of the old chat presets keep their look (see ChatLookMigration).
+            ChatLookMigration.migrateIfNeeded(TestPrefsOverride.defaults)
             AppResponsivenessEvidence.didFinishLaunching()
             closeCommandemTerminalWindows()
             return
@@ -126,7 +128,13 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         try? FileManager.default.createDirectory(
             atPath: dir, withIntermediateDirectories: true)
         MainActor.assumeIsolated {
-            Snapshot.renderAll(into: dir)
+            // The chat-look choice set is its own route: it touches no real
+            // preference and renders only the long-exchange fixture.
+            if ProcessInfo.processInfo.environment["COMMANDEM_CHATLOOK"] == "1" {
+                Snapshot.renderChatLooks(into: dir)
+            } else {
+                Snapshot.renderAll(into: dir)
+            }
         }
         FileHandle.standardError.write(
             Data("commandem: wrote UI snapshots to \(dir)\n".utf8))
@@ -8742,6 +8750,28 @@ enum Snapshot {
                     .padding(Space.md)
             }
         }
+        // 74-79: Bridge and Review documents (build order 18, slice B2). Fixture
+        // data only; no entry point exists yet, so these render the real
+        // BridgePlan/BridgeDoc/ReviewDoc output in the preview host. 77 is the
+        // stale-CLI case the plan calls non-optional: it must show the update
+        // sentence and no health sections, never an all-quiet picture.
+        let bridgeNow = BridgeFixtures.now
+        func bridgeShot(_ name: String, _ input: BridgeInput, height: CGFloat = 640) {
+            trace(name)
+            let doc = BridgeDoc.build(plan: BridgePlan.plan(input: input, scope: .all), now: bridgeNow, width: 700)
+            shot(name, into: dir, size: CGSize(width: 720, height: height)) { BridgeDocPreview(text: doc.text) }
+        }
+        bridgeShot("74-bridge-idle", BridgeFixtures.idle, height: 320)
+        bridgeShot("75-bridge-busy", BridgeFixtures.busy)
+        bridgeShot("76-bridge-trouble", BridgeFixtures.trouble, height: 900)
+        bridgeShot("77-bridge-stale-cli", BridgeFixtures.staleCLI)
+        trace("78-review")
+        let reviewDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.review, scope: .all, now: bridgeNow), now: bridgeNow)
+        shot("78-review", into: dir, size: CGSize(width: 720, height: 560)) { BridgeDocPreview(text: reviewDoc.text) }
+        trace("79-review-empty")
+        let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
+                                             now: bridgeNow, lastDecided: "Commandem, merged yesterday")
+        shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {
@@ -9403,9 +9433,9 @@ enum Snapshot {
             chrome: nil)
     }
 
-    private static func shot(_ name: String, into dir: String,
-                             size: CGSize,
-                             @ViewBuilder _ view: () -> some View) {
+    static func shot(_ name: String, into dir: String,
+                     size: CGSize,
+                     @ViewBuilder _ view: () -> some View) {
         // Dev knob: render only the cases whose name starts with this prefix
         // (COMMANDEM_SNAPSHOT_ONLY=home-redesign), skipping the rest before any
         // window or settle time is paid.

@@ -8,12 +8,26 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/Scarcrux/commandem/internal/verifier"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
-// laneVerdict evaluates only frozen definitions against two isolated checkouts.
-// BaseFailed is behavioral RED, never a synonym for an execution failure.
-func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c Candidate) (operation.LaneVerdict, string) {
+// Per-arm bounds for a lane's gate. The legacy shell gate had no timeout of
+// its own (only the caller's context); the verifier always bounds an arm, so
+// these are deliberately generous. A gate slower than this reads could_not_run.
+const (
+	laneArmTimeout = 15 * time.Minute
+	laneWall       = 40 * time.Minute
+)
+
+// laneVerdict grades one lane with the one verifier (internal/verifier). The
+// rule lives there: a lane is eligible only for outcome verified or
+// passed_unapproved (no check acceptance exists yet, so today every honest
+// lane reads passed_unapproved and an operation keeps merging on it, owner
+// decision 2026-11-12). BaseFailed is behavioral RED, never a synonym for an
+// execution failure: a missing tool, a timeout or shell exit 126/127 is
+// could_not_run.
+func laneVerdict(ctx context.Context, cfg Config, repoDir, trunk, trunkHead string, c Candidate) (operation.LaneVerdict, string) {
 	v := operation.LaneVerdict{LaneID: c.LaneID, Verify: c.Verify}
 	branchHead := trunkHead
 	if strings.TrimSpace(c.Branch) != "" {
@@ -44,110 +58,72 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 		return v, branchHead
 	}
 	baseHead = strings.TrimSpace(baseHead)
-	diff, err := runGit(repoDir, "diff", "--name-only", baseHead, branchHead, "--")
-	if err != nil {
-		v.Reason = "branch_gate_infrastructure-error: cannot inspect committed lane diff: " + err.Error()
-		return v, branchHead
-	}
-	changed := strings.TrimSpace(diff) != ""
-	base, err := gateScratch(repoDir, trunkHead, baseHead, "base")
-	if err != nil {
-		v.Reason = "baseline_gate_infrastructure-error: " + err.Error()
-		return v, branchHead
-	}
-	defer func() { _ = base.Discard() }()
-	branch, err := gateScratch(repoDir, trunkHead, branchHead, "branch")
-	if err != nil {
-		v.Reason = "branch_gate_infrastructure-error: " + err.Error()
-		return v, branchHead
-	}
-	defer func() { _ = branch.Discard() }()
 
+	check := verifier.Check{Command: c.Verify, Binding: verifier.BindingAdHoc}
 	if c.GateContract != nil {
-		baseline := gatecontract.Evaluate(ctx, *c.GateContract, base.Dir, c.LaneID+":base", false, cfg.GateRunner)
-		completed := gatecontract.Evaluate(ctx, *c.GateContract, branch.Dir, c.LaneID+":branch", changed, cfg.GateRunner)
-		v.BaseGate, v.BranchGate = &baseline, &completed
-		v.BaseFailed = behavioralRed(*c.GateContract, baseline)
-		v.BranchPassed = completed.Status == gatecontract.ResultPassed
-		v.BaseOutput, v.BranchOutput = gateSummary(baseline), gateSummary(completed)
-		switch {
-		case c.ReviewOnly:
-			v.Reason = "vacuous_gate: review-only repo-health fallback cannot establish Mission completion"
-		case baseline.Status == gatecontract.ResultPassed || baseline.Status == gatecontract.ResultVacuous:
-			v.Reason = "vacuous_gate: Mission checks already pass on unchanged lane base"
-		case !v.BaseFailed:
-			v.Reason = "baseline_gate_" + string(baseline.Status) + ": behavioral RED was not established"
-		case !v.BranchPassed:
-			v.Reason = "branch_gate_" + string(completed.Status) + ": Mission completion was not established"
-		case !changed:
-			v.Reason = "vacuous_gate: lane has no committed diff against its pinned base"
-		default:
-			v.Eligible = true
-		}
-	} else {
-		// Explicit legacy shell commands keep their existing shell/environment
-		// contract. Only the location and infrastructure-error classification
-		// change: neither side is permitted to execute in the primary checkout.
-		run := cfg.runGate()
-		baseline := run(ctx, base.Dir, c.Verify)
-		completed := run(ctx, branch.Dir, c.Verify)
-		v.BaseFailed = !baseline.Passed && baseline.Err == ""
-		v.BranchPassed = completed.Passed && completed.Err == ""
-		v.BaseOutput, v.BranchOutput = baseline.Output, completed.Output
-		switch {
-		case c.ReviewOnly:
-			v.Reason = "vacuous_gate: review-only repo-health fallback cannot establish Mission completion"
-		case baseline.Err != "":
-			v.Reason = "baseline_gate_infrastructure-error: " + baseline.Err
-		case completed.Err != "":
-			v.Reason = "branch_gate_infrastructure-error: " + completed.Err
-		case !v.BaseFailed:
-			v.Reason = "vacuous_gate: the verify command already passes on unchanged lane base"
-		case !v.BranchPassed:
-			v.Reason = "dishonest gate: the verify command still fails on the lane's own branch"
-		case !changed:
-			v.Reason = "vacuous_gate: lane has no committed diff against its pinned base"
-		default:
-			v.Eligible = true
+		check = verifier.Check{Contract: c.GateContract, Binding: verifier.BindingMissionRef}
+	}
+	rec := verifier.Verify(ctx, verifier.Request{
+		Origin: "operation", RunID: c.LaneID,
+		Subject: verifier.Subject{RepoDir: repoDir, BaseCommit: baseHead, WorkCommit: branchHead, TrunkRef: "refs/heads/" + trunk},
+		Check:   check,
+		Bounds:  verifier.Bounds{ArmTimeout: laneArmTimeout, Wall: laneWall},
+	}, verifier.Deps{GateRunner: cfg.GateRunner, Shell: cfg.verifierShell()})
+
+	var base, work verifier.ArmRecord
+	for _, a := range rec.Arms {
+		switch a.Label {
+		case "base":
+			base = a
+		case "work":
+			work = a
 		}
 	}
-	// A gate that commits in its own checkout changed what was evaluated.
-	// Keep its typed result as evidence, but never merge on that evidence.
-	if err := checkoutStillPinned(base.Dir, baseHead); err != nil {
-		v.Eligible = false
-		v.Reason = "baseline_gate_infrastructure-error: " + err.Error()
-	}
-	if err := checkoutStillPinned(branch.Dir, branchHead); err != nil {
-		v.Eligible = false
-		v.Reason = "branch_gate_infrastructure-error: " + err.Error()
-	}
+	v.BaseGate, v.BranchGate = base.Gate, work.Gate
+	// RED means a command or test check was observed rejected and nothing
+	// else (a tampered or infrastructure result is not red).
+	v.BaseFailed = base.BehavioralReject && base.Observed == string(gatecontract.ResultRejected)
+	v.BranchPassed = work.Observed == string(gatecontract.ResultPassed)
+	v.BaseOutput, v.BranchOutput = armSummary(base), armSummary(work)
+	v.Eligible = (rec.Outcome == verifier.Verified || rec.Outcome == verifier.PassedUnapproved) && !c.ReviewOnly
+	v.Reason = laneReason(rec, base, c.ReviewOnly)
 	v.BaseOutput = "baseline commit " + baseHead + "\n" + v.BaseOutput
 	return v, branchHead
 }
 
-func gateScratch(repoDir, trunkHead, targetHead, label string) (*worktree.Worktree, error) {
-	w, err := worktree.Create(repoDir, "op-gate-"+label, fmt.Sprint(time.Now().UnixNano()))
-	if w != nil {
-		w.ToolOwned()
+// armSummary is the bounded evidence text for one arm.
+func armSummary(a verifier.ArmRecord) string {
+	if a.Gate != nil {
+		return gateSummary(*a.Gate)
 	}
-	if err != nil {
-		return nil, err
+	return boundOutput(a.Excerpt)
+}
+
+// laneReason keeps the legacy reason prefixes (operators and tests grep them)
+// and appends the verifier outcome word. An eligible lane also carries its
+// outcome, so a surface can never mistake it for verified.
+func laneReason(rec verifier.Record, base verifier.ArmRecord, reviewOnly bool) string {
+	tag := " (verifier outcome: " + string(rec.Outcome) + ")"
+	if reviewOnly {
+		return "vacuous_gate: review-only repo-health fallback cannot establish Mission completion" + tag
 	}
-	if err := verifyScratchBase(w, trunkHead); err != nil {
-		_ = w.Discard()
-		return nil, err
+	arm := "branch"
+	if base.Infra != "" || base.Observed == string(gatecontract.ResultTampered) {
+		arm = "baseline"
 	}
-	// Detach at the exact evaluated commit; never check out, update, reset or
-	// delete the candidate's own branch. Discard still owns only w.Branch.
-	if _, err := runGit(w.Dir, "checkout", "--detach", targetHead); err != nil {
-		_ = w.Discard()
-		return nil, err
+	switch rec.Outcome {
+	case verifier.CouldNotRun:
+		return arm + "_gate_infrastructure-error: " + rec.Reason + tag
+	case verifier.Tampered:
+		return arm + "_gate_tampered: " + rec.Reason + tag
+	case verifier.NoCheck, verifier.NotDiscriminating:
+		return "vacuous_gate: " + rec.Reason + tag
+	case verifier.Failed:
+		return "branch_gate_rejected: " + rec.Reason + tag
+	case verifier.NeedsPerson:
+		return "branch_gate_inconclusive: " + rec.Reason + tag
 	}
-	if err := checkoutStillPinned(w.Dir, targetHead); err != nil {
-		_ = w.Discard()
-		return nil, err
-	}
-	return w, nil
+	return string(rec.Outcome) + ": " + rec.Reason + tag
 }
 
 func verifyScratchBase(w *worktree.Worktree, trunkHead string) error {
@@ -260,27 +236,4 @@ func stackLaneGate(ctx context.Context, cfg Config, dir string, c Candidate) Gat
 		return GateRun{Output: "no frozen lane gate"}
 	}
 	return cfg.runGate()(ctx, dir, c.Verify)
-}
-
-// A changed-file requirement can reject every unchanged baseline by design.
-// Only an observed command, test, or artifact rejection establishes behavior.
-func behavioralRed(contract gatecontract.GateContract, result gatecontract.GateResult) bool {
-	if result.Status != gatecontract.ResultRejected {
-		return false
-	}
-	kinds := map[string]gatecontract.CheckKind{}
-	for _, claim := range contract.Claims {
-		for _, check := range claim.Checks {
-			kinds[claim.ID+"/"+check.ID] = check.Kind
-		}
-	}
-	for _, claim := range result.Claims {
-		for _, check := range claim.Checks {
-			kind := kinds[claim.ClaimID+"/"+check.CheckID]
-			if check.Status == gatecontract.ResultRejected && (kind == gatecontract.CheckCommand || kind == gatecontract.CheckTest || kind == gatecontract.CheckArtifact) {
-				return true
-			}
-		}
-	}
-	return false
 }

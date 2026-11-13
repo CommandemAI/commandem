@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/codexprice"
 	"github.com/Scarcrux/commandem/internal/safegit"
+	"io"
 	"math"
 	"os"
 	"os/signal"
@@ -1019,7 +1020,11 @@ func queueOnce(jsonOut, prune bool, swarmIDs ...string) int {
 			fmt.Fprintf(os.Stderr, "commandem: prune failed: %v\n", perr)
 			return 1
 		}
-		fmt.Printf("commandem: pruned %d terminal run(s) (done/failed/killed).\n", n)
+		writer := io.Writer(os.Stdout)
+		if jsonOut {
+			writer = os.Stderr
+		}
+		fmt.Fprintf(writer, "commandem: archived %d terminal live run(s); pending failed/stopped history remains in the archive.\n", n)
 		// fall through to list what remains
 	}
 	// Iterate the ExecutionSurface set (internal/execsurface) instead of
@@ -1388,6 +1393,7 @@ func receiptRows(receipts []agents.Receipt, now time.Time) []receiptRow {
 		projects = append(projects, tokens.ArchiveProject{Name: p.Name, WorkingDir: p.WorkingDir, Tags: p.Tags})
 	}
 	owners := tokens.ReceiptProjectOwners(projects)
+	receipts = receiptBranchStates(receipts, configs)
 	out := make([]receiptRow, 0, len(receipts))
 	for _, r := range receipts {
 		owner, known := owners[r.Project]

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/runreview"
 )
 
 // TestCapTerminalRunsArchivesDroppedRuns pins the no-information-loss
@@ -16,6 +18,11 @@ import (
 // agents.AppendReceipt (every `commandem kill`, see agentkill.go -- it
 // writes Phase=Killed via PutRun directly, no receipt).
 func TestCapTerminalRunsArchivesDroppedRuns(t *testing.T) {
+	// This control measures retention of acknowledged terminal history;
+	// the pending-failure opposite lives in TestRunFailureGroupLiveAndArchiveRetentionUseAcknowledgmentInterface.
+	memory := &runreview.Memory{}
+	restore := runreview.UseBackend(memory)
+	defer restore()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, err := LoadStoreAt(path)
@@ -26,6 +33,7 @@ func TestCapTerminalRunsArchivesDroppedRuns(t *testing.T) {
 
 	over := 20
 	for i := 0; i < maxTerminalRuns+over; i++ {
+		memory.Record(fmt.Sprintf("killed-%d", i), runreview.Acknowledgment{Kind: "seen", Actor: "owner", At: time.Now()})
 		if err := s.PutRun(&AgentRun{
 			RunID: fmt.Sprintf("killed-%d", i), Project: "p", Phase: Killed,
 			// Mirrors agentkill.go exactly: no receipt was ever written for
@@ -115,6 +123,11 @@ func TestPruneTerminalRunsArchivesDroppedRuns(t *testing.T) {
 // contract and the no-loss contract hold together at scale, not just for
 // a handful of synthetic rows.
 func TestLargeAgentsStoreStaysBoundedAndArchived(t *testing.T) {
+	// This control measures retention of acknowledged terminal history;
+	// the pending-failure opposite lives in TestRunFailureGroupLiveAndArchiveRetentionUseAcknowledgmentInterface.
+	memory := &runreview.Memory{}
+	restore := runreview.UseBackend(memory)
+	defer restore()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, err := LoadStoreAt(path)
@@ -125,6 +138,7 @@ func TestLargeAgentsStoreStaysBoundedAndArchived(t *testing.T) {
 
 	const total = 1000 // well beyond the real-world 227-run report
 	for i := 0; i < total; i++ {
+		memory.Record(fmt.Sprintf("r-%d", i), runreview.Acknowledgment{Kind: "seen", Actor: "owner", At: time.Now()})
 		phase := Done
 		errMsg := ""
 		if i%3 == 0 {

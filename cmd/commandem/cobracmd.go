@@ -496,6 +496,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("rm", false, "With land: also remove the workbench afterward through the same safe path as `rm` (never --force).")
 				fs.Bool("json", false, "With ls, prune or take: emit machine-readable workbench state.")
 				fs.Bool("apply", false, "With prune: remove eligible idle workbenches (dry-run otherwise).")
+				fs.String("release", "", "With take: clear the reservation on this slot (e.g. claude-2) instead of taking one.")
 				fs.String("older-than", "48h", "With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible.")
 			}, cmdWorkbench)),
 		leafCobra("slot [run|status] [-- <command>...]", "Hold one of this machine's build slots while a heavy command runs (`slot run -- <cmd>`), or show who holds them (`slot status`).",
@@ -1010,7 +1011,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
-				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
+				fs.Bool("prune", false, "Archive terminal live records; pending failed/stopped history remains in the archive; in-flight work stays live, then list.")
 				fs.Bool("repair-caps", false, "Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start.")
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
 				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
@@ -1756,7 +1757,7 @@ func subcommands() []*cobra.Command {
 				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
 				fs.String("kind", "", "Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict.")
-				fs.String("since", "", "Recency window for finished runs (Go duration; default 48h).")
+				fs.String("since", "", "Recency window before the journal cut-over and for successful runs/notifications (Go duration; default 48h); post-cut-over failures wait for confirmed acknowledgment.")
 				fs.Bool("next", false, "Navigation only: print the next item waiting on you, in Home order, as \"2 of 7: why\". --json adds every row, per-source status (a failed source is named, never read as empty) and muted_count. Nothing is approved, dismissed or run.")
 				fs.String("after", "", "With --next: the id of the item you were last on; the item after it is returned, wrapping to the first.")
 			}, cmdInbox),
@@ -2114,6 +2115,14 @@ func subcommands() []*cobra.Command {
 				fs.String("show", "", "Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source.")
 				fs.Bool("list", false, "List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites.")
 				fs.Bool("fleet", false, "Collect compatible same-name declarations across every registered project; refuse protocol conflicts.")
+				fs.String("seal", "", "Seal a study tree (path or name under research-archive): dry run by default; --apply writes only new files under <support>/sealed. Deletes nothing.")
+				fs.String("seal-verify", "", "Re-prove a sealed study (path or id under <support>/sealed) against its manifest, unit ledger and committed anchor; read-only.")
+				fs.String("seal-drop", "", "Not enabled: no deletion step exists until the owner approves a drop list.")
+				fs.Bool("apply", false, "With --seal: write the seal (new files only).")
+				fs.Bool("include-recent", false, "With --seal: lift the 48h recently-modified guard.")
+				fs.String("seal-anchor", "", "Anchor directory for seal copies (default docs/seals in the current repository).")
+				fs.StringSlice("ack-missing", nil, "With --seal: acknowledge a missing prereg, results or transcripts (needs --reason).")
+				fs.String("reason", "", "With --ack-missing: why the gap is acknowledged.")
 				fs.Bool("json", false, "Emit lifecycle metadata or statistical evidence as JSON.")
 			}, cmdExperiment),
 		withLong(leafCobra("measure [all|directives|recipes|seeds|brief]",

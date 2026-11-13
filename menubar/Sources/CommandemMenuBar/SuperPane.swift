@@ -81,7 +81,7 @@ enum WorkPane: String, CaseIterable, Identifiable {
         case ._placeholderNeverPresented: return ""
         case .monitor: return ProductWorkspace.monitor.title
         case .usage: return "Usage"
-        case .activity: return "Activity timeline"
+        case .activity: return "Log"
         case .agents: return "Agent runs"
         case .reviews: return "Peer review"
         case .automations: return ProductWorkspace.automations.title

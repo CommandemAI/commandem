@@ -69,7 +69,7 @@ struct AgentBuilderEditorView: View {
                 label("Routing role")
                 TextField("Used when no model id is set", text: d.routingRole)
                 Picker("", selection: d.personaRole) {
-                    Text("Team role: none").tag("")
+                    Text("Crew role: none").tag("")
                     ForEach(AgentDefPersonaRoleVocab.allCases, id: \.rawValue) { Text($0.rawValue.capitalized).tag($0.rawValue) }
                 }.labelsHidden().frame(width: 170)
             }

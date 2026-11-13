@@ -35,7 +35,7 @@ struct RunMonitorView: View {
                 }
                 Spacer()
                 if !inFlight.isEmpty {
-                    Button("Stop all", role: .destructive) { Task { await killAll() } }
+                    Button(RunBrake.stopAllTitle, role: .destructive) { Task { await killAll() } }
                 }
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -158,7 +158,7 @@ struct RunMonitorView: View {
     }
 
     private func killAll() async {
-        _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--all"])
+        _ = await RunBrake.stopAll(model: model)
         model.flash("Stopped all runs (halt between turns)")
         await load()
     }
@@ -251,6 +251,10 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
     // (NotificationClassification.classifyFailedRun mirrors
     // internal/notifications.ClassifyFailedRun).
     var kind: String? = nil
+    /// Execution surface the run lives on (`queue --json` `node`): nil = this Mac or not reported.
+    var node: String? = nil
+    /// Id of the signal this run was staged to fix (`origin_signal`), when Go linked one.
+    var origin_signal: String? = nil
 
     var id: String { run_id }
     var quotaResetLabel: String {

@@ -195,3 +195,44 @@ nested receipt bytes, and invoked no provider. Current Store Create/Update
 controls separately prove actual schema4 stamping, absence-as-unknown, bounds,
 cloning and future-schema refusal. This does not retrofit protection into
 pre-Unit2 binaries that lacked execution admission.
+
+## Addendum: the check runs as the work tree defines it (2026-11-12)
+
+Trigger: pre-merge audit V1 and V2. Evidence: a lane that adds its own non-Go
+check (`python3 check.py`, `make verify`) read red-to-green because the
+missing file exits 1 or 2 on base; and 82 of the last 123 Go-touching commits
+on main edit an existing `_test.go`, which the old blanket rule convicted as
+tampering. Mechanism: the base arm ran the check as the BASE tree defined it.
+
+Change (internal/verifier/overlay.go): before the base arm runs, the work
+tree's check inputs are laid over the base checkout. Inputs are the changed
+files that are test files (Go `_test.go` and `testdata`; others by
+`Check.TestGlobs`), files the check command edits-in-place or runs as code
+(a changed existing file it names; an added script, Makefile or package it
+executes), runner-implied files (Makefile for make, package.json for npm),
+protected inputs, and the gate contract file. Effects: an honest fix whose new
+or edited test fails on base, including failing to compile, stays eligible; a
+lane that adds an always-passing script or weakens a test passes on base and
+reads not_discriminating. "Edited an existing test" and `t.Skip` are no longer
+tampered on their own. Tampered remains for a check moving its own checkout,
+process-exit tricks the guard detects, and edits to protected inputs the
+contract declares (enforced whether or not the check is approved yet).
+The arm record lists the overlaid files.
+
+The stack-level verifyguard scanner in the integrator is unchanged and still
+holds a stack with a modified old test at awaiting_review. The test
+TestOpVerifierGuardRetainsSuitePassAndBlocksDependent therefore now asserts
+the lane verdict is ELIGIBLE (an honest gate, the edit overlaid) while the
+scanner, not the lane verdict, blocks the dependent stage.
+
+Disclosed limit: a data file the check only tests or reads (`test -f
+done.marker`) is the deliverable, not check code, so it is not overlaid;
+overlaying it would make every artifact or content check non-discriminating.
+This is the corpus row marker_file_check (EXPECTED ESCAPE) and needs an owner
+decision on presence-only checks.
+
+V3: chat checks get 10 minutes per arm, or the sum of the contract's check
+timeouts plus a minute. V4: both arms run in a pinned minimal environment
+(GOFLAGS empty, GOENV=off, scratch HOME unless `Check.RealHome`, Go caches
+pinned explicitly). V5: stale `polaris/verify-*` branches older than a day are
+removed when Verify starts.

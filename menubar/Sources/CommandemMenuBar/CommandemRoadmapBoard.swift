@@ -235,6 +235,10 @@ enum CommandemRoadmapBoard {
     struct Snapshot {
         let missions: [Mission]
         let campaigns: [Campaign]
+        var sourceErrors: [String: String] = [:]
+        /// The payload came from a non-zero exit: some source could not be read,
+        /// so this may not be the whole roadmap (audit P3).
+        var partial = false
     }
 
     struct PlanCommitment: Decodable, Hashable {
@@ -471,9 +475,11 @@ enum CommandemRoadmapBoard {
     private struct Envelope: Decodable {
         let missions: [Mission]
         let campaigns: [Campaign]?
+        let sourceErrors: [String: String]?
 
         enum CodingKeys: String, CodingKey {
             case missions, campaigns
+            case sourceErrors = "source_errors"
             case legacyCards = "cards", legacyCampaigns = "milestones"
         }
 
@@ -483,6 +489,7 @@ enum CommandemRoadmapBoard {
                 ?? c.decodeIfPresent([Mission].self, forKey: .legacyCards) ?? []
             campaigns = try c.decodeIfPresent([Campaign].self, forKey: .campaigns)
                 ?? c.decodeIfPresent([Campaign].self, forKey: .legacyCampaigns)
+            sourceErrors = try c.decodeIfPresent([String: String].self, forKey: .sourceErrors)
         }
     }
 
@@ -744,9 +751,16 @@ enum CommandemRoadmapBoard {
     }
 
     static func loadSnapshotIfAvailable(commandemPath: String?) async -> Snapshot? {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", "--board", "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
-        return decodeSnapshotForTest(data)
+        let r = await FleetRoadmapRead.capture(commandemPath: commandemPath, board: true)
+        // `roadmap --board --json` exits 1 when ANY one project's manifest cannot
+        // be read, yet still prints the full valid payload (design-review 13
+        // section 3). A decodable payload is data whatever the exit code; only
+        // "nothing decodable" is a failed read. The skipped project is reported
+        // through Plan's `source_errors` (the quiet footer line).
+        guard let data = r.output.data(using: .utf8), !data.isEmpty,
+              var snap = decodeSnapshotForTest(data) else { return nil }
+        snap.partial = !r.ok
+        return snap
     }
 
     // Exposed for tests: decode the same Envelope loadSnapshotIfAvailable
@@ -755,7 +769,7 @@ enum CommandemRoadmapBoard {
     // decodePlanSnapshot's split below).
     static func decodeSnapshotForTest(_ data: Data) -> Snapshot? {
         guard let env = try? JSONDecoder().decode(Envelope.self, from: data) else { return nil }
-        return Snapshot(missions: env.missions, campaigns: env.campaigns ?? [])
+        return Snapshot(missions: env.missions, campaigns: env.campaigns ?? [], sourceErrors: env.sourceErrors ?? [:])
     }
 
     static func loadSnapshot(commandemPath: String?) async -> Snapshot {

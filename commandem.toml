@@ -26871,8 +26871,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-ff91ecf0"
   design = "docs/design-teams.md"
   title = "Teams: saved sets of persona tabs that coordinate through operator notes"
-  status = "next"
-  note = "Owner decisions 2026-11-12 resolved: reuse template store, design bounded background coordination first, cross-project v1, full persona support on every engine. Revised design and two companions specify typed one-session Start, shared member/project/total reservations, kill/pause/loop/privacy gates, truthful unknown-cost limits and Debrief. Slice 0 requires next-turn persona instructions plus enforced tools on exact history; unsupported engines refuse. Historical a2a evidence does not qualify new channels; scope evolution and fake RED controls precede any separately approved provider sample. Design only; no implementation, runtime validation, landing or installation."
+  status = "now"
+  note = "Crew design revised after REAUDIT: E1-E4/E6-E7, permission mediation N1, terminal-output attribution N2, all-holder/project-lock admission N3 and scoped pauses/deadlock are specified as NEW code plus opposed fake controls, not implemented proof. Claude seven-turn measured creation prompt/tool/MCP results and failed replacement prompt on resume are preserved: Crew creation persona is pinned and swap requires an explicit new member session. Labels use enforced/partial/instructed/unsupported honestly, including Role-only routes receiving nothing. Member/project/total bounds remain; prior wording claiming owner forbade scoped pauses was wrong. Owner architecture decisions accepted: shared minimal-journal projections, no per-feature Crew schemas or run.* events/SQLite; app proof or optional Touch ID for accepted-by-you, no biometric Start requirement; later restart survival via app-held token. E5 physical adapter and N4 atomicity/token persistence remain OPEN build dependencies; records cannot create spend authority. Same-UID marker stripping, PTY Start and raw cross-project shell effects remain disclosed limitations. No Crew runtime or real sample run. Evidence: /tmp/codex-runs-groundwork.SbvyTL/crew-draft."
   issue = 0
 
   [[mission.comment]]
@@ -27045,6 +27045,34 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "The first Local caption commit hook refused with three policy assertions: a real oversized-model shaping regression plus the old normal-Local caption expectation. Kept the inspection-count and opposing controls, restored a physical512-byte bound before shaping, and changed only the intended model-name expectation. Thirty-seven focused checks then passed. An additional cached-unreachable-server control was red at its two intended assertions; catalog availability now gates the caption and the tooltip names the last-catalog failure. Final38focused caption/budget/copy/render controls pass, and all8Local light/dark renders were inspected. The first hook refusal remains failed; normal commit hooks are next."
     at = "2026-11-13T00:16:43Z"
+
+  [[mission.comment]]
+    text = "Composer default wording was red at four actual formatter assertions: model default and reasoning default were ambiguous. Default model and Default reasoning now name the two settings; unsupported Gemini reasoning remains absent, and no selection/routing/default value changes. Thirty-five focused native controls pass, including the actual narrow-composer long-model viewport, copy and render guards; both theme renders inspected. Harbor images remain held for Conversation plus Vivid."
+    at = "2026-11-13T00:35:56Z"
+
+  [[mission.comment]]
+    text = "Composer wording now passes its actual native formatter/viewport controls and both pixel-qualified theme renders. The first light fixture was invalid: ChatTabMenuTestIsolation pins a dark imported foreground, so window appearance changes alone kept white text in the light view. Three per-caption pixel assertions were red while dark remained a healthy opposite; explicit fixture palettes now pass at paint attempt0 in both themes, without product styling changes. The queued pre-verification commit was cancelled before any Git child started. Separate Cold Local and Board baseline failures are retained and do not belong to this product wording verdict."
+    at = "2026-11-13T01:33:43Z"
+
+  [[mission.comment]]
+    text = "Harbor sidebar polish: actual seeded Git subjects failed the 20-character readability control (35 characters), then all seven offline workspace tests passed after five distinct, short subjects were seeded. No new screenshot or publication; existing capture hold remains."
+    at = "2026-11-13T01:51:44Z"
+
+  [[mission.comment]]
+    text = "Local cold-cache follow-up: three real session-decoder/native-tab controls failed because absent or unreachable catalog data erased the already-reported model; the configured-only opposite passed. Preserve received model provenance through chatTabItems while qualifying unknown server/tier. All 32 focused checks now pass; light/dark native tab images inspected. One initial render run failed only because the caller omitted its output directory, retained separately."
+    at = "2026-11-13T01:58:08Z"
+
+  [[mission.comment]]
+    text = "Partial-board follow-up: real fake-CLI loader lost the good card on a partial nonzero result; admitted native board showed the card but failed only the named broken-project note. Cache support for --partial-ok by observed CLI revision, retain readable cards and show per-project source_errors; legacy/downgrade opposites stay supported. All 33 focused controls and guards pass. Earlier UI reader failures (unrealized lazy fields and an SDK navigation-array cast trap) were invalid instruments, retained separately."
+    at = "2026-11-13T02:08:30Z"
+
+  [[mission.comment]]
+    text = "Harbor outer-probe shutdown: the reference light app exited 0 but immediate ps still contained two exact private activity helpers. The extracted one-scan gate failed delayed-helper control. A bounded read-only observer now records state and waits only for recognized helpers to become actually absent; unknown/changed/stuck entries still fail. All 23 controls pass, including actual wrapper orchestration refusing to launch dark after an unresolved light timeout (seen red first). Reference images and failed original light receipt remain unchanged; new full app readiness has not run."
+    at = "2026-11-13T02:14:30Z"
+
+  [[mission.comment]]
+    text = "Swift history wait diagnosis: a baseline-compatible actual timeout test failed on the original helper because its NSError omitted caller/condition context; all 12 mounted-history methods now pass with bounded per-clause timeout output. Synthetic latch mismatch and native-ID mismatch emit distinct real stderr/error payloads, while the healthy opposite emits nothing. The original incoming-live control passed twice; its reported flake was not reproduced. A persistent current-reading versus latched-reading mismatch is logically unsatisfiable, but no actual failure convicted it here. Default 3-second waits and all original acceptance guards are unchanged."
+    at = "2026-11-13T02:35:05Z"
 
 [[mission]]
   id = "m-fd33d2a9"
@@ -27235,10 +27263,24 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-12T22:32:11Z"
 
 [[mission]]
+  id = "m-daf420c7"
+  title = "Seal experiment studies before any cleanup"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 decision 8 and 'build the seal verb first; delete nothing until it exists'. Evidence: inventory shows research-archive 139.6 GB of which records are about 1.7 GB; SWE-bench checkouts hold local commits and untracked files with no remote; about 2,140 units lack transcripts in-tree. Built: internal/expseal + experiment --seal/--seal-verify (dry run default, writes only new seal files, verify red controls); --seal-drop is a refusing stub. Not built: drop, --pack, --transcript-root. See docs/design-experiment-seal.md."
+  issue = 0
+
+[[mission]]
   id = "m-0050bb9d"
   title = "Runs and health on one screen: Go groundwork"
   status = "now"
-  note = "Bridge groundwork: red controls reproduced critical hygiene, missing canonical action fields and dropped origin provenance. Focused Go controls now cover real failing-check/down-site/failed-run opposites, enqueue/launch/approve receipt and retry. Go publishes needs_action flags/count; Swift consumes them with legacy f83beed42 fallback and local expiry. Live candidate snapshot: 510 signals, 372 current warning/critical rows, 73 under old project-collapse rule and 19 canonical action rows; exact historical 82/379 unavailable. origin_signal is optional through queue, launch-bound argv, approve/runner/autopilot receipts and retry; unsupported remote enqueue refuses. Verified checkpoint: 67 command methods (6 skipped), 4 gather/delta, 25 contract, 15 store/receipt methods (7 skipped), 40 generated clients, scoped vet, private CLI build and 44 native projection/adjacent methods passed. The first native failure caught a missing handwritten decoder assignment; the unchanged control passed after correction. Broad agents package hit its 120-second budget; not passed. No land, push, installation or live UI claim. Evidence: /tmp/codex-runs-groundwork.SbvyTL. Next units: Go-owned Bridge tier/fix and branch disposition (G2/G3), then durable failed/stopped-run seen/dismissed state (G2b); no UI redesign or release qualification inferred."
+  note = "Retention audit C1/H2/H3/H4/M8/M9 corrected after discriminating runtime failures. Live terminal history has a hard 200 ceiling using the production unseen backend; archive-before-remove and mutation refusal preserve data on archival errors. Damaged archive lines are preserved privately as .corrupt before compaction and later writes recover. Store schema stays 2, with no incompatible shape change. Per coordinator temporary rule, Inbox reads only live runs within the existing 48-hour window until JN5; archived pending failures remain on disk, not polled, with actual coverage zero archive opens and an opposed reader opening one. Stable cause groups get a fresh notification episode only for a newer failure. Receipt branch probes share a 16-status/2-second poll bound and equal captured starting HEAD is no-changes; no claim that the captured enqueue HEAD always equals a later dispatch base. Focused final Go, contract generators/clients, contract suite, vet and CLI reference/golden checks passed; normal hooks recorded separately. No full suite, land, push, install or provider run. Evidence: /tmp/codex-runs-groundwork.SbvyTL/journal-prep."
+  issue = 0
+
+[[mission]]
+  id = "m-7c489ba2"
+  title = "Plan screens for agent work: build slices (Swift-2)"
+  status = "now"
+  note = "TRIGGER: owner 2026-11-12: Plan shows what agents are doing and holds them to it; keep all five views and fix each; counts row plus a one-line Next suggestion. Stated by the owner: \"Not blocked by another Mission.\" is the sentence for an unblocked Mission. ORDER: /tmp/design-review/18-plan-and-bridge-build-order.md (S2 lane: P1+P2 one cycle, then P3+P4). Stage grouping NOT in scope (waits for Mission links): where stage would appear nothing is shown.\nEVIDENCE (design-review 13): the orange banner is the app dropping a valid payload when `roadmap --board --json` exits 1 (one unreadable manifest elsewhere); first Mission row at y=517 of 952 with two vocabularies (In flight/Queued/Shipped vs Now/Next/Later/Done).\nP1: decode stdout on a non-zero exit; source errors become one quiet footer line. P2: pulse tiles removed, counts row, one-line Next.\nAFFORDANCE LEDGER, Plan Table -> one document (PlanTableDoc), written before the code. STAYS: click selects, arrows move, double-click opens, Pin/Unpin by right-click, theater group headers, Operation tick (ballot glyph at line start, toggled by right-click Add/Remove Operation preview; the Mission panel keeps its tick). MOVES: comment badge -> Notes column + right-click Comments; column header is the first line of the document. LOST: per-row hover, separate comment-badge click target, status dot. COLUMNS: drawn only when a shown row has the field; Project only in fleet scope; blank, never a dash. CAPS: title 160, project 14, 200 rows then Show more. Old PlanTableLine/PlanTableRow types stay (Snapshot/LiveSnapshot/SuperPane reference them; lane Swift-1 owns those files)."
   issue = 0
 
 [[mission]]
@@ -27266,5 +27308,107 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Harness runs can never change the owner's preferences"
   status = "now"
   note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
+  issue = 0
+
+[[mission]]
+  id = "m-cfa37d8c"
+  title = "Chat looks good: three looks, a colour layer, and the fixes every look needs"
+  status = "now"
+  note = "Trigger: owner says chat is super boring, mostly monochrome. Specs design review 11 and 14. Looks: Page, Conversation, Console; colour intensity Calm/Balanced/Vivid."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner decision 2026-11-12: default look Conversation, default colour level Vivid; Calm, Balanced and the other looks stay selectable. Vivid's status-word, figure and trailing-question detectors are unscored heuristics, on by owner decision; a small labelled corpus (ChatColourCorpusTests) reports precision but does not gate. Legacy preset users (stored managed keys, no structural keys) keep the old solid/leading look via ChatLookMigration. Scope note: the light syntax palette in SyntaxHighlight.swift (AA-safe string/number/type colours) changed for EVERY surface that uses it (Files, sidebar preview), not only chat. Chat code uses the active theme through TranscriptPalette."
+    at = "2026-11-13T00:57:15Z"
+
+[[mission]]
+  id = "m-c0dcc75e"
+  title = "Bridge and Review screens: build slices (Swift-1)"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 decided screens follow Plan, Bridge, Review with the naval names (Fleet/Bridge/Outpost/Crew/Squadron/Log). Order of slices comes from /tmp/design-review/18-plan-and-bridge-build-order.md (S1 lane: B1 vocabulary + brake helper, B2 BridgePlan/BridgeDoc/ReviewDoc no entry point, then B3..B8, X1). Evidence so far: slice B1 = labels only, CLI verbs and wire values unchanged; ScreenNameGuardTests scans Sources for retired screen names. Confidence: render claims stay hypotheses until B2 probes and the B3 soak."
+  issue = 0
+
+  [[mission.comment]]
+    text = "AFFORDANCE LEDGER (written before B2 code; rows re-inventoried from AgentsDialog.swift, RunMonitorDialog.swift AgentRunRow, BranchReviewDialog.swift BranchRowCard, 2026-11-12). Scrolled regions render as one document, never a stack of composed rows.\nAgent runs list -> BridgeDoc. STAYS as link runs on the row: Open (project chat), Stop (kill --run id), Approve / Task only / Transfer reviewed / Cancel (approve --run id [--context]), Allow / Deny tool, Debrief, Retry, Retry on another account, Replay. MOVES: Approve all awaiting, Stop all runs and Allow runs again go to the fixed header outside the document (one RunBrake helper); the account / model / token chips and the live line collapse to one row line (live line capped); pipeline stage strip becomes one phase word. LOST: per-row hover chrome and per-row Equatable SwiftUI buttons. VERIFIED no row context menu exists in AgentsDialog (grep: none); the one context-menu comment is in the dead RunMonitorView. Task text capped at 120 chars (full text behind Open).\nBranch review list -> ReviewDoc. STAYS as link runs: Diff, Merge, Reject (today Discard), Debrief, Retry. Merge and Reject keep today's confirm (MergeConfirmSheet / discard dialog) because ReviewDoc only emits link actions; the sheets stay in the host. MOVES: the inline diff preview becomes the Diff sheet (the file's own comment records the 5.6s inline-diff wedge). LOST (stated, owner may object): seeing a diff without a click; the one-line on-device Summarize gloss and the AI Review / Change Stack buttons on each card move behind the Diff sheet (not built in B2). Branch state comes from the receipt's branch_state; absent field renders \"unknown\", never \"open\".\nCaps ported into the builders: task 120 chars, evidence 200, 8 rows per open section then \"N more\", UTF-8 byte cap per field, whole-document byte cap, so one unbounded string cannot recreate the wedge. No fabricated values: missing Mission link or missing tier prints \"unknown\" / \"not linked\", never zero or a green word."
+    at = "2026-11-13T01:11:09Z"
+
+  [[mission.comment]]
+    text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
+    at = "2026-11-13T01:58:29Z"
+
+[[mission]]
+  id = "m-f9931d15"
+  title = "Bound Swift qualification and isolate ambient desktop changes"
+  status = "now"
+  note = "Owner-directed Swift suite fixes: attribute Cursor focus only to fixture actions; retain per-clause history timeout diagnostics; separate mandatory Snapshot cohort with bounded child; hold display awake for native runs. Explicit red and green tests remain required; no delivery."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Snapshot split: current-main ordinary/focused renderer selection and missing mandatory batch controls were seen red. Five Make/hook/memo controls now pass, eight real/policy watchdog controls pass, and all four native lifetime methods pass. New mandatory swift-test-batch runs ordinary and Snapshot cohorts sequentially once and records complete memo only after both pass; swift-test-full alone excludes SnapshotTests and is not complete qualification. Renderer budget is 600 seconds with finite parent receiving wait. Original receipt race and signal-error cleanup failures are retained; exact cause of the OS signal refusal remains unknown, with closure independently proved by waits and group absence. Actual full renderer/batch remains for integration; this is focused verification only."
+    at = "2026-11-13T03:18:18Z"
+
+  [[mission.comment]]
+    text = "Snapshot compatibility: four existing Go hook controls were seen red on the new cohort interface. Preserve legacy full-suite message, exact jobs/skip/filter receiving checks and inherited bad-class exit23; full fixture now drives actual Makefile and proves both cohorts and memo restrictions. Initial matching fixture counted Make go-env metadata queries as tests; exact bounded metadata/test argument receivers corrected that instrument. All four Go controls now pass (5.972s). No native assertion was weakened."
+    at = "2026-11-13T03:35:56Z"
+
+  [[mission.comment]]
+    text = "Awake gate: actual Make/hook receivers previously ran native commands for injected asleep/unknown display states (14 red assertions); fake-native Go controls also failed missing policy receipts. All 9 Make/hook, 4 display-policy, 6 Go hook and 5 real native hover-card controls now pass. Full/focused/compile-only/snapshot/triage paths hold caffeinate -dimsu and require real awake after assertions. The native sample observed awake before/after; no physical sleep intervention or broad flake-fixed claim. One initial matching caller had an unapplied patch due context mismatch and is retained as invalid."
+    at = "2026-11-13T03:50:16Z"
+
+[[mission]]
+  id = "m-58bb8ded"
+  title = "Refresh project activity only on meaningful change"
+  status = "now"
+  note = "Owner W0 decision: remove only the two-second News badge read; keep project selection, app activation, News viewed, roadmap file change and selected stream-row change triggers plus one visible-page 120-second backstop. Preserve the separate News reader timer. Prove mounted fetch counts red/green; measure timestamped per-process real-app spawns per minute in the coordinator quiet window. No CPU improvement claim. Earlier broad instrument proposal is superseded and retained, with no app measurement executed."
+  issue = 0
+
+  [[mission.comment]]
+    text = "W0: actual mounted baseline produced five badge reads over five unchanged two-second ticks; selection, activation and real manifest changes passed as healthy opposites. Held old-result controls also reproduced a dropped activation and an overlapping manifest read. All twelve matching mounted controls now pass with event-only badge refresh, shared visible selected-project 120-second backstop, thirty-second row coalescing and distinct-project companion preservation. Adjacent checks remain queued. Real-app spawn rates and soak are deferred until the separate seeded isolation fix and coordinator quiet window; no CPU improvement is claimed."
+    at = "2026-11-13T04:44:04Z"
+
+  [[mission.comment]]
+    text = "All 47 adjacent controls passed, including the unchanged visible Reader polling/cancellation contract, shared toolbar count, badge/bookmark controls, actual visibility controls, AgentCopyGuardTests and RenderStormGuardTests. This is focused verification; full integration qualification and quiet-window app measurement remain open."
+    at = "2026-11-13T04:47:28Z"
+
+[[mission]]
+  id = "m-6ed6c7ce"
+  title = "workbench take hands one slot to one lane"
+  status = "now"
+  note = "Trigger: 2026-11-12, workbench take gave the same slot to two lanes that called it at nearly the same moment, twice (first two build lanes shared one slot; later two Swift lanes both got claude-5). Evidence: new e2e race test (8 real take processes, pool of 4, 3 rounds) on the old code returned ONE slot (claude-1) to every successful taker: 3, 3 and 2 duplicate hand-outs, 8 in total. Mechanism: a slot counts as free when clean, landed and with no process inside; nothing recorded a hand-out, so racing callers all judged the same slot free before either started working. Change: whole take decision under a per-project lock (60s bounded wait, plain refusal), plus a crash-safe reservation (owner pid + start time of nearest agent ancestor else caller; lapses after 2m grace with owner gone, or 30m TTL, only while the slot is untouched; dropped when work appears); ls shows the reason, take --release clears one, rm/prune clear removed slots. Effect: same race test gives 4 distinct slots and 4 refusals each round. Confidence: race fix proven by the red/green test; ancestor discovery is a heuristic (process-name match) and unverified against a real claude process tree."
+  issue = 0
+
+[[mission]]
+  id = "m-6a03f235"
+  title = "One verifier: red-first corpus and internal/verifier"
+  status = "now"
+  note = "Trigger: architecture stage 2a (docs/specs 11-verifier-spec, owner accepted 2026-11-12). Evidence (probe /tmp/arch-probe-verifier): a lane that only adds check.sh with exit 0 is graded honest today because base exit 127 counts as a behavioural fail (eligible=true); a missing tool reads as the agent's fault ('dishonest gate'). Slices VR0-VR3: labelled corpus, then internal/verifier (Classify, grade order, Verify with scratch checkouts at pinned commits). Callers migrate in VR4/VR5."
+  issue = 0
+
+[[mission]]
+  id = "m-ab69fc99"
+  title = "Notify once per change for CLI health"
+  status = "now"
+  note = "Trigger: all 41 outbox notifications in 7 days were kind cli_health (~5/day, near-identical text). Mechanism: clis --notify re-sent the whole drift set on every run. Fix: persist the notified set; notify only when an item is new; resolution is quiet."
+  issue = 0
+
+[[mission]]
+  id = "m-094e8661"
+  title = "Mission grades: stage and done-basis rule (GP0, GP1)"
+  status = "now"
+  note = "Trigger: architecture spec 14. Evidence: no stage/done_basis exists; debrief emits outcome 'verified' for a passed outcome gate with no baseline (17 F1). Slices: GP0 vocabulary+types+fixture block, GP1 pure Compute/DoneBasis. Owner decisions: check > owner > judges; verified only with a confirmed check approval; blocked stays a stage; an owner click counts as the owner."
+  issue = 0
+
+[[mission]]
+  id = "m-2591a3a7"
+  title = "Verifier: run the check as the work tree defines it (audit V1-V4)"
+  status = "now"
+  note = "Trigger: batch-18 audit V1 (non-Go check scripts pass on base only because absent), V2 (82 of 123 Go commits edit an existing test; blanket tampered rule), V3 (120s chat cap), V4 (machine state manufactures base red), V5 (leaked verify branches). Fix: overlay the work tree's check inputs on the base arm; tampered only for process subversion, checkout moves and protected-input edits; 10 min chat arm; pinned env; stale branch sweep."
+  issue = 0
+
+[[mission]]
+  id = "m-4b5467b9"
+  title = "Owner proof: pure verifier package (OP0)"
+  status = "now"
+  note = "Trigger: architecture spec 15. Evidence: no owner proof exists; the cap broker took a terminal or an env marker as presence (both forgeable). OP0: pure internal/ownerproof (action hash, token, session cert, Verify, VerifyRecorded, replay ledger), no Keychain, app, helper or journal. Controls: positive control token, forgery and replay tables, a stubbed-nonce control that must show a replay, source scan for env/terminal/exec."
   issue = 0
 # <<< commandem roadmap <<<

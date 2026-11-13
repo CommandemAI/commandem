@@ -17,6 +17,7 @@ export interface CommandemApiQueueV1 {
   receipts:
     | {
         branch?: string;
+        branch_state?: string;
         cost_usd?: number;
         diff_stat?: string;
         duration_s?: number;

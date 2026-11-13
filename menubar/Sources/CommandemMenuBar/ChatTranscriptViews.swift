@@ -157,6 +157,7 @@ private struct ToolResultImagePreview: View {
 struct ChatMessageRow: View, Equatable {
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var palette
     let message: CommandemChat.ChatMessage
     // Global appearance prefs, passed as values so a pref change flows in
     // as a data change (and anything else leaves the row untouched).
@@ -187,11 +188,12 @@ struct ChatMessageRow: View, Equatable {
     var showSenderHeader: Bool = false
     let actions: ChatRowActions
 
-    // Max width of a chat bubble column. Messages-style readable line
-    // length; in a narrow multi-pane it never binds (the pane is smaller)
-    // but still hands the wrapping text a concrete width so it can't
-    // overflow the pane -- the leading-Spacer fix (see bubbleRow).
-    static let bubbleMaxWidth: CGFloat = 560
+    // The bubble column's width is no longer a fixed 560: TranscriptLaneLayout
+    // applies the same pane-relative rule the settled document's text
+    // container uses (TranscriptLane), so a message keeps its shape when it
+    // ages from the live rows into the document.
+    /// Header-only dim for replayed history (was a whole-row 0.55).
+    static let historicalHeaderOpacity: Double = 0.8
 
     // Over-long bubble content is FOLDED to a preview by default. A huge message
     // -- a big tool dump, a pasted file, a very long response -- otherwise lays
@@ -334,16 +336,26 @@ struct ChatMessageRow: View, Equatable {
         let _ = RenderWatch.tick("ChatMessageRow")
         let _ = Self.bodyEvalProbe?(message)
         if message.role == "history_activity" {
-            ChatHistoricalActivityRow(message: message, expanded: toolExpanded,
-                onToggleExcerpt: { actions.toggleTool(message.id) })
-                .equatable()
+            // In the look's column, like every other row (it ran full width beside a centred column).
+            TranscriptLaneLayout(
+                look: TranscriptRowLook.resolve(look: look, bubbleName: bubbleColorName,
+                    bodySize: ChatAppearancePrefs.size(fontSizeName), radius: ChatAppearancePrefs.bubbleRadius),
+                isUser: false, constrained: false) {
+                ChatHistoricalActivityRow(message: message, expanded: toolExpanded,
+                    onToggleExcerpt: { actions.toggleTool(message.id) })
+                    .equatable()
+            }
         } else if message.role == "tool" {
             // Claude's TodoWrite is the agent's live plan -- render it as a real
             // checklist (like the VS Code plan panel), not a generic tool row.
             if message.toolName == "TodoWrite" {
                 ChatTodoPanel(input: message.toolInput)
             } else {
-                toolRow
+                // Confined to the look's column, like every document line.
+                TranscriptLaneLayout(
+                    look: TranscriptRowLook.resolve(look: look, bubbleName: bubbleColorName,
+                        bodySize: ChatAppearancePrefs.size(fontSizeName), radius: ChatAppearancePrefs.bubbleRadius),
+                    isUser: false, constrained: false) { toolRow }
             }
         } else if message.role == "sidecar" {
             sidecarRow
@@ -440,7 +452,7 @@ struct ChatMessageRow: View, Equatable {
                 .opacity(0.5)
             }
             Text(Self.chatTimestamp(message.timestamp))
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2).foregroundStyle(metaColor)
         }
         .padding(.horizontal, Space.xs)
     }
@@ -468,8 +480,16 @@ struct ChatMessageRow: View, Equatable {
                 actions.toggleTool(message.id)
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "gearshape.2")
-                        .font(.caption).foregroundStyle(.secondary)
+                    // Colour layer, same tokens as the settled document: a
+                    // family glyph in its hue (Balanced+), else the gear.
+                    if let palette, look.colour.atLeast(.balanced),
+                       let token = ToolFamily.of(message.toolName).token {
+                        Text(ToolFamily.of(message.toolName).glyph)
+                            .font(.caption).foregroundStyle(palette.swiftUI(token))
+                    } else {
+                        Image(systemName: "gearshape.2")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Text(message.toolName)
                         .font(ChatAppearancePrefs.chromeFont(12, weight: .semibold))
                     if !message.filePath.isEmpty {
@@ -537,7 +557,8 @@ struct ChatMessageRow: View, Equatable {
                                 Image(systemName: declinedQuestion ? "questionmark.circle"
                                       : (showError ? "xmark.circle.fill" : "checkmark.circle"))
                                     .foregroundStyle(declinedQuestion ? Color.secondary
-                                                     : (showError ? .red : .green))
+                                                     : (showError ? (look.colour != .off ? (palette?.swiftUI(.bad) ?? .red) : .red)
+                                                                  : (look.colour != .off ? (palette?.swiftUI(.good) ?? .green) : .green)))
                                     .font(.caption)
                             }
                         }
@@ -629,21 +650,34 @@ struct ChatMessageRow: View, Equatable {
         // A recognised operator note paints as a card (display only); the
         // document renderer makes the same decision via the same helper.
         let noteCard = OperatorNoteCard.card(for: message)
-        return HStack {
-            if isUser && !flat { Spacer(minLength: 48) }
-            VStack(alignment: isUser && !flat ? .trailing : .leading, spacing: 2) {
+        // ONE resolved look, shared with the settled document (see
+        // TranscriptRowLook): fill, width rule and label size cannot drift
+        // between the renderers.
+        let rowLook = TranscriptRowLook.resolve(look: look, bubbleName: bubbleColorName,
+                                                bodySize: ChatAppearancePrefs.size(fontSizeName),
+                                                radius: ChatAppearancePrefs.bubbleRadius)
+        let userBubbled = isUser && rowLook.userBubbled
+        let constrained = isUser ? rowLook.userBubbled : rowLook.agentLaneLimited
+        let userColour = flat ? Color.accentColor : sentColor
+        return TranscriptLaneLayout(look: rowLook, isUser: isUser, constrained: constrained) {
+            VStack(alignment: userBubbled ? .trailing : .leading, spacing: 2) {
                 if noteCard == nil, showSenderHeader || (isUser && presentation.caption != nil) {
                     // A tinted dot + name, matching the document renderer. The
                     // 2pt VStack spacing plus this padding give a little more
                     // breathing room to the bubble than the doc's cramped gap.
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(isUser ? (flat ? Color.accentColor : sentColor) : Color.secondary)
+                            .fill(senderDot(isUser: isUser, isSystem: isSystem, userColour: flat || !rowLook.userBubbled ? nil : sentColor))
                             .frame(width: 6, height: 6)
                         Text(isUser ? (presentation.caption ?? "You") : (isSystem ? "System" : agentName))
-                            .font(ChatAppearancePrefs.chromeFont(11, weight: .semibold))
-                            .foregroundStyle(isUser ? Color.accentColor : Color.primary)
+                            .font(.system(size: rowLook.labelSize, weight: .semibold))
+                            .foregroundStyle(senderInk(isUser: isUser, isSystem: isSystem))
                     }
+                    // Replayed history dims its HEADER only. The whole row at
+                    // 0.55 took white-on-green to ~1.7:1; the body must stay
+                    // readable and the "resumed session" divider already marks
+                    // the boundary.
+                    .opacity(message.historical ? Self.historicalHeaderOpacity : 1)
                     .padding(.bottom, 2)
                     .accessibilityHidden(true)
                 }
@@ -667,11 +701,10 @@ struct ChatMessageRow: View, Equatable {
                         MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) })
                             .font(chatFont)
-                            .foregroundStyle(flat ? Color.primary : Color.white)
+                            .foregroundStyle(rowLook.userTextInverse ? Color.white : Color.primary)
                             .padding(EdgeInsets(top: Space.sm * look.densityScale, leading: Space.md,
                                                 bottom: Space.sm * look.densityScale, trailing: Space.md))
-                            .background(sentColor,
-                                        in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
+                            .modifier(UserFillModifier(look: rowLook, colour: userColour))
                     } else {
                         MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) },
@@ -681,12 +714,24 @@ struct ChatMessageRow: View, Equatable {
                             .font(chatFont)
                             .padding(EdgeInsets(top: Space.sm * look.densityScale, leading: Space.md,
                                                 bottom: Space.sm * look.densityScale, trailing: Space.md))
-                            .background(flat ? Color.clear : Color.gray.opacity(0.22),
+                            .background(rowLook.agentSoft ? Color.gray.opacity(rowLook.agentFillAlpha) : Color.clear,
                                         in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                     }
                 }
                 .contextMenu {
                     menuItems
+                }
+                // Sender rail (Balanced+, document looks): the same 3pt bar the
+                // settled document draws, one overlay on this bubble only.
+                .overlay(alignment: .leading) {
+                    if let palette, look.colour.atLeast(.balanced), !rowLook.lane.bubbled, !isSystem,
+                       !(isUser && rowLook.user != .plain) {
+                        RoundedRectangle(cornerRadius: 1.5)
+                            .fill(isUser ? palette.swiftUI(.you).opacity(0.9)
+                                         : palette.swiftUI(palette.agent(named: agentName)).opacity(0.55))
+                            .frame(width: 3)
+                            .offset(x: -8)
+                    }
                 }
                 if isLong, noteCard == nil {
                     Button(toolExpanded ? "Show less" : "Show full message") {
@@ -706,16 +751,21 @@ struct ChatMessageRow: View, Equatable {
             // (clipped). The assistant side (`bubble; Spacer()`) happened to
             // wrap, so the fix restores symmetry AND caps line length in a
             // very wide single-chat pane.
-            .frame(maxWidth: flat ? .infinity : Self.bubbleMaxWidth,
-                   alignment: isUser && !flat ? .trailing : .leading)
+            .frame(maxWidth: constrained ? nil : .infinity,
+                   alignment: userBubbled ? .trailing : .leading)
             // Dim replayed history (context, not the live thread) and
             // queued turns (held by the proxy, not sent yet) so both
             // read as "not the active conversation".
-            .opacity(message.historical || message.queued ? 0.55 : 1)
+            .opacity(message.queued ? 0.55 : 1)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(isUser ? (presentation.caption ?? "You") : (isSystem ? "System" : agentName)): \(text)")
             .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
-            if !isUser && !flat { Spacer(minLength: 48) }
+            // The footer rides the CHILD (not the pane-wide row), so with a
+            // centred column it stays under its own bubble.
+            .padding(.bottom, footerReserve)
+            .overlay(alignment: isUser ? .bottomTrailing : .bottomLeading) {
+                if !isSystem { footer }
+            }
         }
         // The footer (action bar + timestamp) is an OVERLAY, not a VStack
         // sibling (phase 146). As a sibling it participated in the bubble
@@ -730,11 +780,25 @@ struct ChatMessageRow: View, Equatable {
         // old VStack spacing); alignment keeps it under the message's own
         // side. System rows reserve nothing -- their footer renders nothing
         // (no bar, no timestamp), exactly as before.
-        .padding(.bottom, footerReserve)
-        .overlay(alignment: isUser ? .bottomTrailing : .bottomLeading) {
-            if !isSystem { footer }
-        }
     }
+
+    /// Sender name ink: the palette's `you` / per-engine hue at Calm and up
+    /// (AA, solved per appearance), else the original accent / primary.
+    private func senderInk(isUser: Bool, isSystem: Bool) -> Color {
+        guard let palette, look.colour != .off, !isSystem else { return isUser ? Color.accentColor : Color.primary }
+        return isUser ? palette.swiftUI(.you) : palette.swiftUI(palette.agent(named: agentName))
+    }
+
+    private func senderDot(isUser: Bool, isSystem: Bool, userColour: Color?) -> Color {
+        guard let palette, look.colour != .off, !isSystem else {
+            return isUser ? (userColour ?? Color.accentColor) : Color.secondary
+        }
+        return isUser ? (userColour ?? palette.swiftUI(.you)) : palette.swiftUI(palette.agent(named: agentName))
+    }
+
+    /// Metadata ink at AA contrast. `.secondary` is 5.7:1 on dark but 3.98:1 on
+    /// white (fails); the palette's meta token is solved per appearance.
+    private var metaColor: Color { palette?.swiftUI(.meta) ?? Color.secondary }
 
     // The reserved height for the overlaid footer: the action bar's padded
     // hit frame plus the 2pt seam the old VStack spacing provided. Density-
@@ -834,7 +898,7 @@ struct ChatMessageRow: View, Equatable {
                     .font(.caption2).foregroundStyle(.secondary)
             } else if !isSystem {
                 Text(Self.chatTimestamp(message.timestamp))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(metaColor)
             }
         }
         .padding(.horizontal, Space.xs)
@@ -2497,5 +2561,34 @@ extension ChatPaneView {
             .joined(separator: "\n")
         draft = draft.isEmpty ? quoted + "\n\n" : quoted + "\n\n" + draft
         model.flash("Quoted; type your reply below the quote")
+    }
+}
+
+
+/// The user turn's fill, drawn as view attributes only (background and a
+/// stripe overlay); the document draws the same shapes in drawBackground.
+struct UserFillModifier: ViewModifier {
+    let look: TranscriptRowLook
+    let colour: Color
+
+    func body(content: Content) -> some View {
+        switch look.user {
+        case .solid:
+            content.background(colour, in: RoundedRectangle(cornerRadius: look.radius))
+        case .tint:
+            content.background(colour.opacity(look.userFillAlpha), in: RoundedRectangle(cornerRadius: look.radius))
+        case .stripe:
+            content
+                .background(colour.opacity(look.userFillAlpha), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(alignment: .leading) { stripe }
+        case .rule:
+            content.overlay(alignment: .leading) { stripe }
+        case .plain:
+            content
+        }
+    }
+
+    private var stripe: some View {
+        RoundedRectangle(cornerRadius: 1.5).fill(colour.opacity(0.7)).frame(width: 3)
     }
 }

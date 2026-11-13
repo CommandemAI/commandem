@@ -1236,6 +1236,11 @@ struct RoadmapGlanceView: View {
 struct RoadmapView: View {
     let project: String
     let model: CommandemModel
+    var newsBadgeClock = ProjectNewsBadgeClock()
+    #if DEBUG
+    /// A receiving receipt from the actual initial-load task, not a mount proxy.
+    var newsBadgeInitialLoadForTesting: (@MainActor () -> Void)? = nil
+    #endif
     // Optional close handler -- the second-pane companion passes one (its header
     // shows an ×); the full Tab does not.
     var onClose: (() -> Void)? = nil
@@ -1291,14 +1296,9 @@ struct RoadmapView: View {
     @State private var showAllMissions = false
     @State private var showingPlanningSync = false
 
-    // The News tab's "unread" badge count (Mission: m-6719091c). Populated
-    // by refreshNewsBadge() -- a lightweight, STANDALONE `activity --news-
-    // json` fetch, deliberately independent of ProjectNewsRegion's own
-    // mount/visibility-scoped reader -- so the count stays current while
-    // Missions or Campaigns is the active tab, not only after News has
-    // already been opened once. See refreshNewsBadge's own doc comment for
-    // why a second, separate fetch was the pragmatic choice here.
-    @State private var newsUnreadCount = 0
+    // One observable unread count shared with the project toolbar. Activity
+    // reads are event-driven; the separate visible News reader is unchanged.
+    private var newsUnreadCount: Int { ProjectNewsUnreadStore.count(for: project) }
     @State private var missions: [RoadmapMission] = []
     /// Runtime switch for the equatable-sections A/B.
     ///
@@ -1397,7 +1397,7 @@ struct RoadmapView: View {
 
     /// Jump to what a pulse stat counts.
     ///
-    /// Keys come from RoadmapPulseStrip: now / next / risk / done. Three are
+    /// Keys are the former pulse tiles: now / next / risk / done. Three are
     /// plain status matches. "risk" is NOT a status -- RoadmapPulse.compute
     /// derives it from DUE DATES across BOTH missions and campaigns, so the
     /// jump resolves through the same predicate rather than a status match.
@@ -1670,6 +1670,14 @@ struct RoadmapView: View {
                 dashboardWindowVisible = false
                 dashboardController.deactivate()
             }).frame(width: 0, height: 0))
+        .modifier(ProjectNewsBadgeTriggers(project: project, model: model,
+            visible: dashboardWindowVisible, enabled: preview == nil, clock: newsBadgeClock,
+            owner: dashboardMountID))
+        .onChange(of: selectedTab) { _, next in
+            guard preview == nil else { return }
+            ProjectNewsUnreadStore.newsTabChanged(project: project, isNews: next == .news,
+                commandemPath: model.commandemPath)
+        }
         .onAppear {
             // The Overview surface never shows a Roadmap sub-tab; start on it
             // so the first frame is the dashboard, not a Missions spinner.
@@ -1689,7 +1697,6 @@ struct RoadmapView: View {
             selectedTab = next
             if next == .news {
                 ProjectNewsLastRead.markViewed(project)
-                newsUnreadCount = 0
                 ProjectNewsUnreadStore.set(0, for: project)
             }
         }
@@ -1723,7 +1730,7 @@ struct RoadmapView: View {
             guard preview == nil else { return }   // fixtures never change
             manifestStamp = RoadmapManifestWatch.modified(project: project, model: model)
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: RoadmapManifestWatch.interval)
+                try? await newsBadgeClock.sleep(RoadmapManifestWatch.interval)
                 if Task.isCancelled { break }
                 // A reference tapped in chat ("mission 4", "#4.2", "M2") lands
                 // in the shared view state. Picked up HERE rather than through
@@ -1739,12 +1746,11 @@ struct RoadmapView: View {
                     vs.roadmapFocus = nil       // consume: fire once, not per tick
                     focus(ref)
                 }
-                // News badge refresh (Mission: m-6719091c) piggybacks on
-                // this existing tick rather than adding a second timer.
-                await refreshNewsBadge()
                 let now = RoadmapManifestWatch.modified(project: project, model: model)
                 guard let now, now != manifestStamp else { continue }
                 manifestStamp = now
+                ProjectNewsUnreadStore.manifestChanged(project: project, stamp: now,
+                    commandemPath: model.commandemPath)
                 RoadmapView.roadmapCache.invalidate(project)
                 await reload()
             }
@@ -1807,11 +1813,11 @@ struct RoadmapView: View {
             // carry over from the previous project (what .id gave for free).
             await reload(useCache: true, request: request)
             await reloadLocalCommentCounts()
-            // An initial badge fetch on project load, so it reflects reality
-            // immediately rather than waiting for the manifest-watch loop's
-            // first tick (RoadmapManifestWatch.interval, which can be tens
-            // of seconds).
-            await refreshNewsBadge()
+            ProjectNewsUnreadStore.pageOpened(project: project, owner: dashboardMountID,
+                commandemPath: model.commandemPath)
+            #if DEBUG
+            newsBadgeInitialLoadForTesting?()
+            #endif
         }
     }
 
@@ -1878,7 +1884,15 @@ struct RoadmapView: View {
 
     private var header: some View {
         HStack(spacing: Space.sm) {
-            Label("Roadmap", systemImage: "map").font(.headline)
+            // The list/board toggle takes the title's place on the Missions list
+            // (13 section 2: the "Roadmap" title row and the "Missions" heading
+            // row are one row now). Other tabs, and the board, keep the title.
+            if selectedTab == .missions && missionView == .list {
+                Self.maybeEquatable(RoadmapViewToggle(missionView: missionView,
+                                                      onSelect: { missionView = $0 }))
+            } else {
+                Label("Roadmap", systemImage: "map").font(.headline)
+            }
             Spacer()
             Button { Task { await suggest() } } label: {
                 Label("Next steps", systemImage: "sparkles")
@@ -1901,7 +1915,7 @@ struct RoadmapView: View {
                 rowActionButton("Hide the roadmap pane", "xmark.circle.fill") { onClose() }
             }
         }
-        .padding(.horizontal, Space.md).padding(.vertical, 9)
+        .padding(.horizontal, Space.md).padding(.vertical, 5)
     }
 
     @ViewBuilder private var content: some View {
@@ -1985,9 +1999,8 @@ struct RoadmapView: View {
         }
     }
 
-    /// The shared header every tab renders: a load-error banner, the pulse
-    /// strip, the next-action banner, the health strip, the suggestion
-    /// panel, and the Missions | Campaigns | News tab bar itself. Extracted
+    /// The shared header every tab renders: a load-error banner, the one-line
+    /// Next suggestion, the health strip and the suggestion panel. Extracted
     /// out of `body_` (Mission: m-6719091c) so `newsPage` below can share it
     /// byte-for-byte without duplicating -- and without pulling News through
     /// `body_`'s ScrollView, which is the one thing that must NOT happen
@@ -2002,31 +2015,11 @@ struct RoadmapView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
         }
-        // The PM read of the page, above everything: in flight / queued /
-        // at risk / shipped, and one sentence when something needs saying.
-        // It sits ABOVE the suggested next action on purpose -- "what
-        // should I do next" is only answerable once you know what is
-        // already open.
-        // Also memoized: compute() walks every mission and campaign, and it
-        // ran on every body evaluation for a number that changes only when
-        // the roadmap does.
-        if Self.section("pulse") {
-            // CLICKABLE STATS (owner: "why can't each stat be clicked and
-            // jump to the associated section"). The strip was already
-            // built with an onFilter hook and nothing ever passed one, so
-            // four obvious affordances sat inert. Each stat now scrolls to
-            // the first mission of that status, or to the section that holds
-            // it. NOTE the strip is Equatable on `pulse` alone, which is
-            // what makes passing a fresh closure here safe -- the closure
-            // is excluded from == by design (a capturing closure would
-            // make equality always false and the conformance decorative).
-            Self.maybeEquatable(
-                RoadmapPulseStrip(pulse: Self.memoPulse(missions: missions,
-                                                        campaigns: campaigns),
-                                  onFilter: { key in jump(to: key) }))
-        }
+        // The four pulse tiles are gone (design-review 13 section 2, slice P2):
+        // their counts live in the ONE counts row inside the Missions document,
+        // in the list's own vocabulary (Now, Next, Later, Done).
         if Self.section("banner") { nextActionBanner }
-        if Self.section("health"), let health { healthStrip(health) }
+        if Self.section("health"), let health, !health.failing.isEmpty { healthStrip(health) }
         if Self.section("suggest") { suggestionPanel }
     }
 
@@ -2040,9 +2033,6 @@ struct RoadmapView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: Space.sm) {
                 summaryAndTabBar
-                Self.maybeEquatable(
-                    RoadmapMissionHeader(missionView: missionView,
-                                         onSelect: { missionView = $0 }))
                 if missions.contains(where: { ($0.issue ?? 0) > 0 }) {
                     HStack(spacing: Space.sm) {
                         Button { Task { await syncIssues() } } label: {
@@ -2054,7 +2044,7 @@ struct RoadmapView: View {
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, Space.sm)
+            .padding(.horizontal, 14).padding(.top, 6).padding(.bottom, Space.xs)
             if missions.isEmpty {
                 Text("No missions yet \u{2014} add the first one below.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14)
@@ -2071,6 +2061,7 @@ struct RoadmapView: View {
                     model: model, previewCards: preview == nil ? nil : Self.boardCards(project: project, missions: missions),
                     previewTasks: preview == nil ? nil : Self.boardTasks(project: project, missions: missions),
                     projectScope: project,
+                    projectAtRisk: Self.memoPulse(missions: missions, campaigns: campaigns).atRisk,
                     projectExtras: { card in projectExtras(card) },
                     reloadToken: dataGen,
                     externalSelectID: selectedOpen.flatMap { Self.boardID(project: project, missions: missions, index: $0) },
@@ -2318,7 +2309,8 @@ struct RoadmapView: View {
     // MARK: proactive next action (with one-tap dispatch to chat)
 
     @ViewBuilder private var nextActionBanner: some View {
-        if !nextAction.isEmpty {
+        let selectedTitle = selectedOpen.flatMap { missions.indices.contains($0) ? missions[$0].title : nil }
+        if !PlanNextLine.hidden(nextAction: nextAction, selectedTitle: selectedTitle) {
             Self.maybeEquatable(RoadmapNextActionRow(nextAction: nextAction, project: project,
                                                      onWork: { sendToChat($0) }))
         }
@@ -2830,19 +2822,17 @@ struct RoadmapView: View {
 
     // Internal for the synthetic composer/card paint comparison; production
     // and verification use this exact view rather than duplicating its style.
+    /// ONE line (13 section 2: "Health: one line only when failing"). The call
+    /// site mounts it only when a check is failing; the passing paint stays for
+    /// the surface tests.
     func healthStrip(_ h: HealthSummary) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: Space.sm) {
-                Text(h.grade).font(.title3.bold().monospaced())
-                    .foregroundStyle(h.gradeColor)
-                    .frame(width: 34, height: 28)
-                    .background(h.gradeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.sm))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Engineering health").font(.caption.bold())
-                    Text("\(h.passed)/\(h.total) checks passing").font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
+        HStack(spacing: Space.sm) {
+            Text(h.grade).font(.callout.bold().monospaced())
+                .foregroundStyle(h.gradeColor)
+                .frame(width: 28, height: 22)
+                .background(h.gradeColor.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.sm))
+            Text("Engineering health \u{00B7} \(h.passed)/\(h.total) checks passing")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
             if !h.failing.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -2857,9 +2847,11 @@ struct RoadmapView: View {
                         }
                     }
                 }
+            } else {
+                Spacer(minLength: 0)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 10).padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
                        in: RoundedRectangle(cornerRadius: Radius.md))
@@ -4596,27 +4588,6 @@ struct RoadmapView: View {
         await CommandemExec.capture(commandemPath: model.commandemPath, args)
     }
 
-    /// Refreshes the News tab's badge count (Mission: m-6719091c). A
-    /// SEPARATE, standalone `activity --news-json` fetch -- deliberately
-    /// NOT reusing ProjectNewsRegion's own ProjectNewsReader/
-    /// ProjectNewsSessions pipeline, whose mount is scoped to the News tab
-    /// actually being visible (ProjectNewsVisibilityProbe) and whose
-    /// session pool is small and reclaimed when nothing holds it
-    /// (ProjectNewsSessions.maximumSessions). The badge's whole point is to
-    /// stay current while Missions or Campaigns is the active tab, i.e.
-    /// precisely when that reader would be unmounted/evicted -- so it needs
-    /// its own lightweight poll rather than depending on a reader this view
-    /// doesn't keep alive. Piggybacks on the EXISTING manifest-watch tick
-    /// cadence (RoadmapManifestWatch.interval) rather than adding a second
-    /// timer loop.
-    private func refreshNewsBadge() async {
-        guard preview == nil else { return }
-        guard let count = await ProjectNewsUnreadStore.computeUnread(
-            project: project, commandemPath: model.commandemPath) else { return }
-        if count != newsUnreadCount { newsUnreadCount = count }
-        ProjectNewsUnreadStore.set(count, for: project)
-    }
-
     private func reload(useCache: Bool = false,
                         request initialRequest: RoadmapLoadFence.Request? = nil) async {
         let request: RoadmapLoadFence.Request
@@ -4814,7 +4785,6 @@ struct RoadmapView: View {
         ProjectSectionMemory.remember(.roadmap(tab), project: project)
         if tab == .news {
             ProjectNewsLastRead.markViewed(project)
-            newsUnreadCount = 0
             ProjectNewsUnreadStore.set(0, for: project)
         }
     }
@@ -5580,26 +5550,39 @@ struct RoadmapMissionHeader: View, Equatable {
                 .accessibilityLabel("Find mission")
                 .help("Find mission (⌘F)")
             }
-            HStack(spacing: 2) {
-                ForEach([RoadmapView.MissionView.list, .board], id: \.self) { v in
-                    Button { onSelect(v) } label: {
-                        Image(systemName: v == .list
-                              ? "list.bullet"
-                              : "square.grid.3x1.below.line.grid.1x2")
-                            .frame(width: 34, height: 18)
-                            .background(RoundedRectangle(cornerRadius: Radius.sm)
-                                .fill(missionView == v
-                                      ? Color.secondary.opacity(0.22)
-                                      : Color.clear))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(v == .list ? "List view" : "Board view")
-                    .accessibilityAddTraits(missionView == v ? [.isSelected] : [])
-                }
-            }
-            .help("List edits missions; Board shows them as status lanes")
+            RoadmapViewToggle(missionView: missionView, onSelect: onSelect)
         }
+    }
+}
+
+/// The List | Board toggle, shared by the Missions heading (board mode) and the
+/// project header row (list mode).
+struct RoadmapViewToggle: View, Equatable {
+    let missionView: RoadmapView.MissionView
+    var onSelect: (RoadmapView.MissionView) -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.missionView == b.missionView }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach([RoadmapView.MissionView.list, .board], id: \.self) { v in
+                Button { onSelect(v) } label: {
+                    Image(systemName: v == .list
+                          ? "list.bullet"
+                          : "square.grid.3x1.below.line.grid.1x2")
+                        .frame(width: 34, height: 18)
+                        .background(RoundedRectangle(cornerRadius: Radius.sm)
+                            .fill(missionView == v
+                                  ? Color.secondary.opacity(0.22)
+                                  : Color.clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(v == .list ? "List view" : "Board view")
+                .accessibilityAddTraits(missionView == v ? [.isSelected] : [])
+            }
+        }
+        .help("List edits missions; Board shows them as status lanes")
     }
 }
 
@@ -5624,32 +5607,19 @@ struct RoadmapNextActionRow: View, Equatable {
 
     var body: some View {
         let _ = RenderWatch.tick("RoadmapNextActionRow")
-        HStack(alignment: .top, spacing: Space.sm) {
-            Image(systemName: "arrow.right.circle.fill").foregroundStyle(Color.accentColor)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Next").font(.caption2.bold()).foregroundStyle(.secondary)
-                // CAPPED (mission 147): `next` embeds a mission title VERBATIM, so
-                // a multi-KB title would otherwise bypass MissionTitleField's
-                // 280-char cap here -- always mounted, at the top of the
-                // companion, typeset in full each pass. Display-only: the
-                // button still sends the full text to chat.
-                Text(String(DisplaySlice.head(nextAction, cap: 400).shown)
-                     + (nextAction.count > 400 ? "\u{2026}" : ""))
-                    .font(.callout).lineLimit(4)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        // ONE line (13 section 2): "Next: <title>" and a text link. The text is
+        // flattened and capped by PlanNextLine (mission 147's lesson: `next`
+        // embeds a mission title verbatim); the button still sends the full text.
+        HStack(spacing: Space.sm) {
+            Text("Next").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(PlanNextLine.text(nextAction))
+                .font(.callout).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: Space.sm)
-            Button { onWork(nextAction) } label: {
-                Label(ConversationLanguage.workInChat,
-                      systemImage: ConversationLanguage.workInChatIcon)
-            }
-            .buttonStyle(.borderedProminent).controlSize(.small)
-            .help("Tee this up in \(project)'s chat composer to review and send")
+            Button { onWork(nextAction) } label: { Text(ConversationLanguage.workInChat) }
+                .buttonStyle(.link).font(.caption)
+                .help("Tee this up in \(project)'s chat composer to review and send")
         }
-        .padding(10)
-        .background(Color.accentColor.opacity(0.10), in: RoundedRectangle(cornerRadius: Radius.md))
-        .overlay(RoundedRectangle(cornerRadius: Radius.md)
-            .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1))
+        .frame(height: 22)
     }
 }
 

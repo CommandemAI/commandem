@@ -43,6 +43,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/operation"
+	"github.com/Scarcrux/commandem/internal/verifier"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
@@ -137,6 +138,31 @@ func (c Config) runGate() RunGateFunc {
 	return DefaultRunGate
 }
 
+// verifierShell adapts an injected RunGate to the verifier's shell seam. nil
+// means the verifier's own shell, which (unlike GateRun) preserves the exit
+// code, so exit 126/127 can be told apart from a behavioural failure.
+func (c Config) verifierShell() verifier.ShellRun {
+	if c.RunGate == nil {
+		return nil
+	}
+	return func(ctx context.Context, dir, command string) verifier.ShellResult {
+		g := c.RunGate(ctx, dir, command)
+		r := verifier.ShellResult{Output: []byte(g.Output)}
+		switch {
+		case g.Err != "":
+			r.ExitCode = -1
+			if ctx.Err() == context.DeadlineExceeded {
+				r.TimedOut = true
+			} else {
+				r.StartErr = errors.New(g.Err)
+			}
+		case !g.Passed:
+			r.ExitCode = 1
+		}
+		return r
+	}
+}
+
 func (c Config) now() time.Time {
 	if c.Now != nil {
 		return c.Now()
@@ -209,7 +235,7 @@ func IntegrateProject(ctx context.Context, cfg Config, repoDir string, candidate
 		if refuseTrunkDrift(integ, repoDir, trunk, trunkHead) {
 			return &Result{Integration: integ}, nil
 		}
-		v, head := laneVerdict(ctx, cfg, repoDir, trunkHead, c)
+		v, head := laneVerdict(ctx, cfg, repoDir, trunk, trunkHead, c)
 		branchHeads[i] = head
 		integ.LaneVerdicts = append(integ.LaneVerdicts, v)
 		if !v.Eligible {

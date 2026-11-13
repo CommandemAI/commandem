@@ -217,9 +217,9 @@ struct HomeCommandBar: View {
         // boundary and the controls' contrast in both appearances.
         .overlay(RoundedRectangle(cornerRadius: Radius.md)
             .strokeBorder(StatusPalette.info.opacity(embedded ? 0 : 0.28), lineWidth: embedded ? 0 : 1))
-        .confirmationDialog("Dispatch \(plan.count) fleet worker(s)?",
+        .confirmationDialog("Launch a squadron of \(plan.count)?",
                             isPresented: $confirmDispatch, titleVisibility: .visible) {
-            Button("Dispatch fleet (\(plan.count))", role: .destructive) {
+            Button("Launch squadron (\(plan.count))", role: .destructive) {
                 Task { await dispatchFleet() }
             }
             Button("Cancel", role: .cancel) {}
@@ -308,7 +308,7 @@ struct HomeCommandBar: View {
     private var sendLabel: String {
         switch mode {
         case .message: return "Send to Chat"
-        case .goal: return "Plan fleet"
+        case .goal: return "Plan squadron"
         case .command: return "Run"
         case .queue: return "Queue"
         case .announce: return "Announce"
@@ -338,9 +338,9 @@ struct HomeCommandBar: View {
                 Spacer()
                 if dispatching {
                     ProgressView().controlSize(.small)
-                    Text("fleet in flight").font(Typography.meta).foregroundStyle(StatusPalette.info)
+                    Text("squadron under way").font(Typography.meta).foregroundStyle(StatusPalette.info)
                 } else {
-                    Button("Dispatch fleet (\(plan.count))") { confirmDispatch = true }
+                    Button("Launch squadron (\(plan.count))") { confirmDispatch = true }
                         .buttonStyle(.borderedProminent)
                 }
             }
@@ -540,10 +540,10 @@ struct HomeCommandBar: View {
         // Detached: the fleet backgrounded itself and outlives this app. Watch
         // it in the fleet feed; it survives an app relaunch.
         if let det = try? JSONDecoder().decode(DetachedResponse.self, from: data), det.detached {
-            model.flash("Fleet dispatched in the background (pid \(det.pid)). Survives an app relaunch -- watch the fleet feed.")
+            model.flash("Squadron launched in the background (pid \(det.pid)). Survives an app relaunch. Watch the Bridge.")
             plan = []
         } else if r.ok {
-            model.flash("Fleet dispatched. Watch the fleet feed; stop with commandem kill.")
+            model.flash("Squadron launched. Watch the Bridge; stop with commandem kill.")
             plan = []
         } else {
             error = r.combined.isEmpty ? "conduct exited \(r.exitCode)" : firstLine(r.combined)
@@ -890,6 +890,7 @@ struct HomeFleetFeed: View {
     @State private var receipts: [AgentReceipt] = []
     @State private var inboxRows: [InboxWidgetRow]? = nil
     @State private var nextActionRows: [NextActionWidgetRow]? = nil
+    @State private var nextActionSourceErrors: [String: String] = [:]
     @State private var reposRows: ReposWidgetEnvelope? = nil
     @State private var remindersRows: [RemindersWidgetRow]? = nil
     @State private var machineRows: MachineWidgetData? = nil
@@ -1152,7 +1153,7 @@ struct HomeFleetFeed: View {
                 }
             })
         }
-        case "nextaction": NextActionWidget(rows: nextActionRows,
+        case "nextaction": NextActionWidget(rows: nextActionRows, sourceErrors: nextActionSourceErrors,
             onOpen: { model.pendingWindowCommand = "roadmapBoard" },
             onWork: { row in
                 MissionChatDraft.stage(row.draft, project: row.project, commandemPath: model.commandemPath)
@@ -1403,13 +1404,13 @@ struct HomeFleetFeed: View {
                     .controlSize(.small)
                     .help("Open the \(ProductWorkspace.fleet.title) workspace: " + ProductWorkspace.fleet.explanation)
                 if !running.isEmpty || !queued.isEmpty {
-                    Button("Stop all", role: .destructive) { Task { await killAll() } }
+                    Button(RunBrake.stopAllTitle, role: .destructive) { Task { await killAll() } }
                         .controlSize(.small)
                         .tint(StatusPalette.bad)
                 }
             }
             if running.isEmpty && queued.isEmpty {
-                Text("No agents running. Broadcast a goal above to dispatch a fleet.")
+                Text("No agents running. Broadcast a goal above to launch a squadron.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 ForEach(running) { r in
@@ -1664,10 +1665,15 @@ struct HomeFleetFeed: View {
     }
     private func refreshNextAction() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "nextaction" }) else { return }
-        let env = await fetch(["roadmap", "--json"], as: NextActionWidgetEnvelope.self)
+        let result = await FleetRoadmapRead.capture(commandemPath: model.commandemPath, board: false)
+        let env = result.ok ? result.output.data(using: .utf8).flatMap {
+            try? JSONDecoder().decode(NextActionWidgetEnvelope.self, from: $0)
+        } : nil
         let next = env.map { $0.projects ?? [] }
         guard !Task.isCancelled else { return }
         if next != nextActionRows { nextActionRows = next }
+        let errors = env?.sourceErrors ?? [:]
+        if errors != nextActionSourceErrors { nextActionSourceErrors = errors }
     }
     private func refreshStalled() async {
         guard !editingLayout, layout.mounted().contains(where: { $0.id == "stalled" }) else { return }
@@ -1830,7 +1836,7 @@ struct HomeFleetFeed: View {
         sel(project)
     }
     private func killAll() async {
-        _ = await CommandemExec.capture(commandemPath: model.commandemPath, ["kill", "--all"])
+        _ = await RunBrake.stopAll(model: model)
         model.flash("Stopped all runs (halt between turns)"); await pollFast()
     }
 }

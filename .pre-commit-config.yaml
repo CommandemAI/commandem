@@ -110,13 +110,13 @@ repos:
       # Owner decision 2026-10-15, "Focused tests at commit, full suite at
       # the merge batch": the full `swift test` (~3,300 tests, 10-20 min
       # under load) no longer runs here -- it moved to the merge batch
-      # (`make swift-test-full`, run by the integration lane once before
+      # (`make swift-test-batch`, run by the integration lane once before
       # landing; see docs/dev-workflow.md's commit-conventions / pre-commit section).
-      # This stage runs a full build (package + test targets, a compile
-      # check) plus a FOCUSED `swift test --filter` over the test classes
-      # relevant to what changed, plus a small always-run smoke set. See
+      # This stage always builds package + test targets. Workbenches default
+      # to compile-only; COMMANDEM_COMMIT_TESTS=1 enables focused tests there.
+      # Primary commits run focused relevant classes plus the smoke set. See
       # scripts/git-hooks/swift-test-focused.sh for the selection rules;
-      # COMMANDEM_FULL_SWIFT_TEST=1 forces the full suite here too.
+      # COMMANDEM_FULL_SWIFT_TEST=1 forces the mandatory complete batch here too.
       - id: swift-test-menubar
         name: swift test (menubar, focused)
         entry: scripts/git-hooks/swift-test-focused.sh

@@ -63,7 +63,11 @@ func inheritanceHook(t *testing.T, root string, fakeBad string, changed ...strin
 	cmd := exec.Command("/bin/bash", args...)
 	cmd.Dir = root
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root,
+	path := os.Getenv("PATH")
+	if fakeBad != "" {
+		path = installSwiftHookFakeDisplayPolicy(t, root) + string(os.PathListSeparator) + path
+	}
+	cmd.Env = []string{"PATH=" + path, "HOME=" + root,
 		"TMPDIR=" + root + string(os.PathSeparator), "COMMANDEM_HOME=" + root,
 		"COMMANDEM_SWIFT_TEST_FOCUSED_ROOT=" + root,
 		"CM_INHERITANCE_RECEIPT=" + filepath.Join(root, "fake-argv")}
@@ -116,6 +120,9 @@ func inheritanceHook(t *testing.T, root string, fakeBad string, changed ...strin
 			t.Fatalf("hook launch failed: %v", err)
 		}
 		code = exit.ExitCode()
+	}
+	if fakeBad != "" {
+		assertSwiftHookFakeDisplayPolicy(t, out.String(), 2)
 	}
 	return out.String(), errb.String(), code
 }
@@ -262,8 +269,8 @@ func TestSwiftTestFocusedInheritancePropagatesSelectedFakeFailure(t *testing.T) 
 printf '%s\0' "$@" >> "$CM_INHERITANCE_RECEIPT"
 printf '\0' >> "$CM_INHERITANCE_RECEIPT"
 if [ "$#" = 4 ] && [ "$1" = build ] && [ "$2" = --build-tests ] && [ "$3" = --jobs ] && [ "$4" = 2 ]; then exit 0; fi
-if [ "$#" != 5 ] || [ "$1" != test ] || [ "$2" != --jobs ] || [ "$3" != 2 ] || [ "$4" != --filter ]; then exit 91; fi
-if [[ "FixtureTarget.$CM_INHERITANCE_BAD_CLASS/testBad" =~ $5 ]]; then
+if [ "$#" != 7 ] || [ "$1" != test ] || [ "$2" != --jobs ] || [ "$3" != 2 ] || [ "$4" != --skip ] || [ "$5" != '(^|\.)SnapshotTests/' ] || [ "$6" != --filter ]; then exit 91; fi
+if [[ "FixtureTarget.$CM_INHERITANCE_BAD_CLASS/testBad" =~ $7 ]]; then
     printf 'FAKE_SWIFT_RECEIVER bad_class=%s delivered=true\n' "$CM_INHERITANCE_BAD_CLASS"
     exit 23
 fi
@@ -286,7 +293,7 @@ exit 0
 				t.Fatalf("unexpected fake build/test calls: %q", calls)
 			}
 			args := strings.Split(calls[1], "\x00")
-			if len(args) != 5 || !reflect.DeepEqual(args[:4], []string{"test", "--jobs", "2", "--filter"}) {
+			if len(args) != 7 || !reflect.DeepEqual(args[:6], []string{"test", "--jobs", "2", "--skip", `(^|\.)SnapshotTests/`, "--filter"}) {
 				t.Fatalf("unexpected fake test argv: %q", args)
 			}
 		})

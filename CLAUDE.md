@@ -22,7 +22,7 @@ make install                   # universal Go binary (distribution)
 ./menubar/build.sh release install   # app -> /Applications/Commandem.app
 go build ./... && go vet ./...
 go test -p 4 ./...             # includes test/e2e (builds the real binary)
-make swift-test-full           # full Swift suite; merge batches only
+make swift-test-batch          # ordinary + mandatory snapshot cohorts; merge batches only
 make ci-local                  # the whole server gate, locally
 make snapshots                 # off-screen render of each view
 make live-snapshots            # the real assembled window

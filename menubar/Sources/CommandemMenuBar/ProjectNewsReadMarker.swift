@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import SwiftUI
 import ProjectNewsContract
 import Foundation
 
@@ -146,13 +147,126 @@ extension ProjectNewsBadge {
 extension ProjectNewsUnreadStore {
     private static var current: (project: String, path: String?)?
     private static var inflight = Set<String>()
+    private static var pendingPaths: [String: String] = [:]
     private static var observing = false
+    private static var rowRefreshTasks: [String: Task<Void, Never>] = [:]
+    private static var rowReadAt: [String: TimeInterval] = [:]
+    private static var rowSeen: [String: CommandemProject] = [:]
+    private static var visiblePages: [String: Set<UUID>] = [:]
+    private static var pageOwners: [String: Set<UUID>] = [:]
+    private static var manifestTokens: [String: Date] = [:]
+    private static var newsTab: [String: Bool] = [:]
+    private static var backstop: Task<Void, Never>?
+    private static var backstopProject: String?
+    private static var pageClocks: [String: ProjectNewsBadgeClock] = [:]
+
+    /// Only the selected project's changed stream row can request this read.
+    /// A burst has one trailing read after the 30s floor; unchanged rows never
+    /// reach here. The visible-page leaf cancels pending work when hidden.
+    static func streamRowChanged(project: String, row: CommandemProject?, commandemPath: String?, clock: ProjectNewsBadgeClock) {
+        guard current?.project == project, rowSeen[project] != row else { return }
+        rowSeen[project] = row
+        rowRefreshTasks.removeValue(forKey: project)?.cancel()
+        let remaining = max(0, (rowReadAt[project] ?? -.infinity) + 30 - clock.now())
+        rowRefreshTasks[project] = Task { @MainActor in
+            if remaining > 0 {
+                do { try await clock.sleep(UInt64(remaining * 1_000_000_000)) } catch { return }
+            }
+            guard !Task.isCancelled, current?.project == project else { return }
+            rowReadAt[project] = clock.now()
+            rowRefreshTasks[project] = nil
+            refresh(project: project, commandemPath: commandemPath)
+        }
+    }
+
+    static func pageHidden(project: String) {
+        rowRefreshTasks.removeValue(forKey: project)?.cancel()
+    }
+
+    /// One logical page-open read across staggered panes, even if the first
+    /// request has completed before another pane finishes its initial load.
+    static func pageOpened(project: String, owner: UUID, commandemPath: String?) {
+        guard !Task.isCancelled, pageOwners[project, default: []].insert(owner).inserted,
+              pageOwners[project]?.count == 1 else { return }
+        if current == nil { noteSelected(project: project, commandemPath: commandemPath) }
+        else if newsTab[project] != true {
+            // A distinct-project companion still gets its one initial read;
+            // it does not replace the primary activation/backstop selection.
+            refresh(project: project, commandemPath: commandemPath)
+        }
+    }
+
+    static func pageClosed(project: String, owner: UUID) {
+        pageOwners[project]?.remove(owner)
+        if pageOwners[project]?.isEmpty != false {
+            pageOwners[project] = nil; newsTab[project] = nil
+        }
+    }
+
+    /// The actual file stamp is shared by panes, not just their inflight slot.
+    /// Called synchronously immediately after stat, so a later pane cannot
+    /// deliver an older captured stamp after a newer event was already read.
+    static func manifestChanged(project: String, stamp: Date, commandemPath: String?) {
+        guard manifestTokens[project] != stamp else { return }
+        manifestTokens[project] = stamp
+        refresh(project: project, commandemPath: commandemPath)
+    }
+
+    /// A remembered subtab change reaches every same-project pane; consume the
+    /// transition once, including when the first receiver has already closed.
+    static func newsTabChanged(project: String, isNews: Bool, commandemPath: String?) {
+        guard newsTab[project] != isNews else { return }
+        newsTab[project] = isNews
+        if isNews { refresh(project: project, commandemPath: commandemPath) }
+    }
+
+    /// Multiple panes share one selected-project backstop, not one per view.
+    static func pageVisibility(_ visible: Bool, owner: UUID, project: String,
+                               commandemPath: String?, clock: ProjectNewsBadgeClock) {
+        if visible {
+            visiblePages[project, default: []].insert(owner)
+            pageClocks[project] = clock
+        } else {
+            visiblePages[project]?.remove(owner)
+            if visiblePages[project]?.isEmpty != false {
+                visiblePages[project] = nil; pageClocks[project] = nil
+                pageHidden(project: project)
+            }
+        }
+        synchronizeBackstop()
+    }
+
+    private static func synchronizeBackstop() {
+        let selected = current.flatMap { c in
+            visiblePages[c.project]?.isEmpty == false ? c : nil
+        }
+        guard selected?.project != backstopProject else { return }
+        backstop?.cancel(); backstop = nil; backstopProject = selected?.project
+        guard let selected, let clock = pageClocks[selected.project] else { return }
+        backstop = Task { @MainActor in
+            while !Task.isCancelled {
+                do { try await clock.sleep(120_000_000_000) } catch { return }
+                guard !Task.isCancelled, let c = current, c.project == selected.project else { return }
+                refresh(project: c.project, commandemPath: c.path)
+            }
+        }
+    }
 
     /// The unread count for `project`, computed exactly as RoadmapView's badge
     /// refresh always did (the same `activity --news-json` call, the same
     /// last-read marker); nil when the call or its decode fails, so a failure
     /// never writes a wrong count. The subprocess runs off the main actor.
+    #if DEBUG
+    /// Finite mounted-view controls replace only the unread receiver; other CLI
+    /// reads still use the fixture executable. Reset before leaving the cohort.
+    static var fetcherForTesting: (@MainActor (String, String?) async -> Int?)?
+    static func isRefreshingForTesting(_ project: String) -> Bool { inflight.contains(project) }
+    #endif
+
     static func computeUnread(project: String, commandemPath: String?) async -> Int? {
+        #if DEBUG
+        if let fetcherForTesting { return await fetcherForTesting(project, commandemPath) }
+        #endif
         let r = await CommandemExec.capture(commandemPath: commandemPath,
             ["activity", project, "--news-json", "--limit", "\(ProjectNewsSessions.newsRowLimit)"])
         guard r.ok, let data = r.output.data(using: .utf8),
@@ -164,24 +278,36 @@ extension ProjectNewsUnreadStore {
         return ProjectNewsBadge.unreadCount(rows, since: ProjectNewsLastRead.get(project))
     }
 
-    /// Refresh `project`'s count ONCE, now. Skipped without a CLI path (tests)
-    /// and while a refresh for the same project is already running.
+    /// Events during a read coalesce into one fresh trailing read. A request
+    /// may already have captured old data, so an inflight slot cannot consume
+    /// a later genuine event. There is no timer or read without an event.
     static func refresh(project: String, commandemPath: String?) {
-        guard commandemPath?.isEmpty == false, !inflight.contains(project) else { return }
+        guard let commandemPath, !commandemPath.isEmpty else { return }
+        if inflight.contains(project) {
+            pendingPaths[project] = commandemPath
+            return
+        }
         inflight.insert(project)
         Task { @MainActor in
             defer { inflight.remove(project) }
-            if let n = await computeUnread(project: project, commandemPath: commandemPath) {
-                set(n, for: project)
+            var path = commandemPath
+            while true {
+                if let n = await computeUnread(project: project, commandemPath: path) {
+                    set(n, for: project)
+                }
+                guard let pending = pendingPaths.removeValue(forKey: project) else { break }
+                path = pending
             }
         }
     }
 
     /// Called when a project is selected: refresh it once, remember it as the
     /// current project, and (once per process) refresh it again each time the
-    /// app becomes active. No timer, no other project is ever scanned.
+    /// app becomes active. Only the selected visible page has a backstop.
     static func noteSelected(project: String, commandemPath: String?) {
+        if current?.project != project, let previous = current?.project { pageHidden(project: previous) }
         current = (project, commandemPath)
+        synchronizeBackstop()
         if !observing {
             observing = true
             NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
@@ -192,5 +318,50 @@ extension ProjectNewsUnreadStore {
             }
         }
         refresh(project: project, commandemPath: commandemPath)
+    }
+}
+
+/// The manifest watcher and badge backstop share this clock seam. Production
+/// time is monotonic; a mounted-view control can advance without waiting minutes.
+struct ProjectNewsBadgeClock {
+    var now: @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    var sleep: @MainActor (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds: $0) }
+}
+
+/// Reads the hot project row only in this leaf, not CommandemWindow. It has no
+/// rendered content and no source IO. Backstop lifetime follows actual page
+/// visibility, including hidden ancestors through ProjectNewsVisibilityProbe.
+struct ProjectNewsBadgeTriggers: ViewModifier {
+    let project: String
+    let model: CommandemModel
+    let visible: Bool
+    let enabled: Bool
+    let clock: ProjectNewsBadgeClock
+    let owner: UUID
+
+    private func visibility(_ shown: Bool, project: String) {
+        ProjectNewsUnreadStore.pageVisibility(shown && enabled, owner: owner,
+            project: project, commandemPath: model.commandemPath, clock: clock)
+    }
+
+    func body(content: Content) -> some View {
+        let row = model.projects.first { $0.name == project }
+        content
+            .onChange(of: row) { _, next in
+                guard enabled, visible else { return }
+                ProjectNewsUnreadStore.streamRowChanged(project: project, row: next,
+                    commandemPath: model.commandemPath, clock: clock)
+            }
+            .onAppear { visibility(visible, project: project) }
+            .onChange(of: visible) { _, shown in visibility(shown, project: project) }
+            .onChange(of: project) { old, next in
+                ProjectNewsUnreadStore.pageClosed(project: old, owner: owner)
+                visibility(false, project: old)
+                visibility(visible, project: next)
+            }
+            .onDisappear {
+                ProjectNewsUnreadStore.pageClosed(project: project, owner: owner)
+                visibility(false, project: project)
+            }
     }
 }
