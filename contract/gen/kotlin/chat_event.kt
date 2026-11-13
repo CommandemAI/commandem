@@ -388,13 +388,21 @@ data class Privacy (
     @SerialName("audit_failed")
     val auditFailed: Boolean? = null,
 
+    val authorship: String? = null,
     val categories: List<String>? = null,
+    val cause: String? = null,
     val kind: String? = null,
 
     @SerialName("occurrence_id")
     val occurrenceID: String? = null,
 
-    val phase: String? = null
+    val phase: String? = null,
+
+    @SerialName("rule_id")
+    val ruleID: String? = null,
+
+    @SerialName("rule_source")
+    val ruleSource: String? = null
 )
 
 @Serializable

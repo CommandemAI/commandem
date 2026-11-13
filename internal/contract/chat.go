@@ -155,6 +155,10 @@ type ChatPrivacyIssue struct {
 	OccurrenceID string   `json:"occurrence_id,omitempty"`
 	Ackable      bool     `json:"ackable,omitempty"`
 	Categories   []string `json:"categories,omitempty"`
+	RuleID       string   `json:"rule_id,omitempty"`
+	RuleSource   string   `json:"rule_source,omitempty"`
+	Authorship   string   `json:"authorship,omitempty"`
+	Cause        string   `json:"cause,omitempty"`
 }
 
 // ChatPrivacyAck mirrors agents.ChatPrivacyAck, the reply to a privacy_ack input line.

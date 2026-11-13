@@ -49,6 +49,16 @@ type ChatPrivacyIssue struct {
 	OccurrenceID string   `json:"occurrence_id,omitempty"`
 	Ackable      bool     `json:"ackable,omitempty"`
 	Categories   []string `json:"categories,omitempty"`
+	// Additive, closed vocabulary only: why this was refused, so a client can
+	// name the reason on a card that cannot be answered. Cause is the gate's
+	// decision branch (privacy.DecisionCause: credential, strict_mode,
+	// classification_posture, ...). RuleID and RuleSource name the
+	// personal-data rule and the setting behind it when one applied;
+	// Authorship is the resolved authorship of the refused text.
+	RuleID     string `json:"rule_id,omitempty"`
+	RuleSource string `json:"rule_source,omitempty"`
+	Authorship string `json:"authorship,omitempty"`
+	Cause      string `json:"cause,omitempty"`
 }
 
 // ChatPrivacyAck is the content-free reply to a privacy_ack input line:
@@ -250,6 +260,8 @@ func privacyChatEvent(event ChatEvent, err error, phase string) ChatEvent {
 	event.Message = "privacy gate check failed: this request was not sent. Review the project's Privacy settings before trying again."
 	var refusal *privacygate.Refusal
 	if errors.As(failure, &refusal) {
+		d := refusal.Result.Decision
+		issue.RuleID, issue.RuleSource, issue.Authorship, issue.Cause = d.RuleID, d.RuleSource, d.Authorship, string(d.Cause)
 		if refusal.AckRequired {
 			issue.Kind = "review_required"
 			issue.OccurrenceID, issue.Ackable, issue.Categories = refusal.OccurrenceID, refusal.Ackable, refusal.Categories

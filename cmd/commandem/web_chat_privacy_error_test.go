@@ -85,10 +85,10 @@ func webPrivacyErrorString(t *testing.T, object map[string]json.RawMessage, key 
 }
 
 func TestWebChatStartupPrivacyErrorIsWrittenOnceWithoutRawFallback(t *testing.T) {
-	for _, tc := range []struct{ name, policy, kind string }{
-		{"blocked", "classification = \"restricted\"\n", "blocked"},
-		{"review", "categories = [\"customer_data\"]\n", "review_required"},
-		{"check_failed", "classification = \"invalid-web-privacy-classification\"\n", "check_failed"},
+	for _, tc := range []struct{ name, policy, kind, cause string }{
+		{"blocked", "classification = \"restricted\"\n", "blocked", "classification_posture"},
+		{"review", "categories = [\"customer_data\"]\n", "review_required", "sensitive_categories"},
+		{"check_failed", "classification = \"invalid-web-privacy-classification\"\n", "check_failed", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, marker := webPrivacyErrorFixture(t, tc.policy)
@@ -100,8 +100,28 @@ func TestWebChatStartupPrivacyErrorIsWrittenOnceWithoutRawFallback(t *testing.T)
 				t.Fatal("STARTUP_PRIVACY_NOT_WRITTEN: actual handler must deliver the typed startup event")
 			}
 			var issue map[string]json.RawMessage
-			if json.Unmarshal(events[0]["privacy"], &issue) != nil || len(issue) < 3 || len(issue) > 6 ||
-				webPrivacyErrorString(t, issue, "kind") != tc.kind || webPrivacyErrorString(t, issue, "phase") != "startup" ||
+			if json.Unmarshal(events[0]["privacy"], &issue) != nil {
+				t.Fatal("STARTUP_PRIVACY_NOT_WRITTEN: privacy payload must be an object")
+			}
+			// The exact key set: three core keys, plus only these additive,
+			// content-free ones. An extra key (a matched value, say) fails.
+			allowed := map[string]bool{"kind": true, "phase": true, "audit_failed": true,
+				"occurrence_id": true, "ackable": true, "categories": true,
+				"rule_id": true, "rule_source": true, "authorship": true, "cause": true}
+			for key := range issue {
+				if !allowed[key] {
+					t.Errorf("privacy payload carries an unlisted key %q", key)
+				}
+			}
+			for _, core := range []string{"kind", "phase", "audit_failed"} {
+				if _, ok := issue[core]; !ok {
+					t.Errorf("privacy payload lost its core key %q", core)
+				}
+			}
+			if got := webPrivacyErrorString(t, issue, "cause"); got != tc.cause {
+				t.Errorf("privacy payload cause = %q, want %q so the client can name the reason", got, tc.cause)
+			}
+			if webPrivacyErrorString(t, issue, "kind") != tc.kind || webPrivacyErrorString(t, issue, "phase") != "startup" ||
 				string(issue["audit_failed"]) != "false" {
 				t.Error("STARTUP_PRIVACY_NOT_WRITTEN: first actual event must carry the exact typed startup decision")
 			}

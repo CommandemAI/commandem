@@ -424,11 +424,17 @@
         "audit_failed": {
           "type": "boolean"
         },
+        "authorship": {
+          "type": "string"
+        },
         "categories": {
           "items": {
             "type": "string"
           },
           "type": "array"
+        },
+        "cause": {
+          "type": "string"
         },
         "kind": {
           "type": "string"
@@ -437,6 +443,12 @@
           "type": "string"
         },
         "phase": {
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "rule_source": {
           "type": "string"
         }
       },

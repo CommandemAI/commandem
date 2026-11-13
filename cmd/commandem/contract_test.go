@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"os"
 	"path/filepath"
@@ -47,6 +48,7 @@ type wireVocab struct {
 	PrivacyOwnerRules     []string `json:"privacy_owner_messages_rules"`
 	PrivacyRuleSources    []string `json:"privacy_rule_sources"`
 	PrivacyRuleIDs        []string `json:"privacy_rule_ids"`
+	PrivacyCauses         []string `json:"privacy_decision_causes"`
 	RunPrivacy            []string `json:"run_privacy"`
 	LaunchEnforcedBy      []string `json:"launch_enforced_by"`
 	LaunchDoneStates      []string `json:"launch_done_states"`
@@ -135,6 +137,12 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "privacy_owner_messages_rules", []string{privacygate.RuleLabel, privacygate.RuleAsk, privacygate.RuleBlock}, v.PrivacyOwnerRules)
 	assertSetEqual(t, "privacy_rule_sources", []string{privacygate.SourceDefault, privacygate.SourceGlobal, privacygate.SourceProject}, v.PrivacyRuleSources)
 	assertSetEqual(t, "privacy_rule_ids", []string{privacygate.RowOwnerLabel, privacygate.RowOwnerAsk, privacygate.RowOwnerBlock, privacygate.RowCoveredValue, privacygate.RowLogOnly, privacygate.RowOtherAsk, privacygate.RowOtherBlock}, v.PrivacyRuleIDs)
+	assertSetEqual(t, "privacy_decision_causes", []string{
+		string(privacydata.CauseSatisfied), string(privacydata.CauseCredential), string(privacydata.CauseMinimumPosture),
+		string(privacydata.CauseClassificationPosture), string(privacydata.CauseRestrictedContext),
+		string(privacydata.CauseProviderPosture), string(privacydata.CauseSensitiveCategories),
+		string(privacydata.CauseSensitiveFindings), string(privacydata.CauseStrictMode),
+	}, v.PrivacyCauses)
 	assertSetEqual(t, "run_privacy", []string{
 		agents.PrivacyStandard, agents.PrivacyIncognito, agents.PrivacyStrict, agents.PrivacyUnknown,
 	}, v.RunPrivacy)
