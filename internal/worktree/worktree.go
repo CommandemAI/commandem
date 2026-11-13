@@ -234,6 +234,16 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 // (nested repositories), for Debrief.
 func (w *Worktree) SkippedPaths() []runcapture.Skipped { return w.skipped }
 
+// NotCapturedPaths are the nested repositories the last capture left in the
+// worktree (paths relative to its root).
+func (w *Worktree) NotCapturedPaths() []string {
+	var out []string
+	for _, s := range w.skipped {
+		out = append(out, s.Path)
+	}
+	return out
+}
+
 // commitUnconfined is the pre-boundary capture, kept ONLY for the explicit
 // owner opt-in on a platform with no sandbox.
 func (w *Worktree) commitUnconfined(message string) (changed bool, err error) {

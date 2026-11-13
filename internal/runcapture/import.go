@@ -6,10 +6,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // importPack runs the trusted import of the captured pack into the quarantine
@@ -184,39 +185,65 @@ func migrate(Q, common string) error {
 }
 
 // importLFS copies the LFS objects the confined capture produced into the
-// primary's lfs store after verifying each is named by the sha256 of its
-// content. Best effort: a pointer without its object is the same state as a
-// pointer the owner never pushed.
+// primary's lfs store. The scratch dir is attacker-influenced, so nothing in it
+// is trusted: entries are found without following symlinks, each is opened
+// O_NOFOLLOW|O_NONBLOCK (a FIFO cannot block the open), must be a regular file
+// on the scratch dir's device and under the size cap, is named by the sha256 of
+// its content, and is read through the descriptor that was checked. Best
+// effort: a pointer without its object is the same state as one never pushed.
 func importLFS(S, common string) {
 	root := filepath.Join(S, "git", "lfs", "objects")
-	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
+	rst, err := os.Lstat(root)
+	if err != nil || !rst.IsDir() {
+		return
+	}
+	dev := devOf(rst)
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !d.Type().IsRegular() { // symlinks, FIFOs, devices: skipped, never opened
 			return nil
 		}
-		oid := info.Name()
-		f, e := os.Open(p)
+		oid := d.Name()
+		if len(oid) != 64 {
+			return nil
+		}
+		f, e := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 		if e != nil {
 			return nil
 		}
 		defer f.Close()
+		st, e := f.Stat()
+		if e != nil || !st.Mode().IsRegular() || st.Size() > maxLFSObject || devOf(st) != dev {
+			return nil
+		}
 		h := sha256.New()
-		if _, e := io.Copy(h, f); e != nil || hex.EncodeToString(h.Sum(nil)) != oid || len(oid) != 64 {
+		if _, e := io.Copy(h, io.LimitReader(f, maxLFSObject+1)); e != nil || hex.EncodeToString(h.Sum(nil)) != oid {
 			return nil
 		}
 		dst := filepath.Join(common, "lfs", "objects", oid[:2], oid[2:4], oid)
 		if _, e := os.Stat(dst); e == nil {
 			return nil
 		}
-		if e := os.MkdirAll(path.Dir(filepath.ToSlash(dst)), 0o755); e != nil {
+		if e := os.MkdirAll(filepath.Dir(dst), 0o755); e != nil {
 			return nil
 		}
-		_, _ = f.Seek(0, io.SeekStart)
-		out, e := os.Create(dst)
+		if _, e := f.Seek(0, io.SeekStart); e != nil {
+			return nil
+		}
+		out, e := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 		if e != nil {
 			return nil
 		}
-		_, _ = io.Copy(out, f)
+		_, _ = io.Copy(out, io.LimitReader(f, maxLFSObject))
 		_ = out.Close()
 		return nil
 	})
+}
+
+const maxLFSObject = 2 << 30
+
+func devOf(st os.FileInfo) uint64 {
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		return uint64(sys.Dev)
+	}
+	return 0
 }
