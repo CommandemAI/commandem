@@ -164,3 +164,25 @@ func TestPutRunFreshStructKeepsTheStampedLinkFields(t *testing.T) {
 		t.Errorf("a legacy run must stay without a value, got %q", got)
 	}
 }
+
+// P2: a receipt that names a run which cannot be loaded must not take the
+// writer's environment as that run's privacy.
+func TestReceiptForAnUnloadableRunReadsUnknown(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "standard")
+	if err := AppendReceipt(Receipt{Project: "Ghost", RunID: "no-such-run", Reason: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := RecentReceipts(1)
+	if got[0].Privacy != "unknown" {
+		t.Fatalf("an unloadable run's receipt must say unknown, got %q", got[0].Privacy)
+	}
+	// An orphan (no run id supplied) legitimately carries this launch's decision.
+	if err := AppendReceipt(Receipt{Project: "Ghost", Reason: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = RecentReceipts(1)
+	if got[0].Privacy != "standard" || !got[0].RunOrphan {
+		t.Fatalf("an orphan carries the launch decision, got %q orphan=%v", got[0].Privacy, got[0].RunOrphan)
+	}
+}
