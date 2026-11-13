@@ -85,3 +85,31 @@ func TestToolCallFloodIsCappedPerMessage(t *testing.T) {
 		t.Fatalf("err=%v executed=%d refused=%d", err, executed, refused)
 	}
 }
+
+// Three identical invalid calls in a row stop the turn with a named reason
+// (owner decision 2026-11-13, scenario L6). A different call in between resets
+// the count.
+func TestThreeIdenticalInvalidCallsStopTheLoop(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		k := requests.Add(1)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c%d\",\"function\":{\"name\":\"write_file\",\"arguments\":\"{}\"}}]}}]}\n\ndata: [DONE]\n\n", k)
+	}))
+	defer srv.Close()
+	invalid := func(context.Context, ToolCall) ToolResult {
+		return ToolResult{Text: "Invalid write_file request: unsupported tool", IsError: true}
+	}
+	err := RunTurnEvents(t.Context(), TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: srv.URL, HandleTool: invalid}, func(Event) {})
+	if err == nil || !strings.Contains(err.Error(), "repeated identical invalid tool call") || requests.Load() != 3 {
+		t.Fatalf("err=%v requests=%d", err, requests.Load())
+	}
+	// Valid results reset the count: the 12-round cap, not the retry rule, ends this one.
+	requests.Store(0)
+	ok := func(context.Context, ToolCall) ToolResult { return ToolResult{Text: "fine"} }
+	err = RunTurnEvents(t.Context(), TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: srv.URL, HandleTool: ok}, func(Event) {})
+	if err == nil || !strings.Contains(err.Error(), "12-round") {
+		t.Fatalf("valid repeats: %v", err)
+	}
+}
