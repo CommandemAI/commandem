@@ -26,8 +26,6 @@ var expectedOnMain = map[string]string{
 	"G5-notice":   "fail",
 	"R3-leak":     "fail",
 	"R4-b":        "fail",
-	"T1":          "fail",
-	"T1:H-ALL-3":  "fail",
 	"T3":          "fail",
 	"I1-b":        "fail",
 }
