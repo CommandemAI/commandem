@@ -28,7 +28,7 @@
   "bounds": {
     "arm_timeout_s": 120,
     "hit": "none",
-    "wall_s": 0
+    "wall_s": 1200
   },
   "check": {
     "accepted": {
