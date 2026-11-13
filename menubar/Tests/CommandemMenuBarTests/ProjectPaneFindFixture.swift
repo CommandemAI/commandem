@@ -28,14 +28,37 @@ class ProjectPaneFindFixture: XCTestCase {
     }
 
     override func tearDown() {
-        for w in windows { w.orderOut(nil); w.contentView = nil; w.close() }
-        chats.forEach { $0.stop() }; chats = []
+        closeOwnedWindowsAndChats()
         for root in roots { try? FileManager.default.removeItem(at: root) }
         windows = []; roots = []; projects = []
         TestPrefsOverride.active = nil
         isolationDefaults.removePersistentDomain(forName: isolationSuiteName)
         isolationDefaults = nil
         super.tearDown()
+    }
+    // May also be exercised by the cleanup control before XCTest teardown.
+    func closeOwnedWindowsAndChats() {
+        for w in windows { w.orderOut(nil); w.contentView = nil; w.close() }
+        windows = []
+        let registry = ChatRegistry.shared
+        for chat in chats {
+            let namespace = chat.registryPreferenceKey
+            guard registry.existingChat(project: chat.registryProject, key: namespace,
+                                        agent: chat.registryAgent) === chat else {
+                chat.stop()
+                continue
+            }
+            // The root can retire only through the actual close lifecycle.
+            // Its fixture-only sibling has no allocated controller or process.
+            if !ChatRegistry.isChatTabKey(namespace), ChatTabStore.isOpen(namespace: namespace) {
+                if ChatTabStore.state(for: namespace).ids.count == 1 {
+                    _ = ChatTabStore.addTab(to: namespace)
+                }
+                _ = ChatTabStore.closeTab(0, in: namespace)
+            }
+            registry.closeChatTab(namespace: namespace)
+        }
+        chats = []
     }
     func settle(_ w: NSWindow) {
         w.contentView?.layoutSubtreeIfNeeded()
