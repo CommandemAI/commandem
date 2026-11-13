@@ -260,7 +260,9 @@ struct TranscriptPalette {
     static func makeKey(_ inputs: Inputs) -> String {
         let theme = inputs.theme
         return [inputs.dark ? "d" : "l",
-                theme.map { "\($0.name):\($0.accent):\($0.syntax.keyword):\($0.ansi.count)" } ?? "-",
+                // A content hash, not just the name: re-importing a same-named theme with
+                // different surfaces, status, syntax or ANSI colours must not serve stale tokens.
+                theme.map { "\($0.name):\(String(describing: $0).hashValue)" } ?? "-",
                 hexOf(inputs.accent), inputs.status.rawValue].joined(separator: "|")
     }
 

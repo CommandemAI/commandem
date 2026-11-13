@@ -162,6 +162,28 @@ final class ChatPaletteTests: XCTestCase {
         return attributed.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? NSColor
     }
 
+    func testPaletteKeyChangesWhenASameNamedThemeIsReimportedWithDifferentColours() {
+        func key(_ t: LoadedTheme) -> String {
+            TranscriptPalette.makeKey(.init(dark: true, accent: TranscriptPalette.defaultAccent(dark: true), theme: t))
+        }
+        let a = theme(dark: true, keyword: "#ff00ff")
+        XCTAssertNotEqual(key(a), key(theme(dark: true, keyword: "#00ff00")), "syntax")
+        let status = LoadedTheme(name: a.name, appearance: a.appearance, background: a.background, foreground: a.foreground,
+            accent: a.accent, editorBackground: a.editorBackground, editorForeground: a.editorForeground,
+            terminalBackground: a.terminalBackground, terminalForeground: a.terminalForeground, ansi: a.ansi,
+            status: ThemeStatusColors(good: "#00ff00", warn: "#ffff00", bad: "#ff0000", info: "#0000ff"),
+            syntax: a.syntax, surfaces: a.surfaces, chrome: nil)
+        XCTAssertNotEqual(key(a), key(status), "status colours")
+        let surf = LoadedTheme(name: a.name, appearance: a.appearance, background: a.background, foreground: a.foreground,
+            accent: a.accent, editorBackground: a.editorBackground, editorForeground: a.editorForeground,
+            terminalBackground: a.terminalBackground, terminalForeground: a.terminalForeground, ansi: a.ansi,
+            status: nil, syntax: a.syntax,
+            surfaces: ThemeSurfaces(base: "#001100", surface: "#001100", elevated: "#001100", sidebar: "#001100", inset: "#001100"),
+            chrome: nil)
+        XCTAssertNotEqual(key(a), key(surf), "surfaces")
+        XCTAssertEqual(key(a), key(theme(dark: true, keyword: "#ff00ff")), "identical content, identical key")
+    }
+
     func testFragmentKeyChangesWithAppearanceThemeAccentAndStatusPalette() {
         let m = codeMessage()
         var base = TranscriptDoc.Style(bodySize: 14, designName: "System")

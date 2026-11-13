@@ -279,6 +279,7 @@ final class ChatColourLayerTests: XCTestCase {
         let r = (f.string as NSString).range(of: "name")
         XCTAssertEqual((f.attribute(TranscriptDoc.bandAttr, at: r.location, effectiveRange: nil) as? BandDecoration)?.kind, .line)
         XCTAssertEqual(f.attribute(.foregroundColor, at: r.location, effectiveRange: nil) as? NSColor, s.palette.color(.meta))
+        XCTAssertEqual((f.attribute(TranscriptDoc.bandAttr, at: r.location, effectiveRange: nil) as? BandDecoration)?.isHeader, true)
         let off = TranscriptDoc.fragment(m, style: style(.calm))
         XCTAssertNil(off.attribute(TranscriptDoc.bandAttr, at: (off.string as NSString).range(of: "name").location, effectiveRange: nil))
     }
