@@ -351,6 +351,55 @@ final class RelaunchProductionJoinTests: XCTestCase {
         if let failure { throw failure }
     }
 
+    func testRetainedStoppedAndNeverStartedChatsDoNotPromptAtTheRealEntry() async throws {
+        try await withFixture { fixture, chat in
+            let recorded = await chat.testRecordRelaunchIdleBaseline()
+            XCTAssertTrue(recorded, "the existing idle provider cohort must be genuinely observed")
+            let receiver = fixture.root.appendingPathComponent("stopped-fixture-receiver")
+            try "#!/bin/sh\nexec /bin/cat\n".write(to: receiver, atomically: false, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: receiver.path)
+            for index in 0..<2 {
+                let stopped = ChatRegistry.shared.chat(project: fixture.project,
+                    key: fixture.namespace + "-stopped-\(index)", agent: "codex")
+                defer { stopped.stop() }
+                stopped.start(commandemPath: receiver.path, project: fixture.project,
+                              mode: "default", resume: nil, agent: "codex")
+                let started = try await wait { stopped.isRunning }
+                XCTAssertTrue(started, "the stopped arm must first own a real local fake receiver")
+                let pid = try XCTUnwrap(stopped.processIdentifierForTesting)
+                let birth = try XCTUnwrap(Self.birth(pid))
+                fixture.births[pid] = birth
+                XCTAssertTrue(stopped.everStarted)
+                stopped.testSetMessages([.init(role: "assistant", text: "Retained synthetic history.")])
+                stopped.stop()
+                let exited = try await wait { !Self.stillOwnedAlive(birth) }
+                XCTAssertTrue(exited, "the stopped arm's exact local receiver must have exited")
+                XCTAssertFalse(stopped.isRunning)
+                XCTAssertFalse(stopped.busy)
+                XCTAssertTrue(stopped.hasMessages)
+                let neverStarted = ChatRegistry.shared.chat(project: fixture.project,
+                    key: fixture.namespace + "-never-\(index)", agent: "claude")
+                XCTAssertFalse(neverStarted.everStarted)
+                XCTAssertFalse(neverStarted.isRunning)
+                XCTAssertFalse(neverStarted.busy)
+            }
+            let rows = ChatRegistry.shared.relaunchGuardChats()
+            XCTAssertEqual(rows.count, 5)
+            XCTAssertTrue(rows.allSatisfy { !$0.busy })
+            XCTAssertEqual(rows.filter { !$0.live && $0.pid == nil }.count, 4)
+            let counts = await AppUpdateWatch.sampleRelaunchWork(pids: [fixture.process.processIdentifier])
+            XCTAssertEqual(counts[fixture.process.processIdentifier], 0,
+                           "the only live provider has no work beyond its actual recorded idle cohort")
+
+            AppUpdateWatch.relaunch()
+
+            let admitted = try await wait { fixture.launches == 1 }
+            XCTAssertTrue(admitted, "retained stopped or unstarted history is not running work")
+            XCTAssertNil(AppUpdateWatch.activeRelaunchConfirmationForTesting,
+                         "the real presenter must not be requested for inert retained controllers")
+        }
+    }
+
     func testUnknownNativeTreeUsesRealEntryCensusAndCancelablePresenter() async throws {
         try await withFixture { fixture, chat in
             XCTAssertFalse(chat.busy)
