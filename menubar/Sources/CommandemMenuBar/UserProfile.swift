@@ -142,6 +142,7 @@ enum ProfileMenuState {
                       now: Date = Date()) -> ProfileMenuInput {
         var input = ProfileMenuInput(ownerName: ownerName, rows: store.rows, usageError: store.lastError,
                                      defaultAccounts: defaultAccounts(), now: now)
+        input.lanesAtLimit = store.lanesAtLimit
         input.updatePending = updatePending
         if updatePending {
             input.chatsMidTurn = midTurnCount(ChatRegistry.shared.allChats().map { $0.chat.busy })
@@ -249,6 +250,9 @@ struct SidebarProfileFooter: View {
             model.flash("New \(ProfileUsageText.label(provider)) chats now use \(account)")
         case .accountSignIn, .manageAccounts:
             model.openConfiguration(.profiles)
+        case .openLimitedChats:
+            // Bridge will filter to these chats; until it lands, the Inbox.
+            model.pendingWindowCommand = "inbox"
         case .relaunch:
             // The one relaunch entry point; any confirmation lives there.
             AppUpdateWatch.relaunch()
