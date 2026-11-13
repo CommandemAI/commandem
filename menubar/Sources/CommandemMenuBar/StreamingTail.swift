@@ -253,52 +253,62 @@ struct TranscriptEmptyOverlay: View {
             && chat.thinking.isEmpty && chat.lastError == nil
     }
     var body: some View {
-        if loading {
-            VStack(spacing: 10) {
-                ProgressView()
-                Text(isResume ? "Loading conversation…" : "Starting \(ChatAgentPrefs.label(chat.registryAgent))…")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(isResume ? "Loading conversation" : "Starting \(ChatAgentPrefs.label(chat.registryAgent))")
-        } else if empty {
+        if loading || empty {
+            let copy = TranscriptEmptyCopy.make(
+                loading: loading, isResume: isResume,
+                agent: ChatAgentPrefs.label(chat.registryAgent), project: project,
+                canResumeLatest: onResumeLatest != nil)
+            // ONE layout for loading, new and resumed-empty: icon (or spinner),
+            // title, one hint, at most one button. Three branches with three
+            // different structures was the review's "three empty states".
             VStack(spacing: Space.sm) {
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.largeTitle).foregroundStyle(.tertiary)
-                // Wording depends on WHY it is empty. Saying "start a
-                // conversation" while resuming an existing session is simply
-                // false -- the conversation exists, we just have nothing to
-                // show -- and it sent the user looking for a bug in the wrong
-                // place.
-                // Project as SUBJECT, not interlocutor: "Ask <project> anything"
-                // made the project sound like an agent you talk TO. You talk
-                // to Claude ABOUT the project -- the composer placeholder one
-                // inch below ("What's next for <project>?") already frames it
-                // correctly; this now agrees with it.
-                // Em is the ORCHESTRATION layer the user is talking to; the
-                // underlying engine (claude/codex/gemini) stays named in the
-                // attribution detail lines, not here. AgentIdentityPrefs.name
-                // is a cheap direct-defaults read (no @AppStorage subscription),
-                // safe in this leaf.
-                Text(isResume ? "No messages to show yet"
-                              : "Chat with \(AgentIdentityPrefs.name) about \(project)")
-                    .font(.callout).foregroundStyle(.secondary)
-                Text(isResume
-                     ? "This session had no replayable messages. Send a message to continue it."
-                     : "Type below. Use / for commands, or drag an image to attach.")
-                    .font(.caption).foregroundStyle(.tertiary)
-                if !isResume, let onResumeLatest {
-                    Button("Resume latest \(ChatAgentPrefs.label(chat.registryAgent)) session",
-                           action: onResumeLatest)
+                if loading {
+                    ProgressView()
+                } else {
+                    Image(systemName: "bubble.left.and.bubble.right")
+                        .font(.largeTitle).foregroundStyle(.secondary)
+                }
+                Text(copy.title)
+                    .font(.callout).foregroundStyle(.primary)
+                Text(copy.hint)
+                    .font(.caption).foregroundStyle(.secondary)
+                if copy.showsResumeLatest, let onResumeLatest {
+                    Button(copy.resumeTitle, action: onResumeLatest)
                         .controlSize(.small)
                         .padding(.top, Space.xs)
                         .help("Continue this project's most recent \(ChatAgentPrefs.label(chat.registryAgent)) conversation in this tab")
                 }
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(isResume ? "No messages to show yet" : "Chat with \(AgentIdentityPrefs.name) about \(project)")
+            .accessibilityLabel("\(copy.title). \(copy.hint)")
         }
+    }
+}
+
+/// The words of the one empty-state layout, as a pure value so the copy is
+/// testable without a view. Title names the ENGINE and the project; the
+/// orchestration identity name ("Commander", or a stored value) is not in this
+/// line -- it read as a stray name ("Chat with First").
+struct TranscriptEmptyCopy: Equatable {
+    var title: String
+    var hint: String
+    var showsResumeLatest: Bool
+    var resumeTitle: String
+
+    static func make(loading: Bool, isResume: Bool, agent: String, project: String,
+                     canResumeLatest: Bool) -> TranscriptEmptyCopy {
+        let title = "\(agent) \u{00B7} \(project)"
+        let hint: String
+        if loading {
+            hint = isResume ? "Loading conversation\u{2026}" : "Starting \(agent)\u{2026}"
+        } else if isResume {
+            hint = "This session has no saved messages. Send one to continue it."
+        } else {
+            hint = "Type below to start. / for commands, drop an image to attach."
+        }
+        return .init(title: title, hint: hint,
+                     showsResumeLatest: !loading && !isResume && canResumeLatest,
+                     resumeTitle: "Resume latest session")
     }
 }
 

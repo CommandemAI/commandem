@@ -54,8 +54,13 @@ final class TranscriptLookPrefsTests: XCTestCase {
     func testPresetValuesMatchTheApprovedSchema() {
         XCTAssertEqual(Look.LineSpacing.allCases.map(\.points), [2, 4, 6])
         XCTAssertEqual(Look.Density.allCases.map(\.scale), [0.75, 1.0, 1.25])
+        // The four U2 keys, then the five added by the look and colour work
+        // (design review 11 and 14); both groups are cleared by a reset.
         XCTAssertEqual(Look.allKeys, ["commandem.chatFontFamily", "commandem.chatLineSpacing",
-                                      "commandem.chatWrapCode", "commandem.chatTranscriptDensity"])
+                                      "commandem.chatWrapCode", "commandem.chatTranscriptDensity",
+                                      "commandem.chatUserFill", "commandem.chatAgentFill",
+                                      "commandem.chatMeasure", "commandem.chatColumn",
+                                      "commandem.chatColourLevel"])
     }
 
     func testMalformedValuesResolveToDefaultsAndLeaveRawValuesAlone() throws {

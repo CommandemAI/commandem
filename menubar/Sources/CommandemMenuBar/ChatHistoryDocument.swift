@@ -13,6 +13,15 @@ enum ChatHistoryDocument {
 
     static func fragment(_ message: CommandemChat.ChatMessage, style: TranscriptDoc.Style,
                          expanded: Bool) -> NSAttributedString {
+        if ChatHistoryRows.isEmptyThinking(message) {
+            // Quiet one-liner, never a heading (matches the live row and the
+            // folded run line the document normally draws).
+            return NSAttributedString(string: ChatHistoryRows.quietReasoningLine(message) + "\n", attributes: [
+                .toolTip: ChatHistoryRows.reasoningUnavailableNote,
+                .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ])
+        }
         let out = NSMutableAttributedString()
         let paragraph = NSMutableParagraphStyle()
         paragraph.paragraphSpacingBefore = 8
