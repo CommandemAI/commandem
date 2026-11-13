@@ -191,13 +191,34 @@ miss.
   (TestCodexSandboxRunBranchCannotMoveOtherRefs). The grant is derived from the
   gitdir, common dir and branch RECORDED at worktree creation (process memory,
   not files the run can write), and a turn refuses to start in a worktree whose
-  plumbing drifted. Every git call on a run tree goes through
-  `internal/safegit`: recorded pins verified first, GIT_DIR/GIT_COMMON_DIR
-  pinned, fsmonitor and hooks off, and a source-scanning test
-  (TestNoRawGitOnRunTrees) fails on a new raw `exec.Command("git")` in those
-  packages. The capture commit is plumbing (commit-tree plus
-  `update-ref --no-deref` against the verified old value), so a symbolic run
-  branch cannot redirect it onto main. STILL OPEN: (1) a codex run on a
+  plumbing drifted. Git calls on a run tree in the packages that touch run
+  worktrees go through `internal/safegit` (an AST test,
+  TestNoRawGitOnRunTrees, fails on a new raw `exec.Command("git")` there and
+  lists the known remaining owner-read sites: sources/git, hooks.go,
+  missionstep/land.go, debrief/gitcli.go, swarmmerge): recorded pins verified
+  first (pointer file, commondir, HEAD, and sha256 of the gitdir's config,
+  config.worktree and info/attributes), a tree holding a nested `.git`, a new
+  gitlink or a changed `.gitmodules` refused before any git runs,
+  GIT_DIR/GIT_COMMON_DIR pinned, fsmonitor, hooks, file protocol and
+  submodule recursion off. What this BOUNDS, by engine: for a SANDBOXED run
+  (codex workspace-write, `autopilot --sandbox`, the confined gemini, custom
+  ACP and grok transports) every post-run and between-turn git command also
+  runs inside a seatbelt profile with the run's writable roots and loopback
+  network only, so a filter, textconv or merge driver that does execute is
+  confined like the agent was; on macOS a missing wrapper refuses the capture,
+  and on a platform with no seatbelt the remaining hardening is all there is.
+  For an UNSANDBOXED engine (claude without `--sandbox`) the agent can already
+  run arbitrary local commands, so hook or filter execution adds no new
+  power: the deny list is the boundary there, not git hardening. For an
+  UNRECORDED linked tree (a durable workbench) only the commondir shape and
+  gitdir back-link are checked; proving the common dir is the owner's needs an
+  owner-trusted anchor and is a follow-up. The capture commit is plumbing
+  (commit-tree plus `update-ref --no-deref` against the verified old value), so
+  a symbolic run branch cannot redirect it onto main. The codex grant includes
+  the shared object store: a run could delete or shadow packs there (untested
+  hypothesis; a per-run object directory with the main store as an alternate
+  is the follow-up, not built). The `--verify` gate still runs agent-written
+  code OUTSIDE the sandbox. STILL OPEN: (1) a codex run on a
   durable lane branch (`agent/<name>`) still gets all of refs/heads and the
   object store, so it can move another branch's ref. For every worktree run,
   whatever the engine, `worktree.Commit` compares ALL other refs
