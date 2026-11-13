@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // UserProfile is the single-user identity surface (owner: "is there a user
@@ -18,13 +19,16 @@ enum UserProfilePrefs {
     ]
 }
 
-// ProfileAvatar renders the identity badge: the emoji if set, else the name's
-// monogram, on a filled circle (chosen color or accent).
+// ProfileAvatar renders the identity badge. Owner decision 2026-11-13: the
+// macOS account picture, with the emoji as an override; the monogram on a
+// filled circle (chosen color or accent) when there is neither.
 struct ProfileAvatar: View {
     let emoji: String
     let name: String
     let colorHex: String
     var size: CGFloat = 26
+    /// The macOS account picture, when the caller has it cached.
+    var picture: NSImage? = nil
 
     private var fill: Color {
         colorHex.isEmpty ? Color.accentColor : Color(hex: colorHex)
@@ -36,45 +40,198 @@ struct ProfileAvatar: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(fill.opacity(emoji.isEmpty ? 1 : 0.18))
-            if emoji.isEmpty {
-                Text(monogram)
-                    .font(.system(size: size * 0.5, weight: .semibold))
-                    .foregroundStyle(.white)
+            if emoji.isEmpty, let picture {
+                Image(nsImage: picture).resizable().scaledToFill().clipShape(Circle())
             } else {
-                Text(emoji).font(.system(size: size * 0.62))
+                Circle().fill(fill.opacity(emoji.isEmpty ? 1 : 0.18))
+                if emoji.isEmpty {
+                    Text(monogram)
+                        .font(.system(size: size * 0.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                } else {
+                    Text(emoji).font(.system(size: size * 0.62))
+                }
             }
         }
         .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
-// SidebarProfileFooter is the tappable footer row: avatar + name, opens the
-// editor. Its own small view so reading its @AppStorage doesn't invalidate the
-// window body (the render doctrine: hot/pref reads live in the smallest view).
+extension Notification.Name {
+    /// The app-menu command "Accounts and Usage" opens the footer menu.
+    static let commandemOpenProfileMenu = Notification.Name("CommandemOpenProfileMenu")
+}
+
+// ProfileFooterRow is the closed footer: avatar, name, and a usage figure only
+// when it matters (80 percent or above). Pure values in, so each state is a
+// snapshot case; it reads no preference and no store.
+struct ProfileFooterRow: View {
+    let name: String
+    let emoji: String
+    let colorHex: String
+    var picture: NSImage? = nil
+    var summary = ProfileFooterSummary()
+    var updatePending = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProfileAvatar(emoji: emoji, name: name, colorHex: colorHex, size: 24, picture: picture)
+                .overlay(alignment: .topTrailing) {
+                    if updatePending {
+                        Circle().fill(Color.accentColor)
+                            .frame(width: 7, height: 7)
+                            .overlay(Circle().strokeBorder(Color(nsColor: .windowBackgroundColor), lineWidth: 1))
+                            .offset(x: 2, y: -2)
+                    }
+                }
+            Text(name.isEmpty ? "Set up your profile" : name)
+                .font(.callout)
+                .foregroundStyle(name.isEmpty ? .secondary : .primary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if let figure = summary.figure {
+                Text(figure)
+                    .font(.caption.monospacedDigit().weight(summary.isAtLimit ? .semibold : .regular))
+                    .foregroundStyle(summary.isAtLimit ? AnyShapeStyle(Color.orange) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
+            }
+            Image(systemName: "chevron.up.chevron.down").font(.caption2).foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+        .padding(.horizontal, 10).padding(.vertical, 6)
+    }
+}
+
+/// An invisible AppKit view the native menu is positioned against.
+private struct ProfileMenuAnchor: NSViewRepresentable {
+    final class Box { weak var view: NSView? }
+    let box: Box
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        box.view = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) { box.view = view }
+}
+
+/// What the menu needs, gathered at click time from memory: the usage store,
+/// the account cache, defaults. No command, XPC or file read happens here.
+@MainActor
+enum ProfileMenuState {
+    nonisolated static func defaultAccounts() -> [String: String] {
+        Dictionary(uniqueKeysWithValues: ProfileUsageText.switchable.map { ($0, AgentAccountPrefs.global(agent: $0)) })
+    }
+
+    static func input(ownerName: String, store: AccountUsageStore, now: Date = Date()) -> ProfileMenuInput {
+        var input = ProfileMenuInput(ownerName: ownerName, rows: store.rows, usageError: store.lastError,
+                                     defaultAccounts: defaultAccounts(), now: now)
+        for provider in ProfileUsageText.providers {
+            if ProfileUsageText.switchable.contains(provider) {
+                input.accounts[provider] = AgentAccountProfiles.accounts(for: provider).map(\.name)
+            }
+            if let installed = AgentInstallCache.shared.isInstalled(provider) { input.installed[provider] = installed }
+        }
+        return input
+    }
+}
+
+/// Switching the default account changes it for NEW chats only (owner decision
+/// 2026-11-13). An open chat that was inheriting the old default is pinned to
+/// the account it is on before the default moves, so it never changes account
+/// underneath a conversation.
+enum ProfileDefaultAccountSwitch {
+    struct OpenChat: Equatable {
+        var project: String
+        var preferenceKey: String
+        var agent: String
+        /// The account this chat resolves to today.
+        var account: String
+        /// True when that account comes from the chat's or project's own choice.
+        var hasOverride: Bool
+    }
+
+    /// Pure: the open chats that must be pinned before `provider` moves to `newDefault`.
+    static func pins(open: [OpenChat], provider: String, newDefault: String) -> [OpenChat] {
+        var seen = Set<String>()
+        return open.filter {
+            $0.agent == provider && !$0.hasOverride && $0.account != newDefault
+                && seen.insert($0.preferenceKey).inserted
+        }
+    }
+
+    @MainActor static func openChats(provider: String) -> [OpenChat] {
+        ChatRegistry.shared.allChats().compactMap { entry in
+            guard let started = entry.chat.startedAccount, started.agent == provider else { return nil }
+            let key = entry.chat.registryPreferenceKey.isEmpty ? entry.project : entry.chat.registryPreferenceKey
+            let own = AgentAccountPrefs.hasOverride(agent: provider, for: entry.project, preferenceKey: key)
+                || (key != entry.project
+                    && AgentAccountPrefs.hasOverride(agent: provider, for: entry.project, preferenceKey: entry.project))
+            return OpenChat(project: entry.project, preferenceKey: key, agent: provider,
+                            account: AgentAccountPrefs.account(agent: provider, for: entry.project, preferenceKey: key),
+                            hasOverride: own)
+        }
+    }
+
+    @MainActor static func apply(provider: String, account: String) {
+        for chat in pins(open: openChats(provider: provider), provider: provider, newDefault: account) {
+            AgentAccountPrefs.set(chat.account, agent: provider, for: chat.project, preferenceKey: chat.preferenceKey)
+        }
+        AgentAccountPrefs.setGlobal(account, agent: provider)
+    }
+}
+
+// SidebarProfileFooter is the footer row in the sidebar's account slot. A click
+// opens a native menu built at that moment from the shared usage store; the
+// name, emoji and colour editor is one row inside it. Its own small view so its
+// @AppStorage and store reads do not invalidate the window body.
 struct SidebarProfileFooter: View {
+    let model: CommandemModel
     @AppStorage(UserProfilePrefs.nameKey) private var name = ""
     @AppStorage(UserProfilePrefs.emojiKey) private var emoji = ""
     @AppStorage(UserProfilePrefs.colorKey) private var colorHex = ""
     @State private var editing = false
+    @State private var defaults = ProfileMenuState.defaultAccounts()
+    @State private var anchor = ProfileMenuAnchor.Box()
 
     var body: some View {
-        Button { editing = true } label: {
-            HStack(spacing: 8) {
-                ProfileAvatar(emoji: emoji, name: name, colorHex: colorHex, size: 24)
-                Text(name.isEmpty ? "Set up your profile" : name)
-                    .font(.callout)
-                    .foregroundStyle(name.isEmpty ? .secondary : .primary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "pencil").font(.caption2).foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
-            .padding(.horizontal, 10).padding(.vertical, 6)
+        let summary = ProfileFooterSummary.make(rows: AccountUsageStore.shared.rows, defaultAccounts: defaults)
+        Button { openMenu() } label: {
+            ProfileFooterRow(name: name, emoji: emoji, colorHex: colorHex, picture: OwnerMacProfile.cached,
+                             summary: summary, updatePending: model.updateAvailable)
         }
         .buttonStyle(.plain)
-        .help("Edit your profile (name + avatar)")
+        .background(ProfileMenuAnchor(box: anchor))
+        .accessibilityLabel(summary.accessibilityLabel(name: name, updatePending: model.updateAvailable))
+        .accessibilityHint("Opens menu")
+        .help("Profile, accounts and usage")
+        .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
+            let next = ProfileMenuState.defaultAccounts()
+            if next != defaults { defaults = next }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemOpenProfileMenu)) { _ in openMenu() }
         .sheet(isPresented: $editing) { ProfileEditorSheet() }
+    }
+
+    private func openMenu() {
+        guard let view = anchor.view else { return }
+        let rows = ProfileMenuBuilder.rows(ProfileMenuState.input(ownerName: name, store: .shared))
+        ProfileMenuPresenter.pop(ProfileMenuPresenter.menu(rows) { handle($0) }, from: view)
+    }
+
+    private func handle(_ action: ProfileMenuAction) {
+        switch action {
+        case .setDefaultAccount(let provider, let account):
+            ProfileDefaultAccountSwitch.apply(provider: provider, account: account)
+            model.flash("New \(ProfileUsageText.label(provider)) chats now use \(account)")
+        case .accountSignIn, .manageAccounts:
+            model.openConfiguration(.profiles)
+        case .openUsage:
+            model.pendingWindowCommand = "usage"
+        case .editProfile:
+            editing = true
+        case .openSettings:
+            model.pendingWindowCommand = "settings"
+        }
     }
 }
 

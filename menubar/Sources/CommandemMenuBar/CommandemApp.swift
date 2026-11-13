@@ -2219,6 +2219,11 @@ struct CommandemCommands: Commands {
         // the default fell through to terminate) -- reported 2026-07-28.
         // Close the current chat/file tab in its focused pane, else the
         // window. The local key monitor uses the same current-window action.
+        // App menu: opens the sidebar footer's menu from the keyboard.
+        CommandGroup(after: .appSettings) {
+            Button("Accounts and Usage") { run("profileMenu") }
+                .keyboardShortcut("u", modifiers: [.control, .command])
+        }
         CommandGroup(replacing: .saveItem) {
             Button("Close Tab", action: CloseTabShortcut.performCurrent)
             .keyboardShortcut("w", modifiers: .command)
