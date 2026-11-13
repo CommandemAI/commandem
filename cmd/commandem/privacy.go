@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -31,6 +32,8 @@ type privacyCLIResult struct {
 	Unknowns      []string                        `json:"unknowns,omitempty"`
 	// Effective states what the gate will do, and why (additive; `show` only).
 	Effective *privacyEffective `json:"effective,omitempty"`
+	// Categories are the finding kinds of a labelled owner message (evaluate).
+	Categories []string `json:"categories,omitempty"`
 }
 
 type privacyRuleLine struct {
@@ -127,28 +130,58 @@ func cmdPrivacy(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 		opaqueWorkspace := agent != "local"
-		decided, err := privacygate.Decide(privacygate.Request{
-			Project:         cfg.Name,
-			WorkingDir:      cfg.WorkingDir,
-			Provider:        agent,
-			Account:         account,
-			PrivacyMode:     string(privacydata.ModeStandard),
-			OpaqueWorkspace: opaqueWorkspace,
-		})
+		// The preview consumes the SAME inputs the send does. Given the draft
+		// (--text-file, or - for stdin) it scans that text with the declared
+		// authorship; without it, the prompt is empty and the result says so.
+		var prompt string
+		textFile, _ := cmd.Flags().GetString("text-file")
+		if textFile != "" {
+			var raw []byte
+			var rerr error
+			if textFile == "-" {
+				raw, rerr = io.ReadAll(io.LimitReader(os.Stdin, 1<<20+1))
+			} else {
+				raw, rerr = os.ReadFile(textFile)
+			}
+			if rerr != nil || len(raw) > 1<<20 {
+				fmt.Fprintln(os.Stderr, "commandem: privacy evaluate: could not read the text (max 1 MiB)")
+				return 2
+			}
+			prompt = string(raw)
+		}
+		authorship, _ := cmd.Flags().GetString("authorship")
+		decideMode := func(m privacydata.Mode) (privacygate.Result, error) {
+			return privacygate.Decide(privacygate.Request{
+				Project:         cfg.Name,
+				WorkingDir:      cfg.WorkingDir,
+				Provider:        agent,
+				Account:         account,
+				Prompt:          prompt,
+				Authorship:      authorship,
+				PrivacyMode:     string(m),
+				OpaqueWorkspace: opaqueWorkspace,
+			})
+		}
+		decided, err := decideMode(privacydata.ModeStandard)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", err)
 			return 1
 		}
 		scan := decided.Scan
 		result.ModeDecisions = make(map[string]privacydata.Decision, 3)
+		var chosen privacygate.Result
 		for _, candidate := range []privacydata.Mode{privacydata.ModeStandard, privacydata.ModeIncognito, privacydata.ModeStrict} {
-			candidateDecision, applyErr := privacydata.ApplyMode(decided.Decision, candidate)
-			if applyErr != nil {
-				fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", applyErr)
+			candidateResult, decideErr := decideMode(candidate)
+			if decideErr != nil {
+				fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", decideErr)
 				return 2
 			}
-			result.ModeDecisions[string(candidate)] = candidateDecision
+			result.ModeDecisions[string(candidate)] = candidateResult.Decision
+			if candidate == parsedMode {
+				chosen = candidateResult
+			}
 		}
+		result.Categories = chosen.Categories
 		decision := result.ModeDecisions[string(parsedMode)]
 		posture := decided.Posture
 		result.Scan, result.Decision, result.Posture = &scan, &decision, &posture
@@ -231,6 +264,9 @@ func printPrivacyResult(result privacyCLIResult, jsonOut bool) int {
 		fmt.Printf("\nDecision · %s (scope %s, mode %s)\n", result.Decision.Decision, result.Scope, result.PrivacyMode)
 		fmt.Printf("  Profile         %s/%s (%s)\n", result.Agent, result.Account, result.Decision.ObservedPosture)
 		fmt.Printf("  Why             %s\n", result.Decision.Reason)
+		if result.Decision.Labelled {
+			fmt.Printf("  Label           sent with a label (%s; rule %s, %s)\n", strings.Join(result.Categories, ", "), result.Decision.RuleID, result.Decision.RuleSource)
+		}
 	}
 	if result.Retention != nil {
 		fmt.Printf("  Retention       %s · %s\n", result.Retention.Level, result.Retention.Reason)
