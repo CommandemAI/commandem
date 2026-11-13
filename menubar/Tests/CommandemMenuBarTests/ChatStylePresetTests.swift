@@ -18,10 +18,21 @@ final class ChatStylePresetTests: XCTestCase {
         defaults = nil
     }
 
-    func testUnsetPreferencesMatchActualBubblesDefaults() {
-        XCTAssertEqual(ChatStylePreset.current(in: defaults), .bubbles)
-        XCTAssertEqual(ChatStylePreset.bubbles.values.radius, 14)
-        XCTAssertEqual(ChatStylePreset.bubbles.values.longUserStyle, "block")
+    func testUnsetPreferencesMatchTheConversationDefault() {
+        // Owner decision: the default look is Conversation (soft bubbles).
+        XCTAssertEqual(ChatStylePreset.current(in: defaults), .conversation)
+        XCTAssertEqual(ChatStylePreset.conversation.values, ChatStylePreset.Values())
+        XCTAssertEqual(ChatStylePreset.conversation.values.radius, 14)
+        XCTAssertEqual(ChatStylePreset.conversation.values.longUserStyle, "block")
+        let look = TranscriptLookPrefs.Values.read(from: defaults)
+        XCTAssertEqual(look.userFill, .tint)
+        XCTAssertEqual(look.agentFill, .soft)
+        XCTAssertEqual(look.column, .centered)
+        XCTAssertEqual(look.measure, 680)
+        XCTAssertEqual(look.colour, .vivid)
+        // Raw (unset @AppStorage) values resolve to the same look.
+        XCTAssertEqual(TranscriptLookPrefs.Values(familyRaw: "", lineSpacingRaw: "", wrapCode: false, densityRaw: "",
+                                                  measure: TranscriptLookPrefs.chatDefaultMeasure).userFill, .tint)
     }
 
     func testApplyEachPresetOverwritesCustomValuesAndRoundTrips() {
@@ -74,11 +85,14 @@ final class ChatStylePresetTests: XCTestCase {
 
     func testTheOriginalThreePresetsKeepTheirExactValues() {
         // Adding the three new looks must not move today's presets.
-        var b = ChatStylePreset.Values()
+        func old(_ v: inout ChatStylePreset.Values) {
+            v.userFill = "solid"; v.agentFill = "none"; v.measure = 0; v.column = "leading"
+        }
+        var b = ChatStylePreset.Values(); old(&b)
         XCTAssertEqual(ChatStylePreset.bubbles.values, b)
         b.color = "None"; b.design = "Monospaced"; b.radius = 0; b.longUserStyle = "document"
         XCTAssertEqual(ChatStylePreset.vsCode.values, b)
-        var c = ChatStylePreset.Values(); c.size = "90"; c.speed = "Fast"
+        var c = ChatStylePreset.Values(); old(&c); c.size = "90"; c.speed = "Fast"
         XCTAssertEqual(ChatStylePreset.compact.values, c)
         XCTAssertEqual(ChatStylePreset.allCases.prefix(3).map(\.rawValue), ["bubbles", "vsCode", "compact"])
     }
@@ -101,10 +115,10 @@ final class ChatStylePresetTests: XCTestCase {
         ChatStylePreset.console.apply(to: defaults)
         XCTAssertEqual(defaults.string(forKey: ChatAppearancePrefs.designKey), "Monospaced")
         XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults).density, .compact)
-        // Applying the default look afterwards clears every structural key.
-        ChatStylePreset.bubbles.apply(to: defaults)
+        // Applying the default look afterwards clears the density key.
+        ChatStylePreset.conversation.apply(to: defaults)
         XCTAssertNil(defaults.object(forKey: TranscriptLookPrefs.densityKey))
-        XCTAssertEqual(TranscriptLookPrefs.Values.read(from: defaults), TranscriptLookPrefs.Values(familyRaw: "", lineSpacingRaw: "", wrapCode: false, densityRaw: "", colourRaw: ""))
+        XCTAssertEqual(ChatStylePreset.current(in: defaults), .conversation)
     }
 
     func testAppearanceDoesNotChangeRendererProviderBackgroundOrScrollSettings() {
