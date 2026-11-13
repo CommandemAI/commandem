@@ -76,7 +76,7 @@ final class PlanMissionsListTests: XCTestCase {
         XCTAssertEqual(lines.count, 2 + 3, "two section headers + one line per Mission, nothing else")
         XCTAssertTrue(lines[0].hasPrefix("NOW"))
         XCTAssertTrue(lines[1].contains("Workspace") && lines[1].contains("1/3")
-                      && lines[1].contains("Preflighted") && lines[1].contains("Mission 1"))
+                      && lines[1].contains("Ready") && lines[1].contains("Mission 1"))
         XCTAssertTrue(lines[3].contains("Docs") && lines[3].contains("0/4") && lines[3].contains("No check"))
         XCTAssertFalse(built.text.string.contains("note 1"), "notes live in the details panel, not on the row")
         XCTAssertEqual(built.ids.count, 3)

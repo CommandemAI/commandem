@@ -16,6 +16,9 @@ import (
 )
 
 func cmdExperiment(cmd *cobra.Command, args []string) int {
+	if code, handled := cmdExperimentSeal(cmd, args); handled {
+		return code
+	}
 	manifest, _ := cmd.Flags().GetString("manifest")
 	name, _ := cmd.Flags().GetString("name")
 	show, _ := cmd.Flags().GetString("show")
