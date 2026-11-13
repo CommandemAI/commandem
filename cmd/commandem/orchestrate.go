@@ -562,7 +562,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			RunID: func() string { return rec.RunID }, Project: cfg.Name, WorkingDir: w.Dir,
 			FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 		})
-		out := autopilot.Run(ctx, autopilot.Config{
+		out := autopilot.Run(agents.WithRunID(ctx, rec.RunID), autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
 		if rec != nil {
@@ -1558,7 +1558,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				RunID: func() string { return rec.RunID }, Project: p.Name, WorkingDir: w.Dir,
 				FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
 			})
-			out := autopilot.Run(ctx, autopilot.Config{
+			out := autopilot.Run(agents.WithRunID(ctx, rec.RunID), autopilot.Config{
 				Goal: workerGoal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
 			if rec != nil {
