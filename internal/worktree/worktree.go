@@ -14,10 +14,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -739,10 +741,23 @@ func (w *Worktree) recordTip() {
 // agent was. On a platform with no seatbelt wrapper the commands run with the
 // remaining hardening only (refusing would disable codex runs on Linux).
 func MarkConfined(dir string) {
-	if w, _ := safegit.Lookup(dir).(*Worktree); w != nil {
-		w.confined = true
+	w, _ := safegit.Lookup(dir).(*Worktree)
+	if w == nil {
+		return
+	}
+	first := !w.confined
+	w.confined = true
+	if first && !confineSupported() {
+		fmt.Fprintf(confineNotice, "commandem: this run is sandboxed but its capture is NOT confined on this platform (no seatbelt wrapper): the post-run git commands on %s run as you with the git hardening only.\n", dir)
 	}
 }
+
+// confineSupported and confineNotice are variables so the statement can be
+// tested where the platform does have a seatbelt.
+var (
+	confineSupported           = func() bool { return runtime.GOOS == "darwin" }
+	confineNotice    io.Writer = os.Stderr
+)
 
 // ConfineRoots is the writable set for a confined git command: the worktree,
 // its gitdir, the shared object store and the run branch's own ref and reflog
