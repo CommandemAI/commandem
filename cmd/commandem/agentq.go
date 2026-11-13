@@ -1929,7 +1929,7 @@ func parseRunBudgetFlag(cmd *cobra.Command) (float64, error) {
 // (persisted by the caller's next PutRun). No cap: ctx is returned unchanged.
 func withRunBudget(ctx context.Context, run *agents.AgentRun) context.Context {
 	if run != nil {
-		ctx = agents.WithRunID(ctx, run.RunID) // the child sees its own run id (links slice 3b)
+		ctx = agents.WithRun(ctx, run.RunID, run.Privacy) // the child sees its own run id and privacy
 	}
 	if run == nil || run.MaxBudgetUSD <= 0 {
 		return ctx

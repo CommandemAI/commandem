@@ -45,6 +45,10 @@ type RunLinks struct {
 // record parent_run_id. It is attribution, not authority: an agent can unset it.
 const RunIDEnv = "COMMANDEM_RUN_ID"
 
+// PrivacyEnv carries the launch privacy to a child commandem so a run it
+// creates records it (links.go launchPrivacy reads it).
+const PrivacyEnv = "COMMANDEM_PRIVACY_MODE"
+
 // missionIDFromRef extracts the bare Mission id from "<project>@m-xxxxxxxx".
 func missionIDFromRef(ref string) string {
 	if _, id, ok := strings.Cut(strings.TrimSpace(ref), "@"); ok && strings.HasPrefix(id, "m-") {

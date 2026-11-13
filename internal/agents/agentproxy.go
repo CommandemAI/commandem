@@ -262,6 +262,7 @@ func GeminiKeyReady() bool {
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
 	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
 		return err
 	}
