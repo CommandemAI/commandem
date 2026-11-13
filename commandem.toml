@@ -27442,10 +27442,51 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Trigger: app dispatches inherited or omitted privacy instead of preserving the originating tab. Evidence: core helper first failed 17 assertions; six actual receiving sites failed 18 privacy assertions, then chat custom/open/run plus nil capture failed 10 more with healthy argv/sentinel controls. Shared environment now clears inherited keys for global Standard actions and exports exact incognito/strict for captured tab actions, including moved home namespaces; Board/Gate retain the scalar across confirmations/fanout. Matching 77 focused native methods pass, including 22 new controls and source audit; 15 scanner opposites pass, and an injected new bypass is refused. No Go change, provider, app interaction, installation or full-batch claim."
     at = "2026-11-13T07:04:06Z"
+
 [[mission]]
   id = "m-2bf4cdbf"
   title = "Archived failure summary for the inbox"
   status = "now"
   note = "Trigger: independent batch21 review found the derived byte-cap loop dropping a final oversized row then indexing rows[0]. Evidence: an actual archive append with a greater-than2MiB header (valid under4MiB source-line and128MiB archive bounds) produced the named panic assertion while the normal-header opposite passed. Mechanism: the byte-cap loop had no empty-slice guard. Change: return a bounded content-free cache error when no rows remain; the existing archive caller keeps its already-published authoritative bytes and exposes summary unavailability. Effect: the two real-path controls and all10 archived-summary methods pass with no failures or skips, with exact source bytes preserved. Batch21 fullGo qualification is next; no production journal writer or paid provider is enabled."
   issue = 0
+
+[[mission]]
+  id = "m-143dba97"
+  title = "Beta: build from a curated export on a second Mac"
+  status = "next"
+  note = "Trigger: release-readiness audits 2026-11-12 and 2026-11-13 (/tmp/release-readiness/REPORT.md step 3, REPORT-2.md): no fresh-clone build has ever been shown. Change: produce a curated export with no credentials and no signing identity, build it on a second Mac, record the transcript, fix what breaks (report items 1.4, 1.5, 1.6). Owner approved recording the beta path as Missions on 2026-11-13."
+  issue = 0
+  estimate = "M"
+
+[[mission]]
+  id = "m-de85dc8e"
+  title = "Beta: three clean Swift passes and a soak on a quiet machine"
+  status = "next"
+  note = "Trigger: REPORT-2.md owed checks: one clean full Swift run exists (n=1, at load 16 to 18); no make soak or make live-snapshots record for the chat look, Plan or Bridge. Change: on one awake, idle machine run three consecutive full Swift passes, then make soak and make live-snapshots; record by tree hash. Flaky so far: ChatHistoryMountedShortFoldedAcceptanceTests (2 of 6), OperationPlanBaselineTests (1 of 6)."
+  issue = 0
+  estimate = "S"
+
+[[mission]]
+  id = "m-e7e48159"
+  title = "Beta: finish the rename in strings, one screenshot pass, a first-run guide"
+  status = "next"
+  note = "Trigger: REPORT.md step 6 and REPORT-2.md: old names persist in app strings and CLI descriptions (27 Monitor literals at the time of the audit). Change: finish the rename, take one screenshot pass after the visible batch, write a 10-minute first-run guide."
+  issue = 0
+  estimate = "M"
+
+[[mission]]
+  id = "m-984bd42f"
+  title = "Beta: hand testers a curated tree, not the working repo"
+  status = "next"
+  note = "Trigger: REPORT.md step 7. The working repo history is not publishable (non-noreply author addresses, private notes). Change: testers get a tarball or a private fork of the curated export. Nothing becomes public; any visibility change needs the owner first."
+  issue = 0
+  estimate = "S"
+
+[[mission]]
+  id = "m-420178af"
+  title = "Beta: correct README and docs claims about capture and unattended defaults"
+  status = "next"
+  note = "Trigger: REPORT-2.md: README.md:608 still says the capture is arguably stronger; the last written capture audit verdict predates two fix commits. Change: correct README.md:608 and :46, write the capture re-check at tip, state the unattended default (claude plus worktree plus verify) and mark other engines experimental (REPORT.md steps 1 and 2)."
+  issue = 0
+  estimate = "S"
 # <<< commandem roadmap <<<
