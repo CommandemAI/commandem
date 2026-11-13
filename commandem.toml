@@ -27070,6 +27070,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Harbor outer-probe shutdown: the reference light app exited 0 but immediate ps still contained two exact private activity helpers. The extracted one-scan gate failed delayed-helper control. A bounded read-only observer now records state and waits only for recognized helpers to become actually absent; unknown/changed/stuck entries still fail. All 23 controls pass, including actual wrapper orchestration refusing to launch dark after an unresolved light timeout (seen red first). Reference images and failed original light receipt remain unchanged; new full app readiness has not run."
     at = "2026-11-13T02:14:30Z"
 
+  [[mission.comment]]
+    text = "Swift history wait diagnosis: a baseline-compatible actual timeout test failed on the original helper because its NSError omitted caller/condition context; all 12 mounted-history methods now pass with bounded per-clause timeout output. Synthetic latch mismatch and native-ID mismatch emit distinct real stderr/error payloads, while the healthy opposite emits nothing. The original incoming-live control passed twice; its reported flake was not reproduced. A persistent current-reading versus latched-reading mismatch is logically unsatisfiable, but no actual failure convicted it here. Default 3-second waits and all original acceptance guards are unchanged."
+    at = "2026-11-13T02:35:05Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
