@@ -61,9 +61,9 @@ final class DockMenuTests: XCTestCase {
         let menu = try XCTUnwrap(delegate.applicationDockMenu(NSApplication.shared))
 
         XCTAssertNotNil(menu.items.first(where: { $0.title.hasPrefix("Notifications") }))
-        let profiles = try XCTUnwrap(menu.item(withTitle: "Profiles")?.submenu)
+        let profiles = try XCTUnwrap(menu.item(withTitle: "Accounts")?.submenu)
         XCTAssertEqual(profiles.items.prefix(3).map(\.title), ["Claude", "Codex", "Gemini CLI"])
-        XCTAssertNotNil(profiles.item(withTitle: "Manage Profiles…"))
+        XCTAssertNotNil(profiles.item(withTitle: "Manage accounts…"))
 
         let loadouts = try XCTUnwrap(menu.item(withTitle: "Loadouts")?.submenu)
         for builtIn in WorkModeStore.builtIns {

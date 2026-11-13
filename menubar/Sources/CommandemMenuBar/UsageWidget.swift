@@ -76,7 +76,7 @@ struct UsageWidget: View {
                 Button(action: onOpenReports) { Label("Reports", systemImage: "receipt") }
                     .buttonStyle(.plain)
                     .font(.caption)
-                    .accessibilityHint("Open receipt-backed Profile and run reporting")
+                    .accessibilityHint("Open receipt-backed account and run reporting")
             }
             // One document: no per-provider view identities or lazy row layout.
             Text(rows.map { UsageWidgetDocument.render($0) }
