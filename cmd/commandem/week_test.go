@@ -269,3 +269,44 @@ func TestWeekReviewReceiptCarriesTheStrictTrustState(t *testing.T) {
 		t.Fatalf("receipt trust = %q/%q/%q/%q", rc.Trust, rc.TrustState, rc.TrustLabel, rc.KnownBy)
 	}
 }
+
+// The week summary line counts as verified only receipts the rule calls
+// verified, and names what the rest are. It used to print every finished
+// receipt as "N verified completions".
+func TestWeekSummaryCountsOnlyVerified(t *testing.T) {
+	finished := []weekReceipt{
+		{RunID: "a", TrustState: "check_passed_unproven", TrustLabel: "Check passed, not shown to discriminate"},
+		{RunID: "b", TrustState: "check_passed_unproven", TrustLabel: "Check passed, not shown to discriminate"},
+		{RunID: "c", TrustState: "claimed", TrustLabel: "Claimed, not checked"},
+		{RunID: "d", TrustState: "verified", TrustLabel: "Verified by check"},
+	}
+	got := weekFinishedSummary(finished)
+	want := "4 finished runs (1 verified by check; 2 check passed, not shown to discriminate; 1 claimed, not checked)"
+	if got != want {
+		t.Fatalf("summary = %q\nwant      %q", got, want)
+	}
+	if got := weekFinishedSummary(finished[:3]); !strings.HasPrefix(got, "3 finished runs (0 verified by check; ") {
+		t.Fatalf("no verified run must say 0 verified: %q", got)
+	}
+	if got := weekFinishedSummary(nil); got != "0 finished runs" {
+		t.Fatalf("empty = %q", got)
+	}
+	if strings.Contains(weekFinishedSummary(finished[:3]), "verified completions") {
+		t.Fatal("the old wording is back")
+	}
+}
+
+// The review status values are a closed vocabulary shared with the app.
+func TestWeekReviewStatusVocabMatchesContract(t *testing.T) {
+	var v struct {
+		WeekReviewStatuses []string `json:"week_review_statuses"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	assertSetEqual(t, "week_review_statuses", allWeekReviewStatuses(), v.WeekReviewStatuses)
+}
