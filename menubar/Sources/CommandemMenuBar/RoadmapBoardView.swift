@@ -120,6 +120,8 @@ struct RoadmapBoardView: View {
     @State private var taskDetailsPending = false
     @State private var taskDetailsUnavailable = false
     @State private var working = false
+    /// How many Table rows the document draws (Show more adds a page).
+    @State private var tableLimit = PlanTableDoc.rowCap
     @State private var rowActions = PlanRowActions()
     /// The inspector's PlanPlanningEditor has typed-but-unsubmitted fields.
     @State private var editorDirty = false
@@ -1199,13 +1201,23 @@ struct RoadmapBoardView: View {
         .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.07)))
     }
 
+    private func missionsStyle(_ rows: [CommandemRoadmapBoard.Mission]) -> PlanMissionsDoc.Style {
+        var style = PlanMissionsDoc.Style(showProject: !inProject)
+        style.blocked = PlanMissionsDoc.blockedCounts(rows: rows, all: cards)
+        style.agent = PlanMissionsDoc.agentWords(
+            rows: rows, statesByRef: Dictionary(grouping: activeNow, by: \.id).mapValues { $0.map(\.state) })
+        return style
+    }
+
     @ViewBuilder private var missionsView: some View {
         let all = scopedCards(includingDone: true)
         let counts = PlanMissionsDoc.counts(all)
         let rows = PlanMissionsDoc.visible(all, showDone: showsDoneInList)
+        let style = missionsStyle(rows)
         let built = PlanMissionsMemo.built(
-            key: PlanMissionsDoc.key(rows, selectedID: selectedCardID, showDone: showsDoneInList, counts: counts)) {
-            PlanMissionsDoc.build(rows, selectedID: selectedCardID, counts: counts)
+            key: PlanMissionsDoc.key(rows, selectedID: selectedCardID, showDone: showsDoneInList,
+                                     counts: counts, style: style)) {
+            PlanMissionsDoc.build(rows, selectedID: selectedCardID, counts: counts, style: style)
         }
         VStack(alignment: .leading, spacing: Space.sm) {
             missionsCountsRow(counts: counts)
@@ -1244,32 +1256,56 @@ struct RoadmapBoardView: View {
         }
     }
 
+    /// The Table as ONE document (PlanTableDoc; the affordance ledger is there and
+    /// in the roadmap Mission note). `tableLimit` is the "Show more" step.
     private var tableView: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                planTableHeader
-                if groupByTheater {
-                    ForEach(theaterGroupedCards) { group in
-                        theaterGroupHeader(group.label, count: group.cards.count)
-                        ForEach(group.cards) { c in tableRow(c) }
-                    }
-                } else {
-                    ForEach(scopedCards) { c in tableRow(c) }
+        let groups: [PlanTableDoc.Group] = groupByTheater
+            ? theaterGroupedCards.map { PlanTableDoc.Group(label: $0.label, cards: $0.cards) }
+            : [PlanTableDoc.Group(label: nil, cards: scopedCards)]
+        var counts: [String: Int] = [:]
+        for g in groups { for c in g.cards { if let n = commentCount(c) { counts[c.id] = n } } }
+        var inputs = PlanTableDoc.Inputs(groups: groups, selectedID: selectedCardID,
+                                         operationSelected: Set(scopedCards.filter { isOperationSelected($0) }.map(\.id)),
+                                         commentCounts: counts, showProject: !inProject,
+                                         showSteps: showStepColumn)
+        inputs.limit = tableLimit
+        let built = PlanTableMemo.built(key: PlanTableDoc.key(inputs)) { PlanTableDoc.build(inputs) }
+        let total = groups.reduce(0) { $0 + $1.cards.count }
+        return VStack(alignment: .leading, spacing: 0) {
+            PlanMissionsDocView(
+                built: built, selectedID: selectedCardID,
+                onSelect: { selectedCardID = $0 },
+                onOpen: { id in if let c = cards.first(where: { $0.id == id }) { open(c) } },
+                onMove: { delta in
+                    if let next = PlanMissionNavigation.moved(from: selectedCardID, by: delta, in: built.ids),
+                       next != selectedCardID { selectedCardID = next }
+                },
+                menuItems: { tableMenuItems($0) })
+                .accessibilityIdentifier("plan.table.list")
+            if total > built.ids.count {
+                Button("Show more (\(total - built.ids.count) more Missions)") {
+                    tableLimit += PlanTableDoc.rowCap
                 }
+                .buttonStyle(.borderless).font(.caption)
+                .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+                .accessibilityIdentifier("plan.table.showMore")
             }
         }
-        .onMoveCommand { direction in moveTableSelection(direction) }
     }
 
-    // One row = an Equatable child struct over VALUE inputs, actions through the
-    // stable `rowActions` object (the ReceiptRow pattern). A RoadmapBoardView
-    // body evaluation (an @AppStorage write anywhere, a poll that changed
-    // nothing visible) therefore skips every row whose own inputs are equal.
-    private func tableRow(_ c: CommandemRoadmapBoard.Mission) -> some View {
-        PlanTableLine(card: c, selected: selectedCardID == c.id,
-                      operationSelected: isOperationSelected(c),
-                      commentCount: commentCount(c), actions: rowActions, showSteps: showStepColumn)
-            .equatable()
+    private func tableMenuItems(_ id: String) -> [(title: String, action: () -> Void)] {
+        guard let card = cards.first(where: { $0.id == id }) else { return [] }
+        var items: [(title: String, action: () -> Void)] = [
+            ((card.pinned ?? false) ? "Unpin" : "Pin", { Task { await togglePin(card) } }),
+            (ConversationLanguage.comments, { if let t = commentTarget(card) { localCommentTarget = t } }),
+            ("Open Mission", { open(card) }),
+        ]
+        if OperationPlanSelection.item(for: card) != nil {
+            let on = isOperationSelected(card)
+            items.append((on ? "Remove from Operation preview" : "Add to Operation preview",
+                          { setOperationSelection(card, selected: !on) }))
+        }
+        return items
     }
 
     /// Refreshes the row actions with this evaluation's closures. The object is
@@ -1380,18 +1416,6 @@ struct RoadmapBoardView: View {
         }
         .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
         .background(Color.secondary.opacity(0.05))
-    }
-
-    private var visibleDependencyNodes: [CommandemRoadmapBoard.DependencyNode] {
-        let visibleIDs = Set(scopedCards.map(\.id))
-        return CommandemRoadmapBoard.dependencyNodes(cards)
-            .filter { visibleIDs.contains($0.id) && $0.isConnected }
-            .sorted {
-                if $0.isBlocked != $1.isBlocked { return $0.isBlocked }
-                let projectOrder = $0.mission.project.localizedCaseInsensitiveCompare($1.mission.project)
-                if projectOrder != .orderedSame { return projectOrder == .orderedAscending }
-                return $0.mission.index < $1.mission.index
-            }
     }
 
     private var timelineView: some View {
@@ -1540,142 +1564,46 @@ struct RoadmapBoardView: View {
         return formatter.string(from: date)
     }
 
+    /// Blocking chains as ONE document (PlanDependenciesDoc). A Mission nothing
+    /// unfinished stands in front of says "Not blocked by another Mission."
     private var dependenciesView: some View {
-        let nodes = visibleDependencyNodes
-        let blocked = nodes.filter(\.isBlocked).count
-        let edges = nodes.reduce(0) { $0 + $1.prerequisites.count + $1.unresolved.count }
+        let all = CommandemRoadmapBoard.dependencyNodes(cards)
+        let visible = Set(scopedCards.map(\.id))
+        let blocks = PlanDependenciesDoc.blocks(all, visible: visible)
+        let blocked = all.filter { visible.contains($0.id) && $0.isConnected && $0.isBlocked }.count
+        let built = PlanDependenciesMemo.built(key: PlanDependenciesDoc.key(blocks, selectedID: selectedCardID)) {
+            PlanDependenciesDoc.build(blocks, selectedID: selectedCardID)
+        }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.md) {
-                Label("\(nodes.count) connected", systemImage: "point.3.connected.trianglepath.dotted")
-                Label("\(edges) edge\(edges == 1 ? "" : "s")", systemImage: "arrow.triangle.branch")
+                Label("\(blocks.count) connected", systemImage: "point.3.connected.trianglepath.dotted")
                 Label("\(blocked) blocked", systemImage: "exclamationmark.octagon")
                     .foregroundStyle(blocked > 0 ? StatusPalette.warn : .secondary)
                 Spacer()
-                Text("Needs → work → blocks")
-                    .foregroundStyle(.tertiary)
             }
             .font(.caption)
-            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
             .background(Color.secondary.opacity(0.07))
 
-            if nodes.isEmpty {
+            if blocks.isEmpty {
                 ContentUnavailableCompat(
-                    title: "No connected missions in this scope",
+                    title: PlanDependenciesDoc.notBlocked,
                     systemImage: "point.3.connected.trianglepath.dotted",
-                    description: "Add a dependency in the inspector, or choose a broader scope.")
+                    description: "No Mission in this scope depends on another. Add a dependency in the Mission panel.")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: Space.sm) {
-                        ForEach(nodes) { node in
-                            dependencyRow(node)
-                        }
-                    }
-                    .padding(Space.sm)
-                }
+                PlanMissionsDocView(
+                    built: built, selectedID: selectedCardID,
+                    onSelect: { selectedCardID = $0 },
+                    onOpen: { id in if let c = cards.first(where: { $0.id == id }) { open(c) } },
+                    onMove: { delta in
+                        if let next = PlanMissionNavigation.moved(from: selectedCardID, by: delta, in: built.ids),
+                           next != selectedCardID { selectedCardID = next }
+                    },
+                    menuItems: { missionsMenuItems($0) })
+                    .accessibilityIdentifier("plan.dependencies.list")
             }
         }
-    }
-
-    private func dependencyRow(_ node: CommandemRoadmapBoard.DependencyNode) -> some View {
-        Button { selectedCardID = node.id } label: {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                HStack(spacing: Space.sm) {
-                    Circle().fill(statusColor(node.mission.status)).frame(width: 7, height: 7)
-                    Text(node.mission.ref).font(.caption.monospaced()).foregroundStyle(.secondary)
-                    Text(node.mission.title).font(.callout).fontWeight(.semibold).lineLimit(1)
-                    Spacer(minLength: Space.xs)
-                    if node.isBlocked {
-                        Label("Blocked", systemImage: "exclamationmark.octagon.fill")
-                            .font(.caption2).foregroundStyle(StatusPalette.warn)
-                    } else {
-                        Label("Ready", systemImage: "checkmark.circle.fill")
-                            .font(.caption2).foregroundStyle(StatusPalette.good)
-                    }
-                }
-
-                HStack(alignment: .top, spacing: Space.md) {
-                    dependencyRelations("NEEDS", missions: node.prerequisites,
-                                        empty: "No prerequisites") { $0.status != "done" }
-                    Divider()
-                    dependencyRelations("BLOCKS", missions: node.dependents,
-                                        empty: "Nothing downstream") { _ in false }
-                }
-
-                ForEach(node.unresolved, id: \.self) { ref in
-                    Label("Missing \(ref)", systemImage: "questionmark.diamond.fill")
-                        .font(.caption).foregroundStyle(StatusPalette.bad)
-                }
-                ForEach(node.issues.filter { issue in
-                    !node.unresolved.contains { issue.contains($0) }
-                }, id: \.self) { issue in
-                    Label(issue, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(StatusPalette.warn)
-                        .lineLimit(2)
-                }
-            }
-            .padding(Space.sm)
-            .contentShape(Rectangle())
-            .background(selectedCardID == node.id
-                        ? Color.accentColor.opacity(0.13)
-                        : Color.secondary.opacity(0.04),
-                        in: RoundedRectangle(cornerRadius: Radius.md))
-            .overlay(RoundedRectangle(cornerRadius: Radius.md)
-                .strokeBorder(Color.secondary.opacity(0.12)))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func dependencyRelations(
-        _ title: String,
-        missions: [CommandemRoadmapBoard.Mission],
-        empty: String,
-        waiting: @escaping (CommandemRoadmapBoard.Mission) -> Bool
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
-            if missions.isEmpty {
-                Text(empty).font(.caption).foregroundStyle(.tertiary)
-            } else {
-                ForEach(missions) { mission in
-                    HStack(spacing: 5) {
-                        Image(systemName: waiting(mission)
-                              ? "hourglass.circle.fill" : "checkmark.circle")
-                            .foregroundStyle(waiting(mission) ? StatusPalette.warn : .secondary)
-                        Text("\(mission.project)#\(mission.index)")
-                            .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                            .lineLimit(1).help(mission.ref)
-                        Text(mission.title).font(.caption).lineLimit(1)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var planTableHeader: some View {
-        HStack(spacing: Space.sm) {
-            Image(systemName: "checklist").frame(width: 20)
-                .help("Select Missions for an Operation preview")
-            Text("").frame(width: 7)
-            Text("Project").frame(width: RoadmapBoardView.planProjectColumnWidth, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: false)
-            Text("#").frame(width: 32, alignment: .leading)
-            Text("Status").frame(width: 40, alignment: .leading)
-            Text("Work")
-            Spacer()
-            Text("Pri").frame(width: 26, alignment: .trailing)
-            Text("Size").frame(width: 28, alignment: .leading)
-            Text("Gate").frame(width: 52, alignment: .leading)
-            if showStepColumn {
-                Text("Step").frame(width: PlanBoardSteps.columnWidth, alignment: .leading)
-            }
-            Text("Tasks").frame(width: 32, alignment: .trailing)
-            Text("Due").frame(width: 48, alignment: .trailing)
-        }
-        .font(.caption2).fontWeight(.semibold).foregroundStyle(.secondary)
-        .padding(.horizontal, Space.sm).padding(.vertical, 6)
-        .background(Color.secondary.opacity(0.07))
     }
 
     private var planProjects: [String] {
@@ -2099,23 +2027,6 @@ struct RoadmapBoardView: View {
             actionOutcome = PlanActionOutcome(succeeded: false, message: "Couldn't delete \(card.ref).")
             model.flash("Couldn't delete \(card.ref)")
         }
-    }
-
-    private func moveTableSelection(_ direction: MoveCommandDirection) {
-        // Grouped mode reorders rows under theater headers, so up/down must
-        // walk that SAME flattened order -- otherwise an arrow key would
-        // jump to whatever scopedCards' own (ungrouped) order considers
-        // "next", which is no longer what's visually below the selection.
-        let rows = groupByTheater ? theaterGroupedCards.flatMap(\.cards) : scopedCards
-        guard !rows.isEmpty else { selectedCardID = nil; return }
-        let current = selectedCardID.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
-        let next: Int
-        switch direction {
-        case .up: next = max(0, current - 1)
-        case .down: next = min(rows.count - 1, current + 1)
-        default: return
-        }
-        selectedCardID = rows[next].id
     }
 
     private func open(_ card: CommandemRoadmapBoard.Mission) {

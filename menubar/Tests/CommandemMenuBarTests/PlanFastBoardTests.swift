@@ -183,8 +183,10 @@ final class PlanFastBoardTests: XCTestCase {
             await Task.yield(); f.hosting.layoutSubtreeIfNeeded()
             XCTAssertEqual(healthy.canonicalIDs, [card.id], "INSTRUMENT_INVALID: released fixture wrong cards")
             XCTAssertEqual(healthy.displayedIDs, [card.id]); XCTAssertFalse(healthy.loading)
-            XCTAssertGreaterThan(RenderWatch.evaluationCount(for: "PlanTableRow"), rowsBefore,
-                                 "INSTRUMENT_INVALID: real rows never evaluated")
+            XCTAssertEqual(RenderWatch.evaluationCount(for: "PlanTableRow"), rowsBefore,
+                           "the Table is a document now; no composed row is evaluated")
+            XCTAssertEqual(PlanDocProbe.textViews(in: f.hosting).first.map(PlanDocProbe.missionLines), 1,
+                           "INSTRUMENT_INVALID: the real Table document never painted the released card")
             XCTAssertEqual(f.taskLoads, 0, "Table must not fetch checklist titles")
             XCTAssertTrue(held, "INSTRUMENT_INVALID: gate opened before observation")
             print("plan-fast released-healthy-opposite ids=\(healthy.canonicalIDs) tableTaskLoads=\(f.taskLoads)")
