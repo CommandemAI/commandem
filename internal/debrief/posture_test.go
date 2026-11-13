@@ -90,3 +90,22 @@ func TestDebriefShowsPersonalDataSentAsOneQuietLine(t *testing.T) {
 		t.Error("a run that sent none must not show the line")
 	}
 }
+
+// The receipt is not the only place the label lives: a run whose receipt
+// lacks it (written by another process) or that has no receipt still shows the
+// line from the durable label record, once, with no duplicate kinds.
+func TestDebriefShowsPersonalDataSentWithoutAReceiptLabel(t *testing.T) {
+	want := "Personal data sent: email_address, payment_card (logged on a privacy receipt, not blocked)"
+	for name, rc := range map[string]*agents.Receipt{"receipt without the label": baseReceipt(), "no receipt": nil} {
+		d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Git: fakeGit{}, PersonalDataSent: []string{"payment_card", "email_address"}})
+		if strings.Count(Render(d), want) != 1 {
+			t.Fatalf("%s: the debrief must say what was sent, once:\n%s", name, Render(d))
+		}
+	}
+	rc := baseReceipt()
+	rc.PersonalDataSent = []string{"email_address"}
+	d := Build(Inputs{Now: now, Run: baseRun(), Receipt: rc, Git: fakeGit{}, PersonalDataSent: []string{"payment_card", "email_address"}})
+	if strings.Count(Render(d), want) != 1 {
+		t.Fatalf("receipt and record must merge without duplicates:\n%s", Render(d))
+	}
+}
