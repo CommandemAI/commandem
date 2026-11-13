@@ -79,12 +79,15 @@ func personaArgs(p *ChatPersona) []string {
 	}
 	if p.limited() {
 		a = append(a, "--tools", strings.Join(p.Tools, ","))
+	}
+	// MCP narrowing applies whether or not the persona limits tools: a persona
+	// that declares servers is held to them; a tool-limited one that declares
+	// none gets none. Always strict, so the ambient set is never inherited.
+	if p.limited() || p.DeclaresMCP {
 		cfg := `{"mcpServers":{}}`
 		if p.DeclaresMCP && strings.TrimSpace(p.MCPConfig) != "" {
 			cfg = p.MCPConfig
 		}
-		// Always strict: with no declared servers none run, with declared ones
-		// only those do (the ambient set is never inherited).
 		a = append(a, "--strict-mcp-config", "--mcp-config", cfg)
 	}
 	return a

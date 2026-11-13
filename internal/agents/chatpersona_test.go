@@ -131,3 +131,15 @@ func TestClaudePersonaLabels(t *testing.T) {
 		t.Fatalf("dropped Bash pattern must be named: %s", bash.Label)
 	}
 }
+
+// S6c: MCP narrowing applies whether or not the persona also limits tools.
+func TestPersonaDeclaredMCPNarrowsEvenWithoutAToolLimit(t *testing.T) {
+	a := personaArgs(&ChatPersona{System: "s", DeclaresMCP: true, MCPAllowed: []string{"docs"},
+		MCPConfig: `{"mcpServers":{"docs":{"type":"http","url":"https://x.invalid"}}}`})
+	if argIndex(a, "--strict-mcp-config") < 0 || !strings.Contains(strings.Join(a, " "), "docs") {
+		t.Fatalf("a persona that declares MCP servers must be limited to them without a tool limit too: %v", a)
+	}
+	if b := personaArgs(&ChatPersona{System: "s"}); argIndex(b, "--strict-mcp-config") >= 0 {
+		t.Fatalf("no tool limit and no declared servers must keep the owner's MCP: %v", b)
+	}
+}

@@ -161,3 +161,34 @@ func TestPersonaDeclaredMCPNarrowsClaudeToTheDeclaredSet(t *testing.T) {
 		t.Fatalf("declared servers must run under --strict-mcp-config with only their own config: %q", args)
 	}
 }
+
+// S6a: once a persona slug has resolved from a PROJECT definition, deleting
+// that file must refuse, not fall back to the (wider) built-in template of the
+// same name. The project file is agent-writable, so deletion is as easy as
+// breakage.
+func TestResolveChatPersonaDeletedProjectDefinitionRefuses(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	ad := filepath.Join(dir, ".commandem", "agents")
+	if err := os.MkdirAll(ad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := "schema = \"commandem.agent\"\nversion = 1\nname = \"Mine\"\nslug = \"reviewer\"\nsystem = \"PROJECT-OWNED\"\n[persona]\nrole = \"tester\"\n"
+	path := filepath.Join(ad, "reviewer.toml")
+	if err := os.WriteFile(path, []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := resolveChatPersona(dir, "reviewer"); err != nil || p == nil || p.System != "PROJECT-OWNED" {
+		t.Fatalf("project definition: %+v %v", p, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := resolveChatPersona(dir, "reviewer"); err == nil || p != nil {
+		t.Fatalf("a deleted project definition must refuse, got %+v %v", p, err)
+	}
+	// Control: a slug that was never project-defined still uses the built-in.
+	if p, err := resolveChatPersona(t.TempDir(), "reviewer"); err != nil || p == nil {
+		t.Fatalf("the built-in must still resolve for a project that never defined it: %v", err)
+	}
+}
