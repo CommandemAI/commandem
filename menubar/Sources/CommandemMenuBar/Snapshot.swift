@@ -8789,6 +8789,17 @@ enum Snapshot {
         shot("90-sidebar-filter-collapsed-58", into: dir, size: CGSize(width: 58, height: 44)) {
             SidebarFilterHeaderPreview(width: 58, activeCount: 1).preferredColorScheme(.dark)
         }
+        // 91: title-bar strip over the sidebar header row and the pane, built from the real chrome
+        // modifiers with an emulated 28 pt title-bar band (the real window needs live-snapshots).
+        for (name, scheme) in [
+            ("91a-titlebar-seam-dark", ColorScheme.dark),
+            ("91b-titlebar-seam-light", ColorScheme.light),
+        ] {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 520, height: 140)) {
+                ChromeSeamHost(emulatedBand: 28).preferredColorScheme(scheme)
+            }
+        }
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {

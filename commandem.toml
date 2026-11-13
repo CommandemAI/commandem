@@ -27496,4 +27496,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: owner report 2026-11-13 with captures. Mechanisms: filter row never checked fit at 225 px; system title bar tone and separator differ from sidebar and pane (sampled 38,44,48 vs 28,31,33); NSWindow.center() ignores the opening window. Change: SidebarFilterHeader layout with pop-up tier and two-row stack; TitlebarChrome transparent title bar; WindowPlacement same-screen rule, remembered only when moved. Confidence: layout, flags and placement asserted by tests (seen red); title-bar look and real placement need make live-snapshots."
   issue = 0
+
+  [[mission.comment]]
+    text = "Audit follow-up 2026-11-13 (b4e40e5e0, 27805790d, next): sidebar minimum is 258 pt, one-row filter with all segments; placement re-baselines each place(). Title bar: the header-row seam mechanism was NOT reproducible in an offscreen real titled window (shape-style fills already extend under the title bar there), so that part stays UNCONVICTED; directly controlled and seen red: transparent title bar re-applied each update, and a pane cover so scrolled content never shows behind the strip. Needs make live-snapshots: strip vs sidebar in light, dark, custom theme, full-screen, collapsed sidebar; open table / move main / reopen / close unmoved; second display."
+    at = "2026-11-13T14:20:58Z"
 # <<< commandem roadmap <<<

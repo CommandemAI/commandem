@@ -3264,7 +3264,7 @@ struct CommandemWindowView: View {
         // surface token made the theme visibly stop partway down the sidebar.
         // Same token as the list below it (themedListBackground(.sidebar)), so
         // the skin now reads as one continuous column.
-        .background(windowDragArea.themedSurface(.sidebar, fallback: .bar))
+        .modifier(ChromeHeaderSurface(role: .sidebar, fallback: AnyShapeStyle(Material.bar), drag: windowDragArea))
     }
 
     /// One line under the filter naming BOTH numbers (items and projects), read
@@ -4061,7 +4061,7 @@ struct CommandemWindowView: View {
             // HERE (the detail column) so it floats over the dual panes while the
             // sidebar stays visible.
             detailPanes
-                .themedSurface(.base, fallback: Color.clear)
+                .modifier(ChromeColumnSurface(role: .base))
                 // The live-value feed for the pane boxes (PaneLiveValue.swift),
                 // gated on the DISPLAY-FIELD delta: the box is written exactly
                 // when the old volatile key would have REMOUNTED the pane --
