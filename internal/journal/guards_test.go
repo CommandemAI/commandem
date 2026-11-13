@@ -58,7 +58,7 @@ func TestHarnessEnvRefusedOnDefaultDir(t *testing.T) {
 			}
 		})
 	}
-	j := fixture(t)
+	j := enabledFixture(t)
 	t.Setenv("COMMANDEM_SNAPSHOT", "1")
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)

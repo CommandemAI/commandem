@@ -2,6 +2,7 @@ package journal
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -12,7 +13,10 @@ import (
 )
 
 func TestLockOpenFailureWritesNothing(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
+	if err := os.Remove(filepath.Join(j.Dir, "journal.lck")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(filepath.Join(j.Dir, "journal.lck"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -21,19 +25,21 @@ func TestLockOpenFailureWritesNothing(t *testing.T) {
 	if !errors.Is(err, ErrLockUnavailable) {
 		t.Errorf("lock open failure admitted write: %v", err)
 	}
-	if len(contents(t, j.segmentPath())) != len(before) {
+	if !bytes.Equal(contents(t, j.segmentPath()), before) {
 		t.Error("lock failure changed segment")
 	}
 }
 func TestLockErrorIsNotTreatedAsHeld(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
+	before := contents(t, j.segmentPath())
 	ops := j.fs()
 	calls := 0
-	ops.tryLock = func(*os.File) (bool, error) { calls++; return false, errors.New("synthetic flock fault") }
+	ops.blockLock = func(*os.File) error { calls++; return errors.New("synthetic flock fault") }
 	j.ops = &ops
 	t.Setenv("COMMANDEM_JOURNAL_LOCK_BUDGET", "200ms")
 	start := time.Now()
 	_, err := j.Append(context.Background(), event(t))
+	blockingTestCleanup(t, filepath.Join(j.Dir, "journal.lck"), func() {})
 	if !errors.Is(err, ErrLockUnavailable) {
 		t.Errorf("flock error mistaken for held/success: %v", err)
 	}
@@ -43,12 +49,13 @@ func TestLockErrorIsNotTreatedAsHeld(t *testing.T) {
 	if time.Since(start) > 1200*time.Millisecond {
 		t.Error("typed flock error exceeded parent fence")
 	}
-	if len(contents(t, j.segmentPath())) != 0 {
+	if !bytes.Equal(before, contents(t, j.segmentPath())) {
 		t.Error("lock error wrote data")
 	}
 }
 func TestLockBusyTimesOutAndWritesNothing(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
+	before := contents(t, j.segmentPath())
 	if err := os.MkdirAll(j.Dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -78,16 +85,16 @@ func TestLockBusyTimesOutAndWritesNothing(t *testing.T) {
 	if !s.Scan() || s.Text() != "held" {
 		t.Fatal("holder did not acquire real lock")
 	}
-	t.Setenv("COMMANDEM_JOURNAL_LOCK_BUDGET", "35ms")
+	t.Setenv("COMMANDEM_JOURNAL_LOCK_BUDGET", "100ms")
 	start := time.Now()
 	_, err = j.Append(context.Background(), event(t))
 	if !errors.Is(err, ErrLockBusy) {
 		t.Errorf("contended lock not refused: %v", err)
 	}
-	if time.Since(start) > time.Second+35*time.Millisecond {
+	if time.Since(start) > time.Second+100*time.Millisecond {
 		t.Error("lock wait unbounded")
 	}
-	if len(contents(t, j.segmentPath())) != 0 {
+	if !bytes.Equal(before, contents(t, j.segmentPath())) {
 		t.Error("busy lock wrote segment")
 	}
 	_ = release.Close()

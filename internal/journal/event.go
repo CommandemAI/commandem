@@ -136,6 +136,9 @@ func reservedType(t string) bool {
 	return false
 }
 func (j *Journal) prepare(e Event) (Event, error) {
+	if len(e.Raw) != 0 {
+		return e, fmt.Errorf("%w: raw reader envelopes cannot be appended", ErrInvalidEvent)
+	}
 	if reservedType(e.Type) {
 		return e, ErrReservedType
 	}
@@ -224,4 +227,16 @@ func (j *Journal) prepare(e Event) (Event, error) {
 		return e, fmt.Errorf("%w: event exceeds 64 KiB", ErrInvalidEvent)
 	}
 	return e, nil
+}
+
+// MarshalJSON preserves unknown reader envelopes; prepare refuses them as writes.
+func (e Event) MarshalJSON() ([]byte, error) {
+	if len(e.Raw) != 0 {
+		if !json.Valid(e.Raw) {
+			return nil, fmt.Errorf("invalid raw reader envelope")
+		}
+		return append([]byte(nil), e.Raw...), nil
+	}
+	type wire Event
+	return json.Marshal(wire(e))
 }

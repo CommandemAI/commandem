@@ -20,7 +20,11 @@ func modeReviewUnix(t *testing.T) {
 
 func TestModeReviewBroadDirectoryRefusesBeforeLockCreation(t *testing.T) {
 	modeReviewUnix(t)
-	j := fixture(t)
+	j := enabledFixture(t)
+	before := contents(t, j.segmentPath())
+	if err := os.Remove(filepath.Join(j.Dir, "journal.lck")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(j.Dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +36,14 @@ func TestModeReviewBroadDirectoryRefusesBeforeLockCreation(t *testing.T) {
 		t.Errorf("broad directory must refuse actionably, got %v", err)
 	}
 	entries, readErr := os.ReadDir(j.Dir)
-	if readErr != nil || len(entries) != 0 {
-		t.Errorf("refused broad directory gained lock/segment: entries=%v err=%v", entries, readErr)
+	if readErr != nil || len(entries) != 1 {
+		t.Errorf("refused broad directory changed its single committed segment: entries=%v err=%v", entries, readErr)
+	}
+	if !bytes.Equal(before, contents(t, j.segmentPath())) {
+		t.Error("mode refusal changed committed bytes")
+	}
+	if _, err := os.Stat(filepath.Join(j.Dir, "journal.lck")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("mode refusal created a new lock")
 	}
 	fi, statErr := os.Stat(j.Dir)
 	if statErr != nil || fi.Mode().Perm() != 0755 {
@@ -43,7 +53,7 @@ func TestModeReviewBroadDirectoryRefusesBeforeLockCreation(t *testing.T) {
 
 func TestModeReviewBroadSentinelRefusesWithoutChangingSegment(t *testing.T) {
 	modeReviewUnix(t)
-	j := fixture(t)
+	j := enabledFixture(t)
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +77,7 @@ func TestModeReviewBroadSentinelRefusesWithoutChangingSegment(t *testing.T) {
 
 func TestModeReviewBroadSegmentRefusesWithoutChangingBytes(t *testing.T) {
 	modeReviewUnix(t)
-	j := fixture(t)
+	j := enabledFixture(t)
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +101,7 @@ func TestModeReviewBroadSegmentRefusesWithoutChangingBytes(t *testing.T) {
 
 func TestModeReviewPrivateExistingPathsRemainWritable(t *testing.T) {
 	modeReviewUnix(t)
-	j := fixture(t)
+	j := enabledFixture(t)
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)
 	}
