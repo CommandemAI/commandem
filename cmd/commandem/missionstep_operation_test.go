@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,16 +101,24 @@ func TestMissionStepOperationRecordedGateVerdicts(t *testing.T) {
 	cases := []struct {
 		name                string
 		base, branch        int
+		reason              string
 		step, trust, source string
 	}{
-		{"honest", 1, 0, missionstep.StepVerify, missionstep.TrustVerified, missionstep.SourceGate},
-		{"vacuous", 0, 0, missionstep.StepBuild, missionstep.TrustIntegrityWarning, missionstep.SourceNone},
-		{"dishonest", 1, 1, missionstep.StepBuild, missionstep.TrustIntegrityWarning, missionstep.SourceNone},
+		// Red on base and green on branch, but written with no verifier
+		// outcome: nothing says the check was approved, so it is not verified.
+		{"honest", 1, 0, "", missionstep.StepVerify, missionstep.TrustUnverified, missionstep.SourceGate},
+		// The same evidence with the verifier's verified outcome on record.
+		{"honest-approved", 1, 0, "verified: an approved check passed (verifier outcome: verified)", missionstep.StepVerify, missionstep.TrustVerified, missionstep.SourceGate},
+		{"vacuous", 0, 0, "", missionstep.StepBuild, missionstep.TrustIntegrityWarning, missionstep.SourceNone},
+		{"dishonest", 1, 1, "", missionstep.StepBuild, missionstep.TrustIntegrityWarning, missionstep.SourceNone},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			missionStepOperationHome(t)
 			lane, verdict := missionStepOperationLane(t, "m-00000001", tc.base, tc.branch)
+			if tc.reason != "" {
+				verdict.Reason = tc.reason
+			}
 			missionStepStoreOperation(t, lane, &verdict)
 			ev := loadMissionStepEvidence()
 			if len(ev.Receipts) != 0 || len(ev.LaneByMission[lane.MissionRef]) != 1 {
@@ -121,7 +130,7 @@ func TestMissionStepOperationRecordedGateVerdicts(t *testing.T) {
 				t.Fatalf("stored %s op verdict = %s/%s/%s, want %s/%s/%s; reasons=%v", tc.name,
 					got.Step, got.Trust, got.Source, tc.step, tc.trust, tc.source, got.Reasons)
 			}
-			if tc.name == "honest" && (got.GateResult == nil || got.GateResult.ContractRevision != lane.GateContract.Revision || got.GateResult.Status != gatecontract.ResultPassed) {
+			if strings.HasPrefix(tc.name, "honest") && (got.GateResult == nil || got.GateResult.ContractRevision != lane.GateContract.Revision || got.GateResult.Status != gatecontract.ResultPassed) {
 				t.Fatalf("verified display lost the executed branch gate evidence: %+v", got)
 			}
 		})
@@ -140,7 +149,7 @@ func TestMissionStepOperationAuthoredGateAndRepeatedLaneIDs(t *testing.T) {
 	missionStepStoreOperation(t, authored, nil)
 	got := missionstep.DeriveAll(registry.ProjectConfig{Name: "fixture", WorkingDir: t.TempDir()},
 		[]registry.Mission{{Id: "m-00000001", Status: "now"}, {Id: "m-00000002", Status: "now"}, {Id: "m-00000003", Status: "next"}}, loadMissionStepEvidence(), "main")
-	for id, want := range map[string]string{"m-00000001": missionstep.TrustVerified, "m-00000002": missionstep.TrustIntegrityWarning, "m-00000003": missionstep.TrustUngated} {
+	for id, want := range map[string]string{"m-00000001": missionstep.TrustUnverified, "m-00000002": missionstep.TrustIntegrityWarning, "m-00000003": missionstep.TrustUngated} {
 		if got[id].Trust != want {
 			t.Errorf("Mission %s trust=%s, want %s; same LaneID must stay operation-local", id, got[id].Trust, want)
 		}
