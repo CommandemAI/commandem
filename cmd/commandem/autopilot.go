@@ -698,6 +698,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
 			missionRef: missionRef, originSignal: originSignal})
+	if rec != nil && wt != nil {
+		rec.StartCommit = wt.Base() // actual worktree base at run start
+	}
 	if rec != nil {
 		runIDSlot = rec.RunID
 		rec.LimitRuleRevision = limitRule.Revision
