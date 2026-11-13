@@ -398,3 +398,168 @@ Hermetic HOME, minimal env, real binary.
 2. **Old failures.** 11 failed runs older than 48 hours are in the store today. Recommended: they keep the old
    rule and stay hidden; the new rule applies only to runs that fail after the journal exists. The alternative
    shows all 11 the first time you open the app after the update.
+
+
+## Batch19 safety addendum: explicit birth and committed publication
+
+This addendum supersedes the original spec's implicit first-append birth,
+automatic torn-tail treatment, global first-idempotency winner and unqualified
+verification projection. It records the causal mechanism and package contract;
+runtime pass counts belong to the unit's actual receipts, not this design text.
+
+The audit found that a deletable first header could reset cut-over, a killed
+multi-event write could expose only part of an unacknowledged batch, and unlocked
+verification could miss deletion or observe a racing append. Keeping a single
+Write plus Sync was insufficient to establish the readable publication boundary.
+
+For support root `S`, the package keeps monthly data in `S/journal/`, ONE immutable
+`S/journal.birth.json` and ONE replaceable `S/journal.commit.json`. Both metadata
+files are outside the deletable data directory. They are content-free activation
+and committed-prefix metadata, not event stores or projection indexes. There is
+no per-line hash chain, SQLite, machine/session identity, sync or automatic prune.
+The existing `journal.torn_tail` envelope remains readable for compatibility;
+public writers cannot manufacture housekeeping facts.
+
+Activation is explicit through the package's `Enable(ctx)`, not an incidental
+read or first business event. It freezes original enabled-at time, first-segment
+name, header ID/hash and exact first header. The outside checkpoint records an
+`initializing` intent BEFORE header IO; retry can complete only a prefix of that
+exact header, preserving the original cut-over. After header Sync and a data-
+directory entry Sync, activation publishes an `active` checkpoint then the
+immutable stamp. Unknown prior bytes refuse unchanged. Missing/lost active data
+cannot be recreated or re-dated by Enable. A future owner-facing enable command
+must provide administrative confirmation and unattended/plugin/privacy gates;
+that CLI is not implemented by this package-only unit.
+
+A missing data tree with either outside metadata file present is incomplete
+source and a severe Verify result, not `never_written`. Missing stamp with an
+active checkpoint retains the original known birth but refuses writes. Explicit
+`RestoreBirth` may restore only the exact original stamp corroborated by the
+active checkpoint and intact physical history. Neither it nor Enable resets
+birth. Deleting BOTH outside files and ALL data under the same UID remains
+indistinguishable from never enabled; the package is not tamper proof.
+
+Business append validates event shape, process guards and trusted subject privacy
+before journal IO. Nil, missing, legacy, unknown, private, resolver failure and
+cancellation refuse. The default sink emits only fixed operation/reason codes;
+a caller may supply the existing content-free refusal sink. Synthetic tests
+inject owned Harbor classification. The package does not import agents or trust
+an event's own claimed privacy. Its adapter can accept only found explicit
+`standard` from a supplied RunPrivacyReader; the producer's standard stamp remains
+PROVISIONAL pending its launch-path audit. NO production writer is connected.
+The privacy producer branch is not implicitly adopted by this API.
+
+Under the bounded fail-closed lock, append validates the exact committed pointer,
+physical prefix hash/line count and inode/mode. One DATA Write plus DATA Sync is
+followed by atomic outside checkpoint publication. References are returned only
+for the whole published batch. Short-write rollback targets the prior committed
+boundary. Data Sync and metadata publisher operations are separate; a publisher
+callback count is not proof of each metadata fsync. A process killed after data
+Sync can leave complete unpublished lines: readers return only the earlier prefix
+plus a named `ErrUnpublishedBatch`; append refuses without changing either source
+or checkpoint. A crash after checkpoint publication but before ACK can leave a
+whole visible batch with no received ACK. This is atomic publication, not exactly-
+once delivery, and does not establish power-loss safety.
+
+Rollover seals only the committed prefix with bytes, SHA256 and line count, then
+creates and syncs the linked next header before publishing its pointer. An exact
+header-only crash state can finish; an arbitrary empty, unknown or future segment
+cannot capture the destination or become manufactured acknowledged history.
+Existing seals are never silently recomputed to bless altered history.
+
+`Repair(ctx,dryRun)` is an explicit administrative API, never invoked by Scan,
+Verify or ordinary Append. It refuses unattended/plugin/private contexts. It
+copies the ENTIRE unpublished suffix or unreferenced orphan into an exclusive
+private quarantine artifact with exact range/digest and manifest, syncs that
+preservation before truncation/removal, rechecks source identity and reports
+partial-application uncertainty. Corrupted committed bytes require manual restore;
+repair cannot rehash them into a new baseline. Known initializing intent belongs
+to exact Enable retry, not arbitrary repair truncation. A future CLI supplies the
+owner confirmation; no repair verb or automatic owner workflow is claimed here.
+
+Public Scan takes the existing lock for a bounded snapshot and releases it before
+user callbacks. Verify takes the same lock once and uses internal `scanLocked`,
+then checks physical committed records independently of type filtering and
+idempotency. Unknown/duplicate/explained records cannot hide proof or test-origin
+fields; malformed unrelated metadata cannot mask independent fields. Refused
+lock admission is named unavailable/busy, not a finding that data was evaluated
+and corrupt. Read errors remain named partial sources; read-only operations
+create no journal paths and perform no repair.
+
+The reader does have a bounded PROCESS-MEMORY cache: at most 64 segment entries
+and a 64 MiB estimated entry budget, plus at most 64 birth-validation entries.
+It keys the source on private path/scope, exact activation/checkpoint fingerprint,
+segment inode/mtime/size/mode and committed limits/digest/line count; cache data is
+not written to disk. Warm hits still inspect metadata and inventory/link closure.
+Cold scans are bounded to 1024 segments, 512 MiB input, 256 MiB per segment and
+200,000 / 64 MiB candidate rows. Bound exhaustion is incomplete, not empty/healthy.
+These are admission bounds, not latency/RSS results. A process cache does not
+solve fresh-CLI-per-poll cost; a COPY of realistic support and the preregistered
+cold/warm timing/memory budget are mandatory before JN5 poll integration.
+
+JN3 typed projections must bind `(project, run, ended-at)` before selecting a mark
+winner, ignoring marks older than the failure. Typed idempotency is `(type,key)`;
+a later genuinely verified proof would outrank an unconfirmed record, but
+`Confirmed(Event)` is FALSE for every event in this build. No raw proof field can
+create authorization. Verification projections expose `Outcome=recorded`, retain
+the untrusted payload claim separately as `RecordedOutcome`, and label it
+`recorded (not confirmed)` until evidence corroboration exists; a consumer must
+not promote that raw claim to bare verified. No verifier import is introduced.
+
+JN2 provides this package and coherent generic reader; JN3 adds typed projections;
+JN4 adds the guarded CLI; JN5 separately integrates Inbox after budget gates.
+JN2/JN3 alone change neither production recording nor row retention. The owner
+rule for JN5 remains: only failures after explicit activation get the new rule;
+unconfirmed marks never clear or age out their folded per-project row, and
+incomplete source keeps rows. Exact failure context must precede mark eligibility,
+and a fresh failure must retain its first notification and episode. Legacy
+pre-birth failures keep the 48-hour rule. Startup legacy-directory migration is
+pre-existing behavior of all verbs; journal guards cover journal writes, not a
+special alternate global startup path.
+
+SIGKILL fixtures prove bounded process-death behavior and acknowledgment presence
+in the OS page cache. Separate seams prove requested Sync calls. Power loss,
+network filesystems, Windows ACL behavior, proof authenticity, producer privacy
+launch coverage and installed UI behavior are not established by source inspection.
+
+### Measured contention cost and the stress fixture
+
+A local eight-writer diagnostic retained every data and metadata Sync, including
+the stress fixture's one-millisecond split-write delay. It completed 737 of 800 requests in 16.6 seconds, with one writer refused at the
+unchanged five-second lock budget. Median hold was 19.731 ms, p99 43.715 ms;
+the longest successful wait was 4.656 seconds, and the refused wait 5.000 seconds.
+Observed throughput was 44.40 appends/second; the sum of holds implies an
+approximately 45.32/second serial ceiling under that measured load. Data Sync and
+checkpoint publication consumed 82.7 percent of cumulative hold time. This is a
+measurement of the original unfair polling implementation, not a passing stress
+or a quiet-machine throughput guarantee.
+
+The original 2/8-writer, 1,000-appends-each package run is retained as failed:
+133 methods passed, one failed, no skips. Its eight-writer arm exceeded both the
+five-second acquisition budget and the 90-second fixture bound. At the measured
+cost, 8,000 durable appends cannot fit the fixture bound. The coordinator approved
+50 appends per writer in both the two- and eight-writer stress arms, preserving
+the budgets, exact counts, uniqueness, per-writer order and no-partial-line checks.
+The harmful no-lock arm must witness every writer entering its first Write and
+writing its first half before release, then observe complete malformed lines;
+an early prefix refusal is not delivery of the harmful control.
+
+The lock fairness repair must separately gate eight real writers on bounded
+wait and eventual acquisition. No Sync or publication is removed for speed.
+Callers with several events must use one AppendBatch rather than separately
+syncing each event. The three existing prefix passes have different positions:
+selection validates the old committed pointer before rollover; append rechecks
+it after selection/possible rollover; publication computes the new prefix hash
+and line count. This unit currently retains all three rather than attributing
+the measured sync cost to hashing or silently dropping an integrity check.
+
+### Consumer lookup preflight
+
+`Journal.CheckWriteContext(ctx)` exposes the same complete package context guard
+before a CLI consumer looks up subjects. It checks cancellation before and after
+the guard and creates no journal paths. This is not business admission: success
+does not classify a run, enable recording, authenticate the owner or authorize a
+later write. The writer must still repeat its ordinary guards and trusted subject
+classification. The future JN4 binding must use this shared check before lookup,
+not copy an override-based approximation. Production write bindings remain absent
+until producer privacy is explicitly released.

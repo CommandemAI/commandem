@@ -1895,4 +1895,6 @@ section above or in `commandem <verb> -h`.
   health signal, not a cosmetic one; `daemon` foreground check-runner loop; `statusline` Claude Code
   statusLine provider (real subscription usage).
 
+## Journal facts
 
+`commandem journal [show|marks|mark|enable|verify]` reads content-free facts and integrity. Production writes are unavailable pending privacy audit release and command binding; unconfirmed acts establish no owner proof. Ordinary CLI startup migration may occur. See [journal](journal.md).
