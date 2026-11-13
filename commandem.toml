@@ -27244,12 +27244,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Stop the announce history prune burning a core; make the render log trustworthy"
   status = "now"
   issue = 0
-[[mission]]
-  id = "m-70dde325"
-  title = "Minimal journal: bounded facts and acknowledgment projections"
-  status = "now"
-  note = "JN1 checkpoints84f5f731e/clarification2b07f04e1 and M3/M5f2cda9add remain intact. M4 package consumer: default-nil trusted subject admission refuses unknown/private/error before IO, validates every batch subject and cancellation, and records one content-free refusal through existing stderr/optional caller sink without a new store. Injected RunPrivacyReader accepts only found standard; absent/legacy/unrecognized values refuse. Producer19b24c8d9 remains on another unreviewed branch; standard is provisional until launch-path coverage is confirmed, no producer branch merged and no production writer wired. Harness protection includes native account, captured startup and current default canonical/legacy namespaces; override cannot exempt real root, unknown native identity refuses harness writes without being falsely labelled default by Verify. Ten new methods failed red with three healthy opposites;13 targeted passed. First broader run retained49pass/1fail: captured anchors missed current-HOME legacy fixture. Additional nonmigrating current default protection fixed the convicted regression;27focused and all50 package methods then passed without skips, scoped vet passed; normal hook result separate. Synthetic classifier added only in tests/child fixtures; no real privacy launch proof or power-loss claim. Core birth/checkpoint, repair, cache/performance, provenance/mark/context work remains pending. No land/push/install/provider. Evidence /tmp/codex-runs-groundwork.SbvyTL/journal-prep."
-  issue = 0
 
 [[mission]]
   id = "m-67df6ce3"
