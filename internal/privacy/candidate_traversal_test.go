@@ -1,7 +1,6 @@
 package privacy
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -9,8 +8,11 @@ func TestPrivacyAllCandidateQualification(t *testing.T) {
 	// Reserved synthetic email domain and constructed, unissued-data fixtures.
 	syntheticEmail := "fixture-recipient" + "@" + "candidate.example"
 	exemptEmail := "noreply" + "@" + "candidate.example"
-	syntheticCard := strings.Repeat("9", 15) + "5"
-	invalidCard := strings.Repeat("9", 15) + "6"
+	// A bare Luhn-valid digit run needs an issuer prefix (or payment context) to
+	// count as a card since the owner-context corpus convicted the bare rule
+	// (epoch-ms ids). These use a Visa-prefixed constructed number.
+	syntheticCard := "4000000000000002"
+	invalidCard := "4000000000000003"
 	cases := []struct {
 		name, text, kind string
 		want             int
