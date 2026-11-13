@@ -81,7 +81,7 @@ func (j *Journal) Birth() (BirthStamp, bool, error) {
 		return b, true, fmt.Errorf("%w: enabled tree missing or unsafe", ErrBirthIntegrity)
 	}
 	c, err := j.readCheckpoint()
-	if err != nil || c.Phase != "active" || !sameBirth(b, c.Birth) {
+	if err != nil || c.Phase != phaseActive || !sameBirth(b, c.Birth) {
 		return b, true, fmt.Errorf("%w: active checkpoint missing or original cut-over differs", ErrBirthIntegrity)
 	}
 	h, line, err := readBirthHeader(filepath.Join(j.Dir, b.FirstSegment))
@@ -149,7 +149,7 @@ func (j *Journal) enable(ctx context.Context) (BirthStamp, error) {
 		if err != nil {
 			return c.Birth, err
 		}
-		if c.Phase == "active" {
+		if c.Phase == phaseActive {
 			return c.Birth, fmt.Errorf("%w: active checkpoint requires explicit original-stamp restore, not Enable", ErrBirthIntegrity)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
