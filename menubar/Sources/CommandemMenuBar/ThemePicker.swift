@@ -82,7 +82,10 @@ final class ThemePickerController: NSObject, NSWindowDelegate {
 
     private func position(_ panel: NSPanel, beside owner: NSWindow?) {
         let screen = owner?.screen ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { panel.center(); return }
+        guard let visible = screen?.visibleFrame else {
+            WindowPlacement.place(panel, name: "theme-picker", relativeTo: owner)
+            return
+        }
         var frame = panel.frame
         if let owner {
             frame.origin = NSPoint(x: owner.frame.maxX - frame.width - 18,
