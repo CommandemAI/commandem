@@ -16,7 +16,7 @@ import (
 // run against it, and the file is pinned by hash so a label cannot be edited to
 // fit the scanner. Floors are the project's "scored evals" rule: precision and
 // recall per detector, and accuracy per class, all >= 0.95.
-const ownerContextCorpusSHA = "6932144d6890066edc2f7798f7926991292b646cbcfbcf200066ec3fdd4cf6f7"
+const ownerContextCorpusSHA = "74fccd3b4bfb83a414c82e6503ad8f2075038cb42cf796efc67b137a8d55eec9"
 
 const ownerCorpusFloor = 0.95
 

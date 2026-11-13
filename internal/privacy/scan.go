@@ -418,7 +418,7 @@ func scanText(result *ScanResult, text, path string, patterns []*regexp.Regexp) 
 			if inOpaqueURLIdentifier(candidate[0], candidate[1], urlIdentifiers) {
 				continue
 			}
-			if validLuhn(value[candidate[0]:candidate[1]]) && (plausibleCardIssuer(digitsOnly(value[candidate[0]:candidate[1]])) || hasPaymentContext(value)) {
+			if validLuhn(value[candidate[0]:candidate[1]]) && !identifierNotCard(value, candidate[0], candidate[1]) {
 				cards = append(cards, digitsOnly(value[candidate[0]:candidate[1]]))
 			}
 		}
@@ -518,100 +518,140 @@ func digitsOnly(s string) string {
 	return b.String()
 }
 
-// nonPublicSuffixes are top-level labels that never name a person's public
-// mailbox: reserved or non-delegated (local, internal, lan, home, corp,
-// localdomain, intranet, private, arpa). Together with an scp/ssh path suffix
-// they mark a transport identity such as user@host.local, not personal data.
+// The email and card exemptions below each name ONE convicted false-positive
+// class and nothing wider. They run for every caller of scanText (owner chat,
+// unattended runs and workspace scans alike), so an exemption that is broader
+// than its class is a missed finding everywhere. Recall is claimed only on
+// testdata/owner_context_corpus.json, which carries positive rows at each
+// exemption boundary.
+
+// nonPublicSuffixes are host suffixes that are not delegated public TLDs.
+// They are NOT evidence on their own: mail domains under .corp, .local,
+// .internal, .home and .lan are common (Exchange, Active Directory), so a
+// mailbox there is detected. The suffix exempts only an ssh-style target, that
+// is a token that follows a transport command on the same line.
 var nonPublicSuffixes = map[string]bool{
 	"local": true, "internal": true, "lan": true, "home": true, "corp": true,
 	"localdomain": true, "intranet": true, "private": true, "arpa": true,
 }
 
-// assetSuffixes are file extensions that are not real mailbox TLDs. The two
-// extensions that ARE delegated gTLDs (zip, mov) are deliberately absent.
-var assetSuffixes = map[string]bool{
+// scaledAssetSuffixes are the extensions a scale- or version-suffixed asset
+// name ends in (icon@2x.png, data@1.json). They exempt nothing by themselves:
+// jane.doe@gmail.com.json is a file named after a real address and is detected.
+var scaledAssetSuffixes = map[string]bool{
 	"png": true, "jpg": true, "jpeg": true, "gif": true, "svg": true, "webp": true,
 	"ico": true, "bmp": true, "tiff": true, "heic": true, "avif": true, "css": true,
-	"scss": true, "json": true, "yaml": true, "yml": true, "toml": true, "lock": true,
-	"txt": true, "log": true, "woff": true, "woff2": true, "ttf": true, "otf": true,
-	"mp3": true, "mp4": true, "webm": true, "wav": true,
+	"scss": true, "json": true, "pdf": true,
 }
 
 var (
-	retinaLabel = regexp.MustCompile(`^\d+x$`)
+	scaleLabel  = regexp.MustCompile(`^\d+x?$`)
 	digestLabel = regexp.MustCompile(`^sha\d+$`)
+	hexLabel    = regexp.MustCompile(`^[0-9a-f]+$`)
+	// transportCommand is a remote-shell or transfer command used as a command
+	// word; the email-shaped token after it is a login@host target.
+	transportCommand = regexp.MustCompile("(?i)(?:^|[\\s;&|(`$])(?:ssh|scp|sftp|rsync|mosh|git)\\s")
+	// remotePath is what follows the colon of user@host:path. A date
+	// (2026/11/13), a port with text (8080/health) and a URL are not paths.
+	remotePath = regexp.MustCompile(`^(?:[/~]|\.{1,2}/|[A-Za-z_][\w.\-]*/)`)
 )
 
 // transportOrAssetIdentity reports whether the email-shaped match at
-// value[start:end] is an ssh/scp/git remote target (host followed by a path),
-// a host on a non-public suffix, an asset name (icon@2x.png) or an image
-// digest reference (image@sha256.abc). It is applied only to the email
-// detector; secret detection is untouched.
+// value[start:end] is one of three named non-mailbox forms. It is applied only
+// to the email detector; secret detection is untouched.
+//
+//  1. A remote target user@host:path, where path is filesystem-shaped and
+//     either the login is "git" (git@host:org/repo.git) or a transport command
+//     (ssh, scp, sftp, rsync, mosh, git) precedes it on the line.
+//  2. A login@host on a non-public suffix that follows a transport command
+//     (ssh deploy@db01.internal). Without the command it is a mailbox.
+//  3. An asset or image-digest name whose "domain" is exactly a scale or
+//     version label plus an asset extension (icon@2x.png, data@1.json) or a
+//     digest algorithm plus hex (image@sha256.abc).
 func transportOrAssetIdentity(value string, start, end int) bool {
-	_, domain, ok := strings.Cut(strings.ToLower(value[start:end]), "@")
+	local, domain, ok := strings.Cut(strings.ToLower(value[start:end]), "@")
 	if !ok {
 		return false
 	}
 	labels := strings.Split(domain, ".")
-	tld := labels[len(labels)-1]
-	if nonPublicSuffixes[tld] || assetSuffixes[tld] || retinaLabel.MatchString(labels[0]) || digestLabel.MatchString(labels[0]) {
+	if len(labels) == 2 {
+		if scaleLabel.MatchString(labels[0]) && scaledAssetSuffixes[labels[1]] {
+			return true
+		}
+		if digestLabel.MatchString(labels[0]) && hexLabel.MatchString(labels[1]) {
+			return true
+		}
+	}
+	afterCommand := transportCommand.MatchString(value[:start])
+	if nonPublicSuffixes[labels[len(labels)-1]] && afterCommand {
 		return true
 	}
-	// host:path (scp, git remote): the token after the colon is path-shaped.
 	if end < len(value) && value[end] == ':' {
 		rest := value[end+1:]
 		if sp := strings.IndexAny(rest, " \t"); sp >= 0 {
 			rest = rest[:sp]
 		}
-		if strings.HasPrefix(rest, "~") || strings.Contains(rest, "/") {
+		if !strings.Contains(rest, "://") && remotePath.MatchString(rest) && (local == "git" || afterCommand) {
 			return true
 		}
 	}
 	return false
 }
 
-// plausibleCardIssuer checks for an issuer prefix and a length that issuer uses,
-// on top of Luhn (the caller also accepts payment context). A bare Luhn pass is not evidence: about 10% of random 13+
-// digit numbers (epoch milliseconds, ids) pass it.
-func plausibleCardIssuer(d string) bool {
-	n := len(d)
-	if n < 13 || n > 19 {
+var (
+	// identifierKey is a key whose value is an identifier or a timestamp:
+	// id, user_id, request-id, ts, event_ts, timestamp, created_at, started_at_ns.
+	identifierKey = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])((?:[a-z0-9]+[_\-])*(?:id|ids|ts|timestamp|time|at|ns|ms|us|epoch|nanos|millis|micros))["']?\s*[:=]\s*["']?$`)
+	// paymentKey names a key that holds a card even though it ends in "id".
+	paymentKey = regexp.MustCompile(`(?i)card|pan|pay|credit|debit|acct|account`)
+	hexToken   = regexp.MustCompile(`^[0-9a-fA-F\-]+$`)
+)
+
+// identifierNotCard reports whether the Luhn-valid digit run value[start:end]
+// belongs to the one convicted false-positive class for the card detector:
+// timestamps and identifiers. About one in ten random 13 to 19 digit numbers
+// passes Luhn, so a checksum alone convicted epoch milliseconds and ids. No
+// issuer prefix or context word is required for a finding: issuer lists go
+// stale (Elo, Hipercard, RuPay, Troy, UATP, Uzcard and Humo were all missed).
+// Payment vocabulary on the line disables every exemption here.
+func identifierNotCard(value string, start, end int) bool {
+	if hasPaymentContext(value) {
 		return false
 	}
-	p := func(k int) int {
-		v := 0
-		for _, c := range d[:k] {
-			v = v*10 + int(c-'0')
+	candidate := value[start:end]
+	contiguous := !strings.ContainsAny(candidate, " -")
+	// Inside a URL the URL rules decide (opaqueURLIdentifierRanges); a URL
+	// they declined, such as a malformed one, keeps ordinary scanning.
+	if ws := strings.LastIndexAny(value[:start], " \t"); strings.Contains(value[ws+1:start], "://") {
+		return false
+	}
+	// 13 contiguous digits in the epoch-millisecond range 2001 to 2039. No
+	// card range is lost: 13-digit cards are Visa and start with 4.
+	if contiguous && len(candidate) == 13 && candidate >= "1000000000000" && candidate < "2200000000000" {
+		return true
+	}
+	// The value of an id or timestamp key.
+	if contiguous {
+		if m := identifierKey.FindStringSubmatch(value[:start]); m != nil && !paymentKey.MatchString(m[1]) {
+			return true
 		}
-		return v
 	}
-	switch {
-	case d[0] == '4': // Visa
-		return n == 13 || n == 16 || n == 19
-	case p(2) >= 51 && p(2) <= 55, p(4) >= 2221 && p(4) <= 2720: // Mastercard
-		return n == 16
-	case p(2) == 34 || p(2) == 37: // American Express
-		return n == 15
-	case p(4) == 6011, p(2) == 65, p(3) >= 644 && p(3) <= 649: // Discover
-		return n >= 16 && n <= 19
-	case p(4) >= 3528 && p(4) <= 3589: // JCB
-		return n >= 16 && n <= 19
-	case p(3) >= 300 && p(3) <= 305, p(2) == 36, p(2) == 38, p(2) == 39: // Diners Club
-		return n >= 14 && n <= 19
-	case p(2) == 62: // UnionPay
-		return n >= 16 && n <= 19
-	case p(4) >= 2200 && p(4) <= 2204: // Mir
-		return n >= 16 && n <= 19
-	case p(2) == 50, p(2) >= 56 && p(2) <= 58, p(4) == 6304, p(2) == 67: // Maestro and similar
-		return n >= 13 && n <= 19
+	// A digit group inside a dash-joined hex token (digest, trace or blob id).
+	lo, hi := start, end
+	for lo > 0 && !strings.ContainsRune(" \t\"'=:,()<>[]{}", rune(value[lo-1])) {
+		lo--
 	}
-	return false
+	for hi < len(value) && !strings.ContainsRune(" \t\"'=:,()<>[]{}", rune(value[hi])) {
+		hi++
+	}
+	token := value[lo:hi]
+	return len(token) > len(candidate) && hexToken.MatchString(token) && strings.ContainsAny(token, "abcdefABCDEF")
 }
 
 var paymentWords = []string{"card", "visa", "mastercard", "amex", "payment", "cvv", "cvc", "credit", "debit", " pan "}
 
-// hasPaymentContext reports payment vocabulary on the same line. A Luhn-valid
-// digit run needs an issuer prefix OR this context to count as a card.
+// hasPaymentContext reports payment vocabulary on the same line. It is never
+// required for a finding; it only switches off the identifier exemptions.
 func hasPaymentContext(line string) bool {
 	l := " " + strings.ToLower(line) + " "
 	for _, w := range paymentWords {
