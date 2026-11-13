@@ -89,7 +89,7 @@ struct ChatPrivacyIssueOccurrence: Identifiable, Equatable {
                 var text = ruleID.explanation
                 if let ruleSource { text += " This comes from \(ruleSource.explanation)." }
                 return text
-            case .ownerLabel, .coveredValue, .logOnlyDefault:
+            case .ownerLabel, .coveredValue, .logOnlyDefault, .postureSatisfiedLabel:
                 break
             }
         }

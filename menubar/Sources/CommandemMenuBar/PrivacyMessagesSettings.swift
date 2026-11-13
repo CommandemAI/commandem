@@ -204,7 +204,7 @@ struct PrivacyMessagesSettingsControl: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("Personal data")
                 .font(.headline)
-            Text("An email address, a card number or a Social Security number in a message. Label and send records that it was there, never the value. Credentials are always blocked, and so are projects you marked confidential or restricted.")
+            Text("An email address, a card number or a Social Security number in a message. Label and send records that it was there, never the value. Credentials are always blocked. In a project you marked confidential or restricted these settings do not apply: its provider requirement decides, and personal data that is sent there is still labelled.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(PrivacyMessagesSettingsModel.Scope.allCases) { scope in

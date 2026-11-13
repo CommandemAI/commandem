@@ -93,7 +93,7 @@ func effectivePrivacy(project string, policy privacydata.ProjectPolicy) *privacy
 			"credentials",
 			"confidential or restricted projects, an explicit minimum posture and restricted paths, when the provider posture does not satisfy them",
 			"strict mode with a provider that is neither local nor no-training",
-			"your configured sensitive patterns and declared data categories (acknowledge in a watched chat)",
+			"your configured sensitive patterns and declared data categories (acknowledge in the app, in a watched chat)",
 		},
 	}
 	for _, a := range privacygate.AuthorshipValues {
@@ -105,7 +105,29 @@ func effectivePrivacy(project string, policy privacydata.ProjectPolicy) *privacy
 	}
 	switch c := policy.EffectiveClassification(); {
 	case c == privacydata.ClassificationConfidential || c == privacydata.ClassificationRestricted:
-		e.OwnerMessages.Why += "; this project is " + string(c) + ", where findings follow the provider posture rule instead"
+		// The two settings never apply here: the gate decides on the provider
+		// posture alone (privacy.EvaluateProject), then labels what it sends
+		// (privacygate.RowPostureLabel). Report that, not the settings.
+		classified := func(key, rule, source string) privacyRuleLine {
+			why := "this project is " + string(c) + ": the provider posture decides. When it satisfies the project, personal data is sent with a label and a receipt; when it does not, everything is refused. "
+			if source == privacygate.SourceDefault {
+				why += key + " is not applied here"
+			} else {
+				why += "your " + key + " = " + rule + " is not applied here"
+			}
+			return privacyRuleLine{Rule: privacygate.RuleLabel, Source: privacygate.SourceClassification, Why: why}
+		}
+		ownerLine := classified("privacy_owner_messages", owner, ownerSource)
+		otherLine := classified("privacy_other_messages", other, otherSource)
+		e.OwnerMessages, e.InsertedContent = ownerLine, ownerLine
+		e.NonOwnerContent, e.UnattendedRuns = otherLine, otherLine
+		for _, a := range privacygate.AuthorshipValues {
+			if a == privacygate.AuthorOwnerComposed || a == privacygate.AuthorOwnerRelayed {
+				e.Authorship[string(a)] = ownerLine
+			} else {
+				e.Authorship[string(a)] = otherLine
+			}
+		}
 	case len(policy.Categories) > 0:
 		e.OwnerMessages.Why += "; declared data categories still require acknowledgement"
 	}

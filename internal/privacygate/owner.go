@@ -19,6 +19,9 @@ const (
 	SourceDefault = "default"
 	SourceGlobal  = "global_setting"
 	SourceProject = "project_setting"
+	// The project's own classification decided (confidential or restricted
+	// with a satisfied provider posture); neither message setting applies.
+	SourceClassification = "project_classification"
 )
 
 // Decision row ids recorded on receipts, labels and previews.
@@ -32,6 +35,11 @@ const (
 	RowLogOnly    = "log_only_default"
 	RowOtherAsk   = "other_ask"
 	RowOtherBlock = "other_block"
+	// A confidential or restricted project whose provider posture is
+	// satisfied: the posture rule admitted the request, and personal data in
+	// the text that was sent is labelled like anywhere else. The two message
+	// settings do not apply there.
+	RowPostureLabel = "posture_satisfied_label"
 )
 
 // ownerRule resolves the effective owner-message rule for a project and where
@@ -95,6 +103,20 @@ func softFindings(findings []privacy.Finding) bool {
 	return true
 }
 
+// sentPersonalFindings are the personal-data and financial findings in text
+// that is sent to the provider: the composed text and carried context. A
+// workspace file is scanned for a classified project but is not sent by this
+// request, so it is never part of a label.
+func sentPersonalFindings(findings []privacy.Finding) []privacy.Finding {
+	var sent []privacy.Finding
+	for _, f := range findings {
+		if (f.Path == "prompt" || f.Path == "context") && (f.Category == "personal_data" || f.Category == "financial") {
+			sent = append(sent, f)
+		}
+	}
+	return sent
+}
+
 func findingKinds(findings []privacy.Finding) []string {
 	seen := map[string]bool{}
 	var kinds []string
@@ -120,12 +142,32 @@ func findingKinds(findings []privacy.Finding) []string {
 // everything else (relayed, automatic, agent, unknown, carried context and all
 // unattended requests). A request that mixes both takes the stricter rule.
 //
+// One more thing is added, never removed: the label. In a confidential or
+// restricted project whose provider posture is satisfied the posture rule has
+// already admitted the request, and the two settings do not apply there; but
+// personal data in the text that is sent is still named on the decision, the
+// receipt and the chat label, like anywhere else (the disclosure invariant).
+// It used to go out with finding counts only.
+//
 // Everything else is returned untouched: credentials, posture and strict are
 // blocks before this point; restricted context, configured patterns and
 // declared categories keep their refusal.
 func applyOwnerContent(req Request, mode privacy.Mode, res Result) Result {
 	d := res.Decision
 	author := ResolveAuthorship(req.Authorship, req.Unattended)
+	if d.Decision == privacy.DecisionAllow &&
+		(d.Classification == privacy.ClassificationConfidential || d.Classification == privacy.ClassificationRestricted) {
+		if sent := sentPersonalFindings(res.Scan.Findings); len(sent) > 0 {
+			d.Labelled = true
+			d.Authorship = string(author)
+			d.RuleID = RowPostureLabel
+			d.RuleSource = SourceClassification
+			d.Reason = "project posture requirement satisfied; personal data logged and labelled, not blocked"
+			res.Categories = findingKinds(sent)
+			res.Decision = d
+		}
+		return res
+	}
 	if d.Decision != privacy.DecisionRequireAck || d.Cause != privacy.CauseSensitiveFindings {
 		return res
 	}

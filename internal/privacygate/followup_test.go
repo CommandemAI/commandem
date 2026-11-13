@@ -181,3 +181,52 @@ func TestCoveredValueIsNeverConsumedUnattended(t *testing.T) {
 		t.Fatalf("an agent process consumed a covered value: %v", err)
 	}
 }
+
+// Item 4 (F3): in a confidential or restricted project whose posture is
+// satisfied the posture rule admits the request. Personal data in the text
+// that is sent must still be labelled and receipted (the disclosure
+// invariant), for every authorship, whatever the two message settings say.
+func TestSatisfiedPostureProjectStillLabelsPersonalDataSent(t *testing.T) {
+	for _, class := range []string{"confidential", "restricted"} {
+		for _, setting := range []string{"", "privacy_owner_messages = \"block\"\nprivacy_other_messages = \"block\"\n"} {
+			for _, claim := range []string{"owner_composed", "relayed", "unknown"} {
+				for _, unattended := range []bool{false, true} {
+					dir := logOnlyEnv(t, "[privacy]\nclassification = \""+class+"\"\n", setting)
+					// A workspace file with personal data is NOT text that was sent.
+					if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("contact sam.lee@outlook.com\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					req := Request{WorkingDir: dir, Provider: "local", Prompt: "bill 4242424242424242 and " + ownerEmailText, Authorship: claim, Unattended: unattended}
+					res, err := Check(req)
+					if err != nil {
+						t.Fatalf("%s: a satisfied posture admits the request: %v", class, err)
+					}
+					d := res.Decision
+					if d.Decision != "allow" || !d.Labelled || d.RuleID != RowPostureLabel || d.RuleSource != SourceClassification ||
+						d.Authorship != string(ResolveAuthorship(claim, unattended)) {
+						t.Fatalf("%s %q claim %s unattended=%v: personal data went unlabelled: %+v", class, setting, claim, unattended, d)
+					}
+					if len(res.Categories) != 2 || res.Categories[0] != "email_address" || res.Categories[1] != "payment_card" {
+						t.Fatalf("%s: categories must name what was sent, kinds only: %v", class, res.Categories)
+					}
+					rec, _ := privacyreceipt.Recent(1)
+					if len(rec) != 1 || !rec[0].Labelled || rec[0].RuleID != RowPostureLabel || len(rec[0].Categories) != 2 {
+						t.Fatalf("%s: the receipt must carry the label: %+v", class, rec)
+					}
+					// Clean text: the workspace file alone labels nothing.
+					req.Prompt = "nothing personal here"
+					res, err = Check(req)
+					if err != nil || res.Decision.Labelled || len(res.Categories) != 0 {
+						t.Fatalf("%s: a clean message was labelled for a workspace file: %v %+v", class, err, res.Decision)
+					}
+					// Carried context is text that is sent.
+					req.CarriedContext = ownerEmailText
+					res, err = Check(req)
+					if err != nil || !res.Decision.Labelled || res.Decision.RuleID != RowPostureLabel {
+						t.Fatalf("%s: carried personal data went unlabelled: %v %+v", class, err, res.Decision)
+					}
+				}
+			}
+		}
+	}
+}
