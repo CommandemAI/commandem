@@ -10,7 +10,7 @@
 // word. Mechanism: with no single rule, each surface invented its own grade.
 //
 // Owner decisions applied (2026-11-12): grade order is check > owner >
-// judges; "verified" means a check passed; blocked stays its own stage; an
+// judges; blocked stays its own stage; an
 // owner click counts as the owner (Touch ID is optional); a check that already
 // passes on the unchanged project is refused for unattended runs and only
 // warned about on watched ones.

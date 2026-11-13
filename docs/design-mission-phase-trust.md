@@ -428,15 +428,19 @@ rather than inventing a parallel one:
 ## Owner decisions, resolved (2026-10-21)
 
 > **Superseded in part, 2026-11-13.** Decision 2 below made a passing
-> project test render the filled `verified` glyph. The later owner decision
-> ("Verified" means a check passed; `docs/architecture/DECISIONS.md`
-> decision 5, which wins over this file) and a release-readiness audit
-> changed that: a passing project test or receipt gate still advances the
+> project test render the filled `verified` glyph. The owner decision of
+> 2026-11-13 ("Verified = fails on base, passes on work; approval optional";
+> `docs/architecture/DECISIONS.md` decision 5, which wins over this file)
+> changed that: "verified" means the check was seen to fail on the unchanged
+> base and pass on the work, and approval of the check is an optional
+> stronger mark. A passing project test or receipt gate still advances the
 > step to Verify, but it ran with no base arm, so its trust is `unverified`
-> with `trust_state: check_passed_unproven` ("check passed, not shown to
-> discriminate"). The word is decided by `internal/missiongrade` (`Trust`).
-> The source naming rule stands: the card still says which kind of check
-> passed.
+> with `trust_state: check_passed_unproven` ("Check passed, not shown to
+> discriminate"). The word is decided by `internal/missiongrade` (`Trust`)
+> for every surface. The source naming rule stands: the card still says
+> which kind of check passed. The glyphs changed with it: the seal is
+> verified, the seal with a small plus is verified with an approved check,
+> and a half-filled ring is the unproven pass.
 
 The owner accepted the recommendations with one change: "Accept, but make
 Verify also count a passing project test as verified."
