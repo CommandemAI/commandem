@@ -463,14 +463,60 @@ func chatTrust(rec verifier.Record, a Attempt) missiongrade.TrustResult {
 	return missiongrade.Trust(missiongrade.TrustInput{Findings: []missiongrade.Finding{f}, Attempted: true, AttemptRef: f.Run})
 }
 
+// CurrentTrustReading is a current binding read, separate from the retained
+// attempt. It never rewrites the check record or its historical trust fields.
+type CurrentTrustReading struct {
+	TrustState    string `json:"trust_state"`
+	TrustLabel    string `json:"trust_label"`
+	KnownBy       string `json:"known_by"`
+	CheckApproved bool   `json:"check_approved,omitempty"`
+}
+
+// untrustedCurrentReading lowers a contradictory record through the same
+// Mission rule; retained attempt fields are never rewritten on a read.
+func untrustedCurrentReading(a Attempt, reason string) *CurrentTrustReading {
+	tr := missiongrade.Trust(missiongrade.TrustInput{Attempted: true,
+		Findings: []missiongrade.Finding{{Kind: missiongrade.FindingOutcomeGate,
+			Check: a.GateRevision, Run: "chat check " + a.ID, Untrusted: reason}}})
+	return &CurrentTrustReading{TrustState: string(tr.State), TrustLabel: tr.Label,
+		KnownBy: tr.KnownBy, CheckApproved: tr.Approved}
+}
+
+func currentReadingForRecordedAttempt(a Attempt) *CurrentTrustReading {
+	if a.TrustState == "" {
+		return nil
+	} // legacy record with no additive reading
+	known := false
+	for _, state := range missiongrade.AllTrustStates() {
+		if state == a.TrustState {
+			known = true
+			break
+		}
+	}
+	state := missiongrade.TrustState(a.TrustState)
+	if !known || a.KnownBy == "" {
+		return untrustedCurrentReading(a, "Stored check trust is unknown or lacks its evidence explanation.")
+	}
+	if (state == missiongrade.TrustStateVerified && a.Status != "verified" && a.Status != "unverified") ||
+		(a.Status == "verified" && state != missiongrade.TrustStateVerified) {
+		return untrustedCurrentReading(a, "Stored check status contradicts its claimed trust; a failed or inconclusive attempt cannot certify the candidate.")
+	}
+	// A display label is not evidence. Regenerate it from the one rule's
+	// current state and optional approval; never promote a raw stored label.
+	approved := state == missiongrade.TrustStateVerified && a.CheckApproved
+	return &CurrentTrustReading{TrustState: string(state), TrustLabel: missiongrade.TrustLabel(state, approved),
+		KnownBy: a.KnownBy, CheckApproved: approved}
+}
+
 type Debrief struct {
-	SubjectKind  string   `json:"subject_kind"`
-	Scope        Scope    `json:"scope"`
-	Status       string   `json:"status"`
-	Latest       *Attempt `json:"latest_check"`
-	Checks       int      `json:"checks"`
-	CostEvidence string   `json:"cost_evidence"`
-	Limitations  []string `json:"limitations"`
+	SubjectKind  string               `json:"subject_kind"`
+	Scope        Scope                `json:"scope"`
+	Status       string               `json:"status"`
+	Latest       *Attempt             `json:"latest_check"`
+	Trust        *CurrentTrustReading `json:"trust,omitempty"`
+	Checks       int                  `json:"checks"`
+	CostEvidence string               `json:"cost_evidence"`
+	Limitations  []string             `json:"limitations"`
 }
 
 func (s Store) Debrief(ctx context.Context, id string) (Debrief, error) {
@@ -490,12 +536,32 @@ func (s Store) Debrief(ctx context.Context, id string) (Debrief, error) {
 		d.Latest = &last
 	}
 	if d.Latest != nil {
-		d.Status = d.Latest.Status
-		if d.Status == "verified" {
-			current, err := captureScope(ctx, v)
-			if err != nil || current.Digest != d.Latest.Candidate {
-				d.Status = "unverified"
-				d.Limitations = append(d.Limitations, "Workspace changed or cannot be read since the retained check; current work is unchecked.")
+		a := d.Latest
+		d.Status = a.Status
+		d.Trust = currentReadingForRecordedAttempt(*a)
+		// The frozen status also includes an unapproved discriminating pass.
+		// Recheck every recorded verification claim, approved or not. A newer
+		// failed/integrity reading remains decisive; no older pass substitutes.
+		integrityRefused := d.Trust != nil && d.Trust.TrustState == string(missiongrade.TrustStateRecordUntrusted)
+		if !integrityRefused && (a.Status == "verified" || a.TrustState == string(missiongrade.TrustStateVerified)) {
+			bound := v.SessionID != "" && v.FirstSuccessfulTurn != nil && a.SessionID == v.SessionID && len(a.Candidate) == 64
+			if bound {
+				_, routeErr := s.Route(ctx, v.ID, v.Project, v.Provider, v.Account, v.SessionID, false)
+				bound = routeErr == nil
+			}
+			if bound {
+				current, captureErr := captureScope(ctx, v)
+				bound = captureErr == nil && current.Digest == a.Candidate
+			}
+			if !bound {
+				// Keep historical latest_check exactly as recorded. Only this
+				// additive reading and the existing current status are lowered.
+				if d.Status == "verified" {
+					d.Status = "unverified"
+				}
+				reason := "Workspace or session binding changed or cannot be read since the retained check; current work is unchecked."
+				d.Limitations = append(d.Limitations, reason)
+				d.Trust = untrustedCurrentReading(*a, reason)
 			}
 		}
 	}

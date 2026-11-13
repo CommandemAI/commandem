@@ -40,13 +40,22 @@ enum ChatCheckPresentation {
             return trustLabel
         }
     }
+    struct CurrentTrustReading: Decodable {
+        let trustState: String
+        let trustLabel: String
+        let knownBy: String
+        enum CodingKeys: String, CodingKey {
+            case trustState = "trust_state", trustLabel = "trust_label", knownBy = "known_by"
+        }
+    }
     struct Debrief: Decodable {
         let status: String
         let scope: Scope
         let checks: Int
         let latest: Attempt?
+        var trust: CurrentTrustReading? = nil
         let limitations: [String]
-        enum CodingKeys: String, CodingKey { case status, scope, checks, limitations, latest = "latest_check" }
+        enum CodingKeys: String, CodingKey { case status, scope, checks, limitations, trust, latest = "latest_check" }
     }
     /// The headline for a check: Go's trust label when the CLI sent one
     /// ("Verified by check" for a pass that failed on the base and passed on
@@ -195,8 +204,9 @@ struct ChatChecksPane: View {
                 status = "inconclusive"; trustLabel = nil
                 message = "Debrief unavailable. " + String(r.combined.prefix(600)); return
             }
-            scope = d.scope; status = d.status; trustLabel = d.latest?.shownTrustLabel(processOK: true)
-            message = "\(d.checks) recorded check attempt(s). " + (d.latest?.reason ?? "No check requested.")
+            scope = d.scope; status = d.status; trustLabel = d.trust?.trustLabel
+            message = "\(d.checks) recorded check attempt(s). "
+                + ChatCheckPresentation.message(reason: d.latest?.reason ?? "No check requested.", knownBy: d.trust?.knownBy)
                 + "\nCost and tokens are not reported here.\n" + d.limitations.joined(separator: "\n")
         }
     }
