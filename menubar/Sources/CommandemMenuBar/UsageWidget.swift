@@ -8,6 +8,8 @@ struct FleetUsageEnvelope: Decodable, Equatable {
     var cache: FleetUsageCache? = nil
     var lanes_at_limit: [FleetLanesAtLimit]? = nil
     var lanes_at_limit_status: String? = nil
+    // Additive JOIN qualification; absent on older binaries means unknown.
+    var lanes_at_limit_coverage: String? = nil
 }
 struct FleetUsageRow: Decodable, Equatable {
     let provider: String

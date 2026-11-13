@@ -47,6 +47,7 @@ final class AccountUsageStore {
         var rows: [FleetUsageRow]
         var cache: FleetUsageCache?
         var lanesAtLimit: [FleetLanesAtLimit]
+        // Local coverage state from lanes_at_limit_coverage, never the legacy source-status key.
         var lanesAtLimitStatus: String? = nil
     }
 
@@ -169,7 +170,7 @@ final class AccountUsageStore {
         }
         return .snapshot(Snapshot(rows: envelope.rows, cache: envelope.cache,
                                   lanesAtLimit: envelope.lanes_at_limit ?? [],
-                                  lanesAtLimitStatus: envelope.lanes_at_limit_status))
+                                  lanesAtLimitStatus: envelope.lanes_at_limit_coverage))
     }
 
     private func apply(_ result: CommandemExec.Result, startedAt: Date) {

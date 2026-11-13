@@ -51,7 +51,8 @@ struct ProfileMenuInput {
     var installed: [String: Bool] = [:]
     /// Accounts at their limit that have chats on them (Go computes the join).
     var lanesAtLimit: [FleetLanesAtLimit] = []
-    /// Only Go's available join plus a successful recent read is complete.
+    /// Only Go's new lanes_at_limit_coverage plus a successful recent read is complete.
+    /// This local name does not read the frozen source-readability wire field.
     var lanesAtLimitStatus: String? = nil
     var lanesAtLimitCoverage: UsageLaneCoverageVocab? {
         lanesAtLimitStatus.flatMap(UsageLaneCoverageVocab.init(rawValue:))
