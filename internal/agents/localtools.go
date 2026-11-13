@@ -64,7 +64,7 @@ func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string,
 		},
 	}, func(e localchat.Event) {
 		mapped := ChatEvent{
-			Event: e.Event, Ts: e.Ts, Text: e.Text, Role: e.Role, Session: e.Session,
+			Event: e.Event, Ts: e.Ts, Text: e.Text, Role: e.Role, Session: e.Session, Model: e.Model,
 			Tool: e.Tool, ToolInput: e.ToolInput, ToolID: e.ToolID, ToolError: e.ToolError,
 			UsageReported: e.UsageReported, PromptTokens: e.PromptTokens, OutputTokens: e.OutputTokens,
 		}
