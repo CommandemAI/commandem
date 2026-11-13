@@ -10,6 +10,10 @@ enum ProfileMenuAction: Equatable {
     case setDefaultAccount(provider: String, account: String)
     case accountSignIn(provider: String)
     case manageAccounts
+    case relaunch
+    case setPrivacy(String)
+    case privacySettings
+    case setAgentMode(String)
     case openUsage
     case editProfile
     case openSettings
@@ -44,8 +48,26 @@ struct ProfileMenuInput {
     var accounts: [String: [String]] = [:]
     /// provider -> false when its CLI is known to be missing. Unknown shows the row.
     var installed: [String: Bool] = [:]
+    /// A newer build is installed and this process is still the old one.
+    var updatePending = false
+    var chatsMidTurn = 0
+    var privacy: ProfilePosture? = nil
+    var agentMode: ProfilePosture? = nil
     var now = Date()
     var timeZone = TimeZone.current
+}
+
+/// A setting shown as "Name: value" with its choices one level down.
+struct ProfilePosture: Equatable {
+    struct Option: Equatable {
+        var id: String
+        var label: String
+        var enabled = true
+    }
+    var current: String
+    var options: [Option]
+
+    var currentLabel: String { options.first { $0.id == current }?.label ?? current }
 }
 
 /// One account's usage as menu text and as speech.
@@ -177,11 +199,39 @@ enum ProfileMenuBuilder {
         if input.usageError != nil {
             out.append(ProfileMenuRow(title: ProfileUsageText.readFailed, enabled: false))
         }
+        if input.updatePending {
+            // Present only when a click here costs something: a relaunch waits
+            // briefly for each mid-turn chat, so the row says how many there are.
+            out.append(.separator)
+            out.append(ProfileMenuRow(title: RelaunchProgress.menuTitle(midTurn: input.chatsMidTurn),
+                                      action: .relaunch,
+                                      accessibilityLabel: RelaunchProgress.menuSpoken(midTurn: input.chatsMidTurn)))
+        }
+        let posture = [
+            input.privacy.map { postureRow("Privacy", $0, pick: { .setPrivacy($0) },
+                                           footer: ProfileMenuRow(title: "Privacy Settings…", action: .privacySettings)) },
+            input.agentMode.map { postureRow("Agent mode", $0, pick: { .setAgentMode($0) }, footer: nil) },
+        ].compactMap { $0 }
+        if !posture.isEmpty {
+            out.append(.separator)
+            out += posture
+        }
         out.append(.separator)
         out.append(ProfileMenuRow(title: "Usage…", action: .openUsage))
         out.append(ProfileMenuRow(title: "Edit profile…", action: .editProfile))
         out.append(ProfileMenuRow(title: "Settings…", action: .openSettings, keyEquivalent: ","))
         return out
+    }
+
+    /// A value row: the current choice in the title, the choices in a submenu.
+    static func postureRow(_ name: String, _ posture: ProfilePosture, pick: (String) -> ProfileMenuAction,
+                           footer: ProfileMenuRow?) -> ProfileMenuRow {
+        var submenu = posture.options.map {
+            ProfileMenuRow(title: $0.label, checked: $0.id == posture.current, enabled: $0.enabled, action: pick($0.id))
+        }
+        if let footer { submenu += [.separator, footer] }
+        return ProfileMenuRow(title: "\(name): \(posture.currentLabel)", submenu: submenu,
+                              accessibilityLabel: "\(name), \(posture.currentLabel)")
     }
 
     static func providerRow(_ provider: String, _ input: ProfileMenuInput) -> ProfileMenuRow {

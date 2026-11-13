@@ -122,9 +122,32 @@ enum ProfileMenuState {
         Dictionary(uniqueKeysWithValues: ProfileUsageText.switchable.map { ($0, AgentAccountPrefs.global(agent: $0)) })
     }
 
-    static func input(ownerName: String, store: AccountUsageStore, now: Date = Date()) -> ProfileMenuInput {
+    /// Pure counter for the update row.
+    nonisolated static func midTurnCount(_ busy: [Bool]) -> Int { busy.filter { $0 }.count }
+
+    static func privacyPosture() -> ProfilePosture {
+        let agent = ChatAgentPrefs.globalAgent
+        return ProfilePosture(current: PrivacyModePrefs.effective().rawValue, options: PrivacyMode.allCases.map {
+            .init(id: $0.rawValue, label: $0.label, enabled: $0.isSupported(agent: agent))
+        })
+    }
+
+    static func agentModePosture() -> ProfilePosture {
+        let stored = TestPrefsOverride.defaults.string(forKey: ChatModePrefs.defaultKey) ?? "default"
+        return ProfilePosture(current: ChatModePrefs.all.contains(stored) ? stored : "default",
+                              options: ChatModePrefs.all.map { .init(id: $0, label: ChatModePrefs.label($0)) })
+    }
+
+    static func input(ownerName: String, store: AccountUsageStore, updatePending: Bool = false,
+                      now: Date = Date()) -> ProfileMenuInput {
         var input = ProfileMenuInput(ownerName: ownerName, rows: store.rows, usageError: store.lastError,
                                      defaultAccounts: defaultAccounts(), now: now)
+        input.updatePending = updatePending
+        if updatePending {
+            input.chatsMidTurn = midTurnCount(ChatRegistry.shared.allChats().map { $0.chat.busy })
+        }
+        input.privacy = privacyPosture()
+        input.agentMode = agentModePosture()
         for provider in ProfileUsageText.providers {
             if ProfileUsageText.switchable.contains(provider) {
                 input.accounts[provider] = AgentAccountProfiles.accounts(for: provider).map(\.name)
@@ -214,7 +237,8 @@ struct SidebarProfileFooter: View {
 
     private func openMenu() {
         guard let view = anchor.view else { return }
-        let rows = ProfileMenuBuilder.rows(ProfileMenuState.input(ownerName: name, store: .shared))
+        let rows = ProfileMenuBuilder.rows(ProfileMenuState.input(ownerName: name, store: .shared,
+                                                                      updatePending: model.updateAvailable))
         ProfileMenuPresenter.pop(ProfileMenuPresenter.menu(rows) { handle($0) }, from: view)
     }
 
@@ -225,6 +249,24 @@ struct SidebarProfileFooter: View {
             model.flash("New \(ProfileUsageText.label(provider)) chats now use \(account)")
         case .accountSignIn, .manageAccounts:
             model.openConfiguration(.profiles)
+        case .relaunch:
+            // The one relaunch entry point; any confirmation lives there.
+            AppUpdateWatch.relaunch()
+        case .setPrivacy(let raw):
+            guard let mode = PrivacyMode(rawValue: raw) else { return }
+            let agent = ChatAgentPrefs.globalAgent
+            guard mode.isSupported(agent: agent) else {
+                model.flash("\(mode.label) is unavailable for \(ChatAgentPrefs.label(agent))")
+                return
+            }
+            PrivacyModePrefs.set(mode)
+            model.flash("Privacy: \(mode.label)")
+        case .privacySettings:
+            model.openConfiguration(.security)
+        case .setAgentMode(let mode):
+            guard ChatModePrefs.all.contains(mode) else { return }
+            TestPrefsOverride.defaults.set(mode, forKey: ChatModePrefs.defaultKey)
+            model.flash("Agent mode for new chats: \(ChatModePrefs.label(mode))")
         case .openUsage:
             model.pendingWindowCommand = "usage"
         case .editProfile:

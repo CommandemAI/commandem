@@ -1540,7 +1540,7 @@ struct MenuContent: View {
                 Label(RelaunchProgress.shared.inProgress
                           ? RelaunchProgress.buttonTitle(inProgress: true,
                                                          waiting: RelaunchProgress.shared.waitingChats)
-                          : "Relaunch to update",
+                          : RelaunchProgress.buttonTitle(inProgress: false, waiting: 0),
                       systemImage: "arrow.clockwise.circle")
             }
         }
