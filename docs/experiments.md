@@ -214,6 +214,34 @@ The recognized keys are `seed`, `environment`, `dataset`, `regeneration`,
 `protocol`, and `artifact_hygiene`. Opt-outs appear as explicit `skip` checks;
 they do not disappear from the evidence.
 
+## Moved from CLAUDE.md (2026-11-12)
+
+> Moved verbatim from the root CLAUDE.md (original line ranges: 2724,2747). Unedited; see STALE.md.
+
+## Experiment lifecycle and operation intents
+
+`[[experiment]]` in each project's `commandem.toml` is the sole experiment
+store. `experiment --list` adds a cross-project lifecycle ledger without
+replacing the native client's flat statistical `suites` JSON. `--show` accepts
+an exact unique name or `Project::name`; with an explicit `--manifest` it previews
+only that source. Documentary `lifecycle_only` entries do not enter statistical
+pooling or reproducibility gates. Unknown metadata remains unknown, including
+original approval wording, resolved model IDs and actual spend.
+
+Read-only findings flag missing paid-study preregistration/approval, spend at
+80% of cap, and done without result references. Week, roadmap and board derive
+Mission/Campaign links and separate reported/estimated spend from the same
+metadata. These projections do not post messages or change Mission status.
+
+For `op plan`, only explicit `execution_phase = "sample"` or `"full"` opts in.
+Potentially paid execution needs a contained regular preregistration and all
+four recorded approval fields (date, quote, scope, source). The operation
+persists identity/phase only and rechecks before scheduling and stage dispatch.
+Absent/prepare remains ordinary work. A recorded cap sizes the planning
+estimate; it is not actual spend enforcement or proof of owner/model/route
+authentication. A real study still requires sample validation and owner go-ahead.
+See `docs/design-experiment-tracker.md` and `docs/experiments.md`.
+
 ## Sealing old study trees
 
 `commandem experiment --seal <study>` (dry run) and `--seal-verify <id>` are the

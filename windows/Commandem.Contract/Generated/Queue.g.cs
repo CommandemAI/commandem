@@ -37,6 +37,9 @@ public sealed record QueueResponse
 
 public sealed record RunRow
 {
+    [JsonPropertyName("origin_signal")]
+    public string? OriginSignal { get; init; }
+
     [JsonPropertyName("run_id")]
     public string RunId { get; init; } = "";
 
@@ -88,6 +91,9 @@ public sealed record RunRow
 
 public sealed record ReceiptSummary
 {
+    [JsonPropertyName("origin_signal")]
+    public string? OriginSignal { get; init; }
+
     [JsonPropertyName("project")]
     public string Project { get; init; } = "";
 

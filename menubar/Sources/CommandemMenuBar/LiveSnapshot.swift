@@ -1260,7 +1260,7 @@ enum LiveSnapshot {
         let first = outcomes.count
         var expected: [String] = []
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1268,10 +1268,10 @@ enum LiveSnapshot {
             expected.append(name); try await photograph(name, window: window)
         }
         // Settings uses its existing navigation and loader against isolated state.
-        UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("agents", forKey: "commandem.settingsTab")
         try await command("settings")
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1280,13 +1280,13 @@ enum LiveSnapshot {
         }
         // Use the ordinary Plan refresh over the real private queue store. A
         // source-seeded queued run is illustrative and has no worker or outcome.
-        UserDefaults.standard.set("activity", forKey: "commandem.planSort")
+        HarnessPrefs.store.set("activity", forKey: "commandem.planSort")
         try await command(WorkPane.plan.command)
         guard UserDefaults.standard.string(forKey: "commandem.planSort") == "activity" else {
             throw setupCaptureFailure("Activity sort preference changed")
         }
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1302,7 +1302,7 @@ enum LiveSnapshot {
             throw setupCaptureFailure("standalone Overview route changed")
         }
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1346,7 +1346,7 @@ enum LiveSnapshot {
                 throw setupCaptureFailure("real CLI did not admit all fourteen fictional source rows")
             }
             chat.lastError = nil
-            UserDefaults.standard.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
+            HarnessPrefs.store.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
             // Keep the default shipped document renderer. The binding leaf
             // registers only its own already-configured presentation, weakly.
             TestPrefsOverride.defaults.set(false, forKey: AppKitTranscriptView.defaultsKey)
@@ -1384,7 +1384,7 @@ enum LiveSnapshot {
             // The header reads this actual presentation's browsing state. Pixel
             // acceptance still requires inspecting the final capture, never AX.
             for theme in themes {
-                UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+                HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
                 window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
                 window.contentView?.layoutSubtreeIfNeeded()
                 try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1902,28 +1902,22 @@ enum LiveSnapshot {
             return (value as? String) ?? (value as? NSAttributedString)?.string ?? ""
         }
         func nodes(_ root: NSView) throws -> [NSObject] {
-            var pending: [NSObject] = [root], result: [NSObject] = []
-            var seen = Set<ObjectIdentifier>()
-            while !pending.isEmpty, seen.count < 4096 {
-                let node = pending.removeFirst()
-                guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
-                result.append(node)
-                if NSStringFromClass(type(of: node)).contains("NSAccessibilityTextLink") { continue }
-                if let ax = node as? any NSAccessibilityProtocol {
-                    pending += (ax.accessibilityChildren() ?? []).compactMap { $0 as? NSObject }
-                    pending += (ax.accessibilityContents() ?? []).compactMap { $0 as? NSObject }
-                }
-                pending += (node.accessibilityAttributeValue(.children) as? [NSObject]) ?? []
-                if let view = node as? NSView { pending += view.subviews }
+            do { return try LiveSnapshotOperationAX.nodes(root) }
+            catch LiveSnapshotOperationAX.Failure.unavailable(let reason) {
+                throw ProbeError.unavailable(reason)
             }
-            guard pending.isEmpty else { throw ProbeError.unavailable("ax-bound") }
-            return result
         }
         func identified(_ id: String, in window: NSWindow) throws -> NSObject? {
             guard let root = window.contentView else { return nil }
-            let matches = try nodes(root).filter { text($0, "accessibilityIdentifier") == id }
-            guard matches.count <= 1 else { throw ProbeError.unavailable("duplicate-control") }
-            return matches.first
+            let candidates: [NSObject]
+            if id.hasPrefix("operation.select.") { candidates = try nodes(root) }
+            else { candidates = try LiveSnapshotOperationAX.nodes(root, hitTesting: false) }
+            let identified = candidates.filter {
+                text($0, "accessibilityIdentifier") == id
+                    && (!id.hasPrefix("operation.select.") || LiveSnapshotOperationAX.isCheckbox($0))
+            }
+            guard identified.count <= 1 else { throw ProbeError.unavailable("duplicate-control") }
+            return try LiveSnapshotOperationAX.uniqueControl(identified)
         }
         func enabled(_ node: NSObject) -> Bool {
             (node as? any NSAccessibilityProtocol)?.isAccessibilityEnabled()
@@ -1942,12 +1936,12 @@ enum LiveSnapshot {
         func wait(_ name: String, _ predicate: () throws -> Bool) async throws {
             phase = name
             observation("start")
-            let deadline = ProcessInfo.processInfo.systemUptime + 30
-            repeat {
-                if try predicate() { observation("admitted"); return }
-                try await Task.sleep(nanoseconds: 50_000_000)
-            } while ProcessInfo.processInfo.systemUptime < deadline
-            throw ProbeError.unavailable("wait-timeout")
+            do {
+                try await LiveSnapshotOperationWait.until(timeout: 30, predicate)
+                observation("admitted")
+            } catch LiveSnapshotOperationWait.Failure.deadline {
+                throw ProbeError.unavailable("wait-timeout")
+            }
         }
         func captureComplete(_ name: String, _ window: NSWindow) throws {
             guard let dir else { throw ProbeError.unavailable("capture-directory") }
@@ -1979,7 +1973,7 @@ enum LiveSnapshot {
             throw ProbeError.unavailable("main-window")
         }
         observation("admitted")
-        let defaults = UserDefaults.standard
+        let defaults = HarnessPrefs.store
         let previousMode = defaults.object(forKey: "commandem.plan.view")
         let previousScope = defaults.object(forKey: "commandem.plan.scope")
         defer {
@@ -2004,7 +1998,7 @@ enum LiveSnapshot {
             }
             let deadline = ProcessInfo.processInfo.systemUptime + 10
             while ProcessInfo.processInfo.systemUptime < deadline {
-                if (try? identified("operation.preview", in: main)) == nil { planOpened = false; return true }
+                if (try? identified("operation.catalog-state", in: main)) == nil { planOpened = false; return true }
                 await withCheckedContinuation { continuation in
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { continuation.resume() }
                 }
@@ -2057,18 +2051,37 @@ enum LiveSnapshot {
             // Retain ownership before lookup: an AX failure must not lose cleanup.
             planOpened = true; observation("attached")
             try await wait("plan-controls") {
-                try identified("operation.preview", in: main) != nil
+                try identified("operation.catalog-state", in: main) != nil
             }
             let plan = main
+            var catalog: LiveSnapshotOperationCatalog = .loading
             try await wait("selectable-missions") {
-                guard let root = plan.contentView else { return false }
-                let options = try nodes(root).filter {
-                    text($0, "accessibilityIdentifier").hasPrefix("operation.select.") && enabled($0)
+                guard let state = try identified("operation.catalog-state", in: plan),
+                      let current = LiveSnapshotOperationCatalog(value: text(state, "accessibilityValue")) else {
+                    throw ProbeError.unavailable("catalog-witness-invalid")
                 }
-                let ids = Set(options.map { text($0, "accessibilityIdentifier") }).sorted()
-                guard ids.count >= 2 else { return false }
-                selectedIDs = Array(ids.prefix(2))
-                return true
+                catalog = current
+                switch current {
+                case .loading: return false
+                case .failed: throw ProbeError.unavailable("catalog-load-failed")
+                case .ready(0): return true
+                case .ready(let count):
+                    guard let root = plan.contentView else { return false }
+                    let options = try nodes(root).filter {
+                        text($0, "accessibilityIdentifier").hasPrefix("operation.select.")
+                            && LiveSnapshotOperationAX.isCheckbox($0) && enabled($0)
+                    }
+                    let ids = Set(options.map { text($0, "accessibilityIdentifier") }).sorted()
+                    guard ids.count >= min(count, 2) else { return false }
+                    selectedIDs = Array(ids.prefix(min(count, 2)))
+                    return true
+                }
+            }
+            if catalog == .ready(0) {
+                phase = "empty-catalog"; observation("start")
+                try captureComplete("live-01f-operation-no-selectable-missions", plan)
+                observation("admitted")
+                return
             }
     #if DEBUG
             if let fixture = OperationLiveFixture.configuration {
@@ -2086,7 +2099,7 @@ enum LiveSnapshot {
             try await wait("selection-summary") {
                 guard let summary = try identified("operation.selection-summary", in: plan) else { return false }
                 return ["accessibilityLabel", "accessibilityValue", "accessibilityTitle"].contains {
-                    text(summary, $0).hasPrefix("2 Missions selected")
+                    text(summary, $0).hasPrefix("\(selectedIDs.count) Mission\(selectedIDs.count == 1 ? "" : "s") selected")
                 }
             }
             guard let open = try identified("operation.preview", in: plan) else {
@@ -2176,6 +2189,9 @@ enum LiveSnapshot {
             throw ProbeError.unavailable("phase=\(failedPhase) reason=\(reason)")
         }
         guard await cleanupOwned() else { throw ProbeError.unavailable("owned-cleanup-failed") }
+        if selectedIDs.isEmpty {
+            log("OPERATION RESULT phase=empty-catalog result=passed reason=no-selectable-missions cleanup=detached save_presses=0")
+        }
     }
 
     // Drive the window through states, capturing each. Called from the window's
@@ -2338,14 +2354,14 @@ enum LiveSnapshot {
             // starting/restored style may follow a theme or an override;
             // record the actual resolution rather than infer it from the
             // image filename. Restore the original preference afterward.
-            UserDefaults.standard.set("underline", forKey: ThemePrefs.toolbarStyleKey)
+            HarnessPrefs.store.set("underline", forKey: ThemePrefs.toolbarStyleKey)
             await settle(0.6)
             print("toolbar_capture case=underline pref=underline resolved=\(ToolbarChromeStyle.current(prefRaw: "underline").rawValue) theme=\(ThemeStore.current?.name ?? "none")")
             capture("live-01d-toolbar-underline")
             if let originalToolbarStyle {
-                UserDefaults.standard.set(originalToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
+                HarnessPrefs.store.set(originalToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey)
+                HarnessPrefs.store.removeObject(forKey: ThemePrefs.toolbarStyleKey)
             }
             await settle(0.6)
             print("toolbar_capture case=preference-restored pref=\(originalToolbarStyle ?? "follow-theme") resolved=\(ToolbarChromeStyle.current(prefRaw: originalToolbarStyle ?? "").rawValue) theme=\(ThemeStore.current?.name ?? "none")")
@@ -2646,9 +2662,9 @@ enum LiveSnapshot {
                 // Restored afterward so the user's own preference (if any)
                 // survives the run, the same discipline chatty's other
                 // mutations above already follow.
-                let roadmapTabRawBefore = UserDefaults.standard
+                let roadmapTabRawBefore = HarnessPrefs.store
                     .string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
-                UserDefaults.standard.set(
+                HarnessPrefs.store.set(
                     RoadmapTabPrefs.updating(roadmapTabRawBefore, project: chatty, tab: .campaigns),
                     forKey: RoadmapTabPrefs.perProjectKey)
                 model.navigate(to: chatty)
@@ -2709,7 +2725,7 @@ enum LiveSnapshot {
                 // under Roadmap (it used to be the Overview document).
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(0.8)
-                UserDefaults.standard.set(
+                HarnessPrefs.store.set(
                     "{\"\(chatty)\":\"overview\"}",
                     forKey: RoadmapTabPrefs.perProjectKey)
                 model.navigate(to: chatty)
@@ -2722,8 +2738,8 @@ enum LiveSnapshot {
                 // window: which button is lit, what the section strip shows, and
                 // that Plan and Review (both on the Roadmap tab) never light together.
                 let sectionMemoryBefore = UserDefaults.standard.string(forKey: ProjectSectionMemory.key)
-                UserDefaults.standard.removeObject(forKey: ProjectSectionMemory.key)
-                UserDefaults.standard.set("{}", forKey: RoadmapTabPrefs.perProjectKey)
+                HarnessPrefs.store.removeObject(forKey: ProjectSectionMemory.key)
+                HarnessPrefs.store.set("{}", forKey: RoadmapTabPrefs.perProjectKey)
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(1.0)
                 capture("live-15d-bar7-1-chat")
@@ -2794,9 +2810,9 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(0.5)
                 if let sectionMemoryBefore {
-                    UserDefaults.standard.set(sectionMemoryBefore, forKey: ProjectSectionMemory.key)
+                    HarnessPrefs.store.set(sectionMemoryBefore, forKey: ProjectSectionMemory.key)
                 } else {
-                    UserDefaults.standard.removeObject(forKey: ProjectSectionMemory.key)
+                    HarnessPrefs.store.removeObject(forKey: ProjectSectionMemory.key)
                 }
                 log("roadmap-campaigns-tab: restored per-project tab prefs")
             }
@@ -3272,7 +3288,7 @@ enum LiveSnapshot {
             // run above the ceiling, then captures per mode at the 900x560 minimum
             // and a wide size with the frame set programmatically.
             if let planMain = mainWindow() {
-                let defaults = UserDefaults.standard
+                let defaults = HarnessPrefs.store
                 let previousView = defaults.object(forKey: "commandem.plan.view")
                 let previousScope = defaults.object(forKey: "commandem.plan.scope")
                 let originalFrame = planMain.frame
@@ -3379,7 +3395,7 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "settings"
             await settle(0.8)
             for (i, tab) in ["chat-defaults", "audio", "notifications", "agents", "appearance", "layout", "system"].enumerated() {
-                UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
+                HarnessPrefs.store.set(tab, forKey: "commandem.settingsTab")
                 await settle(0.5)
                 capture(String(format: "live-%02d-settings-%@", i + 2, tab))
                 if tab == "agents" {
@@ -3548,7 +3564,7 @@ enum LiveSnapshot {
             capture("live-13-fleet-swarm-live-page", window: fleetLiveWindow)
             fleetLiveWindow.close()
 
-            UserDefaults.standard.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
+            HarnessPrefs.store.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
 
             // CAPTURE SUMMARY (Mission m-59b6972f): printed EVERY run, not
             // only on failure, so `make live-snapshots`'s captured log

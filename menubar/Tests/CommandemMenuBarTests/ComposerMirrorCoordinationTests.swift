@@ -21,7 +21,7 @@ final class ComposerMirrorCoordinationTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-composer-mirror-coordination-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ComposerFlushRegistry.resetForTesting()
         ChatTabStore.resetForTesting()

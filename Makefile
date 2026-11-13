@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -245,6 +245,20 @@ menubar-relaunch-test:
 swift-test-full: menubar-test
 	$(MAKE) menubar-relaunch-test
 	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
+	-scripts/git-hooks/tested-tree.sh record swift-full
+# Re-run only the XCTest classes that failed in a previous full run:
+#   make swift-test-rerun-failed LOG=/tmp/batchN-swift.log
+# Triage only. The batch still ends with ONE full `make swift-test-full` on
+# the final tree.
+swift-test-rerun-failed:
+	@test -n "$(LOG)" || { echo "usage: make swift-test-rerun-failed LOG=<previous full-run log>"; exit 2; }
+	scripts/swift-rerun-failed.sh "$(LOG)"
+# Full Go suite for a merge batch, then record the pass by tree hash so the
+# pre-push hook can skip an identical, clean tree (scripts/git-hooks/
+# tested-tree.sh). Not recorded when the suite fails or the tree is dirty.
+test-go-recorded:
+	go test -timeout 30m ./...
+	-scripts/git-hooks/tested-tree.sh record go
 # verify-install (395.5): prove the DELIVERED artifacts match what was built
 # and tested -- the check every provider-campaign session ran by hand, made
 # repeatable. Fails if: the installed app's executable differs from the
@@ -355,11 +369,13 @@ snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug --jobs 2 --build-system native
 	mkdir -p "$(SNAPDIR)"
 	rm -f "$(SNAPDIR)"/*.png
-	@snapdir_abs="$$(cd "$(SNAPDIR)" && pwd)"; \
+	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
+	snapdir_abs="$$(cd "$(SNAPDIR)" && pwd)"; \
 	COMMANDEM_SNAPSHOT="$$snapdir_abs" menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
 	pid=$$!; killed=0; \
 	for i in $$(seq 1 $(SNAPHANG)); do kill -0 $$pid 2>/dev/null || break; sleep 1; done; \
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
+	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
 	n=$$(ls -1 "$(SNAPDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	if [ $$killed = 1 ]; then \
 	  echo "commandem: TRUNCATED -- killed after $(SNAPHANG)s with $$n view(s) in $(SNAPDIR)."; \
@@ -401,7 +417,8 @@ live-snapshots:
 	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
 	mkdir -p "$(LIVEDIR)"
 	rm -f "$(LIVEDIR)"/*.png
-	@livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
+	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
+	livedir_abs="$$(cd "$(LIVEDIR)" && pwd)"; \
 	logfile="$$livedir_abs/live-snapshots.log"; \
 	: > "$$logfile"; \
 	COMMANDEM_LIVE_SNAPSHOT="$$livedir_abs" menubar/.build/debug/CommandemMenuBar >"$$logfile" 2>&1 & \
@@ -410,6 +427,7 @@ live-snapshots:
 	if kill -0 $$pid 2>/dev/null; then kill $$pid 2>/dev/null; killed=1; fi; \
 	status=0; \
 	if [ $$killed = 0 ]; then wait $$pid; status=$$?; fi; \
+	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
 	n=$$(ls -1 "$(LIVEDIR)"/*.png 2>/dev/null | wc -l | tr -d ' '); \
 	echo "commandem: --- CAPTURE SUMMARY ($$logfile) ---"; \
 	grep "CAPTURE SUMMARY\|INCOMPLETE\|FAILING:" "$$logfile" || echo "commandem: no CAPTURE SUMMARY line found in $$logfile (did the app exit before reaching it?)"; \
@@ -508,10 +526,12 @@ soak-preflight:
 soak: soak-preflight
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
 	rm -rf "$(SOAKDIR)" && mkdir -p "$(SOAKDIR)"
-	@COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
+	@guard="$$(mktemp -d /tmp/commandem-prefs-guard.XXXXXX)"; ./scripts/prefs_guard.py begin "$$guard" || exit 1; \
+	COMMANDEM_SOAK=1 COMMANDEM_SOAK_SECONDS=$(SOAKSECS) \
 	COMMANDEM_SOAK_SESSIONS=$(SOAKSESSIONS) COMMANDEM_SOAK_SECOND=$(SOAKSECOND) \
 	COMMANDEM_SUPPORT_DIR="$(SOAKDIR)" COMMANDEM_RENDER_NO_NOTIFY=1 \
 	menubar/.build/debug/CommandemMenuBar >"$(SOAKDIR)/soak.log" 2>&1; st=$$?; \
+	./scripts/prefs_guard.py verify "$$guard" || exit 1; \
 	grep -E "commandem-soak:" "$(SOAKDIR)/soak.log" || true; \
 	if [ $$st -eq 0 ] && grep -q "commandem-soak: PASS" "$(SOAKDIR)/soak.log"; then \
 		echo "commandem: soak PASS"; exit 0; \

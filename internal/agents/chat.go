@@ -436,8 +436,11 @@ type ChatOpts struct {
 	PersonaNewConversation bool
 	// personaArgs are the delivery flags a turn adds (set per turn, private).
 	personaArgs []string
-	Model       string // claude --model; "" / "default" -> claude default
-	Effort      string // claude --effort low|medium|high; "" -> default
+	// claudePersona carries a Claude persona swap block to the next user turn
+	// (personadelivery_claude.go). Private; set once per Chat().
+	claudePersona *claudePersonaTracker
+	Model         string // claude --model; "" / "default" -> claude default
+	Effort        string // claude --effort low|medium|high; "" -> default
 	// HandoffFromSession records the source conversation when this fresh chat's
 	// first turn succeeds. The context itself remains an ordinary, visible user
 	// message; these fields only preserve graph provenance locally.
@@ -1943,6 +1946,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		}
 	}
 	tlog("resolved @latest")
+	// The owner's explicit "start a new chat with this persona": a persona
+	// cannot replace a resumed Claude session's system prompt, so the clean
+	// route is a NEW session (history is not carried over).
+	if opts.PersonaNewConversation && opts.Persona != nil && opts.ResumeID != "" {
+		opts.ResumeID = ""
+	}
 	enc := json.NewEncoder(out)
 	// emit is now called from >1 goroutine (the stdout pump AND the
 	// stdin classifier, which emits `queued`). Serialize so two
@@ -2167,6 +2176,10 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	liveOK, liveWhy := liveModelSwitchAvailability(opts.WorkingDir)
 	switcher := newModelSwitcher(opts.Model, liveOK, liveWhy)
 
+	// Persona delivery: a swap on an existing session also travels as a framed
+	// conversation block (claude ignores a changed system prompt on resume).
+	personaPlan := PersonaDeliveryFor("claude", personaRouteFor("claude", opts, opts.ResumeID), opts.Persona)
+	opts.claudePersona = newClaudePersonaTracker(personaPlan, opts.Persona, opts.ResumeID)
 	emit(ChatEvent{
 		Event: "hello", Ts: time.Now().UTC().Format(time.RFC3339),
 		Schema: ChatSchemaVersion, Mode: opts.Mode,
@@ -2174,8 +2187,8 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// proxy's hello -- so the desktop's actual-provider attribution
 		// (395.1) covers every backend, and its silence means agreement.
 		Provider: "claude", Account: opts.Account,
-		PersonaSlug: personaSlug(opts.Persona), PersonaEnforcement: PersonaDeliveryFor("claude", PersonaRoute{}, opts.Persona).Enforcement,
-		PersonaLabel: PersonaDeliveryFor("claude", PersonaRoute{}, opts.Persona).Label,
+		PersonaSlug: personaSlug(opts.Persona), PersonaEnforcement: personaPlan.Enforcement,
+		PersonaLabel: personaPlan.Label,
 		// These names are the negotiated rich-action contract consumed by
 		// every client. Keep them explicit even though older desktop builds
 		// treated a missing Claude list as full legacy support.
@@ -2437,6 +2450,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			}
 			if (e.Event == "result" || e.Event == "error") && pending.Load() == 0 && sentUserTurn.Load() && ctx.Err() == nil && agentStore != nil {
 				_ = agentStore.SetChatWaitingInput(opts.Project, "claude", true, opts.approvalConversation)
+			}
+			if e.Event == "session" {
+				opts.claudePersona.noteSession(e.Session)
 			}
 			approvalAwareEmit(e)
 		}
@@ -2906,6 +2922,8 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// The admitted seed is consumed once and kept separate from the user's
 		// display text. A refusal above leaves it available for a later turn.
 		turnText := continuationpkg.ComposeAutomaticInput(t.Text, injectedSeed)
+		// A persona swapped on this session is delivered once, here.
+		turnText = opts.claudePersona.compose(turnText)
 		// Remember what this turn actually carried, so a refusal arriving
 		// from the pump can name it (seed kept separate from the user's
 		// own text -- that separation IS the bisect).

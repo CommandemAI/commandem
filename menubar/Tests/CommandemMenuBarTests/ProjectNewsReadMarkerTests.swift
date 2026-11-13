@@ -17,7 +17,7 @@ final class ProjectNewsLastReadTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-news-lastread-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ProjectNewsLastRead.resetForTesting()
     }

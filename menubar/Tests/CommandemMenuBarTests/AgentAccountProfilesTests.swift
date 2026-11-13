@@ -118,7 +118,7 @@ final class AgentAccountProfilesTests: XCTestCase {
         // `swift test` processes on the real, shared UserDefaults.standard
         // domain.
         let isolationSuite = "commandem-agent-account-namespace-test-\(UUID().uuidString)"
-        let isolatedDefaults = UserDefaults(suiteName: isolationSuite)!
+        let isolatedDefaults = ScratchDefaults(suiteName: isolationSuite)!
         TestPrefsOverride.active = isolatedDefaults
         defer {
             TestPrefsOverride.active = nil
@@ -215,7 +215,7 @@ final class AgentAccountProfilesTests: XCTestCase {
         // suite instead of racing other `swift test` processes on the real,
         // shared UserDefaults.standard domain.
         let suiteName = "commandem-agent-account-legacy-codex-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

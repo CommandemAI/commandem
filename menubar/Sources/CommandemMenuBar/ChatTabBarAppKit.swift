@@ -573,8 +573,11 @@ final class ChatTabBarView: NSStackView {
         let titles: [String]
         let displayTitles: [String]
         let agents: [String]
+        let customCaptions: [Bool]
+        let roles: [String?]
         let iconsOnly: Bool
         let modelLabels: [String?]
+        let localModelDetails: [String?]
         let efforts: [String]
         let busy: [Bool]
         let filePaths: [String?]
@@ -642,8 +645,8 @@ final class ChatTabBarView: NSStackView {
         if hoverCapabilityChanged { chipViews.forEach { $0.refreshHoverCapability() } }
 
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
-            displayTitles: items.map(\.displayTitle), agents: items.map(\.agent), iconsOnly: iconsOnly,
-            modelLabels: items.map(\.modelLabel), efforts: items.map(\.effort),
+            displayTitles: items.map(\.displayTitle), agents: items.map(\.agent), customCaptions: items.map(\.customCaption), roles: items.map(\.roleID), iconsOnly: iconsOnly,
+            modelLabels: items.map(\.modelLabel), localModelDetails: items.map(\.localModelDetail), efforts: items.map(\.effort),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
             closableFlags: items.map(closable), paneKey: paneKey, hoverScope: Data(hoverScope.utf8),
             canStartDrag: canStartDrag, accent: accent, dark: dark)
@@ -1033,7 +1036,10 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private func build(accent: NSColor) {
         let isChat = item.filePath == nil
         let hidesTitle = iconsOnly && isChat
-        identityImageView.image = isChat ? AgentIconImages.image(for: item.agent) : Self.fileIdentityImage
+        identityImageView.image = isChat
+            ? item.roleID.map { OperatorNoteAvatar.dynamicImage(for: OperatorNoteSender(provider: item.agent, roleID: $0), px: 20) }
+                ?? AgentIconImages.image(for: item.agent)
+            : Self.fileIdentityImage
         identityImageView.setAccessibilityElement(false)
         workingIndicatorView.setAccessibilityElement(false)
         identityImageView.imageScaling = .scaleProportionallyUpOrDown
@@ -1044,8 +1050,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         NSLayoutConstraint.activate([
             identityImageView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: hidesTitle ? 4 : 8),
             identityImageView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            identityImageView.widthAnchor.constraint(equalToConstant: isChat ? 14 : 12),
-            identityImageView.heightAnchor.constraint(equalToConstant: isChat ? 14 : 12),
+            identityImageView.widthAnchor.constraint(equalToConstant: isChat ? (item.roleID == nil ? 14 : 20) : 12),
+            identityImageView.heightAnchor.constraint(equalToConstant: isChat ? (item.roleID == nil ? 14 : 20) : 12),
         ])
         if isChat {
             // Reserve the status slot while idle: busy never replaces the
@@ -1067,7 +1073,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         titleField.textColor = .labelColor
         // The root-owned chat projection is already a short caption. Full
         // model/effort remains in hover and the composite chip's AX detail.
-        titleField.lineBreakMode = item.filePath != nil ? .byTruncatingMiddle : .byTruncatingTail
+        titleField.lineBreakMode = item.filePath != nil || item.agent == "local" ? .byTruncatingMiddle : .byTruncatingTail
         titleField.translatesAutoresizingMaskIntoConstraints = false
         titleField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         titleField.isHidden = hidesTitle
@@ -1132,7 +1138,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private var hasHoverCard: Bool { item.filePath == nil && bar?.hoverSnapshot != nil }
 
     fileprivate func refreshHoverCapability() {
-        toolTip = hasHoverCard ? nil : item.helpText
+        toolTip = hasHoverCard && !item.customCaption && item.localModelDetail == nil ? nil : item.helpText
         if !hasHoverCard { cancelHover() }
     }
 
@@ -1298,7 +1304,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         let actions = ChatTabContextMenu.actions(
             moveLeft: pendingMoveLeft, moveRight: pendingMoveRight,
             moveToOtherPane: pendingMoveOther, close: contextCloseAction(in: bar),
-            copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar))
+            copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar),
+            renameCaption: contextRenameCaptionAction(in: bar))
         guard !actions.isEmpty else {
             menuOpen = false
             return nil
@@ -1314,7 +1321,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             case .moveLeft: selector = #selector(moveLeftTapped)
             case .moveRight: selector = #selector(moveRightTapped)
             case .moveToOtherPane: selector = #selector(moveOtherTapped)
-            case .close, .copyName, .renameName:
+            case .close, .copyName, .renameName, .renameCaption:
                 // append keeps this menu's native validation policy. Each
                 // retained item owns its captured callback; a second menu/AX
                 // refresh cannot replace it through a shared pending slot.
@@ -1342,6 +1349,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         ContextMenuPresentation.append([ChatTabRoleMenu.entry(
             current: ChatTabRolePrefs.role(project: project, preferenceKey: key)) { role in
             ChatTabRolePrefs.setRole(role, project: project, preferenceKey: key)
+            ChatTabCaptionRevision.shared.generation &+= 1
             report?((role.map { "Role: " + ChatTabRoleMenu.title(for: $0) } ?? "Role cleared")
                     + ". Notes this tab sends from its next chat process carry it.")
         }], to: menu)
@@ -1377,6 +1385,19 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
                     ChatTabPersonaPrefs.setNewConversation(true, project: project, preferenceKey: key)
                 }
             }
+            // Claude cannot replace a session's system prompt: the swap is a
+            // message. Offer the clean alternative, a new chat.
+            if let option, ChatTabPersonaMenu.swapsByMessage(engine: engine),
+               ChatRegistry.shared.hasLiveSession(project: project, preferenceKey: key) {
+                let alert = NSAlert()
+                alert.messageText = ChatTabPersonaMenu.newChatTitle
+                alert.informativeText = ChatTabPersonaMenu.newChatDetail(personaTitle: option.title)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newChatStart)
+                alert.addButton(withTitle: ChatTabPersonaMenu.newChatKeep)
+                if alert.runModal() == .alertFirstButtonReturn {
+                    ChatTabPersonaPrefs.setNewConversation(true, project: project, preferenceKey: key)
+                }
+            }
             let queued = ChatRegistry.shared.queuePersonaSwitch(project: project, preferenceKey: key)
             let loadout = option.flatMap {
                 ChatTabPersonaLoadout.request(for: $0, project: project, preferenceKey: key)
@@ -1384,6 +1405,63 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             report?(ChatTabPersonaMenu.feedback(option, queued: queued, loadout: loadout,
                                                 engine: engine))
         }], to: menu)
+    }
+
+    private func contextRenameCaptionAction(in bar: ChatTabBarView) -> (() -> Void)? {
+        guard item.filePath == nil, !bar.paneKey.isEmpty, let window else { return nil }
+        let id = item.id, mount = bar.mountGeneration
+        let namespace = ChatTabStore.resolvedNamespace(forLocalID: id, inPane: bar.paneKey)
+        let renameRoute = contextRenameNameAction(in: bar)
+        return { [weak self, weak bar, weak window] in
+            Task { @MainActor in
+                guard let self, let bar, let window else { return }
+                @MainActor func current() -> Bool {
+                    self.window === window && self.bar === bar && bar.mountGeneration == mount
+                        && bar.chipView(for: id) === self
+                        && Data(ChatTabStore.resolvedNamespace(forLocalID: id, inPane: bar.paneKey).utf8) == Data(namespace.utf8)
+                }
+                guard current() else { return }
+                let names = await bar.tabNameLookup?(id)
+                guard current() else { return }
+                let alert = NSAlert()
+                alert.messageText = "Rename Tab"
+                alert.informativeText = "This caption changes only what you see. Leave it empty for the automatic agent label."
+                let container = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 86))
+                let field = NSTextField(string: ChatTabCaptionPrefs.storedCaption(for: namespace) ?? "")
+                field.frame = NSRect(x: 0, y: 58, width: 400, height: 24)
+                container.addSubview(field)
+                let routeText: String
+                if case .available(let handles)? = names, !handles.isEmpty {
+                    routeText = "Notes reach this tab as " + handles.sorted().map { "@" + $0 }.joined(separator: ", ")
+                } else { routeText = "Permanent @name unavailable" }
+                let route = NSTextField(wrappingLabelWithString: routeText)
+                route.frame = NSRect(x: 0, y: 26, width: 400, height: 28)
+                container.addSubview(route)
+                let link = ChatCaptionRouteButton { [weak alert, weak window] in
+                    guard let alert, let window else { return }
+                    window.endSheet(alert.window, returnCode: .alertThirdButtonReturn)
+                }
+                link.frame = NSRect(x: 0, y: 0, width: 150, height: 24)
+                link.isEnabled = renameRoute != nil
+                container.addSubview(link)
+                alert.accessoryView = container
+                alert.addButton(withTitle: "Save")
+                alert.addButton(withTitle: "Cancel")
+                let complete: (NSApplication.ModalResponse) -> Void = { response in
+                    guard current() else { return }
+                    if response == .alertThirdButtonReturn { renameRoute?(); return }
+                    guard response == .alertFirstButtonReturn else { return }
+                    let saved = ChatTabCaptionPrefs.set(field.stringValue, for: namespace)
+                    bar.nameCopyFeedback?(saved ? "Tab caption saved. Notes still use the same @name." : "Caption is too long; use at most 1024 UTF-8 bytes.")
+                }
+#if DEBUG
+                if let present = bar.nameEditorForTesting { present(alert, window, complete) }
+                else { alert.beginSheetModal(for: window, completionHandler: complete) }
+#else
+                alert.beginSheetModal(for: window, completionHandler: complete)
+#endif
+            }
+        }
     }
 
     private func contextRenameNameAction(in bar: ChatTabBarView) -> (() -> Void)? {
@@ -1505,7 +1583,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityLabel() -> String? { item.accessibilityText }
-    override func accessibilityHelp() -> String? { hasHoverCard ? nil : item.helpText }
+    override func accessibilityHelp() -> String? { hasHoverCard && item.localModelDetail == nil ? nil : item.helpText }
     override func accessibilityPerformPress() -> Bool {
         bar?.selectChip(item.id)
         return true
@@ -1527,7 +1605,8 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         let choices = ChatTabContextMenu.actions(
             moveLeft: left, moveRight: right,
             moveToOtherPane: other, close: contextCloseAction(in: bar),
-            copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar))
+            copyName: contextCopyNameAction(in: bar), renameName: contextRenameNameAction(in: bar),
+            renameCaption: contextRenameCaptionAction(in: bar))
         let actions = choices.map { choice in
             NSAccessibilityCustomAction(name: choice.title) {
                 choice.perform()
@@ -1536,4 +1615,17 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         }
         return actions.isEmpty ? nil : actions
     }
+}
+
+/// Retains the route-link action with this dialog, never a shared menu slot.
+private final class ChatCaptionRouteButton: NSButton {
+    private let onPress: () -> Void
+    init(_ onPress: @escaping () -> Void) {
+        self.onPress = onPress
+        super.init(frame: .zero)
+        title = "Rename @name…"; bezelStyle = .inline
+        target = self; action = #selector(pressRoute)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+    @objc private func pressRoute() { onPress() }
 }

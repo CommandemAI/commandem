@@ -49,7 +49,7 @@ final class SettingsRawEditorFocusPrototypeTests: XCTestCase {
             self.draft = draft
             let suite = "commandem-raw-editor-focus-" + UUID().uuidString
             self.suite = suite
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             self.defaults = defaults
             _ = NSApplication.shared
             let host = NSHostingView(rootView: AnyView(Content(draft: draft, tracked: tracked).defaultAppStorage(defaults)))

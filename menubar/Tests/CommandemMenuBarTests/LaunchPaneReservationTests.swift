@@ -30,7 +30,7 @@ final class LaunchPaneReservationTests: XCTestCase {
 
     func testFreshStoredPreferencesDefaultToFullProjectPane() {
         let suite = "LaunchPaneReservationTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("alpha", forKey: "commandem.lastSelection")
 
@@ -97,7 +97,7 @@ final class LaunchPaneReservationTests: XCTestCase {
 
     func testDefaultsPathReadsThePaneQualifiedSecondaryChatTab() {
         let suite = "LaunchPaneReservationTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let paneKey = ChatRegistry.storageKey(for: "alpha", secondary: true)
         defaults.set(PaneContent.project("alpha").encoded,

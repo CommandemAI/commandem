@@ -19,7 +19,7 @@ final class ChatAutoContinueDefaultTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-autocontinue-default-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

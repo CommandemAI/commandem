@@ -44,7 +44,7 @@ type LimitInput struct {
 //     built from the project's effective policy (floor minus unsafe_allow
 //     lifts, plus user denies, ask folded to deny). It matches command NAMES
 //     and is best-effort: a wrapped command can evade it.
-//   - codex: `-s workspace-write` is the agent's own sandbox; an unattended
+//   - codex: `-s workspace-write` (with /tmp and $TMPDIR excluded) is the agent's own sandbox; an unattended
 //     run can never be raised to full access. Network blocking rests on
 //     codex's default and the user's codex config.
 //   - gemini: headless `-s` with auto-approve inside it; gemini's own sandbox.
@@ -95,7 +95,7 @@ func agentBounds(agent string, in LimitInput) []Limit {
 	case "claude":
 		return claudeBounds(in, mk)
 	case "codex":
-		note := "the adapter passes -s workspace-write; an unattended run is never raised to full access. This preview does not probe that the sandbox starts"
+		note := "the adapter passes -s workspace-write with /tmp and $TMPDIR excluded; an unattended run is never raised to full access. Git metadata is limited to a linked worktree's own gitdir, the object store and refs/heads (other branches' refs stay writable). This preview does not probe that the sandbox starts"
 		writes := Limit{Value: "workspace and git metadata only", EnforcedBy: AgentSandbox, Note: note}
 		if in.CodexExtraRoots != "" {
 			writes.Value = "workspace, git metadata and extra roots"

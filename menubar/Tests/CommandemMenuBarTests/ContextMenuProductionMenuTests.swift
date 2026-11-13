@@ -24,7 +24,7 @@ final class ContextMenuProductionMenuTests: XCTestCase {
     private func withTranscript(_ body: (NSTextView, UserDefaults) throws -> Void) throws {
         let _ = NSApplication.shared
         let suite = "context-menu-production-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let prior = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

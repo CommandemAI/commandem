@@ -38,7 +38,7 @@ final class ShowThinkingTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-show-thinking-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
     }
     override func tearDown() {
         defaults.removePersistentDomain(forName: suiteName)

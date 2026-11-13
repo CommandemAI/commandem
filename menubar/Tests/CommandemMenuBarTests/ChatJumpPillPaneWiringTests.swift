@@ -68,7 +68,7 @@ final class ChatJumpPillPaneWiringTests: XCTestCase {
             // via the env hatch both paths honor (both directions).
             setenv("COMMANDEM_APPKIT_CHAT", "1", 1)
             setenv("COMMANDEM_CHAT_LIST", "0", 1)
-            defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             previousDefaults = TestPrefsOverride.active
             TestPrefsOverride.active = defaults
             model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),

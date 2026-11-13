@@ -21,7 +21,7 @@ final class WorkbenchChatTests: XCTestCase {
         // `swift test` processes on the real, shared UserDefaults.standard
         // domain.
         let suiteName = "commandem-workbench-chat-test-\(UUID().uuidString)"
-        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        let isolatedDefaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = isolatedDefaults
         defer {
             TestPrefsOverride.active = nil

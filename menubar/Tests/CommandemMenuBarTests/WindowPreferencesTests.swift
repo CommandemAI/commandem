@@ -13,7 +13,7 @@ final class WindowPreferencesTests: XCTestCase {
 
     private func isolatedDefaults() -> (UserDefaults, String) {
         let name = "commandem.tests.window-preferences.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = ScratchDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
         return (defaults, name)
     }

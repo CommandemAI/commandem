@@ -80,9 +80,11 @@ enum ChatTabShortLabel {
                 name = text.isEmpty ? nil : legacyCaption(text)
             } else { name = nil }
             custom.append(name)
-            let normalizedAgent = normalize(input.agentLabel)
-            bases.append(legacyCaption(normalizedAgent.isEmpty ? "Chat" : normalizedAgent))
-            let rowTokens = name == nil
+            let localModel = input.agent == "local" && name == nil
+                ? localModelName(input.modelLabel, metrics: &metrics) : nil
+            let normalizedAgent = input.agent == "local" ? localModel ?? "Local (no model)" : normalize(input.agentLabel)
+            bases.append(legacyCaption(normalizedAgent.isEmpty ? "Chat" : normalizedAgent, isFile: input.agent == "local"))
+            let rowTokens = name == nil && input.agent != "local"
                 ? modelTokens(input.modelLabel, agentLabel: input.agentLabel, metrics: &metrics) : []
             tokens.append(rowTokens)
             if name == nil {
@@ -95,6 +97,7 @@ enum ChatTabShortLabel {
                 }
             }
         }
+        let customCounts = Dictionary(custom.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
         var used = Set(custom.compactMap { $0 })
         var ordinals = Ordinals()
         var result: [Label] = []
@@ -103,7 +106,13 @@ enum ChatTabShortLabel {
             metrics.inputVisits += 1
             let input = inputs[index]
             if let name = custom[index] {
-                result.append(Label(id: input.id, caption: name))
+                var caption = name
+                if (customCounts[name] ?? 0) > 1 {
+                    let base = appending(" · " + String(normalize(input.agentLabel).prefix(10)), to: name)
+                    caption = used.contains(base) ? (ordinals.take(for: base, used: used, metrics: &metrics) ?? base) : base
+                    used.insert(caption)
+                }
+                result.append(Label(id: input.id, caption: caption))
                 continue
             }
             let base = bases[index]
@@ -150,5 +159,17 @@ enum ChatTabShortLabel {
         return value.split { $0.isWhitespace || $0 == "-" || $0 == "_" || $0 == "/" }
             .map(String.init)
             .filter { !$0.isEmpty && $0.count <= 12 && $0.lowercased() != agent }
+    }
+
+    private static func localModelName(_ value: String?, metrics: inout Metrics) -> String? {
+        guard let value else { return nil }
+        let inspected = value.utf16.prefix(129).count
+        metrics.modelUTF16UnitsInspected += inspected
+        // One grapheme may contain thousands of combining scalars. Refuse
+        // before normalization or Character slicing, not after shaping it.
+        guard value.utf8.prefix(513).count <= 512 else { return nil }
+        if inspected == 129 { metrics.modelUTF16UnitsInspected += max(0, value.utf16.count - inspected) }
+        let model = normalize(value)
+        return model.isEmpty || model == "default" ? nil : model
     }
 }

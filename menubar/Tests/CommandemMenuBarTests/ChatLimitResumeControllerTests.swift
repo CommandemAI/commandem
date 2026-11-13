@@ -466,7 +466,7 @@ final class ChatLimitResumeControllerTests: XCTestCase {
 
     func testPreferencesDefaultOnAndOptOutPreservesCompleteTabNamespace() throws {
         let suite = "commandem-limit-resume-prefs-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let first = "Fixture\u{1}tab:1"
         let second = "Fixture\u{1}secondary\u{1}tab:1"

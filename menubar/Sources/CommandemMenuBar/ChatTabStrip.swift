@@ -106,6 +106,9 @@ struct ChatTabStrip: View {
         var shortTitle: String? = nil
         /// Persona tooltip lines (ChatTabPersonaMenu.chipDetail), nil = no persona.
         var personaDetail: String? = nil
+        var customCaption = false
+        var roleID: String? = nil
+        var localModelDetail: String? = nil
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
@@ -116,6 +119,9 @@ struct ChatTabStrip: View {
 
         var helpText: String {
             guard let filePath else {
+                if let localModelDetail {
+                    return (customCaption ? title + "\n" : "") + localModelDetail + (busy ? "\nWorking" : "")
+                }
                 let agentLabel = ChatAgentPrefs.label(agent)
                 var detail = title == agentLabel ? title : title + " (" + agentLabel + ")"
                 let hasModel = modelLabel.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
@@ -264,7 +270,8 @@ struct ChatTabStrip: View {
                       effort: (Int) -> String = { _ in "default" },
                       personaDetail: (Int) -> String? = { _ in nil },
                       label: (Int, String) -> String = { _, fallback in fallback },
-                      name: ((Int) -> ChatTabShortLabel.Name)? = nil) -> [Item] {
+                      name: ((Int) -> ChatTabShortLabel.Name)? = nil,
+                      roleID: (Int) -> String? = { _ in nil }) -> [Item] {
         var chatNumber = 0
         var names: [ChatTabShortLabel.Name?] = []
         var items = ids.map { id in
@@ -279,11 +286,16 @@ struct ChatTabStrip: View {
             if case let .custom(raw)? = explicitName,
                raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { explicitName = .automatic }
             names.append(explicitName)
+            let provider = agent(id)
+            let model = modelLabel(id)
+            let local = provider == "local" ? LocalModelTabCache.shared.identity(configured: model ?? "default") : nil
             let title: String
             if case let .custom(raw)? = explicitName { title = raw }
-            else { title = label(id, fallback) }
-            return Item(id: id, title: title, agent: agent(id), busy: busy(id),
-                        modelLabel: modelLabel(id), effort: effort(id), personaDetail: personaDetail(id))
+            else { title = local?.title ?? label(id, fallback) }
+            return Item(id: id, title: title, agent: provider, busy: busy(id),
+                        modelLabel: local == nil ? model : local?.model, effort: effort(id), personaDetail: personaDetail(id),
+                        customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id),
+                        localModelDetail: local?.tooltip)
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in
@@ -300,6 +312,9 @@ struct ChatTabStrip: View {
     /// version components actually present in the id may appear in the short
     /// caption; the alias-version table is not a session-resolution source.
     static func modelCaption(agent: String, configured: String, reported: String = "") -> String {
+        if agent == "local" {
+            return LocalModelTabCache.shared.identity(configured: configured, reported: reported).model ?? ""
+        }
         let reported = reported.trimmingCharacters(in: .whitespacesAndNewlines)
         let model = reported.isEmpty ? configured.trimmingCharacters(in: .whitespacesAndNewlines) : reported
         if let caption = versionedModelCaption(agent: agent, model: model) { return caption }
