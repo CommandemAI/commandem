@@ -34,6 +34,48 @@ enum FallbackScrollConverge {
     /// composer's typing-perf budgets.
     static let reassertDelays: [TimeInterval] = [0, 0.016, 0.05, 0.12, 0.25, 0.4]
 
+    // Passive, content-free observation of the EXISTING bounded schedule. The
+    // receiver is installed only by an owned native test; no timers or layout.
+    #if DEBUG
+    nonisolated(unsafe) static var observerForTesting: (([String: Any]) -> Void)?
+    #endif
+
+    static func observationID() -> String? {
+        #if DEBUG
+        return observerForTesting == nil ? nil : UUID().uuidString
+        #else
+        return nil
+        #endif
+    }
+
+    static func observe(_ phase: String, id: String?, handle: FallbackScrollHandle,
+                        permitted: Bool? = nil, delay: TimeInterval? = nil) {
+        #if DEBUG
+        guard let id, let receiver = observerForTesting else { return }
+        func rect(_ r: NSRect) -> [String: Double] {
+            ["x": Double(r.minX), "y": Double(r.minY),
+             "w": Double(r.width), "h": Double(r.height)]
+        }
+        var event: [String: Any] = ["phase": phase, "route": id,
+            "uptime": ProcessInfo.processInfo.systemUptime]
+        if let permitted { event["permitted"] = permitted }
+        if let delay { event["delay"] = delay }
+        event["scroll_resolved"] = handle.scroll != nil
+        if let scroll = handle.scroll {
+            event["scroll_identity"] = String(describing: ObjectIdentifier(scroll))
+            event["clip"] = rect(scroll.contentView.bounds)
+            event["scroll_attached"] = scroll.window != nil
+            event["backing_scale"] = Double(scroll.window?.backingScaleFactor ?? 0)
+            if let doc = scroll.documentView {
+                event["document_identity"] = String(describing: ObjectIdentifier(doc))
+                event["document_bounds"] = rect(doc.bounds)
+                event["document_frame"] = rect(doc.frame)
+            }
+        }
+        receiver(event)
+        #endif
+    }
+
     static func isAtBottom(_ scroll: NSScrollView, slack: CGFloat = 24) -> Bool {
         guard let doc = scroll.documentView else { return true }
         return scroll.contentView.bounds.maxY >= doc.bounds.height - slack
@@ -60,11 +102,16 @@ enum FallbackScrollConverge {
     /// switched to Never mid-flight cancels the remaining passes instead of
     /// forcing a follow after the switch (the task 2 delivery-time contract
     /// `DeferredChatFollow` already holds for the plain scrollTo calls).
-    static func schedule(_ handle: FallbackScrollHandle, isDeliverable: @escaping () -> Bool) {
+    static func schedule(_ handle: FallbackScrollHandle, observationID: String? = nil,
+                         isDeliverable: @escaping () -> Bool) {
+        observe("schedule", id: observationID, handle: handle)
         for delay in reassertDelays {
             let fire = {
-                guard isDeliverable(), let scroll = handle.scroll else { return }
+                let permitted = isDeliverable()
+                observe("pass_before", id: observationID, handle: handle, permitted: permitted, delay: delay)
+                guard permitted, let scroll = handle.scroll else { return }
                 reassertPass(scroll)
+                observe("pass_after", id: observationID, handle: handle, permitted: true, delay: delay)
             }
             if delay == 0 {
                 fire()

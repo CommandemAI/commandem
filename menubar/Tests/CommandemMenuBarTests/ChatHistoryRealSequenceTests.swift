@@ -78,7 +78,39 @@ final class ChatHistoryRealSequenceTests: XCTestCase {
         XCTAssertEqual(source, before, "Folding is a display projection and never rewrites source records")
     }
 
+    /// The shipped counterpart of the test below: the interleaved reasoning group expands IN PLACE, once,
+    /// markers stripped, without expanding the tool noise around it, and the reader link still names the
+    /// whole bounded part.
+    func testShippedInterleavedReasoningExpandsInPlaceOnceWithoutToolNoise() throws {
+        let source = try messages()
+        let head = source[4].id
+        let built = TranscriptDoc.buildWithRanges(source, style: style, newMarker: nil,
+            policy: .init(canRetry: false, expanded: [], expandedTools: [], expandedRuns: [head]))
+        let text = built.text.string
+        XCTAssertEqual(occurrences("Saved reasoning \u{00B7}", in: text), 1, text)
+        XCTAssertFalse(text.contains("Tool call:"), "Reasoning expansion does not also expand tool noise")
+        XCTAssertFalse(text.contains("**"))
+        XCTAssertFalse(text.contains("Reasoning text unavailable"), "expanded reasoning never prints the unavailable placeholder")
+        let firstReadable = try XCTUnwrap(reasoning.first { !source[$0].text.isEmpty })
+        let firstLine = try XCTUnwrap(TranscriptDoc.thinkLines(source[firstReadable]).first)
+        XCTAssertEqual(occurrences(firstLine, in: text), 1, "the first readable record shows inline exactly once")
+        for index in reasoning { XCTAssertNotNil(built.ranges[source[index].id], "every member maps to the block") }
+        var reader: [UUID] = []
+        built.text.enumerateAttribute(.link, in: NSRange(location: 0, length: built.text.length)) { value, _, _ in
+            if let url = value as? URL, let hit = TranscriptDoc.parseLink(url), hit.action == "toolrunwindow" { reader.append(hit.id) }
+        }
+        XCTAssertEqual(reader, [head], "one reader link, for this run")
+        let detailRows = try XCTUnwrap(TranscriptDoc.savedRunDetailsMessages(head, messages: source, newMarker: nil))
+        XCTAssertEqual(detailRows.map(\.id), Array(source[2..<23]).map(\.id), "the reader still gets the whole bounded part")
+        XCTAssertTrue(text.contains(source[1].text))
+        XCTAssertTrue(text.contains(source[23].text))
+        XCTAssertNotNil(ChatHistoryViewport.sealNativeBody(built.text), "the expanded document seals")
+    }
+
     func testInterleavedGroupDetailsRetainEachReadableSourceOnce() throws {
+        // Pins the LEGACY look (owner decision 2026-11-13: saved runs expand in place, live thinking is a
+        // timeline). The window route and the old thinking groups remain under HarnessLookSwitch.think == .today.
+        HarnessLookSwitch.think = .today; defer { HarnessLookSwitch.think = .shipped }
         let source = try messages()
         let built = TranscriptDoc.buildWithRanges(source, style: style, newMarker: nil,
             policy: .init(canRetry: false, expanded: [], expandedTools: [], expandedRuns: [source[4].id]))

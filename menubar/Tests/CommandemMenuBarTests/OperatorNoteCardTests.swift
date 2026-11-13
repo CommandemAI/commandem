@@ -5,6 +5,11 @@ import XCTest
 
 @MainActor
 final class OperatorNoteCardTests: XCTestCase {
+    // These tests pin the LEGACY note card; the shipped look (rounded Dispatch, owner decision 2026-11-13)
+    // is covered by NoteThinkLookVariantTests.
+    override func setUp() { super.setUp(); HarnessLookSwitch.note = .today }
+    override func tearDown() { HarnessLookSwitch.note = .shipped; super.tearDown() }
+
     private let marker = ChatAutomaticReason.operatorNote.wirePrefix
     private var style: TranscriptDoc.Style { .init(bodySize: 13, designName: "System") }
     private let addr = "codex@8a60477f-1111-2222-3333-444455556666"

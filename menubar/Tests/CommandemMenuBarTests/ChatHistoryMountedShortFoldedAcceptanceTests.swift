@@ -18,6 +18,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         let chat: CommandemChat
         let project: String
         let history: ChatHistoryPresentation
+        var menuRoutes: ChatHistoryContextMenu.Routes? = nil
         var body: some View {
             ChatTranscriptView(project: project, chat: chat, bubbleColorName: "Blue",
                 fontDesignName: "System", fontSizeName: "Default", showAllHistory: false,
@@ -26,6 +27,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                     copyToComposer: { _ in }, resend: { _ in }, retry: {},
                     toggleTool: { _ in }, openFile: { _ in }),
                 history: history, navigation: history.navigation)
+                .environment(\.chatHistoryContextMenuRoutes, menuRoutes)
         }
     }
     private struct Native {
@@ -222,9 +224,11 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         var observer: NSObjectProtocol?
         var captureRoot: URL?
         var captureFacts: [[String: Any]] = []
+        var latestFollowEvents: [[String: Any]] = []
+        var latestFollowOverflow = false
         var facts: [String: Any] = ["route": "explicit_source_action_not_wheel",
                                   "wheel_route": "UNQUALIFIED", "active_find_ui": "UNQUALIFIED"]
-        init(root: URL, defaults: UserDefaults, wrongSession: Bool) throws {
+        init(root: URL, defaults: UserDefaults, wrongSession: Bool, scopedContextMenu: Bool = false) throws {
             self.root = root
             executable = root.appendingPathComponent("fake-commandem")
             calls = root.appendingPathComponent("calls")
@@ -297,7 +301,16 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                 return ChatHistoryMountedShortFoldedAcceptanceTests.sha(data) == self.scriptDigest
             })
             history.configure(chat: chat, project: project)
-            host.rootView = AnyView(Root(chat: chat, project: project, history: history).defaultAppStorage(defaults))
+            // Supply only the pane's captured scope. The test supplies NO
+            // Latest callback: ChatTranscriptView adds its real proxy-owned
+            // jumpToLatest through historyMenuRoutes(...).withLatest.
+            let scopedChat = chat, scopedProject = project, scopedGeneration = chat.generation
+            let baseRoutes: ChatHistoryContextMenu.Routes? = scopedContextMenu ? .init(
+                scope: .init(chat: ObjectIdentifier(scopedChat), project: scopedProject, generation: scopedGeneration),
+                isCurrent: { [weak scopedChat] in
+                    scopedChat?.generation == scopedGeneration && scopedChat?.registryProject == scopedProject
+                }, find: nil) : nil
+            host.rootView = AnyView(Root(chat: chat, project: project, history: history, menuRoutes: baseRoutes).defaultAppStorage(defaults))
             window.contentView = host
             window.setIsVisible(true)
             host.layoutSubtreeIfNeeded()
@@ -438,7 +451,8 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         return result
     }
 
-    private func withFixture(wrongSession: Bool = false, _ body: (Fixture) throws -> Void) throws {
+    private func withFixture(wrongSession: Bool = false, scopedContextMenu: Bool = false,
+                             _ body: (Fixture) throws -> Void) throws {
         try need(TestPrefsOverride.active == nil && !AutoScrollLiveProbe.enabled && !ChatTrace.enabled
             && InteractionEventJournal.pathOverride == nil && HistoryPageCapture.Admission.shared.activeCount == 0,
             "fresh private XCTest overrides/capture pool required")
@@ -577,7 +591,8 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
             if let data = try? JSONSerialization.data(withJSONObject: cleanup, options: [.sortedKeys]),
                let line = String(data: data, encoding: .utf8) { print("MOUNTED_SHORT_FOLDED_CLEANUP " + line) }
         }
-        let f = try Fixture(root: root, defaults: defaults, wrongSession: wrongSession); fixture = f
+        let f = try Fixture(root: root, defaults: defaults, wrongSession: wrongSession,
+            scopedContextMenu: scopedContextMenu); fixture = f
         f.facts["setup_phase"] = "body_entry"
         do { try body(f); completed = true }
         catch {
@@ -772,6 +787,116 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                     "actual_id_count": owner?.historyMessageIDs.count ?? 0,
                     "source_publication": source.map { String($0.publication) } ?? "missing"])
             }
+            // Failure-only bounded census: distinguish an absent native host
+            // from a hosted document outside the LazyVStack viewport. Read no
+            // text, source IDs, owner data, pixels or layout/proof operations.
+            func finite(_ value: CGFloat) -> Any { value.isFinite ? Double(value) as Any : NSNull() }
+            func geometry(_ value: NSRect) -> [String: Any] {
+                ["x": finite(value.minX), "y": finite(value.minY),
+                 "width": finite(value.width), "height": finite(value.height)]
+            }
+            var queue: [NSView] = [f.host], next = 0, visited = 0
+            var censusOverflow = false, textOverflow = false
+            var textCount = 0, nativeCensus: [[String: Any]] = []
+            var scrollCount = 0, clipCount = 0
+            var scrollCensus: [[String: Any]] = [], clipCensus: [[String: Any]] = []
+            while next < queue.count, visited < 512 {
+                let view = queue[next]; next += 1; visited += 1
+                let children = view.subviews
+                let room = max(0, 512 - queue.count)
+                if children.count > room { censusOverflow = true }
+                queue.append(contentsOf: children.prefix(room))
+                if let scroll = view as? NSScrollView {
+                    scrollCount += 1
+                    if scrollCensus.count < 4 {
+                        let clip = scroll.contentView, document = scroll.documentView
+                        var row: [String: Any] = ["class": String(reflecting: type(of: scroll)),
+                            "scroll_identity": String(describing: ObjectIdentifier(scroll)),
+                            "owned_window": scroll.window === f.window, "frame": geometry(scroll.frame),
+                            "bounds": geometry(scroll.bounds), "clip_bounds": geometry(clip.bounds),
+                            "clip_frame": geometry(clip.frame), "clip_flipped": clip.isFlipped,
+                            "clip_in_host": geometry(clip.convert(clip.bounds, to: f.host)),
+                            "has_vertical_scroller": scroll.hasVerticalScroller,
+                            "has_horizontal_scroller": scroll.hasHorizontalScroller]
+                        if let document {
+                            let maximumY = max(document.bounds.minY, document.bounds.maxY - clip.bounds.height)
+                            row["document_identity"] = String(describing: ObjectIdentifier(document))
+                            row["document_class"] = String(reflecting: type(of: document))
+                            row["document_frame"] = geometry(document.frame)
+                            row["document_bounds"] = geometry(document.bounds)
+                            row["document_visible_rect"] = geometry(document.visibleRect)
+                            row["document_visible_empty"] = document.visibleRect.isEmpty
+                            row["document_flipped"] = document.isFlipped
+                            row["clip_valid_min_y"] = finite(document.bounds.minY)
+                            row["clip_valid_max_y"] = finite(maximumY)
+                            row["clip_origin_out_of_document_range"] = clip.bounds.minY < document.bounds.minY - 0.5
+                                || clip.bounds.minY > maximumY + 0.5
+                            let parts = document.subviews
+                            row["document_child_count"] = parts.count
+                            row["document_children_overflow"] = parts.count > 8
+                            row["document_children"] = parts.prefix(8).map { part -> [String: Any] in
+                                ["class": String(reflecting: type(of: part)), "frame": geometry(part.frame),
+                                 "bounds": geometry(part.bounds), "visible_rect": geometry(part.visibleRect),
+                                 "hidden": part.isHiddenOrHasHiddenAncestor, "children": part.subviews.count]
+                            }
+                        }
+                        scrollCensus.append(row)
+                    }
+                }
+                if let clip = view as? NSClipView {
+                    clipCount += 1
+                    if clipCensus.count < 4 {
+                        clipCensus.append(["class": String(reflecting: type(of: clip)),
+                            "owned_window": clip.window === f.window, "frame": geometry(clip.frame),
+                            "bounds": geometry(clip.bounds), "visible_rect": geometry(clip.visibleRect),
+                            "document_class": clip.documentView.map { String(reflecting: type(of: $0)) } ?? "nil",
+                            "document_bounds": clip.documentView.map { geometry($0.bounds) } ?? [:]])
+                    }
+                }
+                guard let text = view as? NSTextView else { continue }
+                textCount += 1
+                guard nativeCensus.count < 8 else { textOverflow = true; continue }
+                let scroll = text.enclosingScrollView
+                let rectInHost = text.convert(text.bounds, to: f.host)
+                let visible = text.visibleRect
+                var row: [String: Any] = [
+                    "view_class": String(reflecting: type(of: text)),
+                    "owner_class": text.delegate.map { String(reflecting: type(of: $0)) } ?? "nil",
+                    "is_history_mount": text is TranscriptDocView.HistoryMountTextView,
+                    "owned_window": text.window === f.window,
+                    "has_superview": text.superview != nil,
+                    "hidden": text.isHiddenOrHasHiddenAncestor,
+                    "storage_utf16_count": text.textStorage?.length ?? -1,
+                    "frame_in_host": geometry(rectInHost), "bounds": geometry(text.bounds),
+                    "visible_rect": geometry(visible), "visible_rect_nonempty": !visible.isEmpty,
+                    "enclosing_scroll": scroll != nil]
+                if let scroll {
+                    row["clip_bounds"] = geometry(scroll.contentView.bounds)
+                    row["document_bounds"] = scroll.documentView.map { geometry($0.bounds) } ?? [:]
+                    row["clip_in_host"] = geometry(scroll.contentView.convert(scroll.contentView.bounds, to: f.host))
+                }
+                if let owner = text.delegate as? TranscriptDocView.Coordinator {
+                    row["history_viewport_matches"] = owner.historyViewport === f.history.viewport
+                    row["dismantled"] = owner.dismantled
+                    row["installed_source_count"] = owner.historyMessageIDs.count
+                    row["source_installation_present"] = owner.sourceProjectionInstallation != nil
+                    row["bootstrap_receipt_present"] = owner.nativeInstallation != nil
+                }
+                nativeCensus.append(row)
+            }
+            if next < queue.count { censusOverflow = true }
+            let latest = ChatTranscriptView.displayedMessages(messages: f.chat.messages, showAll: false)
+            let hostCensus: [String: Any] = ["visited_view_count": visited, "view_limit": 512,
+                "view_overflow": censusOverflow, "text_count_within_view_bound": textCount,
+                "text_limit": 8, "text_overflow": textOverflow, "texts": nativeCensus,
+                "scroll_count": scrollCount, "scroll_limit": 4, "scroll_overflow": scrollCount > 4, "scrolls": scrollCensus,
+                "clip_count": clipCount, "clip_limit": 4, "clip_overflow": clipCount > 4, "clips": clipCensus,
+                "host_frame": geometry(f.host.frame), "host_bounds": geometry(f.host.bounds),
+                "owned_window_frame": geometry(f.window.frame), "owned_window_visible": f.window.isVisible,
+                "owned_window_key": f.window.isKeyWindow, "owned_window_main": f.window.isMainWindow,
+                "latest_message_count": latest.count,
+                "latest_settled_count": ChatTranscriptView.settledSplit(latest),
+                "retained_viewport_boundary": f.history.viewport.passiveNativeBoundaryForTesting()]
             let observation: [String: Any] = ["reading_latched": reading, "reading_current": current,
                 "reading_latch_matches": current == reading, "observed_reading_states": observedReadingStates,
                 "reading_trace_overflow": readingTraceOverflow, "batch_required": reading,
@@ -780,7 +905,11 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                 "history_publication": String(publication),
                 "viewport_publication": currentToken.map { String($0.publication) } ?? "missing",
                 "expected_id_count": exactIDs.count, "native_candidate_count": texts.count,
-                "native_candidate_overflow": texts.count > 4, "native_candidates": nativeClauses]
+                "native_candidate_overflow": texts.count > 4, "native_candidates": nativeClauses,
+                "bounded_host_census": hostCensus,
+                "latest_follow_events": f.latestFollowEvents,
+                "latest_follow_event_limit": 96,
+                "latest_follow_overflow": f.latestFollowOverflow]
             f.facts["current_native_wait_timeout"] = observation
             return observation
         }
@@ -996,7 +1125,32 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         return n
     }
 
+    /// Passive receiver around the exact source transition, not fixture setup:
+    /// a fresh96-event budget keeps initial paint from hiding later deliveries.
+    private func observeLatestFollow(_ f: Fixture, path: String) -> () -> Void {
+        #if DEBUG
+        let previous = FallbackScrollConverge.observerForTesting
+        f.latestFollowEvents = []; f.latestFollowOverflow = false
+        f.facts["latest_follow_path"] = path
+        FallbackScrollConverge.observerForTesting = { [weak f] event in
+            guard let f else { return }
+            if f.latestFollowEvents.count < 96 { f.latestFollowEvents.append(event) }
+            else { f.latestFollowOverflow = true }
+        }
+        return {
+            FallbackScrollConverge.observerForTesting = previous
+            f.facts["latest_follow_events"] = f.latestFollowEvents
+            f.facts["latest_follow_event_limit"] = 96
+            f.facts["latest_follow_overflow"] = f.latestFollowOverflow
+        }
+        #else
+        return {}
+        #endif
+    }
+
     private func ownedBottomToLatest(_ f: Fixture, native n: Native) throws {
+        let finishFollowTrace = observeLatestFollow(f, path: "actual_owned_bottom")
+        defer { finishFollowTrace() }
         let clip = n.scroll.contentView, document = n.document
         try need(clip.postsBoundsChangedNotifications, "real owned clip already posts native bounds notifications")
         let notices = BoundsNoticeCount()
@@ -1131,6 +1285,8 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
                 && f.history.viewport.currentToken?.publication == 1,
                 "actual older writer must be publication1 with22 installed source IDs")
             let staleRebuild = try XCTUnwrap(older.owner.rebuild)
+            let finishFollowTrace = observeLatestFollow(f, path: "retained_older_before_direct_latest")
+            defer { finishFollowTrace() }
             f.facts["explicit_latest_source_action"] = true
             f.history.jumpLatest()
             let latest = try latestNative(f)
@@ -1412,9 +1568,80 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         }
     }
 
+    /// Opposed receiving control: invoke the exact shipped proxy-owned Latest
+    /// route retained by the actual reading native view. No scroll setup, menu
+    /// replica, owner input, activation or direct history.jumpLatest call.
+    func testActualNativeContextMenuLatestRouteRestoresMountedLatestAfterReadingShrink() throws {
+        try withFixture(scopedContextMenu: true) { f in
+            let (reading, _, _) = try loadedOlderForReserve(f)
+            let routes = try XCTUnwrap(reading.text.chatHistoryContextMenuRoutes,
+                "INSTRUMENT_INVALID: actual native view must retain the shipped menu route")
+            let state = routes.snapshot()
+            try need(state.isCurrent && state.canGoToLatest && routes.scope.chat == ObjectIdentifier(f.chat)
+                && routes.scope.project == f.project && routes.scope.generation == f.chat.generation,
+                "actual proxy-owned Latest route belongs to this exact fixture")
+            try need(!f.window.isKeyWindow && !f.window.isMainWindow, "owned source action never activates a window")
+            let finishFollowTrace = observeLatestFollow(f, path: "actual_context_menu")
+            defer { finishFollowTrace() }
+            f.facts["latest_source_action_route"] = "actualNative.chatHistoryContextMenuRoutes.goToLatest"
+            routes.perform(.goToLatest)
+            _ = try latestNative(f) // unchanged exact native prefix/source/zero-reserve acceptance
+            try assertWitness(f) // still exactly the original one bounded source page
+            try need(!f.window.isKeyWindow && !f.window.isMainWindow, "source action preserves nonkey/nonmain posture")
+            f.facts["actual_proxy_latest_route_received"] = true
+        }
+    }
+
+    /// These receiving controls prove the native convergence port independently
+    /// of whether SwiftUI's proxy happens to realize the latest document.
+    func testDirectReadingExitFollowRetainsTheActualOwnedScrollHandle() throws {
+        try assertReadingExitNativeHandle(contextMenu: false)
+    }
+
+    func testContextMenuReadingExitFollowRetainsTheActualOwnedScrollHandle() throws {
+        try assertReadingExitNativeHandle(contextMenu: true)
+    }
+
+    private func assertReadingExitNativeHandle(contextMenu: Bool) throws {
+        try withFixture(scopedContextMenu: contextMenu) { f in
+            let (reading, _, _) = try loadedOlderForReserve(f)
+            let expectedScroll = String(describing: ObjectIdentifier(reading.scroll))
+            let finishFollowTrace = observeLatestFollow(f,
+                path: contextMenu ? "context_menu_exit_native_handle" : "direct_exit_native_handle")
+            defer { finishFollowTrace() }
+            if contextMenu {
+                let routes = try XCTUnwrap(reading.text.chatHistoryContextMenuRoutes,
+                    "INSTRUMENT_INVALID: actual native view must retain shipped route")
+                let state = routes.snapshot()
+                try need(state.isCurrent && state.canGoToLatest
+                    && routes.scope.chat == ObjectIdentifier(f.chat)
+                    && routes.scope.project == f.project && routes.scope.generation == f.chat.generation,
+                    "actual proxy-owned Latest route belongs to this exact fixture")
+                routes.perform(.goToLatest)
+            } else {
+                f.history.jumpLatest() // same shipped direct controller route
+            }
+            try wait("actual reading-exit reassert request") {
+                f.latestFollowEvents.contains { ($0["phase"] as? String) == "reassert_requested" }
+            }
+            let requested = try XCTUnwrap(f.latestFollowEvents.first {
+                ($0["phase"] as? String) == "reassert_requested"
+            })
+            XCTAssertFalse(f.latestFollowOverflow, "INSTRUMENT_INVALID: bounded follow observation overflow")
+            XCTAssertEqual(requested["scroll_resolved"] as? Bool, true,
+                "reading exit must retain its real native convergence port before the lazy bottom realizes")
+            XCTAssertEqual(requested["scroll_identity"] as? String, expectedScroll,
+                "the retained port belongs to this exact owned scroll, not another pane")
+            XCTAssertEqual(requested["scroll_attached"] as? Bool, true,
+                "the native port is still attached to the owned window")
+        }
+    }
+
     func testExplicitLatestClearsReadingReserveAndNativeBlankTail() throws {
         try withFixture { f in
             _ = try loadedOlderForReserve(f)
+            let finishFollowTrace = observeLatestFollow(f, path: "direct_explicit_latest")
+            defer { finishFollowTrace() }
             f.facts["explicit_latest_source_action"] = true
             f.history.jumpLatest() // actual existing explicit action; no click/HID claim
             _ = try latestNative(f)

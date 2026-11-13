@@ -456,7 +456,11 @@ final class ChatHistoryPresentation {
                       snapshot.evidence.currentIDs == view.window.currentIDs,
                       snapshot.evidence.anchorID == view.window.anchorID else { return false }
                 do { try self.viewport.preparePublication(snapshot, nextIDs: ids, nextPublication: serial); return true }
-                catch { return false }
+                catch {
+                    // Name the native refusal (it used to vanish into `false`).
+                    ChatHistoryPaging.noteStatus("prepareRefused=\(error)")
+                    return false
+                }
             }, finishIntent: { [weak self] in if self?.controllerID == id { self?.viewport.finishIntent() } },
             invalidateNavigation: { [weak self] in if self?.controllerID == id { self?.viewport.invalidateNavigation() } })
         controller = value

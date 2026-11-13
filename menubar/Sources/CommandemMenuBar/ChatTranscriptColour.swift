@@ -27,9 +27,16 @@ extension TranscriptDoc {
             }
             return out
         }
+        // Each token ink is re-solved against the card it actually sits on (the washed card at Balanced
+        // and Vivid), once per token per block.
+        let card = palette.codeCardFill(style.colour)
+        var solved: [TranscriptPalette.Token: NSColor] = [:]
         for run in SyntaxHighlight.tokenRuns(code: src, language: language) {
             guard NSMaxRange(run.range) <= out.length else { continue }
-            out.addAttribute(.foregroundColor, value: palette.color(syntaxToken(run.token)), range: run.range)
+            let token = syntaxToken(run.token)
+            let ink = solved[token] ?? legible(palette.color(token), on: card)
+            solved[token] = ink
+            out.addAttribute(.foregroundColor, value: ink, range: run.range)
         }
         return out
     }
@@ -119,6 +126,31 @@ enum ToolFamily: Equatable {
         case .change: return .toolChange
         case .act: return .toolAct
         case .other: return nil
+        }
+    }
+
+    /// The whole collapsed row for an agent start: `Started agent: <description> (<type>)` from the call's
+    /// arguments, never the raw JSON, at every colour level (owner wording, 2026-11-13). Missing fields
+    /// degrade (description only, type only) and a call with neither shows the tool name. nil for any
+    /// other tool. One formatter for the settled document and the live row, so both say the same thing.
+    static let agentStartVerb = "Started"
+    static let agentSummaryCap = 110
+    static func agentSummary(name: String, input: String) -> String? {
+        guard name == "Task" || name == "Agent" else { return nil }
+        var description = "", type = ""
+        if let data = input.data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            description = (object["description"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            type = (object["subagent_type"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        description = description.replacingOccurrences(of: "\n", with: " ")
+        if description.count > agentSummaryCap { description = String(description.prefix(agentSummaryCap)) + "\u{2026}" }
+        if type.count > 40 { type = String(type.prefix(40)) + "\u{2026}" }
+        switch (description.isEmpty, type.isEmpty) {
+        case (false, false): return "\(agentStartVerb) agent: \(description) (\(type))"
+        case (false, true): return "\(agentStartVerb) agent: \(description)"
+        case (true, false): return "\(agentStartVerb) agent (\(type))"
+        case (true, true): return name
         }
     }
 

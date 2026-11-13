@@ -157,6 +157,51 @@ struct OperatorNoteCard: Equatable {
     }
 }
 
+extension OperatorNoteCard {
+    /// Copy uses the readable note body and suggestions; input wire bytes stay unchanged.
+    static func readableCopy(_ m: CommandemChat.ChatMessage) -> String {
+        guard let card = card(for: m) else { return m.text }
+        return card.suggestedReplies.isEmpty ? card.message
+            : card.message + "\n\nSuggested replies: " + card.suggestedReplies.joined(separator: " \u{00B7} ")
+    }
+
+    /// The link actions a note card's buttons carry.
+    static let actionNames: Set<String> = ["notereply", "notecopy", "notetab"]
+
+    /// Runs one note action. ONE implementation for every renderer that draws the card (the settled
+    /// document, the live tail's fragment host, the AppKit transcript): before this only the opt-in AppKit
+    /// transcript handled them, so in the default renderer a Reply click fell through to the OS as an
+    /// unopenable `commandem-msg://` URL. False means the action did not apply (never "leak the link").
+    @discardableResult
+    static func perform(_ action: String, message m: CommandemChat.ChatMessage, actions: ChatRowActions) -> Bool {
+        switch action {
+        case "notereply":
+            // Prefill the composer (never auto-send), in FRONT of anything already typed: a plain load
+            // replaced a draft in progress (re-audit 2026-11-13). Fixtures without a prefix sink load it.
+            guard let card = card(for: m), card.replyCommand != nil else { return false }
+            if let prefix = actions.prefixComposer {
+                prefix(card.replyDraft)
+            } else {
+                actions.copyToComposer(card.replyDraft)
+            }
+            return true
+        case "notecopy":
+            guard let card = card(for: m), let command = card.replyCommand else { return false }
+            NSPasteboard.general.clearContents()
+            return NSPasteboard.general.setString(command, forType: .string)
+        case "notetab":
+            // Resolved at click time: only a tab that is open right now.
+            // Link clicks arrive on the main thread (the same assumption the AppKit transcript makes).
+            guard let tab = MainActor.assumeIsolated({ OperatorNoteSender.resolve(for: m)?.tab }),
+                  let open = actions.openSenderTab else { return false }
+            open(tab)
+            return true
+        default:
+            return false
+        }
+    }
+}
+
 extension TranscriptDoc {
     /// The card as ONE attributed run set inside the document (no composed
     /// rows). Header line, wrapped plain-text body (folded past the same
@@ -165,6 +210,9 @@ extension TranscriptDoc {
     static func operatorNoteFragment(_ card: OperatorNoteCard, m: CommandemChat.ChatMessage,
                                      style: Style, grouped: Bool, expanded: Bool,
                                      now: Date = Date()) -> NSAttributedString {
+        if style.noteLook != .today {
+            return noteVariantFragment(card, m: m, style: style, grouped: grouped, expanded: expanded, now: now)
+        }
         let out = NSMutableAttributedString()
         let headPara = para(before: grouped ? 8 : 16, spacing: 7)
         let small = NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold)
@@ -173,9 +221,7 @@ extension TranscriptDoc {
         let side = OperatorNoteAvatar.cardSide
         let (sender, avatarImage) = OperatorNoteSender.forRender(card: card, px: side)
         if let avatarImage {
-            let avatar = NSTextAttachment()
-            avatar.image = avatarImage
-            avatar.bounds = CGRect(x: 0, y: -(side * 0.31), width: side, height: side)
+            let avatar = NoteAvatarAttachment(image: avatarImage, side: side, baseline: -(side * 0.31))
             let avatarRun = NSMutableAttributedString(attachment: avatar)
             avatarRun.addAttribute(.paragraphStyle, value: headPara, range: NSRange(location: 0, length: avatarRun.length))
             out.append(avatarRun)
