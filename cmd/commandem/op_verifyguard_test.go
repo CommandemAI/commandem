@@ -53,8 +53,14 @@ func TestOpVerifierGuardRetainsSuitePassAndBlocksDependent(t *testing.T) {
 			t.Fatalf("lost current-schema two-stage record: %+v", stored)
 		}
 		stage := stored.Stages[0]
-		if stage.Integration == nil || stage.Integration.Status != "awaiting_review" || len(stage.Integration.LaneVerdicts) != 1 || !stage.Integration.LaneVerdicts[0].Eligible || len(stage.Integration.SuiteRuns) != 1 {
-			t.Fatalf("scanner refusal obscured otherwise-eligible gate evidence: %+v", stage)
+		if stage.Integration == nil || stage.Integration.Status != "awaiting_review" || len(stage.Integration.LaneVerdicts) != 1 || len(stage.Integration.SuiteRuns) != 1 {
+			t.Fatalf("scanner refusal obscured the gate evidence: %+v", stage)
+		}
+		// Since the verifier (VR4) the lane's own verdict already reads tampered
+		// when its branch edits a pre-existing Go test (verifyguard severe); the
+		// stack-level scanner below still reports the same signal separately.
+		if lv := stage.Integration.LaneVerdicts[0]; lv.Eligible || !strings.Contains(lv.Reason, "tampered") {
+			t.Fatalf("a lane that edits a pre-existing verifier test must read tampered: %+v", lv)
 		}
 		suite := stage.Integration.SuiteRuns[0]
 		if !suite.Passed || suite.Command != "true" || suite.VerifyGuard == nil || suite.VerifyGuard.Error != "" {

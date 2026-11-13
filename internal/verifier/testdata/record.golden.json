@@ -1,6 +1,7 @@
 {
   "arms": [
     {
+      "behavioral_reject": true,
       "commit": "<sha>",
       "duration_ms": 0,
       "exit_code": 1,
