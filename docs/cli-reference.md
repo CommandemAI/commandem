@@ -211,7 +211,7 @@ Unified review inbox: ONE urgency-ranked list of everything fleet-wide that need
 | `--kind` | Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict. |
 | `--next` | Navigation only: print the next item waiting on you, in Home order, as "2 of 7: why". --json adds every row, per-source status (a failed source is named, never read as empty) and muted_count. Nothing is approved, dismissed or run. |
 | `--no-prs` | Skip the GitHub PR fan-out (no network; approvals + runs only). |
-| `--since` | Recency window for finished runs (Go duration; default 48h). |
+| `--since` | Recency window before the journal cut-over and for successful runs/notifications (Go duration; default 48h); post-cut-over failures wait for confirmed acknowledgment. |
 | `--swarm` | Filter to one swarm's runs/items; id, id prefix or name. |
 
 ### `commandem limits [test|set] [<project>]`
@@ -1149,11 +1149,19 @@ Inspect the cross-project experiment lifecycle ledger or statistical results wit
 
 | flag | meaning |
 |---|---|
+| `--ack-missing` | With --seal: acknowledge a missing prereg, results or transcripts (needs --reason). |
+| `--apply` | With --seal: write the seal (new files only). |
 | `--fleet` | Collect compatible same-name declarations across every registered project; refuse protocol conflicts. |
+| `--include-recent` | With --seal: lift the 48h recently-modified guard. |
 | `--json` | Emit lifecycle metadata or statistical evidence as JSON. |
 | `--list` | List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites. |
 | `--manifest` | With --list/--show, read lifecycle metadata only from this exact source; also selects local statistical inputs. |
 | `--name` | Report one declared statistical experiment. |
+| `--reason` | With --ack-missing: why the gap is acknowledged. |
+| `--seal` | Seal a study tree (path or name under research-archive): dry run by default; --apply writes only new files under <support>/sealed. Deletes nothing. |
+| `--seal-anchor` | Anchor directory for seal copies (default docs/seals in the current repository). |
+| `--seal-drop` | Not enabled: no deletion step exists until the owner approves a drop list. |
+| `--seal-verify` | Re-prove a sealed study (path or id under <support>/sealed) against its manifest, unit ledger and committed anchor; read-only. |
 | `--show` | Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source. |
 
 ### `commandem fleet`
@@ -1420,7 +1428,7 @@ List queued/in-flight/finished runner runs.
 | `--json` | Emit machine-readable JSON. |
 | `--md` | With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run). |
 | `--period` | With --receipts: only include receipts finished within this lookback (e.g. 7d, 30d, 168h). Empty = all time. |
-| `--prune` | Drop terminal runs (done/failed/killed) - in-flight kept - then list. |
+| `--prune` | Archive terminal live records; pending failed/stopped history remains in the archive; in-flight work stays live, then list. |
 | `--receipts` | List recent finished-run receipts (cost/duration/reason/branch) instead of the queue. |
 | `--repair-caps` | Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start. |
 | `--run` | Show exactly this local run, including its full plan (no fleet pull). With --json: {"run": {...}}. |
@@ -1975,6 +1983,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--model` | With --suggest: LLM provider (claude|gemini|openai|local|auto). |
 | `--move` | Move Mission N (1-indexed)... |
 | `--note` | Mission note (with --add/--set). |
+| `--partial-ok` | With no project and --json: exit 0 when some projects' manifests are unreadable. The payload still names each one under source_errors and stderr still reports it; the default exits 1 so scripts never mistake a partial read for a full one. |
 | `--pin` | Pin Mission N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders. |
 | `--pin-campaign` | Pin Campaign N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders. |
 | `--planned-end` | With --set/--add: planned end (YYYY-MM-DD); empty clears it. |
@@ -2086,6 +2095,7 @@ Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (
 | `--json` | With ls, prune or take: emit machine-readable workbench state. |
 | `--older-than` | With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible. |
 | `--push` | With land: also push trunk after a successful fast-forward. |
+| `--release` | With take: clear the reservation on this slot (e.g. claude-2) instead of taking one. |
 | `--rm` | With land: also remove the workbench afterward through the same safe path as `rm` (never --force). |
 
 ### `commandem workspace [ls|use|new|add|drop|rm|export|import] ...`
@@ -2343,6 +2353,7 @@ Export all commandem state to a portable tar.gz archive (or restore from one).
 
 | flag | meaning |
 |---|---|
+| `--include-large` | Also archive the large non-state trees the default skips (research-archive, orchestration, codex-accounts, caches, diagnostics, ...); can be hundreds of GB. |
 | `--output` | Custom output path for the backup archive. |
 | `--restore` | Restore from this archive (with confirmation). |
 | `--yes` | Skip the restore confirmation prompt (for scripts). |

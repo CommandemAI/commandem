@@ -15,13 +15,14 @@ func TestLaneVerdictRefusesBranchMovedAfterRecordedTip(t *testing.T) {
 	other := testLane(t, repo, "tip2", "b.txt")
 	mustGit(t, repo, "update-ref", "refs/heads/"+branch, strings.TrimSpace(mustGit(t, repo, "rev-parse", "refs/heads/"+other)))
 	head := trunkHead(t, repo)
-	v, pinned := laneVerdict(context.Background(), Config{}, repo, head, Candidate{LaneID: "L1", Branch: branch, Tip: tip, Verify: "true"})
+	trunk := strings.TrimSpace(mustGit(t, repo, "symbolic-ref", "--short", "HEAD"))
+	v, pinned := laneVerdict(context.Background(), Config{}, repo, trunk, head, Candidate{LaneID: "L1", Branch: branch, Tip: tip, Verify: "true"})
 	if pinned != "" || !strings.Contains(v.Reason, "moved after its run returned") {
 		t.Fatalf("a moved branch must be refused, got pinned=%q reason=%q", pinned, v.Reason)
 	}
 	// Control: an unmoved ref with the recorded tip is not refused for that reason.
 	mustGit(t, repo, "update-ref", "refs/heads/"+branch, tip)
-	v, _ = laneVerdict(context.Background(), Config{}, repo, head, Candidate{LaneID: "L1", Branch: branch, Tip: tip, Verify: "true"})
+	v, _ = laneVerdict(context.Background(), Config{}, repo, trunk, head, Candidate{LaneID: "L1", Branch: branch, Tip: tip, Verify: "true"})
 	if strings.Contains(v.Reason, "moved after") {
 		t.Fatalf("unmoved ref wrongly refused: %s", v.Reason)
 	}

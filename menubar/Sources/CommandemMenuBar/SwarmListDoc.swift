@@ -47,7 +47,7 @@ enum SwarmListDoc {
         let hidden = max(0, rows.count - shown.count)
         var out = AttributedString()
         if shown.isEmpty {
-            var empty = AttributedString("No swarms yet. A swarm is a bounded group of agent workers launched "
+            var empty = AttributedString("No squadrons yet. A squadron is a bounded group of agent workers launched "
                 + "together on one goal, so you can track their combined progress, verdict and cost as one "
                 + "job -- give `conduct`, `orchestrate --goal`, or `recipe run --execute` a --name to start "
                 + "one, or run a saved template with `swarm run <template> --execute`.")
@@ -60,7 +60,7 @@ enum SwarmListDoc {
             out += rowText(row, selected: row.id == selectedID, now: now)
         }
         if hidden > 0 {
-            var note = AttributedString("\n\n… \(hidden) older swarm(s) not shown (row budget \(maxRows); pass --all to the CLI for the rest).")
+            var note = AttributedString("\n\n… \(hidden) older squadron(s) not shown (row budget \(maxRows); pass --all to the CLI for the rest).")
             note.font = .caption
             note.foregroundColor = .secondary
             out += note
@@ -87,7 +87,7 @@ enum SwarmListDoc {
         out += verdictRun
 
         let counts = r.worker_counts ?? .empty
-        var countsRun = AttributedString(String(format: "  %d✓ %d✗ %d… %d☠",
+        var countsRun = AttributedString(String(format: "  %d done, %d failed, %d waiting, %d stopped",
             counts.passed ?? 0, counts.failed ?? 0, counts.pending ?? 0, counts.killed ?? 0))
         countsRun.font = .system(.caption, design: .monospaced)
         countsRun.foregroundColor = .secondary
@@ -134,7 +134,7 @@ enum SwarmListDoc {
                            now: Date = Date(),
                            workerLinks: ((_ id: String, _ state: String?, _ phase: String?, _ runID: String?) -> AttributedString?)? = nil) -> AttributedString {
         guard let record = record ?? Self.recordFrom(report) else {
-            var empty = AttributedString("Select a swarm.")
+            var empty = AttributedString("Select a squadron.")
             empty.foregroundColor = .secondary
             return empty
         }

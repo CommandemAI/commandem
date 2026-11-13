@@ -22,6 +22,8 @@ func groundworkHome(t *testing.T) {
 	}
 	t.Setenv("COMMANDEM_WORKSPACE", "")
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("COMMANDEM_CHAT_AGENT", "")
+	t.Setenv("COMMANDEM_PLUGIN", "")
 }
 
 func TestGroundworkHygieneNeverCritical(t *testing.T) {

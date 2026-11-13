@@ -96,7 +96,13 @@ final class OperationPlanBaselineTests: XCTestCase {
         // inspector witness confirms installed Board state without inventing one.
         guard board > 0 else { return false }
         if fixture.expectedCount > 0 {
-            guard editor >= 1, mode != "Table" || rows >= fixture.expectedCount else { return false }
+            // The Table is one document (slice P4): its witness is the painted
+            // Mission lines, and no composed Table row may exist.
+            guard editor >= 1, rows == 0 else { return false }
+            if mode == "Table" {
+                let painted = PlanDocProbe.textViews(in: fixture.host).first.map(PlanDocProbe.missionLines) ?? 0
+                guard painted >= fixture.expectedCount else { return false }
+            }
         } else if rows != 0 { return false }
         return try actualMode(fixture) == mode
     }
@@ -175,28 +181,20 @@ final class OperationPlanBaselineTests: XCTestCase {
             XCTAssertTrue(try admitted(fixture, mode: "Table"), "existing production rows and single inspector must mount")
         }
     }
-    func testLiveProbeFindsTwoSelectableMissionsInLoadedTable() throws {
+    /// The Table's per-row Operation tick was a SwiftUI control with an AX route.
+    /// As a document (slice P4) selection is a ballot glyph at the start of the
+    /// line plus the right-click item "Add to Operation preview"; the Mission
+    /// panel keeps its own tick. So the live probe now finds the two Missions as
+    /// selectable LINES of the one document.
+    func testLoadedTableExposesTwoSelectableMissionLinesInOneDocument() throws {
         try withBoard(mode: "Table") { fixture in
-            let found = try nodes(fixture.host).filter {
-                string($0, "accessibilityIdentifier").hasPrefix("operation.select.")
-                    && LiveSnapshotOperationAX.isCheckbox($0) && (try? enabled($0)) == true
-            }
-            let ids = Set(found.map { string($0, "accessibilityIdentifier") })
-            print("operation-live-selection observed=\(ids.count) expected=2 loaded=true")
-            XCTAssertEqual(ids.count, 2,
-                "A loaded two-Mission table must expose selectable controls to the live probe; waiting longer cannot repair a missing AX route")
-            for id in ids.sorted() {
-                let raw = found.filter { string($0, "accessibilityIdentifier") == id }
-                print("operation-checkbox-observation classes=\(raw.map { NSStringFromClass(type(of: $0)) })")
-                let node = try XCTUnwrap(LiveSnapshotOperationAX.uniqueControl(raw))
-                XCTAssertTrue(LiveSnapshotOperationAX.press(node))
-                fixture.settle()
-            }
+            let views = PlanDocProbe.textViews(in: fixture.host)
+            XCTAssertEqual(views.count, 1)
+            XCTAssertEqual(views.first.map(PlanDocProbe.missionLines), 2)
             let summary = try XCTUnwrap(identified("operation.selection-summary", fixture: fixture))
             XCTAssertTrue(["accessibilityLabel", "accessibilityTitle", "accessibilityValue"]
-                .contains { string(summary, $0).hasPrefix("2 Missions selected") })
+                .contains { string(summary, $0).hasPrefix("0 Missions selected") })
             try capture(fixture, count: 2)
-
         }
     }
 
@@ -210,10 +208,10 @@ final class OperationPlanBaselineTests: XCTestCase {
                         "An empty Plan has no preview footer; cleanup must use the catalog witness instead")
                 }
                 XCTAssertEqual(string(witness, "accessibilityLabel"), LiveSnapshotOperationCatalog.ready(count).label)
-                let ids = try nodes(fixture.host).filter {
-                    string($0, "accessibilityIdentifier").hasPrefix("operation.select.")
-                }
-                XCTAssertEqual(Set(ids.map { string($0, "accessibilityIdentifier") }).count, count)
+                // Selectable Missions are lines of the one Table document (slice P4),
+                // no longer per-row AX controls.
+                let painted = PlanDocProbe.textViews(in: fixture.host).first.map(PlanDocProbe.missionLines) ?? 0
+                XCTAssertEqual(painted, count)
                 try capture(fixture, count: count)
             }
         }

@@ -21,12 +21,16 @@ struct PaletteRoadmapMission: Decodable, Equatable {
 
 private struct PaletteRoadmapPayload: Decodable {
     let missions: [PaletteRoadmapMission]
+    let sourceErrors: [String: String]?
 
-    private enum CodingKeys: String, CodingKey { case missions, legacyMissions = "cards" }
+    private enum CodingKeys: String, CodingKey {
+        case missions, legacyMissions = "cards", sourceErrors = "source_errors"
+    }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         missions = try c.decodeIfPresent([PaletteRoadmapMission].self, forKey: .missions)
             ?? c.decodeIfPresent([PaletteRoadmapMission].self, forKey: .legacyMissions) ?? []
+        sourceErrors = try c.decodeIfPresent([String: String].self, forKey: .sourceErrors)
     }
 }
 
@@ -50,6 +54,7 @@ struct CommandPaletteView: View {
     @State private var convSearching = false
     @State private var convTask: Task<Void, Never>? = nil
     @State private var roadmapMissions: [PaletteRoadmapMission] = []
+    @State private var roadmapSourceErrors: [String: String] = [:]
     @State private var queue = CommandemAgentRuns.ListState()
     private var agentRuns: [CommandemAgentRuns.Run] { queue.runs }
     @FocusState private var focused: Bool
@@ -87,6 +92,10 @@ struct CommandPaletteView: View {
 
     static func decodeRoadmapMissions(_ data: Data) -> [PaletteRoadmapMission] {
         (try? JSONDecoder().decode(PaletteRoadmapPayload.self, from: data).missions) ?? []
+    }
+
+    static func decodeRoadmapSourceErrors(_ data: Data) -> [String: String] {
+        (try? JSONDecoder().decode(PaletteRoadmapPayload.self, from: data).sourceErrors) ?? [:]
     }
 
     // approvalItems + appItems are the high-signal head shared by BOTH the
@@ -301,6 +310,9 @@ struct CommandPaletteView: View {
             if let error = queue.error {
                 Text(error).font(.caption).foregroundStyle(StatusPalette.bad).padding(8)
             }
+            if let note = FleetRoadmapRead.partialMessage(roadmapSourceErrors) {
+                Text(note).font(.caption).foregroundStyle(StatusPalette.warn).padding(8)
+            }
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -399,13 +411,12 @@ struct CommandPaletteView: View {
     // retain their last successful queue on failure and disclose the reason;
     // ordinary commands and project/file search still work when unavailable.
     private func loadFleetObjects() async {
-        async let board = CommandemExec.capture(
-            commandemPath: model.commandemPath,
-            ["roadmap", "--board", "--json"])
+        async let board = FleetRoadmapRead.capture(commandemPath: model.commandemPath, board: true)
         async let runs = CommandemAgentRuns.list(commandemPath: model.commandemPath)
         let (boardResult, loadedRuns) = await (board, runs)
         if boardResult.ok, let data = boardResult.output.data(using: .utf8) {
             roadmapMissions = Self.decodeRoadmapMissions(data)
+            roadmapSourceErrors = Self.decodeRoadmapSourceErrors(data)
         }
         queue.apply(loadedRuns)
     }

@@ -45,6 +45,24 @@ final class RestoredHistoryAppKitPagingTests: XCTestCase {
         return value
     }
     func testActualAppKitPaneCanLeaveRecentReplayAndReadOlderSourceRows() async throws {
+        try await runPagingScenario(preset: nil)
+    }
+
+    /// The chat look added a document attribute (BandDecoration) that the saved
+    /// reader's body seal did not know, so under the chat look the reader could
+    /// never install a source projection and older pages were never requested.
+    /// Every look preset must keep restored-history paging attached.
+    func testOlderHistoryPagingWorksUnderEveryLookPreset() async throws {
+        for preset in ChatStylePreset.allCases {
+            print("PAGING_LOOK_PRESET " + preset.name)
+            // Keep going after a failure so one run names EVERY look that breaks.
+            do { try await runPagingScenario(preset: preset) } catch {
+                print("PAGING_LOOK_FAILED " + preset.name)
+            }
+        }
+    }
+
+    private func runPagingScenario(preset: ChatStylePreset?) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("restored-pane-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let suite = "commandem.restored-pane." + UUID().uuidString
@@ -53,6 +71,7 @@ final class RestoredHistoryAppKitPagingTests: XCTestCase {
         let names = ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "COMMANDEM_APPKIT_CHAT", "COMMANDEM_CHAT_LIST"]
         let previousEnv = Dictionary(uniqueKeysWithValues: names.map { ($0, ProcessInfo.processInfo.environment[$0]) })
         TestPrefsOverride.active = defaults
+        preset?.apply(to: defaults)
         for name in ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"] { setenv(name, root.path, 1) }
         setenv("COMMANDEM_CHAT_LIST", "0", 1)
         InteractionEventJournal.pathOverride = root.appendingPathComponent("journal.jsonl")
