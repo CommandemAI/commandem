@@ -134,7 +134,7 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "privacy_trigger_kinds", privacygate.TriggerKinds, v.PrivacyTriggerKinds)
 	assertSetEqual(t, "privacy_owner_messages_rules", []string{privacygate.RuleLabel, privacygate.RuleAsk, privacygate.RuleBlock}, v.PrivacyOwnerRules)
 	assertSetEqual(t, "privacy_rule_sources", []string{privacygate.SourceDefault, privacygate.SourceGlobal, privacygate.SourceProject}, v.PrivacyRuleSources)
-	assertSetEqual(t, "privacy_rule_ids", []string{privacygate.RowOwnerLabel, privacygate.RowOwnerAsk, privacygate.RowOwnerBlock, privacygate.RowCoveredValue}, v.PrivacyRuleIDs)
+	assertSetEqual(t, "privacy_rule_ids", []string{privacygate.RowOwnerLabel, privacygate.RowOwnerAsk, privacygate.RowOwnerBlock, privacygate.RowCoveredValue, privacygate.RowLogOnly, privacygate.RowOtherAsk, privacygate.RowOtherBlock}, v.PrivacyRuleIDs)
 	assertSetEqual(t, "run_privacy", []string{
 		agents.PrivacyStandard, agents.PrivacyIncognito, agents.PrivacyStrict, agents.PrivacyUnknown,
 	}, v.RunPrivacy)

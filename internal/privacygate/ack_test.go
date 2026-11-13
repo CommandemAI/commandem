@@ -104,16 +104,29 @@ func TestOwnerRuleSourcesAndProjectBeatsGlobal(t *testing.T) {
 	}
 }
 
-// CONTROL: the same text from an unattended context refuses under EVERY
-// setting, with no occurrence offered.
-func TestUnattendedRefusesUnderEverySetting(t *testing.T) {
-	for _, setting := range []string{"", "privacy_owner_messages = \"label\"\n", "privacy_owner_messages = \"ask\"\n", "privacy_owner_messages = \"block\"\n"} {
-		dir := ackEnv(t, setting)
-		for _, claim := range []string{"owner_composed", "owner_relayed"} {
-			_, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: claim, Unattended: true})
-			r := refusal(err)
-			if r == nil || r.AckRequired || r.OccurrenceID != "" {
-				t.Fatalf("setting %q claim %s: unattended must refuse with no ack: %v", setting, claim, err)
+// An unattended request follows privacy_other_messages only: logged by
+// default, refused with no occurrence under ask or block. The owner-text
+// setting and an owner authorship claim change nothing for it.
+func TestUnattendedFollowsOnlyTheOtherMessagesRule(t *testing.T) {
+	for _, owner := range []string{"", "privacy_owner_messages = \"label\"\n", "privacy_owner_messages = \"ask\"\n", "privacy_owner_messages = \"block\"\n"} {
+		for _, other := range []string{"", "label", "ask", "block"} {
+			setting := owner
+			if other != "" {
+				setting += "privacy_other_messages = \"" + other + "\"\n"
+			}
+			dir := ackEnv(t, setting)
+			for _, claim := range []string{"owner_composed", "owner_relayed"} {
+				res, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: claim, Unattended: true, Acknowledged: true})
+				if other == "ask" || other == "block" {
+					r := refusal(err)
+					if r == nil || r.AckRequired || r.Ackable || r.OccurrenceID != "" {
+						t.Fatalf("setting %q claim %s: unattended must refuse with no ack: %v", setting, claim, err)
+					}
+					continue
+				}
+				if err != nil || !res.Decision.Labelled || res.Decision.RuleID != RowLogOnly || res.Decision.Authorship != "agent" {
+					t.Fatalf("setting %q claim %s: unattended must be logged under the non-owner rule: %v %+v", setting, claim, err, res.Decision)
+				}
 			}
 		}
 	}
@@ -121,7 +134,7 @@ func TestUnattendedRefusesUnderEverySetting(t *testing.T) {
 
 func TestCredentialStillRefusesUnderEverySetting(t *testing.T) {
 	secret := "AKIA" + strings.Repeat("7", 16)
-	for _, setting := range []string{"", "privacy_owner_messages = \"ask\"\n"} {
+	for _, setting := range []string{"", "privacy_owner_messages = \"label\"\n", "privacy_owner_messages = \"ask\"\n", "privacy_owner_messages = \"block\"\n"} {
 		dir := ackEnv(t, setting)
 		_, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText + " " + secret, Authorship: "owner_composed"})
 		if r := refusal(err); r == nil || r.AckRequired || r.OccurrenceID != "" {

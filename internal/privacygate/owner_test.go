@@ -57,46 +57,40 @@ func TestOwnerRelayedLabelsAsInsertedContent(t *testing.T) {
 	}
 }
 
-// CONTROL: an unattended request refuses the same text under every authorship
-// claim, with no ack possible. Mutating applyOwnerContent to ignore Unattended
-// and the agent-process check turns this red (verified, see the slice report).
-func TestUnattendedSoftFindingStillRefuses(t *testing.T) {
-	dir := ownerEnv(t)
-	for _, claim := range []string{"owner_composed", "owner_relayed", "automatic", "agent", "unknown", ""} {
-		for _, ack := range []bool{false, true} {
-			_, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: claim, Unattended: true, Acknowledged: ack})
-			r := refusal(err)
-			if r == nil || r.AckRequired {
-				t.Fatalf("unattended claim=%q ack=%v: want a refusal with AckRequired=false, got %v", claim, ack, err)
-			}
-		}
-	}
-}
-
+// An agent process (agent run or plugin) is never the owner: whatever it
+// claims it resolves to agent, takes the non-owner rule, and its --privacy-ack
+// is ignored when that rule asks.
 func TestAgentProcessCannotClaimOwnerOrAck(t *testing.T) {
-	dir := ownerEnv(t)
 	for _, env := range []string{"COMMANDEM_AGENT_RUN", "COMMANDEM_PLUGIN"} {
 		t.Run(env, func(t *testing.T) {
+			dir := logOnlyEnv(t, "", "")
 			t.Setenv(env, "1")
-			res, err := Decide(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: "owner_composed"})
-			if err != nil || res.Decision.Decision == "allow" || res.Decision.Labelled || res.Decision.Authorship != "agent" {
+			res, err := Decide(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: "owner_relayed"})
+			if err != nil || res.Decision.Authorship != "agent" || res.Decision.RuleID != RowLogOnly || res.Decision.InsertedContent {
 				t.Fatalf("agent process got owner treatment: err=%v %+v", err, res.Decision)
 			}
+			setOwnerSetting(t, "privacy_owner_messages = \"label\"\nprivacy_other_messages = \"ask\"\n")
 			_, err = Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: "owner_composed", Acknowledged: true})
-			if refusal(err) == nil {
+			if r := refusal(err); r == nil || r.Ackable {
 				t.Fatalf("an agent process must not be able to acknowledge: %v", err)
 			}
 		})
 	}
 }
 
-func TestNonOwnerAuthorshipNeverGetsTheLabelPath(t *testing.T) {
-	dir := ownerEnv(t)
+// A claim that is not exactly an owner value never takes the owner rule: it is
+// logged under the non-owner default, and refused when that rule is stricter
+// even while the owner rule is label.
+func TestNonOwnerAuthorshipNeverTakesTheOwnerRule(t *testing.T) {
 	for _, claim := range []string{"automatic", "relayed", "agent", "unknown", "", "owner", "OWNER_COMPOSED", "root"} {
+		dir := logOnlyEnv(t, "", "")
 		res, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: claim})
-		r := refusal(err)
-		if r == nil || !r.AckRequired || res.Decision.Labelled {
-			t.Fatalf("claim %q: want require_ack refusal, got err=%v labelled=%v", claim, err, res.Decision.Labelled)
+		if err != nil || res.Decision.RuleID != RowLogOnly || res.Decision.InsertedContent {
+			t.Fatalf("claim %q: want the non-owner log-only rule, got err=%v %+v", claim, err, res.Decision)
+		}
+		setOwnerSetting(t, "privacy_owner_messages = \"label\"\nprivacy_other_messages = \"block\"\n")
+		if _, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: claim}); refusal(err) == nil {
+			t.Fatalf("claim %q slipped past a block on non-owner text", claim)
 		}
 	}
 }
@@ -113,23 +107,20 @@ func TestCredentialInOwnerTextStillRefuses(t *testing.T) {
 	}
 }
 
-func TestOwnerLabelDoesNotWeakenStrictIncognitoOrCarriedContext(t *testing.T) {
-	dir := ownerEnv(t)
+func TestLabelDoesNotWeakenStrictAndCarriedContextIsNotOwnerText(t *testing.T) {
+	dir := logOnlyEnv(t, "", "")
 	// strict: provider claude has an unknown consumer posture -> block.
 	if _, err := Check(Request{WorkingDir: dir, Provider: "claude", Prompt: ownerEmailText, Authorship: "owner_composed", PrivacyMode: "strict"}); refusal(err) == nil || refusal(err).AckRequired {
 		t.Fatalf("strict must still block: %v", err)
 	}
-	// incognito keeps today's reviewable refusal (standard mode only).
-	if _, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: "owner_composed", PrivacyMode: "incognito"}); refusal(err) == nil || !refusal(err).AckRequired {
-		t.Fatalf("incognito must keep require_ack: %v", err)
-	}
-	// an email only in carried context is not the owner's text.
+	// An email only in carried context is not the owner's text: with a stricter
+	// rule for non-owner text it refuses even though the owner rule is label.
+	setOwnerSetting(t, "privacy_owner_messages = \"label\"\nprivacy_other_messages = \"ask\"\n")
 	if _, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: "hello", CarriedContext: ownerEmailText, Authorship: "owner_composed"}); refusal(err) == nil {
-		t.Fatalf("carried context must not be labelled away: %v", err)
+		t.Fatalf("carried context must not be labelled away as the owner's: %v", err)
 	}
-	// an email in both: still not admitted (one finding is not the owner's).
-	if _, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, CarriedContext: ownerEmailText, Authorship: "owner_composed"}); refusal(err) == nil {
-		t.Fatalf("mixed owner and carried findings must refuse: %v", err)
+	if _, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, CarriedContext: "cc sam.lee@outlook.com", Authorship: "owner_composed"}); refusal(err) == nil {
+		t.Fatalf("mixed owner and carried findings must take the stricter rule: %v", err)
 	}
 }
 

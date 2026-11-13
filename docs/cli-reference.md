@@ -333,11 +333,13 @@ Inspect project privacy policy, run a bounded local sensitivity scan, or preview
 |---|---|
 | `--account` | With evaluate: named Profile (default: inherited default Profile). |
 | `--agent` | With evaluate: provider (defaults to project preference, then claude). |
+| `--authorship` | With evaluate --text-file: who composed it (owner_composed, owner_relayed, automatic, relayed, agent, unknown). Default unknown. |
 | `--json` | Emit a content-free machine-readable result. |
 | `--max-files` | Maximum regular text files to inspect. |
 | `--max-mb` | Maximum total MiB to inspect. |
 | `--mode` | With evaluate: privacy mode to preview (standard|incognito|strict). |
 | `--path` | Project-relative file or directory to scan (repeatable; default: bounded workspace scan). |
+| `--text-file` | With evaluate: preview THIS text (a file path, or - for stdin) so the preview agrees with the send. Without it the preview scans an empty prompt and says nothing about a message. |
 
 ### `commandem projects`
 
