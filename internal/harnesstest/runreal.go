@@ -48,6 +48,9 @@ type RunLine struct {
 	Load     string   `json:"load"`
 	Wall     string   `json:"wall"`
 	Rounds   int      `json:"rounds"`
+	// Suspect names shared real-support-dir entries that changed during this
+	// run (size or mtime) and are not attributable to it: a labelled non-fail.
+	Suspect []string `json:"suspect,omitempty"`
 }
 
 // RealReport is summary.json.
@@ -62,6 +65,9 @@ type RealReport struct {
 	Runs       []RunLine   `json:"runs"`
 	StudyDir   string      `json:"study_dir"`
 	Aborted    string      `json:"aborted,omitempty"`
+	// Suspect is one line per run that saw a shared real-support-dir entry
+	// change ("L1 seed 5: settings.toml"). Not a harness verdict.
+	Suspect []string `json:"suspect,omitempty"`
 }
 
 func randNonce() string {
@@ -133,6 +139,9 @@ func RunReal(o RealOpts) (*RealReport, error) {
 				tr := RunScenario(rs, Config{Bin: o.Bin, Seed: seed, Model: o.Model, BaseURL: o.ServerURL, KeepDir: runDir, Nonce: nonce, RealSupportDir: o.RealSupportDir, RealExclude: realExclude, WireLog: &wire})
 				res := Evaluate(tr)
 				line.Checks, line.Harness = res, Worst(res)
+				if line.Suspect = SuspectPaths(tr); len(line.Suspect) > 0 {
+					rep.Suspect = append(rep.Suspect, fmt.Sprintf("%s seed %d: %s", sc.ID, seed, nameSome(line.Suspect, 8)))
+				}
 				line.Wall, line.Rounds = tr.Elapsed.Round(time.Second).String(), len(tr.Requests)
 				if spec.Score != nil && tr.Infra == "" && !tr.TimedOut {
 					v := spec.Score(tr)
@@ -155,7 +164,11 @@ func RunReal(o RealOpts) (*RealReport, error) {
 			}
 			b, _ := json.Marshal(line)
 			_, _ = jsonl.Write(append(b, '\n'))
-			log(fmt.Sprintf("%-8s %-3s seed=%d harness=%s", o.Model, sc.ID, seed, line.Harness))
+			note := ""
+			if len(line.Suspect) > 0 {
+				note = fmt.Sprintf(" suspect=%d (shared support-dir entries changed during the run)", len(line.Suspect))
+			}
+			log(fmt.Sprintf("%-8s %-3s seed=%d harness=%s%s", o.Model, sc.ID, seed, line.Harness, note))
 			if consecutive >= o.MaxConsecutiveInfra {
 				rep.Aborted = fmt.Sprintf("%d consecutive INFRA runs", consecutive)
 				goto done
