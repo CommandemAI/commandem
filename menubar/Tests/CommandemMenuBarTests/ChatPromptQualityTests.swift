@@ -4,7 +4,7 @@ import XCTest
 final class ChatPromptQualityTests: XCTestCase {
     private func defaults() -> UserDefaults {
         let suite = "ChatPromptQualityTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return defaults
     }

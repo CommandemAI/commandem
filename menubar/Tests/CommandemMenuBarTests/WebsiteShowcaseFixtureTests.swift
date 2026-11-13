@@ -16,7 +16,7 @@ final class WebsiteShowcaseFixtureTests: XCTestCase {
     private func withPrivatePreferences(_ body: (UserDefaults) throws -> Void) throws {
         try requireFreshIsolatedProcess()
         let suiteName = "website-showcase-fixture-tests-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         let prior = TestPrefsOverride.active
         let priorProjectNames = TranscriptDoc.knownProjectNames
         TestPrefsOverride.active = defaults

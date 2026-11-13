@@ -18,6 +18,14 @@ import Observation
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? nil : value
     }
+    /// Shared by tab chips, note cards and @ suggestions. A custom caption is
+    /// independent of routing; Local automatic identity comes from cached facts.
+    nonisolated static func presentationCaption(project: String, namespace: String, agent: String) -> String? {
+        if let custom = storedCaption(for: namespace) { return custom }
+        guard agent == "local" else { return nil }
+        let configured = ChatModelPrefs.model(for: project, agent: agent, preferenceKey: namespace)
+        return LocalModelTabCache.shared.identity(configured: configured, namespace: namespace).title
+    }
     static func name(for namespace: String) -> ChatTabShortLabel.Name {
         _ = ChatTabCaptionRevision.shared.generation
         return storedCaption(for: namespace).map(ChatTabShortLabel.Name.custom) ?? .automatic

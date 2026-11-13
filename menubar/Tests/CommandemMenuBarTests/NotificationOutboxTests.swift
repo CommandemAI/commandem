@@ -273,7 +273,7 @@ final class NotificationOutboxTests: XCTestCase {
     // tool approval keeps its own path, and a failed deploy interrupts.
     private func streamFixture() -> (CommandemModel, CommandemStream) {
         let suite = "test.outbox-stream." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
                                    synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })

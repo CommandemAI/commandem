@@ -9,7 +9,7 @@ final class MenuStreamErrorVisibilityTests: XCTestCase {
     func testSourceErrorStaysVisibleWhileTransportIsConnected() throws {
         _ = NSApplication.shared
         let suite = "commandem-audit-menu-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }

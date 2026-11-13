@@ -229,7 +229,7 @@ final class ChatQuotaHoldTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-quota-hold-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

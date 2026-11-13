@@ -217,7 +217,7 @@ private struct MarkdownReviewModelHarness {
          commentBody: String? = nil) throws {
         let body = commentBody ?? Self.body
         suite = "LocalMarkdownReviewModelTests-\(UUID().uuidString)"
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("LocalMarkdownReviewModelTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

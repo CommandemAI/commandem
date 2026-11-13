@@ -368,8 +368,18 @@ enum ChatProviderModels {
     /// The caller is the explicit Snapshot renderer; no user preference or
     /// credential state is changed.
     @MainActor static func installLocalCatalogFixture(_ catalog: LocalCatalog) {
+        acceptLocalCatalog(catalog)
+    }
+
+    @MainActor private static func acceptLocalCatalog(_ catalog: LocalCatalog) {
+        let changed = localCatalog != catalog
         localCatalog = catalog
         localModels = catalog.models
+        LocalModelTabCache.shared.replace(catalog)
+        if changed {
+            ChatTabCaptionRevision.shared.generation &+= 1
+            MentionDirectory.shared.refreshCaptions()
+        }
     }
 
     @MainActor private static var lastCodexRefresh: [String: Date] = [:]
@@ -396,8 +406,7 @@ enum ChatProviderModels {
         // Empty is meaningful: clear a stale picker when the server disappears
         // or has no downloaded models instead of implying yesterday's catalog
         // is still runnable.
-        localCatalog = fresh
-        localModels = fresh.models
+        acceptLocalCatalog(fresh)
     }
 
     /// Refresh the codex catalog through the Go-owned contract. At most one

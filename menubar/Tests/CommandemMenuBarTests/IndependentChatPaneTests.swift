@@ -13,7 +13,7 @@ final class IndependentChatPaneTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-independent-chat-pane-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

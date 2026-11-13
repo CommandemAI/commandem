@@ -232,7 +232,7 @@ final class AgentSetupPresentationTests: XCTestCase {
         let provider = "claude"
         let draft = "Unsent fixture draft"
         let suite = "commandem-setup-presentation-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let prior = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = prior; defaults.removePersistentDomain(forName: suite) }
