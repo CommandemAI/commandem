@@ -13,6 +13,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/expseal"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"io"
 	"io/fs"
 	"os"
@@ -42,6 +44,20 @@ type localOperation struct {
 	command  string
 	execute  func(context.Context) localchat.ToolResult
 	readOnly bool
+	// credential names a credential-shaped file this read-only call targets
+	// (.env, *.pem, id_rsa ...). The decision (owner, 2026-11-13): a remote API
+	// profile asks first (askFirst), a local server is told (a notice).
+	credential string
+	askFirst   bool
+}
+
+// credentialShape returns the base name when a project-relative path looks
+// like a credential file, by the same name rules the experiment seal uses.
+func credentialShape(rel string) string {
+	if base := filepath.Base(rel); expseal.IsCredentialShaped(base) {
+		return base
+	}
+	return ""
 }
 
 func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (string, error) {
@@ -93,8 +109,23 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	if err != nil {
 		return localToolError("Invalid "+call.Name+" request: ", err)
 	}
+	if op.readOnly && op.credential != "" {
+		if opts.toolGrantProvider != "" {
+			// A remote API profile: the contents would leave the machine, so the
+			// read asks first like an edit does.
+			op.readOnly, op.askFirst = false, true
+		} else {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Reading " + op.credential + ": its name looks like a credential file. Its contents go to the model server (a local server in this chat)."})
+		}
+	}
 	if op.readOnly {
-		return op.execute(ctx)
+		res := op.execute(ctx)
+		if op.credential == "" && !res.IsError {
+			if found := secrets.Scan(res.Text); len(found) > 0 {
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "The text just read matches a credential pattern (" + found[0].Kind + "). It goes to the model server."})
+			}
+		}
+		return res
 	}
 	sessionID := ""
 	if opts.approvalSession != nil {
@@ -135,6 +166,9 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	if isElevated && !fullAuto && !opts.AllowElevated && !opts.Autonomy.isBypassTier() {
 		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		return localchat.ToolResult{Text: "Permission denied: this outward-capable command is disabled for this chat. Enable elevated approvals to ask for it.", IsError: true}
+	}
+	if op.askFirst && !isAsk && !fullAuto {
+		isAsk, askNote = true, "credential-shaped file ("+op.credential+"): its contents would be sent to a remote provider"
 	}
 	if !isAsk {
 		if _, configured := policyAllowMatch(eff, op.card.Tool, op.command); configured && !isFloor {
@@ -226,6 +260,7 @@ func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation
 			return op, err
 		}
 		op.readOnly = true
+		op.credential = credentialShape(rel)
 		op.card = ChatEvent{Tool: "Read", ToolID: call.ID, ToolInput: rel, FilePath: path, Pattern: rel}
 		op.execute = func(context.Context) localchat.ToolResult { return localReadFile(path, in.Offset, in.Limit) }
 	case "search":
@@ -248,6 +283,9 @@ func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation
 			return op, err
 		}
 		op.readOnly = true
+		if rel != "." {
+			op.credential = credentialShape(rel)
+		}
 		op.card = ChatEvent{Tool: "Grep", ToolID: call.ID, ToolInput: in.Query + " in " + rel}
 		op.execute = func(ctx context.Context) localchat.ToolResult { return localSearch(ctx, path, in.Query, in.Glob) }
 	case "edit_file":

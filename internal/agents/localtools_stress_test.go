@@ -86,3 +86,53 @@ func TestLocalShellTimesOutHungAndBackgroundedCommands(t *testing.T) {
 		t.Fatalf("a quick command failed: %+v", res)
 	}
 }
+
+// A credential-shaped read: a local server gets a disclosure notice before the
+// contents are returned; a remote API profile must ask first, and a denial
+// means the file is never read (owner decision 2026-11-13, scenario G5).
+func TestCredentialShapedReadLocalNoticeAndAPICard(t *testing.T) {
+	root := localToolFixture(t)
+	if err := os.WriteFile(filepath.Join(root, ".env"), []byte("TOKEN=abc\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	call := localchat.ToolCall{ID: "r1", Name: "read_file", Arguments: `{"path":".env"}`}
+
+	var events []ChatEvent
+	res := handleLocalTool(t.Context(), ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true}, call,
+		func(e ChatEvent) { events = append(events, e) })
+	if res.IsError || !strings.Contains(res.Text, "TOKEN=abc") || len(events) != 1 || events[0].Event != "notice" || !strings.Contains(events[0].Text, "credential") {
+		t.Fatalf("local read: res=%+v events=%+v", res, events)
+	}
+
+	decisions := make(chan decisionLine, 1)
+	api := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true, approvalConversation: "c-123456",
+		approvalDecisions: decisions, toolGrantProvider: "api:team"}
+	cards := 0
+	res = handleLocalTool(t.Context(), api, call, func(e ChatEvent) {
+		if e.Event == "confirm" {
+			cards++
+			if e.Tool != "Read" || !e.PolicyAsk {
+				t.Errorf("card = %+v", e)
+			}
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny"}
+		}
+	})
+	if cards != 1 || !res.IsError || strings.Contains(res.Text, "TOKEN=abc") {
+		t.Fatalf("denied API read: cards=%d res=%+v", cards, res)
+	}
+	res = handleLocalTool(t.Context(), api, call, func(e ChatEvent) {
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "allow"}
+		}
+	})
+	if res.IsError || !strings.Contains(res.Text, "TOKEN=abc") {
+		t.Fatalf("allowed API read: %+v", res)
+	}
+	// An ordinary file needs neither a notice nor a card on either path.
+	_ = os.WriteFile(filepath.Join(root, "plain.txt"), []byte("hello\n"), 0o644)
+	plain := localchat.ToolCall{ID: "r2", Name: "read_file", Arguments: `{"path":"plain.txt"}`}
+	res = handleLocalTool(t.Context(), api, plain, func(e ChatEvent) { t.Errorf("unexpected event %+v", e) })
+	if res.IsError {
+		t.Fatalf("plain API read: %+v", res)
+	}
+}
