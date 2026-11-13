@@ -25,8 +25,20 @@ type privacyChatRun struct {
 // event (result, or an error/privacy refusal), then closes stdin.
 func runPrivacyChat(t *testing.T, extraEnv []string, turn string) privacyChatRun {
 	t.Helper()
+	return runPrivacyChatWithPrefs(t, extraEnv, turn)
+}
+
+// runPrivacyChatWithPrefs first sets owner preferences (key, value pairs)
+// through the real `prefs` verb, as the owner would.
+func runPrivacyChatWithPrefs(t *testing.T, extraEnv []string, turn string, prefs ...string) privacyChatRun {
+	t.Helper()
 	c := newCLI(t)
 	c.gitRepo("privacy-demo")
+	for i := 0; i+1 < len(prefs); i += 2 {
+		if _, errb, code := c.run("prefs", prefs[i], prefs[i+1]); code != 0 {
+			t.Fatalf("prefs %s %s: %s", prefs[i], prefs[i+1], errb)
+		}
+	}
 	log := filepath.Join(c.home, "fake-claude.log")
 	bin := filepath.Join(c.home, "fake-claude-chat")
 	script := "#!/bin/sh\nwhile IFS= read -r line; do\n  printf '%s\\n' \"$line\" >> \"" + log + "\"\n" +
@@ -120,40 +132,71 @@ func TestChatOwnerMessageWithEmailIsLabelledNotBlocked(t *testing.T) {
 	}
 }
 
-func TestChatSameMessageFromUnattendedContextIsRefused(t *testing.T) {
+// Owner decision 2026-11-13 (log only): the same message from an agent run or
+// plugin is delivered and logged as an agent's, never as the owner's. With the
+// opt-in stricter rule for non-owner text it is refused and never reaches the
+// provider.
+func TestChatMessageFromAgentProcessIsLoggedAsAgentAndRefusedUnderAsk(t *testing.T) {
 	t.Parallel()
+	refusal := func(run privacyChatRun) map[string]any {
+		for _, e := range run.Events {
+			if p, ok := e["privacy"].(map[string]any); ok {
+				return p
+			}
+		}
+		return nil
+	}
 	for _, env := range []string{"COMMANDEM_AGENT_RUN=1", "COMMANDEM_PLUGIN=1"} {
 		run := runPrivacyChat(t, []string{env}, e2eOwnerTurn)
-		if strings.Contains(run.Delivered, "jane.doe@gmail.com") {
-			t.Fatalf("%s: the message reached the provider", env)
-		}
-		if run.find("notice") != nil {
-			t.Fatalf("%s: an agent process got a label", env)
-		}
-		issue := (func() map[string]any {
-			for _, e := range run.Events {
-				if p, ok := e["privacy"].(map[string]any); ok {
-					return p
-				}
-			}
-			return nil
-		})()
-		if issue == nil && env == "COMMANDEM_PLUGIN=1" && strings.Contains(run.Stderr, "a plugin may inspect it but cannot perform that effect") {
+		if env == "COMMANDEM_PLUGIN=1" && strings.Contains(run.Stderr, "a plugin may inspect it but cannot perform that effect") {
 			continue // the chat verb itself refuses to start inside a plugin: stricter than the gate
 		}
+		label := run.find("notice")
+		if !strings.Contains(run.Delivered, "jane.doe@gmail.com") || label == nil {
+			t.Fatalf("%s: default is log only: delivered=%q events=%v stderr=%s", env, run.Delivered, run.Events, run.Stderr)
+		}
+		pl, _ := label["privacy_label"].(map[string]any)
+		if pl["rule_id"] != "log_only_default" || pl["authorship"] != "agent" {
+			t.Fatalf("%s: an agent process took the owner rule: %v", env, pl)
+		}
+
+		strict := runPrivacyChatWithPrefs(t, []string{env}, e2eOwnerTurn, "privacy_other_messages", "ask")
+		if strings.Contains(strict.Delivered, "jane.doe@gmail.com") || strict.find("notice") != nil {
+			t.Fatalf("%s under ask: the message reached the provider or was labelled", env)
+		}
+		issue := refusal(strict)
 		if issue == nil {
-			t.Fatalf("%s: expected a privacy refusal event: %v stderr=%s", env, run.Events, run.Stderr)
+			t.Fatalf("%s under ask: expected a privacy refusal event: %v stderr=%s", env, strict.Events, strict.Stderr)
+		}
+		if issue["ackable"] == true {
+			t.Fatalf("%s under ask: an agent process must not be offered an acknowledgement: %v", env, issue)
 		}
 	}
 }
 
-func TestChatNonOwnerAuthorshipIsNotLabelled(t *testing.T) {
+// A claim that is not an owner value is logged under the non-owner rule, never
+// the owner rule; and refused under the opt-in stricter rule for such text
+// while the owner's own message still goes through.
+func TestChatNonOwnerAuthorshipNeverTakesTheOwnerRule(t *testing.T) {
 	t.Parallel()
 	for _, claim := range []string{"relayed", "automatic", "", "something-else"} {
 		turn := `{"text":"please email jane.doe@gmail.com","authorship":"` + claim + `","privacy_message_id":"m-2"}`
 		run := runPrivacyChat(t, nil, turn)
-		if strings.Contains(run.Delivered, "jane.doe@gmail.com") || run.find("notice") != nil {
-			t.Fatalf("authorship %q must not take the label path: delivered=%q events=%v", claim, run.Delivered, run.Events)
+		label := run.find("notice")
+		if !strings.Contains(run.Delivered, "jane.doe@gmail.com") || label == nil {
+			t.Fatalf("authorship %q: default is log only: delivered=%q events=%v", claim, run.Delivered, run.Events)
 		}
+		pl, _ := label["privacy_label"].(map[string]any)
+		if pl["rule_id"] != "log_only_default" || pl["authorship"] == "owner_composed" || pl["authorship"] == "owner_relayed" {
+			t.Fatalf("authorship %q took the owner rule: %v", claim, pl)
+		}
+		strict := runPrivacyChatWithPrefs(t, nil, turn, "privacy_other_messages", "block")
+		if strings.Contains(strict.Delivered, "jane.doe@gmail.com") || strict.find("notice") != nil {
+			t.Fatalf("authorship %q slipped past a block on non-owner text: delivered=%q", claim, strict.Delivered)
+		}
+	}
+	owner := runPrivacyChatWithPrefs(t, nil, e2eOwnerTurn, "privacy_other_messages", "block")
+	if !strings.Contains(owner.Delivered, "jane.doe@gmail.com") {
+		t.Fatalf("the owner's own message must not be governed by the non-owner rule: %v", owner.Events)
 	}
 }
