@@ -176,6 +176,12 @@
         "surface": "cli",
         "runnable": true
       }
-    ]
+    ],
+    "trust": {
+      "trust": "failed",
+      "trust_state": "failed",
+      "trust_label": "Check failed",
+      "known_by": "outcome gate g, run r-1: rejected on the work arm"
+    }
   }
 }

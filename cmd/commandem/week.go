@@ -22,6 +22,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/experiment"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -76,6 +77,62 @@ type weekReviewItem struct {
 	Title   string       `json:"title"`
 	Status  string       `json:"status"` // verified | unverified | unfinished | missing | not_checked
 	Receipt *weekReceipt `json:"receipt,omitempty"`
+}
+
+// The review status values (contract/vocab.json week_review_statuses). They
+// are frozen wire values. weekReviewLinked ("verified") only means a done
+// commitment has a linked run; it is not a grade. What checked that run is
+// on the receipt's trust fields.
+const (
+	weekReviewLinked     = "verified"
+	weekReviewNoReceipt  = "unverified"
+	weekReviewUnfinished = "unfinished"
+	weekReviewMissing    = "missing"
+	weekReviewNotChecked = "not_checked"
+)
+
+func allWeekReviewStatuses() []string {
+	return []string{weekReviewLinked, weekReviewNoReceipt, weekReviewUnfinished, weekReviewMissing, weekReviewNotChecked}
+}
+
+// weekFinishedSummary is the count of finished runs for the text summary. It
+// counts as verified only runs the one rule calls verified
+// (missionstep.ReceiptTrust, on each receipt's trust fields) and names what
+// the rest are, in first-seen order.
+//
+// Trigger: branch audit 2026-11-13. The line read "N verified completions"
+// for every finished receipt, whatever checked it.
+func weekFinishedSummary(finished []weekReceipt) string {
+	if len(finished) == 0 {
+		return "0 finished runs"
+	}
+	verified := 0
+	var order []string
+	counts := map[string]int{}
+	for _, r := range finished {
+		if r.TrustState == string(missiongrade.TrustStateVerified) {
+			verified++
+			continue
+		}
+		label := r.TrustLabel
+		if label == "" {
+			label = "trust not recorded"
+		}
+		label = strings.ToLower(label[:1]) + label[1:]
+		if counts[label] == 0 {
+			order = append(order, label)
+		}
+		counts[label]++
+	}
+	parts := []string{fmt.Sprintf("%d verified by check", verified)}
+	for _, label := range order {
+		parts = append(parts, fmt.Sprintf("%d %s", counts[label], label))
+	}
+	noun := "runs"
+	if len(finished) == 1 {
+		noun = "run"
+	}
+	return fmt.Sprintf("%d finished %s (%s)", len(finished), noun, strings.Join(parts, "; "))
 }
 
 type weekState struct {
@@ -383,19 +440,20 @@ func buildWeekReviewChecked(committed []weekCommitment, finished []weekReceipt, 
 		review := weekReviewItem{Ref: item.Ref, Project: item.Project, Mission: item.Mission, Title: item.Title}
 		switch {
 		case item.SourceError != "":
-			review.Status = "not_checked"
+			review.Status = weekReviewNotChecked
 		case item.Missing:
-			review.Status = "missing"
+			review.Status = weekReviewMissing
 		case item.Status != "done":
-			review.Status = "unfinished"
+			review.Status = weekReviewUnfinished
 		case !receiptsAvailable:
-			review.Status = "not_checked"
+			review.Status = weekReviewNotChecked
 		case latest[item.Ref].RunID != "":
-			review.Status = "verified"
+			// A linked run, not a grade: see the receipt's trust fields.
+			review.Status = weekReviewLinked
 			receipt := latest[item.Ref]
 			review.Receipt = &receipt
 		default:
-			review.Status = "unverified"
+			review.Status = weekReviewNoReceipt
 		}
 		out = append(out, review)
 	}
@@ -836,8 +894,8 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	if jsonOut {
 		return emitJSON(snapshot)
 	}
-	fmt.Printf("Week %s: %d need you, %d committed, %d roadmap candidates, %d verified completions, %d reminders.\n",
-		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Committed), len(snapshot.Candidates), len(snapshot.Finished), len(snapshot.Reminders))
+	fmt.Printf("Week %s: %d need you, %d committed, %d roadmap candidates, %s, %d reminders.\n",
+		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Committed), len(snapshot.Candidates), weekFinishedSummary(snapshot.Finished), len(snapshot.Reminders))
 	for _, c := range snapshot.Checkpoints {
 		fmt.Println("  " + weekCheckpointLine(c))
 	}

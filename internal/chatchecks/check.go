@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/verifier"
@@ -21,27 +22,36 @@ import (
 )
 
 type Attempt struct {
-	RecordUnavailable bool                        `json:"record_unavailable,omitempty"`
-	Sequence          int                         `json:"sequence"`
-	Project           string                      `json:"project"`
-	Provider          string                      `json:"provider"`
-	Account           string                      `json:"account"`
-	ID                string                      `json:"id"`
-	ScopeID           string                      `json:"scope_id"`
-	SubjectKind       string                      `json:"subject_kind"`
-	SessionID         string                      `json:"session_id"`
-	MissionRef        string                      `json:"mission_ref"`
-	Base              string                      `json:"base"`
-	Candidate         string                      `json:"candidate"`
-	GateRevision      string                      `json:"gate_revision"`
-	Status            string                      `json:"status"`
-	Reason            string                      `json:"reason"`
-	Files             []string                    `json:"files"`
-	Preflight         *gatecontract.GatePreflight `json:"preflight,omitempty"`
-	Baseline          *gatecontract.GateResult    `json:"baseline,omitempty"`
-	Result            *gatecontract.GateResult    `json:"result,omitempty"`
-	StartedAt         time.Time                   `json:"started_at"`
-	FinishedAt        time.Time                   `json:"finished_at"`
+	RecordUnavailable bool   `json:"record_unavailable,omitempty"`
+	Sequence          int    `json:"sequence"`
+	Project           string `json:"project"`
+	Provider          string `json:"provider"`
+	Account           string `json:"account"`
+	ID                string `json:"id"`
+	ScopeID           string `json:"scope_id"`
+	SubjectKind       string `json:"subject_kind"`
+	SessionID         string `json:"session_id"`
+	MissionRef        string `json:"mission_ref"`
+	Base              string `json:"base"`
+	Candidate         string `json:"candidate"`
+	GateRevision      string `json:"gate_revision"`
+	Status            string `json:"status"`
+	Reason            string `json:"reason"`
+	// The trust state of this attempt from the one rule (missiongrade.Trust),
+	// additive since 2026-11-13. Status is a frozen value whose "unverified"
+	// still covers a pass on a check nobody approved; under the owner rule
+	// that pass is TrustState verified, TrustLabel "Verified by check". A
+	// client shows TrustLabel and KnownBy as given.
+	TrustState    string                      `json:"trust_state,omitempty"`
+	TrustLabel    string                      `json:"trust_label,omitempty"`
+	KnownBy       string                      `json:"known_by,omitempty"`
+	CheckApproved bool                        `json:"check_approved,omitempty"`
+	Files         []string                    `json:"files"`
+	Preflight     *gatecontract.GatePreflight `json:"preflight,omitempty"`
+	Baseline      *gatecontract.GateResult    `json:"baseline,omitempty"`
+	Result        *gatecontract.GateResult    `json:"result,omitempty"`
+	StartedAt     time.Time                   `json:"started_at"`
+	FinishedAt    time.Time                   `json:"finished_at"`
 }
 type capturedFile struct {
 	Name string
@@ -373,6 +383,8 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 		return a, errors.New("chat or evaluated candidate changed during checking; retained result is not a bound verdict")
 	}
 	a.Status, a.Reason = chatStatus(rec)
+	tr := chatTrust(rec, a)
+	a.TrustState, a.TrustLabel, a.KnownBy, a.CheckApproved = string(tr.State), tr.Label, tr.KnownBy, tr.Approved
 	return a, nil
 }
 
@@ -426,6 +438,29 @@ func chatStatus(rec verifier.Record) (status, reason string) {
 		return "inconclusive", "The gate could not establish an outcome: " + rec.Reason
 	}
 	return "unverified", "No nonvacuous baseline rejection and changed candidate pair was established."
+}
+
+// chatTrust asks the one rule (missiongrade.Trust) what a chat check attempt
+// shows. The verifier ran both arms, so its outcome and the base arm's
+// behavioural rejection are the whole input.
+//
+// Trigger: branch audit 2026-11-13. chatStatus maps a base-red, work-green
+// pass on an unapproved check to "unverified", which contradicted the owner
+// rule ("Verified = fails on base, passes on work; approval optional").
+func chatTrust(rec verifier.Record, a Attempt) missiongrade.TrustResult {
+	f := missiongrade.Finding{
+		Kind: missiongrade.FindingOutcomeGate, Check: a.GateRevision, Run: "chat check " + a.ID,
+		Outcome: rec.Outcome, At: a.StartedAt, WorkRef: "the chat candidate",
+	}
+	if len(a.Base) >= 7 {
+		f.BaseRef = a.Base[:7]
+	}
+	for _, arm := range rec.Arms {
+		if arm.Label == "base" {
+			f.BaseRejected = arm.BehavioralReject && arm.Observed == string(gatecontract.ResultRejected)
+		}
+	}
+	return missiongrade.Trust(missiongrade.TrustInput{Findings: []missiongrade.Finding{f}, Attempted: true, AttemptRef: f.Run})
 }
 
 type Debrief struct {

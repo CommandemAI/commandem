@@ -23,6 +23,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/receiptstudy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -164,6 +165,15 @@ type Next struct {
 	Runnable bool `json:"runnable"`
 }
 
+// TrustReading is the trust state of one run as the Mission card's rule
+// reads it. A client shows TrustLabel and KnownBy as given.
+type TrustReading struct {
+	Trust      string `json:"trust"`
+	TrustState string `json:"trust_state"`
+	TrustLabel string `json:"trust_label"`
+	KnownBy    string `json:"known_by"`
+}
+
 type Debrief struct {
 	SchemaVersion int      `json:"schema_version"`
 	RunID         string   `json:"run_id"`
@@ -192,6 +202,11 @@ type Debrief struct {
 	Evidence       Evidence `json:"evidence"`
 	FailureSummary []string `json:"failure_summary"`
 	Next           []Next   `json:"next"`
+	// Trust is what, if anything, checked this run's work, from the one rule
+	// (missionstep.ReceiptTrust). Additive (2026-11-13) and nil when the run
+	// has no receipt. Result.Reason stays the frozen stop reason: its value
+	// "verified" only means the in-loop verify command passed.
+	Trust *TrustReading `json:"trust,omitempty"`
 
 	branchConfirmed bool
 }
@@ -353,6 +368,10 @@ func Build(in Inputs) Debrief {
 		d.Result.Reason = Clip(run.Reason, maxLine)
 	}
 	d.Result.StoppedBy = stoppedBy(d.Result.Reason, run)
+	if rc != nil {
+		tr := missionstep.ReceiptTrust(*rc)
+		d.Trust = &TrustReading{Trust: tr.Card, TrustState: string(tr.State), TrustLabel: tr.Label, KnownBy: tr.KnownBy}
+	}
 	terminal := phase == "done" || phase == "failed" || phase == "killed"
 
 	// Evidence gaps about the run/receipt themselves.
