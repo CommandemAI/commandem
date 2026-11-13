@@ -381,7 +381,7 @@ final class ComposerRoadmapColorTests: XCTestCase {
         // suite instead of racing other `swift test` processes on the
         // real, shared UserDefaults.standard domain.
         let suiteName = "commandem-composer-roadmap-color-baseline-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil
@@ -619,7 +619,7 @@ final class ComposerRoadmapColorTests: XCTestCase {
         guard ThemeStore.current == nil else { throw InvalidProbe("private fixture unexpectedly has an active theme") }
         // ISOLATION: see testActualComposerMatchesActualRoadmapRaisedCardBaseline.
         let suiteName = "commandem-composer-roadmap-color-same-host-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

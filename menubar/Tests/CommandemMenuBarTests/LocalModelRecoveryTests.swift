@@ -75,6 +75,16 @@ final class LocalModelRecoveryTests: XCTestCase {
     }
 
     func testTwoSyntheticRecoveryScreens() throws {
+        // Harness code writes preferences only through HarnessPrefs.store;
+        // route it to a scratch suite so the real domain is never touched.
+        let suite = "LocalModelRecoveryTests.\(UUID().uuidString)"
+        let scratch = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        scratch.removePersistentDomain(forName: suite)
+        TestPrefsOverride.active = scratch
+        defer {
+            TestPrefsOverride.active = nil
+            scratch.removePersistentDomain(forName: suite)
+        }
         let output: URL
         if let directory = ProcessInfo.processInfo.environment["COMMANDEM_LOCAL_MODEL_CAPTURE_DIR"] {
             output = URL(fileURLWithPath: directory)

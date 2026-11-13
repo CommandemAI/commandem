@@ -13,7 +13,7 @@ final class KeyBindingsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-key-bindings-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

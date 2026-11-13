@@ -1,4 +1,5 @@
-// Agent identification marks are third-party trademarks, used as small service identifiers.
+// Provider marks are third-party trademarks, used as small service identifiers.
+// Local/custom agents use generic processor/terminal symbols, never vendor marks.
 // Source assets, original hashes and outline selection: docs/assets/agent-icons/NOTICE.json.
 // Presentation only. No provider discovery, settings mutation, network, filesystem or business logic.
 import AppKit
@@ -119,12 +120,23 @@ enum AgentIconImages {
             let bounds = candidate.boundingBoxOfPath
             return bounds.isNull || bounds.isEmpty ? nil : candidate
         }
+        // Construct once with the finite cache, never once per row or draw.
+        let symbolName: String? = kind == .local ? "cpu" : kind == .acp ? "terminal" : nil
+        let symbol = symbolName.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.saveGState()
             defer { context.restoreGState() }
             NSColor.black.setFill()
-            if let path {
+            if let symbol {
+                let scale = min((rect.width - 2) / symbol.size.width, (rect.height - 2) / symbol.size.height)
+                let size = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+                symbol.draw(in: NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
+                                       width: size.width, height: size.height))
+                NSColor.black.setFill()
+                rect.fill(using: .sourceAtop)
+            } else if let path {
                 let bounds = path.boundingBoxOfPath
                 guard bounds.width > 0, bounds.height > 0 else { return false }
                 let scale = min((rect.width - 2) / bounds.width, (rect.height - 2) / bounds.height)

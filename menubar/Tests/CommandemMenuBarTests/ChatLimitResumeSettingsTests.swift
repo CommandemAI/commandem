@@ -42,7 +42,7 @@ final class ChatLimitResumeSettingsTests: XCTestCase {
 
     private func withDefaults(_ body: (UserDefaults) async throws -> Void) async throws {
         let suite = "limit-resume-settings-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         try await body(defaults)
     }

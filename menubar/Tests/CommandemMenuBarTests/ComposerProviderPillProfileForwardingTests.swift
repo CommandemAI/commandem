@@ -38,7 +38,7 @@ final class ComposerProviderPillProfileForwardingTests: XCTestCase {
                           check: (Fixture) throws -> Void) throws {
         _ = NSApplication.shared
         let suiteName = "commandem-profile-forwarding-test-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

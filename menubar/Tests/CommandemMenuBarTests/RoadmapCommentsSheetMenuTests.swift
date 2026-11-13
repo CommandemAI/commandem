@@ -448,7 +448,7 @@ final class RoadmapCommentsSheetMenuTests: XCTestCase {
     private static let savedBody = "Synthetic canonical local thread body."
     private func exercise(tab: RoadmapTab, refusal: Bool) async throws {
         let suite = "roadmap-local-sheet-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let priorDefaults = TestPrefsOverride.active
         let priorTheme = ThemeStore.verificationOverride
         TestPrefsOverride.active = defaults

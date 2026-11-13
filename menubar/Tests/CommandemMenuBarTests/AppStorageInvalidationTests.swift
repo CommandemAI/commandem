@@ -1,4 +1,5 @@
 import XCTest
+@testable import CommandemMenuBar
 
 // Phase 20: verify the @AppStorage global-invalidation class -- "dotted keys
 // defeat KVO". The theory (CLAUDE.md render doctrine): @AppStorage tries KVO on
@@ -34,7 +35,7 @@ final class AppStorageInvalidationTests: XCTestCase {
 
     func testDottedKeyDefeatsKVOWhileFlatKeyDoesNot() {
         let suite = "commandem.tests.appstorage.\(UUID().uuidString)"
-        guard let d = UserDefaults(suiteName: suite) else {
+        guard let d = ScratchDefaults(suiteName: suite) else {
             return XCTFail("could not open a test defaults suite")
         }
         defer { d.removePersistentDomain(forName: suite) }
