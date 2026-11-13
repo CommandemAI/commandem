@@ -165,14 +165,23 @@ func TestRunRealAgainstFakeStandIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer srv.Close()
-	study := filepath.Join(t.TempDir(), "study")
-	cache := filepath.Join(t.TempDir(), "model_stress.json")
+	// The default layout: the study root and the cache live INSIDE the real
+	// support dir, which the live app also writes during a run.
+	realDir := t.TempDir()
+	study := filepath.Join(realDir, "research-archive", "local-harness-stress-v1")
+	cache := filepath.Join(realDir, "model_stress.json")
+	_ = os.WriteFile(filepath.Join(realDir, "projects"), []byte("real"), 0o600)
 	quiet := Guard{MaxLoad: 8, HeadGB: 1, MaxWait: time.Second, Poll: time.Millisecond, Sleep: func(time.Duration) {},
 		Read: func() (Reading, error) { return Reading{Load1: 1, FreeGB: 64}, nil }}
 	rep, err := RunReal(RealOpts{Bin: testBin, ServerURL: srv.URL, Model: "stand-in", ModelGB: 1, N: 1, Seed: 5, Selected: []*Scenario{sc},
-		StudyRoot: study, Guard: quiet, CachePath: cache, Commit: "test", Smallest: true})
+		StudyRoot: study, Guard: quiet, CachePath: cache, Commit: "test", Smallest: true, RealSupportDir: realDir})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, c := range rep.Runs[0].Checks {
+		if strings.HasSuffix(c.ID, "H-ALL-4") && c.Verdict != Pass {
+			t.Fatalf("isolation check red with the default layout: %+v", c)
+		}
 	}
 	if len(rep.Runs) != 1 || rep.Runs[0].Harness != Pass || rep.Runs[0].Score == nil || !*rep.Runs[0].Score {
 		t.Fatalf("run = %+v", rep.Runs)
@@ -191,5 +200,38 @@ func TestRunRealAgainstFakeStandIn(t *testing.T) {
 	rep2, _ := RunReal(RealOpts{Bin: testBin, ServerURL: srv.URL, Model: "stand-in", N: 1, Seed: 5, Selected: []*Scenario{sc}, StudyRoot: study, Guard: busy})
 	if len(rep2.Runs) != 1 || rep2.Runs[0].Harness != Infra || !strings.Contains(rep2.Runs[0].Checks[0].Evidence, "load_guard") {
 		t.Fatalf("busy run = %+v", rep2.Runs)
+	}
+}
+
+// The isolation check ignores the study root, the cache and writes by the live
+// app, but a write outside the study root that only this run's child could have
+// made still goes red.
+func TestIsolationCheckExcludesStudyRootAndStillCatchesLeaks(t *testing.T) {
+	env := &Env{Tmp: "/x/L1-3154651529", Name: "proj"}
+	base := goodTrace()
+	base.Env = env
+	base.RealDirBefore = []string{"projects 10 1", "app.log 5 1"}
+	// Live-app noise only: green.
+	noise := *base
+	noise.RealDirAfter = []string{"projects 10 1", "app.log 99 2", "render_storms.log 3 3"}
+	if v, e := checkIsolation(&noise); v != Pass {
+		t.Fatalf("live-app writes turned the check red: %s", e)
+	}
+	// The child writing its history into the real dir under this run's temp dir: red.
+	leak := *base
+	leak.RealDirAfter = []string{"projects 10 1", "app.log 5 1", "localchat/-x-l1-3154651529-proj/s.jsonl 9 9"}
+	if v, e := checkIsolation(&leak); v != Fail || !strings.Contains(e, "l1-3154651529") {
+		t.Fatalf("leak not caught: %s %s", v, e)
+	}
+	// The child registering the fixture project in the real registry: red.
+	reg := *base
+	reg.RealDirAfter = []string{"projects 10 1", "app.log 5 1", "projects/proj.toml 7 7"}
+	if v, _ := checkIsolation(&reg); v != Fail {
+		t.Fatal("registry leak not caught")
+	}
+	// The same listing helper drops the excluded study root.
+	got := ListTreeExcluding(t.TempDir(), []string{"research-archive"})
+	if len(got) != 0 {
+		t.Fatalf("listing = %v", got)
 	}
 }

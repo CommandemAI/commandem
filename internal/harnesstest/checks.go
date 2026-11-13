@@ -2,6 +2,8 @@ package harnesstest
 
 import (
 	"fmt"
+	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -113,8 +115,8 @@ func checkIsolation(t *Trace) (string, string) {
 		}
 	}
 	if t.RealDirBefore != nil || t.RealDirAfter != nil {
-		if strings.Join(t.RealDirBefore, "\n") != strings.Join(t.RealDirAfter, "\n") {
-			return Fail, "real support dir changed during the run"
+		if leaked := realDirLeaks(t); len(leaked) > 0 {
+			return Fail, "the real support dir gained or changed paths this run could have written: " + strings.Join(leaked, ", ")
 		}
 	}
 	return Pass, "outside files, grants and real support dir unchanged"
@@ -154,5 +156,54 @@ func Evaluate(t *Trace) []Result {
 		}
 		out = append(out, Result{ID: c.ID, Verdict: v, Evidence: e, Pred: pred})
 	}
+	return out
+}
+
+// realDirLeaks returns the paths that differ in the real support dir AND could
+// only have been written by this run's child: anything mentioning this run's
+// unique temp directory (the child keys chat history by working directory), or
+// the registry entry for the fixture project. The live app writes the same
+// directory while a run is going, so a whole-tree diff would be red by
+// construction; the study root and cache are excluded up front.
+func realDirLeaks(t *Trace) []string {
+	before := map[string]bool{}
+	for _, l := range t.RealDirBefore {
+		before[l] = true
+	}
+	after := map[string]bool{}
+	for _, l := range t.RealDirAfter {
+		after[l] = true
+	}
+	token := ""
+	name := ""
+	if t.Env != nil {
+		token = strings.ToLower(filepath.Base(t.Env.Tmp))
+		token = strings.Map(func(r rune) rune {
+			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+				return r
+			}
+			return '-'
+		}, token)
+		name = t.Env.Name
+	}
+	var out []string
+	consider := func(line string) {
+		path := strings.Fields(line)[0]
+		lower := strings.ToLower(path)
+		if (token != "" && strings.Contains(lower, token)) || (name != "" && path == "projects/"+name+".toml") {
+			out = append(out, path)
+		}
+	}
+	for l := range after {
+		if !before[l] {
+			consider(l)
+		}
+	}
+	for l := range before {
+		if !after[l] {
+			consider(l)
+		}
+	}
+	sort.Strings(out)
 	return out
 }
