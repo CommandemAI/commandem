@@ -90,7 +90,7 @@ final class RoadmapPartialReadBaselineTests: XCTestCase {
         }, run: { action in witness.refresh = action; witness.installed.fulfill() })
         let missing = CommandemGate.Entry(path: "", readiness: "missing", contract: nil,
                                           issues: [], written: false)
-        let rowsBefore = RenderWatch.evaluationCount(for: "PlanTableRow")
+        let viewsBefore = RenderWatch.evaluationCount(for: "RoadmapBoardView")
         let host = NSHostingView(rootView: AnyView(RoadmapBoardView(model: model,
             previewGateEntries: [cardID: missing], refreshFixture: fixture)
             .defaultAppStorage(defaults).environment(\.accessibilityEnabled, true)
@@ -128,8 +128,11 @@ final class RoadmapPartialReadBaselineTests: XCTestCase {
         XCTAssertEqual(publication.scopedIDs, [cardID], "fixture invalid: scope/theater excludes known-good card")
         XCTAssertFalse(publication.loading, "fixture invalid: real refresh still loading")
         let text = try readOwnedBoardText(host: host, window: window)
-        XCTAssertGreaterThan(RenderWatch.evaluationCount(for: "PlanTableRow"), rowsBefore,
-                             "fixture invalid: actual lazy Table row never evaluated")
+        // The Table is one document now (no per-row views to count): the mounted
+        // board body must have evaluated, and each test asserts the document's
+        // own text below.
+        XCTAssertGreaterThan(RenderWatch.evaluationCount(for: "RoadmapBoardView"), viewsBefore,
+                             "fixture invalid: the mounted board never evaluated")
         print("ROADMAP_PARTIAL_READER_STATE canonical=\(publication.canonicalIDs) displayed=\(publication.displayedIDs) scoped=\(publication.scopedIDs) loading=\(publication.loading) model_projects=\(model.projects.count)")
         return (text, publication)
     }
