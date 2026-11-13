@@ -31,6 +31,8 @@ struct MentionEntry: Equatable, Sendable, Identifiable {
     var agent: String = ""      // provider id for the icon (tabs)
     var role: MentionRole? = nil
     var detail: String = ""
+    var caption: String? = nil
+    var preferenceKey: String? = nil
     /// Commander and adapter addresses only route at the start of a message.
     var leadingOnly = false
     var id: String { handle.lowercased() }
@@ -147,6 +149,7 @@ final class MentionDirectory: @unchecked Sendable {
         d.roleProvider = { key in
             ChatTabRolePrefs.role(project: "", preferenceKey: key).flatMap(MentionRole.init(rawValue:))
         }
+        d.captionProvider = { ChatTabCaptionPrefs.presentationCaption(project: $0, namespace: $1, agent: $2) }
         return d
     }()
     private let lock = NSLock()
@@ -158,6 +161,17 @@ final class MentionDirectory: @unchecked Sendable {
     /// Reads a tab's role, keyed by the tab's preferenceKey. `shared` wires it
     /// to the per-tab Role setting; nil means rows carry no role chip.
     var roleProvider: (@Sendable (_ preferenceKey: String) -> MentionRole?)?
+
+    var captionProvider: (@Sendable (_ project: String, _ preferenceKey: String, _ agent: String) -> String?)?
+    func refreshCaptions() {
+        lock.lock(); defer { lock.unlock() }
+        for project in Array(tabs.keys) {
+            guard var entries = tabs[project] else { continue }
+            for i in entries.indices { entries[i].caption = entries[i].preferenceKey.flatMap { captionProvider?(project, $0, entries[i].agent) } }
+            tabs[project] = entries
+        }
+        lastRefresh.removeAll()
+    }
 
     init(reader: ChatTabNameReader? = nil) { self.reader = reader }
 
@@ -174,14 +188,15 @@ final class MentionDirectory: @unchecked Sendable {
     /// already excluded by the reader.
     static func build(names: [(name: String, preferenceKey: String)],
                       targets: [OpenChatTabName],
-                      role: (String) -> MentionRole? = { _ in nil }) -> [MentionEntry] {
+                      role: (String) -> MentionRole? = { _ in nil },
+                      caption: (String) -> String? = { _ in nil }) -> [MentionEntry] {
         var out: [MentionEntry] = []
         var seen = Set<String>()
         for n in names {
             guard let t = targets.first(where: { Data($0.preferenceKey.utf8) == Data(n.preferenceKey.utf8) }),
                   seen.insert(n.name).inserted else { continue }
             out.append(MentionEntry(handle: n.name, kind: .tab, agent: t.agent, role: role(n.preferenceKey),
-                                    detail: ChatAgentPrefs.label(t.agent) + " tab"))
+                                    detail: ChatAgentPrefs.label(t.agent) + " tab", caption: caption(n.preferenceKey), preferenceKey: n.preferenceKey))
         }
         return out
     }
@@ -198,9 +213,13 @@ final class MentionDirectory: @unchecked Sendable {
         let reader = self.reader ?? .shared
         guard let names = await reader.projectNames(commandemPath: first.commandemPath, project: project,
                                                     forceRefresh: force) else { return }
-        let entries = Self.build(names: names, targets: newTargets,
+        var entries = Self.build(names: names, targets: newTargets,
                                  role: roleProvider ?? { _ in nil })
-        lock.lock(); tabs[project] = entries; lastRefresh[project] = Date(); lock.unlock()
+        lock.lock()
+        // Publish captions under the same lock as explicit caption refresh,
+        // so an in-flight directory fetch cannot restore an old display name.
+        for i in entries.indices { entries[i].caption = entries[i].preferenceKey.flatMap { captionProvider?(project, $0, entries[i].agent) } }
+        tabs[project] = entries; lastRefresh[project] = Date(); lock.unlock()
     }
 
     /// Called when an @ token opens: refresh in the background if stale.
@@ -266,7 +285,12 @@ struct MentionSuggestionRow: View, Equatable {
                 }
             }
             .frame(width: 16)
-            Text("@" + entry.handle).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            if let caption = entry.caption {
+                Text(caption).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Text("@" + entry.handle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+            } else {
+                Text("@" + entry.handle).font(.system(size: 12, weight: .medium)).lineLimit(1)
+            }
             if let role = entry.role {
                 Text(role.displayName).font(.system(size: 10)).foregroundStyle(.secondary)
                     .padding(.horizontal, 5).padding(.vertical, 1)

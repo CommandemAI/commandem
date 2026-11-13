@@ -90,7 +90,7 @@ final class ConsultDeciderTests: XCTestCase {
         // TestPrefsOverride into an isolated suite instead of racing other
         // `swift test` processes on the real UserDefaults.standard domain.
         let suiteName = "commandem-consult-decider-test-\(UUID().uuidString)"
-        let isolated = UserDefaults(suiteName: suiteName)!
+        let isolated = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = isolated
         defer {
             TestPrefsOverride.active = nil

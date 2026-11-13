@@ -48,7 +48,7 @@ final class RestoredHistoryAppKitPagingTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("restored-pane-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let suite = "commandem.restored-pane." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active, journal = InteractionEventJournal.pathOverride
         let names = ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "COMMANDEM_APPKIT_CHAT", "COMMANDEM_CHAT_LIST"]
         let previousEnv = Dictionary(uniqueKeysWithValues: names.map { ($0, ProcessInfo.processInfo.environment[$0]) })

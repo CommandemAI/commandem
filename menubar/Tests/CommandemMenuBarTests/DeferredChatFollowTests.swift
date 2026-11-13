@@ -10,7 +10,7 @@ import XCTest
 final class DeferredChatFollowTests: XCTestCase {
     private func isolatedDefaults() throws -> (name: String, defaults: UserDefaults) {
         let name = "commandem.tests.deferredChatFollow.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         return (name, defaults)
     }

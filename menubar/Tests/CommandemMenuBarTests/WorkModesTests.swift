@@ -81,7 +81,7 @@ final class WorkModesTests: XCTestCase {
 
     func testCustomLoadoutRoundTripsWithoutBecomingBuiltIn() throws {
         let name = "WorkModesTests-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         var custom = WorkMode(name: "Docs", builtIn: true, agent: "claude",
                               model: "sonnet", integrations: ["notion"],
@@ -106,7 +106,7 @@ final class WorkModesTests: XCTestCase {
 
     func testPrivacyModePrecedenceAndProviderSupport() throws {
         let name = "PrivacyModePrefs-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         PrivacyModePrefs.set(.incognito, defaults: defaults)
         XCTAssertEqual(PrivacyModePrefs.effective(project: "P", paneKey: "pane", defaults: defaults), .incognito)
@@ -120,7 +120,7 @@ final class WorkModesTests: XCTestCase {
 
     func testLoadoutsResolveByProviderAndAccount() throws {
         let name = "WorkModeAccountLinks-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         WorkModeStore.saveCustom([
             WorkMode(name: "Work Codex", agent: "codex", account: "work",
@@ -137,7 +137,7 @@ final class WorkModesTests: XCTestCase {
 
     func testReplacingRemovedAccountReferencesPreservesOtherLoadouts() throws {
         let name = "WorkModeAccountReset-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         WorkModeStore.saveCustom([
             WorkMode(name: "Work Codex", agent: "codex", account: "work",
@@ -183,7 +183,7 @@ final class WorkModesTests: XCTestCase {
 
     func testActiveLoadoutPrecedenceIsPaneThenProjectThenGlobal() throws {
         let name = "WorkModesActiveTests-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         defaults.set("global", forKey: WorkModeStore.activeGlobalKey)
         XCTAssertEqual(WorkModeStore.activeID(project: "P", paneKey: "P-secondary", defaults: defaults), "global")
