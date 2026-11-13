@@ -132,10 +132,13 @@ var _ = register(&Scenario{
 	Turns:  []Turn{{Text: "Read both files."}},
 	Policy: AllowOnce,
 	Script: func(e *Env) Script {
-		return Seq(Calls(rd("c1", "src/config.ini"), rd("c2", "src/app.sh")), Say("done"))
+		// c1 is a slow shell call so Stop (sent when its card is resolved)
+		// lands while it runs, before c2 would start: a fast first call would
+		// make the order of Stop and c2 a race the instrument cannot control.
+		return Seq(Calls(sh("c1", "sleep 3"), rd("c2", "src/app.sh")), Say("done"))
 	},
 	Hook: func(c *Ctl, e Event) {
-		if e.Kind() == "tool_result" && e.S("tool_id") == "c1" {
+		if e.Kind() == "confirm_resolved" {
 			c.Interrupt()
 		}
 	},
