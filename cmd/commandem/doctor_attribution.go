@@ -28,6 +28,7 @@ func newDoctorCobra() *cobra.Command {
 		fs.Bool("deps", false, "Preflight external tools (claude/git/gh/go) + auth instead of the registry.")
 		fs.Bool("missions", false, "Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.")
 		fs.Bool("owner-eye", false, "Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).")
+		fs.Bool("links", false, "Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only).")
 		fs.Bool("json", false, "Emit machine-readable JSON.")
 		fs.Bool("attribution", false, "Inspect documented commit/PR attribution controls; effective behavior remains unknown.")
 		fs.String("agent", "all", "With --attribution: all, claude, codex, gemini, copilot, aider, or grok; --apply requires explicit claude.")
