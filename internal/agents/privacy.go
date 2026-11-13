@@ -333,6 +333,11 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 			InsertedContent: result.Decision.InsertedContent, RuleID: result.Decision.RuleID,
 			RuleSource: result.Decision.RuleSource, Authorship: result.Decision.Authorship})
 	}
+	// An unattended run has no chat to label: note the kinds on its run so
+	// the run receipt and Debrief can say personal data was sent.
+	if result.Decision.Labelled && opts.Unattended {
+		notePrivacyRunLabel(opts.privacyRunID, result.Categories)
+	}
 	return nil
 }
 

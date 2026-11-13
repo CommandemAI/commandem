@@ -159,6 +159,10 @@ type Receipt struct {
 	// a path has no run record (bare autopilot) or no session id.
 	RunID     string `json:"run_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
+	// PersonalDataSent lists the finding kinds (email_address, ...; never a
+	// value) the privacy gate labelled on text this run sent. Additive. The
+	// privacy receipt is the record; this points the run at it.
+	PersonalDataSent []string `json:"personal_data_sent,omitempty"`
 	// Stage 1 link fields (links.go), flattened into this object.
 	ReceiptLinks
 	// SwarmID / SwarmWorker join a worker's receipt to its swarm record and
@@ -271,6 +275,9 @@ func AppendReceipt(r Receipt) error {
 	}
 	if len(r.Continuity) == 0 && r.SessionID != "" {
 		r.Continuity = TakeContinuityForReceipt(r.SessionID)
+	}
+	if len(r.PersonalDataSent) == 0 {
+		r.PersonalDataSent = privacyRunLabelKinds(r.RunID)
 	}
 	b, err := json.Marshal(r)
 	if err != nil {
