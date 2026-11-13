@@ -185,7 +185,7 @@ func claudePersonaDelivery(d PersonaDelivery, route PersonaRoute, p *ChatPersona
 			d.Label = labelInstructedHead + claudeSwapNote
 		case p.DeclaresMCP:
 			d.Enforcement = EnforcementPartial
-			d.Label = "Persona: partly enforced. Tool limits enforced for Claude's built-in tools; the persona's own MCP servers are not applied and MCP tools are not limited." + claudeSwapNote + droppedBashNote(p)
+			d.Label = "Persona: partly enforced. Tool limits enforced for Claude's built-in tools; only the MCP servers the persona names are started (a name with no launch spec is dropped); tools inside them are not limited." + claudeSwapNote + droppedBashNote(p)
 		default:
 			d.Enforcement = EnforcementPartial
 			d.Label = "Persona: partly enforced. Tool limits enforced." + claudeSwapNote + droppedBashNote(p)
@@ -198,7 +198,7 @@ func claudePersonaDelivery(d PersonaDelivery, route PersonaRoute, p *ChatPersona
 		d.Label = labelInstructedHead + " Claude receives the instructions as an appended system prompt and can ignore them."
 	case p.DeclaresMCP:
 		d.Enforcement = EnforcementPartial
-		d.Label = "Persona: partly enforced. Claude's built-in tools are limited to the persona's set; the persona's own MCP servers are not applied and MCP tools are not limited." + droppedBashNote(p)
+		d.Label = "Persona: partly enforced. Claude's built-in tools are limited to the persona's set; only the MCP servers the persona names are started (a name with no launch spec is dropped); tools inside them are not limited." + droppedBashNote(p)
 	default:
 		d.Enforcement = EnforcementEnforced
 		d.Label = labelEnforcedHead + " Claude is started with only the persona's built-in tools and no MCP servers; the instructions can still be ignored by the model." + droppedBashNote(p)
@@ -258,14 +258,17 @@ func geminiPersonaDelivery(d PersonaDelivery, route PersonaRoute, p *ChatPersona
 	}
 	d.OverlayFiles[geminiPolicyFile] = []byte(geminiDenyPolicy(p.Capabilities))
 	d.Args = []string{"--policy", "{overlay}/" + geminiPolicyFile}
-	if !p.DeclaresMCP {
+	if p.DeclaresMCP && len(p.MCPAllowed) > 0 {
+		d.Args = append(d.Args, "--allowed-mcp-server-names")
+		d.Args = append(d.Args, p.MCPAllowed...)
+	} else {
 		d.Args = append(d.Args, "--allowed-mcp-server-names", geminiNoMCPName)
 	}
 	d.Enforcement = EnforcementEnforced
 	d.Label = labelEnforcedHead + " Gemini removes the tools the persona does not allow (whole tools only; commands inside an allowed tool and Gemini's other built-in tools are not limited), and the instructions can still be ignored by the model." + droppedBashNote(p)
 	if p.DeclaresMCP {
 		d.Enforcement = EnforcementPartial
-		d.Label = "Persona: partly enforced. Gemini removes the built-in tools the persona does not allow; the persona's own MCP servers are not applied and MCP tools are not limited. Instructions can be ignored." + droppedBashNote(p)
+		d.Label = "Persona: partly enforced. Gemini removes the built-in tools the persona does not allow and allows only the MCP servers the persona names; tools inside an allowed server are not limited. Instructions can be ignored." + droppedBashNote(p)
 	}
 	return d
 }

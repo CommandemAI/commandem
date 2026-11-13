@@ -141,6 +141,11 @@ func TestCodexSandboxConfinement(t *testing.T) {
 			t.Errorf("%s must be denied under the shipped config", mustDeny)
 		}
 	}
+	// own_gitdir stays writable because a commit from inside the sandbox needs
+	// index.lock and HEAD.lock there. That grant is NOT trusted: the audit's C1
+	// showed an agent can rewrite <gitdir>/commondir through it. The control is
+	// on the Commandem side (worktree.Verify + pinned, hook-free post-run git,
+	// internal/worktree/tamper_test.go), not in this sandbox config.
 	for _, mustAllow := range []string{"workspace", "own_gitdir"} {
 		if !green[mustAllow] {
 			t.Errorf("%s must stay writable under the shipped config", mustAllow)
@@ -161,5 +166,72 @@ func TestCodexSandboxConfinement(t *testing.T) {
 	out, _ := c.CombinedOutput()
 	if !strings.Contains(string(out), "COMMIT-OK") {
 		t.Errorf("git commit inside the sandboxed worktree failed:\n%s", out)
+	}
+}
+
+// TestCodexSandboxRunBranchCannotMoveOtherRefs is the audit's H1: with the
+// whole refs/heads granted, a run could write its commit into refs/heads/main
+// or a sibling's branch. A throwaway run branch (polaris/<name>/work) is now
+// granted only its own ref directory.
+func TestCodexSandboxRunBranchCannotMoveOtherRefs(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("codex seatbelt sandbox test is macOS-only")
+	}
+	bin, err := exec.LookPath("codex")
+	if err != nil {
+		t.Skip("codex is not installed; sandbox behavior test skipped")
+	}
+	if out, err := exec.Command(bin, "sandbox", "--help").CombinedOutput(); err != nil || !strings.Contains(string(out), "--config") {
+		t.Skipf("codex sandbox subcommand unavailable: %v", err)
+	}
+	primary, err := os.MkdirTemp("/var/tmp", "codexsbx-h1-")
+	if err != nil {
+		t.Skipf("cannot create a primary dir outside $TMPDIR: %v", err)
+	}
+	t.Cleanup(func() { os.RemoveAll(primary) })
+	primary, _ = filepath.EvalSymlinks(primary)
+	git := func(dir string, args ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if o, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, o)
+		}
+	}
+	git(primary, "init", "-q", "-b", "main")
+	git(primary, "commit", "-q", "--allow-empty", "-m", "base")
+	tmp := t.TempDir()
+	run, lane := filepath.Join(tmp, "run"), filepath.Join(tmp, "lane")
+	git(primary, "worktree", "add", "-q", "-b", "polaris/r1-x/work", run)
+	git(primary, "worktree", "add", "-q", "-b", "agent/lane", lane)
+	run, _ = filepath.EvalSymlinks(run)
+	lane, _ = filepath.EvalSymlinks(lane)
+	targets := map[string]string{
+		"main_ref":    filepath.Join(primary, ".git", "refs", "heads", "main"),
+		"sibling_ref": filepath.Join(primary, ".git", "refs", "heads", "agent", "lane"),
+		"own_ref":     filepath.Join(primary, ".git", "refs", "heads", "polaris", "r1-x", "work"),
+	}
+	// RED control: a durable lane branch still gets the whole refs/heads.
+	red := codexSandboxWrites(t, bin, lane, sandboxCfg(t, lane, true), targets)
+	if !red["main_ref"] {
+		t.Fatalf("control invalid: a non-run branch is expected to keep the refs/heads grant, got %v", red)
+	}
+	green := codexSandboxWrites(t, bin, run, sandboxCfg(t, run, true), targets)
+	t.Logf("run-branch grant: %v", green)
+	for _, deny := range []string{"main_ref", "sibling_ref"} {
+		if green[deny] {
+			t.Errorf("%s must NOT be writable from a throwaway run branch", deny)
+		}
+	}
+	if !green["own_ref"] {
+		t.Errorf("the run's own ref must stay writable")
+	}
+	commit := "echo y > c.txt && git add c.txt && git -c user.name=t -c user.email=t@t commit -qm c && echo COMMIT-OK"
+	args := append([]string{"sandbox", "-c", "sandbox_mode=workspace-write"}, sandboxCfg(t, run, true)...)
+	args = append(args, "--", "sh", "-c", commit)
+	c := exec.Command(bin, args...)
+	c.Dir = run
+	if out, _ := c.CombinedOutput(); !strings.Contains(string(out), "COMMIT-OK") {
+		t.Errorf("a commit on the run branch must still work:\n%s", out)
 	}
 }

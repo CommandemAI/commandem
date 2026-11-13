@@ -173,18 +173,25 @@ type Debrief struct {
 	AskedFor      AskedFor `json:"asked_for"`
 	Who           Who      `json:"who"`
 	// Posture is how the engine was actually run; nil when never recorded.
-	Posture        *agents.EnginePosture `json:"posture,omitempty"`
-	StartedAt      string                `json:"started_at"`
-	EndedAt        string                `json:"ended_at"`
-	DurationSecond int64                 `json:"duration_seconds"`
-	Result         Result                `json:"result"`
-	Gate           Gate                  `json:"gate"`
-	Changes        Changes               `json:"changes"`
-	Cost           Cost                  `json:"cost"`
-	Mission        Mission               `json:"mission"`
-	Evidence       Evidence              `json:"evidence"`
-	FailureSummary []string              `json:"failure_summary"`
-	Next           []Next                `json:"next"`
+	Posture *agents.EnginePosture `json:"posture,omitempty"`
+	// NotCaptured lists nested repositories the run created that the capture
+	// did not import (their content stays in the kept worktree).
+	NotCaptured []string `json:"not_captured,omitempty"`
+	// ReviewCaveats: paths marked assume-unchanged or skip-worktree by the run
+	// that the owner's index did not have; the captured tree may differ from the
+	// files on disk there.
+	ReviewCaveats  []string `json:"review_caveats,omitempty"`
+	StartedAt      string   `json:"started_at"`
+	EndedAt        string   `json:"ended_at"`
+	DurationSecond int64    `json:"duration_seconds"`
+	Result         Result   `json:"result"`
+	Gate           Gate     `json:"gate"`
+	Changes        Changes  `json:"changes"`
+	Cost           Cost     `json:"cost"`
+	Mission        Mission  `json:"mission"`
+	Evidence       Evidence `json:"evidence"`
+	FailureSummary []string `json:"failure_summary"`
+	Next           []Next   `json:"next"`
 
 	branchConfirmed bool
 }
@@ -279,6 +286,8 @@ func Build(in Inputs) Debrief {
 		d.AskedFor.Task = Clip(run.Task, maxTask)
 		d.Who = Who{Agent: run.Agent, Model: run.Model, Effort: run.Effort, Account: run.Account}
 		d.Posture = run.Posture
+		d.NotCaptured = run.NotCaptured
+		d.ReviewCaveats = run.ReviewCaveats
 	}
 	if rc != nil {
 		if d.Posture == nil {

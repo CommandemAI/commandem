@@ -39,6 +39,7 @@ Status & observation:
   gitguard               Watch registered repos' git metadata (config + indexes); log each change with a key diff + process snapshot.
   history                Tail polaris's check transition log (history.jsonl).
   inbox                  Unified review inbox: ONE urgency-ranked list of everything fleet-wide that needs you (tool approvals, agent plans, killed/failed/worktree runs, PRs awaiting review).
+  journal                Read content-free journal facts. Writes are not enabled pending privacy audit release. Not tamper proof; ordinary startup migration may occur.
   limits                 Show exhaustion, near-limit preparation, and handback rules with each field's source; simulate a quota window or set scoped JSON on stdin.
   links                  Run each project's links_check_command + report broken links (--install schedules it).
   log                    Tail the most recent log file for a project.
