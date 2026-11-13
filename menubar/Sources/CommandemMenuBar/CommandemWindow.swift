@@ -3125,16 +3125,16 @@ struct CommandemWindowView: View {
             SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
             SidebarFilterOption(value: SidebarFilter.attention, label: "Needs you", id: "commandcenter.sidebar.filter.attention"),
             SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(visible(model.activeProjects).count))",
-                                id: "commandcenter.sidebar.filter.active"),
+                                id: "commandcenter.sidebar.filter.active",
+                                shortLabel: "Active \(visible(model.activeProjects).count)"),
         ]) {
-            WorkspacePopoverButton(model: model)
-            Button { selectSidebarActivity(.files) } label: {
-                Image(systemName: sidebarActivity == .files ? "folder.fill" : "folder")
-            }
-            .help("Browse the selected project's files")
-            .accessibilityLabel("Browse files")
-            .disabled(selection == nil)
+            WorkspacePopoverButton(model: model).sidebarIconHit()
             Menu {
+                // The folder icon that used to sit in the row (the least-used of the three) lives
+                // here, so the row keeps all three filter segments at the 258 pt minimum.
+                Button { selectSidebarActivity(.files) } label: { Label("Browse files", systemImage: "folder") }
+                    .disabled(selection == nil)
+                Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button { showingImportFolder = true } label: { Text("Import from a folder…") }
@@ -3253,8 +3253,9 @@ struct CommandemWindowView: View {
                 Image(systemName: "slider.horizontal.3")
             }
             .menuStyle(.borderlessButton).fixedSize()
-            .help("Add, select, group, sort, and manage the sidebar")
+            .help("Add, select, group, sort, browse files, and manage the sidebar")
             .accessibilityLabel("Sidebar options")
+            .sidebarIconHit()
         }
         .buttonStyle(.borderless).font(.body)
         .frame(minHeight: 38).frame(maxWidth: .infinity)

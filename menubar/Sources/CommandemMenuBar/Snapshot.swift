@@ -8772,30 +8772,22 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
-        // 91: title-bar strip continuous with the sidebar and the pane (owner report 2026-11-13).
-        for (name, scheme) in [("91a-titlebar-seam-dark", ColorScheme.dark), ("91b-titlebar-seam-light", ColorScheme.light)] {
-            trace(name)
-            shot(name, into: dir, size: CGSize(width: 520, height: 140)) {
-                TitlebarSeamPreview(sidebarWidth: 225).preferredColorScheme(scheme)
+        // 90: sidebar filter row at the 258 pt minimum and wider, counts 1 and 128, both appearances,
+        // plus the 58 pt collapsed width (owner report 2026-11-13).
+        for width in [CGFloat(258), 280, 320, 400] {
+            for count in [1, 128] {
+                for (tag, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
+                    let name = "90-sidebar-filter-\(Int(width))-n\(count)-\(tag)"
+                    trace(name)
+                    shot(name, into: dir, size: CGSize(width: width, height: 44)) {
+                        SidebarFilterHeaderPreview(width: width, activeCount: count).preferredColorScheme(scheme)
+                    }
+                }
             }
         }
-        // 90: sidebar filter row at the minimum, the owner-reported (about 225 pt) and a wide sidebar,
-        // plus a three-digit Active count in both themes (owner report 2026-11-13).
-        for (name, width, count, scheme) in [
-            ("90g-sidebar-filter-200-dark", CGFloat(200), 1, ColorScheme.dark),
-            ("90h-sidebar-filter-260-dark", CGFloat(260), 1, ColorScheme.dark),
-            ("90i-sidebar-filter-320-dark", CGFloat(320), 1, ColorScheme.dark),
-            ("90a-sidebar-filter-min-258", CGFloat(258), 1, ColorScheme.dark),
-            ("90b-sidebar-filter-owner-225", CGFloat(225), 1, ColorScheme.dark),
-            ("90c-sidebar-filter-wide-478", CGFloat(478), 12, ColorScheme.dark),
-            ("90d-sidebar-filter-225-three-digit-dark", CGFloat(225), 123, ColorScheme.dark),
-            ("90e-sidebar-filter-225-three-digit-light", CGFloat(225), 123, ColorScheme.light),
-            ("90f-sidebar-filter-258-three-digit-light", CGFloat(258), 123, ColorScheme.light),
-        ] {
-            trace(name)
-            shot(name, into: dir, size: CGSize(width: width, height: 80)) {
-                SidebarFilterHeaderPreview(width: width, activeCount: count).preferredColorScheme(scheme)
-            }
+        trace("90-sidebar-filter-collapsed-58")
+        shot("90-sidebar-filter-collapsed-58", into: dir, size: CGSize(width: 58, height: 44)) {
+            SidebarFilterHeaderPreview(width: 58, activeCount: 1).preferredColorScheme(.dark)
         }
     }
 
