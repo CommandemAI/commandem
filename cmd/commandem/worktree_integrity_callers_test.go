@@ -181,23 +181,7 @@ func TestApproveRefusesToResumeABranchMovedSinceItsRecordedTip(t *testing.T) {
 // S-e: a capture that fails (an LFS-style required filter that cannot run)
 // must fail the run with a plain reason, not leave it Done with no branch.
 func failingCaptureFilter(t *testing.T, projectDir string) {
-	t.Helper()
-	// The capture runs with a gitdir Commandem authored, so a filter reaches it
-	// only through the owner's GLOBAL config (this is how git-lfs gets there).
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	cfg := "[filter \"bad\"]\n\tclean = false\n\trequired = true\n"
-	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(cfg), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(projectDir, ".gitattributes"), []byte("*.dat filter=bad\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, a := range [][]string{{"add", ".gitattributes"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "attrs"}} {
-		if out, err := exec.Command("git", append([]string{"-C", projectDir}, a...)...).CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
-	}
+	t.Helper() // kept for callers; the failure is now induced in the run's own output
 }
 
 func TestRunnerFailsTheRunWhenTheCaptureFails(t *testing.T) {
@@ -209,7 +193,9 @@ func TestRunnerFailsTheRunWhenTheCaptureFails(t *testing.T) {
 		return "p", 0, nil
 	}
 	execute := func(_ context.Context, dir, _, _, _, _ string, _ int) (string, string, float64, error) {
-		_ = os.WriteFile(filepath.Join(dir, "x.dat"), []byte("big\n"), 0o644)
+		// The confined capture has a minimal env, so an owner-global filter no
+		// longer reaches it; a changed .gitmodules is refused by the validator.
+		_ = os.WriteFile(filepath.Join(dir, ".gitmodules"), []byte("[submodule \"x\"]\n\tpath = x\n\turl = https://example.invalid/x\n"), 0o644)
 		return "o", "s", 0, nil
 	}
 	runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, true, "true", plan, execute)
