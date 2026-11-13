@@ -403,6 +403,26 @@ func Trust(in TrustInput) TrustResult {
 	return trustResult(TrustStateUnknown, nil, "no run, receipt, lane or commit names this Mission")
 }
 
+// RunTrust decides the trust state for ONE run's own check results: a receipt
+// row, where no Mission is in view. It is Trust with the run as the attempt,
+// so a receipt row and the Mission card cannot disagree about the same
+// evidence. Only the no-check wording differs, because "names this Mission"
+// would be false for a run that has none. run names the run in plain words
+// ("run r-1"); empty reads "this run".
+//
+// Trigger: the macOS Receipts list derived its own word in Swift and still
+// gave verified to a passed gate with no base arm (audit, 2026-11-13).
+func RunTrust(findings []Finding, run string) TrustResult {
+	if run == "" {
+		run = "this run"
+	}
+	tr := Trust(TrustInput{Findings: findings, Attempted: true, AttemptRef: run})
+	if tr.State == TrustStateClaimed {
+		tr.KnownBy = run + ": no check evaluated this run"
+	}
+	return tr
+}
+
 func trustResult(s TrustState, f *Finding, knownBy string) TrustResult {
 	confirmed := f != nil && f.ApprovalConfirmed
 	return TrustResult{State: s, Card: CardWord(s), Label: TrustLabel(s, confirmed), KnownBy: knownBy, Finding: f}

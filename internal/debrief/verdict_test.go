@@ -1,6 +1,8 @@
 package debrief
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,5 +53,39 @@ func TestReceiptVerdictOutcomeGateIsTheOnlyVerified(t *testing.T) {
 	}
 	if v := ReceiptVerdict(rc, now); v.Outcome == "verified" || v.GateState != g.State || v.GateSource != g.Source {
 		t.Errorf("verdict disagrees with Debrief: %+v vs %+v", v, g)
+	}
+}
+
+// The frozen `outcome` keeps its older meaning (a passed outcome gate, no
+// base run, reads "verified"). The additive trust fields carry the strict
+// state from the one rule, so a client never has to read `outcome` as a grade.
+func TestReceiptVerdictCarriesTheStrictTrustState(t *testing.T) {
+	now := time.Now()
+	rc := agents.Receipt{Reason: "done", RunID: "r-9",
+		Gate: passedGate(gatecontract.ClaimResult{ClaimID: "c", Status: gatecontract.ResultPassed})}
+	v := ReceiptVerdict(rc, now)
+	if v.Outcome != "verified" {
+		t.Fatalf("frozen outcome changed: %+v", v)
+	}
+	if v.TrustState != "check_passed_unproven" || v.Trust != "unverified" {
+		t.Fatalf("trust = %q/%q, want unverified/check_passed_unproven: %+v", v.Trust, v.TrustState, v)
+	}
+	if v.TrustLabel != "Check passed, not shown to discriminate" || !strings.Contains(v.KnownBy, "no base arm ran") {
+		t.Fatalf("label %q known_by %q", v.TrustLabel, v.KnownBy)
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{`"outcome":"verified"`, `"gate_state":"passed"`, `"gate_source":"outcome_gate"`,
+		`"trust":"unverified"`, `"trust_state":"check_passed_unproven"`, `"trust_label":`, `"known_by":`} {
+		if !strings.Contains(string(raw), key) {
+			t.Errorf("verdict JSON %s lacks %s", raw, key)
+		}
+	}
+	// The stop reason "verified" (an in-loop verify command passed) is not a
+	// graded check: nothing evaluated the work.
+	if v := ReceiptVerdict(agents.Receipt{Reason: "verified", RunID: "r-10"}, now); v.TrustState != "claimed" {
+		t.Fatalf("stop reason verified: trust_state = %q, want claimed", v.TrustState)
 	}
 }
