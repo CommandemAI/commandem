@@ -89,7 +89,7 @@ final class ApprovalNotificationTests: XCTestCase {
         let project = "notification-privacy-" + UUID().uuidString
         let key = PrivacyModePrefs.projectKey(project)
         let suiteName = "commandem-approval-notification-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

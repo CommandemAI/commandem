@@ -241,7 +241,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		return err
 	}
 	discloseRole(binding)
-	posture := agents.PostureFor(binding.Agent, false, agents.ApprovedExecuteMode(r.Mode))
+	posture := agents.PostureFor(binding.Agent, false, agents.ApprovedExecuteMode(r.Mode)).SingleInvocation()
 	r.Posture = &posture
 	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
 	r.FallbackAccount = binding.FallbackAccount
@@ -471,6 +471,17 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	}
 	if agentName != "" {
 		if _, err := resolveAutopilotAgent(agentName); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		// The runner and approve admit an engine again before spawning and would
+		// always refuse these; refuse here too, before any run record exists, so
+		// a dead queue entry is never staged (engine canary P5, 2026-11-12).
+		if err := refuseUnverifiedSandboxEngine(agentName, engineSurfaceRunner); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		if err := refuseToollessUnattended(agentName); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}

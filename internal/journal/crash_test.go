@@ -226,6 +226,10 @@ func killSample(t *testing.T, bad bool) (acked, missing int) {
 	}
 	return len(ids), missing
 }
+
+// SIGKILL preserves the OS page cache. This checks process-death recovery only;
+// it would pass with Sync removed. TestBatchIsOneWriteOneSync checks the Sync
+// invocation separately. Neither control proves power-loss durability.
 func TestKillNineLosesNoAcknowledgedEvent(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix SIGKILL check")

@@ -94,7 +94,7 @@ func refuseToollessUnattended(name string) error {
 	if strings.ToLower(strings.TrimSpace(name)) != "local" {
 		return nil
 	}
-	return fmt.Errorf("--agent local: unattended local turns offer the model no tools (Commandem executes local tools only in a watched chat), so autopilot could never edit files and would only burn turns. Use `commandem chat <project> --agent local --approve`, or pick codex, gemini or goose for unattended work")
+	return fmt.Errorf("--agent local: unattended local turns offer the model no tools (Commandem executes local tools only in a watched chat), so autopilot could never edit files and would only burn turns. Use `commandem chat <project> --agent local --approve`, or pick codex or gemini for unattended work (goose is refused in the runner and fan-outs, and only runs under `autopilot --agent goose --verify <cmd>`)")
 }
 
 // gooseSandboxNotice is the spawn-time disclosure for autopilot --agent goose.

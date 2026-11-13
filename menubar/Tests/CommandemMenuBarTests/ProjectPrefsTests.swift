@@ -15,7 +15,7 @@ final class ProjectPrefsTests: XCTestCase {
         // parallel/concurrent runs, not merely a style nit. UUID-qualified
         // like every other isolated suite in this target.
         suiteName = "commandem-project-prefs-test-\(UUID().uuidString)"
-        suite = UserDefaults(suiteName: suiteName)
+        suite = ScratchDefaults(suiteName: suiteName)
     }
     override func tearDown() {
         suite.removePersistentDomain(forName: suiteName)

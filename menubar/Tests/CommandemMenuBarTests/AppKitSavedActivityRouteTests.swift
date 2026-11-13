@@ -61,7 +61,7 @@ final class AppKitSavedActivityRouteTests: XCTestCase {
     private func withDefaults(_ body: @MainActor (UserDefaults) async throws -> Void) async throws {
         guard TestPrefsOverride.active == nil else { XCTFail("INSTRUMENT_INVALID: private preference store required"); return }
         let suite = "commandem.appkit-saved-route." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); TestPrefsOverride.active = defaults
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite)); TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = nil; defaults.removePersistentDomain(forName: suite) }
         defaults.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
         defaults.set(ChatAutoScrollMode.atBottomOnly.rawValue, forKey: ChatAutoScrollPrefs.key)

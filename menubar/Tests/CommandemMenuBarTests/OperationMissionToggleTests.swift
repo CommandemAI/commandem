@@ -183,7 +183,7 @@ final class OperationMissionToggleTests: XCTestCase {
         let mode = try FileManager.default.attributesOfItem(atPath: root.path)[.posixPermissions] as? NSNumber
         XCTAssertEqual(mode?.intValue, 0o700, "Only this new owned fixture directory is used")
         let suite = "operation-toggle-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

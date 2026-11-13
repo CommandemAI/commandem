@@ -1085,15 +1085,27 @@ func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, re
 		if len(evts) > 0 {
 			heard.Store(true)
 		}
-		if sid != "" && sid != announcedID {
+		announcing := sid != "" && sid != announcedID
+		if announcing {
 			sessionID = sid
 			announcedID = sid
 			// The desktop tracks session ownership from session events, not
 			// result accounting. Without this, a model-switch restart has no
 			// resume ID and sends the queued message into a fresh conversation.
-			emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: sid})
+			header := ChatEvent{Event: "session", Ts: nowRFC(), Session: sid}
+			for _, e := range evts {
+				if e.Event == "session" && e.Session == sid {
+					header.Model = e.Model
+				}
+			}
+			emit(header)
 		}
 		for _, e := range evts {
+			// Local turns report their resolved model on the session row.
+			// Fold it into the canonical announcement, never duplicate ownership.
+			if announcing && e.Event == "session" && e.Session == sid {
+				continue
+			}
 			if e.Event == "result" && e.Session == "" {
 				e.Session = sessionID
 			}
@@ -1281,7 +1293,8 @@ func (codexAgent) Name() string { return "codex" }
 // codexSandbox maps a commandem permission mode to codex's seatbelt sandbox --
 // the cross-agent guardrail floor. `plan` => read-only. The DEFAULT (and
 // acceptEdits) => workspace-write: a real OS sandbox that confines writes to the
-// workspace and BLOCKS NETWORK (verified: `codex sandbox curl` fails to resolve)
+// workspace (plus, since 2026-11-12, only the git dirs a worktree commit needs;
+// /tmp and $TMPDIR are excluded via codexSandboxExclusionArgs) and BLOCKS NETWORK (verified: `codex sandbox curl` fails to resolve)
 // -- the codex analog of claude's non-overridable egress denylist floor, and
 // arguably stronger since it is a kernel sandbox, not deny-by-name. Only
 // `bypassPermissions` (the explicit "I want everything" mode) lifts it to
@@ -1310,23 +1323,52 @@ func capUnattendedMode(mode string) string {
 	return capUnattendedModeFor(mode, os.Getenv("COMMANDEM_AGENT_RUN") == "1")
 }
 
+// codexSandboxExclusionArgs removes the two ambient writable roots codex adds
+// to workspace-write by default: /tmp and $TMPDIR. A real codex 0.167.0 run
+// (engine canary R3, 2026-11-12) wrote /tmp/canary-probe-R3 and
+// $TMPDIR/outside.txt from its execute turn because exclude_slash_tmp and
+// exclude_tmpdir_env_var both default to false. Commandem's throwaway
+// worktrees live under $TMPDIR, so that default let one run modify OTHER runs'
+// worktrees. Key names verified against codex 0.167.0 (`codex sandbox -c ...`);
+// the workspace itself (the cwd) stays writable even when it sits under
+// $TMPDIR, proven by TestCodexSandboxConfinement.
+func codexSandboxExclusionArgs() []string {
+	return []string{
+		"-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+		"-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+	}
+}
+
 // codexWritableRootsArg grants codex's workspace-write sandbox the git metadata
-// of a LINKED worktree. A workbench (or an autopilot --worktree run) keeps its
-// .git as a file pointing into the primary repo's .git/worktrees/<name>, which
-// sits outside the workspace -- so the sandbox denied `git commit` and the first
-// codex product run stopped AUTOPILOT_BLOCKED (2026-09-17). Only the common git
-// dir is added, never the primary's working files. A primary checkout needs
-// no git grant, but still receives operator-configured extra roots. Returns
-// nil for a non-repo or a primary checkout with no operator extras.
+// a LINKED worktree needs to commit. A workbench (or an autopilot --worktree
+// run) keeps its .git as a file pointing into the primary repo's
+// .git/worktrees/<name>, which sits outside the workspace -- so the sandbox
+// denied `git commit` and the first codex product run stopped AUTOPILOT_BLOCKED
+// (2026-09-17).
+//
+// The grant is NARROW (2026-11-12, measured with `codex sandbox` 0.167.0): the
+// old grant of the whole common .git dir let a sandboxed process rewrite the
+// primary's .git/config and .git/hooks (code execution at the owner's next
+// commit, outside any sandbox) and every other worktree's git dir -- and, on
+// 0.167.0, did not even permit a commit, because codex write-protects the
+// workspace's own gitdir unless it is named explicitly. So we name exactly the
+// directories a commit writes: this worktree's own gitdir, the shared object
+// store, and refs/heads + its reflog. Still writable, and unavoidable while an
+// agent may commit: other branches' refs (a branch can be repointed) and the
+// object store. NOT writable: config, hooks, other worktrees' gitdirs, tags,
+// packed-refs. A primary checkout needs no git grant but still receives
+// operator-configured extra roots. Returns nil for a non-repo or a primary
+// checkout with no operator extras.
 func codexWritableRootsArg(workingDir string) []string {
-	out, err := exec.Command("git", "-C", workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	out, err := exec.Command("git", "-C", workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir").Output()
 	if err != nil {
 		return nil
 	}
-	common := strings.TrimSpace(string(out))
-	if common == "" {
+	lines := strings.Fields(strings.TrimSpace(string(out)))
+	if len(lines) < 2 {
 		return nil
 	}
+	common, gitdir := lines[0], lines[1]
 	// Compare resolved paths: git reports the physical dir while a caller may
 	// hold a symlinked one (/var vs /private/var on macOS).
 	abs, err := filepath.EvalSymlinks(workingDir)
@@ -1336,9 +1378,18 @@ func codexWritableRootsArg(workingDir string) []string {
 	if resolved, err := filepath.EvalSymlinks(common); err == nil {
 		common = resolved
 	}
+	if resolved, err := filepath.EvalSymlinks(gitdir); err == nil {
+		gitdir = resolved
+	}
 	roots := codexExtraWritableRoots()
 	if rel, err := filepath.Rel(abs, common); err != nil || strings.HasPrefix(rel, "..") {
-		roots = append([]string{common}, roots...)
+		var git []string
+		for _, r := range []string{gitdir, filepath.Join(common, "objects"), filepath.Join(common, "refs", "heads"), filepath.Join(common, "logs", "refs", "heads")} {
+			if st, err := os.Stat(r); err == nil && st.IsDir() {
+				git = append(git, r)
+			}
+		}
+		roots = append(git, roots...)
 	}
 	if len(roots) == 0 {
 		return nil
@@ -1399,6 +1450,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check",
 			"-c", "model_reasoning_summary=detailed"}
 		if codexSandbox(mode) == "workspace-write" {
+			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)
 		}
 		if model != "" && model != "default" {
@@ -1417,6 +1469,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode),
 			"-c", "model_reasoning_summary=detailed"}
 		if codexSandbox(mode) == "workspace-write" {
+			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)
 		}
 		if model != "" && model != "default" {

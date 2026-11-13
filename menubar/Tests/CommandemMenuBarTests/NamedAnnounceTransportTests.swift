@@ -18,7 +18,7 @@ final class NamedAnnounceTransportTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         suite = "commandem-named-transport-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         previousDefaults = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         for key in ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"] {

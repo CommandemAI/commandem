@@ -46,7 +46,7 @@ final class RoadmapCommentsExistingAPITests: XCTestCase {
     override func setUp() {
         super.setUp()
         suite = "roadmap-comments-carrier-" + UUID().uuidString
-        defaults = UserDefaults(suiteName: suite)!
+        defaults = ScratchDefaults(suiteName: suite)!
         priorDefaults = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
     }

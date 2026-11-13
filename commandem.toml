@@ -22329,12 +22329,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     at = "2026-11-03T06:58:44Z"
 
   [[mission.comment]]
-    text = "2026-11-12 live-snapshot fix: real Plan 0.509s and op plan 0.362s (11 lanes) refute a slow/empty registry as the measured failure. Mounted RED: two loaded Table rows, zero selectable AX controls. Bounded window-scoped AX hit testing restores them; a second collision was the inspector and row sharing an identifier, now distinct. Explicit loading/failed/ready catalog permits a captured empty state and a one-Mission selection; absent/failed/never-finishing reads still fail. Original RED, interrupted compile and failed matching attempts retained; the native-wrapper hypothesis was refuted. Final 36 focused/adjacent methods pass, empty/selected offscreen captures inspected. No full live-snapshots, Release, install or owner App action claimed."
-    at = "2026-11-12T21:53:31Z"
-
-  [[mission.comment]]
     text = "2026-11-04 UTC: the operation in-flight and completion-cache unit was landed, normally installed and pushed as 036d80639f7ef04770cb1665191e51fc06e9fca1. The fresh full Go suite passed all 198 test packages (12 additional packages had no tests), with all 39 required operation and roadmap identities passing, and canonical verify-install returned 0 with no residual. The ordinary push full-Go hook and exact remote target were independently accepted; the existing App, actual producer, guides and owner endpoint were preserved without relaunch. Earlier full-run failures and the original expected-child-log classifier refusal remain recorded; no flake cause or real-provider/physical-UI proof is claimed. Evidence: codex-op155-demo-20261103/joint-final-push-actual-r1/FINAL.json."
     at = "2026-11-04T04:20:02Z"
+
+  [[mission.comment]]
+    text = "2026-11-12 live-snapshot fix: real Plan 0.509s and op plan 0.362s (11 lanes) refute a slow/empty registry as the measured failure. Mounted RED: two loaded Table rows, zero selectable AX controls. Bounded window-scoped AX hit testing restores them; a second collision was the inspector and row sharing an identifier, now distinct. Explicit loading/failed/ready catalog permits a captured empty state and a one-Mission selection; absent/failed/never-finishing reads still fail. Original RED, interrupted compile and failed matching attempts retained; the native-wrapper hypothesis was refuted. Final 36 focused/adjacent methods pass, empty/selected offscreen captures inspected. No full live-snapshots, Release, install or owner App action claimed."
+    at = "2026-11-12T21:53:31Z"
 
 [[mission]]
   id = "m-9a41596e"
@@ -27022,6 +27022,30 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Adopt current sender names and role cards before coordination media"
     note = "The real sender metadata selected the alphabetically first old alias after Rename. Coordinator accepted this as a NameForPreferenceKey product bug and assigned the fix; old aliases must still route. Await the landed-build signal, then use actual per-tab planner/developer/reviewer settings and optional announce role propagation. No role, tab color, sender card or successful receipt is painted in the fixture. No capture yet."
 
+  [[mission.comment]]
+    text = "Harbor chrome defect convicted by matched same-binary comparisons: legacy wrapping VStack puts NSTitlebarBackgroundView at y717 over all17 chips; ordinary full-height split places it at824 with none. Column-local disclosure keeps the root split full-height and avoids the separately detected outer-inset banner overlap. Four focused occlusion controls pass, and readiness-ktnacsgt passes all stages in both themes with17chips and zero overlaps, genuine simulated note receipts and zero real provider turns. External pixel review remains pending. Ordinary Home/Notification Center bleed is a separate open follow-up; no fix is claimed for it."
+    at = "2026-11-12T22:00:28Z"
+
+  [[mission.comment]]
+    text = "Owner review convicted two separate capture issues: demo wrapper moved native chrome over17chips, now fixed with column-local disclosure and a two-theme pass; screencapture added29transparent rows despite native1500x900bounds, so private capture now uses exact-window Quartz bounds and content-only opacity with the unchanged95percent threshold. External Quartz pixels remain unverified. Custom captions now use a separate Rename Tab path, leave announce routing unchanged, show routing beneath the field, and appear beside handles in suggestions/cards. Five red caption controls reproduced10missing-behavior assertions;94focused matching/adjacent checks pass and six light/dark AppKit tab renders were inspected. Overview copy and ordinary overlay diagnosis remain open; no install, provider use or site publication."
+    at = "2026-11-12T22:47:17Z"
+
+  [[mission.comment]]
+    text = "Harbor capture-4aghgtxe now supplies eight inspected 1500x900 composited PNGs; six final frames are owner-review candidates. Light app and capture checks passed but its parent census retained two activity children, so overall light closure remains failed. Local/custom icon raster controls were red on both letter fallbacks, then processor/terminal templates passed 27 focused and adjacent guards plus three icon/render methods; both theme snapshots inspected. Local caption/catalog integration remains in progress; no site publication, install or provider turn."
+    at = "2026-11-12T23:40:25Z"
+
+  [[mission.comment]]
+    text = "Local tab model identity: the real local-turn engine omitted the resolved model, and the per-turn canonical session adapter dropped it even when present. Fake-server and real stdout-adapter controls were red at both boundaries (after correcting an exec.Command fixture prerequisite). Model is now additive on the existing session shape and folded into exactly one canonical session event; focused Local/RunTurn/resume controls pass. No real model request or new pricing/permission behavior."
+    at = "2026-11-12T23:42:44Z"
+
+  [[mission.comment]]
+    text = "Local-model UI unit: six original controls were red with10missing caption/tooltip/picker assertions. Cached catalog and actual session-model facts now drive per-tab model captions, middle truncation, full sanitized server/tier tooltips, note cards and @ suggestions; custom captions still win and missing data says Local (no model). The same-session next-turn event control updates the name only after the reported turn. Watched Local mapping was also seen red and now preserves model metadata. Fifty-five focused UI/copy/render controls and focused Local/RunTurn/resume Go controls pass; six Local-caption light/dark renders inspected. One intermediate matching build was compile-invalid on a helper variable collision and is retained. No real provider, install, publication or new discovery loop."
+    at = "2026-11-12T23:57:57Z"
+
+  [[mission.comment]]
+    text = "The first Local caption commit hook refused with three policy assertions: a real oversized-model shaping regression plus the old normal-Local caption expectation. Kept the inspection-count and opposing controls, restored a physical512-byte bound before shaping, and changed only the intended model-name expectation. Thirty-seven focused checks then passed. An additional cached-unreachable-server control was red at its two intended assertions; catalog availability now gates the caption and the tooltip names the last-catalog failure. Final38focused caption/budget/copy/render controls pass, and all8Local light/dark renders were inspected. The first hook refusal remains failed; normal commit hooks are next."
+    at = "2026-11-13T00:16:43Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
@@ -27196,15 +27220,44 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-70dde325"
   title = "Minimal journal: bounded facts and acknowledgment projections"
   status = "now"
-  note = "JN1 private checkpoint: new journal envelope and closed type list, proof always unconfirmed, private and harness guards before journal IO, own bounded fail-closed TryLock and one-write+sync batch append with explicit sync uncertainty. Three SIGKILL cuts retain every acknowledged event and repair precise torn ranges; twenty killed-writer samples lose no acknowledgment while harmful ack-before-write controls expose loss. Two then eight concurrent real writers each append1000 events; split-write/no-lock controls fail. Initial eight-writer run failed on lock starvation and is retained; a25ms cooperative post-unlock handoff passed without raising the five-second lock budget. Existing broad directory/sentinel/segment modes now refuse without chmod after three RED controls and a healthy opposite; guard fixture setup uses nonmigrating inspection. All30 focused methods and scoped vet passed on final JN1 bytes; normal hook result separate. Monthly sealing/readers/projections/CLI/Inbox remain next slices, no full qualification or delivery. Evidence: /tmp/codex-runs-groundwork.SbvyTL/journal-prep."
+  note = "JN1 private checkpoint84f5f731e passed30focused methods and normalhooks. Durability claim corrected after audit: SIGKILL controls prove acknowledged-event survival after process death with the OS page cache intact; they would pass without fsync and do NOT demonstrate flushing. Only TestBatchIsOneWriteOneSync/fault seams prove Sync was called and errors propagated; no power-loss durability is claimed. No production caller imports the new package. JN2-JN5 are held for batch19 audit fixes: external enable-time birth, confirmed-versus-recorded provenance, mark context/idempotency, cold-poll performance and integrity/lock/guard controls. Three helpers prepare disjoint source packets; root serializes actual RED/GREEN runs. Main merge is resolved preserving both Mission sets, with normal hooks next; no land/push/install or realprovider. Evidence /tmp/codex-runs-groundwork.SbvyTL/journal-prep."
   issue = 0
 
-# <<< commandem roadmap <<<
+[[mission]]
+  id = "m-67df6ce3"
+  title = "Screens follow Plan, Bridge, Review; naval naming set"
+  status = "next"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-12 owner decisions after a three-part design review (/tmp/design-review/01..06, to be committed under docs/). STRUCTURE: screens follow the loop Plan -> Bridge -> Review. Bridge is ONE dynamic screen for the run stage: waiting on you, trouble, running, queued, then one-line summaries; every health signal row carries its fix action in place ('Fix with an agent' only stages a run; approving is the one spend decision); a signal stays linked to the run fixing it (needs origin_signal on the run). Finished work moves to Review (to decide, failed or stopped, pull requests, decided) with Diff/Merge/Reject/Debrief on the row. Global Monitor is demoted to 'All signals'; hygiene findings stop counting as critical. Nodes become a 'Running on' strip on Bridge plus a Settings section; the Fleet window is removed. NAMES (naval set): Fleet = everything you command (one meaning); Bridge = the live screen; Outpost = a remote machine; Crew = a saved set of persona tabs (was Team); Squadron = a temporary group of agents on one job (was Swarm); Log = the activity feed. Kept: Mission, Campaign, Operation, Theater, Commander, Debrief, Review, Plan, run, Role. CLI verbs (swarm, fleet, team) keep working; labels change. Avoid franchise terms (no Starfleet). Still open: project bar middle button, where sessions go, when the layout may reorder, failed-run window, Stop-all placement, when a node problem alerts."
+    at = "2026-11-12T22:32:11Z"
 
 [[mission]]
   id = "m-0050bb9d"
   title = "Runs and health on one screen: Go groundwork"
   status = "now"
   note = "Retention audit C1/H2/H3/H4/M8/M9 corrected after discriminating runtime failures. Live terminal history has a hard 200 ceiling using the production unseen backend; archive-before-remove and mutation refusal preserve data on archival errors. Damaged archive lines are preserved privately as .corrupt before compaction and later writes recover. Store schema stays 2, with no incompatible shape change. Per coordinator temporary rule, Inbox reads only live runs within the existing 48-hour window until JN5; archived pending failures remain on disk, not polled, with actual coverage zero archive opens and an opposed reader opening one. Stable cause groups get a fresh notification episode only for a newer failure. Receipt branch probes share a 16-status/2-second poll bound and equal captured starting HEAD is no-changes; no claim that the captured enqueue HEAD always equals a later dispatch base. Focused final Go, contract generators/clients, contract suite, vet and CLI reference/golden checks passed; normal hooks recorded separately. No full suite, land, push, install or provider run. Evidence: /tmp/codex-runs-groundwork.SbvyTL/journal-prep."
+  issue = 0
+
+[[mission]]
+  id = "m-fc4713b8"
+  title = "Slim CLAUDE.md to a short core with pointers"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 asked to use Fable more efficiently. Evidence: CLAUDE.md is 373,389 bytes (~93k tokens) loaded by every agent start. Change: ~2.3k-token core plus verbatim docs under docs/. Effect: ~86.6k tokens saved per agent start (estimate at chars/4)."
+  issue = 0
+
+[[mission]]
+  id = "m-095b4b03"
+  title = "Architecture stage 0: stop the bleeding"
+  status = "now"
+  note = "Trigger: red-team review 2026-11-12, owner accepted all eight recommendations. Stage 0: survive a bad manifest, backup excludes, prune health/state growth, manifest schema_version, commit design docs."
+  issue = 0
+
+[[mission]]
+  id = "m-19fe176c"
+  title = "Harness runs can never change the owner's preferences"
+  status = "now"
+  note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
   issue = 0
 # <<< commandem roadmap <<<

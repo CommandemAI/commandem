@@ -444,7 +444,7 @@ final class LoadoutWorkerPolicyTests: XCTestCase {
 
     init() throws {
         suite = "LoadoutWorkerPolicyTests-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
     }
 
     var domain: [String: Any] { defaults.persistentDomain(forName: suite) ?? [:] }

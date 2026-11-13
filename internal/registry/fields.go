@@ -138,6 +138,9 @@ func writeManifestFields(repoPath string, f ManifestFields) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", mp, err)
 	}
+	if err := checkManifestWritable(mp, raw); err != nil {
+		return err
+	}
 	cur, err := ReadManifestFields(repoPath)
 	if err != nil {
 		return err

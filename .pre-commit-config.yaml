@@ -46,7 +46,7 @@ repos:
         files: '(\.go$)|(^go\.(mod|sum)$)'
       # Staged at pre-push, not pre-commit (hooks-audit decision, owner
       # approved): the ~20s warm test run was ~85% of the parallel-session
-      # stash-race window documented in CLAUDE.md. Tests now gate every PUSH
+      # stash-race window documented in docs/dev-workflow.md. Tests now gate every PUSH
       # (scripts/git-hooks/pre-push delegates to this stage after the roadmap
       # binding passes); a commit is no longer locally proven green -- the
       # disclosed tradeoff. Revert = delete the `stages:` line below.
@@ -111,7 +111,7 @@ repos:
       # the merge batch": the full `swift test` (~3,300 tests, 10-20 min
       # under load) no longer runs here -- it moved to the merge batch
       # (`make swift-test-full`, run by the integration lane once before
-      # landing; see CLAUDE.md's commit-conventions / pre-commit section).
+      # landing; see docs/dev-workflow.md's commit-conventions / pre-commit section).
       # This stage runs a full build (package + test targets, a compile
       # check) plus a FOCUSED `swift test --filter` over the test classes
       # relevant to what changed, plus a small always-run smoke set. See

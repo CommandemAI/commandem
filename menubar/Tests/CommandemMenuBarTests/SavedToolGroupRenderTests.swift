@@ -26,7 +26,7 @@ import XCTest
         let root = URL(fileURLWithPath: output)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let suite = "commandem.saved-group-render." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)), previous = TestPrefsOverride.active
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite)), previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
         let messages = [CommandemChat.ChatMessage(role: "user", text: "Show the parser checks.", historical: true),

@@ -13,7 +13,7 @@ final class VoiceAppProducerLifecycleTests: XCTestCase {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         suite = UUID().uuidString
-        defaults = UserDefaults(suiteName: suite)!
+        defaults = ScratchDefaults(suiteName: suite)!
         InteractionEventJournal.pathOverride = directory.appendingPathComponent("interaction_events.jsonl")
         InteractionEventJournal.resetForTesting()
         admit()
