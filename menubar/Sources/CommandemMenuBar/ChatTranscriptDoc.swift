@@ -223,6 +223,9 @@ enum TranscriptDoc {
         /// palette change rebuilds fragments instead of serving stale colours.
         var dark: Bool = true
         var accentName: String = "system"
+        /// The chat's project directory (TranscriptMedia): local Markdown
+        /// media renders only from inside it. nil on every non-chat surface.
+        var mediaRoot: String? = nil
         var flat: Bool { bubbleName == "None" }
         /// Headings follow chat zoom (review 14 defect 4: `scale: 1` was
         /// hard-coded, so at 120% the body grew and the headings did not).
@@ -424,7 +427,7 @@ enum TranscriptDoc {
                          grouped: Bool = false, rule: Bool = false) -> NSAttributedString {
         // The small thumbnail cache owns image reuse; the 2,000 text-fragment
         // cache must not retain thousands of attachments after eviction.
-        if !m.toolImages.isEmpty {
+        if !m.toolImages.isEmpty || TranscriptMedia.mayHoldMedia(m.text, style: style) {
             return buildFragment(m, style: style, grouped: grouped, rule: rule)
         }
         let key = fragmentKey(m, style: style, grouped: grouped, rule: rule)
@@ -588,7 +591,7 @@ enum TranscriptDoc {
             } else {
                 out.append(toolRun("  \(mark)\n"))
             }
-            TranscriptImage.append(m.toolImages, to: out)
+            TranscriptImage.append(m.toolImages, to: out, style: style)
             // EXPANDED tool result: the affordance the settled document used to
             // drop ("no in-place expansion in the settled region"). A link run
             // gives it back, and the output is capped like every other text
@@ -1387,7 +1390,11 @@ enum TranscriptDoc {
                                     restrictNoteLinks: restrictNoteLinks))
                 out.append(blockSpacer())
             case .image(let alt, let src):
-                out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
+                // A local in-project file renders as a picture, a remote URL
+                // as a link (never fetched); anything else keeps the text.
+                if !TranscriptMedia.appendMarkdownImage(alt: alt, src: src, into: out, style: style) {
+                    out.append(chrome("[image: \(alt.isEmpty ? src : alt)]\n", style: style))
+                }
             }
         }
     }
@@ -3396,6 +3403,13 @@ extension TranscriptDoc.Style {
         return s
     }
 
+    /// The same style with the project directory local media may render from.
+    func withMediaRoot(_ root: String?) -> TranscriptDoc.Style {
+        var s = self
+        s.mediaRoot = root
+        return s
+    }
+
     /// The same style with the chat's project directory, so a note's file references can resolve.
     func inProject(_ root: String?) -> TranscriptDoc.Style {
         var s = self
@@ -4725,6 +4739,7 @@ struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
     @Environment(\.linkOpenRoute) private var linkOpenRoute
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
     @Environment(\.transcriptLook) private var look
     @Environment(\.colorScheme) private var colorScheme
     /// The pane's row actions (note buttons, file references). nil in fixtures: those links are consumed.
@@ -4827,6 +4842,7 @@ struct TranscriptDocView: NSViewRepresentable {
               foldSteps: !historyUnfoldToolRuns,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
             .inProject(rowActions?.projectRoot)
+            .withMediaRoot(mediaRoot)
     }
 
     /// Created only at this representable's actual write sites. A copied

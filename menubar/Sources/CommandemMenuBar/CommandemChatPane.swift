@@ -2172,6 +2172,7 @@ struct ChatPaneView: View {
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
         .environment(\.transcriptLook, transcriptLook)
         .environment(\.transcriptPalette, transcriptPalette)
+        .environment(\.transcriptMediaRoot, TranscriptMedia.root(model: model, project: project))
         .environment(\.openChatAppearanceSettings, { model.openSettings(.appearance) })
         .environment(\.chatHistoryContextMenuRoutes, chatHistoryMenuRoutes)
         .onChange(of: chatModel) { _ in queueModelSwitch() }

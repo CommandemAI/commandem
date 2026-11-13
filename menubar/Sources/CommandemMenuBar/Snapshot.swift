@@ -2321,6 +2321,7 @@ enum Snapshot {
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)
         renderProfileFooterSamples(into: dir)
+        renderTranscriptMedia(into: dir)
         renderMascotPersonaSamples(into: dir)
         renderChatTabPersonaSamples(into: dir)
         renderChatTabPersonaGeminiSamples(into: dir)

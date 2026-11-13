@@ -1,0 +1,213 @@
+import AppKit
+import ImageIO
+import SwiftUI
+import UniformTypeIdentifiers
+
+// Snapshot cases for media in the settled transcript (TranscriptImage,
+// TranscriptMedia): a framed, captioned tool image and local Markdown images,
+// beside the references that must NOT render (a remote image is a link, a
+// data: URL and a path outside the project keep their text), for the default
+// look and the three review-11 looks, light and dark.
+//
+// Everything is generated into a throwaway directory and removed afterwards;
+// no binary fixture is committed. It uses a throwaway UserDefaults suite, so
+// it never touches the owner's chat preferences.
+
+/// A throwaway project with generated media, for the snapshot harness and tests.
+struct TranscriptMediaFixture {
+    let base: URL
+    var root: URL { base.appendingPathComponent("proj") }
+
+    static func make() -> TranscriptMediaFixture? {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("media-fixture-\(UUID().uuidString)")
+        let fixture = TranscriptMediaFixture(base: base)
+        do {
+            for dir in ["proj/docs", "proj/recordings", "transient"] {
+                try FileManager.default.createDirectory(at: base.appendingPathComponent(dir), withIntermediateDirectories: true)
+            }
+        } catch { return nil }
+        guard writeImage(to: fixture.root.appendingPathComponent("docs/dashboard.png"), width: 1280, height: 800, hue: 0.58),
+              writeImage(to: fixture.root.appendingPathComponent("docs/mobile.png"), width: 600, height: 900, hue: 0.08),
+              writeImage(to: base.appendingPathComponent("transient/tool-capture.png"), width: 1024, height: 640, hue: 0.36)
+        else { fixture.remove(); return nil }
+        return fixture
+    }
+
+    func remove() { try? FileManager.default.removeItem(at: base) }
+
+    /// A drawn stand-in for a screenshot: a tinted page with a header and bars.
+    @discardableResult
+    static func writeImage(to url: URL, width: Int, height: Int, hue: CGFloat) -> Bool {
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        draw(in: context, width: CGFloat(width), height: CGFloat(height), hue: hue, progress: 0.6)
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { return false }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination)
+    }
+
+    static func draw(in context: CGContext, width: CGFloat, height: CGFloat, hue: CGFloat, progress: CGFloat) {
+        func fill(_ color: NSColor, _ rect: CGRect) {
+            context.setFillColor(color.usingColorSpace(.deviceRGB)?.cgColor ?? CGColor(gray: 0.5, alpha: 1))
+            context.fill(rect)
+        }
+        fill(NSColor(hue: hue, saturation: 0.18, brightness: 0.96, alpha: 1), CGRect(x: 0, y: 0, width: width, height: height))
+        fill(NSColor(hue: hue, saturation: 0.65, brightness: 0.55, alpha: 1),
+             CGRect(x: 0, y: height * 0.86, width: width, height: height * 0.14))
+        for row in 0..<4 {
+            let y = height * (0.66 - CGFloat(row) * 0.16)
+            fill(NSColor(hue: hue, saturation: 0.35, brightness: 0.8, alpha: 1),
+                 CGRect(x: width * 0.08, y: y, width: width * (0.3 + 0.14 * CGFloat(row)), height: height * 0.07))
+        }
+        fill(NSColor(hue: hue, saturation: 0.8, brightness: 0.4, alpha: 1),
+             CGRect(x: width * progress, y: 0, width: max(2, width * 0.02), height: height * 0.86))
+    }
+}
+
+extension Snapshot {
+    @MainActor static func transcriptMediaMessages(_ fixture: TranscriptMediaFixture) -> [CommandemChat.ChatMessage] {
+        let t0 = Date().addingTimeInterval(-2 * 3600)
+        var minute = 0.0
+        func msg(_ role: String, _ text: String) -> CommandemChat.ChatMessage {
+            var m = CommandemChat.ChatMessage(role: role, text: text)
+            minute += 1.5
+            m.timestamp = t0.addingTimeInterval(minute * 60)
+            return m
+        }
+        let capture = fixture.base.appendingPathComponent("transient/tool-capture.png")
+        var tool = msg("tool", "")
+        tool.toolID = "media-fixture"
+        tool.toolName = "Read"
+        tool.toolInput = "docs/dashboard.png"
+        tool.filePath = fixture.root.appendingPathComponent("docs/dashboard.png").path
+        tool.toolResult = "[image]"
+        let bytes = (try? capture.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        tool.toolImages = [ChatImageReference(id: "media-fixture", path: capture.path, mediaType: "image/png", sizeBytes: bytes)]
+        var messages = [
+            msg("user", "Show me the dashboard and the mobile layout after the change."),
+            tool,
+            msg("assistant", """
+                Here is the dashboard after the change.
+
+                ![Dashboard after the change](docs/dashboard.png)
+
+                The mobile layout:
+
+                ![Mobile layout](docs/mobile.png)
+
+                The reference design is hosted, so it is a link and is not fetched:
+
+                ![Design reference](https://example.com/design/reference.png)
+
+                An inline chart and a file outside the project keep their text:
+
+                ![Inline chart](data:image/png;base64,iVBORw0KGgo=)
+
+                ![Private notes](/etc/private-notes.png)
+                """),
+        ]
+        // The six newest messages are live rows; these keep the media above in
+        // the settled document, which is what this case is about.
+        messages += [
+            msg("user", "Good. Keep the header colour."),
+            msg("assistant", "Kept. Nothing else in the header changed."),
+            msg("user", "And the bars?"),
+            msg("assistant", "The bars use the same scale as before."),
+            msg("user", "Ship it."),
+            msg("assistant", "Done."),
+        ]
+        return messages
+    }
+
+    /// Files to load before a shot, so it shows pictures and not placeholders.
+    static func transcriptMediaPreloads() -> [String] {
+        ["docs/dashboard.png", "docs/mobile.png"]
+    }
+
+    static let transcriptMediaSnapshotNames: [String] = {
+        var names: [String] = []
+        for slug in ["default", "page", "conversation", "console"] {
+            for scheme in ["dark", "light"] { names.append("37-media-\(slug)-\(scheme)") }
+        }
+        return names
+    }()
+
+    @MainActor static func renderTranscriptMedia(into dir: String) {
+        let suiteName = "snapshot-media-" + UUID().uuidString
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        guard let fixture = TranscriptMediaFixture.make() else { return }
+        defer { fixture.remove() }
+        for path in transcriptMediaPreloads() { TranscriptMedia.loadNowForHarness(path, root: fixture.root.path) }
+        let messages = transcriptMediaMessages(fixture)
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let variants: [(slug: String, preset: ChatStylePreset?, colour: ChatColourLevel)] = [
+            ("default", nil, .off), ("page", .page, .balanced),
+            ("conversation", .conversation, .balanced), ("console", .console, .balanced),
+        ]
+        for variant in variants {
+            (variant.preset ?? .bubbles).apply(to: defaults)
+            let values = (variant.preset ?? .bubbles).values
+            let look = chatLook(for: variant.preset, colour: variant.colour)
+            for (scheme, dark) in [("dark", true), ("light", false)] {
+                let name = "37-media-\(variant.slug)-\(scheme)"
+                FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
+                shot(name, into: dir, size: CGSize(width: 760, height: 1500)) {
+                    TranscriptMediaFixtureView(messages: messages, values: values, look: look, dark: dark,
+                                               defaults: defaults, actions: noop, root: fixture.root.path)
+                }
+            }
+        }
+    }
+}
+
+/// The real transcript (document plus live rows) with the chat pane's
+/// environment, a private defaults store and the fixture project as media root.
+private struct TranscriptMediaFixtureView: View {
+    let chat: CommandemChat
+    let values: ChatStylePreset.Values
+    let look: TranscriptLookPrefs.Values
+    let dark: Bool
+    let defaults: UserDefaults
+    let actions: ChatRowActions
+    let root: String
+
+    @MainActor init(messages: [CommandemChat.ChatMessage], values: ChatStylePreset.Values,
+                    look: TranscriptLookPrefs.Values, dark: Bool, defaults: UserDefaults,
+                    actions: ChatRowActions, root: String) {
+        let c = CommandemChat()
+        c.messages = messages
+        c.connected = true
+        chat = c
+        self.values = values; self.look = look; self.dark = dark
+        self.defaults = defaults; self.actions = actions; self.root = root
+    }
+
+    var body: some View {
+        ChatTranscriptView(project: "harbor-api", chat: chat,
+                           bubbleColorName: values.color, fontDesignName: values.design,
+                           fontSizeName: values.size, showAllHistory: true, expandedTools: [],
+                           findScrollTarget: nil, isResume: false, onShowAllHistory: {}, actions: actions)
+            .equatable()
+            .environment(\.transcriptLook, look)
+            .environment(\.transcriptPalette,
+                         look.colour == .off ? nil : TranscriptPalette.current(dark: dark))
+            .environment(\.transcriptMediaRoot, root)
+            .environment(\.chatAgentName, ChatAgentPrefs.label("claude"))
+            .defaultAppStorage(defaults)
+            .preferredColorScheme(dark ? .dark : .light)
+            .background(Color(nsColor: dark ? NSColor(srgbRed: 0.137, green: 0.141, blue: 0.157, alpha: 1)
+                                            : NSColor.white))
+    }
+}
