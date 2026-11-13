@@ -1,0 +1,332 @@
+import AppKit
+import Darwin
+import XCTest
+@testable import CommandemMenuBar
+
+/// Real manual entry and registry; only observation/presenter/helper effects
+/// are intercepted. Confirmation may deliberately never answer. No app opens.
+@MainActor
+final class AppRelaunchWorkAdmissionRecoveryTests: XCTestCase {
+    private final class OffscreenWindow: NSWindow {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+            NSRect(origin: NSPoint(x: -20000, y: -20000), size: frameRect.size)
+        }
+    }
+    @MainActor private final class Fixture {
+        var prompts = 0
+        var presented: [[RelaunchGuardChat]] = []
+        var answers: [@MainActor (Bool) -> Void] = []
+        var refusals: [String] = []
+        var logs: [String] = []
+        var launches = 0
+        var samples = 0
+        var mutateOnSample: CommandemChat?
+        var unknownCounts = false
+        var realParent: NSWindow?
+        var presentationVisible: Bool? = false
+        var forwarded = 0
+        var nativeForwardResults: [Bool] = []
+        var children: [(Process, Pipe)] = []
+        let project = "manual-relaunch-fixture-" + UUID().uuidString
+        func chat(busy: Bool, live: Bool = false) throws -> CommandemChat {
+            let chat = ChatRegistry.shared.chat(project: project, key: project, agent: "codex")
+            chat.busy = busy
+            if live {
+                let process = Process(), input = Pipe()
+                process.executableURL = URL(fileURLWithPath: "/bin/cat")
+                process.standardInput = input
+                process.standardOutput = FileHandle.nullDevice
+                process.standardError = FileHandle.nullDevice
+                try process.run()
+                children.append((process, input))
+                chat.testSeedTransportCapableProcess(process, transportDir: "", stdin: input.fileHandleForWriting)
+                guard process.isRunning else { throw NSError(domain: "ManualRelaunchFixture", code: 1) }
+            }
+            return chat
+        }
+        func effects(timeout: TimeInterval) -> RelaunchGuardEffects {
+            .init(descendants: { pids in
+                self.samples += 1
+                if let chat = self.mutateOnSample { chat.busy.toggle() }
+                return self.unknownCounts ? [:] : Dictionary(uniqueKeysWithValues: pids.map { ($0, 0) })
+            }, confirm: { rows, done in
+                self.prompts += 1; self.presented.append(rows); self.answers.append(done)
+                if let parent = self.realParent {
+                    AppUpdateWatch.presentRelaunchConfirmation(chats: rows, parent: parent, completion: done)
+                }
+            }, launch: { self.launches += 1; return false }, log: { self.logs.append($0) },
+            refuse: { self.refusals.append($0) }, pendingTimeout: timeout,
+            isPresented: { self.presentationVisible ?? AppUpdateWatch.isRelaunchConfirmationPresented }, bringForward: {
+                self.forwarded += 1
+                if self.realParent != nil {
+                    self.nativeForwardResults.append(AppUpdateWatch.bringRelaunchConfirmationForward())
+                }
+            })
+        }
+        func answer(_ accepted: Bool) {
+            let callbacks = answers; answers.removeAll()
+            for callback in callbacks { callback(accepted) }
+        }
+    }
+    private func wait(_ predicate: () -> Bool) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + 2
+        while !predicate(), ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return predicate()
+    }
+    private func withFixture(timeout: TimeInterval = 2, _ body: (Fixture) async throws -> Void) async throws {
+        guard !RelaunchProgress.shared.inProgress else { throw NSError(domain: "ManualRelaunchFixture", code: 2) }
+        let suite = "commandem-test-relaunch-recovery-" + UUID().uuidString
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let variables = ["COMMANDEM_HOME", "POLARIS_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"]
+        let previousEnvironment = variables.map { ($0, getenv($0).map { String(cString: $0) }) }
+        for name in variables { setenv(name, root.path, 1) }
+        let previousJournal = InteractionEventJournal.pathOverride
+        InteractionEventJournal.pathOverride = root.appendingPathComponent("journal.jsonl")
+        let previousDefaults = TestPrefsOverride.active, previousEffects = AppUpdateWatch.guardEffectsForTesting
+        let previousRecovery = LiveChatRelaunchRecovery.active
+        TestPrefsOverride.active = defaults; LiveChatRelaunchRecovery.active = nil
+        defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
+        defaults.set("never", forKey: ChatLifecyclePrefs.pauseOnQuitKey)
+        ChatRegistry.shared.forceFinishQuit(); ChatRegistry.shared.stopAll()
+        AppUpdateWatch.resetGuardForTesting()
+        let fixture = Fixture()
+        AppUpdateWatch.guardEffectsForTesting = fixture.effects(timeout: timeout)
+        var failure: Error?
+        do { try await body(fixture) } catch { failure = error }
+        // Reset cancels the watchdog and invalidates every old confirmation
+        // before any original (possibly production) effects can be restored.
+        AppUpdateWatch.resetGuardForTesting()
+        fixture.answer(false)
+        ChatRegistry.shared.forceFinishQuit(); ChatRegistry.shared.stopAll()
+        for (child, pipe) in fixture.children {
+            try? pipe.fileHandleForWriting.close()
+            if child.isRunning { child.terminate() }
+        }
+        var drained = await wait { !RelaunchProgress.shared.inProgress && fixture.children.allSatisfy { !$0.0.isRunning } }
+        if !drained {
+            for (child, _) in fixture.children where child.isRunning { kill(child.processIdentifier, SIGKILL) }
+            drained = await wait { !RelaunchProgress.shared.inProgress && fixture.children.allSatisfy { !$0.0.isRunning } }
+        }
+        guard drained else {
+            XCTFail("INSTRUMENT_INVALID: owned relaunch callbacks/child did not drain; safe effects retained")
+            throw NSError(domain: "ManualRelaunchFixture", code: 3)
+        }
+        await Task.yield()
+        AppUpdateWatch.resetGuardForTesting()
+        AppUpdateWatch.guardEffectsForTesting = previousEffects
+        LiveChatRelaunchRecovery.active = previousRecovery; TestPrefsOverride.active = previousDefaults
+        defaults.removePersistentDomain(forName: suite)
+        InteractionEventJournal.flushForTesting()
+        InteractionEventJournal.pathOverride = previousJournal
+        for (key, value) in previousEnvironment {
+            if let value { setenv(key, value, 1) } else { unsetenv(key) }
+        }
+        try? FileManager.default.removeItem(at: root)
+        if let failure { throw failure }
+    }
+
+    func testNeverAnsweredConfirmationTimesOutVisiblyAndLaterRequestWorks() async throws {
+        try await withFixture(timeout: 0.2) { fixture in
+            _ = try fixture.chat(busy: true)
+            AppUpdateWatch.relaunch()
+            let prompted = await wait { fixture.prompts == 1 }
+            XCTAssertTrue(prompted)
+            let stale = try XCTUnwrap(fixture.answers.first)
+            fixture.answers.removeAll()
+            let refused = await wait { fixture.refusals.count == 1 }
+            XCTAssertTrue(refused, "a lost confirmation completion must visibly retire pending admission")
+            XCTAssertEqual(fixture.refusals.first, "Relaunch timed out. Try again.")
+            XCTAssertEqual(fixture.launches, 0)
+            XCTAssertFalse(RelaunchProgress.shared.inProgress)
+            AppUpdateWatch.guardEffectsForTesting = fixture.effects(timeout: 2)
+            AppUpdateWatch.relaunch()
+            let again = await wait { fixture.prompts == 2 }
+            XCTAssertTrue(again, "a timed-out request must not wedge the next request")
+            stale(true)
+            await Task.yield()
+            XCTAssertEqual(fixture.launches, 0, "old approval cannot approve a later generation")
+            fixture.answer(true)
+            let launched = await wait { fixture.launches == 1 }
+            XCTAssertTrue(launched)
+            XCTAssertEqual(fixture.refusals.count, 1)
+        }
+    }
+
+    func testThreeResampleRetriesRefuseVisiblyAndResetPending() async throws {
+        try await withFixture(timeout: 5) { fixture in
+            let chat = try fixture.chat(busy: true)
+            fixture.mutateOnSample = chat
+            AppUpdateWatch.relaunch()
+            let refused = await wait { !fixture.refusals.isEmpty }
+            XCTAssertTrue(refused)
+            XCTAssertEqual(fixture.samples, 4, "initial sample plus exactly three resample retries")
+            XCTAssertEqual(fixture.refusals, ["Chat state kept changing. Try relaunching again."])
+            XCTAssertEqual(fixture.prompts, 0); XCTAssertEqual(fixture.launches, 0)
+            fixture.mutateOnSample = nil; chat.busy = true
+            AppUpdateWatch.relaunch()
+            let again = await wait { fixture.prompts == 1 }
+            XCTAssertTrue(again)
+            fixture.answer(false)
+        }
+    }
+
+    func testResetCancelsWatchdogAndInvalidatesRetainedCompletion() async throws {
+        try await withFixture(timeout: 0.12) { fixture in
+            _ = try fixture.chat(busy: true)
+            AppUpdateWatch.relaunch()
+            let prompted = await wait { fixture.prompts == 1 }
+            XCTAssertTrue(prompted)
+            let stale = try XCTUnwrap(fixture.answers.first)
+            AppUpdateWatch.resetGuardForTesting()
+            AppUpdateWatch.guardEffectsForTesting = fixture.effects(timeout: 2)
+            stale(true)
+            // This intentionally crosses the old watchdog deadline, proving
+            // cancellation rather than merely asserting before it could fire.
+            try await Task.sleep(nanoseconds: 250_000_000)
+            XCTAssertEqual(fixture.refusals, [])
+            XCTAssertEqual(fixture.launches, 0)
+            XCTAssertFalse(RelaunchProgress.shared.inProgress)
+        }
+    }
+
+    func testUnknownIdleLiveCensusAsksWithUncertaintyWithoutStoppingProxy() async throws {
+        try await withFixture { fixture in
+            let chat = try fixture.chat(busy: false, live: true)
+            fixture.unknownCounts = true
+            AppUpdateWatch.relaunch()
+            let prompted = await wait { fixture.prompts == 1 }
+            XCTAssertTrue(prompted)
+            XCTAssertTrue(fixture.presented.first?.contains { $0.workUncertain } == true,
+                          "unknown observation must reach the actual confirmation as uncertainty")
+            XCTAssertEqual(fixture.refusals, []); XCTAssertEqual(fixture.launches, 0)
+            XCTAssertTrue(chat.isRunning)
+            XCTAssertTrue(ChatRegistry.shared.allChats().contains { $0.chat === chat })
+            fixture.answer(false)
+            await Task.yield()
+            XCTAssertEqual(fixture.launches, 0)
+            XCTAssertTrue(chat.isRunning)
+        }
+    }
+
+    private func withOwnedParent(_ body: (NSWindow) async throws -> Void) async throws {
+        _ = NSApplication.shared
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let initiallyForeground = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        let parent = OffscreenWindow(contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 480),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        parent.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        parent.initialFirstResponder = nil
+        parent.setFrame(NSRect(x: -20000, y: -20000, width: 640, height: 480), display: false)
+        defer {
+            parent.orderOut(nil); parent.contentView = nil; parent.close()
+            XCTAssertTrue(initiallyForeground || NSWorkspace.shared.frontmostApplication?.processIdentifier != pid,
+                "INSTRUMENT_INVALID: owned presenter cannot activate the test application")
+        }
+        guard !parent.isVisible, !parent.isKeyWindow, !parent.isMainWindow,
+              !parent.canBecomeKey, !parent.canBecomeMain,
+              NSScreen.screens.allSatisfy({ !$0.frame.intersects(parent.frame) }) else {
+            throw NSError(domain: "INSTRUMENT_INVALID.OwnedReadingParent", code: 1)
+        }
+        try await body(parent)
+    }
+    private func requireOwnedConfirmation(_ parent: NSWindow) async throws -> NSAlert {
+        let attached = await wait {
+            guard let alert = AppUpdateWatch.activeRelaunchConfirmationForTesting else { return false }
+            return alert.window.sheetParent === parent && parent.attachedSheet === alert.window
+        }
+        let alert = try XCTUnwrap(AppUpdateWatch.activeRelaunchConfirmationForTesting)
+        guard attached, !parent.isKeyWindow, !parent.isMainWindow,
+              !alert.window.isKeyWindow, !alert.window.isMainWindow,
+              NSScreen.screens.allSatisfy({ !$0.frame.intersects(parent.frame) && !$0.frame.intersects(alert.window.frame) }) else {
+            throw NSError(domain: "INSTRUMENT_INVALID.OwnedReadingSheet", code: 1)
+        }
+        print("RELAUNCH_READING_WINDOW frame=\(NSStringFromRect(alert.window.frame)) visible=\(alert.window.isVisible) key=\(alert.window.isKeyWindow) main=\(alert.window.isMainWindow) actualonscreen=\(AppUpdateWatch.isRelaunchConfirmationPresented)")
+        return alert
+    }
+
+    func testReadingPredicateKeepsActualSheetPastTimeoutUntilNotNow() async throws {
+        try await withOwnedParent { parent in
+            try await withFixture(timeout: 1) { fixture in
+                fixture.realParent = parent
+                // Only the reading/onscreen predicate is injected. The actual
+                // native sheet, timeout task and button callback are real.
+                fixture.presentationVisible = true
+                _ = try fixture.chat(busy: true)
+                AppUpdateWatch.relaunch()
+                let alert = try await requireOwnedConfirmation(parent)
+                XCTAssertFalse(AppUpdateWatch.isRelaunchConfirmationPresented,
+                    "Fixture is offscreen; this is NOT a real onscreen-reading measurement")
+                try await Task.sleep(nanoseconds: 1_250_000_000)
+                XCTAssertTrue(AppUpdateWatch.activeRelaunchConfirmationForTesting === alert,
+                    "SEMANTIC_RED: reading an onscreen choice must not expire consent at the watchdog deadline")
+                XCTAssertTrue(parent.attachedSheet === alert.window)
+                XCTAssertEqual(fixture.refusals, []); XCTAssertEqual(fixture.launches, 0)
+                if AppUpdateWatch.activeRelaunchConfirmationForTesting === alert,
+                   parent.attachedSheet === alert.window { alert.buttons[0].performClick(nil) }
+                let cancelled = await wait { AppUpdateWatch.activeRelaunchConfirmationForTesting == nil && parent.attachedSheet == nil }
+                XCTAssertTrue(cancelled)
+                XCTAssertEqual(fixture.launches, 0)
+            }
+        }
+    }
+
+    func testRepeatedPendingPressRevealsSameActualSheetUsingCapturedEffects() async throws {
+        try await withOwnedParent { parent in
+            try await withFixture { fixture in
+                fixture.realParent = parent
+                _ = try fixture.chat(busy: true)
+                AppUpdateWatch.relaunch()
+                let alert = try await requireOwnedConfirmation(parent)
+                let samples = fixture.samples
+                // Repeated presses must use the ORIGINAL request's captured
+                // ports, not a later fixture/production effects lookup.
+                let replacement = Fixture()
+                AppUpdateWatch.guardEffectsForTesting = replacement.effects(timeout: 2)
+                for _ in 0..<3 { AppUpdateWatch.relaunch() }
+                XCTAssertEqual(fixture.forwarded, 3, "SEMANTIC_RED: repeated pending presses reveal the existing decision")
+                XCTAssertEqual(fixture.nativeForwardResults, [true, true, true])
+                XCTAssertEqual(replacement.forwarded, 0)
+                XCTAssertEqual(fixture.samples, samples)
+                XCTAssertEqual(fixture.prompts, 1); XCTAssertEqual(fixture.launches, 0)
+                XCTAssertTrue(AppUpdateWatch.activeRelaunchConfirmationForTesting === alert)
+                let retained = try await requireOwnedConfirmation(parent)
+                XCTAssertTrue(retained === alert)
+                if AppUpdateWatch.activeRelaunchConfirmationForTesting === alert,
+                   parent.attachedSheet === alert.window { alert.buttons[0].performClick(nil) }
+                let cancelled = await wait { AppUpdateWatch.activeRelaunchConfirmationForTesting == nil && parent.attachedSheet == nil }
+                XCTAssertTrue(cancelled)
+                XCTAssertEqual(fixture.launches, 0)
+            }
+        }
+    }
+
+    func testActualOffscreenLostCompletionStillTimesOutAndInvalidatesConsent() async throws {
+        try await withOwnedParent { parent in
+            try await withFixture(timeout: 1) { fixture in
+                fixture.realParent = parent
+                fixture.presentationVisible = nil
+                _ = try fixture.chat(busy: true)
+                AppUpdateWatch.relaunch()
+                _ = try await requireOwnedConfirmation(parent)
+                XCTAssertFalse(AppUpdateWatch.isRelaunchConfirmationPresented)
+                let stale = try XCTUnwrap(fixture.answers.first)
+                let refused = await wait { fixture.refusals.count == 1 }
+                XCTAssertTrue(refused, "An actual offscreen lost completion retains its bounded recovery")
+                let closed = await wait { AppUpdateWatch.activeRelaunchConfirmationForTesting == nil && parent.attachedSheet == nil }
+                XCTAssertTrue(closed)
+                stale(true)
+                await Task.yield()
+                XCTAssertEqual(fixture.launches, 0)
+                XCTAssertEqual(fixture.refusals, ["Relaunch timed out. Try again."])
+            }
+        }
+    }
+
+}

@@ -1173,6 +1173,32 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
 
 [[mission]]
+  id = "m-591286f7"
+  title = "Guard relaunch before stopping chat work"
+  status = "done"
+  note = "Recheck: native PID/birth idle cohort replaces executable-path matching. Each idle turn-end records the full descendant cohort; busy/queued work or new descendants ask, missing baseline asks as unknown. Real entry+census+native-sheet controls cover an exec wrapper, resident helper, later grandchild and the actual busy-to-idle lifecycle. Reading dialogs do not expire; repeat presses reveal the same decision. Freeze and transport teardown unchanged."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Evidence: policy10 controls, actual relaunch entry/owned-process census14 controls and automatic/mirror/notification21 controls were seen red; one crashing fixture attempt was retained then corrected. Final72 native methods pass including actual Not now/second response, repeated press, kernel tree count, file log, mirror/mention edges, unchanged Quit/transport and report-only hang mode. A200-chat native alert measured3384px before a bounded scroll document; geometry now fits600px with allnames retained. Two offscreen native-alert PNG attempts were incomplete and are not visual acceptance; native button/layout scripted checks pass. Automatic inventory fails closed on unknown/unrepresented children and posts once; no owner App, provider, real freeze/relaunch, full suite, push or install."
+    at = "2026-11-13T10:38:21Z"
+
+  [[mission.comment]]
+    text = "Owner audit NO-GO for original combined unit; original source is retained as hold/codex-relaunch-freeze-290f7e701 with backup patch. The manual revision is active; freeze-only modules removed from this workbench and RenderWatch restored byte-identical to bc6e6d1fe. Prior72 results remain historical evidence for the held tree, not qualification of the revised manual unit."
+    at = "2026-11-13T10:53:49Z"
+  [[mission.comment]]
+    text = "Manual revision evidence: original policy, actual entry and native worker controls were seen red. Combined 82-method run exposed queued routing/resend/armed-held, transport-client visibility and refusal-reset gaps; native Escape assignment also cleared the Return default cell. Accessory key routing now preserves the real native default cell and real Escape cancellation. Final product run: 112 methods, 3 failed assertions (one stale queued-log expectation and two invalid non-key Return receiving assertions). Corrected matching 31 methods pass; other 80 methods passed unchanged, covering census, policy, recovery and existing Quit/detach. Both unqualified Return probes and all failed logs remain retained outside the test target; no interactive Return-input claim. Freeze source remains held at 290f7e701 and RenderWatch byte-identical to base. No install, push, owner-app input or provider turns."
+    at = "2026-11-13T12:40:08Z"
+
+  [[mission.comment]]
+    text = "Recheck evidence: 24-method baseline produced 28 expected assertions with no invalid fixture failures; actual wrapper/native/helper/new-grandchild delivery was witnessed. The real turn-end publication control was separately seen red. Final 114-method native cohort passes. Removed retired executable-path policy/tests; idle baseline uses native PID/birth identities and production Inventory readers. Real modal/abortModal, ambient key/main selection and actual onscreen-reading measurement remain unverified; owned offscreen native sheets and reading-predicate policy are covered. No provider, owner-app input, install or push."
+    at = "2026-11-13T13:41:56Z"
+
+  [[mission.comment]]
+    text = "Recheck evidence: 24-method baseline produced 28 expected assertions with no invalid fixture failures; actual wrapper/native/helper/new-grandchild delivery was witnessed. The real turn-end publication and queued-edge replacement controls were separately seen red; queued tasks bind the process, generation and state revision before collector entry. Final 115-method native cohort passes. Removed retired executable-path policy/tests; idle baseline uses native PID/birth identities and production Inventory readers. Real modal/abortModal, ambient key/main selection and actual onscreen-reading measurement remain unverified; owned offscreen native sheets and reading-predicate policy are covered. No provider, owner-app input, install or push."
+    at = "2026-11-13T14:17:01Z"
+
+[[mission]]
   id = "m-6e8715ad"
   title = "Document-seam polish remainders (named when the beautification lane closed)"
   status = "done"
