@@ -199,6 +199,14 @@ final class OperationPlanBaselineTests: XCTestCase {
     }
 
     func testLoadedEmptyAndSingleMissionHaveExplicitCatalogWitness() throws {
+        // This method observes the live-snapshot instrument explicitly; the
+        // ordinary product-view tests keep the marker absent.
+        let priorHarnessMarker = ProcessInfo.processInfo.environment["COMMANDEM_LIVE_SNAPSHOT"]
+        defer {
+            if let priorHarnessMarker { XCTAssertEqual(setenv("COMMANDEM_LIVE_SNAPSHOT", priorHarnessMarker, 1), 0) }
+            else { XCTAssertEqual(unsetenv("COMMANDEM_LIVE_SNAPSHOT"), 0) }
+        }
+        XCTAssertEqual(setenv("COMMANDEM_LIVE_SNAPSHOT", "1", 1), 0)
         for count in [0, 1] {
             try withBoard(mode: "Table", count: count) { fixture in
                 let witness = try XCTUnwrap(identified("operation.catalog-state", fixture: fixture))
