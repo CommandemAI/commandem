@@ -30,12 +30,14 @@ final class PlanLoaderBannerTests: XCTestCase {
         let path = try fakeCLI(exit: 1, stdout: Self.payload)
         let snap = await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: path)
         XCTAssertEqual(snap?.missions.count, 1, "a decodable payload is data whatever the exit code")
+        XCTAssertEqual(snap?.partial, true, "a non-zero exit marks the read partial")
     }
 
     func testExitZeroStillWorks() async throws {
         let path = try fakeCLI(exit: 0, stdout: Self.payload)
         let snap = await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: path)
         XCTAssertEqual(snap?.missions.count, 1)
+        XCTAssertEqual(snap?.partial, false)
     }
 
     /// The control that must stay red: no payload at all is a real failure.
