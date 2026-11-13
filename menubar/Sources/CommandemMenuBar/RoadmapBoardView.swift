@@ -46,6 +46,7 @@ struct RoadmapBoardView: View {
     // meaningfully starving the Work/title column in a normal-width window.
     static let planProjectColumnWidth: CGFloat = 92
     let model: CommandemModel
+    var dispatchPrivacyMode: PrivacyMode = .standard
     @Environment(\.dismiss) private var dismiss
     // embedded = rendered inside the command center (no Done/dismiss, no fixed
     // min-width, bounded height so it lives in the home scroll). Standalone (the
@@ -205,6 +206,7 @@ struct RoadmapBoardView: View {
     @State private var pendingQueue: QueueScope?
     private struct QueueScope: Identifiable {
         let id = UUID(); let label: String; let cards: [CommandemRoadmapBoard.Mission]
+        let privacyMode: PrivacyMode
     }
 
     // Columns are CACHED, recomputed only when cards change (refresh already
@@ -532,8 +534,9 @@ struct RoadmapBoardView: View {
             if let scope = pendingQueue {
                 Button("Queue \(scope.label)") {
                     let cs = scope.cards
+                    let privacyMode = scope.privacyMode
                     pendingQueue = nil
-                    Task { await queue(cs) }
+                    Task { await queue(cs, privacyMode: privacyMode) }
                 }
                 Button("Cancel", role: .cancel) { pendingQueue = nil }
             }
@@ -1875,7 +1878,7 @@ struct RoadmapBoardView: View {
                 // The editor reconciles saved changes field by field instead.
                 .id(card.id)
                 Divider()
-                GateComposerCard(model: model, mission: card,
+                GateComposerCard(model: model, mission: card, dispatchPrivacyMode: dispatchPrivacyMode,
                                  previewEntry: previewGateEntries?[card.id])
                 Divider()
                 if let target = commentTarget(card) {
@@ -2533,13 +2536,13 @@ struct RoadmapBoardView: View {
     @ViewBuilder private var queueMenu: some View {
         Menu {
             Button("Now — today's focus (\(scoped(["now"]).count))") {
-                pendingQueue = .init(label: "the Now lane", cards: scoped(["now"]))
+                pendingQueue = .init(label: "the Now lane", cards: scoped(["now"]), privacyMode: dispatchPrivacyMode)
             }
             Button("All active — now + next (\(scoped(["now", "next"]).count))") {
-                pendingQueue = .init(label: "all active missions", cards: scoped(["now", "next"]))
+                pendingQueue = .init(label: "all active missions", cards: scoped(["now", "next"]), privacyMode: dispatchPrivacyMode)
             }
             Button("Everything incomplete (\(incomplete.count))") {
-                pendingQueue = .init(label: "every incomplete mission", cards: incomplete)
+                pendingQueue = .init(label: "every incomplete mission", cards: incomplete, privacyMode: dispatchPrivacyMode)
             }
             if !projectsWithWork.isEmpty {
                 Divider()
@@ -2547,7 +2550,7 @@ struct RoadmapBoardView: View {
                     ForEach(projectsWithWork, id: \.self) { p in
                         let cs = incomplete.filter { $0.project == p }
                         Button("\(p) (\(cs.count))") {
-                            pendingQueue = .init(label: p, cards: cs)
+                            pendingQueue = .init(label: p, cards: cs, privacyMode: dispatchPrivacyMode)
                         }
                     }
                 }
@@ -2560,7 +2563,14 @@ struct RoadmapBoardView: View {
         .help("Queue roadmap missions as plan-only agent tasks")
     }
 
-    private func queue(_ toQueue: [CommandemRoadmapBoard.Mission]) async {
+    /// One frozen origin mode is used for every mission in the actual fanout.
+    static func queueMission(commandemPath: String?, mission: CommandemRoadmapBoard.Mission,
+                             privacyMode: PrivacyMode) async -> CommandemExec.Result {
+        await CommandemExec.capture(commandemPath: commandemPath, ["enqueue", mission.project, mission.title],
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
+    }
+
+    private func queue(_ toQueue: [CommandemRoadmapBoard.Mission], privacyMode: PrivacyMode) async {
         guard !toQueue.isEmpty else { return }
         working = true
         var ok = 0
@@ -2569,9 +2579,8 @@ struct RoadmapBoardView: View {
         await withTaskGroup(of: Bool.self) { group in
             for c in toQueue {
                 group.addTask {
-                    let r = await CommandemExec.capture(
-                        commandemPath: model.commandemPath,
-                        ["enqueue", c.project, c.title])
+                    let r = await Self.queueMission(commandemPath: model.commandemPath,
+                                                    mission: c, privacyMode: privacyMode)
                     return r.ok
                 }
             }

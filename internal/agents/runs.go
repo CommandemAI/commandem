@@ -310,6 +310,8 @@ type AgentRun struct {
 	// evolution doctrine (no schema bump; an older binary simply never
 	// writes or reads this field).
 	MissionRef string `json:"mission_ref,omitempty"`
+	// Stage 1 link fields (links.go), flattened into this object.
+	RunLinks
 	// MaxBudgetUSD is an optional per-RUN cost cap (enqueue --max-budget-usd).
 	// Absent (0) means today's behaviour: the per-invocation backstop only.
 	// SpentUSD is the cost the provider reported across every turn of the run
@@ -418,6 +420,7 @@ func NewRunID() string {
 // reloads under the file flock before fn runs, the guard sees kill's write
 // and rejects the stale one. An idempotent same-phase rewrite is allowed.
 func (s *Store) PutRun(r *AgentRun) error {
+	prepareRunLinks(r) // git runs here, never under the store lock
 	return s.mutate(func() error {
 		if s.runs == nil {
 			s.runs = map[string]*AgentRun{}
@@ -432,6 +435,7 @@ func (s *Store) PutRun(r *AgentRun) error {
 			return fmt.Errorf("%w: run %s is %s; refusing to overwrite with %s",
 				ErrTerminalRun, r.RunID, cur.Phase, r.Phase)
 		}
+		stampNewRun(s.runs[r.RunID], r)
 		s.runs[r.RunID] = r
 		return nil
 	})

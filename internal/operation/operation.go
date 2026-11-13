@@ -304,6 +304,9 @@ type Lane struct {
 	// no-change outcome only with the returned dispatch evidence. Mission outcome
 	// proof is still required before completion can advance a dependent
 	// stage; a clean sentinel alone does not establish Mission completion.
+	// Tip is the commit Branch pointed at when the dispatch returned. Integration
+	// uses it instead of re-reading the ref, which a run could have moved.
+	Tip      string    `json:"tip,omitempty"`
 	Branch   string    `json:"branch,omitempty"`   // the branch the dispatch left in the project's repo, if any
 	DiffStat string    `json:"diffstat,omitempty"` // short diffstat of Branch vs trunk at dispatch time
 	Reason   string    `json:"reason,omitempty"`   // the autopilot stop reason ("sentinel", "max-turns", "error", ...)

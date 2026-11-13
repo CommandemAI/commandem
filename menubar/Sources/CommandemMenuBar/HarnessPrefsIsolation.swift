@@ -13,12 +13,15 @@ import Foundation
 /// Mechanism: a bundle-less executable's `UserDefaults.standard` domain is
 /// derived from the process's executable NAME (measured: a symlink named
 /// differently gets its own domain; `exec -a` does not). So before anything
-/// reads a preference, a harness launch re-execs itself through a sibling
-/// symlink `<exe>-harness`. Every `@AppStorage`, `UserDefaults.standard` and
+/// reads a preference, a harness launch re-execs itself through an external
+/// per-run private symlink named `<exe>-harness`. The app/seed tree is never
+/// changed. Every `@AppStorage`, `UserDefaults.standard` and
 /// `defaults` access in the process then lands in the throwaway
 /// `<exe>-harness` domain, with no per-site plumbing, and a kill can leave
 /// nothing behind in the real domain because it was never opened. The
-/// harness domain is wiped at each start so runs are deterministic.
+/// harness domain is wiped at each start so runs are deterministic. Normal
+/// exit removes only this process's owned alias. SIGKILL/fatal signals can
+/// leave its private external directory behind; they cannot run atexit.
 /// Fail-closed: if the re-exec cannot be arranged the process exits 78.
 enum HarnessPrefsIsolation {
     static let suffix = "-harness"
@@ -40,8 +43,130 @@ enum HarnessPrefsIsolation {
         return processName.hasSuffix(suffix) ? .proceed : .reexec
     }
 
-    /// Name of the harness executable for a given real executable path.
-    static func harnessPath(forExecutable path: String) -> String { path + suffix }
+    /// Keep the existing executable-name preference-domain semantics.
+    static func harnessName(forExecutable path: String) -> String {
+        URL(fileURLWithPath: path).lastPathComponent + suffix
+    }
+
+    struct Alias {
+        let path: String
+        let directory: String
+        let target: String
+        let directoryDevice: dev_t
+        let directoryInode: ino_t
+    }
+    private static let directoryPrefix = "commandem-harness-"
+    private static var aliasAtExit: Alias?
+    private static var cachedApplicationBundle: Bundle?
+
+    /// External re-exec intentionally changes Foundation's main bundle. Read
+    /// original app metadata/resources explicitly, after the alias preference
+    /// domain has initialized. Never infer the app from an environment path.
+    static var applicationBundle: Bundle { cachedApplicationBundle ?? .main }
+
+    private static func resolveApplicationBundleAfterDefaultsInitialization() {
+        guard let alias = aliasAtExit else { return }
+        guard let executable = realExecutablePath(), let pointer = realpath(executable, nil) else {
+            refuse("original harness executable cannot be resolved")
+        }
+        let running = String(cString: pointer); free(pointer)
+        guard running == alias.target else { refuse("original harness executable identity changed") }
+        let target = URL(fileURLWithPath: alias.target)
+        let macOS = target.deletingLastPathComponent()
+        let contents = macOS.deletingLastPathComponent()
+        let application = contents.deletingLastPathComponent()
+        guard macOS.lastPathComponent == "MacOS", contents.lastPathComponent == "Contents",
+              application.pathExtension == "app" else { return }
+        // A boxed executable must retain its actual app identity. Falling back
+        // to the alias's nil identity could bypass fixture admission.
+        guard let bundle = Bundle(url: application), let info = bundle.infoDictionary,
+              let identifier = info["CFBundleIdentifier"] as? String, !identifier.isEmpty,
+              bundle.bundleIdentifier == identifier else {
+            refuse("boxed harness application metadata has no valid bundle identifier")
+        }
+        guard let bundleExecutable = bundle.executableURL,
+              let resolved = realpath(bundleExecutable.path, nil) else {
+            refuse("boxed harness application executable cannot be resolved")
+        }
+        defer { free(resolved) }
+        guard String(cString: resolved) == running else {
+            refuse("boxed harness application executable does not match the running executable")
+        }
+        cachedApplicationBundle = bundle
+    }
+
+    /// Independently reported OS temp, never TMPDIR/Foundation's redirected
+    /// fixture directory: the entire seed tree rejects symlinks by design.
+    static func systemTemporaryDirectory() throws -> String {
+        let key = Int32(_CS_DARWIN_USER_TEMP_DIR)
+        let count = confstr(key, nil, 0)
+        guard count > 1, count <= 4096 else { throw POSIXError(.ENOENT) }
+        var bytes = [CChar](repeating: 0, count: count)
+        guard confstr(key, &bytes, count) == count,
+              let pointer = realpath(String(cString: bytes), nil) else { throw POSIXError(.ENOENT) }
+        defer { free(pointer) }
+        return String(cString: pointer)
+    }
+
+    static func createAlias(forExecutable executable: String) throws -> Alias {
+        guard let pointer = realpath(executable, nil) else { throw POSIXError(.ENOENT) }
+        let target = String(cString: pointer); free(pointer)
+        let parent = try systemTemporaryDirectory()
+        var template = Array((parent + "/" + directoryPrefix + "XXXXXX").utf8CString)
+        guard mkdtemp(&template) != nil else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        let directory = String(cString: template)
+        let path = directory + "/" + harnessName(forExecutable: target)
+        var info = stat()
+        guard chmod(directory, 0o700) == 0, lstat(directory, &info) == 0,
+              info.st_uid == getuid(), info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR),
+              info.st_mode & 0o777 == 0o700, symlink(target, path) == 0 else {
+            _ = rmdir(directory)
+            throw POSIXError(.init(rawValue: errno) ?? .EIO)
+        }
+        return Alias(path: path, directory: directory, target: target,
+                     directoryDevice: info.st_dev, directoryInode: info.st_ino)
+    }
+
+    /// Reconstruct only our private alias after exec, without an inherited
+    /// environment key that would weaken the seeded environment allowlist.
+    static func ownedAlias(at path: String, executable target: String) -> Alias? {
+        guard path.hasPrefix("/"), let parent = try? systemTemporaryDirectory() else { return nil }
+        let url = URL(fileURLWithPath: path)
+        let directory = url.deletingLastPathComponent()
+        guard directory.deletingLastPathComponent().path == parent,
+              directory.lastPathComponent.hasPrefix(directoryPrefix),
+              url.lastPathComponent == harnessName(forExecutable: target) else { return nil }
+        var info = stat(), link = stat()
+        guard lstat(directory.path, &info) == 0, info.st_uid == getuid(),
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR), info.st_mode & 0o777 == 0o700,
+              lstat(path, &link) == 0, link.st_uid == getuid(),
+              link.st_mode & mode_t(S_IFMT) == mode_t(S_IFLNK),
+              (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) == target else { return nil }
+        return Alias(path: path, directory: directory.path, target: target,
+                     directoryDevice: info.st_dev, directoryInode: info.st_ino)
+    }
+
+    @discardableResult
+    static func removeAlias(_ alias: Alias) -> Bool {
+        // No recursive deletion. A replaced directory or changed link is
+        // outside this ownership record and must be left alone.
+        var info = stat()
+        guard lstat(alias.directory, &info) == 0, info.st_uid == getuid(),
+              info.st_dev == alias.directoryDevice, info.st_ino == alias.directoryInode,
+              info.st_mode & mode_t(S_IFMT) == mode_t(S_IFDIR), info.st_mode & 0o777 == 0o700,
+              (try? FileManager.default.destinationOfSymbolicLink(atPath: alias.path)) == alias.target else { return false }
+        return unlink(alias.path) == 0 && rmdir(alias.directory) == 0
+    }
+
+    private static func registerExitCleanup(_ alias: Alias) {
+        aliasAtExit = alias
+        atexit {
+            if let alias = HarnessPrefsIsolation.aliasAtExit,
+               !HarnessPrefsIsolation.removeAlias(alias) {
+                FileHandle.standardError.write(Data("commandem: owned harness alias cleanup incomplete\n".utf8))
+            }
+        }
+    }
 
     /// True when this process's standard domain is known not to be the
     /// owner's: an isolated harness process or an XCTest host.
@@ -58,24 +183,35 @@ enum HarnessPrefsIsolation {
         let name = ProcessInfo.processInfo.processName
         switch decide(environment: env, processName: name) {
         case .proceed:
-            if harnessMarkers.contains(where: { env[$0] != nil }), name.hasSuffix(suffix) {
+            if name.hasSuffix(suffix) {
+                guard harnessMarkers.contains(where: { env[$0] != nil }) else {
+                    refuse("reserved harness executable requires an explicit harness request")
+                }
+                guard let executable = realExecutablePath(),
+                      let pointer = realpath(executable, nil) else { refuse("cannot resolve harness executable") }
+                let target = String(cString: pointer); free(pointer)
+                guard let alias = ownedAlias(at: CommandLine.arguments[0], executable: target) else {
+                    refuse("harness alias is not an owned external per-run path")
+                }
+                registerExitCleanup(alias)
                 // Throwaway domain: start every run from empty.
                 UserDefaults.standard.removePersistentDomain(forName: name)
+                // Resolve once only after standard preferences bind to the
+                // alias domain. UI metadata reads below remain cache-only.
+                resolveApplicationBundleAfterDefaultsInitialization()
             }
         case .reexec:
             guard let exe = realExecutablePath() else { refuse("cannot resolve executable path") }
-            let link = harnessPath(forExecutable: exe)
-            let tmp = link + ".\(getpid()).tmp"
-            unlink(tmp)
-            guard symlink(exe, tmp) == 0, rename(tmp, link) == 0 else {
-                unlink(tmp)
-                refuse("cannot create \(link)")
-            }
-            var args: [UnsafeMutablePointer<CChar>?] = [strdup(link)]
+            let alias: Alias
+            do { alias = try createAlias(forExecutable: exe) }
+            catch { refuse("cannot create external harness alias (\(error))") }
+            var args: [UnsafeMutablePointer<CChar>?] = [strdup(alias.path)]
             for a in CommandLine.arguments.dropFirst() { args.append(strdup(a)) }
             args.append(nil)
-            execv(link, args)
-            refuse("execv failed (errno \(errno))")
+            execv(alias.path, args)
+            let failure = errno
+            _ = removeAlias(alias)
+            refuse("execv failed (errno \(failure))")
         }
     }
 

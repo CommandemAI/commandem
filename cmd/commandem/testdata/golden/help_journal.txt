@@ -1,0 +1,20 @@
+Read content-free journal facts. Writes are not enabled pending privacy audit release. Not tamper proof; ordinary startup migration may occur.
+
+Usage:
+  commandem journal [show|marks|mark|enable|verify] [flags]
+
+Flags:
+      --dismiss           With mark: record an unconfirmed dismiss act; does not clear a failed row.
+      --dry-run           With verify --repair or --restore-birth: preview with no writes.
+  -h, --help              help for journal
+      --json              Emit machine-readable journal data under a named key.
+  -n, --limit int         With show: number of newest matching events (1 to 1000), in file order. (default 100)
+      --mission string    With show: exact Mission reference filter.
+      --reason string     With mark: optional reason, at most 200 characters, always redacted.
+      --repair            With verify: explicitly preserve unpublished/orphan bytes before repair; unavailable until write binding is released.
+      --restore-birth     With verify: restore only the original missing birth stamp from intact active checkpoint; never reset cut-over.
+      --run stringArray   Run id (repeat to filter show or mark several runs in one batch).
+      --seen              With mark: record an unconfirmed seen act; never proof of the owner.
+      --since string      With show: positive Go-duration lookback, for example 24h.
+      --type string       With show: exact event type filter.
+      --yes               With enable or a mutating verify operation: confirm this explicit administration once.
