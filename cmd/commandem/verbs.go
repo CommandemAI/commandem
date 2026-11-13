@@ -1918,6 +1918,13 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 			cfg.Name, st.Phase)
 		return 1
 	}
+	// Audit H3: this path ran any adapter unattended with no admission, so
+	// `ask --agent goose` (plan mode skips the flag check) then `approve` ran an
+	// unsandboxed, ungated engine. Same rules as every other execute seam.
+	if _, err := admitEngine(engineAdmission{Agent: st.Agent, Surface: engineSurfaceApprove, Phase: engineExecute, Force: force}); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
 	fmt.Printf("commandem: executing approved plan for %s (write permission)...\n", cfg.Name)
 	st.Phase = agents.Running
 	_ = agentStore.Set(st)
