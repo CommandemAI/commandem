@@ -46,19 +46,27 @@ enum WindowPlacementRule {
         abs(placed.origin.x - final.origin.x) > 1 || abs(placed.origin.y - final.origin.y) > 1
     }
 
-    static func frame(size: CGSize, parent: CGRect?, screens: [WindowPlacementScreen], saved: CGRect?) -> CGRect {
+    /// A window larger than the visible frame is shrunk to it (never left hanging off the screen).
+    static func fit(_ size: CGSize, in visible: CGRect) -> CGSize {
+        CGSize(width: min(size.width, visible.width), height: min(size.height, visible.height))
+    }
+
+    static func frame(size requested: CGSize, parent: CGRect?, screens: [WindowPlacementScreen], saved: CGRect?) -> CGRect {
         guard let parent, let screen = screen(containing: parent, in: screens) else {
+            let vis0 = screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+            let size = fit(requested, in: vis0)
             // No parent: the first screen, centred. Never a guess about another display.
             let vis = screens.first?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
             return clamp(CGRect(x: vis.midX - size.width / 2, y: vis.midY - size.height / 2,
                                 width: size.width, height: size.height), to: vis)
         }
         let visible = screen.visibleFrame
+        let size = fit(requested, in: visible)
         // Restore a remembered frame only on a connected screen that is the parent's screen.
         if let saved, let savedScreen = self.screen(containing: saved, in: screens),
            savedScreen == screen, savedScreen.frame.intersects(saved),
            visible.contains(CGPoint(x: saved.midX, y: saved.midY)) {
-            return clamp(saved, to: visible)
+            return clamp(CGRect(origin: saved.origin, size: fit(saved.size, in: visible)), to: visible)
         }
         let fits = size.width <= parent.width && size.height <= parent.height
         let origin: CGPoint = fits
@@ -71,7 +79,15 @@ enum WindowPlacementRule {
 @MainActor
 enum WindowPlacement {
     private static func key(_ name: String) -> String { "commandem.auxWindowFrame.\(name)" }
-    private static var observed = NSHashTable<NSWindow>.weakObjects()
+    private final class Record {
+        var name: String
+        var defaults: UserDefaults
+        var placed: CGRect
+        init(name: String, defaults: UserDefaults, placed: CGRect) { self.name = name; self.defaults = defaults; self.placed = placed }
+    }
+    /// One record per window, refreshed on EVERY placement so a re-placed (hidden, then reopened)
+    /// window is compared against where it was last put, not where it was first put.
+    private static var records = NSMapTable<NSWindow, Record>.weakToStrongObjects()
 
     /// The window an auxiliary window was opened from: the key or main window that is not itself
     /// the window being placed.
@@ -85,8 +101,10 @@ enum WindowPlacement {
     }
 
     /// Place `window` per the rule and remember its frame when it closes. `name` keys the remembered
-    /// frame (never written per move or per keystroke, only on close).
+    /// frame (written only on close, never per move or per keystroke, and only when the user moved
+    /// the window away from where this call put it).
     static func place(_ window: NSWindow, name: String, relativeTo parent: NSWindow? = nil,
+                      screens: [WindowPlacementScreen]? = nil,
                       defaults: UserDefaults = TestPrefsOverride.defaults) {
         let p = parent ?? parentWindow(excluding: window)
         var saved: CGRect?
@@ -94,15 +112,18 @@ enum WindowPlacement {
             let r = NSRectFromString(s)
             if r.width > 0, r.height > 0 { saved = r }
         }
-        let f = WindowPlacementRule.frame(size: window.frame.size, parent: p?.frame, screens: screens(), saved: saved)
+        let f = WindowPlacementRule.frame(size: window.frame.size, parent: p?.frame,
+                                          screens: screens ?? Self.screens(), saved: saved)
         window.setFrame(f, display: false)
-        let placed = window.frame
-        if !observed.contains(window) {
-            observed.add(window)
+        if let r = records.object(forKey: window) {
+            r.name = name; r.defaults = defaults; r.placed = window.frame
+        } else {
+            records.setObject(Record(name: name, defaults: defaults, placed: window.frame), forKey: window)
             NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak window] _ in
                 MainActor.assumeIsolated {
-                    if let window, WindowPlacementRule.shouldRemember(placed: placed, final: window.frame) {
-                        defaults.set(NSStringFromRect(window.frame), forKey: key(name))
+                    guard let window, let r = records.object(forKey: window) else { return }
+                    if WindowPlacementRule.shouldRemember(placed: r.placed, final: window.frame) {
+                        r.defaults.set(NSStringFromRect(window.frame), forKey: key(r.name))
                     }
                 }
             }
@@ -110,22 +131,33 @@ enum WindowPlacement {
     }
 }
 
-/// Places the window hosting this view once, when it first appears (SwiftUI scenes such as Settings
-/// create their own NSWindow). Subsequent opens of the same window keep the system's frame.
+/// Places the window hosting this view as soon as it has one (before it shows) and again each time
+/// it is reopened after a close (SwiftUI scenes such as Settings reuse their NSWindow).
 struct WindowPlacementHook: NSViewRepresentable {
     let name: String
     func makeNSView(context: Context) -> NSView { HookView(name: name) }
     func updateNSView(_ nsView: NSView, context: Context) {}
     private final class HookView: NSView {
         let name: String
-        private var placed = false
+        private var observers: [NSObjectProtocol] = []
+        private var needsPlacement = true
         init(name: String) { self.name = name; super.init(frame: .zero) }
         required init?(coder: NSCoder) { fatalError() }
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard !placed, let w = window else { return }
-            placed = true
-            DispatchQueue.main.async { MainActor.assumeIsolated { WindowPlacement.place(w, name: self.name) } }
+            guard let w = window else { return }
+            observers.forEach(NotificationCenter.default.removeObserver); observers = []
+            MainActor.assumeIsolated { WindowPlacement.place(w, name: name) }
+            needsPlacement = false
+            observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                self?.needsPlacement = true
+            })
+            observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: w, queue: .main) { [weak self, weak w] _ in
+                guard let self, let w, self.needsPlacement else { return }
+                self.needsPlacement = false
+                MainActor.assumeIsolated { WindowPlacement.place(w, name: self.name) }
+            })
         }
     }
 }
