@@ -27604,4 +27604,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Coordinator deferred this window unit to batch 23. Product code removed from batch 22 by ordinary reverts. Open findings: Workspace popover lifetime across layout tiers; programmatic resize treated as a user move; assembled titlebar seam and auxiliary placement remain unverified. Source and three follow-ups preserved on their branch and backup/batch22-window-followups-8e493202a. No completion claim."
     at = "2026-11-13T22:45:00Z"
+
+[[mission]]
+  id = "m-0864b015"
+  title = "Trace the in-suite Sidebar Changes honesty warning failure"
+  status = "next"
+  note = "Observed twice only in a full native process: SidebarGitReadHonestyTests.testFailedGitReadDoesNotRenderClean timed out without the mounted warning. Exact 20 isolated runs on the batch and 20 on main all passed (80 methods, zero skips). Observer timings in the full failure were normal. Next instrument receives the actual mounted StateObject task lifecycle, producer error/loading/rows, native appearance and last bitmap, while preserving the real Git read and original deadline/assertions. Earlier shared-state writer is unknown; no product defect or fix is inferred. Coordinator permits only a named known in-suite intermittent if the next failure produces no usable cause receipt."
+  issue = 0
 # <<< commandem roadmap <<<

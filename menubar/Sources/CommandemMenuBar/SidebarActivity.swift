@@ -103,6 +103,22 @@ struct SidebarActivityRail<ProjectRail: View>: View {
     }
 }
 
+#if DEBUG
+/// Passive fixture receipt. Nil in ordinary DEBUG app runs; no model is replaced.
+@MainActor
+enum SidebarChangesReadDiagnostics {
+    struct Observation {
+        let phase: String
+        let controller: ObjectIdentifier
+        let cancelled: Bool
+        let loading: Bool
+        let errorPresent: Bool
+        let rows: Int
+    }
+    static var sink: ((String, Observation) -> Void)?
+}
+#endif
+
 // A narrow changes navigator for the activity panel. The full Diff tab remains
 // the review surface; this panel answers which files changed and opens it.
 struct SidebarChangesPanel: View {
@@ -170,7 +186,25 @@ struct SidebarChangesPanel: View {
             .buttonStyle(.borderless)
             .padding(8)
         }
-        .task(id: project) { await reload() }
+        .task(id: project) { await initialReload() }
+    }
+
+    @MainActor
+    private func initialReload() async {
+        #if DEBUG
+        // Capture the receiving observer once. A late completion after unmount still names its
+        // original task/controller; restoring the global sink cannot relabel it as a later fixture.
+        let observer = SidebarChangesReadDiagnostics.sink
+        observer?(workingDir, .init(phase: "task-enter", controller: ObjectIdentifier(diff),
+            cancelled: Task.isCancelled, loading: diff.fileListLoading,
+            errorPresent: diff.fileListError != nil, rows: diff.changedFiles.count))
+        defer {
+            observer?(workingDir, .init(phase: "task-exit", controller: ObjectIdentifier(diff),
+                cancelled: Task.isCancelled, loading: diff.fileListLoading,
+                errorPresent: diff.fileListError != nil, rows: diff.changedFiles.count))
+        }
+        #endif
+        await reload()
     }
 
     private func reload() async {
