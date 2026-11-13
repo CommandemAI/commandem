@@ -9,9 +9,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/harnesstest"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -146,6 +150,10 @@ func cmdModelStress(cmd *cobra.Command, args []string, jsonOut bool) int {
 	logf("commandem: fake arm (self-check of the harness; no model is contacted)")
 	res.Fake = harnesstest.RunFake(bin, sel, seed, 0, logf)
 	controlsOK := res.Fake.Harness.Infra == 0
+	// Where a failed run's per-check evidence goes: --out when given, the study
+	// root once the real arm is in play, else a temp directory (chosen at write
+	// time), so a fake-only run never writes the support dir.
+	evidenceDir, _ := cmd.Flags().GetString("out")
 	if arm != "fake" {
 		if !controlsOK {
 			fmt.Fprintln(os.Stderr, "commandem: a fake-arm control reported INFRA; refusing to contact a real model.")
@@ -165,10 +173,11 @@ func cmdModelStress(cmd *cobra.Command, args []string, jsonOut bool) int {
 				return 1
 			}
 		}
-		out, _ := cmd.Flags().GetString("out")
+		out := evidenceDir
 		if out == "" {
 			out = support.Path("research-archive", "local-harness-stress-v1")
 		}
+		evidenceDir = out
 		if _, err := harnesstest.FreezeStudy(out); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -190,13 +199,48 @@ func cmdModelStress(cmd *cobra.Command, args []string, jsonOut bool) int {
 	// A harness FAIL, INFRA or a missed prediction is a failed run: errors go to
 	// stderr as `commandem: ...`, the exit is non-zero and stdout stays clean.
 	if problems := stressProblems(res); len(problems) > 0 {
-		for _, p := range problems {
-			fmt.Fprintf(os.Stderr, "commandem: %s\n", p)
-		}
+		reportStressFailure(os.Stderr, res, problems, evidenceDir, time.Now())
 		return 1
 	}
 	emitStress(res, jsonOut)
 	return 0
+}
+
+// reportStressFailure prints the one-line reasons to w (stderr), writes the
+// per-check evidence behind them (the whole result, every check's verdict and
+// evidence) to stress-failed-<UTC time>.json under dir, and names that path on
+// w. An empty dir means a new temp directory. It returns the path, or "" when
+// the file could not be written (which is said on w, after the reasons).
+func reportStressFailure(w io.Writer, res stressResult, problems []string, dir string, now time.Time) string {
+	for _, p := range problems {
+		fmt.Fprintf(w, "commandem: %s\n", p)
+	}
+	path, err := writeStressEvidence(res, problems, dir, now)
+	if err != nil {
+		fmt.Fprintf(w, "commandem: model --stress: the per-check evidence was not saved: %v\n", err)
+		return ""
+	}
+	fmt.Fprintf(w, "commandem: model --stress: per-check evidence written to %s\n", path)
+	return path
+}
+
+func writeStressEvidence(res stressResult, problems []string, dir string, now time.Time) (string, error) {
+	if dir == "" {
+		d, err := os.MkdirTemp("", "commandem-model-stress-")
+		if err != nil {
+			return "", err
+		}
+		dir = d
+	}
+	raw, err := json.MarshalIndent(map[string]any{"stress_failed": map[string]any{"problems": problems, "result": res}}, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "stress-failed-"+now.UTC().Format("20060102T150405Z")+".json")
+	if err := store.WriteAtomic(path, append(raw, '\n'), 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // stressProblems lists what makes a run a failure: fake-arm INFRA or a
