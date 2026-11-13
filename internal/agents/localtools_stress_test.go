@@ -151,12 +151,31 @@ func TestCredentialReadFullAutoDisclosesAndSearchWithholdsHits(t *testing.T) {
 	if res.IsError || len(events) != 1 || events[0].Event != "notice" || !strings.Contains(events[0].Text, "Full autonomy skips the confirmation") {
 		t.Fatalf("full-auto API read: res=%+v events=%+v", res, events)
 	}
-	for _, opts := range []ChatOpts{api, {Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true}} {
-		res = handleLocalTool(t.Context(), opts, localchat.ToolCall{ID: "s1", Name: "search", Arguments: `{"query":"TOKEN"}`}, func(ChatEvent) {})
-		if res.IsError || strings.Contains(res.Text, "abc123456789") || !strings.Contains(res.Text, "plain.txt") ||
-			!strings.Contains(res.Text, "withheld by Commandem") || !strings.Contains(res.Text, ".env") {
-			t.Fatalf("search = %+v", res)
-		}
+	// Both searchers must behave the same: ripgrep and the pure-Go fallback each
+	// see the hidden .env, and each has its hits withheld behind the labelled
+	// line. Each path is run explicitly so the test cannot pass by accident on a
+	// machine that only has one of them.
+	realRg := ripgrepBin()
+	searchers := []struct {
+		name string
+		bin  string
+	}{{"fallback", ""}, {"ripgrep", realRg}}
+	for _, s := range searchers {
+		t.Run(s.name, func(t *testing.T) {
+			if s.name == "ripgrep" && s.bin == "" {
+				t.Skip("rg is not on PATH: the ripgrep searcher path is NOT exercised on this machine")
+			}
+			prev := ripgrepBin
+			ripgrepBin = func() string { return s.bin }
+			t.Cleanup(func() { ripgrepBin = prev })
+			for _, opts := range []ChatOpts{api, {Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true}} {
+				res := handleLocalTool(t.Context(), opts, localchat.ToolCall{ID: "s1", Name: "search", Arguments: `{"query":"TOKEN"}`}, func(ChatEvent) {})
+				if res.IsError || strings.Contains(res.Text, "abc123456789") || !strings.Contains(res.Text, "plain.txt") ||
+					!strings.Contains(res.Text, "withheld by Commandem") || !strings.Contains(res.Text, ".env") {
+					t.Fatalf("search = %+v", res)
+				}
+			}
+		})
 	}
 }
 

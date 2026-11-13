@@ -510,16 +510,34 @@ func localReadFile(path string, offset, limit int) localchat.ToolResult {
 	return localchat.ToolResult{Text: out.String()}
 }
 
+// ripgrepBin locates rg ("" when it is not installed). It is a variable so a
+// test can run each searcher path explicitly instead of whichever one the
+// machine happens to have.
+var ripgrepBin = func() string {
+	p, err := exec.LookPath("rg")
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
 func localSearch(ctx context.Context, path, query, glob string) localchat.ToolResult {
-	if _, err := exec.LookPath("rg"); err != nil {
+	rg := ripgrepBin()
+	if rg == "" {
 		return localSearchFallback(ctx, path, query, glob)
 	}
-	args := []string{"--line-number", "--color", "never", "--max-count", "200"}
+	// --hidden so ripgrep sees the same files as the fallback (dotfiles such as
+	// .env, still minus anything .gitignore excludes): a credential-shaped hit
+	// is then withheld behind the labelled line on both paths, instead of being
+	// silently skipped on one. The .git exclusion goes last so a caller's glob
+	// cannot re-include it.
+	args := []string{"--line-number", "--color", "never", "--max-count", "200", "--hidden"}
 	if glob != "" {
 		args = append(args, "--glob", glob)
 	}
+	args = append(args, "--glob", "!.git/")
 	args = append(args, "--", query, path)
-	cmd := exec.CommandContext(ctx, "rg", args...)
+	cmd := exec.CommandContext(ctx, rg, args...)
 	var out cappedOutput
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
