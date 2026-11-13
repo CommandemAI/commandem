@@ -56,12 +56,22 @@ func codexLimitConfig(p *ChatPersona, mcpServers []string) map[string]any {
 	if !has["web_search"] {
 		cfg["web_search"] = "disabled"
 	}
-	if !p.DeclaresMCP && len(mcpServers) > 0 {
+	if len(mcpServers) > 0 {
+		allowed := map[string]bool{}
+		if p.DeclaresMCP {
+			for _, n := range p.MCPAllowed {
+				allowed[n] = true
+			}
+		}
 		servers := map[string]any{}
 		for _, n := range mcpServers {
-			servers[n] = map[string]any{"enabled": false}
+			if !allowed[n] {
+				servers[n] = map[string]any{"enabled": false}
+			}
 		}
-		cfg["mcp_servers"] = servers
+		if len(servers) > 0 {
+			cfg["mcp_servers"] = servers
+		}
 	}
 	return cfg
 }
@@ -187,7 +197,7 @@ func codexPersonaDelivery(d PersonaDelivery, route PersonaRoute, p *ChatPersona)
 	limit := ""
 	if p.limited() {
 		limit = " Codex's shell and web-search tools the persona does not allow are removed"
-		if !p.DeclaresMCP {
+		{
 			if len(mcp) > 0 {
 				limit += " and the MCP servers in your Codex config are turned off for this chat (project-level servers are not)"
 			} else {

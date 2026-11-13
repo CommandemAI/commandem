@@ -3251,7 +3251,8 @@ and **no silent execution**:
   through (test-pinned: TestUnattendedTurn_NeverHandsTheAgentFullAccess).
   ENGINE SEAM (2026-11-12, Mission m-90238485; docs/design-agent-agnostic-runtime.md):
   the runner, `approve --run`, orchestrate, conduct, swarm, recipe fan-out and
-  op dispatch no longer carry private claude-or-adapter branches. They call
+  op dispatch no longer carry private claude-or-adapter branches (the seam is
+  not every execute path: see the note below). They call
   `admitEngine` (pre-spawn, before any worktree, run record or spend) and
   `newEngineTurn` (cmd/commandem/engine_turn.go), which owns the
   plan/execute mode per engine and returns the posture used
@@ -3259,8 +3260,11 @@ and **no silent execution**:
   Claude's argv is pinned byte-identical to the pre-seam calls
   (TestEngineTurnClaudeArgvIsByteIdenticalToTheDirectCalls). Autopilot keeps
   its own claude branch (quota-stall wrapping, `--sandbox`); folding it in is
-  open. Owner decisions 2026-11-12, all refusals happening before a run
-  record exists: a tool-less `local` run is refused on every execute seam;
+  open. Owner decisions 2026-11-12, with refusals happening before a run
+  record exists on the fan-out and enqueue paths (the runner and `approve
+  --run` refuse on an existing record and mark it Failed; `ask`, `nudge` and
+  autopilot's own branch spawn outside this seam, and legacy `approve
+  <project>` is admitted through `admitEngine` since 2026-11-12): a tool-less `local` run is refused on every execute seam;
   an explicit dollar cap (`--max-budget-usd`, a template `max_budget_usd`) on
   an engine that reports no cost is refused and names `--max-turns`; goose
   and antigravity are refused in fan-outs, the runner and `approve --run`

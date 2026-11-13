@@ -124,3 +124,40 @@ func TestResolveChatPersonaDeclaredEmptyLimit(t *testing.T) {
 		t.Fatalf("limit not carried (pattern must not widen to Bash): %+v", p)
 	}
 }
+
+// Audit H4: a project definition that exists but cannot be loaded must refuse
+// the chat start, not fall back to the built-in template of the same slug.
+func TestResolveChatPersonaBrokenProjectDefinitionRefuses(t *testing.T) {
+	dir := t.TempDir()
+	ad := filepath.Join(dir, ".commandem", "agents")
+	if err := os.MkdirAll(ad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ad, "reviewer.toml"), []byte("schema = \"commandem.agent\"\nversion = 1\nslug = \"reviewer\"\nsystem = [broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := resolveChatPersona(dir, "reviewer")
+	if err == nil || p != nil {
+		t.Fatalf("a broken project definition must refuse, got %+v %v", p, err)
+	}
+}
+
+// Audit M1: a persona that declares MCP servers is limited to those servers
+// not handed every ambient server.
+func TestPersonaDeclaredMCPNarrowsClaudeToTheDeclaredSet(t *testing.T) {
+	dir := t.TempDir()
+	ad := filepath.Join(dir, ".commandem", "agents")
+	_ = os.MkdirAll(ad, 0o755)
+	def := "schema = \"commandem.agent\"\nversion = 1\nname = \"M\"\nslug = \"mcp-one\"\nsystem = \"x\"\n[tools]\nallow = [\"read\"]\n[[mcp_servers]]\nname = \"docs\"\nurl = \"https://example.invalid/mcp\"\n"
+	if err := os.WriteFile(filepath.Join(ad, "mcp-one.toml"), []byte(def), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := resolveChatPersona(dir, "mcp-one")
+	if err != nil || p == nil {
+		t.Fatalf("%v %v", p, err)
+	}
+	args := strings.Join(agents.PersonaArgsForTest(p), "\x00")
+	if !strings.Contains(args, "--strict-mcp-config") || !strings.Contains(args, "https://example.invalid/mcp") {
+		t.Fatalf("declared servers must run under --strict-mcp-config with only their own config: %q", args)
+	}
+}

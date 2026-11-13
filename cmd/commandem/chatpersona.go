@@ -11,6 +11,7 @@ package main
 // a posture it does not have.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -35,8 +36,18 @@ func resolveChatPersona(workingDir, slug string) (*agents.ChatPersona, error) {
 	}
 	var def agentdef.Definition
 	if workingDir != "" {
-		if doc, err := agentdef.OpenProject(workingDir).LoadProject(slug); err == nil {
+		doc, err := agentdef.OpenProject(workingDir).LoadProject(slug)
+		switch {
+		case err == nil:
 			def = doc.Definition
+		case errors.Is(err, agentdef.ErrNotFound) || errors.Is(err, os.ErrNotExist):
+			// Not defined in the project: the built-in template below applies.
+		default:
+			// A project definition exists but cannot be loaded (malformed, a
+			// newer schema, unreadable). Falling back to the built-in of the
+			// same slug would start the chat with different instructions and
+			// wider tools under the same persona name (audit H4): refuse.
+			return nil, fmt.Errorf("persona %q: the project's definition could not be loaded (%v); not substituting the built-in template", slug, err)
 		}
 	}
 	if def.Slug == "" {
@@ -57,6 +68,8 @@ func resolveChatPersona(workingDir, slug string) (*agents.ChatPersona, error) {
 		BashPatterns:  set.BashPatterns,
 		LimitDeclared: set.Declared,
 		DeclaresMCP:   len(def.MCPServers) > 0,
+		MCPAllowed:    mcpNames(def),
+		MCPConfig:     claudeMCPConfig(def),
 	}, nil
 }
 
