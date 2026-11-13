@@ -111,6 +111,11 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	if err != nil {
 		return localToolError("Invalid "+call.Name+" request: ", err)
 	}
+	if call.Name == "shell" {
+		if d, overridden := localShellTimeoutOverride(); overridden {
+			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Shell timeout override in effect: COMMANDEM_LOCAL_SHELL_TIMEOUT=" + d.String() + "."})
+		}
+	}
 	if op.readOnly && op.credential != "" {
 		if opts.toolGrantProvider != "" {
 			// A remote API profile: the contents would leave the machine, so the
@@ -571,12 +576,19 @@ func localShellPath() string {
 // duration) overrides the default; the stress battery uses it to keep its
 // hung-tool scenario short.
 func localShellTimeout() time.Duration {
+	d, _ := localShellTimeoutOverride()
+	return d
+}
+
+// localShellTimeoutOverride returns the limit and whether the environment
+// override is what set it (disclosed on the turn).
+func localShellTimeoutOverride() (time.Duration, bool) {
 	if v := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_SHELL_TIMEOUT")); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			return d
+			return d, true
 		}
 	}
-	return 2 * time.Minute
+	return 2 * time.Minute, false
 }
 
 func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
@@ -598,7 +610,7 @@ func localShell(ctx context.Context, cwd, command string) localchat.ToolResult {
 	err := cmd.Run()
 	text := out.String()
 	if runCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
-		return localchat.ToolResult{Text: fmt.Sprintf("Command timed out after %s and was stopped. A child it started may still be running.\n%s", timeout, text), IsError: true}
+		return localchat.ToolResult{Text: fmt.Sprintf("Command timed out after %s (the shell limit; set COMMANDEM_LOCAL_SHELL_TIMEOUT to change it) and was stopped. A child it started may still be running.\n%s", timeout, text), IsError: true}
 	}
 	if strings.TrimSpace(text) == "" {
 		text = "Command completed with no output."

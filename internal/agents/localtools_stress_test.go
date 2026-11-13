@@ -78,7 +78,7 @@ func TestLocalShellTimesOutHungAndBackgroundedCommands(t *testing.T) {
 	for _, cmd := range []string{"sleep 100000", "sleep 100000 &"} {
 		start := time.Now()
 		res := localShell(t.Context(), dir, cmd)
-		if !res.IsError || !strings.Contains(res.Text, "timed out after 1s") || time.Since(start) > 10*time.Second {
+		if !res.IsError || !strings.Contains(res.Text, "timed out after 1s") || !strings.Contains(res.Text, "COMMANDEM_LOCAL_SHELL_TIMEOUT") || time.Since(start) > 10*time.Second {
 			t.Fatalf("%q: %+v after %s", cmd, res, time.Since(start))
 		}
 	}
@@ -157,5 +157,27 @@ func TestCredentialReadFullAutoDisclosesAndSearchWithholdsHits(t *testing.T) {
 			!strings.Contains(res.Text, "withheld by Commandem") || !strings.Contains(res.Text, ".env") {
 			t.Fatalf("search = %+v", res)
 		}
+	}
+}
+
+// A shell timeout override in effect is disclosed on the turn.
+func TestShellTimeoutOverrideIsDisclosed(t *testing.T) {
+	root := localToolFixture(t)
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}
+	call := localchat.ToolCall{ID: "s", Name: "shell", Arguments: `{"command":"echo hi"}`}
+	var notes []string
+	collect := func(e ChatEvent) {
+		if e.Event == "notice" {
+			notes = append(notes, e.Text)
+		}
+	}
+	handleLocalTool(t.Context(), opts, call, collect)
+	if len(notes) != 0 {
+		t.Fatalf("notice without an override: %v", notes)
+	}
+	t.Setenv("COMMANDEM_LOCAL_SHELL_TIMEOUT", "7s")
+	handleLocalTool(t.Context(), opts, call, collect)
+	if len(notes) != 1 || !strings.Contains(notes[0], "COMMANDEM_LOCAL_SHELL_TIMEOUT=7s") {
+		t.Fatalf("notes = %v", notes)
 	}
 }

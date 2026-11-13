@@ -142,18 +142,38 @@ func sessionPath(workingDir, id string) string {
 }
 
 // NewSessionID is time-sortable plus enough randomness to never collide.
-// streamIdleTimeout is how long one provider round may stay silent before it is
-// cancelled. Generous by default (a large local model can take minutes to its
-// first token under a long prompt); COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT (a Go
-// duration) overrides it, and the stress battery uses that to keep its
-// stalled-server scenario short.
-func streamIdleTimeout() time.Duration {
-	if v := strings.TrimSpace(os.Getenv("COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT")); v != "" {
+// Provider stream limits. Before the first byte the server may be loading a
+// large model cold (minutes), so the first-byte allowance is longer than the
+// idle limit that applies once data is flowing. Overrides, both Go durations:
+// COMMANDEM_LOCAL_LLM_FIRST_BYTE_TIMEOUT and COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT.
+const (
+	defaultFirstByteTimeout = 10 * time.Minute
+	defaultIdleTimeout      = 5 * time.Minute
+	envFirstByteTimeout     = "COMMANDEM_LOCAL_LLM_FIRST_BYTE_TIMEOUT"
+	envIdleTimeout          = "COMMANDEM_LOCAL_LLM_IDLE_TIMEOUT"
+)
+
+func envDuration(name string, def time.Duration) (time.Duration, bool) {
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
 		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			return d
+			return d, true
 		}
 	}
-	return 5 * time.Minute
+	return def, false
+}
+
+// streamLimits returns the first-byte and idle limits and the names of any
+// environment overrides in effect (disclosed once per turn).
+func streamLimits() (firstByte, idle time.Duration, overrides []string) {
+	firstByte, fo := envDuration(envFirstByteTimeout, defaultFirstByteTimeout)
+	idle, io := envDuration(envIdleTimeout, defaultIdleTimeout)
+	if fo {
+		overrides = append(overrides, envFirstByteTimeout+"="+firstByte.String())
+	}
+	if io {
+		overrides = append(overrides, envIdleTimeout+"="+idle.String())
+	}
+	return
 }
 
 // contentText reads a delta.content that is a string or an array of parts. A
@@ -633,6 +653,9 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	if !opts.NoSession {
 		emit(Event{Event: "session", Session: id, Model: model})
 	}
+	if _, _, overrides := streamLimits(); len(overrides) > 0 {
+		emit(Event{Event: "notice", Text: "Provider stream limit override in effect: " + strings.Join(overrides, ", ") + "."})
+	}
 
 	systemPrompt := opts.SystemPrompt
 	if systemPrompt == "" {
@@ -678,13 +701,17 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		// A server that accepts the request and then goes silent must not hold
 		// the turn forever: every received line re-arms an idle watchdog, and
 		// when it fires the round is cancelled with a named timeout.
-		idle := streamIdleTimeout()
+		firstByte, idle, _ := streamLimits()
 		roundCtx, cancelRound := context.WithCancel(ctx)
 		var stalled atomic.Bool
-		watchdog := time.AfterFunc(idle, func() { stalled.Store(true); cancelRound() })
+		gotData := false
+		watchdog := time.AfterFunc(firstByte, func() { stalled.Store(true); cancelRound() })
 		stopWatch := func() { watchdog.Stop(); cancelRound() }
 		stalledErr := func() error {
-			return fmt.Errorf("local server stalled: no data for %s (timed out); the turn was stopped", idle)
+			if !gotData {
+				return fmt.Errorf("local server stalled: no response for %s before the first byte (timed out; a cold model load can take minutes, limit %s, override %s); the turn was stopped", firstByte, firstByte, envFirstByteTimeout)
+			}
+			return fmt.Errorf("local server stalled: no data for %s after the stream began (timed out; limit %s, override %s); the turn was stopped", idle, idle, envIdleTimeout)
 		}
 		req, err := http.NewRequestWithContext(roundCtx, http.MethodPost, base+"/chat/completions", strings.NewReader(string(body)))
 		if err != nil {
@@ -753,6 +780,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		sc := bufio.NewScanner(limited)
 		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 		for sc.Scan() {
+			gotData = true
 			watchdog.Reset(idle)
 			line := strings.TrimSpace(sc.Text())
 			data, ok := strings.CutPrefix(line, "data:")
