@@ -614,7 +614,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
         try requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
             seconds: startupBound, installedState: {
                 guard let value = try? self.trigger(f) else { return false }
-                return self.help(value) == "Workspace: Tide — click to switch"
+                return self.help(value) == "Workspace: Tide. Click to switch."
             })
         let content = try open(f)
         try ready(f, phase: .rows, capturedContent: content) {
@@ -678,7 +678,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try XCTUnwrap(f.useGate).arm(seconds: startupBound)
             try selectAtlas(f, from: content)
             try awaitHeldUse(f)
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide. Click to switch.")
             let row = try exactRow(f, named: "Atlas  (2)")
             let enabled = try requiredEnabled(f, object: row)
             XCTAssertFalse(enabled, "pending row must expose actual disabled state")
@@ -699,7 +699,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                 installedState: { f.model.toast == "Workspace: Atlas" })
             XCTAssertEqual(f.model.toast, "Workspace: Atlas")
             XCTAssertEqual(try useStarts(f), 1, "disabled duplicate action must not deliver a second real use")
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Atlas — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Atlas. Click to switch.")
         }
     }
     func testPendingOldPathUseCannotPublishIntoInstalledSuccessorListing() throws {
@@ -712,7 +712,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try ready(f, phase: .successorPayload) {
                 guard try self.hasPayloadStatus(f, operation: "ls", identity: "--json", mode: "empty", code: 0),
                       let value = try? self.trigger(f) else { return false }
-                return self.help(value) == "Workspace: Empty scope — click to switch"
+                return self.help(value) == "Workspace: Empty scope. Click to switch."
             }
             let successorPIDs = try operationPIDs(f, operation: "ls", identity: "--json", mode: "empty")
             guard !successorPIDs.isEmpty else { throw invalidLedger("no exact successor PID witness") }
@@ -739,7 +739,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             guard delivered, absent else { throw invalidLedger("released old-path payload did not finish and join inside its original outcome window") }
             XCTAssertFalse(staleSuccess, "canceled old-path capture may finish but cannot publish success within the original outcome window")
             XCTAssertFalse(staleActive, "canceled old-path capture cannot temporarily claim active Atlas")
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Empty scope — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Empty scope. Click to switch.")
             let current = try XCTUnwrap(popover(f))
             XCTAssertTrue(try nodes(current).contains { self.label($0) == "Empty scope  (0)" })
             XCTAssertFalse(try nodes(current).contains { self.label($0) == "Atlas  (2)" })
@@ -754,7 +754,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                 installedState: { f.model.toast == "Couldn't switch workspace. Try again." })
             XCTAssertEqual(f.model.toast, "Couldn't switch workspace. Try again.",
                 "nonzero actual payload must show fixed feedback, without raw stderr")
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide. Click to switch.")
         }
     }
     func testConfiguredBeforeMountLoadsRowsAndSuccessfulSelectionIsDelivered() throws {
@@ -762,7 +762,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             print("WORKSPACE_INITIAL_STATE active=Tide exact_trigger_help_observed=true")
             let content = try open(f)
@@ -834,7 +834,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             print("WORKSPACE_INITIAL_STATE active=Tide exact_trigger_help_observed=true")
             let content = try open(f)
@@ -858,7 +858,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try self.requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: self.startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             let content = try self.open(f)
             let matches = try self.nodes(content).filter {
@@ -899,7 +899,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try self.requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: self.startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             let content = try self.open(f)
             let matches = try self.nodes(content).filter {
@@ -916,7 +916,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                 seconds: max(0, actionDeadline - ProcessInfo.processInfo.systemUptime), observe: {
                     guard let value = try? self.trigger(f) else { return }
                     let matches = f.model.toast == "Couldn't switch workspace. Try again."
-                        && self.help(value) == "Workspace: Tide — click to switch"
+                        && self.help(value) == "Workspace: Tide. Click to switch."
                     if matches, ProcessInfo.processInfo.systemUptime <= actionDeadline { outcomeObserved = true }
                 })
             // PID bookkeeping is not a MainActor feedback witness. Observe only
@@ -926,12 +926,12 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                     seconds: max(0, actionDeadline - ProcessInfo.processInfo.systemUptime)) {
                         let currentHelp = try self.help(self.trigger(f))
                         return f.model.toast == "Couldn't switch workspace. Try again."
-                            && currentHelp == "Workspace: Tide — click to switch"
+                            && currentHelp == "Workspace: Tide. Click to switch."
                             && ProcessInfo.processInfo.systemUptime <= actionDeadline
                     }
             }
             XCTAssertTrue(outcomeObserved, "WORKSPACE_CLEAR_FAILURE: exact failed clear did not report failure and retain Tide within the original action bound")
-            XCTAssertEqual(try self.help(self.trigger(f)), "Workspace: Tide — click to switch")
+            XCTAssertEqual(try self.help(self.trigger(f)), "Workspace: Tide. Click to switch.")
         }
     }
 }
