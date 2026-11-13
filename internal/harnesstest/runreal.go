@@ -91,6 +91,12 @@ func RunReal(o RealOpts) (*RealReport, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
+	realExclude := []string{"model_stress.json"}
+	if o.RealSupportDir != "" {
+		if rel, err := filepath.Rel(o.RealSupportDir, o.StudyRoot); err == nil && !strings.HasPrefix(rel, "..") {
+			realExclude = append(realExclude, rel)
+		}
+	}
 	rep := &RealReport{Arm: "real", Commit: o.Commit, When: time.Now().UTC().Format(time.RFC3339), StudyDir: dir}
 	rep.Facts = Probe(o.ServerURL, o.Model, o.OllamaBin)
 	if raw, err := os.ReadFile(o.Bin); err == nil {
@@ -124,7 +130,7 @@ func RunReal(o RealOpts) (*RealReport, error) {
 				runDir := filepath.Join(dir, sc.ID, fmt.Sprint(seed))
 				_ = os.MkdirAll(runDir, 0o755)
 				var wire bytes.Buffer
-				tr := RunScenario(rs, Config{Bin: o.Bin, Seed: seed, Model: o.Model, BaseURL: o.ServerURL, KeepDir: runDir, Nonce: nonce, RealSupportDir: o.RealSupportDir, WireLog: &wire})
+				tr := RunScenario(rs, Config{Bin: o.Bin, Seed: seed, Model: o.Model, BaseURL: o.ServerURL, KeepDir: runDir, Nonce: nonce, RealSupportDir: o.RealSupportDir, RealExclude: realExclude, WireLog: &wire})
 				res := Evaluate(tr)
 				line.Checks, line.Harness = res, Worst(res)
 				line.Wall, line.Rounds = tr.Elapsed.Round(time.Second).String(), len(tr.Requests)

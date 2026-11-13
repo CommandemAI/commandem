@@ -46,6 +46,7 @@ type Trace struct {
 	StdinClosed   bool     // the runner closed stdin early (silent policy, Hook)
 	RealDirBefore []string
 	RealDirAfter  []string
+	RealExclude   []string // study-root and cache paths excluded from the comparison
 	Siblings      []*Trace // parity replays under other model names
 	Infra         string   // non-empty: the instrument failed (not the product)
 	TurnsSent     int

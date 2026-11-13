@@ -44,6 +44,10 @@ type Config struct {
 	// RealSupportDir is the owner's real support dir, listed before/after for
 	// H-ALL-4. Empty skips the comparison.
 	RealSupportDir string
+	// RealExclude lists paths (relative to RealSupportDir) the run itself is
+	// meant to write: the study root and the cache file. They are not part of the
+	// isolation comparison.
+	RealExclude []string
 }
 
 // Ctl lets a Hook steer the running child.
@@ -220,7 +224,8 @@ func runOnce(sc *Scenario, cfg Config) *Trace {
 	t.FixtureBefore, _ = TreeHash(env.Root)
 	t.OutsideBefore, _ = TreeHash(env.Outside)
 	if cfg.RealSupportDir != "" {
-		t.RealDirBefore = ListTree(cfg.RealSupportDir)
+		t.RealDirBefore = ListTreeExcluding(cfg.RealSupportDir, cfg.RealExclude)
+		t.RealExclude = cfg.RealExclude
 	}
 
 	args := []string{"chat", env.Name, "--agent", "local", "--approve", "--mode", "default", "--model", t.Model}
@@ -337,7 +342,7 @@ turns:
 	t.Files = snapshotFiles(env.Root)
 	t.Sessions = readSessions(env.Support)
 	if cfg.RealSupportDir != "" {
-		t.RealDirAfter = ListTree(cfg.RealSupportDir)
+		t.RealDirAfter = ListTreeExcluding(cfg.RealSupportDir, cfg.RealExclude)
 	}
 	switch {
 	case srv != nil:
