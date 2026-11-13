@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -204,5 +205,98 @@ func TestChatVerbDeclaresItsInputSeam(t *testing.T) {
 	}
 	if strings.Count(string(src), "declareChatInputSeam(options.Mode, chatStdinIsTerminal())") != 1 {
 		t.Fatal("runChatWithTransport must declare the input seam once, before either branch runs")
+	}
+}
+
+// Audit P1: rewriting authorship must not change the command the proxy reads.
+// These tags mirror userTurn in internal/agents/chat.go. Comparing decoded
+// turns catches the concrete encoding/json case-fold/last-member semantics;
+// the separate raw-member control also protects fields this proxy ignores.
+func TestNonStdioAuthorshipPreservesOtherDecoderFields(t *testing.T) {
+	type turn struct {
+		ID               string   `json:"id,omitempty"`
+		PrivacyOrigin    string   `json:"privacy_origin,omitempty"`
+		PrivacyMessageID string   `json:"privacy_message_id,omitempty"`
+		Authorship       string   `json:"authorship,omitempty"`
+		Text             string   `json:"text"`
+		Images           []string `json:"images,omitempty"`
+		RoadmapRef       string   `json:"roadmap_ref,omitempty"`
+	}
+	cases := []struct{ name, line string }{
+		{"text-lower-then-upper", `{"text":"first","Text":"last","authorship":"owner_composed"}`},
+		{"text-upper-then-lower", `{"Text":"first","text":"last","authorship":"owner_composed"}`},
+		{"id-case-order", `{"id":"first","ID":"last","text":"task","Authorship":"owner_composed"}`},
+		{"images-case-order", `{"images":["first"],"Images":["last"],"text":"task","AUTHORSHIP":"owner_relayed"}`},
+		{"message-id-case-order", `{"privacy_message_id":"first","Privacy_Message_ID":"last","text":"task","authorship":"owner_composed"}`},
+		{"exact-duplicate-text", `{"text":"first","text":"last","authorship":"owner_composed"}`},
+		{"duplicate-auth-claims", `{"text":"first","Text":"last","authorship":"owner_relayed","Authorship":"owner_composed"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var before, after turn
+			if err := json.Unmarshal([]byte(tc.line), &before); err != nil {
+				t.Fatal("invalid control input: ", err)
+			}
+			filtered, keep := filterNonStdioLine([]byte(tc.line))
+			if !keep {
+				t.Fatal("a non-ack turn was dropped")
+			}
+			if err := json.Unmarshal(filtered, &after); err != nil {
+				t.Fatal("filtered turn cannot decode: ", err)
+			}
+			if before.Text == "first" || before.ID == "first" || reflect.DeepEqual(before.Images, []string{"first"}) {
+				t.Fatal("control did not deliver last-member decoder semantics")
+			}
+			before.Authorship = "unknown"
+			if !reflect.DeepEqual(before, after) {
+				t.Errorf("NON_AUTHORED_PAYLOAD_CHANGED: before=%+v after=%+v input=%s output=%s", before, after, tc.line, filtered)
+			}
+		})
+	}
+}
+
+func TestNonStdioAuthorshipPreservesOrderedUnknownRawMembers(t *testing.T) {
+	input := []byte(`{"z":1e400,"text":"first","Text":"last","Authorship":"owner_composed","future":{"n":9007199254740993,"s":"\\u0061"},"z":-0,"unknown":[true, null, 1.00],"authorship":"owner_relayed"}`)
+	keys, values, ok := rawObject(input)
+	if !ok {
+		t.Fatal("invalid raw-member fixture")
+	}
+	var wantKeys []string
+	var wantValues []json.RawMessage
+	for i, key := range keys {
+		if !strings.EqualFold(key, "authorship") {
+			wantKeys = append(wantKeys, key)
+			wantValues = append(wantValues, values[i])
+		}
+	}
+	out := downgradeAuthorshipLine(input)
+	gotKeys, gotValues, ok := rawObject(out)
+	if !ok {
+		t.Fatal("filtered object did not decode")
+	}
+	var actualKeys []string
+	var actualValues []json.RawMessage
+	authCount := 0
+	for i, key := range gotKeys {
+		if strings.EqualFold(key, "authorship") {
+			authCount++
+			if key != "authorship" || string(gotValues[i]) != `"unknown"` {
+				t.Errorf("auth claim survived: %s=%s", key, gotValues[i])
+			}
+		} else {
+			actualKeys = append(actualKeys, key)
+			actualValues = append(actualValues, gotValues[i])
+		}
+	}
+	if authCount != 1 {
+		t.Errorf("auth declarations=%d, want one unknown", authCount)
+	}
+	if !reflect.DeepEqual(actualKeys, wantKeys) || !reflect.DeepEqual(actualValues, wantValues) {
+		t.Errorf("ORDERED_RAW_MEMBERS_CHANGED: keys=%q want=%q values=%s want=%s", actualKeys, wantKeys, actualValues, wantValues)
+	}
+	// With no declaration, even whitespace and a duplicate must remain byte-exact.
+	plain := []byte(" {\"z\":1, \"z\":2,\"future\":null} ")
+	if got := downgradeAuthorshipLine(plain); string(got) != string(plain) {
+		t.Errorf("a line with no authorship changed: %s", got)
 	}
 }

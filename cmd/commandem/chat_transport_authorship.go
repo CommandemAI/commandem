@@ -126,7 +126,7 @@ func isAcknowledgementLine(line []byte) bool {
 // "authorship":"unknown" is written. A line that is not a JSON object, or
 // declares nothing, is returned unchanged.
 func downgradeAuthorshipLine(line []byte) []byte {
-	keys, _, ok := rawObject(line)
+	keys, values, ok := rawObject(line)
 	if !ok {
 		return line
 	}
@@ -137,23 +137,30 @@ func downgradeAuthorshipLine(line []byte) []byte {
 	if !declared {
 		return line
 	}
-	// The map keeps one value per exact key (the last, as the proxy would);
-	// only the authorship members are dropped.
-	var object map[string]json.RawMessage
-	if json.Unmarshal(line, &object) != nil {
-		return line
-	}
-	for key := range object {
+	// Keep every other member in its original order, including duplicate and
+	// case-variant keys. A map would reorder them and change the proxy's
+	// case-insensitive, last-matching-member decoder semantics.
+	out := make([]byte, 0, len(line)+24)
+	out = append(out, '{')
+	for i, key := range keys {
 		if strings.EqualFold(key, "authorship") {
-			delete(object, key)
+			continue
 		}
+		encodedKey, err := json.Marshal(key)
+		if err != nil {
+			return line
+		}
+		if len(out) > 1 {
+			out = append(out, ',')
+		}
+		out = append(out, encodedKey...)
+		out = append(out, ':')
+		out = append(out, values[i]...)
 	}
-	object["authorship"] = json.RawMessage(`"unknown"`)
-	out, err := json.Marshal(object)
-	if err != nil {
-		return line
+	if len(out) > 1 {
+		out = append(out, ',')
 	}
-	return out
+	return append(out, `"authorship":"unknown"}`...)
 }
 
 // declareChatInputSeam tells the privacy gate where this chat's input comes
