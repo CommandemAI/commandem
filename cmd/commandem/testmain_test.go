@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,15 @@ import (
 // class of "fails only under pre-commit" flakes. Scrubbing once here keeps
 // every fixture and every in-process git child hermetic.
 func TestMain(m *testing.M) {
+	// A test binary is never the `local-turn` engine. agents.localAgent execs
+	// os.Executable() with `local-turn <prompt>`; inside a test that is THIS
+	// binary, which would run the whole suite again, and any test that reaches
+	// that spawn would chain test binaries without end (a 7-process orphan chain
+	// was found 2026-11-12). Refuse the argv before any initialization.
+	if len(os.Args) > 1 && os.Args[1] == "local-turn" {
+		fmt.Fprintln(os.Stderr, "test binary refuses to act as the local-turn engine")
+		os.Exit(3)
+	}
 	// Recovery workers re-exec this binary in CLI boundary tests. Preserve the
 	// same earliest receiver boundary as main, before any HOME/PATH mutation,
 	// support inspection or test fixture initialization.

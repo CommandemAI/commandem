@@ -107,3 +107,52 @@ final class RenderLogSaturationLabelTests: XCTestCase {
         XCTAssertEqual(RenderWatch.loadNote(load: 0.5, cores: 0), " load=0.50/0c")
     }
 }
+
+final class RenderWatchHarnessIsolationTests: XCTestCase {
+    private let real = URL(fileURLWithPath: "/real/support", isDirectory: true)
+    private let tmp = URL(fileURLWithPath: "/tmp", isDirectory: true)
+
+    func testHarnessWithoutOverrideGetsItsOwnTempDir() {
+        for key in ["COMMANDEM_LIVE_SNAPSHOT", "POLARIS_SNAPSHOT", "COMMANDEM_SOAK"] {
+            let root = RenderWatch.diagnosticsRoot(env: [key: "/x"], resolved: real, temp: tmp, pid: 42)
+            XCTAssertEqual(root.path, "/tmp/commandem-harness-renderwatch-42", key)
+        }
+    }
+
+    func testHarnessWithExplicitSupportDirKeepsItSoSoakCanReadItsOwnLog() {
+        let env = ["COMMANDEM_SOAK": "1", "COMMANDEM_SUPPORT_DIR": "/soak/support"]
+        XCTAssertEqual(RenderWatch.diagnosticsRoot(env: env, resolved: real, temp: tmp, pid: 1), real)
+    }
+
+    func testOrdinaryAppKeepsTheRealSupportDir() {
+        XCTAssertEqual(RenderWatch.diagnosticsRoot(env: [:], resolved: real, temp: tmp, pid: 1), real)
+        XCTAssertEqual(RenderWatch.diagnosticsRoot(env: ["COMMANDEM_DEBUG_FREEZE_MS": "5"], resolved: real, temp: tmp, pid: 1), real)
+    }
+
+    func testTrackingRunLoopModesAreNotStalls() {
+        XCTAssertTrue(RenderWatch.isTrackingRunLoopMode("NSEventTrackingRunLoopMode"))
+        XCTAssertTrue(RenderWatch.isTrackingRunLoopMode("NSModalPanelRunLoopMode"))
+        XCTAssertFalse(RenderWatch.isTrackingRunLoopMode("kCFRunLoopDefaultMode"))
+        XCTAssertFalse(RenderWatch.isTrackingRunLoopMode(nil))
+    }
+
+    /// The live signal itself: while a real NSEventTracking-mode run loop turn
+    /// runs on main, the background-readable mode is the tracking one. This
+    /// proves CFRunLoopCopyCurrentMode works cross-thread, not just the mapping.
+    func testMainRunLoopModeIsVisibleFromABackgroundThreadDuringTracking() {
+        let seen = expectation(description: "tracking mode observed off-main")
+        DispatchQueue.main.async {
+            let mode = RunLoop.Mode.eventTracking
+            RunLoop.main.perform(inModes: [mode]) {
+                DispatchQueue.global().async {
+                    let m = CFRunLoopCopyCurrentMode(CFRunLoopGetMain())?.rawValue as String?
+                    if RenderWatch.isTrackingRunLoopMode(m) { seen.fulfill() }
+                }
+                // Hold main inside the tracking-mode turn long enough for the probe.
+                Thread.sleep(forTimeInterval: 0.3)
+            }
+            RunLoop.main.run(mode: mode, before: Date(timeIntervalSinceNow: 1))
+        }
+        wait(for: [seen], timeout: 5)
+    }
+}

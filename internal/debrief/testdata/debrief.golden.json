@@ -45,11 +45,11 @@
     },
     "cost": {
       "state": "reported",
-      "usd": 3.5,
       "turns": 4,
       "cap_usd": 0,
       "unreported_turns": 0,
-      "note": ""
+      "note": "",
+      "usd": 3.5
     },
     "mission": {
       "status": "now",

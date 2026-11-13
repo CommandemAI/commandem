@@ -16,6 +16,7 @@ Flags:
       --mission string         Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) carried onto the run's receipt. Must resolve against the target project's current roadmap; requires one project (no --tag/--group).
       --mode string            Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). Approving a run executes default as acceptEdits (a headless turn cannot answer default's prompts); runner --auto-execute keeps default as is. (default "plan")
       --model string           Model override (empty = role binding).
+      --origin-signal string   Stable health signal id this work was staged to fix; preserved in the run, retries and receipts.
       --role string            Task role (super|worker|research|trivial). (default "worker")
       --tag string             Queue the task for every project with this tag (no <pattern> then).
       --verify string          Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.
