@@ -31,7 +31,7 @@ func (j *Journal) appendBatch(ctx context.Context, es []Event) ([]Ref, error) {
 	total := 0
 	for i, e := range es {
 		if e.Type == SegmentOpened || e.Type == TornTail {
-			return nil, fmt.Errorf("%w: housekeeping is owned by the append path", ErrReservedType)
+			return nil, fmt.Errorf("%w: housekeeping is owned by append/repair", ErrReservedType)
 		}
 		v, err := j.prepare(e)
 		if err != nil {
@@ -53,18 +53,21 @@ func (j *Journal) appendBatch(ctx context.Context, es []Event) ([]Ref, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	// Mandatory subject privacy classification comes before stamp/header/lock IO.
 	if err := j.admitBusiness(ctx, es); err != nil {
 		return nil, err
 	}
-	if err := j.fs().mkdirAll(j.Dir, 0700); err != nil {
+	if _, present, err := j.Birth(); err != nil {
+		return nil, err
+	} else if !present {
+		return nil, ErrNotEnabled
+	}
+	fi, err := os.Lstat(j.Dir)
+	if err != nil {
 		return nil, err
 	}
-	if fi, err := os.Lstat(j.Dir); err != nil {
-		return nil, err
-	} else if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("%w: unsafe journal directory", ErrInvalidEvent)
-	} else if fi.Mode().Perm() != 0700 {
-		return nil, fmt.Errorf("%w: journal directory mode is %04o; require private mode 0700 (left unchanged)", ErrInvalidEvent, fi.Mode().Perm())
+	if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || fi.Mode().Perm() != 0700 {
+		return nil, fmt.Errorf("%w: journal requires a private mode0700 directory (left unchanged)", ErrInvalidEvent)
 	}
 	unlock, err := j.lock(ctx)
 	if err != nil {
@@ -74,89 +77,81 @@ func (j *Journal) appendBatch(ctx context.Context, es []Event) ([]Ref, error) {
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	path := j.segmentPath()
-	if fi, err := os.Lstat(path); err == nil && !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%w: unsafe segment", ErrInvalidEvent)
-	} else if err != nil && !os.IsNotExist(err) {
+	if _, present, err := j.Birth(); err != nil {
+		return nil, err
+	} else if !present {
+		return nil, ErrNotEnabled
+	}
+	path, _, err := j.segmentForAppend(j.clock())
+	if err != nil {
 		return nil, err
 	}
-	f, err := j.fs().openFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	c, err := j.readCheckpoint()
+	if err != nil {
+		return nil, err
+	}
+	if filepath.Base(path) != c.Segment {
+		return nil, ErrCheckpointIntegrity
+	}
+	// The segment selector already proved this prefix. Check again after it may
+	// have finished a rollover; never append through an unpublished suffix.
+	if suffix, err := j.validateCheckpointLocked(c); err != nil {
+		return nil, err
+	} else if suffix != 0 {
+		return nil, ErrUnpublishedBatch
+	}
+	f, err := j.fs().openFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	opened, err := f.Stat()
 	if err != nil {
 		return nil, err
 	}
-	if !fi.Mode().IsRegular() || fi.Mode().Perm() != 0600 {
-		return nil, fmt.Errorf("%w: active segment mode is %04o; require a regular file with private mode 0600 (left unchanged)", ErrInvalidEvent, fi.Mode().Perm())
+	named, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
 	}
-	size := fi.Size()
-	if size > 0 {
-		if err := openingHeader(path); err != nil {
-			return nil, err
-		}
+	if !opened.Mode().IsRegular() || opened.Mode().Perm() != 0600 {
+		return nil, fmt.Errorf("%w: active segment mode is %04o; require private mode0600 (left unchanged)", ErrInvalidEvent, opened.Mode().Perm())
+	}
+	if !os.SameFile(opened, named) || opened.Size() != c.Bytes {
+		return nil, fmt.Errorf("%w: active segment identity/size changed (left unchanged)", ErrCheckpointIntegrity)
+	}
+
+	if c.Bytes+int64(total) > maxCheckpointSegmentBytes {
+		return nil, fmt.Errorf("%w: open segment exceeds256MiB publication bound", ErrCheckpointIntegrity)
 	}
 	var body bytes.Buffer
-	if size == 0 {
-		h, err := j.prepare(Event{Type: SegmentOpened, Payload: json.RawMessage(`{"prev":null}`)})
-		if err != nil {
-			return nil, err
-		}
-		b, err := json.Marshal(h)
-		if err != nil {
-			return nil, err
-		}
-		body.Write(b)
-		body.WriteByte('\n')
-	}
-	if size > 0 {
-		offset, length, err := trailingFragment(path, size)
-		if err != nil {
-			return nil, err
-		}
-		if length > 0 {
-			payload, _ := json.Marshal(struct {
-				Offset int64 `json:"offset"`
-				Bytes  int64 `json:"bytes"`
-			}{offset, length})
-			torn, err := j.prepare(Event{Type: TornTail, Payload: payload})
-			if err != nil {
-				return nil, err
-			}
-			line, err := json.Marshal(torn)
-			if err != nil {
-				return nil, err
-			}
-			body.WriteByte('\n')
-			body.Write(line)
-			body.WriteByte('\n')
-		}
-	}
 	refs := make([]Ref, 0, len(records))
 	for _, b := range records {
-		refs = append(refs, Ref{Segment: filepath.Base(path), Offset: size + int64(body.Len())})
+		refs = append(refs, Ref{Segment: c.Segment, Offset: c.Bytes + int64(body.Len())})
 		body.Write(b)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	n, writeErr := f.Write(body.Bytes())
-	if writeErr == nil && n != body.Len() {
-		writeErr = io.ErrShortWrite
+	n, we := f.Write(body.Bytes())
+	if we == nil && n != body.Len() {
+		we = io.ErrShortWrite
 	}
-	if writeErr != nil {
-		if err = f.Truncate(size); err != nil {
-			return nil, fmt.Errorf("%w; rollback failed: %v; bytes may remain on disk", writeErr, err)
+	if we != nil {
+		if err = f.Truncate(c.Bytes); err != nil {
+			return nil, fmt.Errorf("%w; rollback failed: %v; unpublished bytes may remain", we, err)
 		}
 		if err = f.Sync(); err != nil {
-			return nil, fmt.Errorf("%w; rollback sync failed: %v", writeErr, err)
+			return nil, fmt.Errorf("%w; rollback sync failed: %v", we, err)
 		}
-		return nil, writeErr
+		return nil, we
 	}
 	if err = f.Sync(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrSyncMayPersist, err)
+		return nil, fmt.Errorf("%w: batch remains unpublished unless a checkpoint is visible: %v", ErrSyncMayPersist, err)
+	}
+	// Publication is a separate atomic metadata transition. A killed writer can
+	// leave complete physical lines but none are readable until this succeeds.
+	if _, err = j.publishCheckpointLocked(c.Segment, c.Bytes+int64(body.Len())); err != nil {
+		return nil, fmt.Errorf("%w: checkpoint publication failed: %v", ErrSyncMayPersist, err)
 	}
 	return refs, nil
 }

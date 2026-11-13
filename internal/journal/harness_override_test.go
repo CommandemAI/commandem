@@ -27,7 +27,7 @@ func TestAuditOverridePointingAtProtectedRootDoesNotExemptHarness(t *testing.T) 
 	}
 }
 func TestAuditOwnedIsolatedOverrideRemainsAllowed(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	installSyntheticRoots(t, protectedRootSet{Roots: []string{t.TempDir()}, NativeKnown: true})
 	t.Setenv("COMMANDEM_SNAPSHOT", "1")
 	if protectedDefaultDir(j.Dir) {

@@ -1,31 +1,34 @@
 package journal
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestAuditSentinelReplacementAfterAcquireRefusesBeforeWrite(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
+	before := contents(t, j.segmentPath())
 	ops := j.fs()
-	try := ops.tryLock
+	block := ops.blockLock
 	replaced := false
-	ops.tryLock = func(f *os.File) (bool, error) {
-		ok, err := try(f)
-		if ok && err == nil && !replaced {
+	ops.blockLock = func(f *os.File) error {
+		err := block(f)
+		if err == nil && !replaced {
 			replaced = true
 			path := filepath.Join(j.Dir, "journal.lck")
 			if err = os.Rename(path, path+".retired"); err != nil {
-				return false, err
+				return err
 			}
 			if err = os.WriteFile(path, nil, 0600); err != nil {
-				return false, err
+				return err
 			}
 		}
-		return ok, err
+		return err
 	}
 	j.ops = &ops
 	_, err := j.Append(context.Background(), event(t))
@@ -35,28 +38,24 @@ func TestAuditSentinelReplacementAfterAcquireRefusesBeforeWrite(t *testing.T) {
 	if !errors.Is(err, ErrLockUnavailable) {
 		t.Errorf("removed sentinel inode admitted a write: %v", err)
 	}
-	if len(contents(t, j.segmentPath())) != 0 {
+	if !bytes.Equal(before, contents(t, j.segmentPath())) {
 		t.Fatal("replacement sentinel admitted journal bytes")
 	}
 }
 func TestAuditTinyPositiveBudgetIsClampedRatherThanDisablingWrites(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	t.Setenv("COMMANDEM_JOURNAL_LOCK_BUDGET", "1ns")
 	ops := j.fs()
-	try := ops.tryLock
+	block := ops.blockLock
 	calls := 0
-	ops.tryLock = func(f *os.File) (bool, error) {
-		calls++
-		if calls == 1 {
-			return false, nil
-		}
-		return try(f)
-	}
+	ops.blockLock = func(f *os.File) error { calls++; time.Sleep(20 * time.Millisecond); return block(f) }
 	j.ops = &ops
+	start := time.Now()
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
-		t.Errorf("tiny positive override disabled append instead of minimum-budget retry: %v", err)
+		t.Errorf("tiny positive override disabled append instead of minimum-budget wait: %v", err)
 	}
-	if calls < 2 {
-		t.Errorf("retry not delivered: attempts=%d", calls)
+	blockingTestCleanup(t, filepath.Join(j.Dir, "journal.lck"), func() {})
+	if calls != 1 || time.Since(start) < 20*time.Millisecond {
+		t.Errorf("controlled blocking wait not delivered: calls=%d elapsed=%s", calls, time.Since(start))
 	}
 }

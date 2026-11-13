@@ -55,6 +55,7 @@ func TestAuditNativeAndStartupRootsBothProtectedButThirdRootIsolated(t *testing.
 	if protectedDefaultDir(j.Dir) {
 		t.Fatal("third owned isolated root falsely protected")
 	}
+	enableFixture(t, j)
 	t.Setenv("COMMANDEM_SNAPSHOT", "1")
 	ops := j.fs()
 	ops.isDefault = protectedDefaultDir

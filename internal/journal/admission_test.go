@@ -84,7 +84,7 @@ func TestAuditMixedSubjectBatchRefusesAllBeforeFilesystem(t *testing.T) {
 	}
 }
 func TestAuditPersistentSubjectIsAllowedAndDoesNotRecordRefusal(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	j.AdmitSubject = ownedSubjectAdmission
 	count := 0
 	j.RefusalSink = func(Refusal) { count++ }

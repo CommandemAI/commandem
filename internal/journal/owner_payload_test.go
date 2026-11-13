@@ -35,7 +35,7 @@ func TestAuditOwnerPayloadIsContentFreeAtPackageBoundary(t *testing.T) {
 	}
 }
 func TestAuditOwnerReasonRedactsEvenWhenDisplayRedactionIsDisabled(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	t.Setenv("COMMANDEM_NO_REDACT", "1")
 	synthetic := strings.Join([]string{"sk", "ant", strings.Repeat("x", 24)}, "-")
 	e := event(t)
@@ -50,7 +50,7 @@ func TestAuditOwnerReasonRedactsEvenWhenDisplayRedactionIsDisabled(t *testing.T)
 }
 func TestAuditOwnerPlainReasonAndEmptyPayloadRemainAllowed(t *testing.T) {
 	for _, payload := range []json.RawMessage{json.RawMessage(`{}`), json.RawMessage(`{"reason":"superseded by a retry"}`)} {
-		j := fixture(t)
+		j := enabledFixture(t)
 		e := event(t)
 		e.Payload = payload
 		if _, err := j.Append(context.Background(), e); err != nil {

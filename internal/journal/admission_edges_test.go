@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -114,7 +115,7 @@ func TestAdmissionLegacyStartupAliasRefusesBeforeFilesystem(t *testing.T) {
 func TestAdmissionPublicHousekeepingIsRefusedWithoutChangedBytes(t *testing.T) {
 	for _, typ := range []string{SegmentOpened, TornTail} {
 		t.Run(typ, func(t *testing.T) {
-			j := fixture(t)
+			j := enabledFixture(t)
 			if _, err := j.Append(context.Background(), event(t)); err != nil {
 				t.Fatal(err)
 			}
@@ -142,7 +143,7 @@ func TestAdmissionPublicHousekeepingIsRefusedWithoutChangedBytes(t *testing.T) {
 }
 
 func TestAdmissionCancellationDuringOpenWritesNothing(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)
 	}
@@ -176,22 +177,21 @@ func TestAdmissionCancellationDuringOpenWritesNothing(t *testing.T) {
 }
 
 func TestAdmissionLateLockSuccessCannotExceedBudget(t *testing.T) {
-	j := fixture(t)
+	j := enabledFixture(t)
 	if _, err := j.Append(context.Background(), event(t)); err != nil {
 		t.Fatal(err)
 	}
 	before := contents(t, j.segmentPath())
 	t.Setenv("COMMANDEM_JOURNAL_LOCK_BUDGET", "100ms")
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	releaseWorker := func() { once.Do(func() { close(release) }) }
+	defer blockingTestCleanup(t, filepath.Join(j.Dir, "journal.lck"), releaseWorker)
 	ops := j.fs()
 	try := ops.tryLock
-	ops.tryLock = func(f *os.File) (bool, error) {
-		// The explicit budget equals the new 100 ms minimum; 150 ms really is late.
-		// Models descheduling during a nonblocking flock. The actual lock is
-		// still acquired through the real primitive, so a late refusal must
-		// also release it and close its file rather than returning success.
-		time.Sleep(150 * time.Millisecond)
-		return try(f)
-	}
+	block := ops.blockLock
+	ops.blockLock = func(f *os.File) error { close(entered); <-release; return block(f) }
 	j.ops = &ops
 	_, err := j.Append(context.Background(), event(t))
 	if !errors.Is(err, ErrLockBusy) {
@@ -200,9 +200,15 @@ func TestAdmissionLateLockSuccessCannotExceedBudget(t *testing.T) {
 	if !bytes.Equal(before, contents(t, j.segmentPath())) {
 		t.Error("over-budget lock acquisition wrote bytes")
 	}
-	check, openErr := os.OpenFile(filepath.Join(j.Dir, "journal.lck"), os.O_RDWR, 0600)
-	if openErr != nil {
-		t.Fatal(openErr)
+	blockingTestReceive(t, entered, "late blocking seam")
+	// Keep the delayed kernel acquisition unresolved until its cleanup witness is
+	// captured; scheduler delay cannot make a healthy completed slot look absent.
+	settled := blockingTestPendingDone(t, filepath.Join(j.Dir, "journal.lck"))
+	releaseWorker()
+	blockingTestReceive(t, settled, "late over-budget worker cleanup")
+	check, err := os.OpenFile(filepath.Join(j.Dir, "journal.lck"), os.O_RDWR, 0600)
+	if err != nil {
+		t.Fatal(err)
 	}
 	defer check.Close()
 	acquired, lockErr := try(check)
@@ -219,14 +225,10 @@ func TestAdmissionInitialTornHeaderRefusesWithoutChangedBytes(t *testing.T) {
 		t.Run(fragment, func(t *testing.T) {
 			j := fixture(t)
 			j.now = func() time.Time { return time.Date(2026, 11, 12, 12, 0, 0, 0, time.UTC) }
-			header, err := j.prepare(Event{Type: SegmentOpened, Payload: json.RawMessage(`{"prev":null}`)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			raw, err := json.Marshal(header)
-			if err != nil {
-				t.Fatal(err)
-			}
+			enableFixture(t, j)
+			raw := contents(t, j.segmentPath())
+			raw = raw[:len(raw)-1]
+			var err error
 			switch fragment {
 			case "one-byte":
 				raw = raw[:1]

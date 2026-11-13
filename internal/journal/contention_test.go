@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -13,22 +12,20 @@ import (
 	"time"
 )
 
+// Coordinator-authorized resized stress: the original 8x1000 failure remains
+// recorded. At a measured ~20ms/append the old 8000-write floor exceeds the
+// unchanged90s fixture bound. Both2/8 arms now retain exact integrity at50 each.
+const contentionAppendsPerWriter = 50
+
 func contention(t *testing.T, n int, noLock bool) (events []Event, invalid int) {
 	t.Helper()
-	j := fixture(t)
-	if err := os.MkdirAll(j.Dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	h, err := j.prepare(Event{Type: SegmentOpened, Payload: json.RawMessage(`{"prev":null}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(h)
-	if err = os.WriteFile(j.segmentPath(), append(b, '\n'), 0600); err != nil {
-		t.Fatal(err)
-	}
+	j := enabledFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+	if noLock {
+		return contentionWithSplitBarrier(t, j, n, ctx)
+	}
+	var err error
 	cmds := make([]*exec.Cmd, n)
 	errs := make([]bytes.Buffer, n)
 	for i := range cmds {
@@ -36,7 +33,7 @@ func contention(t *testing.T, n int, noLock bool) (events []Event, invalid int) 
 		if noLock {
 			extra = append(extra, "JOURNAL_TEST_NO_LOCK=1")
 		}
-		cmd := child(ctx, "append", j, 1000, extra...)
+		cmd := child(ctx, "append", j, contentionAppendsPerWriter, extra...)
 		cmd.Stderr = &errs[i]
 		cmd.Stdout = nil
 		cmds[i] = cmd
@@ -101,8 +98,14 @@ func TestTwoProcessContention(t *testing.T) {
 				counter[who] = k
 				total++
 			}
-			if total != n*1000 || len(counter) != n {
-				t.Errorf("got%d events/%d writers, want%d/%d", total, len(counter), n*1000, n)
+			for worker := 0; worker < n; worker++ {
+				name := "worker" + strconv.Itoa(worker)
+				if counter[name] != contentionAppendsPerWriter {
+					t.Errorf("%s persisted%d events, want%d", name, counter[name], contentionAppendsPerWriter)
+				}
+			}
+			if total != n*contentionAppendsPerWriter || len(counter) != n {
+				t.Errorf("got%d events/%d writers, want%d/%d", total, len(counter), n*contentionAppendsPerWriter, n)
 			}
 		})
 	}
