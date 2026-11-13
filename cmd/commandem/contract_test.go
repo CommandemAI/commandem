@@ -35,6 +35,7 @@ type wireVocab struct {
 	StreamEvents      []string `json:"stream_events"`
 	ChatLaneStates    []string `json:"chat_lane_states"`
 	ChatPrivacyPhases []string `json:"chat_privacy_phases"`
+	RunPrivacy        []string `json:"run_privacy"`
 	LaunchEnforcedBy  []string `json:"launch_enforced_by"`
 	LaunchDoneStates  []string `json:"launch_done_states"`
 	LaunchHistory     []string `json:"launch_history_states"`
@@ -109,6 +110,10 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		string(agents.ChatPrivacyPhaseStartup), string(agents.ChatPrivacyPhaseTurn),
 		string(agents.ChatPrivacyPhaseSteer), string(agents.ChatPrivacyPhaseContinuation),
 	}, v.ChatPrivacyPhases)
+
+	assertSetEqual(t, "run_privacy", []string{
+		agents.PrivacyStandard, agents.PrivacyIncognito, agents.PrivacyStrict, agents.PrivacyUnknown,
+	}, v.RunPrivacy)
 
 	assertSetEqual(t, "launch_enforced_by", []string{
 		launch.KernelSandbox, launch.AgentSandbox, launch.DenyList, launch.RunCap, launch.None, launch.Unknown,

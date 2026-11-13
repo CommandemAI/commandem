@@ -54,6 +54,7 @@
     "awaiting-approval"
   ],
   "chat_privacy_phases": ["startup", "turn", "steer", "continuation"],
+  "run_privacy": ["standard", "incognito", "strict", "unknown"],
   "continuity_reasons": [
     "none",
     "fork",

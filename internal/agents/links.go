@@ -34,6 +34,11 @@ type RunLinks struct {
 	// RefChanges is ADVISORY: refs outside the run's own branch that changed
 	// during the run window (the owner or another lane may have moved them).
 	RefChanges []worktree.RefChange `json:"ref_changes,omitempty"`
+	// Privacy is the launch's privacy decision, stamped ONCE when the run is
+	// first stored and never rewritten: standard, incognito, strict. Absent
+	// (a legacy run, or one an older binary rewrote) reads as "unknown", and a
+	// journal must refuse to write about a run that is not "standard".
+	Privacy string `json:"privacy,omitempty"`
 }
 
 // RunIDEnv names the variable a child process inherits so a run it creates can
@@ -79,6 +84,9 @@ func stampNewRun(cur, r *AgentRun) {
 	if r.BinaryCommit == "" {
 		r.BinaryCommit = c
 	}
+	if r.Privacy == "" {
+		r.Privacy = launchPrivacy() // once, at creation
+	}
 	if p := strings.TrimSpace(os.Getenv(RunIDEnv)); p != "" && p != r.RunID && r.ParentRunID == "" {
 		r.ParentRunID = p
 	}
@@ -97,6 +105,57 @@ type ReceiptLinks struct {
 	BinaryVersion string `json:"binary_version,omitempty"` // the binary that WROTE the receipt
 	BinaryCommit  string `json:"binary_commit,omitempty"`
 	StartCommit   string `json:"start_commit,omitempty"`
+	Privacy       string `json:"privacy,omitempty"` // copied from the run (or the launch decision for an orphan)
+}
+
+// Closed set of privacy values on the wire (contract/vocab.json run_privacy).
+const (
+	PrivacyStandard  = "standard"
+	PrivacyIncognito = "incognito"
+	PrivacyStrict    = "strict"
+	PrivacyUnknown   = "unknown"
+)
+
+// launchPrivacy is the privacy decision of THIS launch, read from the same
+// environment the privacy gate and the chat verb use. An unrecognised value is
+// "unknown", never silently "standard".
+func launchPrivacy() string {
+	mode := strings.ToLower(strings.TrimSpace(os.Getenv("COMMANDEM_PRIVACY_MODE")))
+	switch mode {
+	case "", PrivacyStandard:
+		if os.Getenv("COMMANDEM_CHAT_INCOGNITO") == "1" {
+			return PrivacyIncognito
+		}
+		return PrivacyStandard
+	case PrivacyIncognito, PrivacyStrict:
+		return mode
+	}
+	return PrivacyUnknown
+}
+
+// RunPrivacy returns the recorded privacy of a run and whether the run was
+// found. A missing run, or a legacy run with no recorded value, is "unknown".
+func RunPrivacy(runID string) (string, bool) {
+	st, err := LoadStoreReadOnly()
+	if err == nil && st != nil {
+		if r := st.GetRun(runID); r != nil {
+			if r.Privacy == "" {
+				return PrivacyUnknown, true
+			}
+			return r.Privacy, true
+		}
+	}
+	if archived, err := RecentArchivedRuns(0); err == nil {
+		for _, r := range archived {
+			if r != nil && r.RunID == runID {
+				if r.Privacy == "" {
+					return PrivacyUnknown, true
+				}
+				return r.Privacy, true
+			}
+		}
+	}
+	return PrivacyUnknown, false
 }
 
 var (
@@ -161,6 +220,14 @@ func stampReceipt(r *Receipt) {
 		fill(&r.Worktree, run.Worktree)
 		fill(&r.ParentRunID, run.ParentRunID)
 		fill(&r.StartCommit, run.StartCommit)
+		if run.Privacy != "" {
+			fill(&r.Privacy, run.Privacy)
+		} else {
+			fill(&r.Privacy, PrivacyUnknown) // a legacy run: say so, do not invent
+		}
+	}
+	if r.Privacy == "" {
+		r.Privacy = launchPrivacy()
 	}
 	if r.MissionID == "" {
 		r.MissionID = missionIDFromRef(r.MissionRef)
