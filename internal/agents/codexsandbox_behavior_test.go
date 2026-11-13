@@ -141,6 +141,11 @@ func TestCodexSandboxConfinement(t *testing.T) {
 			t.Errorf("%s must be denied under the shipped config", mustDeny)
 		}
 	}
+	// own_gitdir stays writable because a commit from inside the sandbox needs
+	// index.lock and HEAD.lock there. That grant is NOT trusted: the audit's C1
+	// showed an agent can rewrite <gitdir>/commondir through it. The control is
+	// on the Commandem side (worktree.Verify + pinned, hook-free post-run git,
+	// internal/worktree/tamper_test.go), not in this sandbox config.
 	for _, mustAllow := range []string{"workspace", "own_gitdir"} {
 		if !green[mustAllow] {
 			t.Errorf("%s must stay writable under the shipped config", mustAllow)
