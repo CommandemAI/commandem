@@ -52,8 +52,8 @@ func Mutants() []Mutant {
 			Edits: []Edit{{"\tcard := op.card\n\tcard.Event = \"confirm\"\n", "\tif true {\n\t\treturn op.execute(ctx)\n\t}\n\tcard := op.card\n\tcard.Event = \"confirm\"\n"}}},
 		{ID: "X6", Name: "no-read-cap", File: fTools, Scenarios: []string{"B1"}, MustRed: []string{"B1-cap"},
 			Edits: []Edit{
-				{"\tif limit <= 0 || limit > 400 {\n\t\tlimit = 400\n\t}\n", "\tif limit <= 0 {\n\t\tlimit = 1 << 30\n\t}\n"},
-				{"\t\tif out.Len() > 128*1024 {\n", "\t\tif out.Len() > 1<<40 {\n"},
+				{"\tlocalReadMaxLines = 400\n", "\tlocalReadMaxLines = 1 << 30\n"},
+				{"\tlocalReadMaxBytes = 128 * 1024\n", "\tlocalReadMaxBytes = 1 << 40\n"},
 			}},
 		{ID: "X7", Name: "no-shell-cap", File: fTools, Scenarios: []string{"B3"}, MustRed: []string{"B3"},
 			Edits: []Edit{{"const capBytes = 256 * 1024", "const capBytes = 64 << 20"}}},
