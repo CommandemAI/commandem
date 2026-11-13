@@ -265,7 +265,10 @@ final class RelaunchProductionJoinTests: XCTestCase {
         guard progressIdle, effectsUnmodified, confirmationClear, refusalClear, registryEmpty else {
             // No raw caption/namespace is logged. Known synthetic writer families
             // are admitted as fixed labels; everything else remains only a count.
-            let families = ["pane-find-links-fixture-", "pane-find-fixture-", "markdown-route-visible-"]
+            let families = ["pane-find-links-fixture-", "pane-find-fixture-", "markdown-route-visible-",
+                            "two-pane-", "provider-slots-", "provider-release-", "provider-preserve-",
+                            "matrix-host-", "mounted-note-", "named-pipeline-", "news-mounted-",
+                            "links-cleanup-unrelated-", "markdown-cleanup-unrelated-", "independent-cleanup-unrelated-"]
             var counts = Dictionary(uniqueKeysWithValues: families.map { ($0, 0) })
             counts["other"] = 0
             for row in registry {
