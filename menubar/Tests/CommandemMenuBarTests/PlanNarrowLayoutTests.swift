@@ -145,6 +145,16 @@ final class PlanNarrowLayoutTests: XCTestCase {
         XCTAssertFalse(narrow.comments); XCTAssertTrue(narrow.priority || !narrow.project || true)
     }
 
+    func testLiveSnapshotHarnessStillFindsItsWitness() throws {
+        setenv("COMMANDEM_LIVE_SNAPSHOT", "1", 1)
+        defer { unsetenv("COMMANDEM_LIVE_SNAPSHOT") }
+        try withPlan(width: 980) { host in
+            let node = try XCTUnwrap(axNodes(host).first { string($0, "accessibilityIdentifier") == "operation.catalog-state" },
+                                     "the harness witness is rendered under COMMANDEM_LIVE_SNAPSHOT")
+            XCTAssertEqual(LiveSnapshotOperationCatalog(value: string(node, "accessibilityValue")), .ready(6))
+        }
+    }
+
     func testNoLiveSnapshotWitnessInTheProductView() throws {
         try withPlan(width: 980) { host in
             let nodes = try axNodes(host)

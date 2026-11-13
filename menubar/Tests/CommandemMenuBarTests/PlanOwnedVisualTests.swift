@@ -263,16 +263,37 @@ final class PlanOwnedVisualTests: XCTestCase {
         // The 980 pt window with rail and details panel: heading on one line,
         // a title column that survives (Plan 980 defects).
         for (suffix, dark) in [("light", false), ("dark", true)] {
-            withOwnedDefaults { defaults, m, refused, _ in
+            withOwnedDefaults(mode: "Table") { defaults, m, refused, _ in
                 shot("23g-plan-980-" + suffix, into: dir, size: CGSize(width: 980, height: 620), defaults: defaults) {
-                    RoadmapBoardView(model: m, previewCards: planCurrentCards,
+                    RoadmapBoardView(model: m, previewCards: planCurrentCards, previewPlanMode: "Table",
                         previewCapacity: planCapacityClean, previewTasks: boardTasks,
                         previewGateEntries: currentGates, refreshFixture: refused)
                         .preferredColorScheme(dark ? .dark : .light)
                 }
             }
         }
-        withOwnedDefaults { defaults, m, refused, _ in
+        // Details panel closed at 980, and open at 1200 and 1400: columns the
+        // narrow window dropped come back as the table gets room.
+        withOwnedDefaults(mode: "Table") { defaults, m, refused, _ in
+            shot("23g-plan-980-closed-light", into: dir, size: CGSize(width: 980, height: 620), defaults: defaults) {
+                var view = RoadmapBoardView(model: m, previewCards: planCurrentCards, previewPlanMode: "Table",
+                    previewCapacity: planCapacityClean, previewTasks: boardTasks,
+                    previewGateEntries: currentGates, refreshFixture: refused)
+                view.previewNoSelection = true
+                return view.preferredColorScheme(.light)
+            }
+        }
+        for width in [1200, 1400] as [CGFloat] {
+            withOwnedDefaults(mode: "Table") { defaults, m, refused, _ in
+                shot("23g-plan-\(Int(width))-light", into: dir, size: CGSize(width: width, height: 620), defaults: defaults) {
+                    RoadmapBoardView(model: m, previewCards: planCurrentCards, previewPlanMode: "Table",
+                        previewCapacity: planCapacityClean, previewTasks: boardTasks,
+                        previewGateEntries: currentGates, refreshFixture: refused)
+                        .preferredColorScheme(.light)
+                }
+            }
+        }
+        withOwnedDefaults(mode: "Table") { defaults, m, refused, _ in
             shot("23b-roadmap-search", into: dir, size: CGSize(width: 980, height: 620), defaults: defaults) {
                 RoadmapBoardView(model: m, previewCards: boardCards, previewCampaigns: boardCampaigns,
                     previewSearchText: "commandem", previewTasks: boardTasks,
@@ -316,7 +337,7 @@ final class PlanOwnedVisualTests: XCTestCase {
         }
         let expected = ["23-roadmap-board", "23-plan-current", "23b-roadmap-search",
                         "23c-plan-dependencies", "23d-plan-timeline", "23e-plan-capacity",
-                        "23f-plan-scenario-overlay", "23g-plan-980-light", "23g-plan-980-dark", "23j-plan-sort-menu-pinned"]
+                        "23f-plan-scenario-overlay", "23g-plan-980-light", "23g-plan-980-dark", "23g-plan-980-closed-light", "23g-plan-1200-light", "23g-plan-1400-light", "23j-plan-sort-menu-pinned"]
         for name in expected {
             let path = root.appendingPathComponent(name + ".png")
             let data = try Data(contentsOf: path)

@@ -68,6 +68,8 @@ struct RoadmapBoardView: View {
     var previewCards: [CommandemRoadmapBoard.Mission]? = nil
     var previewCampaigns: [CommandemRoadmapBoard.Campaign]? = nil
     var previewSearchText: String? = nil
+    /// Snapshot fixture: start with no Mission selected (details panel closed).
+    var previewNoSelection = false
     var previewSourceErrors: [String: String]? = nil
     var previewPlanMode: String? = nil
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
@@ -741,7 +743,7 @@ struct RoadmapBoardView: View {
                     projectSort = RoadmapSortPrefs.get(projectScope ?? "")
                 }
                 selectedCardID = inProject ? externalSelectID
-                    : (previewSearchText == nil ? previewCards.first?.id : nil)
+                    : (previewSearchText == nil && !previewNoSelection ? previewCards.first?.id : nil)
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
