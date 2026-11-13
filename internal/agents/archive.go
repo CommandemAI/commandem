@@ -44,6 +44,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -76,29 +77,12 @@ func archiveRunsLocked(runs []*AgentRun) error {
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	// A bounded lock attempt never drops data when another writer stalls.
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
-	tick := time.NewTicker(20 * time.Millisecond)
-	defer tick.Stop()
-	var release func()
-	for {
-		unlock, ok, err := store.TryLock(path)
-		if err != nil {
-			return err
-		}
-		if ok {
-			release = unlock
-			break
-		}
-		select {
-		case <-timer.C:
-			return fmt.Errorf("run archive is busy; terminal records retained")
-		case <-tick.C:
-		}
+	release, err := lockArchive(path)
+	if err != nil {
+		return err
 	}
 	defer release()
-	const ceiling = 128 << 20
+	const ceiling = archiveCeiling
 	var data []byte
 	if f, err := os.Open(path); err == nil {
 		data, err = io.ReadAll(io.LimitReader(f, ceiling+1))
@@ -160,8 +144,10 @@ func archiveRunsLocked(runs []*AgentRun) error {
 		}
 	}
 	var out bytes.Buffer
+	var kept [][]byte
 	for i, line := range lines {
 		if keep[i] {
+			kept = append(kept, line)
 			if out.Len()+len(line)+1 > ceiling {
 				return fmt.Errorf("protected run history exceeds archive capacity; live records retained")
 			}
@@ -174,7 +160,43 @@ func archiveRunsLocked(runs []*AgentRun) error {
 			return err
 		}
 	}
-	return store.WriteAtomic(path, out.Bytes(), 0600)
+	if err := store.WriteAtomic(path, out.Bytes(), 0600); err != nil {
+		return err
+	}
+	// Keep the derived failure summary in step, under the same lock. It is a
+	// cache: a failure here must not undo or fail an archive that is written
+	// (the live rows are about to be dropped); the identity pin makes a stale
+	// summary read unavailable until the next append or an explicit rebuild.
+	if err := writeFailureSummaryLocked(kept); err != nil {
+		log.Warnf("agents: archived failure summary not updated: %v", err)
+	}
+	return nil
+}
+
+// archiveCeiling is the largest archive the writer will rewrite.
+const archiveCeiling = 128 << 20
+
+// lockArchive takes the archive's exclusive lock with a bounded wait, so a
+// stalled writer never drops data: callers keep the live records on error.
+func lockArchive(path string) (release func(), err error) {
+	timer := time.NewTimer(2 * time.Second)
+	defer timer.Stop()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		unlock, ok, err := store.TryLock(path)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return unlock, nil
+		}
+		select {
+		case <-timer.C:
+			return nil, fmt.Errorf("run archive is busy; terminal records retained")
+		case <-tick.C:
+		}
+	}
 }
 
 // quarantineArchiveLines creates an exclusive, private copy of damaged bytes.

@@ -4,11 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
-	"regexp"
 	"sort"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -16,33 +12,11 @@ import (
 	"github.com/Scarcrux/commandem/internal/runreview"
 )
 
-var failureLine = regexp.MustCompile(`(?i)\bline\s+([0-9]+)\b`)
-
 func reportedRunFailure(r *agents.AgentRun) (*runreview.Failure, string) {
-	f := &runreview.Failure{Kind: runreview.RunFailed, Message: "The run failed. Open its Debrief for the recorded error.", Action: "debrief"}
-	signature := r.Err + "\x00" + r.Task + "\x00" + r.VerifyCmd + "\x00" + r.Agent + "\x00" + r.Account
-	lower := strings.ToLower(r.Err)
-	if strings.Contains(lower, "commandem.toml") && strings.Contains(lower, "toml:") {
-		if m := failureLine.FindStringSubmatch(r.Err); len(m) == 2 {
-			line, _ := strconv.Atoi(m[1])
-			if line > 0 && line <= 10000000 {
-				f = &runreview.Failure{Kind: runreview.ManifestSyntax, Message: fmt.Sprintf("The run could not parse commandem.toml: syntax error on line %d.", line), File: "commandem.toml", Line: line, Action: "open-file"}
-				signature = fmt.Sprintf("manifest-syntax:commandem.toml:%d", line)
-			}
-		}
-	} else if r.Reason == "quota_exhausted" {
-		f = &runreview.Failure{Kind: runreview.Quota, Message: "The provider reported a quota limit. Check usage before retrying.", Action: "usage"}
-		signature = "quota:" + r.Agent + ":" + r.Account + ":" + r.QuotaWindow
-	} else if strings.Contains(lower, "executable file not found") || strings.Contains(lower, "executable not found") {
-		f = &runreview.Failure{Kind: runreview.AgentMissing, Message: "The agent executable could not be started. Check its installation in Settings.", Action: "settings-agents"}
-		signature = "agent-missing:" + r.Agent
-	} else if r.Reason == "verify" || r.Reason == "verify-failed" {
-		f = &runreview.Failure{Kind: runreview.CheckFailed, Message: "The run's verification check failed. Open its Debrief for the result.", Action: "debrief"}
-		signature = "verify:" + r.VerifyCmd + ":" + r.Err
-	}
-	h := sha256.New()
-	_, _ = io.WriteString(h, signature)
-	return f, hex.EncodeToString(h.Sum(nil))
+	return runreview.ClassifyRunFailure(runreview.FailureFacts{
+		Err: r.Err, Task: r.Task, VerifyCmd: r.VerifyCmd, Agent: r.Agent,
+		Account: r.Account, Reason: r.Reason, QuotaWindow: r.QuotaWindow,
+	})
 }
 
 // Group only one origin/project/squadron and one cause. Unknown errors also
