@@ -934,6 +934,7 @@ struct CommandemApp: App {
         // submenu buried in the tray dropdown).
         Settings {
             SettingsWindowView(model: model)
+                .background(WindowPlacementHook(name: "settings"))
                 .tint(themeAccent)
                 .themedForeground()
                 .preferredColorScheme(themeColorScheme)
