@@ -251,6 +251,8 @@ enum CommandemMonitor {
         let correlationKey: String?
         let references: [Reference]
         let actions: [String]
+        /// Go's action classification; nil only for an older CLI or fixture.
+        var needsAction: Bool? = nil
         var gate: GateResult? = nil
         /// Go-computed at generation (`commandem observe --json`): the freshness
         /// deadline had passed. Absent from an older binary; see `isStaleNow`.
@@ -269,6 +271,7 @@ enum CommandemMonitor {
         enum CodingKeys: String, CodingKey {
             case id, source, kind, state, severity, summary, evidence, project
             case agent, provider, account, node, references, actions, gate, stale
+            case needsAction = "needs_action"
             case effectiveSeverity = "effective_severity"
             case unconfirmed
             case ageUnknown = "age_unknown"
@@ -442,9 +445,12 @@ enum CommandemMonitor {
             // audit (its own Projects scope; a project that truly needs you has
             // an "attention" signal), and a provider that does not report a
             // quota is "unknown", which is neutral, not something to act on.
-            case .action: scopeMatch = !signal.isStaleNow(at: now) &&
-                (signal.severity == "critical" || signal.severity == "warning") &&
-                signal.kind != "project-health" && signal.state != "unknown"
+            case .action:
+                // New producers own policy. Keep f83beed42 only as the legacy
+                // fallback, and continue aging old event snapshots locally.
+                let legacy = (signal.severity == "critical" || signal.severity == "warning") &&
+                    signal.kind != "project-health" && signal.state != "unknown"
+                scopeMatch = !signal.isStaleNow(at: now) && (signal.needsAction ?? legacy)
             case .runs: scopeMatch = signal.source == "runs"
             case .providers: scopeMatch = signal.kind == "capacity" || signal.kind == "quota"
             case .privacy: scopeMatch = signal.kind == "privacy" || signal.source == "privacy"
@@ -476,15 +482,7 @@ enum CommandemMonitor {
                     signal.account ?? "", signal.node ?? "", signal.state, signal.source]
                 .contains { $0.lowercased().contains(needle) }
         }
-        guard scope == .action else { return matched }
-        // Needs action counts distinct things a person would act on: one
-        // project with failing health checks is one item (its worst finding
-        // leads; every finding stays in the Projects scope).
-        var seenProjects = Set<String>()
-        return matched.filter { signal in
-            guard signal.kind == "project-health" else { return true }
-            return seenProjects.insert(signal.project ?? signal.id).inserted
-        }
+        return matched
     }
 
     /// The one quiet line for what the default view leaves out; nil when nothing is hidden.
@@ -691,6 +689,7 @@ extension CommandemMonitor.Signal {
         correlationKey = try c.decodeIfPresent(String.self, forKey: .correlationKey)
         references = try c.list(CommandemMonitor.Reference.self, .references)
         actions = try c.list(String.self, .actions)
+        needsAction = try c.decodeIfPresent(Bool.self, forKey: .needsAction)
         // A malformed gate drops the gate, never its signal.
         gate = (try? c.decodeIfPresent(CommandemMonitor.GateResult.self, forKey: .gate)) ?? nil
         stale = try c.decodeIfPresent(Bool.self, forKey: .stale)

@@ -7,7 +7,7 @@ import XCTest
 final class TranscriptRenderHealthTests: XCTestCase {
     func testFixtureSendAndPaneRemountKeepNonemptyDocument() throws {
         let suite = "render-health-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

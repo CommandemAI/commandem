@@ -43,8 +43,14 @@ enum AnnounceWatch {
     static let ttl: TimeInterval = 30 * 60
 
     static func start() {
+        #if DEBUG
+        SeededDemoSimulationProbe.tickTrace.record(task == nil ? "watch_start_requested" : "watch_already_started")
+        #endif
         guard task == nil else { return }
         task = Task.detached(priority: .background) {
+            #if DEBUG
+            SeededDemoSimulationProbe.tickTrace.record("watch_task_entered")
+            #endif
             while !Task.isCancelled {
                 await tick()
                 try? await Task.sleep(nanoseconds: 3_000_000_000)

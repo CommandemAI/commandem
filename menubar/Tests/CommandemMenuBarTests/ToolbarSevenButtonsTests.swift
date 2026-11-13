@@ -17,7 +17,7 @@ final class ToolbarSevenButtonsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "ToolbarSeven " + UUID().uuidString
-        defaults = UserDefaults(suiteName: suiteName)!
+        defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
     }
 

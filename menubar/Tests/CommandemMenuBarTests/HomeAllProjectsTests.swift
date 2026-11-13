@@ -398,7 +398,10 @@ final class HomeAllProjectsTests: XCTestCase {
         }
         let needs = try source("HomeNeedsYou.swift")
         XCTAssertTrue(needs.contains(".task {"), "the poll loop lives in .task")
-        XCTAssertTrue(needs.contains("if next != source { source = next }"), "assign only on change")
+        // The refresh body moved from the view into NeedsYouStore (f83beed42); the
+        // assign-only-on-change rule lives with the store now.
+        let store = try source("NeedsYouStore.swift")
+        XCTAssertTrue(store.contains("if next != source { source = next }"), "assign only on change")
         XCTAssertTrue(needs.contains("equatable()"), "rows are equatable")
         let feed = try source("HomeCommandCenter.swift")
         XCTAssertFalse(feed.contains("atAGlance"), "the second glance bar is gone")

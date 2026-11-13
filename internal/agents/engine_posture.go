@@ -14,7 +14,7 @@ type EnginePosture struct {
 	ModeUsed     string `json:"mode_used"`
 	Enforcement  string `json:"enforced_by"`
 	CostReported string `json:"cost_reported"` // yes | no | unknown
-	OperativeCap string `json:"operative_cap"` // budget | turns
+	OperativeCap string `json:"operative_cap"` // budget | turns | none
 }
 
 // PostureFor derives the posture from the engine name and the mode its turn
@@ -43,6 +43,20 @@ func PostureFor(agent string, plan bool, claudeMode string) EnginePosture {
 		p.Enforcement, p.CostReported = "none", "no"
 	case "local":
 		p.Enforcement, p.CostReported = "none", "no"
+	}
+	return p
+}
+
+// SingleInvocation records that the run is one provider invocation per phase
+// (the runner and approve execute path), not an autopilot loop. For a
+// non-claude engine that has no dollar cap (cost is not reported) and no
+// --max-turns either, so the truthful operative cap is "none": the provider's
+// own internal turn count and wall time are unbounded by Commandem. Claude
+// keeps its budget cap. Engine canary finding 6 (2026-11-12): the runner
+// recorded "turns" although it has no turn flag.
+func (p EnginePosture) SingleInvocation() EnginePosture {
+	if p.OperativeCap == "turns" {
+		p.OperativeCap = "none"
 	}
 	return p
 }

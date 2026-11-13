@@ -331,7 +331,7 @@ final class OperationBoardStateIntegrationTests: XCTestCase {
         try Data(script.utf8).write(to: spy, options: .withoutOverwriting)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: spy.path)
         let suite = "board-admission-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suite) else { throw Invalid(detail: "private defaults unavailable") }
+        guard let defaults = ScratchDefaults(suiteName: suite) else { throw Invalid(detail: "private defaults unavailable") }
         defaults.set("Board", forKey: "commandem.plan.view")
         defaults.set("all", forKey: "commandem.plan.scope")
         let previous = TestPrefsOverride.active

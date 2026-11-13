@@ -85,7 +85,7 @@ final class ChatPrivacyOwnerStartHostTests: XCTestCase {
             """
             try script.write(to: executable, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-            defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             priorDefaults = TestPrefsOverride.active
             priorJournal = InteractionEventJournal.pathOverride
             environment = Dictionary(uniqueKeysWithValues:

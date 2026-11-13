@@ -5,7 +5,7 @@ import XCTest
 final class ProjectSavedViewsTests: XCTestCase {
     private func preferences() -> UserDefaults {
         let name = "saved-views-test-" + UUID().uuidString
-        let preferences = UserDefaults(suiteName: name)!
+        let preferences = ScratchDefaults(suiteName: name)!
         addTeardownBlock { preferences.removePersistentDomain(forName: name) }
         return preferences
     }
@@ -207,7 +207,7 @@ final class ProjectSavedViewsTests: XCTestCase {
         // `swift test` processes on the real, shared UserDefaults.standard
         // domain.
         let suiteName = "commandem-project-saved-views-isolation-test-\(UUID().uuidString)"
-        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        let isolatedDefaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = isolatedDefaults
         defer {
             TestPrefsOverride.active = nil

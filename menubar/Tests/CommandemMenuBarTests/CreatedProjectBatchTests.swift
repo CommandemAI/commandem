@@ -125,7 +125,7 @@ final class CreatedProjectBatchTests: XCTestCase {
             executable = fixtureRoot.appendingPathComponent("fake-commandem")
             ledger = fixtureRoot.appendingPathComponent("argv.tsv")
             suite = suiteName
-            defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
             self.receiptName = receiptName
             defaults.removePersistentDomain(forName: suite)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

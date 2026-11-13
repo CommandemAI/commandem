@@ -22,7 +22,7 @@ final class SettingsTextAutosaveBaselineTests: XCTestCase {
     private var inProcessFallbackSuiteNames: [String] = []
     override func tearDown() {
         for name in inProcessFallbackSuiteNames {
-            UserDefaults(suiteName: name)?.removePersistentDomain(forName: name)
+            ScratchDefaults(suiteName: name)?.removePersistentDomain(forName: name)
         }
         inProcessFallbackSuiteNames.removeAll()
         super.tearDown()
@@ -184,7 +184,7 @@ final class SettingsTextAutosaveBaselineTests: XCTestCase {
             throw XCTSkip("S1: distinguishing real UserDefaults.standard from an explicitly supplied store needs the root launcher's relocated Foundation HOME (COMMANDEM_S1_AUTOSAVE_PRIVATE_ROOT); faking that in-process would touch the owner's real UserDefaults.standard or destabilize the whole test worker, so this one check is skipped rather than faked")
         }
         let suiteName = "commandem-s1-inprocess-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else {
             throw FixtureError.invalid("INVALID_FIXTURE: in-process private UserDefaults suite unavailable")
         }
         inProcessFallbackSuiteNames.append(suiteName)
@@ -273,7 +273,7 @@ final class SettingsTextAutosaveBaselineTests: XCTestCase {
     private func withProfile(_ check: (Mounted, UserDefaults) throws -> Void) throws {
         _ = try admitPrivateStandard()
         let suiteName = "commandem-s1-profile-test-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else { throw FixtureError.invalid("INVALID_FIXTURE: private profile suite unavailable") }
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { throw FixtureError.invalid("INVALID_FIXTURE: private profile suite unavailable") }
         defaults.set("Fixture initial", forKey: UserProfilePrefs.nameKey)
         defaults.set("", forKey: UserProfilePrefs.emojiKey)
         defaults.set("#EF4444", forKey: UserProfilePrefs.colorKey)

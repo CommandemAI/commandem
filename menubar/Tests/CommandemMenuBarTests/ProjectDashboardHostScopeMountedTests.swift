@@ -270,7 +270,7 @@ final class ProjectDashboardHostScopeMountedTests: XCTestCase {
             try Data(script.utf8).write(to: executable, options: [.withoutOverwriting])
             try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
             defaultsName = "dashboard-host-scope-" + UUID().uuidString
-            defaults = try XCTUnwrap(UserDefaults(suiteName: defaultsName))
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: defaultsName))
             defaults.set("overview", forKey: RoadmapTabPrefs.defaultTabKey)
             defaults.set("{}", forKey: RoadmapTabPrefs.perProjectKey)
             previousKnown = TranscriptDoc.knownProjectNames
