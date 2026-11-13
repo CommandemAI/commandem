@@ -240,7 +240,10 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 	if opts.Unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
 		opts.PrivacyOverrideOrigin = ""
 	}
+	trigger := privacyTriggerKind(opts, scopes)
 	_, err := privacygate.Check(privacygate.Request{
+		TriggerKind:           trigger,
+		Authorship:            opts.privacyAuthorship,
 		Project:               opts.Project,
 		WorkingDir:            opts.WorkingDir,
 		Provider:              provider,
@@ -263,4 +266,28 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 		return &privacyPreflightFailure{cause: err}
 	}
 	return nil
+}
+
+// privacyTriggerKind records the real trigger on the receipt. Receipts used to
+// say provider_launch for every chat turn, so a typed turn could not be told
+// from an unattended launch except by the unattended bool.
+func privacyTriggerKind(opts ChatOpts, scopes []privacyRecoveryScope) string {
+	if len(scopes) != 1 {
+		return ""
+	}
+	switch scopes[0] {
+	case privacyRecoveryStartup:
+		return privacygate.TriggerChatStartup
+	case privacyRecoverySteer:
+		return privacygate.TriggerChatSteer
+	case privacyRecoveryContinuation:
+		return privacygate.TriggerChatContinuation
+	case privacyRecoveryTurn, privacyRecoveryMixed:
+		return privacygate.TriggerChatTurn
+	case privacyRecoveryNonChat:
+		if opts.Unattended {
+			return privacygate.TriggerRunLaunch
+		}
+	}
+	return ""
 }

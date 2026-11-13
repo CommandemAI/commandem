@@ -26,6 +26,12 @@ type Request struct {
 	Prompt       string
 	Unattended   bool
 	Acknowledged bool
+	// TriggerKind names why the gate ran (TriggerKinds); empty defaults to
+	// run_launch when Unattended, else provider_launch. Authorship is the
+	// caller's declaration; ResolveAuthorship forces agent for unattended and
+	// agent-process callers and unknown for anything unrecognised.
+	TriggerKind string
+	Authorship  string
 	// PrivacyMode is standard, incognito, or strict. Incognito changes local
 	// retention at the adapter; strict additionally strengthens provider data
 	// use to an attested/verified no-training or local posture here.
@@ -163,8 +169,17 @@ func Check(req Request) (Result, error) {
 	if err != nil {
 		return result, fmt.Errorf("privacy gate: %w", err)
 	}
+	trigger := req.TriggerKind
+	if trigger == "" {
+		trigger = TriggerProviderLaunch
+		if req.Unattended {
+			trigger = TriggerRunLaunch
+		}
+	}
 	if err := privacyreceipt.Append(privacyreceipt.Receipt{
 		DecisionID:       privacyreceipt.NewID(),
+		TriggerKind:      trigger,
+		Authorship:       string(ResolveAuthorship(req.Authorship, req.Unattended)),
 		Project:          result.Project,
 		Classification:   string(decision.Classification),
 		Provider:         req.Provider,

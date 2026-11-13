@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -31,20 +32,22 @@ import (
 // strings are compared as literals across independently-built binaries,
 // so silent drift mis-buckets projects, hides Approve buttons, etc.
 type wireVocab struct {
-	RunFailureKinds     []string `json:"run_failure_kinds"`
-	ReceiptBranchStates []string `json:"receipt_branch_states"`
-	BridgeFixStates     []string `json:"bridge_fix_states"`
-	Buckets             []string `json:"buckets"`
-	AgentPhases         []string `json:"agent_phases"`
-	CheckStatuses       []string `json:"check_statuses"`
-	MonitorStatuses     []string `json:"monitor_statuses"`
-	StreamEvents        []string `json:"stream_events"`
-	ChatLaneStates      []string `json:"chat_lane_states"`
-	ChatPrivacyPhases   []string `json:"chat_privacy_phases"`
-	LaunchEnforcedBy    []string `json:"launch_enforced_by"`
-	LaunchDoneStates    []string `json:"launch_done_states"`
-	LaunchHistory       []string `json:"launch_history_states"`
-	OutcomeCheck        []string `json:"agentdef_outcome_check_states"`
+	RunFailureKinds       []string `json:"run_failure_kinds"`
+	ReceiptBranchStates   []string `json:"receipt_branch_states"`
+	BridgeFixStates       []string `json:"bridge_fix_states"`
+	Buckets               []string `json:"buckets"`
+	AgentPhases           []string `json:"agent_phases"`
+	CheckStatuses         []string `json:"check_statuses"`
+	MonitorStatuses       []string `json:"monitor_statuses"`
+	StreamEvents          []string `json:"stream_events"`
+	ChatLaneStates        []string `json:"chat_lane_states"`
+	ChatPrivacyPhases     []string `json:"chat_privacy_phases"`
+	ChatPrivacyAuthorship []string `json:"chat_privacy_authorship"`
+	PrivacyTriggerKinds   []string `json:"privacy_trigger_kinds"`
+	LaunchEnforcedBy      []string `json:"launch_enforced_by"`
+	LaunchDoneStates      []string `json:"launch_done_states"`
+	LaunchHistory         []string `json:"launch_history_states"`
+	OutcomeCheck          []string `json:"agentdef_outcome_check_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -118,6 +121,13 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		string(agents.ChatPrivacyPhaseStartup), string(agents.ChatPrivacyPhaseTurn),
 		string(agents.ChatPrivacyPhaseSteer), string(agents.ChatPrivacyPhaseContinuation),
 	}, v.ChatPrivacyPhases)
+
+	authorship := make([]string, 0, len(privacygate.AuthorshipValues))
+	for _, a := range privacygate.AuthorshipValues {
+		authorship = append(authorship, string(a))
+	}
+	assertSetEqual(t, "chat_privacy_authorship", authorship, v.ChatPrivacyAuthorship)
+	assertSetEqual(t, "privacy_trigger_kinds", privacygate.TriggerKinds, v.PrivacyTriggerKinds)
 
 	assertSetEqual(t, "launch_enforced_by", []string{
 		launch.KernelSandbox, launch.AgentSandbox, launch.DenyList, launch.RunCap, launch.None, launch.Unknown,

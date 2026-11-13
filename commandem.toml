@@ -27398,4 +27398,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: architecture spec 15. Evidence: no owner proof exists; the cap broker took a terminal or an env marker as presence (both forgeable). OP0: pure internal/ownerproof (action hash, token, session cert, Verify, VerifyRecorded, replay ledger), no Keychain, app, helper or journal. Controls: positive control token, forgery and replay tables, a stubbed-nonce control that must show a replay, source scan for env/terminal/exec."
   issue = 0
+
+[[mission]]
+  id = "m-b09be8d3"
+  title = "Privacy guardrail labels the owner's own messages instead of blocking"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 'privacy option is annoying'. Evidence: privacy_receipts.jsonl 500 rows, 3 require_ack, 0 acknowledged; the app has no control that can ack a require_ack (hard block); composer preview evaluates an empty prompt so it says allow then send is refused; privacyPreflight clears override origin but not ack under COMMANDEM_AGENT_RUN/PLUGIN. Mechanism proven from source (design-review 19). Change: Go half, 7 slices: instrument, authorship input, label rows, privacy_owner_messages setting + ack message, preview fix, agent-env hole, detector corpus. Owner decisions 2026-11-13: owner personal data label only never block; credentials unchanged; inserted content labelled; agent file reads measure first. Confidence: mechanism PROVEN; effect (owner-composed require_ack count 0) not yet measured."
+  issue = 0
 # <<< commandem roadmap <<<
