@@ -56,7 +56,8 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
         var density = ""
 
         static func read(from defaults: UserDefaults) -> Self {
-            .init(color: defaults.string(forKey: ChatAppearancePrefs.colorKey) ?? "Blue",
+            let legacy = ChatLookMigration.needsLegacyLook(defaults)
+            return .init(color: defaults.string(forKey: ChatAppearancePrefs.colorKey) ?? "Blue",
                   design: defaults.string(forKey: ChatAppearancePrefs.designKey) ?? "System",
                   size: defaults.string(forKey: ChatAppearancePrefs.sizeKey) ?? "100",
                   speed: defaults.string(forKey: ChatAppearancePrefs.speedKey) ?? "Normal",
@@ -68,10 +69,10 @@ enum ChatStylePreset: String, CaseIterable, Identifiable {
                   inlineActions: defaults.object(forKey: ChatAppearancePrefs.inlineActionsKey) as? Bool ?? false,
                   thinkingIcon: defaults.string(forKey: ChatAppearancePrefs.thinkingIconKey) ?? "",
                   longUserStyle: defaults.string(forKey: ChatAppearancePrefs.longUserStyleKey) ?? "block",
-                  userFill: defaults.string(forKey: TranscriptLookPrefs.userFillKey) ?? "tint",
-                  agentFill: defaults.string(forKey: TranscriptLookPrefs.agentFillKey) ?? "soft",
-                  measure: (defaults.object(forKey: TranscriptLookPrefs.measureKey) as? NSNumber)?.doubleValue ?? 680,
-                  column: defaults.string(forKey: TranscriptLookPrefs.columnKey) ?? "centered",
+                  userFill: defaults.string(forKey: TranscriptLookPrefs.userFillKey) ?? (legacy ? "solid" : "tint"),
+                  agentFill: defaults.string(forKey: TranscriptLookPrefs.agentFillKey) ?? (legacy ? "none" : "soft"),
+                  measure: (defaults.object(forKey: TranscriptLookPrefs.measureKey) as? NSNumber)?.doubleValue ?? (legacy ? 0 : 680),
+                  column: defaults.string(forKey: TranscriptLookPrefs.columnKey) ?? (legacy ? "leading" : "centered"),
                   lineSpacing: defaults.string(forKey: TranscriptLookPrefs.lineSpacingKey) ?? "",
                   density: defaults.string(forKey: TranscriptLookPrefs.densityKey) ?? "")
         }
@@ -200,5 +201,42 @@ struct ChatStylePresetControls: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// Users who applied the OLD VS Code / Compact / Bubbles preset (or set any
+/// preset-managed key) have legacy keys stored but none of the structural ones
+/// (fill, measure, column), because those did not exist. Reading them as unset
+/// would silently restyle those users with the new Conversation default (and
+/// show "Custom"). So: when a legacy managed key is explicitly stored and no
+/// structural key is, the look resolves to the legacy values (solid user fill,
+/// no agent fill, automatic width, leading column), and the app writes those
+/// values once at launch so every reader, including @AppStorage, agrees.
+enum ChatLookMigration {
+    static let structuralKeys = [TranscriptLookPrefs.userFillKey, TranscriptLookPrefs.agentFillKey,
+                                 TranscriptLookPrefs.measureKey, TranscriptLookPrefs.columnKey]
+    /// The preset-managed keys that existed before the structural ones.
+    static let legacyKeys: [String] = [
+        ChatAppearancePrefs.colorKey, ChatAppearancePrefs.designKey, ChatAppearancePrefs.sizeKey,
+        ChatAppearancePrefs.speedKey, ChatAppearancePrefs.senderKey, ChatAppearancePrefs.stampKey,
+        ChatAppearancePrefs.showThinkingKey, ChatAppearancePrefs.foldStepsKey,
+        ChatAppearancePrefs.bubbleRadiusKey, ChatAppearancePrefs.inlineActionsKey,
+        ChatAppearancePrefs.thinkingIconKey, ChatAppearancePrefs.longUserStyleKey,
+    ]
+
+    /// Pure: legacy keys present and no structural key present.
+    static func needsLegacyLook(_ defaults: UserDefaults) -> Bool {
+        !structuralKeys.contains { defaults.object(forKey: $0) != nil }
+            && legacyKeys.contains { defaults.object(forKey: $0) != nil }
+    }
+
+    /// Write the legacy structural values once. Returns whether it wrote.
+    @discardableResult static func migrateIfNeeded(_ defaults: UserDefaults) -> Bool {
+        guard needsLegacyLook(defaults) else { return false }
+        defaults.set("solid", forKey: TranscriptLookPrefs.userFillKey)
+        defaults.set("none", forKey: TranscriptLookPrefs.agentFillKey)
+        defaults.set(0.0, forKey: TranscriptLookPrefs.measureKey)
+        defaults.set("leading", forKey: TranscriptLookPrefs.columnKey)
+        return true
     }
 }

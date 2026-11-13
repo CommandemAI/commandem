@@ -118,6 +118,8 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
 #endif
         guard let out = ProcessInfo.processInfo
             .commandemEnv("SNAPSHOT"), !out.isEmpty else {
+            // Users of the old chat presets keep their look (see ChatLookMigration).
+            ChatLookMigration.migrateIfNeeded(TestPrefsOverride.defaults)
             AppResponsivenessEvidence.didFinishLaunching()
             closeCommandemTerminalWindows()
             return
