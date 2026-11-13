@@ -1083,7 +1083,8 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     var reasonLabel: String {
         switch reason {
         case "done": return "done"
-        case "verified": return "verified"
+        // The stop reason, not a grade: the in-loop verify command passed.
+        case "verified": return "verify command passed"
         case "error": return "error"
         case "quota_exhausted": return "quota exhausted"
         case "verify-failed": return "verify failed"

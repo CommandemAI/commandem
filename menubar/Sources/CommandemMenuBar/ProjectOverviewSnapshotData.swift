@@ -43,8 +43,22 @@ enum ProjectOverviewSnapshotData {
                                 note: String?, title: String?) -> String {
         let at = iso(now.addingTimeInterval(-daysAgo * 86400))
         func q(_ s: String?) -> String { s.map { "\"\($0)\"" } ?? "null" }
+        // "work_only" is the frozen outcome "verified" for a gate that passed
+        // on the work with no base run: Go's trust state says unproven, so
+        // the Overview must NOT count it as Verified. A plain "verified" row
+        // here is one Go's rule calls verified.
+        let frozen = outcome == "work_only" ? "verified" : outcome
+        let trust: String
+        switch outcome {
+        case "verified":
+            trust = ",\"trust_state\":\"verified\",\"trust_label\":\"Verified by check\",\"known_by\":\"outcome gate g, run r\(i): failed on base 1a2b3c4, passed on work branch agent/r\(i), check g\""
+        case "work_only":
+            trust = ",\"trust_state\":\"check_passed_unproven\",\"trust_label\":\"Check passed, not shown to discriminate\",\"known_by\":\"outcome gate g, run r\(i): passed on the work arm; no base arm ran, so nothing shows this check can fail\""
+        default:
+            trust = ""
+        }
         let verdict = outcome.isEmpty ? "null"
-            : "{\"outcome\":\"\(outcome)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\",\"note\":\(q(note))}"
+            : "{\"outcome\":\"\(frozen)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\",\"note\":\(q(note))\(trust)}"
         let titleField = title.map { ",\"title\":\"\($0)\"" } ?? ""
         return "{\"project\":\"Sample\",\"task\":\"ENVIRONMENT (read first): synthetic\",\"reason\":\"\(reason)\",\"run_id\":\"r\(i)\",\"finished_at\":\"\(at)\",\"agent\":\"codex\",\"kind\":\"autopilot\",\"diff_stat\":\"2 files changed, 40 insertions(+)\",\"verdict\":\(verdict)\(titleField)}"
     }
@@ -52,12 +66,12 @@ enum ProjectOverviewSnapshotData {
     private static func receipts(now: Date, titled: Bool, verdicts: Bool) -> [OverviewReceipt] {
         var rows: [String] = []
         let plan: [(Double, String, String, String?)] = [
-            (0.3, "done", "verified", nil), (0.4, "error", "failed", nil), (1.2, "verified", "unverified", "Verify command passed (not an outcome gate)"),
+            (0.3, "done", "work_only", nil), (0.4, "error", "failed", nil), (1.2, "verified", "unverified", "Verify command passed (not an outcome gate)"),
             (1.3, "verified", "unverified", "Verify command passed (not an outcome gate)"), (2.1, "done", "verified", nil),
-            (2.2, "done", "verified", nil), (2.3, "blocked", "failed", nil), (4.0, "sentinel", "unverified", nil),
+            (2.2, "done", "work_only", nil), (2.3, "blocked", "failed", nil), (4.0, "sentinel", "unverified", nil),
             (4.1, "verified", "unverified", "Verify command passed (not an outcome gate)"), (6.0, "done", "verified", nil),
             (9.0, "verified", "unverified", "Verify command passed (not an outcome gate)"), (9.1, "error", "failed", nil),
-            (14.0, "done", "verified", nil), (21.0, "sentinel", "unverified", nil), (21.2, "done", "verified", nil),
+            (14.0, "done", "work_only", nil), (21.0, "sentinel", "unverified", nil), (21.2, "done", "verified", nil),
         ]
         for (i, p) in plan.enumerated() {
             rows.append(receipt(i, daysAgo: p.0, now: now, reason: p.1, outcome: verdicts ? p.2 : "",

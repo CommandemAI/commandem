@@ -129,6 +129,12 @@ enum CommandemWeek {
         let branch: String?
         let roadmap_refs: [String]?
         let graded: String?
+        /// The trust state of this run from Go's one rule (additive since
+        /// 2026-11-13). Nil on an older CLI.
+        var trust: String? = nil
+        var trust_state: String? = nil
+        var trust_label: String? = nil
+        var known_by: String? = nil
         let finished_at: String
         var id: String { run_id ?? "\(project):\(finished_at):\(task)" }
     }
@@ -789,15 +795,17 @@ struct WeekView: View {
             if down("committed") { unavailableLine("committed") } else if down("receipts") { unavailableLine("receipts") } else if items.isEmpty { emptyLine("Commit work to Week to review its outcome here.") }
             ForEach(Array(items.prefix(12))) { item in
                 HStack(spacing: Space.sm) {
-                    Image(systemName: reviewIcon(item.status)).foregroundStyle(reviewColor(item.status))
+                    let shown = WeekReviewPresentation.display(item)
+                    Image(systemName: shown.icon).foregroundStyle(shown.color).help(shown.help)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).font(.callout).lineLimit(2)
-                        Text(reviewDetail(item))
-                            .font(.caption2).foregroundStyle(item.status == "unverified" ? StatusPalette.warn : .secondary)
+                        Text(shown.detail)
+                            .font(.caption2).foregroundStyle(shown.warn ? StatusPalette.warn : .secondary)
+                            .help(shown.help)
                     }
                     Spacer()
                     Button("Mission") { onOpenMission(item.project, item.mission) }.controlSize(.small)
-                        .disabled(item.status == "missing")
+                        .disabled(WeekReviewStatusVocab(rawValue: item.status) == .missing)
                     if let receipt = item.receipt,
                        let sessionID = receipt.session_id, !sessionID.isEmpty {
                         Button("Chat") {
@@ -815,36 +823,6 @@ struct WeekView: View {
             }
         }
         .weekCard()
-    }
-
-    private func reviewIcon(_ status: String) -> String {
-        switch status {
-        case "verified": return "checkmark.seal.fill"
-        case "unverified": return "exclamationmark.triangle.fill"
-        case "not_checked": return "questionmark.circle"
-        case "missing": return "questionmark.diamond.fill"
-        default: return "circle.dashed"
-        }
-    }
-
-    private func reviewColor(_ status: String) -> Color {
-        switch status {
-        case "verified": return StatusPalette.good
-        case "unverified", "missing": return StatusPalette.warn
-        default: return Color.accentColor
-        }
-    }
-
-    private func reviewDetail(_ item: CommandemWeek.Review) -> String {
-        switch item.status {
-        case "verified":
-            return "Verified by receipt \(item.receipt?.run_id ?? "unknown")" +
-                (item.receipt?.branch.map { " · \($0)" } ?? "")
-        case "unverified": return "Done in the roadmap · no exact receipt is linked"
-        case "not_checked": return "Not checked · receipts could not be read in time"
-        case "missing": return "Mission moved or no longer resolves"
-        default: return "Unfinished · remains committed until you remove or complete it"
-        }
     }
 
     @ViewBuilder private func agentReady(_ offered: [CommandemWeek.Mission]?) -> some View {
@@ -885,15 +863,19 @@ struct WeekView: View {
 
     private func finished(_ items: [CommandemWeek.Finished]) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            sectionHeader("Finished", count: items.count, icon: "checkmark.seal",
-                          subtitle: "Receipt-backed completions from the last 7 days")
-            if down("receipts") { unavailableLine("receipts") } else if items.isEmpty { emptyLine("No verified completions recorded yet.") }
+            sectionHeader("Finished", count: items.count, icon: "flag.checkered",
+                          subtitle: "Runs that finished in the last 7 days, each with what checked it")
+            if down("receipts") { unavailableLine("receipts") } else if items.isEmpty { emptyLine("No finished runs recorded yet.") }
             ForEach(Array(items.prefix(10))) { item in
                 HStack(spacing: Space.sm) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(StatusPalette.good)
+                    // The glyph is the run's trust state from Go, not a
+                    // green check for having finished.
+                    let trust = WeekReviewPresentation.trust(item)
+                    TrustGlyphView(trust: trust.trust, state: trust.state, label: trust.label)
+                        .help(trust.help)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.task).font(.callout).lineLimit(2)
-                        Text(([item.project, item.model, item.graded].compactMap { $0 }
+                        Text(([trust.label, item.project, item.model].compactMap { $0 }
                             + (item.roadmap_refs ?? [])
                             + [item.branch].compactMap { $0 }).joined(separator: " · "))
                             .font(.caption2).foregroundStyle(.secondary)
@@ -1039,6 +1021,72 @@ extension CommandemWeek {
         switch why {
         case .timedOut: return "\(noun) did not finish in time. This is not an empty result."
         default: return "\(noun) could not be read. This is not an empty result."
+        }
+    }
+}
+
+/// What one Week review row and one Finished row show. Pure, so tests pin
+/// it. The frozen review status "verified" (`WeekReviewStatusVocab.linkedRun`)
+/// only says a run is linked; the word and glyph for that run come from the
+/// trust fields Go put on its receipt (the same rule as the Mission card).
+///
+/// Trigger: branch audit 2026-11-13. This row read "Verified by receipt"
+/// with a green seal for any done commitment with a linked run, whatever
+/// checked that run.
+enum WeekReviewPresentation {
+    struct Trust: Equatable {
+        var trust: String
+        var state: String?
+        var label: String
+        var help: String
+    }
+
+    struct Display: Equatable {
+        var icon: String
+        var color: Color
+        var detail: String
+        var help: String
+        var warn = false
+    }
+
+    /// The trust state Go reported for a receipt, or "Trust not reported"
+    /// for a CLI that sent none. Nothing is inferred from `graded`.
+    static func trust(_ r: CommandemWeek.Finished) -> Trust {
+        guard let state = r.trust_state, !state.isEmpty else {
+            return Trust(trust: MissionTrustVocab.unknown.rawValue, state: nil,
+                         label: ReceiptTrustFallback.label, help: ReceiptTrustFallback.knownBy)
+        }
+        let word = r.trust ?? MissionTrustVocab.unknown.rawValue
+        let label = TrustGlyph.label(for: word, goLabel: r.trust_label)
+        return Trust(trust: word, state: state, label: label,
+                     help: TrustGlyph.hoverText(label: label, knownBy: r.known_by, fallback: label))
+    }
+
+    static func display(_ item: CommandemWeek.Review) -> Display {
+        switch WeekReviewStatusVocab(rawValue: item.status) {
+        case .linkedRun:
+            guard let receipt = item.receipt else {
+                return Display(icon: "questionmark.circle", color: .secondary,
+                               detail: "A run is linked, but its receipt was not sent", help: "")
+            }
+            let t = trust(receipt)
+            let glyph = TrustGlyph.forState(t.state, trust: t.trust)
+            return Display(icon: TrustGlyph.systemImage(for: glyph.shape), color: glyph.color,
+                           detail: t.label + " · run \(receipt.run_id ?? "unknown")"
+                               + (receipt.branch.map { " · \($0)" } ?? ""),
+                           help: t.help)
+        case .noReceipt:
+            return Display(icon: "exclamationmark.triangle.fill", color: StatusPalette.warn,
+                           detail: "Done in the roadmap · no exact receipt is linked", help: "", warn: true)
+        case .notChecked:
+            return Display(icon: "questionmark.circle", color: Color.accentColor,
+                           detail: "Not checked · receipts could not be read in time", help: "")
+        case .missing:
+            return Display(icon: "questionmark.diamond.fill", color: StatusPalette.warn,
+                           detail: "Mission moved or no longer resolves", help: "")
+        case .unfinished, nil:
+            return Display(icon: "circle.dashed", color: Color.accentColor,
+                           detail: "Unfinished · remains committed until you remove or complete it", help: "")
         }
     }
 }

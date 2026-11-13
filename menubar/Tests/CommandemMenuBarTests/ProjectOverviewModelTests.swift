@@ -12,7 +12,13 @@ final class ProjectOverviewModelTests: XCTestCase {
 
     private func receipt(_ reason: String = "done", at: String = "2026-11-04T10:00:00Z", id: String = "r1",
                          outcome: String? = nil, note: String? = nil, title: String? = nil) -> OverviewReceipt {
-        let v = outcome.map { "{\"outcome\":\"\($0)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\",\"note\":\(note.map { "\"\($0)\"" } ?? "null")}" } ?? "null"
+        // A "verified" fixture is one Go's rule calls verified (trust_state),
+        // which is what the Verified bucket needs since 2026-11-13. The
+        // frozen outcome word alone is covered by VerifiedOneMeaningTests.
+        let v = outcome.map { o -> String in
+            let trust = o == "verified" ? ",\"trust_state\":\"verified\",\"trust_label\":\"Verified by check\"" : ""
+            return "{\"outcome\":\"\(o)\",\"gate_state\":\"passed\",\"gate_source\":\"verify_command\",\"note\":\(note.map { "\"\($0)\"" } ?? "null")\(trust)}"
+        } ?? "null"
         let t = title.map { ",\"title\":\"\($0)\"" } ?? ""
         let json = """
         {"project":"P","task":"do a thing\\nsecond line","reason":"\(reason)","run_id":"\(id)",
