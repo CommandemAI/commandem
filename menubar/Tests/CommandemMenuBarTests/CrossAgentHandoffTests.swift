@@ -35,7 +35,7 @@ final class CrossAgentHandoffTests: XCTestCase {
             sourceSession: nil, targetAgent: "local")
 
         XCTAssertLessThanOrEqual(handoff.capsule.count, CrossAgentHandoff.maxCharacters)
-        XCTAssertTrue(handoff.capsule.contains("Gemini session local draft"))
+        XCTAssertTrue(handoff.capsule.contains("Gemini CLI session local draft"))
         XCTAssertTrue(handoff.capsule.hasSuffix(
             "Continue from this context. Confirm what you understand before making changes."))
     }
@@ -48,7 +48,7 @@ final class CrossAgentHandoffTests: XCTestCase {
         // `swift test` processes on the real, shared UserDefaults.standard
         // domain.
         let suiteName = "commandem-cross-agent-handoff-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         let project = "graph-handoff-" + UUID().uuidString
         defer {

@@ -5,7 +5,7 @@ import SwiftUI
 // project's missions. Both are live views of the roadmap missions in each
 // project's polaris.toml; a drag writes the new status back through the
 // comment-preserving `roadmap --set` writer. Single-user PM authoring over the
-// roadmap -- see the scope-evolution note in CLAUDE.md.
+// roadmap -- see the scope-evolution note in docs/scope-and-positioning.md.
 #if DEBUG
 /// Test-only bridge into an already mounted preview Board. This does not
 /// simulate a row gesture; native footer changes witness installed State.
@@ -493,6 +493,12 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
+            if !inProject {
+                Text(operationCatalogState.label)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("operation.catalog-state")
+                    .accessibilityValue(operationCatalogState.value)
+            }
             if !inProject, planContextState == .available && !activeNow.isEmpty {
                 ActiveNowSection(items: activeNow, onAction: openActive)
             }
@@ -1295,6 +1301,12 @@ struct RoadmapBoardView: View {
         if issue != operationCatalogIssue { operationCatalogIssue = issue }
     }
 
+    private var operationCatalogState: LiveSnapshotOperationCatalog {
+        if loading { return .loading }
+        if cards.isEmpty, loadError != nil { return .failed }
+        return .ready(scopedCards.compactMap { OperationPlanSelection.item(for: $0) }.count)
+    }
+
     private var operationSelectionIssue: String? {
         guard !operationSelection.isEmpty else { return "Select at least one Mission first." }
         if let operationCatalogIssue { return operationCatalogIssue }
@@ -1834,7 +1846,7 @@ struct RoadmapBoardView: View {
                 if let note = card.note, !note.isEmpty {
                     // Port of the content cap: a Mission note can be a paragraph of
                     // decision history, so it folds with Show more instead of laying
-                    // out in full (CLAUDE.md: a read cap is not a render cap).
+                    // out in full (docs/render-performance.md: a read cap is not a render cap).
                     let shown = PlanMissionsDoc.noteDisplay(note, expanded: noteExpanded.contains(card.id))
                     Text(shown.text).font(.callout).fixedSize(horizontal: false, vertical: true)
                     if shown.folded || noteExpanded.contains(card.id) {
@@ -1933,7 +1945,7 @@ struct RoadmapBoardView: View {
                 .disabled(working)
                 if let a = action(.operation) {
                     HStack(spacing: Space.xs) {
-                        OperationMissionToggle(card: card, selected: isOperationSelected(card)) {
+                        OperationMissionToggle(card: card, selected: isOperationSelected(card), inspector: true) {
                             setOperationSelection(card, selected: $0)
                         }
                         Text("Include in Operation preview").font(.callout)
@@ -3459,6 +3471,7 @@ private func dueIsOverdue(_ due: String) -> Bool {
 struct OperationMissionToggle: View {
     let card: CommandemRoadmapBoard.Mission
     let selected: Bool
+    var inspector = false
     let onSelect: (Bool) -> Void
 
     var body: some View {
@@ -3467,7 +3480,7 @@ struct OperationMissionToggle: View {
             get: { selected }, set: onSelect))
             .toggleStyle(.checkbox).labelsHidden()
             .accessibilityLabel("Select \(card.title) for Operation")
-            .accessibilityIdentifier(item.map { "operation.select.\($0.ref)" }
+            .accessibilityIdentifier(item.map { (inspector ? "operation.inspector.select." : "operation.select.") + $0.ref }
                                      ?? "operation.unavailable.\(card.id)")
             .disabled(item == nil)
             .help(item == nil

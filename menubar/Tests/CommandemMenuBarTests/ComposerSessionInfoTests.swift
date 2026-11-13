@@ -87,7 +87,7 @@ final class ComposerSessionInfoTests: XCTestCase {
     func testCopyActionUsesInjectedSinkWithoutChangingOwnerClipboard() async throws {
         _ = NSApplication.shared
         let suite = "commandem-session-copy-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }

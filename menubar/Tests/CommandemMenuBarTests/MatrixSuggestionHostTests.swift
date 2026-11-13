@@ -35,7 +35,7 @@ final class MatrixSuggestionHostTests: XCTestCase {
         let isolatedDefaults: UserDefaults
 
         init(privacy: PrivacyMode = .standard, failSeal: Bool = false) throws {
-            isolatedDefaults = UserDefaults(suiteName: suiteName)!
+            isolatedDefaults = ScratchDefaults(suiteName: suiteName)!
             TestPrefsOverride.active = isolatedDefaults
             root = FileManager.default.temporaryDirectory.appendingPathComponent(project)
             executable = root.appendingPathComponent("fake-commandem")

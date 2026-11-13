@@ -35,7 +35,7 @@ final class ComposerEffortSliderSampleTests: XCTestCase {
         }
         _ = NSApplication.shared
         let suite = "composer-effort-sample-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let priorDefaults = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = priorDefaults; defaults.removePersistentDomain(forName: suite) }

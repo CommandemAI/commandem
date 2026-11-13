@@ -33,7 +33,7 @@ final class ChatTabMenuTestIsolation {
             throw Invalid.isolation
         }
         let suite = "tab-menu-fixture-" + UUID().uuidString
-        let privateDefaults = try XCTUnwrap(UserDefaults(suiteName: suite),
+        let privateDefaults = try XCTUnwrap(ScratchDefaults(suiteName: suite),
             "TAB_MENU_FIXTURE_INVALID: private defaults suite unavailable")
         let syntax = SyntaxColors(comment: "#777777", string: "#777777", keyword: "#777777",
             number: "#777777", function: "#777777", type: "#777777", variable: "#777777", constant: "#777777")

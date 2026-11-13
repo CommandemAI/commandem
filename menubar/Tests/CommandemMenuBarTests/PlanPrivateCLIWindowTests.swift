@@ -323,7 +323,7 @@ final class PlanPrivateCLIWindowTests: XCTestCase {
         let (item, config, root) = try admission(kind: kind)
         try need(TestPrefsOverride.active == nil, "foreign defaults override active")
         let suite = "commandem-private-plan-window-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defaults.set("Table", forKey: "commandem.plan.view")
         defaults.set("all", forKey: "commandem.plan.scope")
         let previous = TestPrefsOverride.active

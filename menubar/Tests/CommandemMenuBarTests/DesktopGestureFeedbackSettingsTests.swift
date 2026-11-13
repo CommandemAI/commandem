@@ -10,7 +10,7 @@ import XCTest
 final class DesktopGestureFeedbackSettingsTests: XCTestCase {
     private func freshSuite() -> (defaults: UserDefaults, name: String) {
         let suite = "gesture-feedback-fixture-" + UUID().uuidString
-        return (UserDefaults(suiteName: suite)!, suite)
+        return (ScratchDefaults(suiteName: suite)!, suite)
     }
 
     func testDefaultAppearanceWhenNothingStored() {

@@ -89,7 +89,7 @@ final class ChatHistoryNativeFoldTests: XCTestCase {
         }
         _ = NSApplication.shared // never activate or make the window key
         let suite = "commandem.history.native-fold." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

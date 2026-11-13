@@ -152,7 +152,7 @@ final class LocalCommentsThreadTests: XCTestCase {
             Self.result(false, stderr: "native store write refused"),
         ])
         let suite = "LocalCommentsThreadTests-\(UUID().uuidString)"
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try! XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let target = LocalCommentTarget(kind: .mission, project: "Demo",
                                         objectID: "m-12345678", title: "Audit")
@@ -231,7 +231,7 @@ final class LocalCommentsThreadTests: XCTestCase {
             Self.result(true, output: Self.oneComment),
         ])
         let suite = "LocalCommentsThreadTests-refresh-\(UUID().uuidString)"
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try! XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let target = LocalCommentTarget.project("Demo")
         let model = LocalCommentThreadModel(target: target, commandemPath: nil,
@@ -257,7 +257,7 @@ final class LocalCommentsThreadTests: XCTestCase {
             Self.result(true, output: "{\"local_comments\":{\"exists\":false,\"comments\":[],\"revisions\":[]}}"),
         ])
         let suite = "LocalCommentsThreadTests-empty-\(UUID().uuidString)"
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try! XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = LocalCommentThreadModel(target: .project("Demo"), commandemPath: nil,
                                             defaults: defaults,
@@ -322,7 +322,7 @@ final class LocalCommentsThreadTests: XCTestCase {
     func testPreviewFailureDoesNotReadUserStateOrInvokeRunner() async {
         let queue = ResultQueue([])
         let suite = "LocalCommentsThreadTests-preview-\(UUID().uuidString)"
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try! XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = LocalCommentThreadModel(target: .project("Fixture"), commandemPath: nil,
                                             defaults: defaults, runner: { await queue.run($0) },
@@ -337,7 +337,7 @@ final class LocalCommentsThreadTests: XCTestCase {
     func testRefreshingKeepsHistoryVisibleAndExcludesWritesWithoutBlockingDraftEdits() async {
         let held = HeldRefresh(initial: Self.oneComment)
         let suite = "LocalCommentsThreadTests-held-\(UUID().uuidString)"
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try! XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = LocalCommentThreadModel(target: .project("Demo"), commandemPath: nil,
                                             defaults: defaults, runner: { await held.run($0) })
@@ -374,7 +374,7 @@ final class LocalCommentsThreadTests: XCTestCase {
     func testEditingDoesNotOverwriteUnsentNewCommentDraft() async {
         let queue = ResultQueue([Self.result(true, output: Self.oneComment)])
         let suite = "LocalCommentsThreadTests-edit-\(UUID().uuidString)"
-        let defaults = try! XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try! XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let target = LocalCommentTarget(kind: .mission, project: "Demo",
                                         objectID: "m-12345678", title: "Audit")
@@ -411,7 +411,7 @@ final class LocalCommentsThreadTests: XCTestCase {
         """
         let queue = ResultQueue([Self.result(true, output: response)])
         let suite = "LocalCommentsThreadTests-review-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let target = LocalCommentTarget(kind: .mission, project: "Demo",
                                         objectID: "m-12345678", title: "Audit")
@@ -443,7 +443,7 @@ final class LocalCommentsThreadTests: XCTestCase {
         """
         let queue = ResultQueue([Self.result(true, output: response)])
         let suite = "LocalCommentsThreadTests-default-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = LocalCommentThreadModel(
             target: .init(kind: .project, project: "Demo", objectID: "Demo", title: "Demo"),
