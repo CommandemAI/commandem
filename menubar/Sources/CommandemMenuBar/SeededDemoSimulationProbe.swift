@@ -46,9 +46,9 @@ enum SeededDemoSimulationProbe {
             let project = "Harbor Desk"
             ChatAutoContinuePrefs.setDefaultOn(false)
             ChatAutoContinuePrefs.setArmed(false, for: project)
-            UserDefaults.standard.set("Harbor demo", forKey: UserProfilePrefs.nameKey)
-            UserDefaults.standard.set("⚓", forKey: UserProfilePrefs.emojiKey)
-            UserDefaults.standard.set("#3B82F6", forKey: UserProfilePrefs.colorKey)
+            HarnessPrefs.store.set("Harbor demo", forKey: UserProfilePrefs.nameKey)
+            HarnessPrefs.store.set("⚓", forKey: UserProfilePrefs.emojiKey)
+            HarnessPrefs.store.set("#3B82F6", forKey: UserProfilePrefs.colorKey)
             let pane = ChatRegistry.storageKey(for: project)
             guard ChatTabStore.state(for: pane).ids == [0] else {
                 throw SeededDemoWorkspace.Refusal(reason: "simulation requires a fresh three-tab fixture")

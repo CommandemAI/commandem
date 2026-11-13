@@ -149,7 +149,7 @@ final class MentionDirectory: @unchecked Sendable {
         d.roleProvider = { key in
             ChatTabRolePrefs.role(project: "", preferenceKey: key).flatMap(MentionRole.init(rawValue:))
         }
-        d.captionProvider = { ChatTabCaptionPrefs.storedCaption(for: $0) }
+        d.captionProvider = { ChatTabCaptionPrefs.presentationCaption(project: $0, namespace: $1, agent: $2) }
         return d
     }()
     private let lock = NSLock()
@@ -162,12 +162,12 @@ final class MentionDirectory: @unchecked Sendable {
     /// to the per-tab Role setting; nil means rows carry no role chip.
     var roleProvider: (@Sendable (_ preferenceKey: String) -> MentionRole?)?
 
-    var captionProvider: (@Sendable (_ preferenceKey: String) -> String?)?
+    var captionProvider: (@Sendable (_ project: String, _ preferenceKey: String, _ agent: String) -> String?)?
     func refreshCaptions() {
         lock.lock(); defer { lock.unlock() }
         for project in Array(tabs.keys) {
             guard var entries = tabs[project] else { continue }
-            for i in entries.indices { entries[i].caption = entries[i].preferenceKey.flatMap { captionProvider?($0) } }
+            for i in entries.indices { entries[i].caption = entries[i].preferenceKey.flatMap { captionProvider?(project, $0, entries[i].agent) } }
             tabs[project] = entries
         }
         lastRefresh.removeAll()
@@ -218,7 +218,7 @@ final class MentionDirectory: @unchecked Sendable {
         lock.lock()
         // Publish captions under the same lock as explicit caption refresh,
         // so an in-flight directory fetch cannot restore an old display name.
-        for i in entries.indices { entries[i].caption = entries[i].preferenceKey.flatMap { captionProvider?($0) } }
+        for i in entries.indices { entries[i].caption = entries[i].preferenceKey.flatMap { captionProvider?(project, $0, entries[i].agent) } }
         tabs[project] = entries; lastRefresh[project] = Date(); lock.unlock()
     }
 

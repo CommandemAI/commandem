@@ -5,7 +5,7 @@ import SwiftUI
 // project's missions. Both are live views of the roadmap missions in each
 // project's polaris.toml; a drag writes the new status back through the
 // comment-preserving `roadmap --set` writer. Single-user PM authoring over the
-// roadmap -- see the scope-evolution note in CLAUDE.md.
+// roadmap -- see the scope-evolution note in docs/scope-and-positioning.md.
 #if DEBUG
 /// Test-only bridge into an already mounted preview Board. This does not
 /// simulate a row gesture; native footer changes witness installed State.
@@ -1841,7 +1841,7 @@ struct RoadmapBoardView: View {
                 if let note = card.note, !note.isEmpty {
                     // Port of the content cap: a Mission note can be a paragraph of
                     // decision history, so it folds with Show more instead of laying
-                    // out in full (CLAUDE.md: a read cap is not a render cap).
+                    // out in full (docs/render-performance.md: a read cap is not a render cap).
                     let shown = PlanMissionsDoc.noteDisplay(note, expanded: noteExpanded.contains(card.id))
                     Text(shown.text).font(.callout).fixedSize(horizontal: false, vertical: true)
                     if shown.folded || noteExpanded.contains(card.id) {

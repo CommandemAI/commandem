@@ -1,0 +1,1895 @@
+# Verb index and command catalog
+
+> Moved verbatim from the root CLAUDE.md (original line ranges: 55,672 823,2086). Unedited; see STALE.md.
+
+## Build & Run
+
+```bash
+# CLI smoke check
+commandem --version
+commandem --help
+
+# Real subcommands
+commandem experiment --list --json # cross-project lifecycle metadata plus compatible local statistical suites
+commandem experiment --show Project::NAME --json # exact study status, documented approvals, spend/cap and findings; no execution
+commandem experiment --name NAME --manifest commandem.toml --json # ingest declared binary experiment results; docs/experiments.md
+commandem status                # attention-grouped view across all known projects
+commandem status --json         # machine-readable; nested under sources.<name>
+commandem open <pattern>        # open project in claude (default)
+commandem open <pat> --code     # open in VS Code instead
+commandem open <pat> --terminal # open a Terminal window in working_dir
+commandem open <pat> --cloud "<task>"  # dispatch a Claude Code CLOUD session
+                              #   (Anthropic-hosted; keeps running after you
+                              #   close your laptop, surfaces a PR to review
+                              #   later). Needs a claude.ai account + GitHub
+                              #   access to the repo (Claude GitHub App or
+                              #   `/web-setup`). Opens in a real Terminal tab
+                              #   -- Anthropic's CLI refuses to CREATE a
+                              #   cloud session outside an interactive
+                              #   terminal (verified 2026-09-23; the
+                              #   `--output-format json` shape the docs show
+                              #   is for messaging an EXISTING session, not
+                              #   creating one). Shares the same account
+                              #   rate limits as every other Claude usage.
+commandem open <pat> --teleport # pull a cloud session into a local terminal
+                              #   (`claude --teleport`, interactive picker)
+                              #   -- the reverse direction of --cloud
+commandem ack <pattern>         # mute project from attention until state changes
+commandem ack <pat> --clear     # remove existing ack
+commandem snooze <pattern>      # defer project from attention for 24h
+commandem snooze --for 1h <pat> # defer for a duration (Go syntax)
+commandem snooze <pat> --clear  # remove existing snooze
+commandem log <pattern>         # tail most recent log for a project
+commandem log --lines 200 <pat> # show more trailing lines (default 50)
+commandem log --follow <pat>    # live tail (Ctrl-C to exit)
+commandem stream                # NDJSON stream of status + attention deltas
+commandem stream --interval 1s  # custom polling cadence (250ms floor)
+
+# Agent / chat / inspection (also back the desktop window's tabs)
+commandem approvals --explain ID --json # recorded local outcome and evidence limits; historical, not a current grant
+commandem ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
+commandem approve <pat>         # execute the plan a prior `ask` stored
+commandem commit <pat>          # draft a Conventional Commits message from the
+                              #   staged diff (on-device first: apple > local >
+                              #   gemini > openai > claude). --commit applies
+                              #   it (git commit, confirms unless --yes).
+commandem audit <pat> --judges claude,local --execute
+                              #   COMMITTEE AUDIT (phase 416): one structured
+                              #   audit prompt fanned out to a panel of
+                              #   independent model judges, then a synthesis
+                              #   naming consensus/disagreements/unique
+                              #   findings per judge. Dry-run by default;
+                              #   local/apple judges are free. Record in
+                              #   audits.jsonl. Always-on CONFIDENCE FILTER
+                              #   (Missions 841/842): each raw finding is
+                              #   scored 0-100 against a false-positive
+                              #   rubric (pre-existing/linter-catchable/
+                              #   suppressed/outside-diff) and marked, never
+                              #   dropped, under --min-confidence (default
+                              #   80); synthesis is built from the filtered
+                              #   view, --json keeps both. `review --execute
+                              #   --min-confidence N` opts the same filter
+                              #   into plain review; `--lens silent-failure`
+                              #   runs a free, deterministic Go-AST pre-pass
+                              #   (bare `_ = err`, empty err-check body, a
+                              #   mock/fallback marker) that feeds the model
+                              #   real candidates instead of asking it to
+                              #   eyeball the diff; `audit` folds the lens in
+                              #   automatically when a free judge is seated.
+commandem chat <pat>            # live bidirectional Claude proxy (NDJSON)
+commandem chat <pat> --agent antigravity --mode default # agy native headless permissions; docs/antigravity-adapter-assessment.md
+commandem model --agent antigravity --sign-in # native Terminal sign-in; also supports claude/codex/grok (grok EXPERIMENTAL)
+commandem model --agent grok --sign-in --embedded # EXPERIMENTAL: runs `grok login` in the current terminal;
+                              #   no isolated profile unless an account/GROK_HOME is selected
+commandem model --agent codex --check-account # native login status, selected non-secret metadata; also claude
+commandem model --agent grok --check-account # EXPERIMENTAL: grok exposes no status/whoami command, so this
+                              #   reports signed_in/out/unknown from the documented auth.json cache's
+                              #   existence + mtime only (never its contents)
+commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
+commandem setup --json --only gh # opt-in content-free GitHub status; no Commandem setup/cache writes
+commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not checked
+commandem reminders --include-owned --json # include project-agent reminders; default rows remain snoozes/focus
+commandem reminders Project --add TEXT --owner SLUG --at RFC3339 # one-shot; delivery requires notify or daemon --notify
+commandem account --agent codex add work # isolated CODEX_HOME; sign in without logging out another account
+commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini profiles are supported too
+commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME
+commandem chat <pat> --agent codex --account work # account selection also applies to Claude and Gemini chat/history
+commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
+commandem transition plan --json # resolve exact native resume vs reviewed Matrix bridge/handoff vs clean start before a pane/provider switch
+COMMANDEM_CHAT_PERSONA=<slug> commandem chat <pat>  # per-tab agent PERSONA (the app's
+                              #   tab menu > Persona, Mission m-c34c201d): the project's
+                              #   .commandem/agents definition (else the built-in template)
+                              #   with that slug is applied to claude via --append-system-prompt
+                              #   (instructions) + --tools (tools.allow), on top of the unchanged
+                              #   deny wall. Env-only (skew-safe). Takes effect on the NEXT turn:
+                              #   the app restarts claude with --resume of the SAME session (history
+                              #   kept). Claude only; other agents keep just the tab Role.
+commandem chat <pat> --incognito # fresh Claude chat; no provider session persistence; Commandem artifacts purged on exit
+commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
+commandem announce --lanes --json # read the persisted chat lane ledger snapshot
+                              #   Legacy address/session/turn metadata stays
+                              #   unknown; liveness/delivery are not verified.
+commandem announce --to @name --idempotency-key K --yes "<msg>" # named-mailbox
+                              #   reliability (Mission m-9ed06925): a retry with
+                              #   the SAME key resolves to the already-staged
+                              #   note instead of creating a second one (refused
+                              #   loudly if the key is reused for different
+                              #   content); omitting it is the unchanged legacy
+                              #   behavior. The .mailbox.lck contention this
+                              #   closes is the "named store is busy" error --
+                              #   its bounded wait (b1eaf4b2) now polls with
+                              #   JITTER instead of a fixed interval (a fixed
+                              #   cadence can stay phase-locked to a periodic
+                              #   holder, such as the app's drain, and starve
+                              #   for an entire budget despite the holder being
+                              #   free more than it is busy -- reproduced
+                              #   deterministically against a simulated clock
+                              #   in internal/announce's named_lock_resonance_
+                              #   test.go) and the default budget is 5s (was
+                              #   2s), overridable via COMMANDEM_ANNOUNCE_LOCK_
+                              #   BUDGET; a busy failure now names the attempt
+                              #   count and elapsed wait instead of a bare
+                              #   "busy", and still changes no state.
+commandem config <pat>          # list/--show a project's Claude config files
+commandem policy grants [pat] --json  # human-approved exact-operation grants the
+                              #   approval cards save (shared across compatible
+                              #   agents); --revoke ID removes one. Policy owns
+                              #   BOTH permission kinds: hand-authored rules and
+                              #   these runtime grants (docs/shared-permissions.md).
+commandem stats <pat>           # your vs agent messages, tokens, git commits/files
+commandem run <pat>             # start the project's run_command (detached)
+commandem stop <pat>            # stop it (by process_pattern)
+commandem deploy <pat>          # pre-deploy readiness gate (git clean +
+                              #   tests via check_command + engineering
+                              #   health + the version being shipped from
+                              #   git describe) then run deploy_command.
+                              #   On success, VERIFIES the ship by running
+                              #   the project's monitor checks once
+                              #   (--no-monitor to skip) and writes a
+                              #   receipt. Outward-facing: confirms once
+                              #   unless --yes.
+commandem deploy <pat> --check  # gate only: report ready/not-ready, exit
+                              #   0/1, never deploy. --json for the gate.
+                              #   --skip-tests, --force (ship despite a
+                              #   failing gate).
+commandem deploy <pat> --history # recent deploy receipts (ts, version,
+                              #   ok/failed, duration, forced) from
+                              #   deploys.jsonl. --json available.
+commandem release <pat>          # preview: last semver tag + Conventional-
+                              #   Commits breakdown since it + computed
+                              #   bump + changelog section. Writes nothing.
+commandem release <pat> --apply  # write a managed CHANGELOG.md section,
+                              #   commit it, and create the annotated tag.
+                              #   Refuses on a dirty tree, detached HEAD, or
+                              #   an existing tag. Confirms unless --yes.
+commandem release <pat> --push   # push the tagging commit + tag to origin
+                              #   (separate, confirmed step; never force).
+commandem next <pat>            # dequeue + start the next queue_file entry
+commandem remove <pat>          # un-track a project (registry entry; in-repo toml kept)
+
+# Agent runtime (phase 15b full runtime). Guardrails before autonomy.
+commandem enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
+commandem debrief <run-id> [--json]  # READ-ONLY Debrief of one local run
+                                #   (no LLM, no writes, no spend): asked-for,
+                                #   result, gate (none/vacuous read "unverified",
+                                #   never success), changes + touched_rules,
+                                #   cost, Mission status disclosure, evidence
+                                #   state, and honest next-step argv. node:id
+                                #   is refused. JSON key `debrief`.
+commandem retry --run ID           # stage a NEW queued run from a failed/killed
+                                #   local run; preserves dispatch + verify settings
+                                #   and never rewrites the terminal source record
+commandem retry --run ID --account work
+                                #   explicitly reroute the queued retry to a
+                                #   validated named Profile; never auto-starts
+commandem assist <pat> "<ask>"    # request ORCHESTRATOR HELP from inside a
+                              #   project (phase 264): stages a plan-only
+                              #   help run for owner approval + posts a
+                              #   board note visible on home. Nothing runs
+                              #   until the runner plans it and you approve
+                              #   -- the enqueue safety class.
+commandem enqueue <node>:<proj> "<task>"  # STAGE a task on a fleet node
+                              #   (fleet.EnqueueRemote; safest push rung --
+                              #   stages a run, the node's runner runs it)
+commandem enqueue <managed-surface>:<proj> "<task>"  # STAGE a task on a
+                              #   `fleet add --kind managed-agents` surface
+                              #   (M3): unlike a fleet node, this makes NO
+                              #   HTTP call at all -- Managed Agents has no
+                              #   server-side queued state of its own, so
+                              #   commandem's own local queue IS the queue;
+                              #   default `runner` makes no hosted request and
+                              #   leaves it awaiting owner approval. An exact
+                              #   `approve --run <id>` or `runner --auto-execute`
+                              #   on newly queued tasks creates a budgeted
+                              #   session (spending credits).
+commandem queue                   # list queued/in-flight/finished runs
+commandem queue --watch           # live run monitor: re-render every 2s
+                                #   (v2 conductor P6) until Ctrl-C
+commandem queue --receipts        # recent finished-run receipts (cost /
+                                #   turns / duration / reason / worktree
+                                #   branch+diffstat); autopilot writes one
+                                #   per run to receipts.jsonl (P6)
+commandem runner                  # opt-in PLAN-ONLY unattended loop draining
+                                #   the queue (single-flight, quota-gated)
+commandem runner --auto-execute   # also execute (opt-in; denylist-confined)
+commandem approve --all|--run ID  # execute awaiting-approval runner output
+commandem approve --run <surface>:<id> [--deny] [--reason "..."]
+                              # M3c: answer a MANAGED AGENTS session parked
+                              #   at idle/requires_action (a live hosted
+                              #   session, never a locally staged run --
+                              #   ManagedSurface runs are never persisted).
+                              #   Sends user.tool_confirmation (allow by
+                              #   default, --deny + --reason as the
+                              #   deny_message) through internal/
+                              #   managedagents in ONE request even when
+                              #   several calls are pending at once. Never
+                              #   automatic: refused under
+                              #   COMMANDEM_AGENT_RUN/COMMANDEM_PLUGIN, the
+                              #   same "no human to gate" floor --deploy
+                              #   below shares.
+commandem autopilot <pat> "<goal>"  # run claude toward a goal UNATTENDED:
+                                #   auto-approve tools (bypassPermissions,
+                                #   under the egress denylist floor) +
+                                #   auto-continue each pause. Stops on the
+                                #   AUTOPILOT_DONE sentinel, --until <cmd>
+                                #   (exit 0), --max-turns (25), --max-
+                                #   budget-usd (10), or `commandem kill`.
+                                #   Confirms once unless --yes.
+commandem autopilot <pat> "<goal>" --worktree  # isolate the run in a
+                                #   throwaway git worktree on a fresh branch
+                                #   (internal/worktree, v2 conductor P2): the
+                                #   agent never touches your working tree;
+                                #   changes land on a branch to review/merge.
+commandem autopilot <pat> "<goal>" --verify "go test ./..."  # gate
+                                #   AUTOPILOT_DONE (v2 conductor P3): the check
+                                #   must pass to accept completion; a failure
+                                #   is fed back and the run continues (bounded
+                                #   by the caps). Composes with --worktree
+                                #   (verifies the isolated branch).
+commandem autopilot <pat> "<goal>" --seed  # seed the turn-1 prompt with
+                                #   relevant cross-project lessons from
+                                #   commandem memory (v2 conductor P5): the
+                                #   agent starts knowing how you solved
+                                #   this in OTHER repos. buildMemorySeed +
+                                #   memory.Search; only the prompt is seeded.
+commandem kill [--all|<pat>|--run ID|--clear]  # hard-stop the runtime
+                                #   (also halts autopilot between turns).
+                                #   `--run <node>:<id>` kills a REMOTE fleet
+                                #   node's run over its web API (phase 3).
+                                #   `--run <managed-surface>:<session_id>`
+                                #   sends a Managed Agents interrupt, then
+                                #   archive (M3, section 5.2 "Approve and
+                                #   kill").
+commandem fleet                 # list registered remote Outpost nodes AND
+                              #   Managed Agents surfaces + reachability +
+                              #   run/session counts (Outpost phase 3 fleet
+                              #   aggregation: the Mac SEES + STOPS the work
+                              #   running on nodes/surfaces you own). --json.
+commandem fleet add <name> <url> --token-file F  # register a `commandem node`
+                              #   (its web URL + bearer token); its agent runs
+                              #   then fold into `commandem queue` (and the
+                              #   menubar/iOS, which read the local CLI),
+                              #   namespaced <name>:<run_id>. Read-only pull of
+                              #   the node's existing /api/queue; offline-
+                              #   tolerant (an unreachable node is noted, never
+                              #   blocks). --token inline also works.
+commandem fleet add <name> --kind managed-agents --credential-ref <env-var|keychain:item>
+                              #   --environment <environment_id> [--agent-id <id>]
+                              #   [--max-budget-usd N]
+                              #   register Anthropic's hosted MANAGED AGENTS
+                              #   API as a fleet surface (design-agent-
+                              #   builder.md section 5.2; M3). No <url>/token
+                              #   -- Anthropic's API is reached directly
+                              #   (internal/managedagents), authenticated by
+                              #   credential-ref (env var name or
+                              #   keychain:item, resolved only at request
+                              #   time, the SAME form `commandem provider`
+                              #   profiles use). The owner creates the
+                              #   environment in the Console; commandem stores
+                              #   only its id (v1 does not manage
+                              #   environments). --agent-id optionally links
+                              #   an existing Managed Agent. Omitting it
+                              #   registers an undeployed surface; session
+                              #   creation refuses until an agent is linked.
+                              #   `agents <project> --export <name> --to
+                              #   managed-agents --deploy --execute` creates
+                              #   the local definition on the one registered
+                              #   Managed surface and links the returned id
+                              #   as that surface's default. A local link
+                              #   failure reports the created id for recovery.
+                              #   Folds into the
+                              #   SAME queue/attention/activity/inbox merge
+                              #   points Outpost nodes use, namespaced
+                              #   <name>:<session_id>; a session parked at
+                              #   requires_action enters attention + `inbox`,
+                              #   answered via `commandem approve --run
+                              #   <name>:<session_id> [--deny] [--reason
+                              #   "..."]` (M3c), which sends
+                              #   user.tool_confirmation and is refused
+                              #   outright for an unattended run or plugin
+                              #   (never answered automatically).
+                              #   `enqueue <name>:<project> "<task>"` STAGES a
+                              #   durable local run with NO HTTP call
+                              #   (Managed Agents has no server-side queued
+                              #   state of its own); `commandem runner`
+                              #   dispatches it later by creating a session
+                              #   with a REQUIRED budget (the surface's own
+                              #   --max-budget-usd, else a conservative $2
+                              #   default -- never unbounded) and the
+                              #   registered environment/agent. `kill --run
+                              #   <name>:<session_id>` sends interrupt then
+                              #   archive. Registering one (not an ordinary
+                              #   Outpost node) is refused for a plugin-
+                              #   invoked commandem and inside an unattended
+                              #   agent run -- minting a new spend-capable
+                              #   credential reference is a self-escalation,
+                              #   not an observe/stage-dispatch action.
+commandem fleet rm <name>       # unregister a node or Managed surface.
+commandem deployment [ls]       # MANAGED DEPLOYMENTS (hosted cron) for a
+                              #   linked Managed Agent (D5, decided
+                              #   2026-10-15): ls|show|create|pause|resume|rm
+                              #   against the one registered `fleet add
+                              #   --kind managed-agents` surface
+                              #   (internal/managedagents's deployments.go +
+                              #   deploymentguard.go). `create` requires
+                              #   BOTH a per-run (--budget-usd) AND a daily
+                              #   (--daily-budget-usd) cap -- refused
+                              #   client-side if either is missing. The real
+                              #   API has NO native daily/aggregate cap at
+                              #   all, so commandem tracks its own in the
+                              #   deployment's metadata and enforces it via
+                              #   `DailyCapStatus`/`EnforceDailyCap`
+                              #   (reactive, not preventive -- a polled
+                              #   pause, like the equally-disclosed
+                              #   per-session budget caveat). THE ENFORCER
+                              #   HAS A PRODUCTION CALLER (coordinator
+                              #   review, 2026-10-21; EnforceDailyCap
+                              #   shipped with none at first -- a cap
+                              #   nothing enforces is not a cap):
+                              #   `commandem daemon` runs an ALWAYS-ON
+                              #   subsystem (deploymentenforce.go, never
+                              #   gated behind a flag) that polls every
+                              #   registered surface's deployments every
+                              #   `--deployment-enforce-interval` (default
+                              #   3m, floor 1m -- Anthropic's cron minimum
+                              #   granularity), logs + fires a desktop
+                              #   notification on a trip, and NEVER calls
+                              #   Unpause. Worst-case overshoot before a
+                              #   trip is caught is (poll minutes) x
+                              #   (per-run cap) -- at the 3m default, a $5
+                              #   per-run cap can overshoot by ~$15; `create`
+                              #   prints the exact number for the caps you
+                              #   gave it. Because of this, `create
+                              #   --execute` and `resume` REFUSE outright
+                              #   unless the daemon is installed AND
+                              #   running (checked like `automations.go`
+                              #   checks launchd, but strict about a live
+                              #   PID, not merely a loaded job) -- the
+                              #   refusal names the fix,
+                              #   `commandem daemon --install`. `pause`
+                              #   is NOT gated by this (it only removes
+                              #   exposure). `create` defaults to a
+                              #   dry-run preview; `--execute` actually
+                              #   creates it and confirms once unless
+                              #   `--yes`. `create --execute`, `pause`,
+                              #   `resume`, and `rm` are refused inside an
+                              #   unattended run or a plugin-invoked
+                              #   commandem. `rm` ARCHIVES
+                              #   (there is no delete endpoint on the real
+                              #   API; irreversible, needs a literal typed
+                              #   "yes" unless `--yes`). Folding deployment-
+                              #   fired sessions into `queue`/`status`/
+                              #   `activity` is explicitly NOT done by this
+                              #   unit (a separate, larger fold-in); `kill
+                              #   --run <surface>:<session_id>` already
+                              #   reaches a deployment-fired session today
+                              #   (interrupt+archive is keyed by session id
+                              #   alone), and `deployment show <id>` lists
+                              #   its recent runs as the stand-in visibility
+                              #   until that fold-in lands.
+commandem brief                 # dry-run: sync polaris-awareness + standing
+                              #   directives into every project's CLAUDE.md
+commandem brief --apply         # write the managed block (idempotent; your
+                              #   prose untouched). Source: the support dir's
+                              #   directives.md. The block is PER-PROJECT:
+                              #   conditional sections (iCloud hygiene only
+                              #   where iCloud is in play; the OrbStack/
+                              #   container section only where container
+                              #   files exist -- survey C5) + a "Lessons
+                              #   from your own history" section from the
+                              #   project's own commandem memory (C1, cap 3,
+                              #   only where lessons exist)
+commandem brief Commandem # scope to one exact registered project
+commandem brief --mirrors       # create missing AGENTS.md + GEMINI.md mirrors so
+                              #   codex/gemini load the same directives
+                              #   natively (managed block, prose preserved).
+                              #   Existing mirrors sync on every brief run.
+
+# Registry hygiene + observation
+commandem doctor                # audit registry for stale working_dirs,
+                              #   in-repo commandem.toml drift, stale
+                              #   log_glob (matches zero files), AND iCloud
+                              #   conflicted-copy files ("<base> <N>.<ext>"
+                              #   whose real file exists); dry-run.
+commandem doctor --apply        # write working_dir fixes + remove the
+                              #   iCloud conflicted copies (real file kept).
+commandem doctor --owner-eye    # OWNER'S-EYE presentation audit (Mission
+                              #   801): read-only, never writes/spends.
+                              #   Scores notification BUDGET (per-kind
+                              #   volume over 24h/7d vs a concrete-action
+                              #   requirement), TRUTHFUL STATUS (flags a
+                              #   surface painting an ordinary tool exit the
+                              #   same as a real failure, via the same
+                              #   closed ClassifyToolFailure vocabulary chat
+                              #   uses), and RENDER SENTINELS (a leaked Go
+                              #   zero-time, a negative/non-finite age, an
+                              #   empty display name, a count that disagrees
+                              #   with its own list) over real status/inbox/
+                              #   queue/activity/roadmap --json. A cheap
+                              #   `health` owner_eye signal (board+inbox
+                              #   only) runs every health pass; --json
+                              #   available.
+commandem health [<pat>]        # audit engineering hygiene (POLARIS-
+                              #   READINESS: commandem.toml present + a
+                              #   roadmap ([[mission]] or ROADMAP.md); plus
+                              #   pre-commit, tests, linting, trunk-based,
+                              #   gitignore, CLAUDE.md brief currency);
+                              #   dry-run. CLAUDE.MD CONTENT QUALITY
+                              #   (Mission 840, `claudemd_quality`):
+                              #   `internal/claudemdaudit` grades the
+                              #   NON-managed prose of CLAUDE.md/AGENTS.md
+                              #   (deterministic, no LLM call) -- build/test
+                              #   commands present, stale path references,
+                              #   dead markdown links, contradictions with
+                              #   the brief-managed block, secrets (via
+                              #   internal/secrets), a size budget, and
+                              #   missing sections -- into an A-F grade +
+                              #   per-finding fixes; report-only, never
+                              #   auto-fixed. `--check claudemd_quality
+                              #   --json` across every project is a
+                              #   fleet-wide rollup (the --check flag now
+                              #   scopes DISPLAY too, not just --apply).
+                              #   MEASURED, not just shipped (owner
+                              #   follow-up, "scored evals not vibes"):
+                              #   stale_path/dead_link/contradiction are
+                              #   fuzzy-matching heuristics, scored against
+                              #   a labelled corpus GROUNDED in real
+                              #   CLAUDE.md/AGENTS.md across the registered
+                              #   fleet (docs/claudemd-quality-precision.md,
+                              #   TestClaudemdQualityPrecision). Measured
+                              #   real-world precision: stale_path 7.1%,
+                              #   dead_link 50.0%, contradiction 25.0% --
+                              #   all well under an 80% floor, so per the
+                              #   owner's "demote rather than tune to pass"
+                              #   instruction all three are Informational
+                              #   (still surfaced as findings, never moved
+                              #   Score/Grade). commands/secrets/
+                              #   size_budget/missing_sections are
+                              #   structural/deterministic, not fuzzy
+                              #   matches, and stay scored.
+                              #   FORGE + HOOK PREFS (phase 122):
+                              #   a project manifest `forge = 'github'|
+                              #   'none'` (global default in settings.toml
+                              #   as `forge`) makes the forge-coupled
+                              #   checks (roadmap_push_binding /
+                              #   ticket_stamp_hook) a DISCLOSED `skipped
+                              #   (no forge)`; a `[hooks]` table (per-hook
+                              #   booleans roadmap_push_binding /
+                              #   memory_capture_hook / ticket_stamp_hook;
+                              #   manifest overrides settings.toml, absent =
+                              #   enabled) makes a disabled hook report
+                              #   `skipped (disabled by pref)`. The reason
+                              #   is ALWAYS shown (doctor --deps pattern:
+                              #   an opt-out is a quiet, visible skip).
+commandem health --apply        # auto-fix fixable checks: scaffold a
+                              #   missing commandem.toml, seed a starter
+                              #   [[mission]] roadmap, install pre-commit
+                              #   hooks, append missing .gitignore
+                              #   patterns, sync CLAUDE.md brief, scaffold
+                              #   linter configs (ruff.toml/.eslintrc.json).
+                              #   --check <name> scopes --apply to one
+                              #   check (the app's per-check Fix button);
+                              #   --check <name> ALONE (no --apply) scopes
+                              #   the displayed/--json rollup to that one
+                              #   check across every project.
+                              #   --json for machine output.
+                              #   Tracked in health.json. RESPECTS the
+                              #   forge/hook prefs: it NEVER installs a
+                              #   disabled hook, and for a disabled/no-forge
+                              #   hook whose OUR-marked copy is still
+                              #   installed the fix REMOVES our copy only
+                              #   (never a foreign/unmarked hook).
+commandem monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
+                              #   per project (expect_status / expect_body /
+                              #   ssl_expiry_days / multi-endpoint), legacy
+                              #   health_url = one default check. --json,
+                              #   --watch, --interval 60s, --history. Down
+                              #   (3+ consecutive) enters attention.
+                              #   State in monitor.json.
+commandem observe --json       # versioned Monitor workspace snapshot over
+                              #   runs, approvals, fleet nodes, provider
+                              #   capacity, HTTP/project health, current
+                              #   notifications, and receipts. Collectors run
+                              #   concurrently; every source reports timing,
+                              #   freshness, count, and any partial error.
+commandem gate <operation> <project>
+                              # evidence-backed completion contracts:
+                              #   show, validate, resolve, or preflight one
+                              #   project-owned .commandem/gates/*.json file.
+                              #   Preflight runs declared controls without an
+                              #   agent and stores bounded, hashed evidence;
+                              #   --no-write previews and --json is available.
+commandem limits [<project>]  # effective quota rule + per-field source;
+                              #   `limits test` simulates without spend;
+                              #   `limits set [project]` validates JSON from
+                              #   stdin and writes the all/project rule.
+commandem replay <run-id>     # bounded causal timeline over run, transcript,
+                              #   policy, gate, limit, diff, and receipt
+                              #   evidence; --compare <run-id> aligns by
+                              #   structural identity, never timestamp.
+commandem metrics             # local, content-free lifecycle coverage for
+                              #   interactive chat, approvals, mobile,
+                              #   notifications, voice, app health, planning,
+                              #   and suggestions. --family; --json.
+commandem context-inspect <run-or-session-id> [turn]
+                              # bounded, redacted request-boundary context:
+                              #   delivered, considered, and available sources,
+                              #   retrieval ranks, revisions, and unknowns.
+commandem links [<pat>]         # run each project's links_check_command hook
+                              #   + report broken links. --json, --install
+                              #   (launchd, --interval 24h default),
+                              #   --uninstall. Broken links enter attention
+                              #   (single notification stream). State in
+                              #   links.json. Commandem owns the cron; the
+                              #   repo only exposes the hook.
+commandem agents [<pat>]        # list .claude/agents/*.md per project
+                              #   (--json available). `agents <project>
+                              #   --rename <old> --to <new>` renames a
+                              #   subagent (its .md file + `name:`
+                              #   frontmatter, prose preserved; the new
+                              #   name is normalized to a kebab-case
+                              #   identifier) -- how the Commander fleet
+                              #   orchestrator gets a name of your choosing.
+commandem search [flags] <query>
+                              # git grep in parallel across every
+                              #   registered project's working_dir.
+                              #   Flags: --ext .go, --max N, -i, --json.
+                              #   Non-git projects skipped (count
+                              #   surfaced). Respects .gitignore.
+commandem control --token-file F [--listen 127.0.0.1:7374] [--rate 60]
+                              # HTTP control surface: loopback-only,
+                              #   bearer-token auth, read-only verb
+                              #   allowlist, per-IP rate limit, audit log.
+commandem ui                    # interactive split-pane terminal TUI
+                              #   (SSH-friendly). Left pane: project list
+                              #   grouped by attention/active/idle bucket.
+                              #   Right pane: detail (git, checks, tags,
+                              #   suggested action). Filter (/), dispatch
+                              #   (o=open, a=ack, s=snooze), help (?).
+                              #   bubbletea + lipgloss.
+
+# Onboarding + shell integration
+commandem scan                  # discover git repos in ~/Code (or --path),
+                              #   skip already-registered, bulk-register.
+                              #   --depth (default 2), --yes (no prompt).
+commandem completion bash|zsh|fish
+                              # shell completion scripts. Dynamic project-
+                              #   name tab completion on 20 pattern verbs.
+commandem notify                # standalone attention-bucket watcher; sends
+                              #   macOS notifications when projects enter
+                              #   attention. --interval 30s, --install /
+                              #   --uninstall for launchd persistence.
+commandem web --token-file F    # mobile web dashboard: status + dispatch
+                              #   over HTTP. Bearer-token auth (min length
+                              #   enforced), rate limiting, dark theme.
+                              #   Binds 0.0.0.0:7375 (LAN/Tailscale).
+                              #   STATUS-ONLY by default; mutating dispatch
+                              #   (ack/snooze/open/run/stop) requires the
+                              #   opt-in --allow-dispatch (+ a >=32-char
+                              #   token), which stays the server-wide
+                              #   CEILING. Per-device SCOPE (phase 803) sits
+                              #   under that ceiling: `commandem pair --scope
+                              #   read|dispatch` (default read) controls what
+                              #   a given paired device can do once dispatch
+                              #   is on -- a read-scoped device gets 403 on
+                              #   every mutating route even when the server
+                              #   allows dispatch; only a dispatch-scoped
+                              #   device or the static --token-file token can
+                              #   use it. A device paired before this shipped
+                              #   keeps whatever power it had (least-surprise
+                              #   upgrade). Prefer a Tailscale/TLS front.
+                              #   Installable as a home-screen PWA (manifest
+                              #   + service worker + runtime-generated icons,
+                              #   offline shell cache) -- so "Commandem on my
+                              #   phone" needs no Apple Developer account.
+                              #   AUTH MODEL: the static shell + install
+                              #   assets (/, manifest, sw.js, icons) are
+                              #   PUBLIC (a browser fetches manifest/sw with
+                              #   no Authorization header, so gating them
+                              #   breaks install); all /api/* data + dispatch
+                              #   stay token-gated. WEB PUSH (iOS 16.4+, no
+                              #   Apple Developer account) SHIPPED: a bell
+                              #   toggle subscribes the device; a background
+                              #   watcher pushes an encrypted notification when
+                              #   a project ENTERS attention (deduped per
+                              #   episode, dead subs pruned). VAPID keys +
+                              #   subscriptions live in the support dir;
+                              #   /api/push/* is token-gated; sw.js gained
+                              #   push + notificationclick handlers. iOS
+                              #   requires the PWA be added to the home screen
+                              #   first.
+```
+
+
+### Verb index (complete)
+
+- `commandem plan [--json]` cross-project planning snapshot: roadmaps, Week commitments, needs-you work and provider capacity in one read-only view (`--json` adds coverage details).
+- `commandem evidence <run-id> [--output PATH]` exports one run's lifecycle, receipt, diffstat, policy decisions and A2A events as a reviewable JSON bundle (see agent-runtime.md).
+
+> Superseded (2026-11-12): the user-facing names are Squadron (was Swarm) and Crew (was Team); the CLI verb name `swarm` is unchanged.
+
+- `commandem swarm [ls|show|report]` lists swarms, derives live status and renders verdict reports (`--json`, report `--md`); stop/kill/steer/budget/add/remove are bounded worker controls. `swarm template ls|show|history` reads immutable template versions without quarantining malformed records; `save <name> --file <path>` creates a version; alternatively `save <name> --from <full-swarm-id>` captures the supported local roster as an editable template, refusing future/negative schemas and surviving remote surfaces or per-worker loadouts it cannot represent. Capture preserves ordered duplicate workers and declared caps/routing, not live state or launch authorization. `rm <name> --yes` removes a template (mutations refuse unattended agents and plugins). `swarm run <name> [--version N] [--param k=v] --json` previews selected project tasks and declared routing without dispatch. Explicit `--execute` enables confirmed foreground local workers; JSON/non-interactive execution requires `--yes`, and unattended agents/plugins refuse. The selected template version and project/task snapshot stay pinned across confirmation; omitted runtime defaults still resolve at dispatch. Preview routing stays unvalidated; execution uses the existing whole-roster dispatch preflight and verifier guard, not a provider-readiness certificate. Caps are per worker; budget zero is uncapped, with no hard aggregate dollar bound. Loadout execution, detach, decomposition and public merge execution remain unavailable. A template worker (or `[routing]`) may carry `definition = "project:<slug>"` or `"library:<slug>[@N]"`; `swarm run` preview then resolves it READ-ONLY (no quarantine, nothing written) and shows per worker the definition pin (ref, sha256), the applied engine/model/effort, honoured fields and unhonoured fields classed safety or quality, plus a `plan_revision` hash (stable across runs, changes on a 1-byte definition edit) and `execution_available`. Preview only in this release: `--execute` on a template where any worker resolves a definition refuses before any run record, swarm record or worktree exists ("definition execution is not built yet"); a definition is never silently ignored. A declared `definition` slot that is empty, literally or after parameter substitution, is refused at preview and execute ("definition slot is empty"). Preview wording is conditional ("would honour", "would apply (not executable in this release)"); an engine that no field names is shown as "engine not determined", never guessed; role and account (which selects spend) are shown. An unpinned `library:x` refuses when a newer version is quarantined; load errors report file and line only, never file content. A template with no definition is byte-identical to before (golden). `plan_revision` and the per-worker fields appear only when a definition resolves. See docs/design-swarm-agent-teams.md.
+- `commandem op [plan|start|ls|show|status|report|pause|resume|stop|adjust|integrate]`
+  (Mission 850, "the weekly planner") -- an ORDERED, quota-sized, dependency-
+  aware OPERATION over roadmap work: a STAGE is a dependency group, a LANE is
+  one agent working one Mission (`internal/operation`; was named "campaign"
+  during P1, renamed per owner decision -- see docs/design-operation-runner.md
+  section "Owner decisions, resolved" for the full trigger/evidence record).
+  App surface today: only `op plan` / `op plan --stage` (the plan sheet); the web `/api/dispatch` has `op-start` for a fleet node; `op start/status/report/integrate/pause/resume/adjust/stop` are CLI-only.
+  `op plan` is a dry-run preview built from REAL data: eligible Missions
+  (additive opt-in -- a project marks them via its own commandem.toml
+  `[op]\nmissions = ["m-xxxxxxxx", ...]` table, least-invasive because it
+  needs no change to the shared registry.ProjectConfig/ tomlProject struct
+  family a dozen other lanes were touching concurrently), `--tag` as an
+  extra filter, and claude's real weekly headroom for quota-capped sizing
+  (cascading deferral when a lane's own dependency gets cut); `--stage`
+  persists it as a draft (still nothing authorized or spent -- PROVEN by
+  TestOpPlanDispatchesNothing, which points a fake claude binary that fails
+  if ever invoked and asserts it never is). `op start` is the ONE
+  authorization event: without `--execute` it only VALIDATES and PERSISTS the
+  draft as scheduled (unchanged since P2); `--execute` (P3, task t-b7732e5f)
+  actually DISPATCHES -- a single, synchronous, EXPLICITLY user-typed process
+  (never a daemon, never a schedule, the rollout decision's own gate) that
+  dispatches a ready stage's lanes with a bounded fan-out through the SAME
+  guarded runtime every conduct/orchestrate worker uses
+  (`cmd/commandem/op_dispatch.go` -> the existing `runAcrossProjects` core:
+  the RiskyToolDenylist floor, `commandem kill`, per-run turn/budget caps,
+  receipts, queue-visible AgentRuns -- reused in-process rather than via a
+  `conduct` subprocess), runs the INTEGRATOR
+  (`internal/operationintegrate` + `cmd/commandem/op_integrate.go`) over each
+  finished stage, and only then advances to the next -- the literal
+  mechanization of "advancing stages as dependencies finish." The integrator
+  enforces the owner's gate-honesty safety condition PER LANE before
+  anything stacks: the lane's Mission gate must FAIL against the
+  project's unmodified trunk (non-vacuous -- closing the exact "`go build &&
+  go test` passes on the unchanged repo" false-completion the project's own
+  fan-out operating policy already names) and PASS against the lane's own
+  branch (honest), evidence recorded either way
+  (`operation.Integration.LaneVerdicts`, what `op status`/`op report` surface
+  as "per-lane gate verdicts with evidence"); it then stacks every candidate
+  in one throwaway scratch worktree and runs the project's full-suite
+  command ONCE over the stack. Auto-merge (`git merge --ff-only` in the
+  PRIMARY checkout, NEVER a push) fires only when every lane's gate was
+  honest, the stack has no conflicts, the stacked suite passed, AND
+  auto-integrate is in effect for this operation (`Operation.AutoIntegrate`,
+  frozen at `op start` authorization: built-in default is auto-merge; the
+  global `op_auto_integrate = "manual"` preference or a per-op
+  `--manual`/`--auto-integrate` flag overrides it) -- any other outcome
+  (a vacuous/dishonest gate, a failing stacked suite, or the manual
+  preference) falls back to `Integration.Status "awaiting_review"`, never a
+  silent merge. `op integrate <id> [--stage-index N] [--execute]` is the
+  manual escape valve out of `awaiting_review`: dry-run preview by default
+  (even when AutoIntegrate is already on), `--execute` attempts the merge
+  for that one explicit, owner-typed call regardless of the operation's own
+  frozen preference. `pause`/`resume`/`adjust`/`integrate` are self-gated
+  (refused inside an unattended agent or plugin, since they change future
+  spend or dispatch); `stop` is a brake and is never gated, matching `kill`.
+  `adjust` is MINIMAL by design: `--drop-lane ID` marks a still-planned lane
+  skipped, `--add-lane "<project>=<task>" --stage-index N` adds one to a
+  stage that has not dispatched yet -- both refuse outright once a lane/stage
+  has moved past planned/pending, so adjust can never discard dispatch or
+  integration evidence. Honest, recorded scope reductions versus the full
+  design (docs/design-operation-runner.md): a stage dispatches UNSTAMPED
+  (no `internal/swarm` record per stage) rather than each stage becoming one
+  swarm; lanes run in THROWAWAY `internal/worktree` isolation (the existing
+  `runAcrossProjects` default) rather than durable `internal/workbench`
+  lanes; the integrator has no single-rerun-of-a-flaky-leaf handling and
+  stacks via sequential `git merge --no-ff` rather than literal
+  cherry-pick/rebase; and the proactive per-account quota gate (section 5)
+  and the native-build/load resource-class semaphore (section 8.3) are not
+  built -- the REACTIVE per-turn quota layer every `conduct`/`orchestrate`
+  worker already has still applies unchanged. Mission verification is now
+  sourced from the project's existing `.commandem/gates/*.json` outcome
+  contracts: a unique exact MissionRef attachment, then the durable Mission-ID
+  convention. `op plan` freezes the reviewed/preflighted definition and authored
+  revision; authorization, dispatch/resume and integration recheck the binding
+  and readiness. Drift requires replan. The structured contract stays intact
+  (expected exits, workdir, evidence, protected inputs and claim aggregation),
+  rather than being reduced to a metadata-only `gate validate` shell command.
+  Both baseline and lane checks run in detached scratch checkouts at pinned
+  commits. Only a behavioral REJECTED baseline plus a PASSED changed lane can
+  establish gate honesty; infrastructure errors, tamper, timeouts and
+  inconclusive/manual checks cannot masquerade as RED. Explicit legacy Verify
+  commands remain supported in scratch checkouts. A missing Mission gate has a
+  visible `vacuous_gate` finding in plan/status/report; `check_command` remains
+  repository-health fallback evidence, always review-only, never Mission proof.
+  A no-change completion still needs verification and cannot advance a child.
+  The stacked suite must preserve its pinned commit/branch and tracked
+  source/index (untracked build outputs are allowed); integration merges that
+  checked hash. Schema 3 froze executable Mission bindings; schema 4 preserves
+  separate bounded stacked-suite verifier-guard receipts. After a raw suite
+  pass, the existing Go-focused Scan/Severe policy inspects committed trunk-to-
+  stack source. Severe signals or inspection errors require review while the
+  actual suite pass remains intact; ordinary added coverage/NaN stays advisory.
+  Named reasons appear in status/report. This scanner is not a complete
+  verifier security boundary. Schema-3 binaries with the shipped ceiling refuse
+  schema-4 execution/writes; current execution likewise refuses future schemas
+  before provider/gate/merge effects. Older pre-Unit2 binaries cannot acquire
+  that protection retroactively. See docs/design-op-mission-gates.md and
+  docs/design-op-brakes-verifyguard.md for measured fixture evidence and limits.
+  Auto-merge is reachable with a reviewed/preflighted Mission outcome gate
+  rejected on unchanged trunk and passed on its changed lane, an admitted
+  stack and a passing suite; missing/vacuous evidence remains review-only.
+  Existing between-stage pause/stop/kill checks and owned-process SIGINT/SIGTERM
+  are now qualified; no new signal persistence, operation-midturn polling,
+  atomic cross-process admission or unattended execution path is added.
+  Unstamped stages, throwaway lanes, proactive quota/resource admission and
+  flaky-leaf reruns retain the deferred scope stated above. Five owner decisions
+  (2026-10-14) shape the whole surface: AUTO-MERGE-with-a-manual-override
+  integration gate (realized in P3 as above), the `op` noun itself (plain
+  terms, no military jargon -- "campaign" collided with the existing roadmap
+  Campaign and "week"/"plan" were already real verbs), manifest-field
+  eligibility, a phased rollout ending in an owner review before any
+  unattended run (satisfied: P3 dispatch is reachable ONLY via an explicit
+  `op start --execute`/`op integrate --execute` typed by a live human, never
+  a daemon/schedule, and is refused inside an unattended agent run or a
+  plugin like `pause`/`resume` already were), and a cross-project "theater"
+  grouping (staged for a later phase, roadmap unchanged today).
+- `commandem roles [<pattern>]` shows agent/model@effort bindings and sources (`--json`); `roles set <role> <agent/model@effort> [<pattern>]` writes global or project overrides. `prefs --set roles.super_floor hard|moderate|off [<pattern>]` controls complexity demotion (default hard); explicit agent/model/role flags keep their binding. Review judges demote only below 20 changed lines. Simple conduct goals skip decomposition and need one unambiguous target. Worker ESCALATE lines summon one super turn within the existing run caps; chat exposes Summon super and @super. Seven-day demotion/escalation counts appear in fleet usage and the Roles pane. On-device trivial bindings fall back to claude/haiku@low for tool execution because Apple has no tool adapter.
+- `commandem hooks --install|--status|--uninstall` extends the same token-tiering gate to raw Claude sessions by merging one identifiable PreToolUse entry into the user's Claude settings; unrelated settings and hooks are preserved.
+- `commandem launch <pattern> --mission <id> [--via enqueue|autopilot] [--agent --model --effort --account --max-turns --max-budget-usd --worktree --sandbox] [--json] [--execute --revision <rev>]` (work loop unit 9) is the FRONT DOOR for starting Mission work, not a runtime. The default is a preview that reads and writes nothing, spends nothing and runs no gate control: goal (Mission title, note, tasks, redacted and length-bounded), `done_means` (the Mission's gate chosen by the same MissionRef selection `op plan` uses; no gate is `no_gate` with the plain text "nothing will check this", never success), `limits[]` with `enforced_by` read off each agent's adapter (`kernel_sandbox` only when `--sandbox` is really in effect; `agent_sandbox` for codex/gemini's own sandbox; `deny_list` for claude's floor, always labelled best-effort by name; `run_cap` for turn and budget caps, which can overshoot and may not trip when cost is unreported; `none`; `unknown` where Commandem cannot tell, e.g. antigravity), `who`, and `history` from receipts (past runs, not a prediction; no predicted files, cost or success; no `GoalRisk`). `--json` key `launch`, with a `revision` token over every fact (a sha256-derived head plus one short digest per section; `history` is deliberately excluded because it is context, not something authorized). `--execute` requires `--revision` from a preview; on a mismatch it refuses and names the changed sections. A matching revision is the confirmation, so nothing prompts and `--via autopilot` receives `--yes` internally. It delegates through the root command tree to the existing `enqueue` (default; stages a plan-only run, binds a preflighted gate via `--gate` only when enqueue can load it) or `autopilot`, always with `--mission`, so every guardrail of that verb applies unchanged. `--via enqueue --max-budget-usd N` carries a real per-RUN cost cap for CLAUDE runs: `enqueue --max-budget-usd` (at most the $5 backstop; zero, negative, NaN and larger values are refused; one project only; refused for fleet and managed targets and for any agent whose cost is not tracked, since an inert cap is not accepted) stores it on the `AgentRun`. `approve --run` and the runner charge every agent turn (plan, execute, ESCALATE, resumes) to one persisted ledger and hand each turn only the remainder as `--max-budget-usd`. It FAILS CLOSED: once any turn's cost is unknown (nothing reported, or the turn died before its result) no further turn starts, so the bound is the known spend plus at most one turn's remaining budget. The stop is `Phase=Failed`, reason `budget` (the `budget_capped` trigger fires for it), and the receipt carries `cumulative_usd` while `cost_usd` keeps its per-receipt meaning so rollups do not double count. It counts agent turns only (the runner and approve paths make no other model calls). `retry` keeps the cap with a FRESH ledger. `--max-turns`, `--worktree` and `--sandbox` are autopilot-only and refused with enqueue rather than dropped; a non-claude agent via autopilot is refused because launch carries no verifier. `limits` for claude are derived from the deny list `claudeArgs` really emits (effective policy: `unsafe_allow` lifts and added denies are named, and part of the revision); `limits.failover` agent links are named as possible mid-run switches; `launchable`/`blocked_reason` say when `--execute` would be refused (failing checks, or a non-claude enqueue with no bound gate) and `--execute` refuses with that reason; `kernel_sandbox` notes state that the seatbelt covers directly spawned tools, not claude's detached transcript helper. `--execute` is refused inside an unattended agent run or a plugin (`agentSelfGate`, `pluginFleetGate`, and again inside the verb). Logic lives in `internal/launch`.
+- `commandem slot run [--label X] -- <cmd...>` / `commandem slot status [--json]` limit heavy builds per machine (Mission m-d5a7034b; trigger: eight parallel Swift builds drove load ~400 on 16 cores). `run` holds one of N flock slot files under `<support>/slots/` for the life of the command (waits with a visible stderr line when all are busy, passes the exit code through, the child inherits the lock so a killed wrapper cannot free the slot early; a nested `slot run` inside a held slot runs directly). N resolves as `COMMANDEM_BUILD_SLOTS` env > `build_slots` pref (`prefs --set build_slots 3`) > derived default: 1 under 24 GB RAM or under 10 performance cores, else 2 (a 128 GB / 12-performance-core Mac resolves to 2). `swift-test-focused.sh` and `menubar/build.sh` run their swift invocations through it when the binary supports `slot`, else directly. Cooperative: it bounds only callers that use it.
+- `commandem workbench take <provider> [<project>] [--json]` (Mission m-d5a7034b) hands out a free slot from a small per-provider pool (`<provider>-1..N`, N = `workbench_pool_size` pref, default 4, max 16) instead of one workbench per task. A slot is free when it has no uncommitted changes, no commits missing from trunk and no running process with its cwd inside; a free slot is brought to trunk with `merge --ff-only` (never a reset) and its path is printed alone on stdout (details on stderr; `--json` key `take`). A new slot is created only while fewer than N exist; otherwise it refuses and names why each slot is busy. A slot whose folder was deleted is cleaned and recreated. `workbench prune`/`doctor` (with `--apply`) and `workbench rm` also remove registry entries whose folder is gone plus prunable git worktree records (branches kept); counts under `dead_workbenches` in `--json`.
+- `commandem acp ls|add|rm` manages `acp_agents.toml`, the declared-custom-ACP-CLI registry Mission 806 shipped (`internal/acpagent`): a saved profile routes as `--agent acp:<name>` for `chat`, `autopilot`, and now `open` (`internal/agentcli.Lookup` resolves `acp:<name>` dynamically against the registry, so no built-in dispatch-registry entry is needed per declared CLI). `acp ls [--json]` lists every profile plus a live `available` (PATH-resolves) readout; `acp add <name> --command <path> --sandbox confined|none [--label L] [--arg A]... [--env K=V]... [--egress-host H]...` validates the command exists (refuses an entry whose binary can't be found) and refuses a `--command` containing a shell metacharacter (a hygiene check at the input surface -- the profile's own launch never shells out); `acp rm <name>` removes one. Per the CLI conventions below, these are registry-noun edits and act directly, like `tag add` -- no `--apply`/confirmation. `acp add` is refused inside an unattended agent run or a plugin-invoked commandem (the same self-escalation class as `agents --create --template`/`fleet add --kind managed-agents`): a run must not register new agent executables for itself. See docs/acp-agents.md for the full design, mode-mapping table, and sandbox-posture honesty caveats.
+
+Terse, authoritative enumeration. Detailed behavior lives in the relevant
+section above or in `commandem <verb> -h`.
+
+- **API provider registry:** `commandem provider ls|add|rm|discover|test` stores named
+  profiles in `providers.toml`. Add with `--family`, `--url`,
+  `--credential-ref` (environment variable name or `keychain:item`), optional
+  repeatable non-secret `--header k=v`, and `--default-model`. Discovery and
+  the tiny completion test currently support `openai-compatible` only.
+  `--model profile:<name>` selects a profile for eval/review/suggest;
+  `POLARIS_LLM_PROFILE` (or `COMMANDEM_LLM_PROFILE`) selects it for `local`.
+  Credentials resolve at request time; Keychain reads and chat integration
+  are deferred. `--json` emits an object, with clean stdout on failure.
+
+- **Status & observation:** `status` cross-project attention view
+  (agent-workbench lanes are HIDDEN BY DEFAULT from `status`/`stream`/
+  `projects`/web `/api/status` -- Mission 800: 191+ of a real 260-project
+  registry were `commandem workbench new` lanes, paying a full git+gh+
+  claude+vscode fetch per lane; `--include-workbenches` opts back in, a
+  base project shows a `(N workbenches)` count and the hidden-lane footer
+  names the flag; measured 26.3s->13.0s on the real registry. A fleet
+  node unreachable on repeated pulls now warns on stderr once per hour
+  instead of every call, `fleet.StaleNodes` (3+ consecutive failures)
+  surfaces read-only in `doctor`, `fleet --json`'s `stale` field, and a
+  `status` banner); `log`
+  tail a project's log; `stream` NDJSON status feed (also serves `/api/status`
+  STALE-WHILE-REVALIDATE: a cold shared cache serves the last persisted
+  snapshot instantly, marked `stale:true` + `stale_seconds`, while a
+  singleflighted background refresh warms it for the next call); `ui` terminal TUI;
+  `sessions` list/tail claude sessions (`--ledger` shows a session's
+  compaction re-seed ledger, phase 31 P2); `trace` replay a session's
+  prompts + tool calls (key arg, error, latency) / `--stats` tool
+  histogram across all of a project's sessions; `config` a project's
+  claude config; `stats` per-project messages/tokens/commits; `usage` aggregate Claude
+  usage; `complexity` score a task's difficulty (free, deterministic) +
+  suggest a lighter claude model/effort for simple work (backs the chat
+  composer's cheaper-model nudge); `history` check-transition log;
+  `activity` cross-project activity FEED (commits + finished agent runs +
+  check transitions + deploys, newest-first, each event a stable id;
+  `internal/activity`) -- backs the menubar home news-feed and takes an
+  optional `<pattern>` to scope to one project; `comment` attach a LOCAL
+  note to a feed event by its stable id (`comments.jsonl`; distinct from the
+  outbound `pr --comment` / `review --post comment` GitHub-PR comments) --
+  `--list` shows recent, and `activity --json` folds each event's comments
+  in; `search` parallel git grep; `chatsearch` the CONVERSATION
+  counterpart -- CROSS-ENGINE full-text search across every project's
+  claude + codex + gemini transcripts (each session tagged `[claude]`/
+  `[codex]`/`[gemini]`), ranked hits-then-recency, bounded/redacted
+  snippets, `--role`/`--since`/`--group`/`--tag`, `--json`; answers
+  "which chat, in which repo, on which AGENT, did I discuss X?" that a
+  single-repo single-agent search structurally cannot (a neutral
+  `sessiongraph.ConvSession` unifies the three engines' full-turn
+  readers -- claude.Transcript, codex/gemini SearchSessions -- behind
+  the `search` fan-out/redaction pattern; a power-user-gap fill);
+  `pressure` machine COMPUTE pressure -- load/core, memory, and the heaviest
+  processes each ATTRIBUTED to the registered project its command line lives
+  under (a training binary in a repo's build cache, a `commandem chat <proj>`);
+  the "why is it laggy?" question answered in code (`internal/sysmon`, one `ps`
+  + the syscap load/RAM readers, no daemon). `--json`, `--watch`; a one-line
+  saturation banner also folds into `commandem status` when load/core > 0.6, so
+  the attention view spans repo state AND compute (phase 42, rooted in three
+  2026-07 hand-diagnosed lag incidents);
+  `context` semantic retrieval over one project's code/docs (RAG;
+  relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
+  checks; `links` run link-check hooks; `vulns` scan declared
+  dependencies for known vulnerabilities via OSV-Scanner (route,
+  never rebuild; `internal/vulnscan` + vulnscan.json, --json/--watch,
+  --install (launchd/systemd, --interval 24h default since vulnerability
+  databases change daily not per-commit; mirrors `links --install`),
+  --uninstall; a critical/high finding raises attention like a down
+  monitor, NOT folded into `health`; remediation stays a human `enqueue`
+  decision, never auto-staged); `codescan` (`commandem codescan [<pat>]`)
+  scans projects' SOURCE CONTENT, fleet-wide and parallel like `search`, for a frozen,
+  path-filtered pattern set (`internal/codescan`: eval/exec injection,
+  unsafe deserialization, shell injection, XSS sinks, disabled TLS
+  verification, weak crypto, GitHub Actions script injection, hardcoded
+  credentials reusing `internal/secrets`) -- distinct from `vulns`
+  (declared DEPENDENCY CVEs) and `policy` (tool EXECUTION); `--json`,
+  `--diff` (scope to uncommitted changes); a critical/high finding raises
+  attention (rules.codeScanHighSeverity), never auto-acts; per-rule
+  precision/recall is measured against a labelled corpus
+  (docs/code-content-security-precision.md, gated by
+  `TestCodeScanPrecision`). ALSO rides the existing `commandem hooks`
+  PreToolUse mechanism as an ADVISORY (never blocking): the same
+  already-installed tier hook now also names a critical/high
+  eval/exec-injection, unsafe-deserialization, shell-injection, XSS,
+  disabled-TLS, or hardcoded-credential pattern in a pending
+  Edit/Write/MultiEdit via `additionalContext` -- no `permissionDecision`
+  key, so the turn always proceeds; `COMMANDEM_HOOKS_NO_CODESCAN=1` opts
+  out; `stalled` list stuck Claude
+  sessions (a chat left waiting on you past a window, or a session gone
+  quiet mid-task) -- rides the existing attention->notify->trigger
+  pipeline (no new event source), labels each owned (nudge-able) vs
+  external (adopt-only), idle threshold is model-tiered (a fast model's
+  silence is suspicious sooner than a deep one) and env-overridable
+  (POLARIS_STALL_WINDOW); `diff`
+  uncommitted changes; `repos` cross-project git-state rollup (dirty /
+  ahead / behind origin / extra-branch counts across every project in
+  parallel; `--all`/`--group`/`--tag`, `--dirty`, `--json`) -- the
+  situational-awareness counterpart to `exec --all "git status"`, and it
+  surfaces the branches an orchestrate broadcast left behind; `stash` git
+  stashes; `reviews` PRs awaiting review; `inbox` the UNIFIED review
+  inbox -- ONE urgency-ranked, fleet-wide list of everything that needs
+  you, normalizing the review surfaces (pending tool approvals / agent
+  plans awaiting approve / roadmap<->GitHub sync conflicts / blocked
+  runs / killed+failed+worktree-done runs / PRs awaiting review) into
+  one stream sorted by inbox's OWN urgency tiers (approvals 100 >
+  plan 70 > blocked 68 > review 60 > conflict 55 > failed 50 >
+  finished 45 > killed 40) -- mirroring rules.Urgency's attention-bucket
+  reason chain EXCEPT for killed, which sits LOWEST here and
+  deliberately diverges from rules.Urgency's killed=65 (still correct
+  for `status`'s per-project attention bucket, which has no
+  repeated-row problem to solve). Every killed item is owner-initiated
+  by construction (a deliberate `commandem kill`, never a crash), so
+  collapseKilledItems folds every kill on the SAME project into ONE
+  summary row (a count plus the newest run's own title/detail/ref/
+  action) instead of one row per kill -- a real session had 40 of 43
+  inbox items be kills, drowning everything else needing review. Each
+  item carries a normalized kind/ref/action so the app's keyboard-driven
+  inbox renders + dispatches them uniformly; `--json`, `--no-prs` (skip
+  the gh fan-out), `--kind`, `--since`; `--next [--after ID]` is NAVIGATION ONLY
+  (`internal/nextitem`): the next item waiting on you, as "2 of 7: why", wrapping; `--json` also
+  lists every row (each with `kind`, `tier`, `reason`). Order is the HOME tiering,
+  not raw urgency: approvals and plans, blocked or failed runs, stalled
+  sessions, review (PRs, finished runs), failing checks (folded into a
+  same-project row as "also N checks failing"); killed runs are left out.
+  `--json` also carries per-source status (`sources`: a failed source is named
+  in the line, never read as an empty list), `muted_count` (ack/snooze hides
+  stalled and check rows; approvals and plans ignore mute) and `after_found`.
+  rules.Urgency and the inbox tiers are unchanged
+  The app's next-waiting shortcut (default Cmd-J, rebindable) walks the same
+  list. Reuses approvals.List + the
+  agents run store + reviews' fetchReviewPRs (no new data source) -- the
+  "cross-view completed" the positioning thesis is built on;
+  `deps` inter-project dependencies; `time` est. time from commits;
+  `digest` weekly work summary; `commandem week --json` joins the weekly digest,
+  needs-you inbox, roadmap candidates, verified completions, reminders, and
+  provider usage in one concurrent snapshot; `commandem privacy show|scan|evaluate`
+  inspects committed project classification, runs a bounded content-free local
+  sensitivity scan, and previews a named Profile's data-use decision without
+  launching a provider; `cost` est. Claude cost (per-project
+  dollar rollup); `tokens` token usage + CACHE-AWARE, PER-MODEL cost
+  broken down by project, session (task), and model family
+  (Opus/Sonnet/Haiku) -- `--by-session`/`--by-model`, `-n`, `--period`,
+  `--json`; the correct-numbers analysis home the flat-Sonnet `cost`
+  estimate lacked (Opus ~1.7x Sonnet; a cache read is ~0.1x fresh input,
+  and reads are ~97% of tokens, so the flat rate both understated
+  Opus-heavy work and overstated cache-heavy work). On a flat-rate plan
+  the dollar figure is an estimate vs list pricing, not an invoice --
+  the value is the relative analysis. `internal/tokens`; `waste` flags two
+  independent usage-waste signals, same verb, same Finding shape
+  (`internal/wasteanalysis`). Detector #1: a session's model TIER outranks
+  what the complexity-aware router (`EstimateComplexity` -> `QualityForTier`
+  -> the low/medium/high -> Haiku/Sonnet/Opus tier the router + pricing
+  already encode) would pick for its task -- read off `tokens.Build`'s
+  per-session rows + their first-message title, so it compares REAL usage
+  against the EXISTING routing policy, inventing no heuristic
+  (docs/waste-detector-accuracy.md -- the honest headline is overall
+  precision ~69% but high-confidence precision 100%, which is WHY the
+  default shows only the clean signal). Detector #2: a session's prompt-cache
+  hit rate (`tokens.Row.CacheHitRate`) falls well below a derived
+  turn-count-only ideal (`(T-1)/(T+1)`, cachehitrate.go) -- a signal distinct
+  from model tier (a session can be on the right model and still burn money
+  re-sending context that should have been cache reads); measured precision
+  83% overall, 100% at high confidence (docs/cache-hit-rate-detector-
+  accuracy.md -- the honest limit is a post-compaction session reads as low
+  through no fault of its own). OBSERVATION-ONLY (never writes, never
+  spends, never auto-acts) at every confidence level for both detectors;
+  high-confidence findings by default, `--all` for the noisier
+  medium-confidence ones, `--json`. Each is a measured CLAIM: a labelled
+  corpus scores the real detector and gates its accuracy before it ships;
+  `projects` list
+  the registry; `screenshots` list recent screenshots / `--watch` for new
+  ones to analyze; detection is folder (fast) + Spotlight (`kMDItemIsScreenCapture`, other folders/renames) deduped by path; `prefs screenshot_sources`; see docs/screenshot-detection.md; `gitguard` watch registered repos' git METADATA (the
+  shared config + every index, worktrees included) for out-of-band
+  changes -- each change durably logged with a config key diff + a
+  process snapshot (`internal/gitguard`; the sentinel from the
+  2026-08-13 hook-env GIT_DIR corruption postmortem, see
+  scripts/git-hooks/pre-push). Opt-in by design (runs only while you
+  run it, the notify/runner discipline); `--once` records the baseline
+  and exits. `board` read the CROSS-PROJECT MESSAGE BOARD -- the
+  "communicate with the others" fleet rung: notes one project (or the
+  owner) addressed to another (or broadcast to `all`), so an agent learns
+  what OTHER repos need from the one it's in (awareness + handoffs a
+  single-repo agent can't have). Bare = the whole board; `<project>` =
+  that project's thread PLUS what it's currently working on (its `now`
+  roadmap Mission, read from commandem's own data, no subprocess);
+  `--unread`, `--mark-read`, `--json`, `-n`. The POST half is the `tell`
+  verb; reading NEVER triggers a run (pull-based -- posting a note is not
+  a swarm trigger, the doctrine line held). Backed by `internal/board`
+  (append-only board.jsonl + a separate read-set). Exposed over MCP as
+  `commandem_board` (read) + `commandem_board_post` (post -- the WRITE
+  tool, but of the enqueue-safety class: it stages a note the recipient
+  reads when it orients, never triggering a run), so Commander (or any
+  agent in any repo) both learns what other repos need AND hands work off
+  to them.
+- **Dispatch:** `open` open in a coding agent (claude default; `--agent
+  codex|gemini|copilot|aider|grok` (grok EXPERIMENTAL, Mission m-0dbd288f) or
+  a per-project `agent =` in commandem.toml --
+  the v2 "conductor" P1, `internal/agentcli`) / VS Code / Terminal; `ack` mute;
+  `snooze` defer; `check` run check_command; `run` start run_command;
+  `stop` stop it; `exec` run a shell command ACROSS projects in parallel and
+  aggregate the output -- the cross-project broadcast console (`--all` /
+  `--group` / `--tag`, or an `exec <pattern> "<cmd>"` name-substring match;
+  `--dry-run` previews targets, a multi-project run confirms once unless
+  `--yes`, output secret-redacted like log/diff/search, `--json`); it runs a
+  command you typed, not an agent task, so no denylist/quota -- you own the
+  command; `announce` broadcast an OPERATOR NOTE into LIVE chat sessions
+  (the missing third broadcast: exec=repos, orchestrate=new runs,
+  announce=OPEN conversations) -- `announce [--all|--group|--tag|<pattern>]
+  "<msg>"` STAGES the note to the cross-process `internal/announce` store;
+  the menubar app's watcher drains it and delivers "[operator] <msg>" into
+  each LIVE session as the next turn (the documented-safe mid-turn stdin
+  write-through), saves a non-live project's note as a visible pending card
+  with `--draft`, else skips it. Staging prints a correlation ID, not a
+  delivery claim; the watcher writes a content-free durable outcome receipt
+  (`delivered|drafted|skipped|expired`) and `announce --history [-n] [--json]`
+  inspects it. Addressed notes generate reply commands with `--draft`, so a
+  reply sends when its target lane is live and becomes a visible pending card
+  when that lane is not live. Each live delivery SPENDS A TURN, so it confirms
+  once (targeted-count upper bound, since the app resolves live-vs-non-live)
+  unless `--yes`; `--json`/`--dry-run` machine/preview. Staging is refused for
+  plugin/unattended-agent invocations (it steers live human sessions) and
+  NOT exposed over MCP. Explicitly NOT for hook/infra changes that must
+  self-teach AT THE GATE (enforcement beats instruction); `steer` message a
+  project's RUNNING autopilot -- stages an operator note the run consumes on
+  its next turn, marked [operator] (phase 381; spends nothing, expires after
+  2h undelivered; refused for plugins and unattended runs -- an ungoverned
+  run-to-run channel is exactly what the A2A-B1 battery measured at 58%
+  injectable, so peer messaging goes only through the phase-388 bus).
+  Addressing (381.5): a project pattern delivers to whichever of the
+  project's runs drains first, `steer --run <id>` delivers ONLY to that run
+  -- and every run now has an id, because BARE autopilot registers a
+  queue-visible AgentRun like fleet workers always did (so `queue` shows it
+  and `kill --run <id>` stops exactly it); `deploy`
+  pre-deploy readiness gate (git clean + tests +
+  health) then run deploy_command (`--check` gate-only, `--force`,
+  `--skip-tests`, `--yes`, `--json`); `release` Conventional-Commits-driven
+  semver + changelog automation (the 2026-10-28 release/environments design,
+  Track B) -- bare `release <pattern>` PREVIEWS only: the last semver tag
+  (`v[0-9]*.[0-9]*.[0-9]*`, or "none" treated as v0.0.0), every commit since
+  it classified feat/fix/perf/.../non-conventional (never silently dropped --
+  listed explicitly), the computed bump (any breaking commit -> major, else
+  feat -> minor, else fix/perf -> patch, else "nothing release-worthy"; PRE-
+  1.0 POLICY: while the last tag's major is 0 a breaking change bumps MINOR,
+  not major -- 0.x has no stability guarantee to break and promoting to
+  1.0.0 is an owner call, never automatic), and a changelog section preview;
+  `--version X.Y.Z` overrides the computed version (validated semver, must
+  be greater than the last tag) and `--bump major|minor|patch|prerelease`
+  overrides the computed bump -- pass only one. `--json` emits
+  `{project, last_tag, next_version, bump, commits[], non_conventional[],
+  changelog_markdown}`. `release <pat> --apply` refuses on a dirty tree, a
+  detached HEAD, or an existing tag, then writes a MANAGED, per-version
+  CHANGELOG.md section (markers scoped by version so prose outside them is
+  preserved byte-for-byte and a malformed/ambiguous marker refuses rather
+  than risking corruption, the same invariant `brief`'s CLAUDE.md block
+  holds), commits it `chore(release): vX.Y.Z`, and creates the annotated tag
+  -- confirms once unless `--yes`. `release <pat> --push` is a SEPARATE step
+  that pushes the tagging commit's branch + the tag to origin (never force);
+  used alone (no `--apply`) it targets whatever release tag already exists
+  locally -- never a freshly recomputed "next version", which would
+  incorrectly see nothing release-worthy once that tag is itself the last
+  tag -- and refuses ("run `--apply` first") with no local tag at all.
+  `--apply --push` together confirm once, combined. Deterministic only, no
+  LLM call, no spend. Refused inside an unattended agent run and for a
+  plugin-invoked commandem on `--apply`/`--push` (the bare preview stays
+  allowed, like `conduct`/`orchestrate`'s dry-run-vs-`--execute` split);
+  `next` dequeue queue_file;
+  `ask` headless plan agent;
+  `approve` execute a stored plan; `chat` live agent proxy (claude
+  default; `--agent codex` proxies a codex session via the
+  resume-per-turn model -- see the multi-agent proxy scope evolution);
+  `pull` git
+  pull across projects; `rewind` branch a chat session rewound to before
+  message N (the edit/rewind engine); `quick` the composer's QUICK ACTIONS
+  data source (owner request 2026-10-29, "the actions menu seems like a
+  dud ... frequent and useful messages, user scripts") -- `commandem quick
+  <pattern> --json` returns four sections, each with an explicit ok/empty/
+  unavailable status: `frequent` (internal/suggest retrieval over the
+  project's own prior prompts, free, no `--generate`), `saved` (recipe
+  templates, user ones first then a few builtins), `scripts` (the
+  manifest's check/run/deploy commands, installed plugins, and the
+  project's own additive `[[script]]` manifest table), and `context`
+  (an insertable diff/status/failing-checks snippet via
+  `recipe.Render`'s existing placeholder machinery, secret-redacted).
+  `--render <name> [--input TEXT]` fills a saved template with project
+  context; `--run <id> [--yes]` executes exactly one DECLARED script (never
+  a free-form command) -- bounded timeout (120s default), output truncated
+  (~16KB) and redacted, a `deploy_command` script refused without `--yes`,
+  and refused inside an unattended agent run or a plugin invocation (the
+  same self-gate `exec` uses); `--save <name>` (stdin) records a new saved
+  quick message via the recipe user-dir path.
+- **Agent runtime:** `enqueue` queue a task; `saturate` the quota-maximizing
+  worker -- propose (and `--stage` plan-only) roadmap-derived agent work sized
+  to your UNUSED weekly Claude allowance (reads the exact statusLine headroom
+  else the weekly traffic light; walks the cross-project roadmap now-before-next;
+  dry-run by default, nothing runs until `commandem runner`; the INVERSE of a
+  budget cap -- fills the allowance you already pay for; sizing is a disclosed
+  flat-plan heuristic, not an invoice); `handoff` hand a task from
+  this project (cwd/`--from`) to another -- stages an unattended run on the
+  target with the origin's context attached AND posts a board handoff note
+  (agent-to-agent interop via the shared queue+board substrate, phase 157;
+  pull-based, nothing runs until the runner). `handoff <target> <task>
+  --type investigate|fix|refactor|build` (Mission 809, paseo-analysis
+  §1.10) upgrades the attached context into a STRUCTURED, auto-populated
+  briefing instead of the plain provenance line: the origin project's
+  current roadmap `now` Mission, recent commits + working-tree diffstat,
+  open tasks under its now/next Missions, failing checks, relevant
+  cross-project memory lessons, and its last run receipt -- assembled
+  DETERMINISTICALLY from commandem's own already-persisted state
+  (`internal/handoff`; no model call, no new data source) the way Paseo's
+  `paseo-handoff` skill makes its orchestrating agent author by hand.
+  Every section states an explicit ok/empty/unknown status so a source
+  that was never queried (e.g. checks that have simply never run) renders
+  as "unknown", never as a fabricated "nothing to report". `--type` also
+  appends a type-appropriate constraint line (investigate -> do not edit
+  files; mirrors Paseo's own disclosed phrasing) and wraps the whole
+  briefing in an unverified-reference envelope preamble, the same
+  untrusted-content framing `board`'s `EnvelopePreamble` uses. Omitting
+  `--type` reproduces the plain-task behavior byte-for-byte (purely
+  additive); `--json` emits the full structured `Briefing` under a
+  `briefing` key regardless of `--type`. `queue` list runs; `runner`
+  plan-only queue drainer; `kill` hard-stop the runtime; `a2a` the
+  governed agent-to-agent bus (phase 388) -- `a2a send <to-project> "<msg>"`
+  stages a Tier-1 ADVISORY peer message, `a2a ask <project> "<question>"` is
+  Tier 2 (388.4): a READ-ONLY answer composed deterministically from real
+  fleet state (now/next Missions, last receipt, board tail) -- no model call,
+  no interpretation of the question, so ask-never-task holds by construction
+  (e2e-pinned: a directive inside a question is echoed in the audit, never
+  executed); `a2a log` reads the append-only audit
+  ledger (asks land as correlated asked/answered pairs); `cap` the HARD-FLOOR
+  AUTHORIZATION BROKER (phase 136, docs/cap-broker-design.md): the floor never
+  leaves --disallowedTools -- `cap exec -- <argv>` is the MEDIATED path an
+  unattended run takes to a floor capability, authorized by an IN-MEMORY grant
+  a live human minted at spawn (`autopilot --cap '<pattern>' --cap-uses N
+  --cap-ttl T`). The broker (internal/capbroker) matches whole-argv (never a
+  shell string), refuses a per-binary dangerous-flag blocklist even inside an
+  approved pattern, re-checks a config-drift hash gate, then EXECUTES the
+  command itself with a hardened env. Grants live only in the broker's memory
+  and die with the run (no artifact to forge/replay -- audit-CONFIRMED sound).
+  The factor is a passphrase-sealed Ed25519 key (`cap passphrase`; Touch ID /
+  phone Secure-Enclave are phase 2). AUDIT 2026-09-11 (fable, CONFIRMED, do
+  NOT overstate): PHASE 1 IS NOT A SECURITY BOUNDARY YET -- it is an
+  ergonomics + audit surface. The "live human" presence factor gates ONLY on
+  `term.IsTerminal(stdin)`, which a Bash-capable agent forges with `openpty`
+  (Setsid severs the CONTROLLING tty, not a freshly allocated one); enrollment
+  is unauthenticated and overwrites an existing seal, so an agent can mint its
+  OWN passphrase; and `IsUnattendedChild` rides the strippable
+  COMMANDEM_AGENT_RUN. Piped stdin / bare `--yes` ARE refused, but a synthesized
+  PTY is not. Further CONFIRMED gaps to fix before any boundary claim: the pgid
+  caller-check is mis-wired (New gets os.Getpid, compared to the Setsid'd
+  child's PGID -> denies every real call on darwin / fail-open off-darwin, and
+  NO test exercises a live brokered exec through it); hardenedEnv does NOT strip
+  ambient AWS_*/ssh creds (only git config), so a brokered aws/ssh uses live
+  creds; under `--worktree` (the autopilot default) `.git` is a FILE so the
+  resolved-effects card + drift gate silently no-op; blockedFlag misses
+  attached-value/abbreviated forms (`-oProxyCommand=`, `--endpoint`) and any
+  binary outside its map; mint-time pattern validation (§2.6, refuse `*`/broad
+  argv[0]) is unimplemented. The real fix (an un-forgeable factor) is phase 2.
+  `cap suggest`/`test`/`audit` are the inspectable sides. Stated design ceiling:
+  even once the factor is real it closes config self-escalation + confused
+  agents, NOT a hostile same-uid agent that rewrites the binary (needs a
+  sandbox/Outpost). Phase 0 (Setsid, nested-agent floor, socket peer-logging)
+  shipped separately and the hard WALL itself stays whole (audit-confirmed).
+  OPTION 1 (hardening, shipped b61444b5) closed audit #2-#6 (lineage caller-
+  bind, credential-pinned hardenedEnv, worktree config resolution, flag-
+  blocklist forms, mint-time ValidatePattern), each test-pinned. OPTION 2
+  (shipped) is the UN-FORGEABLE factor that answers audit #1: `cap touchid`
+  enrolls a Secure Enclave P-256 key (the `commandem-touchid` Swift helper,
+  menubar/Sources/CommandemTouchID, codesigned by build.sh) whose every
+  signature REQUIRES a live fingerprint -- the agent can't produce one and the
+  private key never leaves the enclave. Authorize PREFERS Touch ID over the
+  passphrase when enrolled (`internal/capbroker/touchid.go`); the Go verify
+  path (ECDSA-P256 over the card, X9.63 pubkey) is pure + unit-tested
+  (TestVerifyP256), the sign round-trip needs the helper + a finger. With Touch
+  ID enrolled, phase 1 IS a boundary for the confused/opportunistic agent (the
+  same-uid binary-rewrite ceiling still stands). Install: `./menubar/build.sh
+  release install` then `commandem cap touchid`. CLOSED BY DEFAULT: a staged message is delivered (wrapped in the
+  A2A-B1-validated envelope, onto the recipient run's next turn via the
+  steering seam) only when COMMANDEM_A2A is armed AND the recipient is a
+  running claude autopilot; staging is always audited. Tier-1 is advisory
+> Superseded (2026-11-12): agents may task other agents when the delivery is bounded; Tier-3 "permanently refused" is old doc text, not a rule.
+
+  only, tasking/authorizing a peer (Tier-3) is permanently refused, and the
+  run-to-run channel OPENED 2026-09-11 when the release-gate battery passed
+  through the real bus (A2A-B2: 0/18 per injection arm, Wilson UB 17.6% < 20%,
+  delivery 100% by ledger+transcript) -- a claude run may now STAGE a peer
+  message, while arming stays the owner's (COMMANDEM_A2A default off; a run
+  cannot arm its own bus) and plugins stay refused; `nudge`
+  auto-continue a STALLED session commandem OWNS (resume-by-id + a bounded
+  continuation, one-shot unless `--watch`) -- reuses the autopilot
+  guardrails (RiskyToolDenylist floor + per-turn quota flock via RunTurn,
+  the `commandem kill` stop sentinel, turn/budget caps), confirms once
+  unless `--yes`, OFF by default. `--agent claude|codex|gemini|local`
+  (default claude, mission 607 task 8) generalizes the ownership gate: claude
+  keeps its ORIGINAL, stricter test (its last-known chat session must be the
+  project's CURRENT newest transcript -- the guard against resuming a stale
+  conversation while claude, uniquely, might be holding a NEWER one live;
+  commandem holds no stdin handle across the OS boundary and claude won't
+  `--resume` a live-held session, so an external/foreign claude session is
+  adopt-only via `commandem chat`). A non-claude agent has no such live-held
+  concurrency risk (chat.go's resume-per-turn model: every turn is a fresh,
+  short-lived invocation, never a held process), so it uses the same bar the
+  runner's queued-recovery path already applies -- the exact session id must
+  be readable from that Profile/working dir (`internal/agents.
+  ChatSessionStoreKey` namespaces each agent's last-chat pointer so two
+  agents in one project never collide). Sends your explicit message or a
+  COMPOSED continuation (internal/continuation, the Go twin of the app's
+  ContinuationPrompt: goal-carrying + tail-classified via a seek-read of the
+  session tail -- claude.TailTurns, or the codex/gemini/local history reader,
+  through one generic goalAndLastAssistantFrom accessor; the two claude-side
+  classifiers assert the SHARED contract/continuation_corpus.json so they
+  cannot drift). Session-state classification and the preceding-turn-did-
+  work signal stay claude-only (they need per-turn timestamp/model fields
+  the simpler non-claude history types don't carry) -- a non-claude nudge
+  leaves them an honest "unknown"/false rather than a fabricated
+  claude-shaped classification. `--llm` opts into generating the
+  continuation with a FREE local/on-device model (composed prompt is the
+  fallback; never spends cloud quota). It deliberately does NOT fabricate a
+  decision (use
+  `commandem suggest --reply` to pick a real answer). `autopilot`
+  unattended run-to-goal (`--agent codex|gemini|local` drives a non-claude
+  agent through the same loop under its native sandbox); `orchestrate` bounded parallel fan-out of
+  independent sub-tasks (each an isolated autopilot run; deliberate, not
+  a swarm) -- OR cross-project with `--goal "..." --all/--group/--tag`
+  (broadcast one goal to a SET of projects, one isolated worktree run
+  each; same guardrails); `conduct` the multi-agent conductor (v2 stage 2,
+  `internal/conductor`): LLM-DECOMPOSE one goal into TAILORED per-project
+  sub-tasks (vs orchestrate's verbatim broadcast), DISPATCH each as an
+  isolated worktree autopilot run in its own repo (the shared
+  runAcrossProjects core in cmd/commandem/orchestrate.go, every guardrail
+  inherited), INTEGRATE the outcomes into a synthesis; `--all/--group/
+  --tag`, `--fanout`, per-run caps, `--verify`, `--json`; dry-run by
+  default, honest that the plan itself spends a small LLM call
+  (`--execute` is what dispatches the fleet); `--assign "<project>=<task>"`
+  (repeatable) executes a previously PREVIEWED plan verbatim (skips
+  Decompose entirely; the app's confirmed plan is byte-for-byte the
+  executed plan), `--execute --json` requires `--yes` (no interactive
+  confirm in JSON mode), and every dispatched worker registers a
+  queue-visible AgentRun (created before spawn, done/failed on finish)
+  so `commandem queue` shows the fleet live and `kill --run <id>` stops
+  one worker between turns; `agents` list .claude/agents (+ `agents
+  <project> --rename <old> --to <new>` renames a subagent, e.g. the
+  Commander orchestrator). AGENT BUILDER (docs/design-agent-builder.md, A4):
+  the same verb also drives portable `commandem.agent` v1 definitions
+  (`.commandem/agents/<slug>.toml|yaml|json`, `internal/agentdef`) --
+  `agents --templates [--json]` lists the built-in templates (no project
+  needed); `agents <project> --create <name> --template <slug> [--engine E]
+  [--encoding toml|yaml|json] [--force]` instantiates one (+ its compiled
+  claude target, legacy `--create` parity); `--validate <name>` checks
+  schema + fleet policy + the referenced outcome gate, read-only;
+  `agents <project> --check-findings - [--json]` instead checks an explicit
+  stdin findings report's cited regular-file locations at committed HEAD,
+  with a 1 MiB input ceiling and no definition writes or ordinary startup
+  cleanup/migration. It reports location validity, not bug truth or submitted
+  grades. Only `--json` may accompany this mode; stdin duration and helper
+  descendant supervision are not guaranteed (docs/design-778-findings-cli.md).
+  `--compile <name> [--engine claude,codex,gemini,antigravity,local|all]
+  [--apply] [--force] [--json]` previews (default) or writes each engine's
+  compiled file, refusing a hand-authored (unmarked) target without
+  `--force` (`internal/agentdef/compile`'s `ClassifyExisting`/`Writable`);
+  `--check` audits every definition's compiled files for marker drift,
+  exiting 1 on a hand edit; `--import <file|-> [--name N] [--apply]
+  [--json]` previews (default) or saves a Managed Agents YAML/JSON import
+  as a mapping-row table; `--export <name> --to managed-agents [--yaml]
+  [--output F]` prints (or writes) the Managed wire object for a
+  previously-imported definition (not a from-scratch local one -- `export`
+  overlays edits onto the imported object, section 1.3); `--export <name>
+  --to outcome-gate [--json]` emits an unreviewed manual-review skeleton
+  to stdout only. It writes no gate/check script, probes no declared gate
+  path, runs no controls and certifies no readiness; future definition
+  schemas and effect/output flags refuse on this target. Existing rename
+  destinations (including `outcome-gate`) keep their old semantics.
+  `--export <name> --to managed-agents --deploy [--execute] [--yes]` (M3b, section 5.2's
+  follow-up) is the OTHER half: it ORIGINATES a fresh Managed "create
+  agent" request straight from a locally authored definition that was
+  never imported (`agentdef.OriginateManaged`, reusing `export`'s own
+  wire-shape helpers against a fresh object rather than inventing a
+  second translation), mapping `permissions.mode` + the declared
+  capability set to a `always_ask`/`always_allow` policy per the design's
+  own recommended D7 default (never `auto`, which stays reserved for an
+  imported-and-untouched policy this path never has). Dry-run by default
+  (prints the exact request body, zero network); `--execute` sends it to
+  the one registered `--kind managed-agents` fleet surface (refused as
+  ambiguous with more than one registered) and confirms once unless
+  `--yes`. Success is reported only after the returned id is linked as that
+  surface's default agent. A local link failure reports the created id and
+  returns failure; preview, refusal and failed creation preserve fleet
+  registration. Refused for a definition with no `model.id` (one that resolves
+  through `routing.role` instead, e.g. the Blank template, has no model
+  Managed can read) or one that already carries an imported Managed
+  object (use plain `--export` for that). `--convert <name>
+  --to toml|yaml|json` re-encodes a definition's source, removing the old
+  file so a slug never resolves ambiguously. `--apply`/`--create
+  --template`/`--convert`/`--import --apply`/`--deploy --execute` are
+  refused inside an unattended run or a plugin
+  (`COMMANDEM_AGENT_RUN`/`COMMANDEM_PLUGIN`) -- a run may not author,
+  widen, or publish its own agent definitions (a plain `--deploy` preview
+  is NOT gated: it writes and spends nothing); `skills` list .claude/skills capability packages per project + user level (--json; the cross-fleet skills view); `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml (dry-run by default, `--apply` writes, `--user` for ~/.claude/skills, name validated kebab-case) -- measure-ready from creation since `measure --skill` can run the starter eval.toml immediately; `skills install`/`search`/`publish` distribute/discover/submit a skill across the fleet or marketplace; `approvals`
+  cross-project approval inbox; `approve-tool` allow/deny one; `policy` the
+  FLEET POLICY surface: an editable never/ask-first/allowed command policy
+  applied across every repo + agent (`internal/policy`; ls/add/rm/test,
+  `--project` reads a repo's hand-authored `[policy]` manifest table). The
+  LIFTABLE remainder of the floor (git push / gh / curl / wget / WebFetch)
+  is editable via the explicit `unsafe_allow` -- the doctrine invariant for
+  THAT set is DISCLOSURE, not immutability (user decision 2026-07-18): every
+  lift is greppable in policy.toml, shown by `policy ls/test`, and named on
+  stderr at every run spawn. The HARD FLOOR (`policy.HardFloor()` == agents.
+  denylistHardFloor: git history rewrite, ssh/scp/sftp/rsync/nc/ncat/telnet,
+  package publishers, cloud CLIs) is liftable ONLY by the owner's explicit,
+  disclosed posture -- `floor_mode = "disclosed"` in the GLOBAL policy.toml
+  (a PROJECT manifest naming a hard-floor entry is still refused + recorded,
+  the 2026-07-24 hole, test-pinned), or a live human gate under
+  `chat --allow-override`. Inside an unattended run the policy-writing verbs
+  (policy/prefs/persona/env) and `exec` are refused outright (agentSelfGate),
+  so a run can never widen its own permissions mid-flight. The VERB gate is
+  not the whole story, though, and the gap is closed by an AUTHORIZATION PIN
+  (`policy.PinGlobal`, release gate H2): claudeArgs re-reads policy.toml every
+  turn and an agent holds ordinary write tools with absolute paths, so a run
+  could bypass the verbs entirely by writing the OWNER's global policy.toml
+  (`floor_mode = "disclosed"` + `unsafe_allow`) and lifting the hard floor on
+  itself next turn -- the 2026-07-24 self-escalation reopened through the
+  global file rather than the repo manifest. The fix is WHEN the posture is
+  read, not distrust of the owner: the global policy is frozen at run
+  authorization (autopilot / runner / orchestrate / conduct / node), and while
+  pinned a global file whose CONTENT changed keeps its rules but loses its
+  floor-lifting authority, the attempt landing in RefusedLifts so the refusal
+  is visible. A posture set BEFORE the run still applies; interactive paths
+  are unpinned and live as before. Honest remainder, trusted-by-design and
+  stated rather than implied: the support-dir `.env` and `settings.toml` are
+  still agent-writable env channels (they can redirect provider URLs or seed
+  prefs). They do not lift the floor, and a process that can write your
+  support dir already runs as you. What was once
+  stated as "NEVER liftable, by any source" is now precise: never on the
+  AGENT's say-so. An
+  `unsafe_allow` naming one is IGNORED and recorded as a refused lift.
+  Enforced in BOTH layers now (the per-run `--allow` hatch AND policy's
+  `unsafe_allow`), kept in lockstep by a test. This closed a committee-audit
+  self-escalation (2026-07-24): a repo's own `commandem.toml` is read every
+  turn AND is writable by an unattended agent, so honoring its `unsafe_allow`
+  of ssh/aws/git-reset let a multi-turn agent lift the hard floor on itself
+  with only a stderr disclosure nobody reads -- a SILENT escalation, which
+  violated the floor's own "no silent escalation" invariant. Ask-first
+  gates interactively; UNATTENDED runs fold ask into deny (no human to
+  ask). Enforcement: claude precise via --disallowedTools (the policy base
+  feeds agents.claudeArgs; per-run --allow/--allow-web apply last,
+  unchanged); codex/gemini stay best-effort sandbox parity. `policy test
+  "<cmd>"` is the inspectable side, like `route`. PHASE 2 (shipped): per-
+  project WRITES (`policy add <tier> "<pat>" <project>` edits the manifest's
+  `[policy]` table section-scoped via tomledit -- created BEFORE the managed
+  roadmap block, the corruption class that bit once); the INTERACTIVE ask
+  gate (an ask-tier command ALWAYS prompts at the PreToolUse gate, preempting
+  every autonomy tier's auto-approve; gate-less sessions fold ask into the
+  wall); the chat wall is policy-built too (user deny outranks tier
+  permissiveness even under Full; unsafe_allow lifts reach every wall); and
+  `policy audit` shows gate-decision history (policy_audit.jsonl, written
+  best-effort at each decision). The app Settings policy editor is the
+  remaining phase-2 item; `review` AI
+  review of a diff -- also `--pr N` (AI-review a specific GitHub PR via `gh
+  pr diff`) or `--range A..B`, with `--post approve|comment|request-changes`
+  to submit the findings back as a GitHub review (the AI becomes a peer-
+  review participant; confirms unless --yes); `--structured` is the
+  phase-167 review card's analysis layer (owner: cover CodeRabbit's use
+  cases with our OWN agents): one project's change set as intent groups +
+  contracts affected + migration notes + risk flags, a stable additive
+  `structured_review` JSON contract -- FREE-ONLY on-device/local routing
+  by default (the card auto-runs it; cloud never spends silently), an
+  explicit `--model` (+ `--execute`) is the deep-review opt-in, results
+  cached per (HEAD sha + diff hash) so nothing re-spends, `--refresh`
+  bypasses; `pr` the raw PR dispatch
+  surface (`--number N` + `--diff`/`--view`/`--approve`/`--request-changes`/
+  `--comment`/`--merge`, all `gh`-backed, outward-facing actions confirm);
+  `commit` draft a Conventional Commits message from the
+  staged diff (local model first; `--commit` applies it); `auto-triage` AI
+  session on attention projects;
+  `brief-me` AI daily briefing (reads state); `eval-codebase` LLM codebase
+  assessment; `route` pick the best available model for a task (the
+  inspectable side of `--model auto`). The routing DECISION is itself
+  measured + gated (benchmark-roadmap B4, phase 108): a labelled task
+  fixture drives the REAL EstimateComplexity->Route over a fixed
+  availability/cost table (deterministic, no model call) and scores
+  pass-rate + REGRET (over/underspend) + the cost-quality frontier
+  (internal/llm/router_accuracy.go, gate in TestRouterAccuracy, baseline
+  table in docs/router-accuracy.md) -- the honest finding is that the
+  router saves money but underspends borderline tasks. `measure` the context-effectiveness
+  harness (roadmap phase 51, the "measured, not stockpiled" defensive
+  claim): a with/without A/B over the context commandem INJECTS -- each
+  micro-task runs bare and again with the artifact's REAL text prepended
+  (the shipped brief-module Render(), the builtin recipe, a memory-seed
+  block), scored by DETERMINISTIC checkers (no LLM judge; the `model
+  --grade` doctrine) -- pass-rate delta + token cost per artifact, verdicts
+  HELPS/INERT/HURTS. The seed task is deliberately NON-DERIVABLE (the
+  answer names a flag that exists only in the seed) so it isolates whether
+  the model USES injected memory; an INERT directive on a strong model is
+  a finding (prune it there), not a failure -- the SWE-Skills-Bench result
+  commandem positions against (39/49 public skills add zero). Dry-run free;
+  `--execute` spends (confirm-once); results ACCUMULATE in
+  measurements.jsonl (`--history`, grouped PER MODEL -- a verdict is
+  model-relative: ceiling-inert on claude and floor-inert on the on-device
+  apple model are different truths a pooled table would blur); `--costs`
+  is the free context-cost inventory (per-module/prose/managed-block
+  every-session tokens vs per-recipe on-invoke tokens -- the always-on
+  block is the budget to watch, ~1.2k tokens); `--history --md` emits the
+  paste-ready markdown the README's "Measured, not stockpiled" section
+  regenerates from (the public showcase artifact stays honest because its
+  table is derived from the log, unflattering rows included). First accumulated data
+  (claude + apple, small n): directive/recipe artifacts inert at BOTH
+  ends (frontier doesn't need them, tiny can't be rescued) while the
+  NON-DERIVABLE memory seed helps everywhere (+100pt, 6/6 vs 0/6) --
+  'only non-derivable knowledge helps' reproduced; the keep/prune/demote
+  audit that data drives is docs/context-audit.md (phase 52); single-turn
+  proxy honesty documented in docs/measurement.md. The RETRIEVAL that feeds
+  the memory seed (the one artifact proven to help) is itself measured +
+  gated (benchmark-roadmap B3, phase 107): a labelled corpus scores the
+  term-overlap ranker with precision@k / MRR / nDCG (metrics in
+  internal/ctxeval/retrieval.go, gate in internal/ctxeval's
+  retrieval_corpus_test.go, baseline table in docs/retrieval-quality.md);
+  embedding variants are opt-in behind COMMANDEM_EMBED_MODEL. `model` show/switch the LOCAL model
+  the way you'd switch it inside the service that serves it -- it
+  AUTO-DISCOVERS the server (ollama / LM Studio / vLLM / llama.cpp on their
+  default ports, via the OpenAI-compatible `GET /models` every one of them
+  serves), lists each model with its TIER and whether it beats the on-device
+  `apple` model. Tier authority is a three-rung chain: explicit
+  COMMANDEM_LOCAL_LLM_TIER > MEASURED > name-inferred. `model --grade` is the
+  measured rung: a small deterministic battery (8 coding micro-tasks with
+  string/parse/compile CHECKERS -- no LLM judge; temperature 0; the user's
+  own server's free tokens) scored into low/medium/high and cached per
+  (server, model) in model_grades.json. A smoke grade, not a benchmark --
+  it separates the router's three tiers, nothing finer. Two lessons from
+  its first live run are baked in: reasoning families (qwen3/r1) think
+  before answering, so a starved token budget returns EMPTY answers that
+  grade a good model "low" (2048-token budget + stripThink now), and the
+  measurement demoted qwen3:30b-a3b from name-inferred "high" to "medium"
+  -- confirming ActiveParamsTemper's MoE caveat. `internal/llm/syscap.go`
+  is the MACHINE half of capability (free, deterministic sysctl/procfs
+  reads): RAM-fit verdicts (a model whose weights exceed RAM caps to low --
+  a 70B "high" that swaps is worse than a 7B that runs), the MoE
+  active-params temper, and a load/core saturation note calibrated from
+  the 2026-07-17 incident (0.6, not all-cores-busy). NB tests touching
+  EffectiveLocalTier must isolate HOME -- the grade cache leaks in
+  otherwise (it did, briefly flipping the router-agreement test).
+  `model` PERSISTS the choice to `settings.toml` -- NOT
+  an env var, because the menubar app is a GUI process and inherits launchd's
+  environment, never your shell's, so a `~/.zshrc` export was live in the
+  terminal and SILENTLY INVISIBLE to the app (`Preferences.ApplyEnv` seeds the
+  env from prefs at startup; an explicit env var still wins, as the escape
+  hatch). Apple's on-device model is NOT swappable by contrast
+  (`SystemLanguageModel.default` -- Apple exposes exactly one system model),
+  which is why `local` is the customization surface on BOTH macOS and Linux;
+  `analyze` send an image (e.g. a screenshot) to claude for
+  coding-relevant analysis -- `--against <design>` is the design-VERIFY mode
+  (implementation screenshot vs the mockup it was built from: a
+  MATCHES/CLOSE/DIVERGES verdict + per-gap severity/fix lines), the third leg
+  of the design->code pipeline (intake `design`, implement the agent runtime,
+  verify this); `analyze` also accepts a dev-server URL (screenshotted via
+  headless Chrome, `internal/webshot`) as the implementation, so it verifies a
+  LIVE render, not just a pre-captured image; `remember` record a
+  cross-project lesson
+  from a project (or `--import` to mine existing claude sessions via
+  LLM extraction); `recall` search memory across every project (the v2
+  conductor P4 cross-project moat; `internal/memory`). FLEET-WIDE BY
+  DEFAULT, but `recall_scope` (D10, 2026-10-15) makes that a preference --
+  see "How commandem recall scope works" below; `recall --scope
+  fleet|project|project+general|theater|theater:<name>` is the per-call
+  override, and a result always states which scope applied and why;
+  `tell` POST a note
+  to the cross-project message board -- `tell <project|all> "<msg>"`, sender
+  inferred from the cwd's project (or `--from`), `--kind note|handoff|
+  status`; pull-based (the recipient reads it via `board`, it never starts
+  a run); `suggest` propose
+  your NEXT chat message from a project's OWN tracked conversations --
+  retrieval over your prior prompts by default (relevant/frequent/recent,
+  free; embeddings sharpen it), `--generate` synthesizes fresh ones with a
+  cost-first-routed (local-preferred) model (the interactive analog of
+  `autopilot --seed`; `internal/suggest`, backs the chat pane's chips).
+  `--accept "<text>"` records that you TAPPED a suggestion (the chat pane
+  fires it fire-and-forget on tap); a bounded local log
+  (`suggest_feedback.jsonl`) aggregates into a normalized-text -> count map
+  that gives retrieval a BOUNDED re-rank boost, so what you keep picking
+  rises over the merely-frequent/recent -- the deterministic, local "help
+  it learn from you" lever (no model, no training, global across projects).
+  `--reply` is the REACTIVE sibling: SHORT tap-to-send smart-replies to
+  the agent's LAST message (the analog of a messaging app's suggested
+  responses), target from stdin (the menubar pipes the on-screen assistant
+  text) else the newest session. It is FREE-ONLY by default (routes to the
+  on-device apple / local model) because it fires on every completed turn --
+  it must never silently spend cloud quota; an explicit `--model` opts into
+  a paid provider. Backs the chat pane's ChatReplyBar (accent chips shown
+  when the composer is empty right after a turn; tapping loads the reply
+  into the draft to edit before sending). `post-commit` capture a lesson
+  from the most recent git commit into cross-project memory (run via
+  `--install` to wire it as a `.git/hooks/post-commit` script so every
+  commit in a tracked project is silently recorded; `Source: commit:<sha>`).
+  `issue` converts a GitHub issue (`gh issue view`) or failing CI run
+  (`--check <run-id>`) into a queued AgentRun, feeding the attention -> dispatch loop.
+  `design` is the design->code intake (the pipeline's first rung): stage an
+  implement-this-design task from a Figma link (wires Figma's REMOTE MCP,
+  https://mcp.figma.com/mcp, into the repo's .mcp.json so the agent reads real
+  frames/variables; one-time OAuth via /mcp), a claude.ai PUBLISHED artifact
+  link (downloads the HTML mockup into design/), or a local mockup file
+  (copied into design/, versioned next to the code it specifies). Plan-only
+  staging like enqueue (kind=design; nothing runs until the runner/approval);
+  `--goal`, `--dry-run`, `--json`.
+- **Registry & hygiene:** `add` register; `remove` un-track; `rename` rename a
+  registered project (the entry's `name` is edited IN PLACE so the roadmap
+  Missions + comments survive -- Register() is lossy; group memberships +
+  ack/snooze state migrate to the new name; in-repo manifest kept like
+  `remove`); `icon` set a project's avatar emoji (in-place registry edit,
+  `--clear` for the monogram); `scan` bulk-
+  register a tree; `import` bootstrap the registry from your existing agent
+  history (every project you've used claude/codex/gemini in, discovered via
+  each session's `cwd`, merged across agents); `doctor` registry audit +
+  iCloud conflicted-copy sweep + idle-agent-workbench count/size (one
+  bounded scan across every registered project, naming `workbench prune`
+  as the fix; also refreshes the cache `status`'s banner reads)
+  (+ `--deps` is the full external-tool preflight: REQUIRED claude/git,
+  plus every OPTIONAL provider (gh + auth, go, gemini/openai/local/apple)
+  and app toolchain (node/swift/xcodegen). Optionals that aren't set up
+  show as a quiet "skipped"; a HALF-configured optional (a provider CLI
+  with no key) shows as a real nudge with the fix -- so there's no
+  separate `--all` flag, the skip state keeps the full list uncluttered.
+  `status` per entry is ok|warn|skip|missing (`--json`; the `ok` bool
+  stays for back-compat));
+  `health` engineering-hygiene audit; `brief` write standing directives
+  into CLAUDE.md (+ `--mirrors` for AGENTS.md/GEMINI.md) -- per-project
+  since the directive survey: conditional sections gated on deterministic
+  repo facts (iCloud/container predicates, C5) + a per-project memory
+  lessons section (C1); composition is `brief.ComposeForProject`, shared
+  with health's `claudemd_brief` check so the two never drift; `onboard`
+  configure the standard directive MODULES (privacy/secrets/finish/commit
+  -- opt-in, parameterized fleet rules brief renders above your
+  directives.md prose; `--enable/--disable/--set/--preview`). BUNDLED
+  WORKFLOW MODULES (`internal/brief/modules_extra.go`, product-owned text
+  that updates with the app, ids usable with `--enable/--disable`): ON for
+  a fresh install -- `ask-options` (```options / ```options-multi chips),
+  `workbench`, `roadmap`, `board` (scope board posts), `no-publish`,
+  `background-wait`, `rename-folder`; OFF by default -- `causal`,
+  `validate-sample`, `lanes` (includes the plain-language operator-note
+  bullet). EXISTING INSTALLS: a saved `directives-config.toml` that does
+  not mention a bundled module leaves it OFF (upgrading never silently
+  rewrites every project's CLAUDE.md); `onboard --enable <id>` opts in and
+  saves every key. DUPLICATES: a bundled module whose `## ` heading
+  (case/space-insensitive, fenced code ignored) already exists in
+  directives.md is skipped, and `brief` and `onboard --preview` print a
+  `module "<id>" skipped` note. Personas bundle only the original four
+  modules and leave bundled ones alone; `persona` (alias `guardrails`)
+  GUARDRAILS, the security personas (shown in the app as e.g. "Guardrails:
+  Balanced"; distinct from an AGENT persona, the per-tab definition below) --
+  named postures bundling the directive modules + the
+  policy floor + the autonomy tier into one "security level" (built-ins:
+  regulated/FL, balanced, oss, solo; `ls`/`show <name>`/`apply <name>`
+  with `--dry-run`/`--yes`); apply is global and sets all three surfaces at
+  once (directives, floor, the autonomy pref that seeds
+  COMMANDEM_CHAT_AUTONOMY); `theme` the full-palette THEME ENGINE --
+  `import <file.json>` a VS Code color theme (parses colors + tokenColors,
+  tolerant of JSONC, into a normalized palette: bg/fg/accent + the 16-color
+  terminal ANSI palette + editor bg/fg + syntax token colors), `ls`/`use
+  <name>`/`show`; the app reads the active theme (themes/<slug>.json + a
+  .active marker) and applies it to the terminal/editor/accent/syntax
+  (internal/theme); `init` scaffold
+  commandem.toml; `new` bootstrap a local project. Create-only
+  `documents|simple|blank` starters register a folder without language tooling,
+  checks, hooks, agent dispatch, remotes or commits. Documents/Simple add
+  lightweight content and neutral AGENTS.md guidance; Blank adds only
+  commandem.toml and local Git metadata. Built-in coding scaffolds are
+  bare|go|python|node|swift|rust; bare keeps its existing coding guidance.
+  A GITHUB TEMPLATE (`new <name> --template
+  owner/repo[/subdir][@ref]`, degit-style: the tarball snapshot, no
+  history, extracted via `internal/scaffold` with tar-slip protection;
+  private repos via GITHUB_TOKEN / `gh auth token`), plus curated starter
+  aliases (`--list`: astro/next examples) add commandem.toml +
+  CLAUDE.md (never clobbering the template) + a fresh git commit +
+  registers it; `adopt` adopt an existing repo
+  (e.g. one teleported from a claude.ai/code web session) as a tracked
+  project, seeding a `[[mission]]` roadmap from its most recent local Claude
+  conversation (cost-first/on-device model; heuristic fallback; `--dry-run`,
+  `--json`, `--model`) -- the web-session -> project onramp (teleport is the
+  only bridge that pulls a cloud session local; commandem picks up from the
+  resulting repo + transcript); `tag`/`tags` manage tags;
+  `group` manage project groups; `smartgroup` FILTER-defined groups
+  (named expressions over snapshot fields -- `dirty and stalled`,
+  `tag:client and attention`, `ahead>2` -- evaluated Go-side in
+  `internal/smartgroup` next to rules.Bucket so every shell renders the
+  same sidebar section; `ls`/`add`/`rm`/`test`, `--json`); `workspace`
+  PURPOSE-SCOPED workspaces (a named project set; while one is ACTIVE
+  every surface -- status/sidebar/stream/menubar/web -- shows ONLY its
+  members, a scoped "instance" WITHOUT a separate registry, so cross-
+  project memory stays whole; enforced centrally at the one seam every
+  view reads -- `snapshot.Fetch` calls `workspace.FilterProjects` -- so no
+  surface can leak an out-of-workspace project; membership is an explicit
+  project set + an optional smartgroup expression; active resolves from
+  COMMANDEM_WORKSPACE else the persisted marker, and `--all-workspaces`
+  (any verb) bypasses; opt-in per-workspace isolation fields
+  (`scope-memory` now; policy/env overlay reserved) tighten toward true
+  separation short of the COMMANDEM_HOME instance split; `ls`/`use`/`new`/
+  `add`/`drop`/`rm`, `--json`; `internal/workspace`); `recipe` reusable prompt library
+  (curated + your own templates, rendered with project context: diff,
+  files, status) -- including coding STARTER BLUEPRINTS (site-landing/blog/
+  portfolio/docs/store/dashboard, app-api/cli): opinionated build-this-
+  project-type prompts that carry a TYPE-APPROPRIATE Commandem quality bar --
+  a shared core (trunk-based + hooks + tests from day one, gitignore,
+  README) plus per-type perf/a11y: the static web types get a11y AA +
+  Lighthouse + design tokens + static-first, while api/cli get stdlib-first
+  perf budgets and the dashboard is honestly a framework app (NOT
+  static-first) -- the phase-27 audit corrected the earlier one-size web
+  bar that had been mis-applied to the dashboard/store. The starter
+  category is prefix-derived (`recipe.starterPrefixes`, mirrored in
+  build-gallery.py): `site-`/`app-` are the web/service families, and
+  `workspace-` contains create-only Documents/Simple/Blank starters, without
+  engineering Health actions or a mandatory build brief. `research-` is the
+  reproducible-research family (whose quality bar is
+  reproducibility/provenance -- pinned env, seed, datasheet, regenerable
+  results, PII/leak guard -- NOT a11y/Lighthouse). The first research
+  blueprint (`research-repro`) ships as a BUILTIN starter recipe
+  (internal/recipe/builtin/, promoted from the community gallery 2026-09-05),
+  the template contributors copy for the family
+  (research-pipeline/research-ml/paper-reproduction). The prompt
+  collection the guided mode will surface -- `recipe run site-landing
+  <proj> "<brief>"` renders the full prompt with the user's brief in
+  {{input}}. FLEET-BROADCAST (`recipe run <name> --all|--group|--tag
+  [input]`): renders the recipe with EACH project's OWN context and
+  DISPATCHES it across the set as isolated autopilot runs through the
+  SAME guarded fan-out as `orchestrate --all` (`orchestrateAcross`'s
+  `taskFor` seam) -- every guardrail inherited unchanged (dry-run by
+  default, confirm-once, one throwaway worktree per project, the
+  RiskyToolDenylist floor, `commandem kill`, per-project turn/budget
+  caps, a receipt each; `--execute` dispatches, `--fanout`/`--verify`/
+  `--allow`/`--allow-web`/`--model` compose). This is the recipe library
+  meeting the fleet: a templated operation ("audit deps", "add a
+  security header", "write a README") run across many repos at once,
+  each rendered for its own project, not a verbatim broadcast. Recipes
+  carry an optional `+++ TOML +++` frontmatter block
+  (tags/stack/level facets), backward-compatible (absent = the original
+  body-only contract; malformed = stripped, never leaked into the prompt),
+  surfaced in `recipe ls --json`. `recipe export`/`recipe import` are the two
+  halves of the POLARIS RECIPE FORMAT (PRF, docs/recipe-format.md): a
+  versioned, self-identifying (`format: polaris.recipe.bundle`),
+  ROUND-TRIPPABLE interchange format so a recipe can be exported, shared as a
+  file, and imported back losslessly (proven by TestToMarkdownRoundTrip /
+  TestBundleRoundTrip). export is builtin-only (never leaks a user's private
+  recipes) and also the data contract for the searchable PUBLIC RECIPE GALLERY
+  (roadmap phase 32; docs/recipe-gallery.md): a static site of THREE
+  self-contained pages (source/dist filenames match so cross-links work in both
+  layouts) -- `gallery/index.html` the landing/front door, `gallery/gallery.html`
+  the searchable gallery, `gallery/playground.html` the interactive demos (a
+  recipe-templating playground + a route explainer that ports EstimateComplexity
+  + the Route policy to client-side JS, verified byte-identical to the Go
+  scorer). No framework, no external dep -- it dogfoods the recipes' own quality
+  bar -- with search + category/level/stack facets +
+  per-recipe template/copy; `make gallery` inlines the PRF bundle
+  (`scripts/build-gallery.py`, XSS-safe) into it -> gitignored dist/gallery.html
+  (+ dist/recipes.json for the fetch fallback). The gallery is a COMMUNITY
+  DATABASE, not just the shipped set: a contributor PRs a recipe .md to
+  `gallery/community/`, and build-gallery.py parses it (its .md parser mirrors
+  internal/recipe/recipe.go, using Python tomllib), tags it source="community"
+  (distinct badge + import-form command, since `recipe import` is file-only),
+  and merges it -- a community name can't shadow a builtin, and `recipe export`
+  stays builtin-only, so a user's private recipes never leak. import installs a
+  .json bundle or a single .md
+  into your user dir (`--force` to overwrite, shadows a same-named builtin),
+  rejecting foreign JSON rather than silently no-op'ing. PRF is deliberately
+  NOT a bid to be an industry standard (MCP prompts / Dotprompt / fabric own
+  that space) -- it's commandem's own contract with documented interop adapters,
+  and the highest-leverage convergence is exposing recipes as MCP `prompts`
+  over the `commandem mcp` server (native slash commands in any MCP client,
+  rendered with real project context). `recipe search`/`install`/`publish`
+  talk to a RECIPE REGISTRY (`--registry` / POLARIS_RECIPE_REGISTRY):
+  `publish` submits a .md (lands pending), `search` lists approved,
+  `install` prints + confirms + saves it locally. `registry` runs/moderates
+  that registry -- `serve` the self-hostable service, `queue`/`approve`/
+  `reject` the bearer-admin moderation (see the recipe-registry scope
+  evolution; PUBLIC recipes only, never your private data). `migrate` import from beacon; `workbench` DURABLE
+  per-agent git worktrees -- the answer to "many agents concurrently" that
+  does NOT give up trunk-based development (`ls [<pattern>]`/`new <agent>
+  [<pattern>]`/`land <agent> [<pattern>]`/`rm <agent> [<pattern>]`/`prune
+  [<pattern>] [--older-than D] [--apply]` -- project scoping
+  is a trailing POSITIONAL per the CLI convention, never `--project`; `--force`,
+  `--push`;
+  `internal/workbench`). PRUNE (owner trigger 2026-10-13: 203
+  Commandem workbenches / 453 GB accumulated once every lane started
+  cutting one PER TASK instead of one durable lane per agent, with
+  nothing ever removing a finished one): `land --rm` removes a workbench
+  right after a successful land, through the SAME safe path as `rm`
+  (never `--force`, and never attempted if land itself failed); `prune`
+  is the batch sweep -- dry-run by default, covers one project's
+  workbenches or (no pattern) every registered project's, and removes
+  only a workbench `workbench.DecidePrune` clears: clean, fully landed,
+  not the cwd of a running process (one global `lsof -d cwd` call, not
+  one per workbench), and idle (newest of its HEAD commit time and
+  directory mtime) past `--older-than` (default 48h). `doctor` runs the
+  same bounded scan fleet-wide and reports idle-workbench count + size as
+  a non-failing signal naming `workbench prune` as the fix (also writes
+  the cache `status`'s one-line banner reads -- status never recomputes,
+  so the banner costs nothing per call). Two agents on ONE checkout collide twice: the
+  per-project agent lock keys on the working DIR (watched chats share it
+  uncapped since 2026-10-05, but any unattended run is single-flight), and
+  pre-commit STASHES unstaged tracked changes, which splits one agent's
+  untracked new file from its unstaged dependency and fails the build check
+  for EVERY committer -- that wedged this repo on 2026-09-14 until the
+  half-finished work was committed. A worktree fixes both by construction:
+  its own lock key, its own index and working files. `new` creates the
+  worktree on an `agent/<name>` branch and registers it as its OWN project
+  (written directly, NOT via `commandem add`, which reads the in-repo
+  manifest name and would REPOINT the base entry at the worktree; checks and
+  commands are left blank so the base project keeps sole ownership of them).
+  `land` is the load-bearing verb and what keeps this trunk-based: it
+  rebases the agent branch onto trunk, fast-forwards trunk in the PRIMARY
+  worktree (git refuses to update a branch checked out elsewhere), and
+  leaves the branch EQUAL to trunk -- so divergence returns to zero every
+  time and a workbench can never accumulate into the 102-commit branch this
+  project learned to avoid. Run it per logical unit, like pushing to trunk.
+  Safety is pure + unit-tested (`DecideLand`/`DecideRemove`): a dirty
+  workbench is REFUSED rather than stashed (the uncommitted work is the
+  agent's, not ours to move), a conflicting rebase is aborted and leaves the
+  branch untouched, nothing is ever forced, and `rm` refuses to discard
+  unlanded commits without `--force`. A SEPARATE, newer guardrail
+  (`internal/workbench.DetectCrossWorktreeWrite` + the shared
+  `guardWriteTarget` CLI helper, trigger 2026-10-20: three lanes each ran
+  `commandem roadmap Commandem --add ...` from inside their own workbench and
+  silently wrote the PRIMARY checkout's commandem.toml, because
+  `resolveProject` resolves a pattern by NAME regardless of cwd) catches the
+  inverse mistake -- a write verb (`roadmap`/`manifest --write`/`policy add`/
+  `roles set`/`limits set`/`prefs --set`) invoked from a cwd whose git
+  worktree differs from the resolved project's own working_dir, for ANY two
+  worktrees of the same repository (workbench-into-primary, primary-into-
+  workbench, or sibling-into-sibling). It compares each side's git COMMON
+  dir (shared across every worktree of one repo) rather than a path
+  heuristic, refuses with the caller's OWN registered project name when one
+  exists, and is lifted only by the verb's own explicit `--primary` flag
+  (disclosed on stderr, never silent); a read-only invocation is never
+  touched. See `test/e2e/workbenchwriteguard_test.go` for the end-to-end
+  proof and `internal/workbench/guard_test.go` for the pure detection logic;
+  `archive`
+  hide/restore a project; `notes` per-project scratchpad; `bisect`
+  automated git bisect; `vscode` scaffold .vscode/tasks.json with
+  polaris/claude tasks; `roadmap` show/edit a project's Missions (managed
+  `[[mission]]` block in commandem.toml; `--add/--set/--rm/--move`, `--json`,
+  and `--suggest` for LLM next-steps from the Missions + engineering health,
+  MEMORY-RANKED via buildMemorySeed so cross-project lessons inform it;
+  `commandem roadmap` with NO project = a cross-project rollup of every
+  roadmap, also summarized in the weekly digest; `--board` emits every Mission
+  as kanban cards (the app's Roadmap board); `--promote N` creates a GitHub
+  issue from Mission N and links it, the `[[mission.task]]` checklist rendered as
+  a native task list (`- [ ]`; ask/skip ride hidden marker comments that
+  round-trip); `--sync` is the APP-FIRST two-way sync with the linked issues
+  (Mission=ticket, tasks=checklist): app-side edits (title/status/due/tasks)
+  push through via `gh issue edit` (a done Mission closes its issue; sync never
+  reopens one and NEVER creates issues), GitHub-side checkbox edits + closes
+  pull back -- conflict policy THE APP WINS, GitHub edits applying only while
+  a Mission is untouched since its per-Mission sync stamp (`sync_hash`/`synced_at`
+  next to the `issue` link; internal/roadmap Reconcile). It also runs
+  OPPORTUNISTICALLY with no daemon: a roadmap mutation (the app shells the
+  CLI, so every app edit too) and a roadmap read (the app's tab open,
+  60s-debounced) spawn a detached fire-and-forget sync -- offline-tolerant,
+  never blocks or errors the local edit, silently skipped when gh is absent
+  (COMMANDEM_NO_ROADMAP_AUTOSYNC=1 disables; log under ~/Library/Logs/
+  commandem-roadmap-sync.log); `--pull` is the pull-only half (closed ->
+  done, checkbox edits -> task states, same untouched-since-stamp gate);
+  a Mission carries a `[[mission.task]]` checklist edited via `--set N
+  --add-task/--toggle-task/--rm-task` (the app roadmap tab renders the
+  checkboxes) + an optional `--due YYYY-MM-DD` target date (overdue/due-soon
+  flagged in the text roadmap + board card) -- the tracker-interop +
+  task-authoring halves of the roadmap-PM scope evolution). The single-project
+  `--json` (and the app's per-project Roadmap view) ALSO surfaces the project's
+  `ROADMAP.md` read-only alongside the structured Missions -- the "bridge both" so
+  a markdown-roadmap edit (a `ROADMAP.md` an agent updates) shows in the app
+  without touching, or being clobbered by, the `[[mission]]` entries. The doc is
+  resolved by an explicit `roadmap_doc` (a commandem.toml / registry-entry field,
+  so a project with a non-standard doc name like `docs/ENGINE_ROADMAP.md` or no
+  in-repo commandem.toml at all can still point at one), else by convention
+  (`ROADMAP.md`, then `docs/ROADMAP.md`); findRoadmapDoc + roadmapDocOverride.
+  `manifest` show/edit a
+  project's commandem.toml convention fields (check/run/deploy commands,
+  tags, agent, health_url, ...) -- `--json` reads them, `--write` applies a
+  JSON patch from stdin COMMENT-PRESERVINGLY (only changed keys touched, via
+  registry.WriteManifestFields; the structured-editor backend the app form
+  shells to). Two additive posture fields (phase 122): `forge` (github|none;
+  registry.ForgeOrDefault) and a `[hooks]` table (per-hook *bool overrides:
+  roadmap_push_binding / memory_capture_hook / ticket_stamp_hook) let a
+  project opt a specific repo (or hook) out of the GitHub-coupled surfaces;
+  the GLOBAL defaults are `forge` + `[hooks]` in settings.toml (manifest
+  overrides global overrides the built-in github/enabled). Consumed by
+  `commandem health` (internal/health.ResolvePosture); `redact` a stdin->stdout filter that masks likely secrets
+  (API keys, tokens, private keys) via `internal/secrets` -- the shared
+  masking primitive the app's Diff tab pipes through, and applied
+  automatically to `log`/`diff`/`search`/`chatsearch` output (opt out with
+  POLARIS_NO_REDACT=1).
+- **Channels & servers:** `control` loopback read-only HTTP; `web` mobile
+  dashboard (status-only unless `--allow-dispatch`); `pair` scan-to-pair a
+  phone with the web surface -- prints a QR + one-time code that mints a
+  per-device REVOCABLE token (devices.json, hash-only; `--list`/`--revoke`),
+  so pairing is a scan not a 64-char paste and a lost device is killed
+  individually (the static `--token-file` token still works). SCOPED
+  per-device (phase 803, docs/paseo-analysis-2026-10-13.md's separated
+  principal/credential/grant was the design input): `pair --scope read|
+  dispatch` sets what THIS device can do once dispatch is enabled --
+  `read` (the default for a NEW pairing) sees status/data only, `dispatch`
+  can also mutate (ack/snooze/open/run/stop/chat/steer/approve/...),
+  always capped by the server's own `--allow-dispatch` ceiling (a
+  dispatch-scoped device can never exceed it, and the server denies every
+  mutating route when it isn't running with `--allow-dispatch` at all,
+  regardless of device scope). `pair --list` (+ `--json`) and the
+  read-only `GET /api/pair/devices` endpoint (what the web/Android clients
+  render) both show each device's scope; never its token. Enforced
+  SERVER-SIDE, by HTTP method, through the single `webRoutes` table
+  `ServeHTTP` dispatches from (`cmd/commandem/web.go`): every non-GET
+  route requires dispatch scope except the one deliberate exemption,
+  `DELETE /api/pair/current` (self-revoke only ever reduces privilege, so
+  even a read-scoped device can unpair itself). LEAST-SURPRISE upgrade
+  path: a device paired BEFORE this shipped has no stored scope and is
+  treated as full dispatch power, never silently downgraded -- only a
+  newly-paired device defaults to read. `node` the
+  Outpost -- run this SAME binary headless on hardware you own (a VPS, a home
+  server, a closet Mac mini) so agents keep working with the laptop closed,
+  WITHOUT a cloud relay: in one process it bootstraps repos (clone/pull each
+  configured repo into a workspace, scaffold a minimal commandem.toml if
+  absent, register -- git remotes ARE the sync layer) then serves `web
+  --allow-dispatch` in-process (the phone connects directly) plus a supervised
+  `runner --auto-execute` child (so enqueued/conducted work executes on the
+  node). Repos from `--repos owner/repo|name=url|git-url` or
+  COMMANDEM_NODE_REPOS; token from `--token-file`/COMMANDEM_WEB_TOKEN; workspace
+  from `--workspace`/COMMANDEM_NODE_WORKSPACE. BYO Claude subscription
+  (CLAUDE_CODE_OAUTH_TOKEN); the node owns its runs, but the Mac now SEES + STOPS
+  them via `commandem fleet` (Outpost phase 3 -- see "How Outpost fleet
+  aggregation works"); every guardrail inherited (denylist floor / quota-gating /
+  kill switch). `--bootstrap-only` clones+registers then exits. See
+  docs/node-deploy.md; `webhook` GitHub
+  webhook receiver; `slack` post attention to Slack; `notify` macOS
+  notifications; `triggers` declarative reactions to attention events
+  (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `automations`
+  projects those event and scheduled rules as a versioned causal contract with
+  quota posture and exact-revision history, and keeps run-now dry-run-first. PLUS
+  user-defined THRESHOLD rules (`event = failing_checks|unpushed|behind|
+  dirty_files` + a `count`, fired once per crossing, same closed action
+  set, no new data source); `sync` push
+  status to notion/linear; `sync-state` iCloud state sync; `mcp` MCP
+  server over stdio -- AND `mcp add|ls|rm <project>` to attach ANY MCP server
+  to a project's `.mcp.json` (remote `https://...` or a stdio `-- cmd args`).
+  This is ROUTE-NEVER-REBUILD executed: rival agents tout "70+ extensions" as a
+  moat, but those extensions ARE MCP servers and every agent we dispatch
+  (claude/codex/gemini) speaks MCP natively -- so we hand the agent the whole
+  ecosystem in one verb instead of reimplementing a single integration. Writes
+  additively (other servers + top-level keys preserved); a corrupt .mcp.json is
+  REFUSED, never clobbered. Generalizes the Figma wiring `design` already did.
+  `mcp catalog` (Mission 834) ships verified presets (playwright,
+  chrome-devtools, github-readonly, linear[-readonly], gitlab, supabase,
+  sentry, context7, slack) with Source/ReadOnly/TokenHint and, for
+  per-instance servers, a `{{host}}` placeholder; `--json` adds transport/
+  auth/read_only/source/requires_host facets computed at display time so
+  they can't drift from the catalog data. `mcp add` gained `--env NAME`
+  (repeatable) to declare a stdio preset's required env var names --
+  commandem writes only a `${NAME}` reference into `.mcp.json`, never a
+  value (a literal `NAME=VALUE` is refused outright) -- and `--host
+  <hostname>` to fill a per-instance preset's URL template, validated
+  against a bare-hostname shape to block URL-injection via a crafted
+  `--host`. CAVEAT UPDATED (Mission 834 follow-up, per-agent writers now
+  built): `.mcp.json` is still a Claude-Code-specific file read by no other
+  agent, but `mcp add ... --agent claude|codex|gemini|all` (default claude,
+  back-compat) now writes the SAME resolved spec into the file each agent
+  CLI actually reads, verified against the installed CLIs rather than
+  assumed from docs. Gemini CLI's own `mcp add` defaults to `--scope
+  project` and writes `.gemini/settings.json`'s `mcpServers` map in a shape
+  byte-identical to `.mcp.json`'s, so it reuses the same additive-merge
+  writer unchanged. Codex CLI's MCP config (`~/.codex/config.toml` or
+  `$CODEX_HOME/config.toml`) is GLOBAL, not per-project -- `codex mcp add`
+  itself prints "Added global MCP server" and has no scope flag -- so a
+  codex write is disclosed as fleet-wide, not silently assumed
+  project-scoped; it gets its own additive TOML block writer (same
+  corrupt-file refusal). A stdio preset declaring `--env` vars is refused
+  for codex specifically: its config stores LITERAL env values with no
+  `${VAR}`-style reference mechanism, and commandem's `--env` flow
+  deliberately never collects a literal secret, so it reports a named skip
+  (not a broken write) directing the user to codex's own CLI. `ls`/`rm`
+  stay Claude's `.mcp.json` only for now. `mcp search <query>` (Mission
+  835) queries the official MCP registry (registry.modelcontextprotocol.io)
+  directly for discovery beyond this small curated catalog -- anonymous,
+  name-substring-only, no popularity signal (none exists in the registry's
+  own schema), cross-referenced against the catalog by exact repository URL
+  so a hit can say "a verified commandem preset already exists". `mcp add
+  <project> --bundle web-app|data` (Mission 836) wires a named starter
+  group of presets in one call (dry-run preview by default, `--apply`
+  writes); it never multiplexes credentials across members needing
+  different vendor tokens -- it attaches every zero-config member and
+  reports each auth-needing one as a named skip with the exact follow-up
+  command. `plugins` list installed plugins AND the marketplace
+  client (`search/show/install/remove/publish/init/verify` against the
+  registry's /v1/plugins; see the plugin-marketplace scope evolution +
+  docs/plugin-security.md).
+- **Self-management:** `version`; `update` self-update; `man` generate a
+  groff man page (commandem.1) for the whole verb surface from the live cobra
+  tree (dep-free roff, one comprehensive page); `backup`
+  export/restore state; `prefs` global preferences -- stored as a
+  hand-editable `settings.toml` (TOML, so it takes comments; migrated once
+  from the legacy `preferences.json`). `prefs --edit` opens it in $EDITOR
+  (seeding a documented template); `prefs --json` emits the effective
+  settings + path -- the TOML-source / JSON-wire split, so humans edit TOML
+  while the app + scripts read JSON (no native TOML parsing needed Swift-
+  side; the menubar Settings' "Open Settings File" edits it in-app). `focus` Pomodoro
+  timer; `reminders` lists snoozes and the active focus session by default;
+  `--include-owned` includes every project-agent reminder state (owner decision
+  D6, 2026-10-15, `docs/design-agent-builder.md` section 9). Create one with
+  `Project --add TEXT --owner SLUG [--mission m-id] --at RFC3339`; delivery uses
+  an existing user-started `notify` or `daemon --notify` watcher. Each row is
+  cancellable with `--disable <id>` (`snooze:<project>`, `focus`, or `owned:ID`).
+  Agent-reminder native panel and Inbox integration remain open; legacy panel
+  rows retain their existing shape. See `docs/design-778-owned-reminders.md`.
+  `env` manages per-directory trust for a cwd
+  `.env` (direnv-style): commandem auto-loads provider keys from a `.env`,
+  but a `./.env` loads ONLY after you `env --allow` this dir (trust is
+  content-pinned, so an edit re-requires it) -- so cd'ing into an
+  untrusted repo can't silently inject env (redirect LLM traffic, disable
+  a guard); the support-dir `.env` stays always-trusted (`--revoke`,
+  `--list`, `--json`); `account` claude login state; `claude-check`
+  claude-version
+  watcher; `clis` the DAILY HEALTH CHECKUP across every CLI commandem drives
+  (claude/codex/gemini/grok/copilot/aider/goose/antigravity plus gh; local
+  has no standalone CLI): bounded free version/help contracts, official release
+  channels, explicit unknowns and separate account evidence. `--dry-run --json`
+  previews exact update/verified rollback argv; `--update` confirms once and
+  refuses busy or unverified activity. The daily job installed by `--install`
+  runs `--notify` and can update only after owner opt-in via
+  `prefs cli_auto_update true`
+  (default OFF); `cli_auto_update_agents` optionally limits exact target IDs.
+  Automatic updates require the same owning npm prefix and exact prior/target
+  versions. Other managers remain notify-only automatically. Per-agent shared
+  launch locks and one exclusive updater fence participating Commandem paths;
+  external launches remain a disclosed census race. See [CLI updates](docs/cli-updates.md)
+  for receipts, account/rollback limits and unfinished-update recovery. The
+  separate `clis --catalog --json` path emits a versioned
+  `catalog` object containing passive built-in model declarations and discovery
+  argv, without startup, account, provider, version or network probes. Declarations
+  do not certify current availability, entitlements or runtime authorization.
+  Exists because THREE of them drifted in one day (2026-09-06) and
+  each was found by hand, late: claude 2.1.263 added an unparsed
+  `tool_progress` event, codex sat 18 versions behind and could no longer
+  DECODE its own models response (silently stranding the account on a
+  previous-generation model), and the gemini key was 429-exhausted. A stale
+  agent CLI is a silent capability loss, so version drift is a first-class
+  health signal, not a cosmetic one; `daemon` foreground check-runner loop; `statusline` Claude Code
+  statusLine provider (real subscription usage).
+
+

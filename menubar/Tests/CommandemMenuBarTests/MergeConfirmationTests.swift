@@ -8,7 +8,7 @@ import XCTest
 final class MergeConfirmationTests: XCTestCase {
     private func freshDefaults() -> UserDefaults {
         let name = "merge-confirm-tests-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: name)!
+        let d = ScratchDefaults(suiteName: name)!
         addTeardownBlock { d.removePersistentDomain(forName: name) }
         return d
     }

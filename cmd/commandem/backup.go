@@ -29,10 +29,59 @@ var backupExcludes = map[string]bool{
 	"matrix_index_v2.json": true,
 }
 
+// backupLargeExclude names a large NON-STATE tree or file the default backup
+// skips. Sizes are the real support dir measured 2026-11-12 (318 GB total; a
+// walk of it did not finish in two minutes). The class is printed instead of
+// measured live so that saying what was skipped never costs a walk of it.
+type backupLargeExclude struct {
+	Name   string // exact top-level entry name, or a prefix when Prefix is true
+	Prefix bool
+	Class  string
+	Why    string
+}
+
+// backupLargeExcludes is the documented exclude list. Everything here is
+// regenerable, a scratch copy, or evidence the owner keeps elsewhere; none of
+// it is registry, preference or run state. `backup --include-large` walks it.
+var backupLargeExcludes = []backupLargeExclude{
+	{Name: "orchestration", Class: "very large (167 GB seen)", Why: "per-run worktree copies"},
+	{Name: "research-archive", Class: "very large (140 GB seen)", Why: "experiment study workspaces and results"},
+	{Name: "codex-accounts", Class: "large (10 GB seen)", Why: "per-account Codex homes (sessions, caches); sign in again to restore"},
+	{Name: "test-harness", Class: "medium (0.2 GB seen)", Why: "harness scratch"},
+	{Name: "cache", Class: "medium (0.1 GB seen)", Why: "regenerable caches"},
+	{Name: "quick_cache", Class: "small", Why: "regenerable quick-action cache"},
+	{Name: "hang_samples", Class: "small to medium", Why: "auto-captured process samples"},
+	{Name: "diagnostics", Class: "small to medium", Why: "captured window images and diagnostics"},
+	{Name: "backups", Class: "variable", Why: "earlier backup copies; would nest archives"},
+	{Name: "cf-test-registry", Class: "small", Why: "test registry scratch"},
+	{Name: "workbench-roadmap-", Prefix: true, Class: "small each", Why: "copies of workbench manifests"},
+	{Name: "before_switch.txt", Class: "medium (45 MB seen)", Why: "loose diagnostic capture"},
+	{Name: "after_switch.txt", Class: "medium (41 MB seen)", Why: "loose diagnostic capture"},
+	{Name: "before_typing.txt", Class: "small", Why: "loose diagnostic capture"},
+	{Name: "after_typing.txt", Class: "small", Why: "loose diagnostic capture"},
+	{Name: "pre-scrub-backup.bundle", Class: "medium (47 MB seen)", Why: "git bundle backup"},
+}
+
+// matchLargeExclude reports the rule for a top-level support-dir entry.
+func matchLargeExclude(name string) (backupLargeExclude, bool) {
+	for _, e := range backupLargeExcludes {
+		if e.Name == name || (e.Prefix && strings.HasPrefix(name, e.Name)) {
+			return e, true
+		}
+	}
+	return backupLargeExclude{}, false
+}
+
+// backupOptions tunes createBackupWithOptions.
+type backupOptions struct {
+	IncludeLarge bool // walk the trees in backupLargeExcludes too
+}
+
 func cmdBackup(cmd *cobra.Command, _ []string) int {
 	output, _ := cmd.Flags().GetString("output")
 	restore, _ := cmd.Flags().GetString("restore")
 	yes, _ := cmd.Flags().GetBool("yes")
+	includeLarge, _ := cmd.Flags().GetBool("include-large")
 
 	supportDir := support.Dir()
 	if supportDir == "" {
@@ -43,10 +92,14 @@ func cmdBackup(cmd *cobra.Command, _ []string) int {
 	if restore != "" {
 		return restoreBackup(restore, supportDir, yes)
 	}
-	return createBackup(output, supportDir)
+	return createBackupWithOptions(output, supportDir, backupOptions{IncludeLarge: includeLarge})
 }
 
 func createBackup(output, supportDir string) int {
+	return createBackupWithOptions(output, supportDir, backupOptions{})
+}
+
+func createBackupWithOptions(output, supportDir string, opts backupOptions) int {
 	if output == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -70,6 +123,7 @@ func createBackup(output, supportDir string) int {
 	defer tw.Close()
 
 	fileCount := 0
+	var skipped []backupLargeExclude
 	walkErr := filepath.WalkDir(supportDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -87,6 +141,17 @@ func createBackup(output, supportDir string) int {
 		// Skip lock files.
 		if strings.HasSuffix(d.Name(), ".lock") {
 			return nil
+		}
+		// Skip large non-state trees (top level only) unless asked. SkipDir
+		// matters: returning nil for a directory would still walk all of it.
+		if !opts.IncludeLarge && filepath.Dir(rel) == "." {
+			if rule, ok := matchLargeExclude(d.Name()); ok {
+				skipped = append(skipped, rule)
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 		}
 
 		info, err := d.Info()
@@ -135,6 +200,12 @@ func createBackup(output, supportDir string) int {
 	}
 	fmt.Printf("Backup created: %s (%d files, %s)\n",
 		output, fileCount, formatBytes(st.Size()))
+	if len(skipped) > 0 {
+		fmt.Printf("Skipped %d large non-state item(s) (use --include-large to include them):\n", len(skipped))
+		for _, r := range skipped {
+			fmt.Printf("  %-26s %-26s %s\n", strings.TrimSuffix(r.Name, "-")+suffixIfPrefix(r), r.Class, r.Why)
+		}
+	}
 	return 0
 }
 
@@ -239,4 +310,11 @@ func formatBytes(b int64) string {
 	default:
 		return fmt.Sprintf("%d B", b)
 	}
+}
+
+func suffixIfPrefix(r backupLargeExclude) string {
+	if r.Prefix {
+		return "-*"
+	}
+	return ""
 }

@@ -19,7 +19,7 @@ final class WindowPrefsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-window-prefs-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 
@@ -169,7 +169,7 @@ final class ProviderSessionPickTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-provider-session-pick-test-\(UUID().uuidString)"
-        isolatedDefaults = UserDefaults(suiteName: suiteName)
+        isolatedDefaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = isolatedDefaults
     }
 

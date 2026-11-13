@@ -103,7 +103,7 @@ final class OperationPlanBaselineTests: XCTestCase {
     private func withBoard(mode: String, count: Int = 2, _ check: (Fixture) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "commandem-operation-plan-baseline-r5-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let ownedRoot = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
         try FileManager.default.createDirectory(at: ownedRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let previous = TestPrefsOverride.active

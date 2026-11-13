@@ -43,6 +43,29 @@ set -uo pipefail
 # the repo (or worktree) top level, where normal discovery is correct.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# HOOK TIMING (2026-11-12, build-optimization findings): commit-time and
+# pre-push cost were estimates because no hook logged its own duration. One
+# tab-separated line per run goes to <git common dir>/commandem-hook/
+# hook-timing.log, shared by every worktree of the repository:
+#   start(UTC) end(UTC) seconds hook tree(HEAD^{tree}) exit-code worktree
+# Observation only: best-effort, never changes the hook's exit status.
+_ct_start="$(date +%s)"
+_ct_start_iso="$(date -u +%FT%TZ)"
+_ct_hook_timing_log() {
+    local rc=$?
+    {
+        local end dir
+        end="$(date +%s)"
+        dir="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)/commandem-hook"
+        mkdir -p "$dir"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$_ct_start_iso" "$(date -u +%FT%TZ)" \
+            "$((end - _ct_start))" "pre-push" "$(git rev-parse 'HEAD^{tree}')" "$rc" "$(pwd -P)" \
+            >> "$dir/hook-timing.log"
+    } 2>/dev/null || true
+    return $rc
+}
+trap _ct_hook_timing_log EXIT
+
 # Read the stdin ref list ONCE, up front, into a variable. git's pre-push
 # protocol feeds the ref list over a pipe (fd 0), which can only be
 # consumed once -- so both the push-audit line below (which now records
@@ -260,7 +283,43 @@ done <<<"$push_stdin"
 if [ -f .pre-commit-config.yaml ] \
     && command -v pre-commit >/dev/null 2>&1 \
     && grep -q 'pre-push' .pre-commit-config.yaml; then
-    pre-commit run --hook-stage pre-push --all-files || exit 1
+    # RECORDED PASS BY TREE HASH (2026-11-12, build-optimization findings).
+    # go-test-all runs `go test ./...` on every push. When the exact tree
+    # being pushed already has a recorded full pass (same suite, same Go
+    # toolchain, clean working tree), skip ONLY that hook and say so. Any
+    # doubt runs the tests as before: no record, a dirty tree, another
+    # toolchain, a pushed ref whose tree is not the checked-out one, a
+    # missing helper, or COMMANDEM_FORCE_TESTS=1. Fleet copies of this hook
+    # have no helper script, so they behave exactly as before.
+    tt="$(git rev-parse --show-toplevel 2>/dev/null)/scripts/git-hooks/tested-tree.sh"
+    have_go_hook=0
+    grep -q 'go-test-all' .pre-commit-config.yaml && have_go_hook=1
+    skip_go=0
+    if [ "$have_go_hook" = 1 ] && [ -f "$tt" ]; then
+        head_tree="$(git rev-parse 'HEAD^{tree}' 2>/dev/null)"
+        same_tree=1 pushed=0
+        while IFS=' ' read -r _l _sha _r _rsha; do
+            [ -z "${_sha:-}" ] && continue
+            [ "$_sha" = "$zero" ] && continue
+            pushed=1
+            [ "$(git rev-parse "$_sha^{tree}" 2>/dev/null)" = "$head_tree" ] || same_tree=0
+        done <<<"$push_stdin"
+        if [ "$pushed" = 1 ] && [ "$same_tree" = 1 ] && [ -n "$head_tree" ]; then
+            if tt_msg="$(bash "$tt" check go 2>&1)"; then
+                skip_go=1
+                echo "pre-push: skipping go test ./... -- $tt_msg" >&2
+            fi
+        fi
+    fi
+    if [ "$skip_go" = 1 ]; then
+        SKIP="${SKIP:+$SKIP,}go-test-all" pre-commit run --hook-stage pre-push --all-files || exit 1
+    else
+        pre-commit run --hook-stage pre-push --all-files || exit 1
+        # The suite just passed: remember this exact tree (refused when dirty).
+        if [ "$have_go_hook" = 1 ] && [ -f "$tt" ]; then
+            bash "$tt" record go >&2 || true
+        fi
+    fi
 fi
 
 exit 0

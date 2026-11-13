@@ -89,7 +89,7 @@ final class ToolbarRestructureTests: XCTestCase {
 
     func testRememberWritesTheSubTab() {
         let name = "Toolbar remember " + UUID().uuidString
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = ScratchDefaults(suiteName: name)!
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = nil; defaults.removePersistentDomain(forName: name) }
         RoadmapTabPrefs.remember(.news, project: "P")
@@ -195,7 +195,7 @@ final class ToolbarRestructureTests: XCTestCase {
 
     func testRestoringARetiredOverviewSubTabOpensOverview() {
         let name = "Toolbar restore " + UUID().uuidString
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = ScratchDefaults(suiteName: name)!
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = nil; defaults.removePersistentDomain(forName: name) }
         defaults.set(#"{"P":"overview","Q":"missions","R":"campaigns"}"#, forKey: RoadmapTabPrefs.perProjectKey)
@@ -233,7 +233,7 @@ final class ToolbarRestructureTests: XCTestCase {
 
     func testRestoreConsultsTheGlobalDefaultWhenAProjectHasNoEntry() {
         let name = "Toolbar restore global " + UUID().uuidString
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = ScratchDefaults(suiteName: name)!
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = nil; defaults.removePersistentDomain(forName: name) }
         defaults.set("overview", forKey: RoadmapTabPrefs.defaultTabKey)

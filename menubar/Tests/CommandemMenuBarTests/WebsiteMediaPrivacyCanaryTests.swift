@@ -65,7 +65,7 @@ final class WebsiteMediaPrivacyCanaryTests: XCTestCase {
     // alongside TestPrefsOverride, in the same defer.
     private func withPrivatePreferences(_ body: (UserDefaults) async throws -> Void) async throws {
         let suiteName = "website-media-privacy-canary-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         let prior = TestPrefsOverride.active
         let priorProjectNames = TranscriptDoc.knownProjectNames
         TestPrefsOverride.active = defaults

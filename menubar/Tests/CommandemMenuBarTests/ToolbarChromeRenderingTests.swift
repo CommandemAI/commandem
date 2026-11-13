@@ -66,7 +66,7 @@ final class ToolbarChromeRenderingTests: XCTestCase {
         // suite instead of racing other `swift test` processes on the
         // real, shared UserDefaults.standard domain.
         let suiteName = "commandem-toolbar-chrome-rendering-test-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: suiteName)!
+        let d = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = d
         let keys = [ThemePrefs.toolbarStyleKey, ThemePrefs.modeKey, ThemePrefs.accentKey,
                     TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey, "commandem.tabBarIconsOnly", "commandem.tabIconSize"]

@@ -577,7 +577,7 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-gesture-settings-hosted-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 
@@ -838,7 +838,7 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
             let fixtureRoot = try gestureSettingsTrustedTemporaryDirectory()
                 .appendingPathComponent("gesture-settings-hosted-\(UUID().uuidString)", isDirectory: true)
             let fixtureSuite = "gesture-settings-hosted-\(UUID().uuidString)"
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: fixtureSuite))
+            let defaults = try XCTUnwrap(ScratchDefaults(suiteName: fixtureSuite))
             let fixtureApp = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults))
             fixtureApp.commandemPath = nil
             root = fixtureRoot
@@ -867,7 +867,7 @@ final class GestureBindingSettingsHostedTests: XCTestCase {
 
         func remove() {
             try? FileManager.default.removeItem(at: root)
-            UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
+            ScratchDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName)
         }
     }
 }
