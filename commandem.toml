@@ -1186,6 +1186,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner audit NO-GO for original combined unit; original source is retained as hold/codex-relaunch-freeze-290f7e701 with backup patch. The manual revision is active; freeze-only modules removed from this workbench and RenderWatch restored byte-identical to bc6e6d1fe. Prior72 results remain historical evidence for the held tree, not qualification of the revised manual unit."
     at = "2026-11-13T10:53:49Z"
+
   [[mission.comment]]
     text = "Manual revision evidence: original policy, actual entry and native worker controls were seen red. Combined 82-method run exposed queued routing/resend/armed-held, transport-client visibility and refusal-reset gaps; native Escape assignment also cleared the Return default cell. Accessory key routing now preserves the real native default cell and real Escape cancellation. Final product run: 112 methods, 3 failed assertions (one stale queued-log expectation and two invalid non-key Return receiving assertions). Corrected matching 31 methods pass; other 80 methods passed unchanged, covering census, policy, recovery and existing Quit/detach. Both unqualified Return probes and all failed logs remain retained outside the test target; no interactive Return-input claim. Freeze source remains held at 290f7e701 and RenderWatch byte-identical to base. No install, push, owner-app input or provider turns."
     at = "2026-11-13T12:40:08Z"
@@ -27518,6 +27519,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Group E and final native receiving: Latest failures were traced through all original deliveries. The latest-only lazy bottom had removed the sole native scroll resolver; moving that same resolver to the persistent inside-scroll stack produces real exact-scroll writes and all 15 original mounted controls pass at their unchanged 3-second bounds. Native card drawing then proved the graphics clip began 3.75 to 5 points below the authored card top despite healthy view bounds; putting the authored leading inside TextKit preserves fractional 7.5-point advance and full upper paint. Private native batch and direct-format selection tests exposed the added spacer newline in exports; marked-prefix-only export now preserves original content, real body/terminal newlines, multi-selection and selection state. All 310 focused methods pass without skips; exact 72-image final native inventory closed and was inspected. Off-light syntax contrast, full native batch, assembled-window interaction and quiet-machine soak remain unqualified. No land, install, provider or site publication."
     at = "2026-11-13T19:47:05Z"
+
+  [[mission.comment]]
+    text = "Batch 22 qualification is active on the isolated assembly workbench. First native gate failed: 7518 methods, 198 explicit skips and 17 failed methods; mandatory snapshot passed. The 39-run attribution identified exact stale Workspace help expectations, a new symbol menu row, two raw defaults suites, two incomplete Codex vendor fixtures previously skipped in batch 20, and seven stopped test controllers left registered by markdown/pinned-links fixtures. Focused corrections passed, including both Codex methods against the real pinned Go proxy and all 21 ordered relaunch/cleanup/recovery methods. Sidebar slowdown remains unconvicted; unchanged 10-second assertions now retain per-stage layout, capture and OCR timings. All failed evidence remains separate. No full final gate, assembled-window seam/placement, app installation or push is yet claimed."
+    at = "2026-11-13T22:08:07Z"
 
 [[mission]]
   id = "m-2bf4cdbf"

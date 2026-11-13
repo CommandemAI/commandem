@@ -35,15 +35,29 @@ final class SidebarGitReadHonestyTests: XCTestCase {
             window.isReleasedWhenClosed = false; window.animationBehavior = .none; window.contentView = host; window.orderFront(nil)
             defer { host.rootView = AnyView(EmptyView()); window.orderOut(nil); window.contentView = nil; window.close() }
             var captured = ""
+            let observationStart = ProcessInfo.processInfo.systemUptime
+            var observationStages: [String] = []
+            var observationCount = 0
+            func stage(_ name: String) {
+                guard observationStages.count < 64 else { return }
+                observationStages.append("\(observationCount):\(name):\(ProcessInfo.processInfo.systemUptime - observationStart)")
+            }
+            defer { print("SIDEBAR-RECEIVER kind=\(kind) samples=\(observationCount) clean=\(captured.contains("working tree is clean")) warning=\(captured.contains("Changes unavailable")) elapsed=\(ProcessInfo.processInfo.systemUptime - observationStart) stages=\(observationStages.joined(separator: ","))") }
             let rendered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 guard Thread.isMainThread else { return false }
                 return MainActor.assumeIsolated {
                     do {
+                        observationCount += 1
+                        stage("layout-start")
                         host.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+                        stage("layout-end")
                         let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 920, pixelsHigh: 700, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 920 * 4, bitsPerPixel: 32))
                         bitmap.size = NSSize(width: 920, height: 700); host.cacheDisplay(in: host.bounds, to: bitmap)
+                        stage("bitmap-end")
                         let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
+                        stage("ocr-start")
                         try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
+                        stage("ocr-end")
                         captured = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
                         let settled = kind == "empty" ? captured.contains("working tree is clean") : captured.contains("Changes unavailable")
                         if settled, let root = ProcessInfo.processInfo.environment["COMMANDEM_AUDIT_SNAPSHOT_DIR"] {
@@ -51,7 +65,7 @@ final class SidebarGitReadHonestyTests: XCTestCase {
                             try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: root).appendingPathComponent(kind + ".png"))
                         }
                         return settled
-                    } catch { return false }
+                    } catch { stage("observation-threw"); return false }
                 }
             }, object: nil)
             await fulfillment(of: [rendered], timeout: 10)
