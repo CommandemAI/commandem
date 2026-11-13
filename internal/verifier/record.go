@@ -80,6 +80,7 @@ func (r Record) JournalPayload() ([]byte, error) {
 	c.Arms = make([]ArmRecord, len(r.Arms))
 	for i, a := range r.Arms {
 		a.Excerpt = ""
+		a.Gate = nil
 		if a.Claims != nil {
 			claims := make([]gatecontract.ClaimResult, len(a.Claims))
 			for j, cl := range a.Claims {
