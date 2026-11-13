@@ -58,9 +58,13 @@ enum CommandemMonitor {
         var droppedSignals: Int = 0
         // Identifiable unreadable updates remain unresolved until repaired/removed.
         var rejectedSignalIDs: Set<String> = []
+        /// `observe --json` bridge_schema: present only on a CLI that publishes tiers and
+        /// fix links. nil = an older CLI, never "zero".
+        var bridgeSchema: Int? = nil
 
         enum CodingKeys: String, CodingKey {
             case generation, signals, sources
+            case bridgeSchema = "bridge_schema"
             case schemaVersion = "schema_version"
             case generatedAt = "generated_at"
         }
@@ -216,7 +220,7 @@ enum CommandemMonitor {
         return Snapshot(schemaVersion: snapshot.schemaVersion, generation: last.generation,
                         generatedAt: last.generatedAt, signals: sortedSignals(byID.values),
                         sources: last.sources, droppedSignals: unidentified + rejected.count,
-                        rejectedSignalIDs: rejected)
+                        rejectedSignalIDs: rejected, bridgeSchema: snapshot.bridgeSchema)
     }
 
     static func transitions(for delta: Delta) -> [Transition] {
@@ -267,6 +271,22 @@ enum CommandemMonitor {
         var ageUnknown: Bool? = nil
         /// When an event (finished run, receipt) stops counting as current.
         var agesOutAt: String? = nil
+        /// Go-owned Bridge section: 0 waiting, 1 trouble, 2 running, 3 quiet. nil = an older CLI;
+        /// Swift never regrades from severity or evidence.
+        var tier: Int? = nil
+        /// Link between this signal and the run staged to fix it. nil = not published.
+        var fix: Fix? = nil
+        /// Typed quota percentage and failure streak, when the source recorded them.
+        var usedPct: Double? = nil
+        var consecutiveFailures: Int? = nil
+
+        struct Fix: Decodable, Equatable {
+            let state: String
+            let runID: String?
+            let at: String?
+            let reason: String?
+            enum CodingKeys: String, CodingKey { case state, at, reason; case runID = "run_id" }
+        }
 
         enum CodingKeys: String, CodingKey {
             case id, source, kind, state, severity, summary, evidence, project
@@ -276,6 +296,9 @@ enum CommandemMonitor {
             case unconfirmed
             case ageUnknown = "age_unknown"
             case agesOutAt = "ages_out_at"
+            case tier, fix
+            case usedPct = "used_pct"
+            case consecutiveFailures = "consecutive_failures"
             case observedAt = "observed_at"
             case freshUntil = "fresh_until"
             case correlationKey = "correlation_key"
@@ -649,6 +672,7 @@ extension CommandemMonitor.Snapshot {
         signals = lossy.items
         droppedSignals = lossy.dropped
         rejectedSignalIDs = lossy.rejected
+        bridgeSchema = try c.decodeIfPresent(Int.self, forKey: .bridgeSchema)
         sources = try c.decodeIfPresent([String: CommandemMonitor.SourceStatus].self, forKey: .sources) ?? [:]
     }
 }
@@ -697,6 +721,11 @@ extension CommandemMonitor.Signal {
         unconfirmed = try c.decodeIfPresent(Bool.self, forKey: .unconfirmed)
         ageUnknown = try c.decodeIfPresent(Bool.self, forKey: .ageUnknown)
         agesOutAt = try c.decodeIfPresent(String.self, forKey: .agesOutAt)
+        tier = try c.decodeIfPresent(Int.self, forKey: .tier)
+        // A malformed fix drops the fix link, never its signal.
+        fix = (try? c.decodeIfPresent(Fix.self, forKey: .fix)) ?? nil
+        usedPct = try c.decodeIfPresent(Double.self, forKey: .usedPct)
+        consecutiveFailures = try c.decodeIfPresent(Int.self, forKey: .consecutiveFailures)
     }
 }
 

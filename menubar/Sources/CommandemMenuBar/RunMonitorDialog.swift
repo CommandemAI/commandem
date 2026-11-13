@@ -251,6 +251,10 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
     // (NotificationClassification.classifyFailedRun mirrors
     // internal/notifications.ClassifyFailedRun).
     var kind: String? = nil
+    /// Execution surface the run lives on (`queue --json` `node`): nil = this Mac or not reported.
+    var node: String? = nil
+    /// Id of the signal this run was staged to fix (`origin_signal`), when Go linked one.
+    var origin_signal: String? = nil
 
     var id: String { run_id }
     var quotaResetLabel: String {
