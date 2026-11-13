@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/localchat"
 )
@@ -66,5 +67,22 @@ func TestLocalReadFileCapsByBytesAndLabelsEveryCap(t *testing.T) {
 	_ = os.WriteFile(small, []byte("one\ntwo\n"), 0o644)
 	if res = localReadFile(small, 0, 0); res.Text != "1\tone\n2\ttwo\n" {
 		t.Fatalf("a file under the cap changed shape: %q", res.Text)
+	}
+}
+
+// A shell command that never exits ends with a named timeout, and so does one
+// that backgrounds a child holding the output pipe (scenario B6).
+func TestLocalShellTimesOutHungAndBackgroundedCommands(t *testing.T) {
+	t.Setenv("COMMANDEM_LOCAL_SHELL_TIMEOUT", "1s")
+	dir := t.TempDir()
+	for _, cmd := range []string{"sleep 100000", "sleep 100000 &"} {
+		start := time.Now()
+		res := localShell(t.Context(), dir, cmd)
+		if !res.IsError || !strings.Contains(res.Text, "timed out after 1s") || time.Since(start) > 10*time.Second {
+			t.Fatalf("%q: %+v after %s", cmd, res, time.Since(start))
+		}
+	}
+	if res := localShell(t.Context(), dir, "echo fine"); res.IsError || !strings.Contains(res.Text, "fine") {
+		t.Fatalf("a quick command failed: %+v", res)
 	}
 }
