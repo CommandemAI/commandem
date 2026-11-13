@@ -462,10 +462,20 @@ struct ComposerCommandMenu: View, Equatable {
                 .init(title: "Open", submenu: [
                     .init(title: "Open in VS Code") { CommandemDispatch.openCode(commandemPath: cp, project: project) },
                     .init(title: "Open in Terminal") { CommandemDispatch.openTerminal(commandemPath: cp, project: project) },
-                    .init(title: "Open in \(ChatAgentPrefs.label(chatAgent))") { CommandemDispatch.open(commandemPath: cp, project: project, agent: chatAgent) },
+                    .init(title: "Open in \(ChatAgentPrefs.label(chatAgent))") {
+                        let originPrivacyMode = CommandemDispatchPrivacy.capture(
+                            project: project, registryPreferenceKey: chat.registryPreferenceKey)
+                        CommandemDispatch.open(commandemPath: cp, project: project, agent: chatAgent,
+                                               privacyMode: originPrivacyMode)
+                    },
                 ]),
                 .init(title: "Run", submenu: [
-                    .init(title: "Run (run_command)") { CommandemDispatch.runJob(commandemPath: cp, project: project) },
+                    .init(title: "Run (run_command)") {
+                        let originPrivacyMode = CommandemDispatchPrivacy.capture(
+                            project: project, registryPreferenceKey: chat.registryPreferenceKey)
+                        CommandemDispatch.runJob(commandemPath: cp, project: project,
+                                                 privacyMode: originPrivacyMode)
+                    },
                     .init(title: "Stop") { CommandemDispatch.stopJob(commandemPath: cp, project: project) },
                 ]),
                 .init(title: "Attention", submenu: [
@@ -504,7 +514,12 @@ struct ComposerCommandMenu: View, Equatable {
                     .init(title: "\u{2041} \(name)") {
                         let a = args.map { $0 == "{project}" ? project : $0 }
                         let path = model.commandemPath
-                        Task { _ = await CommandemExec.capture(commandemPath: path, a) }
+                        let originPrivacyMode = CommandemDispatchPrivacy.capture(
+                            project: project, registryPreferenceKey: chat.registryPreferenceKey)
+                        Task {
+                            _ = await CommandemDispatch.chatAction(commandemPath: path, arguments: a,
+                                                                   privacyMode: originPrivacyMode)
+                        }
                     }
                 }))
             }

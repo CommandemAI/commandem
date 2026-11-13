@@ -150,6 +150,6 @@ final class HarnessPrefsGuardTests: XCTestCase {
         XCTAssertEqual(HarnessPrefsIsolation.decide(environment: ["POLARIS_SOAK": "1"], processName: "CommandemMenuBar"), .reexec)
         XCTAssertEqual(HarnessPrefsIsolation.decide(environment: ["COMMANDEM_LIVE_SNAPSHOT": ""], processName: "CommandemMenuBar"), .reexec)
         XCTAssertEqual(HarnessPrefsIsolation.decide(environment: [:], processName: "CommandemMenuBar"), .proceed)
-        XCTAssertEqual(HarnessPrefsIsolation.harnessPath(forExecutable: "/a/CommandemMenuBar"), "/a/CommandemMenuBar-harness")
+        XCTAssertEqual(HarnessPrefsIsolation.harnessName(forExecutable: "/a/CommandemMenuBar"), "CommandemMenuBar-harness")
     }
 }
