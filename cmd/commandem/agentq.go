@@ -1926,6 +1926,9 @@ func parseRunBudgetFlag(cmd *cobra.Command) (float64, error) {
 // it and handed only the remainder; the total is written back to run.SpentUSD
 // (persisted by the caller's next PutRun). No cap: ctx is returned unchanged.
 func withRunBudget(ctx context.Context, run *agents.AgentRun) context.Context {
+	if run != nil {
+		ctx = agents.WithRunID(ctx, run.RunID) // the child sees its own run id (links slice 3b)
+	}
 	if run == nil || run.MaxBudgetUSD <= 0 {
 		return ctx
 	}
