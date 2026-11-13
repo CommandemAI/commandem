@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -21,6 +24,8 @@ type attempt struct {
 	req    Request
 	deps   Deps
 	limit  int
+	// env is the pinned environment both arms run in.
+	env []string
 }
 
 func (a *attempt) now() time.Time {
@@ -41,7 +46,7 @@ func (a *attempt) shell(ctx context.Context, dir, command string) ShellResult {
 	if a.deps.Shell != nil {
 		return a.deps.Shell(ctx, dir, command)
 	}
-	return shellRun(ctx, dir, command, a.limit)
+	return shellRun(ctx, dir, command, a.limit, a.env)
 }
 
 // armResult is everything one arm learned.
@@ -113,6 +118,7 @@ func (a *attempt) runArm(label ArmLabel, commit string, changed bool, prep prepF
 			return res
 		}
 		res.prepared = p
+		res.rec.Overlaid = p.Overlaid
 		changed = p.Changed
 	}
 	// The baseline is taken after the subject is applied, so a patch's own
@@ -208,7 +214,7 @@ func (a *attempt) runContract(armCtx context.Context, dir string, changed bool, 
 	contract := *a.req.Check.Contract
 	runner := a.deps.GateRunner
 	if runner == nil {
-		runner = gatecontract.RunControl
+		runner = a.pinnedGateRunner()
 	}
 	var sawTimeout bool
 	var startErr error
@@ -301,4 +307,47 @@ func excerpt(out []byte) string {
 		out = out[len(out)-excerptBytes:]
 	}
 	return secrets.Apply(strings.ToValidUTF8(string(out), "?"))
+}
+
+// pinnedGateRunner is gatecontract.RunControl with the pinned environment: the
+// same bounded non-login shell and per-check timeout, but HOME, GOFLAGS and the
+// Go env file are fixed instead of inherited.
+func (a *attempt) pinnedGateRunner() gatecontract.CommandRunner {
+	return func(parent context.Context, root string, check gatecontract.GateCheck, fixturePath, controlKind string) gatecontract.CommandExecution {
+		started := time.Now()
+		timeout := time.Duration(check.TimeoutSeconds) * time.Second
+		if timeout <= 0 {
+			timeout = 30 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(parent, timeout)
+		defer cancel()
+		workingDir := root
+		if check.WorkingDirectory != "" && check.WorkingDirectory != "." {
+			workingDir = filepath.Join(root, filepath.FromSlash(check.WorkingDirectory))
+		}
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", check.Command)
+		cmd.Dir = workingDir
+		cmd.Env = append(append([]string(nil), a.env...),
+			"COMMANDEM_GATE_CONTROL="+controlKind, "COMMANDEM_GATE_FIXTURE="+fixturePath, "COMMANDEM_GATE_CHECK_ID="+check.ID)
+		setProcessGroup(cmd)
+		cmd.WaitDelay = 2 * time.Second
+		out := &cappedBuffer{limit: a.limit}
+		cmd.Stdout, cmd.Stderr = out, out
+		err := cmd.Run()
+		res := gatecontract.CommandExecution{Output: out.buf.Bytes(), Duration: time.Since(started)}
+		if ctx.Err() == context.DeadlineExceeded {
+			res.TimedOut, res.ExitCode = true, -1
+			return res
+		}
+		if err == nil {
+			return res
+		}
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			res.ExitCode = ee.ExitCode()
+			return res
+		}
+		res.ExitCode, res.StartError = -1, err
+		return res
+	}
 }

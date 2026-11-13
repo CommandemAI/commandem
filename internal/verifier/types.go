@@ -109,6 +109,13 @@ type Check struct {
 	Binding  Binding
 	// Accepted is nil for an unapproved check.
 	Accepted *Acceptance
+	// TestGlobs names the project's test files for languages other than Go
+	// (for example "test_*.py", "*.spec.ts"); a changed file matching one is
+	// part of the check and is overlaid on the base arm.
+	TestGlobs []string
+	// RealHome lets the check see the owner's HOME. By default both arms run
+	// with a scratch HOME and a pinned minimal environment (audit V4).
+	RealHome bool
 }
 
 // Bounds limit one attempt. Zero values mean the defaults: 120 s per arm,
@@ -219,7 +226,9 @@ type ArmRecord struct {
 	Observed string `json:"observed"`
 	Ran      bool   `json:"ran"`
 	Infra    string `json:"infra,omitempty"`
-	ExitCode *int   `json:"exit_code,omitempty"`
+	// Overlaid lists the work tree's check files laid over the base arm.
+	Overlaid []string `json:"overlaid,omitempty"`
+	ExitCode *int     `json:"exit_code,omitempty"`
 	// Claims carries the per-claim detail for a contract check.
 	Claims []gatecontract.ClaimResult `json:"claims,omitempty"`
 	// Gate is the full typed result of a contract check (callers that keep a
