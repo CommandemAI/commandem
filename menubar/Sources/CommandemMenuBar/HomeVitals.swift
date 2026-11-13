@@ -547,7 +547,7 @@ struct HomeWorkingNowCard: View {
                     Button(ProductWorkspace.fleet.title + "…") { FleetWindow.show(model: model) }
                         .controlSize(.small)
                     if !running.isEmpty {
-                        Button("Stop all", role: .destructive, action: onStopAll)
+                        Button(RunBrake.stopAllTitle, role: .destructive, action: onStopAll)
                             .controlSize(.small).tint(StatusPalette.bad)
                     }
                 }

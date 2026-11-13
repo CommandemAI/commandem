@@ -60,7 +60,7 @@ struct HomeFleetNodesSection: View {
             HStack(spacing: 6) {
                 Image(systemName: "network")
                     .foregroundStyle(.secondary)
-                Text("Fleet nodes").font(.headline)
+                Text("Outposts").font(.headline)
                 Text("\(items.count)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
             }
