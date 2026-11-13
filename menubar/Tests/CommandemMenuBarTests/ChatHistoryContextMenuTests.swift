@@ -165,7 +165,7 @@ final class ChatHistoryContextMenuTests: XCTestCase {
                           _ body: (NSHostingView<AnyView>, TranscriptTextView, UserDefaults) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "history-menu-native-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let prior = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = prior; defaults.removePersistentDomain(forName: suite) }

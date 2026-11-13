@@ -12,7 +12,7 @@ final class ChatCheckScopePrefsTests: XCTestCase {
 
     private func withDefaults(_ body: (UserDefaults) throws -> Void) throws {
         let name = "commandem.tests.chat-check-scope." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

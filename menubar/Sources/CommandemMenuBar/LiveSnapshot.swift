@@ -1260,7 +1260,7 @@ enum LiveSnapshot {
         let first = outcomes.count
         var expected: [String] = []
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1268,10 +1268,10 @@ enum LiveSnapshot {
             expected.append(name); try await photograph(name, window: window)
         }
         // Settings uses its existing navigation and loader against isolated state.
-        UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
+        HarnessPrefs.store.set("agents", forKey: "commandem.settingsTab")
         try await command("settings")
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1280,13 +1280,13 @@ enum LiveSnapshot {
         }
         // Use the ordinary Plan refresh over the real private queue store. A
         // source-seeded queued run is illustrative and has no worker or outcome.
-        UserDefaults.standard.set("activity", forKey: "commandem.planSort")
+        HarnessPrefs.store.set("activity", forKey: "commandem.planSort")
         try await command(WorkPane.plan.command)
         guard UserDefaults.standard.string(forKey: "commandem.planSort") == "activity" else {
             throw setupCaptureFailure("Activity sort preference changed")
         }
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1302,7 +1302,7 @@ enum LiveSnapshot {
             throw setupCaptureFailure("standalone Overview route changed")
         }
         for theme in themes {
-            UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+            HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
             window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
             window.contentView?.layoutSubtreeIfNeeded()
             try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1346,7 +1346,7 @@ enum LiveSnapshot {
                 throw setupCaptureFailure("real CLI did not admit all fourteen fictional source rows")
             }
             chat.lastError = nil
-            UserDefaults.standard.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
+            HarnessPrefs.store.set(true, forKey: ChatAppearancePrefs.foldStepsKey)
             // Keep the default shipped document renderer. The binding leaf
             // registers only its own already-configured presentation, weakly.
             TestPrefsOverride.defaults.set(false, forKey: AppKitTranscriptView.defaultsKey)
@@ -1384,7 +1384,7 @@ enum LiveSnapshot {
             // The header reads this actual presentation's browsing state. Pixel
             // acceptance still requires inspecting the final capture, never AX.
             for theme in themes {
-                UserDefaults.standard.set(theme, forKey: ThemePrefs.modeKey)
+                HarnessPrefs.store.set(theme, forKey: ThemePrefs.modeKey)
                 window.appearance = NSAppearance(named: theme == "light" ? .aqua : .darkAqua)
                 window.contentView?.layoutSubtreeIfNeeded()
                 try await Task.sleep(nanoseconds: 1_000_000_000)
@@ -1979,7 +1979,7 @@ enum LiveSnapshot {
             throw ProbeError.unavailable("main-window")
         }
         observation("admitted")
-        let defaults = UserDefaults.standard
+        let defaults = HarnessPrefs.store
         let previousMode = defaults.object(forKey: "commandem.plan.view")
         let previousScope = defaults.object(forKey: "commandem.plan.scope")
         defer {
@@ -2338,14 +2338,14 @@ enum LiveSnapshot {
             // starting/restored style may follow a theme or an override;
             // record the actual resolution rather than infer it from the
             // image filename. Restore the original preference afterward.
-            UserDefaults.standard.set("underline", forKey: ThemePrefs.toolbarStyleKey)
+            HarnessPrefs.store.set("underline", forKey: ThemePrefs.toolbarStyleKey)
             await settle(0.6)
             print("toolbar_capture case=underline pref=underline resolved=\(ToolbarChromeStyle.current(prefRaw: "underline").rawValue) theme=\(ThemeStore.current?.name ?? "none")")
             capture("live-01d-toolbar-underline")
             if let originalToolbarStyle {
-                UserDefaults.standard.set(originalToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
+                HarnessPrefs.store.set(originalToolbarStyle, forKey: ThemePrefs.toolbarStyleKey)
             } else {
-                UserDefaults.standard.removeObject(forKey: ThemePrefs.toolbarStyleKey)
+                HarnessPrefs.store.removeObject(forKey: ThemePrefs.toolbarStyleKey)
             }
             await settle(0.6)
             print("toolbar_capture case=preference-restored pref=\(originalToolbarStyle ?? "follow-theme") resolved=\(ToolbarChromeStyle.current(prefRaw: originalToolbarStyle ?? "").rawValue) theme=\(ThemeStore.current?.name ?? "none")")
@@ -2646,9 +2646,9 @@ enum LiveSnapshot {
                 // Restored afterward so the user's own preference (if any)
                 // survives the run, the same discipline chatty's other
                 // mutations above already follow.
-                let roadmapTabRawBefore = UserDefaults.standard
+                let roadmapTabRawBefore = HarnessPrefs.store
                     .string(forKey: RoadmapTabPrefs.perProjectKey) ?? ""
-                UserDefaults.standard.set(
+                HarnessPrefs.store.set(
                     RoadmapTabPrefs.updating(roadmapTabRawBefore, project: chatty, tab: .campaigns),
                     forKey: RoadmapTabPrefs.perProjectKey)
                 model.navigate(to: chatty)
@@ -2709,7 +2709,7 @@ enum LiveSnapshot {
                 // under Roadmap (it used to be the Overview document).
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(0.8)
-                UserDefaults.standard.set(
+                HarnessPrefs.store.set(
                     "{\"\(chatty)\":\"overview\"}",
                     forKey: RoadmapTabPrefs.perProjectKey)
                 model.navigate(to: chatty)
@@ -2722,8 +2722,8 @@ enum LiveSnapshot {
                 // window: which button is lit, what the section strip shows, and
                 // that Plan and Review (both on the Roadmap tab) never light together.
                 let sectionMemoryBefore = UserDefaults.standard.string(forKey: ProjectSectionMemory.key)
-                UserDefaults.standard.removeObject(forKey: ProjectSectionMemory.key)
-                UserDefaults.standard.set("{}", forKey: RoadmapTabPrefs.perProjectKey)
+                HarnessPrefs.store.removeObject(forKey: ProjectSectionMemory.key)
+                HarnessPrefs.store.set("{}", forKey: RoadmapTabPrefs.perProjectKey)
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(1.0)
                 capture("live-15d-bar7-1-chat")
@@ -2794,9 +2794,9 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(0.5)
                 if let sectionMemoryBefore {
-                    UserDefaults.standard.set(sectionMemoryBefore, forKey: ProjectSectionMemory.key)
+                    HarnessPrefs.store.set(sectionMemoryBefore, forKey: ProjectSectionMemory.key)
                 } else {
-                    UserDefaults.standard.removeObject(forKey: ProjectSectionMemory.key)
+                    HarnessPrefs.store.removeObject(forKey: ProjectSectionMemory.key)
                 }
                 log("roadmap-campaigns-tab: restored per-project tab prefs")
             }
@@ -3272,7 +3272,7 @@ enum LiveSnapshot {
             // run above the ceiling, then captures per mode at the 900x560 minimum
             // and a wide size with the frame set programmatically.
             if let planMain = mainWindow() {
-                let defaults = UserDefaults.standard
+                let defaults = HarnessPrefs.store
                 let previousView = defaults.object(forKey: "commandem.plan.view")
                 let previousScope = defaults.object(forKey: "commandem.plan.scope")
                 let originalFrame = planMain.frame
@@ -3379,7 +3379,7 @@ enum LiveSnapshot {
             model.pendingWindowCommand = "settings"
             await settle(0.8)
             for (i, tab) in ["chat-defaults", "audio", "notifications", "agents", "appearance", "layout", "system"].enumerated() {
-                UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
+                HarnessPrefs.store.set(tab, forKey: "commandem.settingsTab")
                 await settle(0.5)
                 capture(String(format: "live-%02d-settings-%@", i + 2, tab))
                 if tab == "agents" {
@@ -3548,7 +3548,7 @@ enum LiveSnapshot {
             capture("live-13-fleet-swarm-live-page", window: fleetLiveWindow)
             fleetLiveWindow.close()
 
-            UserDefaults.standard.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
+            HarnessPrefs.store.set(originalSidebarDensity, forKey: "commandem.sidebarCollapsed")
 
             // CAPTURE SUMMARY (Mission m-59b6972f): printed EVERY run, not
             // only on failure, so `make live-snapshots`'s captured log

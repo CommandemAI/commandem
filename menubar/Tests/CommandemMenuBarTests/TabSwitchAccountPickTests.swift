@@ -58,7 +58,7 @@ final class TabSwitchAccountPickTests: XCTestCase {
         // into an isolated suite instead of racing other `swift test`
         // processes on the real, shared UserDefaults.standard domain.
         let suiteName = "commandem-tab-switch-account-pick-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         defaults.set(true, forKey: AppKitTranscriptView.defaultsKey)
         defer {

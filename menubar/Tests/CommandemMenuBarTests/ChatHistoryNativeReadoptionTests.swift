@@ -220,7 +220,7 @@ final class ChatHistoryNativeReadoptionTests: XCTestCase {
         }
         print("READOPTION_BUDGET " + budgetLine)
         let suite = "commandem.history.readoption." + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suite) else { throw invalid("PRIVATE_DEFAULTS") }
+        guard let defaults = ScratchDefaults(suiteName: suite) else { throw invalid("PRIVATE_DEFAULTS") }
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
@@ -338,7 +338,7 @@ final class ChatHistoryNativeReadoptionTests: XCTestCase {
             throw invalid("PRIVATE_FRESH_TEST_PROCESS_REQUIRED")
         }
         let suite = "commandem.history.installation." + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suite) else { throw invalid("PRIVATE_DEFAULTS") }
+        guard let defaults = ScratchDefaults(suiteName: suite) else { throw invalid("PRIVATE_DEFAULTS") }
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)

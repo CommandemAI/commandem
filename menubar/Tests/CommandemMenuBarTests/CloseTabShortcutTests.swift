@@ -56,7 +56,7 @@ final class CloseTabShortcutTests: XCTestCase {
         priorSoak = ProcessInfo.processInfo.environment["COMMANDEM_SOAK"]
         setenv("COMMANDEM_SOAK", "1", 1)
         suiteName = "commandem-close-tab-shortcut-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

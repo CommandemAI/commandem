@@ -73,7 +73,7 @@ final class ChatLimitResumeIntegrationTests: XCTestCase {
 
     private func withFixture(_ body: (Fixture, UserDefaults) async throws -> Void) async throws {
         let suite = "limit-resume-integration-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])

@@ -12,7 +12,7 @@ final class ToolbarSectionFollowTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "ToolbarFollow " + UUID().uuidString
-        defaults = UserDefaults(suiteName: suiteName)!
+        defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
     }
 

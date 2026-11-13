@@ -33,7 +33,7 @@ final class CodexRelaunchPaneTests: XCTestCase {
         // isolated suite instead of racing other `swift test` processes on
         // the real, shared UserDefaults.standard domain.
         let suiteName = "commandem-codex-relaunch-pane-test-\(UUID().uuidString)"
-        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        let isolatedDefaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = isolatedDefaults
         defer {
             try? FileManager.default.removeItem(at: root)

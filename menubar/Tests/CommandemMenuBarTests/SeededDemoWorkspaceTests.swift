@@ -13,7 +13,7 @@ final class SeededDemoWorkspaceTests: XCTestCase {
         let previous = SeededDemoWorkspace.forceActiveForTesting
         let previousDefaults = TestPrefsOverride.active
         let suite = "seeded-demo-autostart-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         SeededDemoWorkspace.forceActiveForTesting = true
         TestPrefsOverride.active = defaults
         defer {

@@ -5,7 +5,7 @@ import XCTest
 final class NotificationPreferencesTests: XCTestCase {
     private func isolatedDefaults() -> (UserDefaults, String) {
         let suite = "NotificationPreferencesTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return (defaults, suite)
     }

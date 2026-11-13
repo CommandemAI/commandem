@@ -95,7 +95,7 @@ final class SavedViewChatTabsTests: XCTestCase {
 
     func testRoundTripThroughTheStorePreservesTabs() throws {
         let name = "saved-tabs-store-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: name)!
+        let defaults = ScratchDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         let store = ProjectSavedViewsStore(preferences: defaults)
         let view = ProjectSavedView(name: "Tabs", primary: savedPane(
