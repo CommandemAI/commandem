@@ -32,7 +32,7 @@ final class ToolbarRestructureTests: XCTestCase {
         let g = ProjectTabBar.groups
         XCTAssertEqual(g.map(\.section), [nil, nil, .plan, .monitor, .review, nil, nil])
         XCTAssertEqual(g[2].entries.map(\.title), ["Missions", "Campaigns", "Notes", "Links"])
-        XCTAssertEqual(g[3].entries.map(\.title), ["Control", "Messages", "Checks", "Log", "Config"])
+        XCTAssertEqual(g[3].entries.map(\.title), ["Control", "Messages", "Checks", "Output", "Config"])
         XCTAssertEqual(g[4].entries.map(\.title), ["News", "History", "Stats", ProductWorkspace.matrix.title])
         XCTAssertEqual(g[5].menuEntries.map(\.title), ["Files", "Search", "Diff"], "Code stays a pull-down")
         XCTAssertEqual(g[2].help, "Plan: this project. Missions, Campaigns, Notes, Links")

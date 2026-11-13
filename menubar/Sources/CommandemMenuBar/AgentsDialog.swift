@@ -85,18 +85,18 @@ struct AgentsView: View {
                 }
                 .disabled(awaiting.isEmpty || working)
                 Button(role: .destructive) {
-                    Task { await runVerb(["kill", "--all"], "Killing all runs + dropping stop sentinel") }
+                    Task { await runVerb(RunBrake.stopAllArguments, "Stopping all runs") }
                 } label: {
-                    Label("Kill all", systemImage: "stop.fill")
+                    Label(RunBrake.stopAllTitle, systemImage: "stop.fill")
                 }
                 .disabled(working)
                 Button {
-                    Task { await runVerb(["kill", "--clear"], "Cleared stop sentinel") }
+                    Task { await runVerb(RunBrake.allowAgainArguments, "Runs are allowed again") }
                 } label: {
-                    Label("Clear sentinel", systemImage: "arrow.uturn.left")
+                    Label(RunBrake.allowAgainTitle, systemImage: "arrow.uturn.left")
                 }
                 .disabled(working)
-                .help("Lifts a prior kill sentinel so the runner can drain again.")
+                .help(RunBrake.allowAgainHelp)
                 Spacer()
             }
 

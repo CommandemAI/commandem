@@ -221,7 +221,7 @@ extension NotifKind {
         case .update: "Updates"
         case .approval: "Approvals"
         case .plan: "Plans"
-        case .fleet: "Fleet runs"
+        case .fleet: "Outpost runs"
         case .attention: "Project attention"
         case .killed: "Failed or killed runs"
         case .review: "Reviews"

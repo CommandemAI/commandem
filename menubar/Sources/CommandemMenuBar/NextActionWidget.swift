@@ -47,6 +47,9 @@ extension NextActionWidgetRow {
 }
 struct NextActionWidgetEnvelope: Decodable {
     let projects: [NextActionWidgetRow]?
+    let sourceErrors: [String: String]?
+
+    private enum CodingKeys: String, CodingKey { case projects, sourceErrors = "source_errors" }
 }
 
 enum NextActionWidgetDocument {
@@ -70,11 +73,15 @@ enum NextActionWidgetDocument {
 
 struct NextActionWidget: View {
     let rows: [NextActionWidgetRow]?
+    var sourceErrors: [String: String] = [:]
     let onOpen: () -> Void
     let onWork: (NextActionWidgetRow) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: onOpen) { Label("Next action", systemImage: "arrow.right.circle") }.buttonStyle(.plain)
+            if let note = FleetRoadmapRead.partialMessage(sourceErrors) {
+                Text(note).font(.caption).foregroundStyle(StatusPalette.warn).textSelection(.enabled)
+            }
             Text(rows.map { NextActionWidgetDocument.render($0) } ?? AttributedString("Roadmap unavailable. Waiting for local data."))
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)

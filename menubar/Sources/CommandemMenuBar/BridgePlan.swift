@@ -1,0 +1,407 @@
+import Foundation
+
+// BridgePlan: the pure ordering and membership function behind the Bridge screen
+// (design-review 10 section 2.2, build order 18 slice B2). NO entry point yet.
+//
+// Rules this file holds, so a reader does not have to re-derive them:
+// - Go owns attention policy. A signal reaches Trouble only because Go gave it
+//   `tier == 1`; Swift never regrades from severity or evidence prose.
+// - Section ORDER is fixed. Tiers decide membership and form, never position, so
+//   a down site can never sit under twenty run rows.
+// - Nothing is fabricated. A fact the CLI did not send is `unknown`, a section
+//   whose source was not read is replaced by one honest sentence, never by an
+//   empty list that reads as "none" and never by a zero.
+// - No clock, no I/O. Ages are computed by the document builder from raw stamps.
+
+enum BridgeScope: Equatable {
+    case all
+    case project(String)
+
+    var project: String? {
+        if case .project(let p) = self { return p }
+        return nil
+    }
+}
+
+enum BridgeSectionID: String, CaseIterable, Equatable {
+    case waiting, trouble, running, queued, squadrons, toReview, quota, sites, checks, hygiene
+
+    var title: String {
+        switch self {
+        case .waiting: return "Waiting on you"
+        case .trouble: return "Trouble"
+        case .running: return "Running"
+        case .queued: return "Queued"
+        case .squadrons: return "Squadrons"
+        case .toReview: return "To review"
+        case .quota: return "Quota"
+        case .sites: return "Sites"
+        case .checks: return "Checks"
+        case .hygiene: return "Project hygiene"
+        }
+    }
+
+    /// Sections that list rows. The rest are one line.
+    var isList: Bool {
+        switch self {
+        case .waiting, .trouble, .running, .queued, .squadrons: return true
+        default: return false
+        }
+    }
+}
+
+struct BridgeSectionPlan: Equatable, Identifiable {
+    let section: BridgeSectionID
+    var rows: [BridgeRow] = []
+    /// Total rows before the cap, so "N more" and the header count are exact.
+    var total: Int = 0
+    /// One-line sections, and the honest sentence for an unread section.
+    var line: String? = nil
+    var id: BridgeSectionID { section }
+}
+
+struct BridgeFinished: Equatable {
+    /// nil in any field means the source did not say.
+    var count: Int?
+    var failed: Int?
+    var withBranch: Int?
+    var since: String?
+    /// nil = every project; a name = this project only.
+    var project: String?
+}
+
+struct BridgeOutpost: Equatable {
+    let name: String
+    let reachable: Bool?
+    let stale: Bool?
+}
+
+enum BridgeChecksState: Equatable {
+    /// The project declares no check command: the section is absent.
+    case noCommand
+    case unknown
+    case results(passing: Int, failing: Int)
+}
+
+struct BridgeInput: Equatable {
+    var needsYou: [NeedsYouItem] = []
+    /// nil = `observe` not read yet. Non-nil with `bridgeSchema == nil` = a CLI
+    /// that predates tiers: runs and needs-you only, plus the update sentence.
+    var signals: [CommandemMonitor.Signal]? = nil
+    var bridgeSchema: Int? = nil
+    /// Per-source errors `observe` reported, named in place, never rendered as empty.
+    var sourceErrors: [String: String] = [:]
+    var runs: [AgentRunJSON] = []
+    var finished: BridgeFinished? = nil
+    /// nil = `fleet --json` not read (or zero Outposts, which draws nothing).
+    var outposts: [BridgeOutpost]? = nil
+    var activeSquadrons: Int? = nil
+    var stopInForce: Bool? = nil
+    var runnerUp: Bool? = nil
+    var checks: BridgeChecksState = .noCommand
+}
+
+struct BridgePlan: Equatable {
+    var sections: [BridgeSectionPlan]
+    /// "Update the commandem CLI to see health here", the not-read-yet sentence, or nil.
+    var healthNote: String?
+    /// The failed-run window, stated on screen (NeedsYouSummary.windowNote), when
+    /// the Waiting section exists.
+    var windowNote: String?
+    /// "Nothing running or waiting." only when waiting, running and queued are all empty.
+    var idleLine: String?
+    /// Header facts (fixed bar outside the document).
+    var showStopAll: Bool
+    var showAllowAgain: Bool
+    var runnerLine: String
+
+    static let rowCap = 8
+    static let staleCLINote = "Update the commandem CLI to see health here."
+    static let notReadNote = "Health has not been read yet."
+
+    static func section(_ id: BridgeSectionID, in plan: BridgePlan) -> BridgeSectionPlan? {
+        plan.sections.first { $0.section == id }
+    }
+}
+
+extension BridgePlan {
+    private static let waitingKinds: Set<NeedsYouItem.Kind> = [.approval, .plan, .blocked, .failedRun, .stalled]
+
+    /// Trouble ordering: kind rank (site, check, quota, Outpost), then oldest
+    /// first, then id.
+    private static func troubleRank(_ kind: BridgeRow.Kind) -> Int {
+        switch kind {
+        case .troubleSite: return 0
+        case .troubleCheck: return 1
+        case .troubleQuota: return 2
+        default: return 3
+        }
+    }
+
+    static func plan(input: BridgeInput, scope: BridgeScope) -> BridgePlan {
+        let project = scope.project
+        func inScope(_ p: String?) -> Bool { project == nil || p == project }
+        var sections: [BridgeSectionPlan] = []
+
+        // 1. Waiting on you: needs-you items of the run-shaped kinds. Counts come
+        // from the same list NeedsYouSummary reads, filtered, never recounted.
+        let runByID = Dictionary(input.runs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var waiting: [BridgeRow] = []
+        let summaryByID = Dictionary((input.signals ?? []).map { ($0.id, $0.summary) }, uniquingKeysWith: { a, _ in a })
+        func linked(_ row: BridgeRow) -> BridgeRow {
+            guard let id = row.forSignal, !id.isEmpty else { return row }
+            var r = row
+            r.forSummary = summaryByID[id]
+            return r
+        }
+        for item in input.needsYou where waitingKinds.contains(item.kind) && inScope(item.project) {
+            var row = linked(waitingRow(item, run: runByID[item.ref ?? item.id], signals: input.signals ?? []))
+            row.ageLabel = item.age
+            waiting.append(row)
+        }
+        if !waiting.isEmpty {
+            sections.append(capped(.waiting, waiting))
+        }
+
+        // 2. Trouble: Go tier 1 only.
+        let health = healthState(input)
+        var trouble: [(BridgeRow, String)] = []
+        if health == .tiered, let signals = input.signals {
+            for s in signals where s.tier == 1 && inScope(s.project) {
+                if let row = troubleRow(s) { trouble.append((row, s.observedAt)) }
+            }
+        }
+        if !trouble.isEmpty {
+            let ordered = trouble.sorted {
+                let (a, b) = ($0.0, $1.0)
+                if troubleRank(a.kind) != troubleRank(b.kind) { return troubleRank(a.kind) < troubleRank(b.kind) }
+                if $0.1 != $1.1 { return $0.1 < $1.1 }   // RFC3339 stamps sort as text
+                return a.id < b.id
+            }.map { $0.0 }
+            sections.append(capped(.trouble, ordered))
+        }
+
+        // 3. Running, 4. Queued. Started order for running, queue order for queued.
+        let scoped = input.runs.filter { inScope($0.project) }
+        let running = scoped.filter(\.isInFlight).sorted { ($0.started_at ?? "") < ($1.started_at ?? "") }
+        if !running.isEmpty { sections.append(capped(.running, running.map { linked(runRow($0, kind: .running)) })) }
+        let queued = scoped.filter { $0.phase == "queued" }
+        if !queued.isEmpty { sections.append(capped(.queued, queued.map { linked(runRow($0, kind: .queued)) })) }
+
+        // 5. Squadrons: global scope, only with a live worker.
+        if project == nil, let n = input.activeSquadrons, n > 0 {
+            sections.append(BridgeSectionPlan(section: .squadrons,
+                                              rows: [BridgeRow(id: "squadrons", kind: .squadron, project: "",
+                                                               headline: n == 1 ? "1 squadron under way" : "\(n) squadrons under way")],
+                                              total: 1))
+        }
+
+        // 6. To review: one line, never absent.
+        sections.append(BridgeSectionPlan(section: .toReview, line: finishedLine(input.finished, project: project)))
+
+        // 7-10: health lines, only when the CLI gave tiers.
+        if health == .tiered, let signals = input.signals {
+            if project == nil, let q = quotaLine(signals) {
+                sections.append(BridgeSectionPlan(section: .quota, line: q))
+            }
+            if let s = sitesLine(signals, project: project) {
+                sections.append(BridgeSectionPlan(section: .sites, line: s))
+            }
+            if project != nil {
+                switch input.checks {
+                case .noCommand: break
+                case .unknown: sections.append(BridgeSectionPlan(section: .checks, line: "Checks: unknown (no result recorded)"))
+                case .results(let passing, let failing):
+                    // A failing check is a Trouble row, not a line here.
+                    if failing == 0 {
+                        sections.append(BridgeSectionPlan(section: .checks, line: "Checks: \(passing) passing"))
+                    }
+                }
+            }
+            if let h = hygieneLine(signals, project: project) {
+                sections.append(BridgeSectionPlan(section: .hygiene, line: h))
+            }
+        }
+        for (name, reason) in input.sourceErrors.sorted(by: { $0.key < $1.key }) {
+            // A failed source is named in place, never rendered as an empty section.
+            let id: BridgeSectionID = name == "services" || name == "monitor" ? .sites : (name == "providers" ? .quota : .hygiene)
+            if let i = sections.firstIndex(where: { $0.section == id }) {
+                sections[i].line = "\(id.title): could not read \(name) (\(reason))"
+            } else {
+                sections.append(BridgeSectionPlan(section: id, line: "\(id.title): could not read \(name) (\(reason))"))
+            }
+        }
+        sections.sort { order($0.section) < order($1.section) }
+
+        let hasWaiting = sections.contains { $0.section == .waiting }
+        let runsEmpty = !sections.contains { [.waiting, .running, .queued].contains($0.section) }
+        let note: String?
+        switch health {
+        case .notRead: note = notReadNote
+        case .staleCLI: note = staleCLINote
+        case .tiered: note = nil
+        }
+        return BridgePlan(
+            sections: sections,
+            healthNote: note,
+            windowNote: hasWaiting ? NeedsYouSummary.windowNote : nil,
+            idleLine: runsEmpty ? "Nothing running or waiting." : nil,
+            showStopAll: !running.isEmpty || !queued.isEmpty || input.runnerUp == true,
+            showAllowAgain: input.stopInForce == true,
+            runnerLine: runnerLine(input.runnerUp))
+    }
+
+    // MARK: pieces
+
+    private enum Health { case notRead, staleCLI, tiered }
+    private static func healthState(_ input: BridgeInput) -> Health {
+        guard input.signals != nil else { return .notRead }
+        return input.bridgeSchema == nil ? .staleCLI : .tiered
+    }
+
+    private static func order(_ id: BridgeSectionID) -> Int {
+        BridgeSectionID.allCases.firstIndex(of: id) ?? 99
+    }
+
+    private static func capped(_ id: BridgeSectionID, _ rows: [BridgeRow]) -> BridgeSectionPlan {
+        BridgeSectionPlan(section: id, rows: rows, total: rows.count)
+    }
+
+    private static func runnerLine(_ up: Bool?) -> String {
+        switch up {
+        case .some(true): return "Runner: running"
+        case .some(false): return "Runner: not running"
+        case .none: return "Runner: state not reported"
+        }
+    }
+
+    private static func waitingRow(_ item: NeedsYouItem, run: AgentRunJSON?, signals: [CommandemMonitor.Signal]) -> BridgeRow {
+        let target = item.ref ?? item.id
+        let open = BridgeAction(verb: .open, targetID: item.project, label: "Open")
+        switch item.kind {
+        case .approval:
+            return BridgeRow(id: item.id, kind: .waitingTool, project: item.project, headline: item.reason,
+                             stamp: nil, actions: [
+                                BridgeAction(verb: .allow, targetID: target, label: "Allow", confirm: true),
+                                BridgeAction(verb: .deny, targetID: target, label: "Deny"),
+                             ])
+        case .plan:
+            if run?.phase == AgentPhase.awaitingContextReview.rawValue {
+                return BridgeRow(id: item.id, kind: .waitingContext, project: item.project, headline: run?.task ?? item.reason,
+                                 forSignal: run?.origin_signal, phase: run?.phase, actions: [
+                                    BridgeAction(verb: .taskOnly, targetID: target, label: "Task only", confirm: true),
+                                    BridgeAction(verb: .reviewedMatrix, targetID: target, label: "Transfer reviewed", confirm: true),
+                                    BridgeAction(verb: .cancelContext, targetID: target, label: "Cancel"),
+                                    open])
+            }
+            return BridgeRow(id: item.id, kind: .waitingPlan, project: item.project, headline: run?.task ?? item.reason,
+                             detail: run == nil ? "" : item.reason, forSignal: run?.origin_signal, node: run?.node,
+                             actions: [
+                                BridgeAction(verb: .approve, targetID: target, label: "Approve", confirm: true),
+                                BridgeAction(verb: .debrief, targetID: target, label: "Debrief"),
+                                BridgeAction(verb: .stop, targetID: target, label: "Stop", confirm: true),
+                                open])
+        case .failedRun:
+            return BridgeRow(id: item.id, kind: .waitingFailed, project: item.project, headline: run?.task ?? item.reason,
+                             detail: run == nil ? "" : item.reason, forSignal: run?.origin_signal, node: run?.node,
+                             actions: [
+                                BridgeAction(verb: .debrief, targetID: target, label: "Debrief"),
+                                BridgeAction(verb: .retry, targetID: target, label: "Retry"),
+                                BridgeAction(verb: .retryOtherAccount, targetID: target, label: "Retry on another account")])
+        case .stalled:
+            return BridgeRow(id: item.id, kind: .waitingStalled, project: item.project, headline: item.reason,
+                             actions: [open, BridgeAction(verb: .nudge, targetID: item.project, label: "Nudge", confirm: true)])
+        default:
+            return BridgeRow(id: item.id, kind: .waitingBlocked, project: item.project, headline: item.reason, actions: [open])
+        }
+    }
+
+    private static func troubleRow(_ s: CommandemMonitor.Signal) -> BridgeRow? {
+        let kind: BridgeRow.Kind
+        var actions: [BridgeAction] = []
+        let project = s.project ?? ""
+        switch s.kind {
+        case "service":
+            kind = .troubleSite
+            actions = [BridgeAction(verb: .checkNow, targetID: project, label: "Check now")]
+        case "attention":
+            kind = .troubleCheck
+            actions = [BridgeAction(verb: .runCheck, targetID: project, label: "Run check again"),
+                       BridgeAction(verb: .open, targetID: project, label: "Open in chat")]
+        case "capacity", "quota":
+            kind = .troubleQuota
+        case "node":
+            kind = .troubleOutpost
+            actions = [BridgeAction(verb: .showError, targetID: s.id, label: "Show last error")]
+        default:
+            return nil
+        }
+        let fix = s.fix
+        switch fix?.state {
+        case "staged"?:
+            actions.append(BridgeAction(verb: .goTo, targetID: fix?.runID ?? s.id, label: "Go to it"))
+        case "running"?:
+            actions.append(BridgeAction(verb: .stop, targetID: fix?.runID ?? s.id, label: "Stop", confirm: true))
+        case "failed"?:
+            actions.append(BridgeAction(verb: .debrief, targetID: fix?.runID ?? s.id, label: "Debrief"))
+            actions.append(BridgeAction(verb: .retry, targetID: fix?.runID ?? s.id, label: "Try again"))
+        case "resolved"?:
+            return nil            // the row leaves Trouble; the run is in Review
+        default:
+            // "none", "unconfirmed" or no fix object: the one fix action, only for
+            // kinds that can name a failing check to verify against (B6 enforces it).
+            if kind == .troubleCheck || kind == .troubleSite {
+                actions.append(BridgeAction(verb: .fix, targetID: s.id, label: "Fix with an agent", confirm: true))
+            }
+        }
+        return BridgeRow(id: s.id, kind: kind, project: project, headline: s.summary, detail: s.evidence,
+                         stamp: s.observedAt, fixState: fix?.state, actions: actions)
+    }
+
+    private static func runRow(_ r: AgentRunJSON, kind: BridgeRow.Kind) -> BridgeRow {
+        BridgeRow(id: r.id, kind: kind, project: r.project, headline: r.task,
+                  detail: r.live ?? "",
+                  // A queued run carries Go's zero time, not an absent field: startedDate guards it.
+                  stamp: r.startedDate == nil ? nil : r.started_at, forSignal: r.origin_signal, node: r.node, phase: r.phase,
+                  actions: [BridgeAction(verb: .open, targetID: r.project, label: "Open"),
+                            BridgeAction(verb: .stop, targetID: r.run_id, label: "Stop", confirm: true)])
+    }
+
+    private static func finishedLine(_ f: BridgeFinished?, project: String?) -> String {
+        guard let f else { return "To review: not read yet. Open Review." }
+        if let project, f.project != project { return "To review: open Review for \(project)." }
+        guard let count = f.count else { return "To review: unknown. Open Review." }
+        var parts = ["\(count) finished"]
+        if let since = f.since, !since.isEmpty { parts[0] += " since \(since)" }
+        parts.append(f.failed.map { "\($0) failed" } ?? "failed unknown")
+        parts.append(f.withBranch.map { "\($0) left a branch" } ?? "branches unknown")
+        return "To review: " + parts.joined(separator: ", ")
+    }
+
+    private static func quotaLine(_ signals: [CommandemMonitor.Signal]) -> String? {
+        let q = signals.filter { ($0.kind == "capacity" || $0.kind == "quota") && $0.state != "unknown" && $0.usedPct != nil }
+        guard !q.isEmpty else { return nil }
+        let parts = q.sorted { ($0.provider ?? $0.id) < ($1.provider ?? $1.id) }.map {
+            "\(ChatAgentPrefs.label($0.provider ?? "provider")) \(Int(($0.usedPct ?? 0).rounded()))% used"
+        }
+        return "Quota: " + parts.joined(separator: ", ")
+    }
+
+    private static func sitesLine(_ signals: [CommandemMonitor.Signal], project: String?) -> String? {
+        let sites = signals.filter { $0.kind == "service" && (project == nil || $0.project == project) }
+        guard !sites.isEmpty else { return nil }
+        let up = sites.filter { $0.state == "up" || $0.state == "ok" }.count
+        return "Sites: \(up) of \(sites.count) up"
+    }
+
+    private static func hygieneLine(_ signals: [CommandemMonitor.Signal], project: String?) -> String? {
+        let findings = signals.filter {
+            $0.kind == "project-health" && ($0.severity == "warning" || $0.severity == "critical")
+                && (project == nil || $0.project == project)
+        }
+        guard !findings.isEmpty else { return nil }
+        if project != nil { return "Project hygiene: this project has findings" }
+        let projects = Set(findings.compactMap(\.project)).count
+        return "Project hygiene: \(projects) \(projects == 1 ? "project has" : "projects have") findings"
+    }
+}

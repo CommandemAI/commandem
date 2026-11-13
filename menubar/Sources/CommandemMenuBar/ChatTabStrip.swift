@@ -267,6 +267,7 @@ struct ChatTabStrip: View {
     static func items(ids: [Int], file: (Int) -> ChatFileTab? = { _ in nil },
                       agent: (Int) -> String, busy: (Int) -> Bool,
                       modelLabel: (Int) -> String? = { _ in nil },
+                      localIdentity: (Int) -> LocalModelTabIdentity? = { _ in nil },
                       effort: (Int) -> String = { _ in "default" },
                       personaDetail: (Int) -> String? = { _ in nil },
                       label: (Int, String) -> String = { _, fallback in fallback },
@@ -288,7 +289,10 @@ struct ChatTabStrip: View {
             names.append(explicitName)
             let provider = agent(id)
             let model = modelLabel(id)
-            let local = provider == "local" ? LocalModelTabCache.shared.identity(configured: model ?? "default") : nil
+            // Keep actual-turn provenance through this projection. A plain
+            // modelLabel from other callers remains configured-only evidence.
+            let local = provider == "local" ? localIdentity(id)
+                ?? LocalModelTabCache.shared.identity(configured: model ?? "default") : nil
             let title: String
             if case let .custom(raw)? = explicitName { title = raw }
             else { title = local?.title ?? label(id, fallback) }

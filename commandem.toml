@@ -27046,6 +27046,34 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "The first Local caption commit hook refused with three policy assertions: a real oversized-model shaping regression plus the old normal-Local caption expectation. Kept the inspection-count and opposing controls, restored a physical512-byte bound before shaping, and changed only the intended model-name expectation. Thirty-seven focused checks then passed. An additional cached-unreachable-server control was red at its two intended assertions; catalog availability now gates the caption and the tooltip names the last-catalog failure. Final38focused caption/budget/copy/render controls pass, and all8Local light/dark renders were inspected. The first hook refusal remains failed; normal commit hooks are next."
     at = "2026-11-13T00:16:43Z"
 
+  [[mission.comment]]
+    text = "Composer default wording was red at four actual formatter assertions: model default and reasoning default were ambiguous. Default model and Default reasoning now name the two settings; unsupported Gemini reasoning remains absent, and no selection/routing/default value changes. Thirty-five focused native controls pass, including the actual narrow-composer long-model viewport, copy and render guards; both theme renders inspected. Harbor images remain held for Conversation plus Vivid."
+    at = "2026-11-13T00:35:56Z"
+
+  [[mission.comment]]
+    text = "Composer wording now passes its actual native formatter/viewport controls and both pixel-qualified theme renders. The first light fixture was invalid: ChatTabMenuTestIsolation pins a dark imported foreground, so window appearance changes alone kept white text in the light view. Three per-caption pixel assertions were red while dark remained a healthy opposite; explicit fixture palettes now pass at paint attempt0 in both themes, without product styling changes. The queued pre-verification commit was cancelled before any Git child started. Separate Cold Local and Board baseline failures are retained and do not belong to this product wording verdict."
+    at = "2026-11-13T01:33:43Z"
+
+  [[mission.comment]]
+    text = "Harbor sidebar polish: actual seeded Git subjects failed the 20-character readability control (35 characters), then all seven offline workspace tests passed after five distinct, short subjects were seeded. No new screenshot or publication; existing capture hold remains."
+    at = "2026-11-13T01:51:44Z"
+
+  [[mission.comment]]
+    text = "Local cold-cache follow-up: three real session-decoder/native-tab controls failed because absent or unreachable catalog data erased the already-reported model; the configured-only opposite passed. Preserve received model provenance through chatTabItems while qualifying unknown server/tier. All 32 focused checks now pass; light/dark native tab images inspected. One initial render run failed only because the caller omitted its output directory, retained separately."
+    at = "2026-11-13T01:58:08Z"
+
+  [[mission.comment]]
+    text = "Partial-board follow-up: real fake-CLI loader lost the good card on a partial nonzero result; admitted native board showed the card but failed only the named broken-project note. Cache support for --partial-ok by observed CLI revision, retain readable cards and show per-project source_errors; legacy/downgrade opposites stay supported. All 33 focused controls and guards pass. Earlier UI reader failures (unrealized lazy fields and an SDK navigation-array cast trap) were invalid instruments, retained separately."
+    at = "2026-11-13T02:08:30Z"
+
+  [[mission.comment]]
+    text = "Harbor outer-probe shutdown: the reference light app exited 0 but immediate ps still contained two exact private activity helpers. The extracted one-scan gate failed delayed-helper control. A bounded read-only observer now records state and waits only for recognized helpers to become actually absent; unknown/changed/stuck entries still fail. All 23 controls pass, including actual wrapper orchestration refusing to launch dark after an unresolved light timeout (seen red first). Reference images and failed original light receipt remain unchanged; new full app readiness has not run."
+    at = "2026-11-13T02:14:30Z"
+
+  [[mission.comment]]
+    text = "Swift history wait diagnosis: a baseline-compatible actual timeout test failed on the original helper because its NSError omitted caller/condition context; all 12 mounted-history methods now pass with bounded per-clause timeout output. Synthetic latch mismatch and native-ID mismatch emit distinct real stderr/error payloads, while the healthy opposite emits nothing. The original incoming-live control passed twice; its reported flake was not reproduced. A persistent current-reading versus latched-reading mismatch is logically unsatisfiable, but no actual failure convicted it here. Default 3-second waits and all original acceptance guards are unchanged."
+    at = "2026-11-13T02:35:05Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
@@ -27260,4 +27288,30 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
   issue = 0
+
+[[mission]]
+  id = "m-cfa37d8c"
+  title = "Chat looks good: three looks, a colour layer, and the fixes every look needs"
+  status = "now"
+  note = "Trigger: owner says chat is super boring, mostly monochrome. Specs design review 11 and 14. Looks: Page, Conversation, Console; colour intensity Calm/Balanced/Vivid."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner decision 2026-11-12: default look Conversation, default colour level Vivid; Calm, Balanced and the other looks stay selectable. Vivid's status-word, figure and trailing-question detectors are unscored heuristics, on by owner decision; a small labelled corpus (ChatColourCorpusTests) reports precision but does not gate. Legacy preset users (stored managed keys, no structural keys) keep the old solid/leading look via ChatLookMigration. Scope note: the light syntax palette in SyntaxHighlight.swift (AA-safe string/number/type colours) changed for EVERY surface that uses it (Files, sidebar preview), not only chat. Chat code uses the active theme through TranscriptPalette."
+    at = "2026-11-13T00:57:15Z"
+
+[[mission]]
+  id = "m-c0dcc75e"
+  title = "Bridge and Review screens: build slices (Swift-1)"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 decided screens follow Plan, Bridge, Review with the naval names (Fleet/Bridge/Outpost/Crew/Squadron/Log). Order of slices comes from /tmp/design-review/18-plan-and-bridge-build-order.md (S1 lane: B1 vocabulary + brake helper, B2 BridgePlan/BridgeDoc/ReviewDoc no entry point, then B3..B8, X1). Evidence so far: slice B1 = labels only, CLI verbs and wire values unchanged; ScreenNameGuardTests scans Sources for retired screen names. Confidence: render claims stay hypotheses until B2 probes and the B3 soak."
+  issue = 0
+
+  [[mission.comment]]
+    text = "AFFORDANCE LEDGER (written before B2 code; rows re-inventoried from AgentsDialog.swift, RunMonitorDialog.swift AgentRunRow, BranchReviewDialog.swift BranchRowCard, 2026-11-12). Scrolled regions render as one document, never a stack of composed rows.\nAgent runs list -> BridgeDoc. STAYS as link runs on the row: Open (project chat), Stop (kill --run id), Approve / Task only / Transfer reviewed / Cancel (approve --run id [--context]), Allow / Deny tool, Debrief, Retry, Retry on another account, Replay. MOVES: Approve all awaiting, Stop all runs and Allow runs again go to the fixed header outside the document (one RunBrake helper); the account / model / token chips and the live line collapse to one row line (live line capped); pipeline stage strip becomes one phase word. LOST: per-row hover chrome and per-row Equatable SwiftUI buttons. VERIFIED no row context menu exists in AgentsDialog (grep: none); the one context-menu comment is in the dead RunMonitorView. Task text capped at 120 chars (full text behind Open).\nBranch review list -> ReviewDoc. STAYS as link runs: Diff, Merge, Reject (today Discard), Debrief, Retry. Merge and Reject keep today's confirm (MergeConfirmSheet / discard dialog) because ReviewDoc only emits link actions; the sheets stay in the host. MOVES: the inline diff preview becomes the Diff sheet (the file's own comment records the 5.6s inline-diff wedge). LOST (stated, owner may object): seeing a diff without a click; the one-line on-device Summarize gloss and the AI Review / Change Stack buttons on each card move behind the Diff sheet (not built in B2). Branch state comes from the receipt's branch_state; absent field renders \"unknown\", never \"open\".\nCaps ported into the builders: task 120 chars, evidence 200, 8 rows per open section then \"N more\", UTF-8 byte cap per field, whole-document byte cap, so one unbounded string cannot recreate the wedge. No fabricated values: missing Mission link or missing tier prints \"unknown\" / \"not linked\", never zero or a green word."
+    at = "2026-11-13T01:11:09Z"
+
+  [[mission.comment]]
+    text = "B1 landed on agent/claude-5 as 4ffb54a5f (labels only, brake helper, ScreenNameGuardTests). B2 next: BridgePlan/BridgeDoc/ReviewDoc, no entry point."
+    at = "2026-11-13T01:58:29Z"
 # <<< commandem roadmap <<<

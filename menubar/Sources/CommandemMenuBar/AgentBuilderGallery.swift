@@ -32,7 +32,7 @@ extension AgentTemplateInfo {
     var category: String {
         // A declared team role (persona.role) groups first: it is the fact
         // the owner picks a persona by, ahead of schedule or engine.
-        if !personaRole.isEmpty { return "Team personas" }
+        if !personaRole.isEmpty { return "Crew personas" }
         if hasSchedule { return "Recurring" }
         if !engine.isEmpty { return AgentBuilderSheet.engineLabels[engine] ?? engine.capitalized }
         return "General purpose"

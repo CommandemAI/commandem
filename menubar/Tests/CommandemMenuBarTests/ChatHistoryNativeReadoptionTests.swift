@@ -493,6 +493,26 @@ final class ChatHistoryNativeReadoptionTests: XCTestCase {
         }
     }
 
+
+    /// A decoration type the seal does not know must be refused BY NAME (key and
+    /// type), never as a silent nil: the chat look's BandDecoration once broke
+    /// saved-history paging this way with nothing in the reader state.
+    func testSealRefusalNamesUnknownDecorationKeyAndType() {
+        final class UnknownDecoration: NSObject {}
+        let key = NSAttributedString.Key("commandemFutureDecoration")
+        let unknown = NSAttributedString(string: "x", attributes: [key: UnknownDecoration()])
+        let refused = ChatHistoryViewport.sealNativeBodyReporting(unknown)
+        XCTAssertNil(refused.sealed)
+        let reason = refused.rejection ?? ""
+        XCTAssertTrue(reason.contains("key=commandemFutureDecoration"), reason)
+        XCTAssertTrue(reason.contains("UnknownDecoration"), reason)
+        // The known decorations seal cleanly with no rejection.
+        let band = NSAttributedString(string: "x", attributes: [TranscriptDoc.bandAttr:
+            BandDecoration(kind: .line, color: .labelColor, alpha: 0.1)])
+        let ok = ChatHistoryViewport.sealNativeBodyReporting(band)
+        XCTAssertNotNil(ok.sealed)
+        XCTAssertNil(ok.rejection)
+    }
 }
 
 // External test-only SOURCE DRAFT; no invocation, compile or native acceptance.
