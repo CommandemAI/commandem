@@ -1280,7 +1280,12 @@ struct RoadmapBoardView: View {
                     if let next = PlanMissionNavigation.moved(from: selectedCardID, by: delta, in: built.ids),
                        next != selectedCardID { selectedCardID = next }
                 },
-                menuItems: { tableMenuItems($0) })
+                menuItems: { tableMenuItems($0) },
+                onToggle: { id in
+                    guard let c = cards.first(where: { $0.id == id }),
+                          OperationPlanSelection.item(for: c) != nil else { return }
+                    setOperationSelection(c, selected: !isOperationSelected(c))
+                })
                 .accessibilityIdentifier("plan.table.list")
             if total > built.ids.count {
                 Button("Show more (\(total - built.ids.count) more Missions)") {
