@@ -61,7 +61,7 @@ approval and privacy handling.
 
 - Tags verified by the pulls and real sizes recorded (done, table above).
 - The battery is written as a pre-registered local study: criteria first and a
-  control per behaviour (fake server arm, 13 mutant binaries). Run it with
+  control per behaviour (fake server arm, 14 mutant binaries). Run it with
   `commandem model --stress` (dry run by default; `--execute` runs the fake
   arm; a model name adds the real arm, from a normal shell, never from inside
   an agent run).

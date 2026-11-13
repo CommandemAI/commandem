@@ -677,9 +677,9 @@ ci-local: build lint test vulncheck golangci
 	@echo "commandem: local CI gate passed (build + fmt/vet + test + govulncheck + golangci-lint)"
 
 # Local model stress battery, tier-2 controls (internal/harnesstest): builds the
-# 13 deliberately broken commandem binaries with `go build -overlay` and
+# 14 deliberately broken commandem binaries with `go build -overlay` and
 # requires each named check to turn red. Gated behind COMMANDEM_HARNESS_MUTANTS
-# because 13 builds are too heavy for the default `go test`.
+# because 14 builds are too heavy for the default `go test`.
 harness-mutants:
 	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- go test ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
 
