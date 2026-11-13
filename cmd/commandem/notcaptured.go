@@ -20,7 +20,7 @@ func notCapturedError(wt *worktree.Worktree) error {
 	if len(nc) == 0 {
 		return nil
 	}
-	return fmt.Errorf("content not captured: nested repositor%s %s %s left in the kept worktree", pluralY(len(nc)), strings.Join(nc, ", "), pluralIs(len(nc)))
+	return fmt.Errorf("content not captured: %s %s left in the kept worktree because Commandem never imports a nested repository or a submodule's own changes (or a submodule that moved to another commit; the branch keeps the base's commit for it). Everything else is on the branch; review the kept worktree for the rest", strings.Join(nc, ", "), pluralIs(len(nc)))
 }
 
 func pluralY(n int) string {
