@@ -92,7 +92,7 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
             ["type": "response_item", "payload": ["type": "message", "role": "user", "content": [["type": "input_text", "text": "first prompt"]]]],
             ["type": "response_item", "payload": ["type": "message", "role": "assistant", "content": [["type": "output_text", "text": "fixture reply"]]]]
         ]
-        let history = try records.map { String(data: try JSONSerialization.data(withJSONObject: $0), encoding: .utf8)! }.joined(separator: "\n")
+        let history = try records.map { String(data: try JSONSerialization.data(withJSONObject: $0), encoding: .utf8)! }.joined(separator: "\n") + "\n"
         try history.write(to: historyDir.appendingPathComponent("rollout-date-fixture-thread.jsonl"), atomically: true, encoding: .utf8)
         chat.stop()
         ChatTranscriptCache.clearForTesting()
