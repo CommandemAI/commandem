@@ -38,7 +38,7 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         let previousDefaults = TestPrefsOverride.active
         let previousJournal = InteractionEventJournal.pathOverride
         let suite = "commandem-named-pipeline-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let environmentKeys: [String] = [
             "COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_HOME", "POLARIS_SUPPORT_DIR"
         ]

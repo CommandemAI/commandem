@@ -108,7 +108,7 @@ final class HoverBarTests: XCTestCase {
         // UserDefaults.standard domain.
         let key = ChatAppearancePrefs.stampKey
         let suiteName = "commandem-hover-bar-test-\(UUID().uuidString)"
-        let isolated = UserDefaults(suiteName: suiteName)!
+        let isolated = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = isolated
         defer {
             TestPrefsOverride.active = nil
@@ -189,7 +189,7 @@ final class HoverBarOffsetPrefTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-hoverbar-offset-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
     }
     override func tearDown() {
         defaults.removePersistentDomain(forName: suiteName)

@@ -21,7 +21,7 @@ final class AgentIdentityPrefsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-agent-identity-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

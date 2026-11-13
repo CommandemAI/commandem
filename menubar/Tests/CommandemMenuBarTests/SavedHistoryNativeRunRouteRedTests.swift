@@ -50,7 +50,7 @@ final class SavedHistoryNativeRunRouteRedTests: XCTestCase {
         guard TestPrefsOverride.active==nil,!AutoScrollLiveProbe.enabled else { return XCTFail("INSTRUMENT_INVALID: private defaults required") }
         _=NSApplication.shared;let originalKey=NSApp.keyWindow
         let suite="commandem.saved-route.red."+UUID().uuidString
-        let defaults=try XCTUnwrap(UserDefaults(suiteName:suite)),prior=TestPrefsOverride.active
+        let defaults=try XCTUnwrap(ScratchDefaults(suiteName:suite)),prior=TestPrefsOverride.active
         TestPrefsOverride.active=defaults
         defer { TestPrefsOverride.active=prior;defaults.removePersistentDomain(forName:suite) }
         defaults.set("block",forKey:ChatAppearancePrefs.longUserStyleKey)

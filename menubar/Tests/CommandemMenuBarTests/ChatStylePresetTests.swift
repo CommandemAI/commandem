@@ -9,7 +9,7 @@ final class ChatStylePresetTests: XCTestCase {
 
     override func setUp() {
         suite = "commandem-style-tests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)!
+        defaults = ScratchDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
     }
 
@@ -98,7 +98,7 @@ final class ChatStylePresetRendererTests: XCTestCase {
 
     override func setUp() {
         suiteName = "commandem-chat-style-preset-renderer-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatStylePreset.bubbles.apply()
     }

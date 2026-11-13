@@ -198,7 +198,7 @@ final class WebServerSupervisorTests: XCTestCase {
     @MainActor
     func testRestoreRequiresOptInAndRunsOnlyOnce() {
         let suite = "WebServerSupervisorTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
 
         let disabled = WebServerSupervisor()
