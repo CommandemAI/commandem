@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Fidelity: the capture must produce what the owner's own `git add -A && git
@@ -232,6 +233,39 @@ cat
 		if ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip); strings.Contains(ls, "STOLEN.txt") {
 			t.Fatalf("a setsid process the run left behind added STOLEN.txt to the tip:\n%s", ls)
 		}
+		return
+	}
+	// A refusal must be readable, not raw git text.
+	if strings.Contains(err.Error(), "exit status") || strings.Contains(err.Error(), "index.lock") {
+		t.Fatalf("the refusal must be plain, not raw git output: %v", err)
+	}
+}
+
+// Re-check 2: a missing worktree index falls back to the run branch head (not
+// the base), and the result says so.
+func TestFallbackSeedsFromTheRunBranchHeadAndSaysSo(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f := newFx(t, nil)
+	f.write(t, "c1.txt", "agent committed\n")
+	g(t, f.tree, "add", "-A")
+	g(t, f.tree, "commit", "-qm", "agent one")
+	gd := g(t, f.tree, "rev-parse", "--absolute-git-dir")
+	if err := os.Remove(filepath.Join(gd, "index")); err != nil {
+		t.Fatal(err)
+	}
+	f.write(t, "d.txt", "late\n")
+	f.in.RunStart = time.Now().Add(-time.Minute)
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.SeededFrom, "run branch head") {
+		t.Fatalf("the result must say the index was not used: %q", res.SeededFrom)
+	}
+	ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip)
+	if !strings.Contains(ls, "c1.txt") || !strings.Contains(ls, "d.txt") {
+		t.Fatalf("what the agent committed must survive the fallback:\n%s", ls)
 	}
 }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +159,24 @@ func TestRenameCarriesRecordedSessionPrivacy(t *testing.T) {
 	st2, _ := agents.LoadStore()
 	if got := st2.InheritedPrivacy("NewName", "s1"); got != agents.PrivacyIncognito {
 		t.Fatalf("a renamed project forgot its incognito session: %q", got)
+	}
+}
+
+// Re-check 2 item 5: the per-session list is capped FIFO; an evicted incognito
+// session must not fall back to standard.
+func TestEvictedIncognitoSessionNeverReadsAsStandard(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "")
+	st, _ := agents.LoadStore()
+	_ = st.SetLastChatSessionPrivacy("P", "s-incog", agents.PrivacyIncognito)
+	for i := 0; i < 150; i++ {
+		_ = st.SetLastChatSessionPrivacy("P", "std-"+strconv.Itoa(i), agents.PrivacyStandard)
+	}
+	st2, _ := agents.LoadStore()
+	if got := st2.InheritedPrivacy("P", "s-incog"); got == agents.PrivacyStandard {
+		t.Fatalf("an evicted incognito session read as standard: %q", got)
+	}
+	if got := st2.InheritedPrivacy("P", ""); got != agents.PrivacyIncognito {
+		t.Fatalf("the project floor must stay incognito, got %q", got)
 	}
 }

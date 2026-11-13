@@ -117,6 +117,10 @@ type State struct {
 	// inherits THAT session's privacy, and one that does not know the session
 	// inherits the strictest of them rather than whichever tab wrote last.
 	SessionPrivacies []SessionPrivacy `json:"session_privacies,omitempty"`
+	// PrivacyFloor is the strictest privacy ever recorded for this state, kept
+	// when the per-session list evicts old entries (FIFO at 100): an evicted
+	// incognito session must never read as standard.
+	PrivacyFloor string `json:"privacy_floor,omitempty"`
 	// OversizeRedirects maps a PICKED session id that was too large to
 	// replay to the fresh session that continued it. Without it, a pane that
 	// keeps an oversized session pinned started a NEW fresh session on every
@@ -455,6 +459,7 @@ func (s *Store) SetLastChatSessionPrivacy(project, id, privacy string) error {
 		}
 		st.LastChatPrivacy = privacy
 		if id != "" && privacy != "" {
+			st.PrivacyFloor = StricterPrivacy(st.PrivacyFloor, privacy)
 			found := false
 			for i := range st.SessionPrivacies {
 				if st.SessionPrivacies[i].Session == id {
@@ -490,6 +495,9 @@ func (s *Store) ProjectChatPrivacy(project string) string {
 		}
 		if st.LastChatPrivacy != "" {
 			out = StricterPrivacy(out, st.LastChatPrivacy)
+		}
+		if st.PrivacyFloor != "" {
+			out = StricterPrivacy(out, st.PrivacyFloor)
 		}
 		for _, sp := range st.SessionPrivacies {
 			out = StricterPrivacy(out, sp.Privacy)
@@ -557,6 +565,9 @@ func (s *Store) CopyChatPrivacy(oldName, newName string) error {
 			}
 			if st.LastChatPrivacy != "" {
 				dst.LastChatPrivacy = StricterPrivacy(dst.LastChatPrivacy, st.LastChatPrivacy)
+			}
+			if st.PrivacyFloor != "" {
+				dst.PrivacyFloor = StricterPrivacy(dst.PrivacyFloor, st.PrivacyFloor)
 			}
 			dst.SessionPrivacies = append(dst.SessionPrivacies, st.SessionPrivacies...)
 			dst.UpdatedAt = time.Now().UTC()
