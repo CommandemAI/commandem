@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -190,5 +191,46 @@ func TestResolveChatPersonaDeletedProjectDefinitionRefuses(t *testing.T) {
 	// Control: a slug that was never project-defined still uses the built-in.
 	if p, err := resolveChatPersona(t.TempDir(), "reviewer"); err != nil || p == nil {
 		t.Fatalf("the built-in must still resolve for a project that never defined it: %v", err)
+	}
+}
+
+// Third audit #5: the origin record was keyed by directory, so a fresh
+// worktree of the same repo had no record and fell back again; a corrupt
+// record was read as empty.
+func TestProjectPersonaOriginSurvivesAFreshWorktreeOfTheSameRepo(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := t.TempDir()
+	for _, a := range [][]string{{"init", "-q"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "b"}} {
+		c := exec.Command("git", append([]string{"-C", repo}, a...)...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	ad := filepath.Join(repo, ".commandem", "agents")
+	_ = os.MkdirAll(ad, 0o755)
+	def := "schema = \"commandem.agent\"\nversion = 1\nname = \"Mine\"\nslug = \"reviewer\"\nsystem = \"PROJECT-OWNED\"\n[persona]\nrole = \"tester\"\n"
+	path := filepath.Join(ad, "reviewer.toml")
+	_ = os.WriteFile(path, []byte(def), 0o600)
+	if p, err := resolveChatPersona(repo, "reviewer"); err != nil || p == nil {
+		t.Fatalf("%v %v", p, err)
+	}
+	_ = os.Remove(path)
+	lane := filepath.Join(t.TempDir(), "lane")
+	if out, err := exec.Command("git", "-C", repo, "worktree", "add", "-q", "-b", "agent/x", lane).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if p, err := resolveChatPersona(lane, "reviewer"); err == nil || p != nil {
+		t.Fatalf("a fresh worktree of the repo must still refuse, got %+v %v", p, err)
+	}
+}
+
+func TestProjectPersonaRecordCorruptIsQuarantinedNotReadAsEmpty(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	rec := projectPersonaRecordPath()
+	_ = os.MkdirAll(filepath.Dir(rec), 0o755)
+	_ = os.WriteFile(rec, []byte("{not json"), 0o600)
+	_ = readProjectPersonaRecord()
+	if _, err := os.Stat(rec + ".corrupt"); err != nil {
+		t.Fatalf("a corrupt record must be quarantined to .corrupt: %v", err)
 	}
 }
