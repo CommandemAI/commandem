@@ -107,6 +107,7 @@ struct ChatNoticeRow<Details: View>: View, Equatable {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .help("Notice options")
             .popover(isPresented: Binding(
                 get: { detailsID == item.id },
                 set: { if !$0 { detailsID = nil } })) {

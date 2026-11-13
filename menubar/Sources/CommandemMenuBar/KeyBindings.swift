@@ -194,7 +194,7 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("usage", "Provider usage", "usage"),
         .init("settings", "Settings", "settings"),
         .init("insights", "Activity chart", "insights"),
-        .init("activity", "Activity log", "activity"),
+        .init("activity", "Log", "activity"),
         .init("approvals", "Tool approvals", "approvals"),
         .init("inbox", "Review inbox", "inbox"),
         .init("receipts", "Run receipts", "receipts"),

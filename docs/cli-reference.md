@@ -1975,6 +1975,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--model` | With --suggest: LLM provider (claude|gemini|openai|local|auto). |
 | `--move` | Move Mission N (1-indexed)... |
 | `--note` | Mission note (with --add/--set). |
+| `--partial-ok` | With no project and --json: exit 0 when some projects' manifests are unreadable. The payload still names each one under source_errors and stderr still reports it; the default exits 1 so scripts never mistake a partial read for a full one. |
 | `--pin` | Pin Mission N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders. |
 | `--pin-campaign` | Pin Campaign N (1-indexed). Owner view state in the support dir, not written to commandem.toml; survives reorders. |
 | `--planned-end` | With --set/--add: planned end (YYYY-MM-DD); empty clears it. |
@@ -2343,6 +2344,7 @@ Export all commandem state to a portable tar.gz archive (or restore from one).
 
 | flag | meaning |
 |---|---|
+| `--include-large` | Also archive the large non-state trees the default skips (research-archive, orchestration, codex-accounts, caches, diagnostics, ...); can be hundreds of GB. |
 | `--output` | Custom output path for the backup archive. |
 | `--restore` | Restore from this archive (with confirmation). |
 | `--yes` | Skip the restore confirmation prompt (for scripts). |
