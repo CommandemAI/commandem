@@ -10,7 +10,7 @@ final class VoiceAppProducerAdmissionTests: XCTestCase {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         InteractionEventJournal.pathOverride = directory.appendingPathComponent("interaction_events.jsonl")
         InteractionEventJournal.resetForTesting()
-        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let defaults = ScratchDefaults(suiteName: UUID().uuidString)!
         XCTAssertTrue(VoiceInteractionEvidence.configureForTesting(directory: directory, defaults: defaults))
         XCTAssertTrue(AppResponsivenessEvidence.configureForTesting(directory: directory, defaults: defaults,
             release: .init(version: "7.0.0", build: "71", revision: "fixture-revision"), clock: { 100 }))

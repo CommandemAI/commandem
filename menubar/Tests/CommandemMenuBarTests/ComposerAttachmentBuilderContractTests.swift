@@ -105,7 +105,7 @@ final class ComposerAttachmentBuilderContractTests: XCTestCase {
     func testExactActualChipBuilderArrayAgainstIndependentFreshCanonicalReceiver() throws {
         let previous = TestPrefsOverride.active
         let suite = "commandem-attachment-builder-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
         _ = NSApplication.shared

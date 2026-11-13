@@ -140,7 +140,7 @@ final class ChatTabCrossPaneDropTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         suiteName = "commandem-chat-tab-cross-pane-drop-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
         ComposerFlushRegistry.resetForTesting()

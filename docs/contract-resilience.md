@@ -1,0 +1,62 @@
+# Contract resilience (cross-boundary + cross-version)
+
+> Moved verbatim from the root CLAUDE.md (original line ranges: 2667,2723). Unedited; see STALE.md.
+
+## Contract resilience (cross-boundary + cross-version)
+
+The Go core and the Swift menubar are built and installed separately (the
+app execs `~/go/bin/commandem`), and persisted state files are written by
+one binary version and read by another across upgrades. So every JSON
+contract has a drift surface. The doctrine, so future changes keep it:
+
+- **State-file evolution is additive-only.** Never rename or repurpose a
+  field; add new optional ones. Go's `json.Unmarshal` drops unknown
+  fields, so a forward-compatible read is free -- but a read-modify-write
+  by an *older* binary would silently strip a newer version's fields. Every
+  RMW path therefore enforces a **schema-version ceiling**: it refuses to
+  rewrite a file stamped newer than the binary's own `CurrentSchemaVersion`
+  (state.json, agents.json, health.json, monitor.json, check_state.json).
+  Reads still tolerate a future version; only write-back guards.
+- **Corruption is quarantined, never returned as empty and then
+  overwritten.** Every state-file READ path now renames a corrupt file to
+  `<name>.corrupt` (`store.QuarantineCorrupt`), logs, and self-heals with an
+  empty value -- monitor.json, health.json, state.json, agents.json, AND
+  check_state.json. (The committee-audit fix unified this: check_state.json
+  formerly returned a fatal parse error that crash-looped the KeepAlive
+  daemon, and state.json/agents.json reads aborted every status/ack/queue
+  until a manual repair; all three now quarantine like the rest.) The
+  corrupt bytes survive in `<name>.corrupt` for recovery, so self-heal is
+  not a silent wipe. The WRITE-BACK paths still guard separately: the
+  schema-version ceiling in mutateState / reloadFromDisk / CheckStore.Save
+  refuses to rewrite a file a NEWER binary wrote (a future-schema file
+  parses fine -- unknown keys ignored -- so it never reaches the quarantine
+  branch, only the ceiling). The rule for any NEW state read: quarantine a
+  corrupt file and continue empty; never seed an empty one that silently
+  overwrites recoverable bytes. `store.WriteAtomic` (fsync + tmp+rename)
+  keeps writes torn-free AND crash-durable; the `.jsonl` readers skip torn
+  trailing lines.
+- **The wire vocabulary has one source of truth: `contract/vocab.json`.**
+  The enum-like strings that cross the boundary -- agent phase, attention
+  bucket, check status, monitor status, stream event names -- are typed
+  consts Go-side and a typed `WireVocab` Swift-side, both asserted against
+  that fixture by a Go test (`cmd/commandem/contract_test.go`) and a Swift
+  test (`WireVocabTests`). A rename on either side fails its test. (This
+  exists because a real drift shipped: an `awaiting_approval` underscore vs
+  the wire's `awaiting-approval` hyphen left a branch silently dead.) Add
+  comparison sites via the enums, not raw string literals.
+- **Swift decoders degrade, they don't blank.** The snapshot projects array
+  decodes lossily (one bad project drops one row, not the sidebar);
+  drift-prone numeric panes use tolerant defaults; the silent `try?`
+  decoders log via `decodeJSON` so drift is diagnosable in Console.
+- **The claude stream-json + PreToolUse hook are external contracts we do
+  not control.** `mapClaudeEvent` surfaces an unrecognized event `type`
+  once per session (possible CLI upgrade) instead of going silently inert;
+  the hook **fails closed** (any error -> deny, always exit 0). Symptom map
+  for a future debugger: *chat spins with no deltas/result* => claude
+  stream-json drift (extend `TestProbeRateLimitEvent`); *every gated tool
+  suddenly denied* => PreToolUse hook-contract drift (re-verify against the
+  new claude per the `reference_claude_pretooluse_hook_contract` memory).
+  The contract is pinned to a claude version in code comments;
+  re-verify on upgrade.
+
+

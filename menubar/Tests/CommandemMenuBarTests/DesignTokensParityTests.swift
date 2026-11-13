@@ -24,7 +24,7 @@ final class DesignTokensParityTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-design-tokens-parity-test-\(UUID().uuidString)"
-        isolatedDefaults = UserDefaults(suiteName: suiteName)
+        isolatedDefaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = isolatedDefaults
     }
 

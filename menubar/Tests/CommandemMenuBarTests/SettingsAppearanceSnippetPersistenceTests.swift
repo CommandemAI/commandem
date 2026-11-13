@@ -48,7 +48,7 @@ final class SettingsAppearanceSnippetPersistenceTests: XCTestCase {
     }
     private func suite(_ check: @MainActor (UserDefaults) async throws -> Void) async throws {
         let name = "commandem-settings-adapter-test-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
         defer { defaults.removePersistentDomain(forName: name) }
         try await check(defaults)

@@ -111,7 +111,7 @@ final class ActivityIndicatorSpacingTests: XCTestCase {
     func testMountedActivityWordsStayAdjacentToCompleteClocks() async throws {
         guard HostConstraintStats.quiet else { throw XCTSkip("Requires default constraint-quiet host") }
         let suiteName = "commandem-spacing-test-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         defaults.set("vibing", forKey: CustomMessages.thinkingWordsKey)
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("commandem-activity-spacing-\(UUID().uuidString)")

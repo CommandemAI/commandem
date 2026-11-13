@@ -90,7 +90,7 @@ final class ChatCheckColdScopeRoutingTests: XCTestCase {
             throw NSError(domain: "ChatCheckFixtureOutput", code: 2)
         }
         let suite = "commandem-chat-check-cold-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let priorDefaults = TestPrefsOverride.active
         let priorJournal = InteractionEventJournal.pathOverride
         let startupEnvironment = ProcessInfo.processInfo.environment
