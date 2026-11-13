@@ -51,6 +51,7 @@ func TestChatCheckCreatesOnlyAnIsolatedMissionScope(t *testing.T) {
 func chatCheckFixture(t *testing.T, commands ...string) (string, chatchecks.Scope) {
 	t.Helper()
 	opGateFixtureEnv(t)
+	acceptChatChecks(t)
 	root := opGateFixtureProject(t, "CheckFixture", "m-12345678", "Checked deliverable", "")
 	command := `test "$(cat outcome 2>/dev/null)" = good`
 	if len(commands) > 0 {
@@ -74,6 +75,12 @@ func TestChatCheckRealGateDiscriminatesAndKeepsTheChatIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := opGateGit(t, v.Workspace, "diff", "--cached", "--binary")
+	// A changed candidate that does not satisfy the check. (An unchanged one is
+	// not_discriminating, so "unverified", since the verifier: see
+	// TestChatCheckUnchangedCandidateIsUnverified.)
+	if err := os.WriteFile(filepath.Join(v.Workspace, "outcome"), []byte("bad"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	a, err := history.Check(context.Background(), v.ID, nil)
 	if err != nil || a.Status != "failed" {
 		t.Fatalf("bad candidate acquitted: %+v %v", a, err)
