@@ -102,6 +102,11 @@ func chooseParent(ctx context.Context, tg *trusted, in Input, head, workDir stri
 	if !in.KeepHistory {
 		return no("history was not requested")
 	}
+	if in.RunStart.IsZero() {
+		// A resumed run cannot be dated, and earlier captures are older than this
+		// session: squash, the always-safe answer.
+		return no("a resumed run: its commits cannot be told apart from older ones, so they are squashed onto the base")
+	}
 	if _, err := tg.run(ctx, nil, "merge-base", "--is-ancestor", in.Base, head); err != nil {
 		return no("the branch head does not descend from the recorded base")
 	}
@@ -132,6 +137,16 @@ func chooseParent(ctx context.Context, tg *trusted, in Input, head, workDir stri
 	}
 	var stdin strings.Builder
 	stdin.WriteString(head + "\n^" + in.Base + "\n")
+	// Also not new: anything another worktree has checked out (a detached HEAD),
+	// or any reflog other than the run branch's and the run worktree's own, has
+	// held. An owner's commit that is no longer on a ref still shows up there.
+	others, ok := otherLogCommits(ctx, tg, in)
+	if !ok {
+		return no("cannot read the other worktrees' HEADs and the reflogs")
+	}
+	for _, c := range others {
+		stdin.WriteString("^" + c + "\n")
+	}
 	for _, l := range strings.Split(strings.TrimSpace(refs), "\n") {
 		f := strings.Fields(l)
 		if len(f) == 2 && f[1] != "refs/heads/"+in.Branch {
@@ -309,3 +324,107 @@ func fsckRange(ctx context.Context, tg *trusted, in Input, head, workDir string)
 }
 
 var hexID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+var hex40 = regexp.MustCompile(`^[0-9a-f]{40,64}$`)
+
+// otherLogCommits returns the existing commits recorded as the HEAD of another
+// worktree or in any reflog other than the run branch's and the run worktree's
+// own HEAD log. ok=false means the set could not be established (too many
+// entries or an unreadable layout); the caller then squashes.
+func otherLogCommits(ctx context.Context, tg *trusted, in Input) ([]string, bool) {
+	common := in.Primary.CommonDir
+	set := map[string]bool{}
+	addLog := func(path string) {
+		b, ok := readBig(path, 8<<20)
+		if !ok {
+			return
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			f := strings.Fields(l)
+			if len(f) < 2 {
+				continue
+			}
+			for _, h := range f[:2] {
+				if hex40.MatchString(h) && strings.Trim(h, "0") != "" {
+					set[h] = true
+				}
+			}
+		}
+	}
+	runRef := "refs/heads/" + in.Branch
+	// worktree HEADs
+	out, err := tg.run(ctx, nil, "worktree", "list", "--porcelain")
+	if err != nil {
+		return nil, false
+	}
+	var head, branch string
+	flush := func() {
+		if head != "" && branch != runRef {
+			set[head] = true
+		}
+		head, branch = "", ""
+	}
+	for _, l := range strings.Split(out, "\n") {
+		switch {
+		case l == "":
+			flush()
+		case strings.HasPrefix(l, "HEAD "):
+			head = strings.TrimPrefix(l, "HEAD ")
+		case strings.HasPrefix(l, "branch "):
+			branch = strings.TrimPrefix(l, "branch ")
+		}
+	}
+	flush()
+	// reflogs: the primary's HEAD, every ref except the run branch, every other worktree's HEAD
+	addLog(filepath.Join(common, "logs", "HEAD"))
+	_ = filepath.WalkDir(filepath.Join(common, "logs", "refs"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if rel, _ := filepath.Rel(filepath.Join(common, "logs"), p); filepath.ToSlash(rel) != runRef {
+			addLog(p)
+		}
+		return nil
+	})
+	wts, _ := filepath.Glob(filepath.Join(common, "worktrees", "*"))
+	for _, w := range wts {
+		if hb, ok := readBig(filepath.Join(w, "HEAD"), 4096); ok && strings.TrimSpace(string(hb)) == "ref: "+runRef {
+			continue // the run's own worktree
+		}
+		addLog(filepath.Join(w, "logs", "HEAD"))
+	}
+	if len(set) > 20000 {
+		return nil, false
+	}
+	var in2 strings.Builder
+	for h := range set {
+		in2.WriteString(h + "\n")
+	}
+	chk, err := tg.run(ctx, strings.NewReader(in2.String()), "cat-file", "--batch-check=%(objectname) %(objecttype)")
+	if err != nil {
+		return nil, false
+	}
+	var res []string
+	for _, l := range strings.Split(chk, "\n") {
+		if f := strings.Fields(l); len(f) == 2 && f[1] == "commit" {
+			res = append(res, f[0])
+		}
+	}
+	return res, true
+}
+
+// readBig reads a regular file by path without following a final symlink.
+func readBig(path string, max int64) ([]byte, bool) {
+	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, false
+	}
+	f := os.NewFile(uintptr(fd), path)
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > max {
+		return nil, false
+	}
+	b, err := io.ReadAll(io.LimitReader(f, max))
+	return b, err == nil
+}

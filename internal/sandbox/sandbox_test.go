@@ -68,3 +68,35 @@ func TestCaptureProfileDenyingBlocksReadsOfNamedPaths(t *testing.T) {
 		t.Errorf("reads of other paths must still work: %v", err)
 	}
 }
+
+// The support directory is denied and holds the scratch root: scratch must stay
+// readable although a deny covers its parent.
+func TestCaptureProfileScratchStaysReadableUnderADeniedParent(t *testing.T) {
+	if !Available() {
+		t.Skip("seatbelt is macOS-only")
+	}
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	support := filepath.Join(dir, "support")
+	scratch := filepath.Join(support, "captures", "c-1")
+	_ = os.MkdirAll(scratch, 0o755)
+	_ = os.WriteFile(filepath.Join(support, "tokens.json"), []byte("tok\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(scratch, "mine"), []byte("ok\n"), 0o600)
+	run := func(path string) error {
+		n, a, ok := WrapCaptureDenying("/bin/cat", []string{path}, scratch, support)
+		if !ok {
+			t.Fatal("unavailable")
+		}
+		return exec.Command(n, a...).Run()
+	}
+	if err := run(filepath.Join(support, "tokens.json")); err == nil {
+		t.Error("the support directory's token file was readable")
+	}
+	if err := run(filepath.Join(scratch, "mine")); err != nil {
+		t.Errorf("scratch inside a denied parent must stay readable: %v", err)
+	}
+	// git resolves the ancestors of its GIT_DIR: their metadata must be reachable.
+	n, a, _ := WrapCaptureDenying("/bin/ls", []string{"-d", support}, scratch, support)
+	if err := exec.Command(n, a...).Run(); err != nil {
+		t.Errorf("an ancestor of scratch must be statable under a deny on it (git realpaths its GIT_DIR): %v", err)
+	}
+}

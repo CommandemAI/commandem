@@ -179,6 +179,15 @@ func CaptureProfileDenying(scratch string, deny ...string) string {
 		}
 		fmt.Fprintf(&b, `(deny file-read* (subpath %q))`, d)
 	}
+	// Scratch stays readable even when a deny covers a parent of it (the support
+	// directory is denied and holds the scratch root).
+	fmt.Fprintf(&b, `(allow file-read* (subpath %q))`, scratch)
+	// git resolves every ancestor of its GIT_DIR (lstat); a denied ancestor
+	// would fail the step with "Invalid path ... Operation not permitted". Only
+	// the metadata of each ancestor is allowed back, never its contents.
+	for d := filepath.Dir(scratch); d != "/" && d != "." && d != ""; d = filepath.Dir(d) {
+		fmt.Fprintf(&b, `(allow file-read-metadata (literal %q))`, d)
+	}
 	return b.String()
 }
 
