@@ -90,8 +90,21 @@ type Result struct {
 
 // wrapCapture is the confinement step, a variable so a test can run the
 // unconfined control arm (and prove the suite goes red without confinement).
-var wrapCapture = func(name string, args []string, scratch string) (string, []string, bool) {
-	return sandbox.WrapCaptureDenying(name, args, scratch, credentialPaths()...)
+var wrapCapture = func(name string, args []string, scratch string, deny []string) (string, []string, bool) {
+	return sandbox.WrapCaptureDenying(name, args, scratch, deny...)
+}
+
+// WrapFunc is the shape of the confinement step.
+type WrapFunc = func(name string, args []string, scratch string, deny []string) (string, []string, bool)
+
+// SetWrapForTest replaces the confinement wrapper and returns the restore
+// function. It exists so a test in another package can run the control arm of a
+// confinement gate (the same hostile tree, unconfined) through the real caller;
+// production code never calls it.
+func SetWrapForTest(f WrapFunc) (restore func()) {
+	old := wrapCapture
+	wrapCapture = f
+	return func() { wrapCapture = old }
 }
 
 // testHookBeforeCAS lets a test move the branch between the read and the swap.
@@ -212,6 +225,17 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 		importLFS(S, in.Primary.CommonDir)
 		return res, nil
 	}
+	if !verdict.Kept && expected != in.Base {
+		// The branch already sits on a single commit on the base with exactly this
+		// tree (an earlier capture of the same content): nothing to capture.
+		et, _ := tq.line(ctx, "rev-parse", "--verify", "-q", expected+"^{tree}")
+		ep, _ := tq.line(ctx, "rev-parse", "--verify", "-q", expected+"^")
+		if et == claimed && ep == in.Base {
+			importLFS(S, in.Primary.CommonDir)
+			res.Changed, res.Tip = false, expected
+			return res, nil
+		}
+	}
 	newTip, err := tq.line(ctx, "commit-tree", "--no-gpg-sign", claimed, "-p", parent, "-m", in.Message)
 	if err != nil {
 		return res, fmt.Errorf("%w: commit-tree: %v", ErrInvalidCapture, err)
@@ -265,11 +289,15 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		return res, err
 	}
 	res.oc = oc
-
 	env := confinedEnv(S, in.TreeDir, gitdir)
+	deny := denyPaths(in)
+	if err := checkPlacement(in, deny); err != nil {
+		return res, err
+	}
+
 	cg := func(stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
 		full := append([]string{"-C", in.TreeDir}, args...)
-		name, wrapped, ok := wrapCapture(bin, full, S)
+		name, wrapped, ok := wrapCapture(bin, full, S, deny)
 		if !ok {
 			return "", ErrCannotConfine
 		}
@@ -302,7 +330,11 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 			return errb.String(), fmt.Errorf("%w: git %s timed out after %v", ErrInvalidCapture, args[0], in.StepTimeout)
 		}
 		if err != nil {
-			return errb.String(), fmt.Errorf("git %s: %v", strings.Join(args, " "), err)
+			msg := strings.TrimSpace(errb.String())
+			if len(msg) > 400 {
+				msg = msg[:400]
+			}
+			return errb.String(), fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, msg)
 		}
 		if stdout == nil {
 			return out.String(), nil
@@ -487,7 +519,7 @@ func (c *capWriter) Write(b []byte) (int, error) {
 // run planted.
 func confinedEnv(S, treeDir, gitdir string) []string {
 	return []string{
-		"PATH=" + os.Getenv("PATH"), "LANG=C", "LC_ALL=C",
+		"PATH=" + cleanPATH(), "LANG=C", "LC_ALL=C",
 		"HOME=" + filepath.Join(S, "home"),
 		"TMPDIR=" + filepath.Join(S, "tmp"),
 		"GIT_DIR=" + gitdir, "GIT_WORK_TREE=" + treeDir, "GIT_INDEX_FILE=" + filepath.Join(S, "index"),
@@ -501,34 +533,113 @@ func confinedEnv(S, treeDir, gitdir string) []string {
 	}
 }
 
-// credentialPaths are locations the confined step must not read. The step can
-// still read everything else the owner can (a hostile run can place such files
-// in its branch through a filter's output): that residual is documented in
-// docs/known-limitations.md and is why a run branch is reviewed before pushing.
+// cleanPATH is the owner's PATH without any directory under the support
+// directory (the stash-guard wrapper lives there and is denied to the step).
+func cleanPATH() string {
+	sup := filepath.Clean(support.Dir())
+	var keep []string
+	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+		if d == "" || !filepath.IsAbs(d) {
+			continue
+		}
+		if sup != "." && (filepath.Clean(d) == sup || strings.HasPrefix(filepath.Clean(d), sup+string(os.PathSeparator))) {
+			continue
+		}
+		keep = append(keep, d)
+	}
+	if len(keep) == 0 {
+		return "/usr/bin:/bin"
+	}
+	return strings.Join(keep, ":")
+}
+
+// credentialPaths are locations the confined step must not read. This is a
+// DENY LIST: the opposite of an allowlist, so anything not named here (a path
+// the list's author did not think of) stays readable, and a hostile run can
+// place such a file's content into its branch through a filter's output. It is
+// why a run branch is reviewed before pushing (docs/known-limitations.md).
 func credentialPaths() []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil
 	}
 	p := []string{
-		".ssh", ".aws", ".config/anthropic", ".config/gh", ".config/gcloud", ".codex", ".claude", ".gnupg",
-		"Library/Keychains", ".netrc", ".docker/config.json", ".kube/config", ".npmrc", ".pypirc",
+		// credentials and tokens
+		".ssh", ".aws", ".azure", ".config/anthropic", ".config/gh", ".config/gcloud", ".codex", ".claude", ".claude.json",
+		".gemini", ".antigravity", ".cursor", ".gnupg", "Library/Keychains", ".netrc", ".docker/config.json",
+		".kube/config", ".npmrc", ".pypirc", ".cache/huggingface", ".huggingface",
+		// shell and tool histories
+		".zsh_history", ".bash_history", ".zhistory", ".history", ".sh_history", ".zsh_sessions", ".python_history",
+		".node_repl_history", ".psql_history", ".mysql_history", ".sqlite_history", ".lesshst", ".local/share/fish/fish_history",
+		// browsers, mail and messages
+		"Library/Application Support/Google/Chrome", "Library/Application Support/Chromium",
+		"Library/Application Support/Firefox", "Library/Application Support/Arc",
+		"Library/Application Support/BraveSoftware", "Library/Application Support/Microsoft Edge",
+		"Library/Application Support/Vivaldi", "Library/Safari", "Library/Containers/com.apple.Safari",
+		"Library/Cookies", "Library/Mail", "Library/Messages",
 	}
 	var out []string
 	for _, r := range p {
 		out = append(out, filepath.Join(home, r))
 	}
-	sup := support.Dir()
-	for _, r := range []string{".env", "codex-accounts", "agent-accounts", "codex_accounts.json", "devices.json", "nodes.json"} {
-		out = append(out, filepath.Join(sup, r))
+	// Commandem's own state (run records, chat logs, tokens). Scratch is
+	// re-allowed after the deny.
+	if sup := support.Dir(); sup != "" {
+		out = append(out, sup)
 	}
-	if ents, err := os.ReadDir(sup); err == nil {
-		for _, e := range ents {
-			n := strings.ToLower(e.Name())
-			if strings.Contains(n, "token") || strings.HasSuffix(n, ".tok") || strings.Contains(n, "secret") || strings.Contains(n, "vapid") {
-				out = append(out, filepath.Join(sup, e.Name()))
+	return out
+}
+
+// denyPaths is the read-deny list for one capture: the fixed locations plus any
+// .env* file in the primary working tree (found by name, up to three levels
+// deep; ignored or not, the confined step never needs the primary's copy).
+func denyPaths(in Input) []string {
+	d := credentialPaths()
+	top := filepath.Dir(in.Primary.CommonDir)
+	if filepath.Base(in.Primary.CommonDir) != ".git" {
+		return d
+	}
+	base := strings.Count(top, string(os.PathSeparator))
+	_ = filepath.WalkDir(top, func(p string, e os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			switch e.Name() {
+			case ".git", "node_modules", "vendor", ".venv", "target":
+				return filepath.SkipDir
+			}
+			if strings.Count(p, string(os.PathSeparator))-base >= 3 {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if strings.HasPrefix(e.Name(), ".env") {
+			d = append(d, p)
+		}
+		return nil
+	})
+	return d
+}
+
+// checkPlacement refuses, with a plain message, a run tree or repository that
+// lives under a location the confined step cannot read: git would fail with
+// "read-tree: exit status 128" otherwise.
+func checkPlacement(in Input, deny []string) error {
+	for _, p := range []string{in.TreeDir, in.Primary.CommonDir} {
+		rp, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			rp = p
+		}
+		for _, d := range deny {
+			rd, err := filepath.EvalSymlinks(d)
+			if err != nil {
+				rd = d
+			}
+			if rp == rd || strings.HasPrefix(rp, rd+string(os.PathSeparator)) {
+				return fmt.Errorf("%w: %s is inside %s, which the confined capture is not allowed to read (credentials or private data); move the repository or worktree out of it", ErrInvalidCapture, p, d)
 			}
 		}
 	}
-	return out
+	return nil
 }
