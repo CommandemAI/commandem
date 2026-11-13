@@ -193,9 +193,12 @@ type Input struct {
 // evidence is the intermediate tally gatherEvidence builds by scanning
 // Input's lists once; Derive turns it into a Result.
 type evidence struct {
-	buildHeld        bool
-	verifyHeld       bool
-	verifySource     string
+	buildHeld    bool
+	verifyHeld   bool
+	verifySource string
+	// unapproved: a check passed but nobody approved it (verifier outcome
+	// passed_unapproved). Reaches Verify, reads unverified, never verified.
+	unapproved       bool
 	integrityProblem bool
 	genuineFailure   bool
 	runRef           string
@@ -284,6 +287,19 @@ func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
 // even when no artifact Evidence row exists (command checks and absent
 // baseline artifacts are normal examples). Nor must all claims pass under
 // AggregateAny. The integrator's typed overall statuses retain that policy.
+// verdictOutcome returns the accepted verifier outcome a lane verdict reason
+// is tagged with ("verified" or "passed_unapproved"), or "" for any other
+// reason. Refused, tampered, could-not-run and not-discriminating reasons
+// carry a legacy prefix and stay problems.
+func verdictOutcome(reason string) string {
+	for _, o := range []string{"verified", "passed_unapproved"} {
+		if strings.HasPrefix(reason, o+": ") && strings.HasSuffix(reason, "(verifier outcome: "+o+")") {
+			return o
+		}
+	}
+	return ""
+}
+
 func operationVerdictProblem(item LaneVerdictEvidence, project, missionRef string) string {
 	lane, verdict := item.Lane, item.Verdict
 	if item.Ambiguous {
@@ -309,7 +325,10 @@ func operationVerdictProblem(item LaneVerdictEvidence, project, missionRef strin
 	if contract.Project != project || (contract.MissionRef != "" && contract.MissionRef != missionRef) || (contract.MissionRef == "" && contract.ID != ref.ID) {
 		return "frozen outcome gate does not match the lane's Mission"
 	}
-	if !verdict.Eligible || !verdict.BaseFailed || !verdict.BranchPassed || strings.TrimSpace(verdict.Reason) != "" {
+	// A reason that only names an accepted verifier outcome is information,
+	// not a refusal (verified, or passed_unapproved per owner decision).
+	informational := verdict.Eligible && verdictOutcome(verdict.Reason) != ""
+	if !verdict.Eligible || !verdict.BaseFailed || !verdict.BranchPassed || (strings.TrimSpace(verdict.Reason) != "" && !informational) {
 		if verdict.Reason != "" {
 			return "integrator refused the gate evidence: " + verdict.Reason
 		}
@@ -495,6 +514,12 @@ func gatherEvidence(in Input, refStr string) evidence {
 			}
 			continue
 		}
+		if verdictOutcome(item.Verdict.Reason) == "passed_unapproved" {
+			ev.unapproved = true
+			ev.gate = item.Verdict.BranchGate
+			ev.reasons = append(ev.reasons, context+": passed a check nobody approved")
+			continue
+		}
 		ev.verifyHeld = true
 		ev.verifySource = SourceGate
 		ev.gate = item.Verdict.BranchGate
@@ -574,7 +599,7 @@ func Derive(in Input) Result {
 
 	r := Result{Source: SourceNone}
 	switch {
-	case ev.verifyHeld:
+	case ev.verifyHeld || ev.unapproved:
 		r.Step = StepVerify
 	case ev.buildHeld:
 		r.Step = StepBuild
@@ -598,6 +623,9 @@ func Derive(in Input) Result {
 		r.Trust = TrustIntegrityWarning
 	case ev.genuineFailure:
 		r.Trust = TrustFailed
+	case ev.unapproved:
+		r.Trust = TrustUnverified
+		r.Source = SourceGate
 	case ev.buildHeld || in.Land.Landed:
 		// Owner decision 4 (docs/design-mission-phase-trust.md): Ungated
 		// applies whenever SOME evidence exists -- a run/receipt/lane
