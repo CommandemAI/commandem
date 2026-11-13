@@ -402,6 +402,7 @@ struct TitlebarBarAccessory<L: View, C: View, T: View>: NSViewRepresentable {
             if win.titlebarAccessoryViewControllers.contains(where: { $0.identifier == commandemTitlebarBarID }) { return }
             window = win
             win.titleVisibility = .hidden
+            TitlebarChrome.unify(win)
 
             // The starting height matters less than it looks -- layout() runs
             // synchronously below and re-asserts the real, content-driven

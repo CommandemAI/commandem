@@ -27489,4 +27489,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: REPORT-2.md: README.md:608 still says the capture is arguably stronger; the last written capture audit verdict predates two fix commits. Change: correct README.md:608 and :46, write the capture re-check at tip, state the unattended default (claude plus worktree plus verify) and mark other engines experimental (REPORT.md steps 1 and 2)."
   issue = 0
   estimate = "S"
+
+[[mission]]
+  id = "m-112b8388"
+  title = "Window chrome: sidebar filter fit, title-bar seam, secondary window placement (owner report 2026-11-13)"
+  status = "now"
+  note = "Trigger: owner report 2026-11-13 with captures. Mechanisms: filter row never checked fit at 225 px; system title bar tone and separator differ from sidebar and pane (sampled 38,44,48 vs 28,31,33); NSWindow.center() ignores the opening window. Change: SidebarFilterHeader layout with pop-up tier and two-row stack; TitlebarChrome transparent title bar; WindowPlacement same-screen rule, remembered only when moved. Confidence: layout, flags and placement asserted by tests (seen red); title-bar look and real placement need make live-snapshots."
+  issue = 0
 # <<< commandem roadmap <<<

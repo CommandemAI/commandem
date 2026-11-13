@@ -8772,6 +8772,13 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        // 91: title-bar strip continuous with the sidebar and the pane (owner report 2026-11-13).
+        for (name, scheme) in [("91a-titlebar-seam-dark", ColorScheme.dark), ("91b-titlebar-seam-light", ColorScheme.light)] {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 520, height: 140)) {
+                TitlebarSeamPreview(sidebarWidth: 225).preferredColorScheme(scheme)
+            }
+        }
         // 90: sidebar filter row at the minimum, the owner-reported (about 225 pt) and a wide sidebar,
         // plus a three-digit Active count in both themes (owner report 2026-11-13).
         for (name, width, count, scheme) in [
