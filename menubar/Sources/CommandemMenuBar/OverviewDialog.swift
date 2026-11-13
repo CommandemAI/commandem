@@ -122,7 +122,7 @@ struct OverviewView: View {
                                     systemImage: "map", expanded: $roadmapOpen) {
                         HomeRoadmapSummary(model: model, onBoard: onBoard, showsHeader: false)
                     }
-                    HomeCollapsible("Activity", summary: "Commits, runs, checks and deploys",
+                    HomeCollapsible("Log", summary: "Commits, runs, checks and deploys",
                                     systemImage: "clock.arrow.circlepath", expanded: $activityOpen) {
                         ActivityFeedView(model: model)
                     }

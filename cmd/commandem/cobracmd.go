@@ -1006,7 +1006,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
-				fs.Bool("prune", false, "Drop terminal runs (done/failed/killed) - in-flight kept - then list.")
+				fs.Bool("prune", false, "Archive terminal live records; pending failed/stopped history remains in the archive; in-flight work stays live, then list.")
 				fs.Bool("repair-caps", false, "Clear an unusable run-caps file (moved aside as run_caps.json.corrupt) and rebuild it from the caps the run records still carry; names queued runs left without a cap. Until repaired, queued runs do not start.")
 				fs.Bool("watch", false, "Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor).")
 				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
@@ -1752,7 +1752,7 @@ func subcommands() []*cobra.Command {
 				fs.String("swarm", "", "Filter to one swarm's runs/items; id, id prefix or name.")
 				fs.Bool("no-prs", false, "Skip the GitHub PR fan-out (no network; approvals + runs only).")
 				fs.String("kind", "", "Show only one kind: approval, plan, blocked, reminder, killed, review, run, conflict.")
-				fs.String("since", "", "Recency window for finished runs (Go duration; default 48h).")
+				fs.String("since", "", "Recency window before the journal cut-over and for successful runs/notifications (Go duration; default 48h); post-cut-over failures wait for confirmed acknowledgment.")
 				fs.Bool("next", false, "Navigation only: print the next item waiting on you, in Home order, as \"2 of 7: why\". --json adds every row, per-source status (a failed source is named, never read as empty) and muted_count. Nothing is approved, dismissed or run.")
 				fs.String("after", "", "With --next: the id of the item you were last on; the item after it is returned, wrapping to the first.")
 			}, cmdInbox),

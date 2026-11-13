@@ -41,7 +41,7 @@ final class FleetLoadHonestyTests: XCTestCase {
                         let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
                         try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
                         captured = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                        let settled = captured.contains("No fleet nodes") || captured.contains("Fleet unavailable")
+                        let settled = captured.contains("No Outposts") || captured.contains("Outposts unavailable")
                         if settled, let root = ProcessInfo.processInfo.environment["COMMANDEM_AUDIT_SNAPSHOT_DIR"] {
                             try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
                             try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: root).appendingPathComponent(kind + ".png"))
@@ -52,10 +52,10 @@ final class FleetLoadHonestyTests: XCTestCase {
             }, object: nil)
             await fulfillment(of: [rendered], timeout: 10)
             XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path), "real fleet command must be delivered")
-            if kind == "empty" { XCTAssertTrue(captured.contains("No fleet nodes"), captured) }
+            if kind == "empty" { XCTAssertTrue(captured.contains("No Outposts"), captured) }
             else {
-                XCTAssertTrue(captured.contains("Fleet unavailable"), captured)
-                XCTAssertFalse(captured.contains("No fleet nodes"), captured)
+                XCTAssertTrue(captured.contains("Outposts unavailable"), captured)
+                XCTAssertFalse(captured.contains("No Outposts"), captured)
             }
         }
     }

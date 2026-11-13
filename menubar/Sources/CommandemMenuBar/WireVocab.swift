@@ -381,3 +381,12 @@ enum LaunchDoneStateVocab: String, CaseIterable {
 enum LaunchHistoryStateVocab: String, CaseIterable {
     case known, none, unknown
 }
+
+// Reported failure causes; unknown future values retain the ordinary Debrief route.
+enum RunFailureKindVocab: String, CaseIterable {
+    case runFailed = "run-failed"
+    case manifestSyntax = "manifest-syntax"
+    case quota
+    case agentMissing = "agent-missing"
+    case checkFailed = "check-failed"
+}
