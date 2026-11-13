@@ -61,6 +61,17 @@ final class ChatPaletteTests: XCTestCase {
         XCTAssertEqual(TranscriptContrast.ratio(.white, .white), 1, accuracy: 0.001)
     }
 
+    func testDefaultColourLevelIsVividAndAllThreeStaySelectable() {
+        XCTAssertEqual(ChatColourLevel.chatDefault, .vivid)
+        XCTAssertEqual(ChatColourLevel.parse(nil), .vivid)
+        XCTAssertEqual(ChatColourLevel.parse("garbage"), .vivid)
+        XCTAssertEqual(ChatColourLevel.parse("calm"), .calm)
+        XCTAssertEqual(ChatColourLevel.parse("balanced"), .balanced)
+        XCTAssertEqual(ChatColourLevel.selectable, [.calm, .balanced, .vivid])
+        XCTAssertEqual(TranscriptLookPrefs.Values(familyRaw: "", lineSpacingRaw: "", wrapCode: false, densityRaw: "").colour, .vivid)
+        XCTAssertTrue(SettingsWindowView.resettableKeys.contains(TranscriptLookPrefs.colourKey))
+    }
+
     // MARK: Tokens
 
     private func inputs(dark: Bool, status: StatusPaletteStyle, theme: LoadedTheme? = nil,

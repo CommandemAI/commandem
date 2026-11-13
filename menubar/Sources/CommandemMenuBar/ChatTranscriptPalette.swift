@@ -105,7 +105,7 @@ func legible(_ c: NSColor, on bg: NSColor, min: CGFloat = 4.6) -> NSColor {
 /// files) uses; a chat with no stored preference reads `calm`.
 enum ChatColourLevel: String, CaseIterable, Equatable {
     case off, calm, balanced, vivid
-    static let chatDefault: ChatColourLevel = .calm
+    static let chatDefault: ChatColourLevel = .vivid
 
     /// The three user-selectable levels.
     static let selectable: [ChatColourLevel] = [.calm, .balanced, .vivid]

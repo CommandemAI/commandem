@@ -345,7 +345,11 @@ struct ChatMessageRow: View, Equatable {
             if message.toolName == "TodoWrite" {
                 ChatTodoPanel(input: message.toolInput)
             } else {
-                toolRow
+                // Confined to the look's column, like every document line.
+                TranscriptLaneLayout(
+                    look: TranscriptRowLook.resolve(look: look, bubbleName: bubbleColorName,
+                        bodySize: ChatAppearancePrefs.size(fontSizeName), radius: ChatAppearancePrefs.bubbleRadius),
+                    isUser: false, constrained: false) { toolRow }
             }
         } else if message.role == "sidecar" {
             sidecarRow
