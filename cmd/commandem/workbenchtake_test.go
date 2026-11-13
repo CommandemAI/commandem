@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -141,14 +142,14 @@ func TestWorkbenchTakeReservationExpiresWhenOwnerGoneAndSlotUntouched(t *testing
 	wbpruneRepo(t, "gone")
 	takeJSON(t, "claude", "gone")
 	// Dead owner, reserved longer ago than the grace, slot untouched.
-	seedReservation(t, "gone", workbench.Reservation{Slot: "claude-1", PID: 2147483000,
+	seedReservation(t, "gone", workbench.Reservation{Slot: "claude-1", PID: 2147483000, OwnerKnown: true,
 		At: time.Now().Add(-workbench.ReservationGrace - time.Minute).UTC()})
 	_, b := takeJSON(t, "claude", "gone")
 	if b["agent"] != "claude-1" || b["created"] == true {
 		t.Fatalf("expired reservation must be reclaimable: %+v", b)
 	}
 	// Dead owner but still inside the grace: stays busy.
-	seedReservation(t, "gone", workbench.Reservation{Slot: "claude-1", PID: 2147483000, At: time.Now().UTC()})
+	seedReservation(t, "gone", workbench.Reservation{Slot: "claude-1", PID: 2147483000, OwnerKnown: true, At: time.Now().UTC()})
 	_, c := takeJSON(t, "claude", "gone")
 	if c["agent"] != "claude-2" {
 		t.Fatalf("reservation inside the grace must hold: %+v", c)
@@ -174,5 +175,49 @@ func TestWorkbenchTakeDropsReservationOnceWorkAppears(t *testing.T) {
 		if r.Slot == "claude-1" {
 			t.Fatalf("reservation for a slot with work was kept: %+v", held)
 		}
+	}
+}
+
+func TestWorkbenchTakeUnknownOwnerHeldPastGraceUntilTTL(t *testing.T) {
+	wbpruneHome(t)
+	wbpruneRepo(t, "unk")
+	takeJSON(t, "claude", "unk")
+	// Fallback owner (the exiting take process): no grace, a lane may read for minutes.
+	seedReservation(t, "unk", workbench.Reservation{Slot: "claude-1", PID: 2147483000,
+		At: time.Now().Add(-10 * time.Minute).UTC()})
+	if _, b := takeJSON(t, "claude", "unk"); b["agent"] != "claude-2" {
+		t.Fatalf("unknown-owner reservation must hold past the grace: %+v", b)
+	}
+	seedReservation(t, "unk", workbench.Reservation{Slot: "claude-1", PID: 2147483000,
+		At: time.Now().Add(-workbench.ReservationTTL - time.Minute).UTC()})
+	if _, b := takeJSON(t, "claude", "unk"); b["agent"] != "claude-1" {
+		t.Fatalf("unknown-owner reservation must lapse at the TTL: %+v", b)
+	}
+}
+
+func TestWorkbenchTakeOwnerOverrideEnv(t *testing.T) {
+	wbpruneHome(t)
+	wbpruneRepo(t, "envo")
+	t.Setenv("COMMANDEM_TAKE_OWNER_PID", strconv.Itoa(os.Getpid()))
+	takeJSON(t, "claude", "envo")
+	held, _, err := reservationStore("envo").Load()
+	if err != nil || len(held) != 1 || held[0].PID != os.Getpid() || !held[0].OwnerKnown {
+		t.Fatalf("override not recorded: %+v %v", held, err)
+	}
+}
+
+func TestWorkbenchRmClearsReservationWhenFolderAlreadyGone(t *testing.T) {
+	wbpruneHome(t)
+	repo := wbpruneRepo(t, "gonef")
+	takeJSON(t, "claude", "gonef")
+	if err := os.RemoveAll(wbpruneWorktree(repo, "gonef", "claude-1")); err != nil {
+		t.Fatal(err)
+	}
+	// git no longer knows the worktree either: rm takes the dead-entry path.
+	wbpruneGit(t, repo, nil, "worktree", "prune")
+	execVerb(t, "workbench", "rm", "claude-1", "gonef")
+	held, _, _ := reservationStore("gonef").Load()
+	if len(held) != 0 {
+		t.Fatalf("rm left a reservation for a removed slot: %+v", held)
 	}
 }
