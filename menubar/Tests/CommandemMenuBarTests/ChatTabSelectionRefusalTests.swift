@@ -245,7 +245,7 @@ final class ChatTabSelectionRefusalTests: XCTestCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         suiteName = "commandem-chat-tab-selection-refusal-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
         ComposerFlushRegistry.resetForTesting()

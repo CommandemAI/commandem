@@ -174,7 +174,7 @@ final class SpeechVoiceCatalogPixelTests: XCTestCase {
         var images: [ImageRecord] = []
         for fixture in fixtures {
             let suite = "commandem.audio-pixel-fixture." + UUID().uuidString
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             let expectedPreferences = Preferences(voiceID: fixture.savedID)
             expectedPreferences.store(in: defaults)

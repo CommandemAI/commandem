@@ -23,7 +23,7 @@ class ProjectPaneFindFixture: XCTestCase {
     override func setUp() {
         super.setUp()
         isolationSuiteName = "commandem-project-pane-find-test-\(UUID().uuidString)"
-        isolationDefaults = UserDefaults(suiteName: isolationSuiteName)
+        isolationDefaults = ScratchDefaults(suiteName: isolationSuiteName)
         TestPrefsOverride.active = isolationDefaults
     }
 

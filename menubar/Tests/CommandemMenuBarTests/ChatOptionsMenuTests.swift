@@ -128,7 +128,7 @@ final class ChatOptionsMenuTests: XCTestCase {
         // `defaults` parameter -- redirected through TestPrefsOverride into
         // an isolated suite instead of the real, shared UserDefaults.standard.
         let suiteName = "commandem-chat-options-menu-test-\(UUID().uuidString)"
-        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        let isolatedDefaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = isolatedDefaults
         defer {
             TestPrefsOverride.active = nil

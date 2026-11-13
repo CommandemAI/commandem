@@ -8,7 +8,7 @@ import AppKit
 final class ReviewQueueCountTests: XCTestCase {
     private func fixture() -> (CommandemModel, CommandemStream) {
         let suite = "test.review-queue." + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let model = CommandemModel(
             notificationCenter: NotificationCenterStore(defaults: defaults),

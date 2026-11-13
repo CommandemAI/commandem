@@ -58,7 +58,7 @@ final class ComposerContextMenuTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "composer-context-tests-" + UUID().uuidString
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         priorDefaults = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
     }
