@@ -74,8 +74,7 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 			marker := filepath.Join(home, "private-hook-ran")
 			if kind == "commit_failure_retained" {
 				// The capture runs with a gitdir Commandem authored, so the failure is
-				// induced the way git-lfs reaches it: a REQUIRED clean filter from the
-				// owner's global config that cannot run. The hook stays installed to
+				// induced the way git-lfs reaches it: a capture the validator refuses. The hook stays installed to
 				// prove it is NOT delivered.
 				hooks := filepath.Join(home, "private-hooks")
 				if err := os.Mkdir(hooks, 0o700); err != nil {
@@ -86,10 +85,10 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				git(repo, "config", "core.hooksPath", hooks)
-				if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[filter \"bad\"]\n\tclean = false\n\trequired = true\n"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(w.Dir, ".gitattributes"), []byte("payload.txt filter=bad\n"), 0o644); err != nil {
+				// The confined capture has a minimal env (HOME is scratch), so a global
+				// filter no longer reaches it; a changed .gitmodules is refused by the
+				// tree validator, which fails the capture the same way.
+				if err := os.WriteFile(filepath.Join(w.Dir, ".gitmodules"), []byte("[submodule \"x\"]\n\tpath = x\n\turl = https://example.invalid/x\n"), 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
