@@ -4,7 +4,12 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"os"
 	"strings"
+
+	"golang.org/x/term"
+
+	"github.com/Scarcrux/commandem/internal/privacygate"
 )
 
 // nonStdioAuthorship filters the chat input of a session whose client is NOT
@@ -13,15 +18,20 @@ import (
 //
 // Privacy guardrail redesign, section 4 (Authorship): an owner claim is
 // established only by "local stdio chat from the app or TTY", and "Go
-// downgrades to unknown when ... the transport is not local stdio". So every
-// authorship declaration that arrives here is rewritten to unknown before the
-// chat proxy reads it. The proxy decodes a turn with encoding/json, which
-// matches a key case-insensitively and lets the last duplicate win, so every
-// spelling it would accept is removed, not only the exact key.
+// downgrades to unknown when ... the transport is not local stdio". So here:
 //
-// Nothing else is changed: text, images, ids, control lines and an
-// acknowledgement line pass through, and a line with no declaration is
-// forwarded byte for byte.
+//   - every authorship declaration is rewritten to unknown before the chat
+//     proxy reads it. The proxy decodes a turn with encoding/json, which
+//     matches a key case-insensitively and lets the last duplicate win, so
+//     every spelling it would accept is removed, not only the exact key;
+//   - an acknowledgement line (type privacy_ack) is dropped. It is the
+//     owner's answer in the app; an attached client must not be able to
+//     acknowledge text it sent itself. The gate refuses it as well
+//     (privacygate.Acknowledge needs the owner's stdio seam); dropping it here
+//     keeps the line from ever reaching the proxy.
+//
+// Nothing else is changed: text, images, ids and other control lines pass
+// through, and a line with no declaration is forwarded byte for byte.
 // Close the returned reader when the session ends so the copier stops.
 func nonStdioAuthorship(input io.Reader) io.ReadCloser {
 	reader, writer := io.Pipe()
@@ -36,12 +46,13 @@ func nonStdioAuthorship(input io.Reader) io.ReadCloser {
 				if newline {
 					line = line[:len(line)-1]
 				}
-				out := downgradeAuthorshipLine(line)
-				if newline {
-					out = append(out, '\n')
-				}
-				if _, werr := writer.Write(out); werr != nil {
-					return
+				if out, keep := filterNonStdioLine(line); keep {
+					if newline {
+						out = append(out, '\n')
+					}
+					if _, werr := writer.Write(out); werr != nil {
+						return
+					}
 				}
 			}
 			if err != nil {
@@ -54,6 +65,14 @@ func nonStdioAuthorship(input io.Reader) io.ReadCloser {
 		}
 	}()
 	return reader
+}
+
+// filterNonStdioLine is the per-line filter. keep=false drops the line.
+func filterNonStdioLine(line []byte) (out []byte, keep bool) {
+	if isAcknowledgementLine(line) {
+		return nil, false
+	}
+	return downgradeAuthorshipLine(line), true
 }
 
 // rawObject decodes one JSON object keeping EVERY member in order, duplicates
@@ -82,6 +101,23 @@ func rawObject(line []byte) (keys []string, values []json.RawMessage, ok bool) {
 		return nil, nil, false // trailing data: not one object
 	}
 	return keys, values, true
+}
+
+// isAcknowledgementLine reports a line the proxy could read as a privacy_ack:
+// any member whose key folds to "type" with that value. Strictest wins: one
+// such member is enough, whatever its duplicates say.
+func isAcknowledgementLine(line []byte) bool {
+	keys, values, ok := rawObject(line)
+	if !ok {
+		return false
+	}
+	for i, key := range keys {
+		var kind string
+		if strings.EqualFold(key, "type") && json.Unmarshal(values[i], &kind) == nil && kind == "privacy_ack" {
+			return true
+		}
+	}
+	return false
 }
 
 // downgradeAuthorshipLine rewrites a declared authorship to unknown: every
@@ -119,3 +155,20 @@ func downgradeAuthorshipLine(line []byte) []byte {
 	}
 	return out
 }
+
+// declareChatInputSeam tells the privacy gate where this chat's input comes
+// from. Only the process's own stdio is the owner's seam (a pipe from the app,
+// or a terminal); the unix-v1 host reads attached clients from a socket and
+// stays SeamOther, so nothing it receives can acknowledge a refusal.
+func declareChatInputSeam(mode string, terminal bool) {
+	switch {
+	case mode != "stdio":
+		privacygate.SetInputSeam(privacygate.SeamOther)
+	case terminal:
+		privacygate.SetInputSeam(privacygate.SeamTerminal)
+	default:
+		privacygate.SetInputSeam(privacygate.SeamStdio)
+	}
+}
+
+func chatStdinIsTerminal() bool { return term.IsTerminal(int(os.Stdin.Fd())) }

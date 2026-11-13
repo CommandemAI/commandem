@@ -14,7 +14,16 @@ func ownerEnv(t *testing.T) string {
 	t.Helper()
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_PLUGIN", "")
+	ownerSeam(t)
 	return writeManifest(t, "")
+}
+
+// ownerSeam declares the owner app's stdio for one test: where an
+// acknowledgement line is accepted. Tests of the other seams set their own.
+func ownerSeam(t *testing.T) {
+	t.Helper()
+	SetInputSeam(SeamStdio)
+	t.Cleanup(func() { SetInputSeam(SeamOther) })
 }
 
 func refusal(err error) *Refusal {

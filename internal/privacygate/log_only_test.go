@@ -28,6 +28,7 @@ func logOnlyEnv(t *testing.T, manifest, setting string) string {
 	t.Helper()
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_PLUGIN", "")
+	ownerSeam(t)
 	dir := writeManifest(t, manifest)
 	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
 	ResetAckMemory()

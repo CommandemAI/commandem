@@ -26,8 +26,9 @@ import (
 // so any later request of that shape, from any authorship, could spend it.
 //
 // An acknowledgement is offered and accepted only in a watched chat, from a
-// process that is not an agent run or plugin (see ackable): for the owner's
-// own text, and for other text only when the owner opted into "ask" for it.
+// process that is not an agent run or plugin and whose chat input is the
+// owner's own stdio (see ackable, seam.go): for the owner's own text, and for
+// other text only when the owner opted into "ask" for it.
 //
 // A covered value belongs to the chat where the owner approved it: the
 // project, its root, the provider and the account (chatScope). The same value
@@ -73,6 +74,9 @@ var acks = struct {
 	occ     map[string]*occurrence
 	covered map[string]time.Time // chat scope + value digest -> when it stops being covered
 	key     []byte
+	// process is the binding of the ONE request the legacy process-scope ack
+	// (--privacy-ack) has admitted; nil until it admits one. See processAck.
+	process []byte
 }{occ: map[string]*occurrence{}, covered: map[string]time.Time{}}
 
 // chatScope identifies the chat a decision belongs to within this process:
@@ -156,6 +160,7 @@ func ResetAckMemory() {
 	defer acks.mu.Unlock()
 	acks.occ = map[string]*occurrence{}
 	acks.covered = map[string]time.Time{}
+	acks.process = nil
 }
 
 func findingDigests(findings []privacy.Finding) (digests []string, all bool) {
@@ -233,10 +238,12 @@ func softDigests(res Result, digests []string) []string {
 }
 
 // Acknowledge records the owner's answer to one refused occurrence. It is
-// refused in an agent run or plugin, for an unknown, expired or used id, and
-// for an occurrence whose rule does not accept protocol acks (block).
+// refused in an agent run or plugin, from any process whose chat input is not
+// the owner's own stdio (an attached transport client, a web request), for an
+// unknown, expired or used id, and for an occurrence whose rule does not
+// accept protocol acks (block).
 func Acknowledge(id string) error {
-	if AgentProcess() {
+	if AgentProcess() || !ownerStdio() {
 		return ErrAckNotAllowed
 	}
 	acks.mu.Lock()
@@ -268,13 +275,15 @@ func Acknowledge(id string) error {
 
 // ackable reports whether a refusal of this request may be answered over the
 // chat protocol. Never for an unattended request or an agent process (no one
-// is there to click), never under a rule of block. The owner's own text is
+// is there to click), never off the owner's own stdio (the client could not
+// send the answer, and must not be shown a control that does nothing), never
+// under a rule of block. The owner's own text is
 // answerable; text the owner did not write is answerable only under the
 // opt-in rule "ask" for non-owner text (RowOtherAsk), where the owner asked to
 // be asked. The ack is the owner's action: the text's authorship is unchanged
 // and the binding still ties the ack to that exact text and authorship.
 func ackable(req Request, res Result) bool {
-	if req.Unattended || AgentProcess() {
+	if req.Unattended || AgentProcess() || !ownerStdio() {
 		return false
 	}
 	switch res.Decision.RuleID {
@@ -307,4 +316,36 @@ func consumeAck(req Request, res Result) bool {
 		}
 	}
 	return false
+}
+
+// processAck is the legacy process-scope acknowledgement: the chat verb's
+// --privacy-ack flag or COMMANDEM_CHAT_PRIVACY_ACK. It used to admit every
+// reviewable decision, of any text and authorship, for the life of the
+// process. It is now restricted two ways (choice recorded 2026-11-13):
+//
+//   - it is honoured only when the chat's own stdin is a terminal
+//     (SeamTerminal): a person typing, not the app, a pipe, a web request or
+//     an agent process;
+//   - it covers ONE refused request: the first reviewable decision it admits,
+//     bound like a turn ack to that chat, text, carried context and
+//     authorship. The same request is admitted again; any other is refused
+//     and can be answered with a privacy_ack line.
+//
+// The receipt records ack_scope "process". Request.Acknowledged is a different
+// thing and is unchanged: a one-shot owner verb acknowledging its own request.
+func processAck(req Request, res Result) bool {
+	if !req.ProcessAck || req.Unattended || AgentProcess() || !ownerTerminal() {
+		return false
+	}
+	acks.mu.Lock()
+	defer acks.mu.Unlock()
+	bind := binding("process", chatScope(res), req)
+	if bind == nil {
+		return false
+	}
+	if acks.process == nil {
+		acks.process = bind
+		return true
+	}
+	return hmac.Equal(acks.process, bind)
 }

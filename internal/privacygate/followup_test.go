@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 )
 
 // Follow-ups to the 2026-11-13 re-audit (opt-in ask and block modes).
@@ -29,6 +31,79 @@ func ownerAsk(t *testing.T, dir, text string) *Refusal {
 		t.Fatalf("fixture: ask must refuse with an ackable occurrence: %v %+v", err, r)
 	}
 	return r
+}
+
+// F2: an acknowledgement line is the owner's action in the app. A process
+// whose chat input is not the owner's own stdio (shared-session transport,
+// web) is offered no acknowledgement and cannot record one.
+func TestAcknowledgeRequiresTheOwnerStdioSeam(t *testing.T) {
+	dir := ackEnv(t, askOwner)
+	onSeam := ownerAsk(t, dir, ownerEmailText)
+
+	SetInputSeam(SeamOther)
+	if err := Acknowledge(onSeam.OccurrenceID); err != ErrAckNotAllowed {
+		t.Fatalf("an occurrence must not be acknowledged off the owner's stdio: %v", err)
+	}
+	_, err := Check(Request{WorkingDir: dir, Provider: "local", Prompt: "write to sam.lee@outlook.com", Authorship: "owner_composed"})
+	off := refusal(err)
+	if off == nil || off.Ackable {
+		t.Fatalf("a refusal off the owner's stdio must not offer an acknowledgement: %v %+v", err, off)
+	}
+	if off.OccurrenceID != "" {
+		if e := Acknowledge(off.OccurrenceID); e != ErrAckNotAllowed {
+			t.Fatalf("off-seam ack = %v", e)
+		}
+	}
+
+	for _, seam := range []Seam{SeamStdio, SeamTerminal} {
+		SetInputSeam(seam)
+		r := ownerAsk(t, dir, "ping pat.kim@yahoo.com please")
+		if err := Acknowledge(r.OccurrenceID); err != nil {
+			t.Fatalf("seam %d: the owner's own stdio must be able to acknowledge: %v", seam, err)
+		}
+		ResetAckMemory()
+	}
+}
+
+// F2, legacy half: the chat verb's --privacy-ack (Request.ProcessAck) used to
+// admit every reviewable decision of any text for the life of the process. It
+// now needs a terminal on the chat's own stdin and covers ONE refused request:
+// the first it admits, and that same request again.
+func TestProcessAckNeedsATerminalAndCoversOneRequest(t *testing.T) {
+	dir := ackEnv(t, askOwner)
+	req := Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: "owner_composed", ProcessAck: true}
+	for _, seam := range []Seam{SeamOther, SeamStdio} {
+		SetInputSeam(seam)
+		if _, err := Check(req); refusal(err) == nil {
+			t.Fatalf("seam %d: a process-scope ack was honoured without a terminal", seam)
+		}
+	}
+	SetInputSeam(SeamTerminal)
+	for i := 0; i < 2; i++ {
+		if _, err := Check(req); err != nil {
+			t.Fatalf("pass %d: a terminal's process-scope ack must admit its one request: %v", i, err)
+		}
+		rec, _ := privacyreceipt.Recent(1)
+		if len(rec) != 1 || !rec[0].Acknowledged || rec[0].AckScope != "process" {
+			t.Fatalf("pass %d: receipt must say ack_scope=process: %+v", i, rec)
+		}
+	}
+	other := req
+	other.Prompt = "now write to sam.lee@outlook.com"
+	if _, err := Check(other); refusal(err) == nil {
+		t.Fatal("the process-scope ack admitted a second, different request")
+	}
+	relayed := req
+	relayed.Authorship = "relayed"
+	setOwnerSetting(t, askOwner+"privacy_other_messages = \"ask\"\n")
+	if _, err := Check(relayed); refusal(err) == nil {
+		t.Fatal("the process-scope ack admitted the same text under another authorship")
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	ResetAckMemory()
+	if _, err := Check(req); refusal(err) == nil {
+		t.Fatal("an agent process must never use the process-scope ack")
+	}
 }
 
 // Item 3: a covered value belongs to the project where the owner approved it.

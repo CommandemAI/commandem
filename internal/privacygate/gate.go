@@ -19,13 +19,21 @@ import (
 )
 
 type Request struct {
-	Project      string
-	WorkingDir   string
-	Provider     string
-	Account      string
-	Prompt       string
-	Unattended   bool
+	Project    string
+	WorkingDir string
+	Provider   string
+	Account    string
+	Prompt     string
+	Unattended bool
+	// Acknowledged is a one-shot owner verb acknowledging exactly this
+	// request (`commandem transition --acknowledge-privacy`, whose process
+	// makes its own named preflights and exits). Never set it from a
+	// long-lived session: that is ProcessAck.
 	Acknowledged bool
+	// ProcessAck is the chat verb's legacy session-wide ack (--privacy-ack,
+	// COMMANDEM_CHAT_PRIVACY_ACK). It is honoured only when the chat's own
+	// stdin is a terminal, and for one refused request: see processAck.
+	ProcessAck bool
 	// TriggerKind names why the gate ran (TriggerKinds); empty defaults to
 	// run_launch when Unattended, else provider_launch. Authorship is the
 	// caller's declaration; ResolveAuthorship forces agent for unattended and
@@ -166,7 +174,7 @@ func Check(req Request) (Result, error) {
 	// authorize an otherwise allowed request.
 	ackScope := ""
 	if result.Decision.Decision == privacy.DecisionRequireAck && !req.Unattended && !AgentProcess() {
-		if req.Acknowledged {
+		if req.Acknowledged || processAck(req, result) {
 			ackScope = "process"
 		} else if consumeAck(req, result) {
 			ackScope = "turn"

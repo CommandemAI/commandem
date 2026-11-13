@@ -9,6 +9,7 @@ func hardAckEnv(t *testing.T) string {
 	t.Helper()
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_PLUGIN", "")
+	ownerSeam(t)
 	dir := writeManifest(t, "[privacy]\nsensitive_patterns = [\"projectx-[0-9]+\"]\n")
 	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
 	ResetAckMemory()

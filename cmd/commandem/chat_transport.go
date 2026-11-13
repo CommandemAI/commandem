@@ -144,6 +144,7 @@ func runChatWithTransport(ctx context.Context, cmd *cobra.Command, identity chat
 	if err != nil {
 		return err
 	}
+	declareChatInputSeam(options.Mode, chatStdinIsTerminal())
 	if options.Mode == "stdio" {
 		return run(ctx, os.Stdin, os.Stdout)
 	}

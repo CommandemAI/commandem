@@ -3,9 +3,12 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/privacygate"
 )
 
 // Privacy guardrail redesign, section 4: authorship is downgraded to unknown
@@ -34,8 +37,9 @@ func TestNonStdioTransportCannotDeclareOwnerAuthorship(t *testing.T) {
 			break
 		}
 	}
-	if len(lines) != 8 {
-		t.Fatalf("every input line must come through once, got %d", len(lines))
+	// Seven of the eight: the acknowledgement line is dropped (F2).
+	if len(lines) != 7 {
+		t.Fatalf("every input line but the acknowledgement must come through once, got %d", len(lines))
 	}
 	for i, line := range lines {
 		var obj map[string]any
@@ -49,22 +53,23 @@ func TestNonStdioTransportCannotDeclareOwnerAuthorship(t *testing.T) {
 			t.Errorf("line %d kept authorship %v over a non-stdio transport", i, a)
 		}
 	}
-	var first, second, ack, last map[string]any
+	var first, second, last map[string]any
 	_ = json.Unmarshal([]byte(lines[0]), &first)
 	_ = json.Unmarshal([]byte(lines[1]), &second)
-	_ = json.Unmarshal([]byte(lines[4]), &ack)
-	_ = json.Unmarshal([]byte(lines[7]), &last)
+	_ = json.Unmarshal([]byte(lines[6]), &last)
 	if first["text"] != "mail jane" || first["privacy_message_id"] != "m-1" {
 		t.Errorf("other fields must be untouched: %v", first)
 	}
 	if imgs, _ := second["images"].([]any); len(imgs) != 1 {
 		t.Errorf("images must be untouched: %v", second)
 	}
-	if lines[3] != `{"text":"no claim"}` || lines[5] != `{"interrupt":true}` {
-		t.Errorf("a line with no claim must pass through byte for byte: %q %q", lines[3], lines[5])
+	if lines[3] != `{"text":"no claim"}` || lines[4] != `{"interrupt":true}` {
+		t.Errorf("a line with no claim must pass through byte for byte: %q %q", lines[3], lines[4])
 	}
-	if ack["type"] != "privacy_ack" || ack["occurrence_id"] != "po-0123456789abcdef01234567" {
-		t.Errorf("an acknowledgement line must pass through: %v", ack)
+	for i, line := range lines {
+		if strings.Contains(line, "privacy_ack") {
+			t.Errorf("line %d: an acknowledgement line crossed a non-stdio transport: %s", i, line)
+		}
 	}
 	if last["text"] != big {
 		t.Error("a long line must come through whole")
@@ -131,5 +136,73 @@ func TestNonStdioAuthorshipFoldsKeyCaseAndDuplicates(t *testing.T) {
 		if string(keys["text"]) != `"x"` {
 			t.Errorf("%s: text must be untouched, got %s", line, keys["text"])
 		}
+	}
+}
+
+// Re-audit F2: the filter forwarded privacy_ack lines, so a client attached to
+// the shared session could acknowledge its own refused text. An
+// acknowledgement is the owner's action in the app, on the proxy's own stdio:
+// every spelling of the line the proxy would accept is dropped here, and
+// nothing else is.
+func TestNonStdioTransportDropsAcknowledgementLines(t *testing.T) {
+	for _, line := range []string{
+		`{"type":"privacy_ack","occurrence_id":"po-0123456789abcdef01234567"}`,
+		`{"Type":"privacy_ack","occurrence_id":"po-0123456789abcdef01234567"}`,
+		`{"TYPE":"privacy_ack","Occurrence_ID":"po-0123456789abcdef01234567"}`,
+		`{"type":"sidecar","Type":"privacy_ack","occurrence_id":"po-1"}`,
+		`{"type":"privacy_ack","type":"sidecar","occurrence_id":"po-1"}`,
+		`{"text":"hello","type":"privacy_ack","occurrence_id":"po-1","authorship":"owner_composed"}`,
+	} {
+		if out, keep := filterNonStdioLine([]byte(line)); keep {
+			t.Errorf("an acknowledgement line was forwarded: %s -> %s", line, out)
+		}
+	}
+	for _, line := range []string{
+		`{"type":"sidecar","id":"s1","text":"what is privacy_ack?"}`,
+		`{"text":"please explain {\"type\":\"privacy_ack\"}"}`,
+		`{"type":"set_model","model":"sonnet"}`,
+		`{"confirm_id":"c1","decision":"allow"}`,
+		`{"interrupt":true}`,
+		`privacy_ack`,
+	} {
+		out, keep := filterNonStdioLine([]byte(line))
+		if !keep || string(out) != line {
+			t.Errorf("an ordinary line must pass through byte for byte: %s -> %s (keep=%v)", line, out, keep)
+		}
+	}
+	// End to end through the reader: the ack is gone, its neighbours are not.
+	in := `{"text":"a"}` + "\n" + `{"Type":"privacy_ack","occurrence_id":"po-1"}` + "\n" + `{"text":"b"}` + "\n"
+	out, err := io.ReadAll(nonStdioAuthorship(strings.NewReader(in)))
+	if err != nil || string(out) != `{"text":"a"}`+"\n"+`{"text":"b"}`+"\n" {
+		t.Fatalf("reader output = %q, %v", out, err)
+	}
+}
+
+// The chat verb declares where its input comes from, and only its own stdio
+// may acknowledge: the unix-v1 host never declares it.
+func TestChatVerbDeclaresItsInputSeam(t *testing.T) {
+	t.Cleanup(func() { privacygate.SetInputSeam(privacygate.SeamOther) })
+	for _, tc := range []struct {
+		mode     string
+		terminal bool
+		want     privacygate.Seam
+	}{
+		{"stdio", false, privacygate.SeamStdio},
+		{"stdio", true, privacygate.SeamTerminal},
+		{chatTransportMode, false, privacygate.SeamOther},
+		{chatTransportMode, true, privacygate.SeamOther},
+	} {
+		privacygate.SetInputSeam(privacygate.SeamTerminal) // a stale value must be replaced
+		declareChatInputSeam(tc.mode, tc.terminal)
+		if got := privacygate.InputSeam(); got != tc.want {
+			t.Errorf("mode %s terminal=%v: seam = %d, want %d", tc.mode, tc.terminal, got, tc.want)
+		}
+	}
+	src, err := os.ReadFile("chat_transport.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(src), "declareChatInputSeam(options.Mode, chatStdinIsTerminal())") != 1 {
+		t.Fatal("runChatWithTransport must declare the input seam once, before either branch runs")
 	}
 }
