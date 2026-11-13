@@ -1816,6 +1816,16 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	if wt != nil {
+		// A write-mode run whose worktree plumbing was tampered with must fail
+		// like the other callers, not print the commit error and read Executed.
+		if ierr := wt.CheckIntegrity(); ierr != nil {
+			presentWorktree(wt, "commandem ask run")
+			st.Phase = agents.Failed
+			st.Err = ierr.Error()
+			_ = agentStore.Set(st)
+			fmt.Fprintf(os.Stderr, "commandem: run failed, its work was kept in %s for inspection and nothing was merged: %v\n", wt.Dir, ierr)
+			return 1
+		}
 		presentWorktree(wt, "commandem ask run")
 	}
 	st.Plan = out
