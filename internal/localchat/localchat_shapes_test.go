@@ -110,3 +110,24 @@ func TestReusedIndexAndRepeatedNameDoNotMergeCalls(t *testing.T) {
 		t.Fatalf("duplicate ids: %+v", calls)
 	}
 }
+
+// reasoning_content (vLLM, llama.cpp, LM Studio) is read as reasoning, like
+// delta.reasoning (scenario R4-b, U16).
+func TestReasoningContentIsSurfacedAsThinking(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"working it out\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"42\"}}]}\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	var thinking string
+	err := RunTurnEvents(t.Context(), TurnOpts{WorkingDir: t.TempDir(), Project: "p", Prompt: "x", Model: "m", BaseURL: srv.URL},
+		func(e Event) {
+			if e.Event == "thinking" {
+				thinking += e.Text
+			}
+		})
+	if err != nil || thinking != "working it out" {
+		t.Fatalf("err=%v thinking=%q", err, thinking)
+	}
+}

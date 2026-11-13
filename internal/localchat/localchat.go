@@ -747,7 +747,9 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 						// shape drift is read or named, never silently dropped.
 						Content   json.RawMessage `json:"content"`
 						Reasoning string          `json:"reasoning"`
-						ToolCalls []struct {
+						// vLLM, llama.cpp and LM Studio name the same thing reasoning_content.
+						ReasoningContent string `json:"reasoning_content"`
+						ToolCalls        []struct {
 							Index    int    `json:"index"`
 							ID       string `json:"id"`
 							Function struct {
@@ -776,9 +778,11 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 				usageReported = true
 			}
 			for _, c := range chunk.Choices {
-				if c.Delta.Reasoning != "" {
-					thoughts.WriteString(c.Delta.Reasoning)
-					emit(Event{Event: "thinking", Text: c.Delta.Reasoning})
+				for _, r := range []string{c.Delta.Reasoning, c.Delta.ReasoningContent} {
+					if r != "" {
+						thoughts.WriteString(r)
+						emit(Event{Event: "thinking", Text: r})
+					}
 				}
 				if text, shapeErr := contentText(c.Delta.Content); shapeErr != "" {
 					emit(Event{Event: "notice", Text: shapeErr})
