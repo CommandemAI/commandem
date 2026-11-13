@@ -84,12 +84,16 @@ enum PrivacyRuleSource: String, CaseIterable, Codable, Hashable {
     case `default`
     case globalSetting = "global_setting"
     case projectSetting = "project_setting"
+    /// A confidential or restricted project: the provider posture decided and
+    /// neither message setting applies.
+    case projectClassification = "project_classification"
 
     var explanation: String {
         switch self {
         case .default: return "the built-in default"
         case .globalSetting: return "your setting for all projects"
         case .projectSetting: return "your setting for this project"
+        case .projectClassification: return "this project's classification, which these settings do not change"
         }
     }
 }
@@ -103,6 +107,7 @@ enum PrivacyRuleID: String, CaseIterable, Codable, Hashable {
     case logOnlyDefault = "log_only_default"
     case otherAsk = "other_ask"
     case otherBlock = "other_block"
+    case postureSatisfiedLabel = "posture_satisfied_label"
 
     /// One plain sentence saying why, for a hover or a refusal card.
     var explanation: String {
@@ -114,6 +119,7 @@ enum PrivacyRuleID: String, CaseIterable, Codable, Hashable {
         case .logOnlyDefault: return "Personal data in messages you did not write is labelled and sent."
         case .otherAsk: return "You chose to be asked before personal data in messages from agents is sent."
         case .otherBlock: return "You chose to block personal data in messages from agents and unattended runs."
+        case .postureSatisfiedLabel: return "This project is confidential or restricted and the provider meets its requirement, so personal data is labelled and sent."
         }
     }
 }
