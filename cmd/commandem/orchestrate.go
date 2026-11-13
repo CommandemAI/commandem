@@ -589,6 +589,12 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		if rec != nil {
 			rec.RefChanges = w.RefChanges()
 		}
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+		}
 		if ierr != nil {
 			out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", w.Dir, ierr)
 		}
@@ -1600,6 +1606,12 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			ierr := w.CheckIntegrity()
 			if rec != nil {
 				rec.RefChanges = w.RefChanges()
+			}
+			if ierr == nil {
+				// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+				if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
+					ierr = fmt.Errorf("capture failed: %w", cerr)
+				}
 			}
 			if ierr != nil {
 				out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", w.Dir, ierr)
