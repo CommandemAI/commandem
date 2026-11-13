@@ -3773,7 +3773,7 @@ struct CommandemWindowView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Divider()
-                SidebarProfileFooter()
+                SidebarProfileFooter(model: model)
             }
         }
     }
@@ -4471,6 +4471,7 @@ struct CommandemWindowView: View {
                                                                  presented: showGuidedNew, before: false)
 #endif
             case "usage": openMonitor(.providers)
+            case "profileMenu": NotificationCenter.default.post(name: .commandemOpenProfileMenu, object: nil)
             case "monitorLiveClose" where LiveSnapshot.enabled: closeWorkPane()
             case "health", "monitor:projects": openMonitor(.projects)
             case "monitor": openMonitor(nil)
