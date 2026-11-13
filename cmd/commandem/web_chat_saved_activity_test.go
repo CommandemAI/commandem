@@ -147,12 +147,13 @@ func TestWebLocalSavedActivitySerializedBudgetRemainsReadable(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		w.Header().Set("Content-Type", "text/event-stream")
-		if requests == 1 {
-			for i := range 45 {
+		if requests <= 3 {
+			for i := range 15 {
+				callNumber := (requests-1)*15 + i
 				// Each valid argument contains actual U+2028; JSON's escaped
 				// storage form is longer than its display-rune count.
 				arguments := `{"value":"` + large + `"}`
-				call := map[string]any{"index": i, "id": fmt.Sprintf("call-%02d", i), "function": map[string]string{"name": "read_file", "arguments": arguments}}
+				call := map[string]any{"index": i, "id": fmt.Sprintf("call-%02d", callNumber), "function": map[string]string{"name": "read_file", "arguments": arguments}}
 				raw, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]any{"tool_calls": []any{call}}}}})
 				fmt.Fprintf(w, "data: %s\n\n", raw)
 			}
@@ -171,7 +172,7 @@ func TestWebLocalSavedActivitySerializedBudgetRemainsReadable(t *testing.T) {
 			id = event.Session
 		}
 	})
-	if err != nil || requests != 2 || toolCalls != 45 || id == "" {
+	if err != nil || requests != 4 || toolCalls != 45 || id == "" {
 		t.Fatalf("INSTRUMENT_INVALID: actual loop delivered requests=%d calls=%d err=%v", requests, toolCalls, err)
 	}
 	resolved, err := filepath.EvalSymlinks(repo)
@@ -223,6 +224,12 @@ func TestWebLocalSavedActivitySerializedBudgetRemainsReadable(t *testing.T) {
 			t.Fatal("INSTRUMENT_INVALID: actual REST body")
 		}
 		message := body.Messages[1]
+		lastID, lastOutputBytes := "", 0
+		if len(message.Details) > 0 {
+			last := message.Details[len(message.Details)-1]
+			lastID, lastOutputBytes = last.CorrelationID, len(last.Output)
+		}
+		t.Logf("LOCAL_ACTIVITY_HTTP_WITNESS details=%d earlier=%d truncated=%t last_id=%s last_output_bytes=%d expected_output_bytes=%d", len(message.Details), message.EarlierSteps, body.Truncated, lastID, lastOutputBytes, len(toolOutput))
 		if len(message.Details) != 32 || message.EarlierSteps != 13 || !body.Truncated || message.Details[31].CorrelationID != "call-44" || message.Details[31].Output != toolOutput {
 			t.Error("LOCAL_ACTIVITY_HTTP_BYTE_OMISSIONS_OR_NEWEST_OUTPUT_LOST")
 		}
