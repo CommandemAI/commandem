@@ -354,6 +354,20 @@ final class CommandemChat {
     var busy: Bool = false {
         didSet {
             if oldValue != busy {
+                updateRelaunchGuardInventory()
+                if oldValue && !busy {
+                    // Bind the queued collection to THIS turn-end edge. A
+                    // replacement proxy may exist before the task first runs.
+                    let idleProcess = process
+                    let idleGeneration = generation
+                    let idleRevision = relaunchIdleStateRevision
+                    Task { @MainActor [weak self] in
+                        guard let self, self.process === idleProcess,
+                              self.generation == idleGeneration,
+                              self.relaunchIdleStateRevision == idleRevision else { return }
+                        _ = await self.recordRelaunchIdleBaseline()
+                    }
+                }
                 composerRecallActivityEpoch &+= 1
                 laneLifecycle?.observedBusy(busy)
                 LiveChatRelaunchRecovery.active?.observed(self)
@@ -493,7 +507,9 @@ final class CommandemChat {
     // Only the immediate ready resend paths are suppressed for this process
     // generation. Dismissal affects presentation; manual controls keep their
     // existing behavior, and a new generation ends this narrow suppression.
-    @ObservationIgnored private var privacyReadySuppressionGeneration: Int?
+    @ObservationIgnored private var privacyReadySuppressionGeneration: Int? {
+        didSet { if oldValue != privacyReadySuppressionGeneration { updateRelaunchGuardInventory() } }
+    }
 
     func dismissPrivacyIssue(id: UUID) {
         guard privacyIssue?.id == id else { return }
@@ -863,20 +879,27 @@ final class CommandemChat {
     // proxy on the fallback model and then re-asks. Internal (not
     // @Published): only the ready handler reads it.
     var pendingResend: String? = nil {
-        didSet { pendingResendAutomaticReason = nil }
+        didSet {
+            pendingResendAutomaticReason = nil
+            if oldValue != pendingResend { updateRelaunchGuardInventory() }
+        }
     }
     var pendingResendAutomaticReason: ChatAutomaticReason? = nil
     var pendingResendRoadmapRef: String? = nil
     private var pendingTierResend = false
     private var pendingTierWire: String?
-    private(set) var tierRoutingPending = false
+    private(set) var tierRoutingPending = false {
+        didSet { if oldValue != tierRoutingPending { updateRelaunchGuardInventory() } }
+    }
     /// Sends that arrived while a tier-routing decision was in flight, in
     /// order. Routing is async (a `roles --json` round-trip), and the old
     /// guard simply RETURNED -- silently discarding, e.g., the 2nd..nth
     /// item of a restored-unsent auto-resend (2026-09-26, reproduced by
     /// CodexModelSwitchIntegrationTests' harness). Drained in
     /// finishTierRouting(); never dropped.
-    @ObservationIgnored private var tierRouteQueue: [TierQueuedSend] = []
+    @ObservationIgnored private var tierRouteQueue: [TierQueuedSend] = [] {
+        didSet { if oldValue.isEmpty != tierRouteQueue.isEmpty { updateRelaunchGuardInventory() } }
+    }
     struct TierQueuedSend {
         let text: String; let images: [String]; let wire: String?
         let roadmapRef: String?; let force: Bool
@@ -949,7 +972,9 @@ final class CommandemChat {
     // it ends. Entered from an `error` event that ChatCapacityError
     // classifies; ended by the reset timer, an agent switch, or the user.
     var limitResumeController: ChatLimitResumeController?
-    @ObservationIgnored private var limitResumeSpec: ChatLimitResumeSpec?
+    @ObservationIgnored private var limitResumeSpec: ChatLimitResumeSpec? {
+        didSet { if (oldValue == nil) != (limitResumeSpec == nil) { updateRelaunchGuardInventory() } }
+    }
     @ObservationIgnored private var limitResumeInternalLifecycle = false
     @ObservationIgnored private var limitResumeControlsAutomaticReset = false
     @ObservationIgnored private var limitResumeObservedAccount: String?
@@ -1066,7 +1091,10 @@ final class CommandemChat {
     // per-keystroke path. persistUnsentForQuit is idempotent and clears the
     // slot when the queue empties (a dispatch or a discard).
     private(set) var heldSends: [HeldSend] = [] {
-        didSet { if heldSends != oldValue { persistUnsentForQuit() } }
+        didSet {
+            if heldSends != oldValue { persistUnsentForQuit() }
+            if oldValue.isEmpty != heldSends.isEmpty { updateRelaunchGuardInventory() }
+        }
     }
     var heldCount: Int { heldSends.count }
 
@@ -1314,7 +1342,10 @@ final class CommandemChat {
     // Set by an agent switch or a release that had to respawn the proxy:
     // dispatch the held messages once the new session reports `ready`.
     private var pendingHeldDispatch = false {
-        didSet { if !pendingHeldDispatch { pendingHeldDispatchAutomaticReason = nil } }
+        didSet {
+            if !pendingHeldDispatch { pendingHeldDispatchAutomaticReason = nil }
+            if oldValue != pendingHeldDispatch { updateRelaunchGuardInventory() }
+        }
     }
     @ObservationIgnored private var pendingHeldDispatchAutomaticReason: ChatAutomaticReason?
 
@@ -1431,7 +1462,7 @@ final class CommandemChat {
     /// Stable Commandem-owned identity used by approvals and context manifests.
     /// Provider session ids may change during fallback or resume; this id does not.
     var contextOwnerID: String { approvalConversationID }
-    private var lastStartArgs: StartArgs?
+    private var lastStartArgs: StartArgs? { didSet { updateRelaunchGuardInventory() } }
     /// The provider of the last start (nil before any). Read by the registry's persona queue.
     var lastStartedAgent: String? { lastStartArgs?.agent }
     /// From the last hello: the persona slug the process started with, its
@@ -1447,7 +1478,9 @@ final class CommandemChat {
     }
     // Mention children use the normal proxy and approval protocol, but never
     // arm continuations or replace the primary provider's session preferences.
-    var mentionTurns: [String: CommandemChat] = [:]
+    var mentionTurns: [String: CommandemChat] = [:] {
+        didSet { ChatRegistry.shared.publishRelaunchGuardInventory() }
+    }
     private var mentionResumeIDs: [String: String] = [:]
     var isMentionTurn = false
     var mentionEvent: ((String) -> Void)?
@@ -1487,7 +1520,8 @@ final class CommandemChat {
         }
     }
 
-    @ObservationIgnored private var process: Process?
+    @ObservationIgnored private var relaunchIdleStateRevision: UInt64 = 0
+    @ObservationIgnored private var process: Process? { didSet { updateRelaunchGuardInventory() } }
     @ObservationIgnored private var relaunchSnapshotStopping = false
     @ObservationIgnored private var relaunchContinuationGeneration: Int?
     // One receipt/projection per successfully spawned proxy generation.
@@ -2175,7 +2209,7 @@ final class CommandemChat {
     @ObservationIgnored var registryProject = ""
     // Provider is part of the registry identity. Keeping it explicit lets a
     // pane switch between live provider runtimes without relaunching either.
-    @ObservationIgnored var registryAgent = "claude"
+    @ObservationIgnored var registryAgent = "claude" { didSet { updateRelaunchGuardInventory() } }
     // Explicit adoption is pending until an actual provider session binds it.
     // Restarts restore a scope by exact conversation identity, never by latest.
     @ObservationIgnored private var routedCheckScopeID: String? = nil
@@ -6792,6 +6826,35 @@ final class CommandemChat {
     func setPreloadedSIDForTesting(_ s: String?) { preloadedSID = s }
     func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
     func setSessionIDForTesting(_ id: String?) { sessionID = id }
+    // DEBUG-only relaunch capture input: sets actual queue facts, never sends,
+    // starts a routing task, arms a timer, or calls a provider/CLI.
+    func testSeedRelaunchQueueFacts(routing: Bool = false, routedQueue: Bool = false,
+                                   armedHeld: Bool = false, limitBlocked: Bool = false,
+                                   privacyBlocked: Bool = false, decisionDraft: Bool = false) {
+        tierRoutingPending = routing
+        tierRouteQueue = routedQueue ? [.init(text: "synthetic queued turn", images: [], wire: nil,
+                                              roadmapRef: nil, force: false)] : []
+        pendingHeldDispatch = armedHeld
+        privacyReadySuppressionGeneration = privacyBlocked ? generation : nil
+        limitResumeSpec = limitBlocked ? .init(project: "Synthetic", preferenceKey: "synthetic-tab",
+            binding: .init(episode: "synthetic-episode", ownerAddress: "synthetic-owner", sessionID: "synthetic-session",
+                           agent: "codex", account: "default", rejectedAt: "2026-11-13T00:00:00Z",
+                           resetAt: "2026-11-13T00:01:00Z")) : nil
+        if decisionDraft {
+            let args = StartArgs(commandemPath: nil, project: "Synthetic", mode: "default", model: "default",
+                effort: "", agent: "codex", account: "default", workbench: false, noSeed: false, privacyMode: .standard)
+            let role = RolesSettingsPayload.RoleBinding(role: "super", agent: "codex", model: "default", source: "synthetic")
+            pendingDemotionContext = .init(draft: "synthetic unaccepted draft", images: [], wire: nil,
+                roadmapRef: nil, force: false, tier: "simple", superRow: role, worker: role,
+                args: args, path: "/synthetic/not-executed", gen: generation)
+        } else { pendingDemotionContext = nil }
+    }
+    var testRelaunchQueueFacts: (routing: Bool, queued: Int, armedHeld: Bool,
+                                limitBlocked: Bool, privacyBlocked: Bool, decisionDraft: Bool) {
+        (tierRoutingPending, tierRouteQueue.count, pendingHeldDispatch,
+         limitResumeSpec != nil, privacyReadySuppressionGeneration == generation, pendingDemotionContext != nil)
+    }
+
     func fireLimitResetForTesting() { fireHoldRelease() }
     func reconcileHistoryForTesting() { reconcileHistory() }
     // The real spawned process's pid, so a test can prove a tab move never
@@ -7478,9 +7541,11 @@ final class ChatRegistry: ObservableObject {
     // stopAll() — otherwise a quit with the window open orphaned the
     // claude processes (they only died indirectly via pipe EOF).
     static let shared = ChatRegistry()
-    private init() {}
+    private init() { RelaunchChatInventory.publish([]) }
 
-    private var chats: [String: CommandemChat] = [:]
+    private var chats: [String: CommandemChat] = [:] {
+        didSet { publishRelaunchGuardInventory() }
+    }
     private var startupHistoryTask: Task<Void, Never>?
     private var startupHistoryTaskID: UUID?
     private var didRestoreStartupHistory = false
@@ -8172,6 +8237,9 @@ extension CommandemChat {
     // without a real `start()` spawn (a transport host + bridge pair), so
     // the decision itself -- and the real-process proof that no signal ever
     // reaches a transport-capable chat's bridge -- can be driven directly.
+    // The real production collector; tests do not install a synthetic cohort.
+    func testRecordRelaunchIdleBaseline() async -> Bool { await recordRelaunchIdleBaseline() }
+
     func testSeedTransportCapableProcess(_ process: Process, transportDir: String,
                                          stdin: FileHandle? = nil, stdoutRead: FileHandle? = nil) {
         self.process = process
@@ -8241,5 +8309,90 @@ extension CommandemChat {
         relaunchContinuationGeneration = generation
         send(Self.autoContinuePrompt, auto: true, automaticReason: .reconnect)
         return true
+    }
+}
+
+// Relaunch admission reads runtime facts before teardown removes the registry.
+@MainActor extension CommandemChat {
+    fileprivate var relaunchWillDetach: Bool {
+        ChatTransportPrefs.enabled && !(transportDir ?? "").isEmpty && (process?.isRunning == true)
+            && Array((process?.arguments ?? []).prefix(3)) == ["chat", "--transport=unix-v1", "--transport-attach"]
+    }
+    fileprivate func updateRelaunchGuardInventory() {
+        relaunchIdleStateRevision &+= 1
+        RelaunchChatInventory.update(key: String(describing: ObjectIdentifier(self)),
+                                    chat: relaunchGuardRow(label: ""))
+    }
+
+    /// Record only an actual idle turn-end cohort of this exact owned proxy.
+    /// Native sampling runs off-main. Any intervening busy/queue/process edge
+    /// invalidates the receipt, even if its final Boolean becomes idle again.
+    @discardableResult
+    func recordRelaunchIdleBaseline() async -> Bool {
+        guard !Task.isCancelled, !relaunchSnapshotStopping, let owned = process, owned.isRunning else { return false }
+        updateRelaunchGuardInventory()
+        let before = relaunchGuardRow(label: "")
+        guard before.live, !before.busy, let pid = before.pid, pid > 1,
+              owned.processIdentifier == pid else { return false }
+        let ownerGeneration = generation
+        let stateRevision = relaunchIdleStateRevision
+        let observed = await RelaunchProcessCensus.observations(of: [pid])
+        guard !Task.isCancelled, !relaunchSnapshotStopping, process === owned, owned.isRunning,
+              owned.processIdentifier == pid, generation == ownerGeneration,
+              relaunchIdleStateRevision == stateRevision,
+              relaunchGuardRow(label: "") == before,
+              let observation = observed[pid], let baseline = RelaunchIdleBaseline.capture(observation) else { return false }
+        // This final synchronous publication shares the main actor with the
+        // state checks; Inventory also verifies current registered ownership.
+        return RelaunchChatInventory.recordIdleBaseline(chatID: before.id, baseline: baseline)
+    }
+
+    fileprivate func relaunchGuardRow(label: String) -> RelaunchGuardChat {
+        let live = process?.isRunning == true
+        let identity = String(describing: ObjectIdentifier(self)) + ":" +
+            (process.map { String(describing: ObjectIdentifier($0)) } ?? "none")
+        // The same committed-turn aggregate feeds admission and the runtime
+        // idle-cohort store. Unarmed held text and decision drafts are not sends.
+        let readyDrainAllowed = limitResumeSpec == nil && privacyReadySuppressionGeneration != generation
+        let manualQueuedTurn = tierRoutingPending || !tierRouteQueue.isEmpty
+            || (readyDrainAllowed && (pendingResend?.isEmpty == false
+                || (pendingHeldDispatch && !heldSends.isEmpty)))
+        return .init(id: identity, label: label, agent: lastStartedAgent ?? registryAgent,
+                     busy: busy || manualQueuedTurn, live: live,
+                     // An attach client cannot certify the separate host's provider tree.
+                     pid: live && (transportDir ?? "").isEmpty ? process?.processIdentifier : nil,
+                     willDetach: relaunchWillDetach)
+    }
+}
+
+@MainActor extension ChatRegistry {
+    fileprivate func publishRelaunchGuardInventory() {
+        var members: [(key: String, chat: RelaunchGuardChat)] = []
+        var seen = Set<ObjectIdentifier>()
+        func append(_ chat: CommandemChat) {
+            guard seen.insert(ObjectIdentifier(chat)).inserted else { return }
+            members.append((String(describing: ObjectIdentifier(chat)),
+                            chat.relaunchGuardRow(label: "")))
+            for child in chat.mentionTurns.values { append(child) }
+        }
+        for entry in allChats() { append(entry.chat) }
+        RelaunchChatInventory.publish(members)
+    }
+    func relaunchGuardChats() -> [RelaunchGuardChat] {
+        var result: [RelaunchGuardChat] = []
+        var seen = Set<ObjectIdentifier>()
+        func append(_ chat: CommandemChat, parent: String? = nil) {
+            guard seen.insert(ObjectIdentifier(chat)).inserted else { return }
+            let caption = ChatTabCaptionPrefs.storedCaption(for: chat.registryPreferenceKey)
+                ?? ChatAgentPrefs.label(chat.lastStartedAgent ?? chat.registryAgent)
+            let label = parent.map { $0 + " / " + caption }
+                ?? (chat.registryProject + " · " + caption)
+            result.append(chat.relaunchGuardRow(label: label))
+            for key in chat.mentionTurns.keys.sorted() {
+                if let child = chat.mentionTurns[key] { append(child, parent: label) }
+            }
+        }
+        for entry in allChats() { append(entry.chat) }
+        return result
     }
 }

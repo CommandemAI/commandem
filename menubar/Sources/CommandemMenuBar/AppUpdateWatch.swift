@@ -38,7 +38,11 @@ enum AppUpdateWatch {
 
     /// Append one line to <support>/update_watch.log (size-capped by rewrite).
     static func note(_ msg: String) {
-        let path = CommandemSupportDir.resolved.appendingPathComponent("update_watch.log").path
+        writeNote(msg, to: CommandemSupportDir.resolved.appendingPathComponent("update_watch.log"))
+    }
+
+    static func writeNote(_ msg: String, to url: URL) {
+        let path = url.path
         let line = "\(ISO8601DateFormatter().string(from: Date()))  \(msg)\n"
         if let h = FileHandle(forWritingAtPath: path) {
             h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
@@ -78,7 +82,267 @@ enum AppUpdateWatch {
     /// loop AppKit spins afterward is never itself nested inside a GCD
     /// drain. See MainQueueReentrancyTests (menubar/RelaunchSupport) for the
     /// isolated proof.
+    #if DEBUG
+    @MainActor static var guardEffectsForTesting: RelaunchGuardEffects?
+    @MainActor static func resetGuardForTesting() {
+        AppRelaunchWorkAdmission.resetForTesting()
+        relaunchAdmissionGranted = false
+    }
+    #endif
+    @MainActor private static var relaunchAdmissionGranted = false
+    @MainActor static var relaunchGuardEffects: RelaunchGuardEffects {
+        #if DEBUG
+        if let effects = guardEffectsForTesting { return effects }
+        #endif
+        return .init(descendants: { await sampleRelaunchWork(pids: $0) },
+                     confirm: { chats, done in
+                         presentRelaunchConfirmation(chats: chats, completion: done)
+                     },
+                     launch: { CommandemRelaunch.relaunch(notify: note) },
+                     log: { note($0); ChatTrace.note($0) },
+                     refuse: { presentRelaunchRefusal(reason: $0) })
+    }
+    /// Compare each exact chat/process owner's recorded idle cohort with a
+    /// fresh native identity tree. Missing or changed evidence remains unknown.
+    @MainActor static func sampleRelaunchWork(pids: [Int32]) async -> [Int32: Int] {
+        guard !Task.isCancelled else { return [:] }
+        let requested = Set(pids.filter { $0 > 1 })
+        let owners = ChatRegistry.shared.relaunchGuardChats().compactMap { chat -> (Int32, RelaunchGuardChat)? in
+            guard let pid = chat.pid, requested.contains(pid) else { return nil }
+            return (pid, chat)
+        }
+        let grouped = Dictionary(grouping: owners, by: { $0.0 })
+        var receipts: [(pid: Int32, chat: RelaunchGuardChat, baseline: RelaunchIdleBaseline.Baseline)] = []
+        for (pid, entries) in grouped {
+            // A shared PID with multiple owners cannot pick one owner's cohort.
+            guard entries.count == 1, let chat = entries.first?.1,
+                  let baseline = RelaunchChatInventory.idleBaseline(chatID: chat.id) else { continue }
+            receipts.append((pid, chat, baseline))
+        }
+        guard !receipts.isEmpty else { return [:] }
+        let observations = await RelaunchProcessCensus.observations(of: receipts.map(\.pid))
+        guard !Task.isCancelled else { return [:] }
+        let current = ChatRegistry.shared.relaunchGuardChats().compactMap { chat -> (Int32, RelaunchGuardChat)? in
+            guard let pid = chat.pid, requested.contains(pid) else { return nil }
+            return (pid, chat)
+        }
+        let currentByPID = Dictionary(grouping: current, by: { $0.0 })
+        var result: [Int32: Int] = [:]
+        for receipt in receipts {
+            guard let owners = currentByPID[receipt.pid], owners.count == 1,
+                  owners.first?.1 == receipt.chat,
+                  RelaunchChatInventory.idleBaseline(chatID: receipt.chat.id) == receipt.baseline,
+                  let count = RelaunchIdleBaseline.workCount(baseline: receipt.baseline,
+                      current: observations[receipt.pid]) else { continue }
+            result[receipt.pid] = count
+        }
+        return result
+    }
+    @MainActor private static var retainedRelaunchConfirmation: NSAlert?
+    @MainActor private static var confirmationCompletion: (@MainActor (Bool) -> Void)?
+    @MainActor private static var retainedRelaunchRefusal: NSAlert?
+    @MainActor private static var runningRelaunchModal: NSAlert?
+    #if DEBUG
+    // Explicit owned test parent only; the alert and presenter remain real.
+    @MainActor static var relaunchPresentationParentForTesting: NSWindow?
+    @MainActor static var activeRelaunchConfirmationForTesting: NSAlert? { retainedRelaunchConfirmation }
+    @MainActor static var activeRelaunchRefusalForTesting: NSAlert? { retainedRelaunchRefusal }
+    #endif
+
+    /// Keep a real onscreen decision open while its reader is deciding. An
+    /// offscreen/hidden lost completion remains eligible for the watchdog.
+    @MainActor static var isRelaunchConfirmationPresented: Bool {
+        guard let window = retainedRelaunchConfirmation?.window, window.isVisible,
+              window.sheetParent?.isMiniaturized != true else { return false }
+        return NSScreen.screens.contains { $0.frame.intersects(window.frame) }
+    }
+
+    /// Reveal only our already-presented alert; do not activate the app, change
+    /// its key/main window, or prematurely show a queued modal session.
+    @MainActor @discardableResult static func bringRelaunchConfirmationForward() -> Bool {
+        guard let alert = retainedRelaunchConfirmation, alert.window.isVisible,
+              alert.window.sheetParent != nil ||
+                (runningRelaunchModal === alert && NSApp.modalWindow === alert.window) else { return false }
+        alert.window.sheetParent?.orderFront(nil)
+        alert.window.orderFront(nil)
+        return true
+    }
+
+    @MainActor static func presentRelaunchConfirmation(chats: [RelaunchGuardChat],
+                                                      parent: NSWindow? = nil,
+                                                      completion: @escaping @MainActor (Bool) -> Void) {
+        guard retainedRelaunchConfirmation == nil else { completion(false); return }
+        #if DEBUG
+        let presentationParent = parent ?? relaunchPresentationParentForTesting
+        #else
+        let presentationParent = parent
+        #endif
+        let alert = relaunchConfirmationAlert(chats: chats)
+        retainedRelaunchConfirmation = alert
+        confirmationCompletion = completion
+        showRelaunchAlert(alert, parent: presentationParent) { response in
+            finishRelaunchConfirmation(alert, accepted: response == .alertSecondButtonReturn)
+        }
+    }
+
+    @MainActor private static func finishRelaunchConfirmation(_ alert: NSAlert, accepted: Bool) {
+        guard retainedRelaunchConfirmation === alert else { return }
+        let completion = confirmationCompletion
+        retainedRelaunchConfirmation = nil
+        confirmationCompletion = nil
+        completion?(accepted)
+    }
+
+    /// Retire only our retained alert. Admission invalidates its generation
+    /// before calling this, so a synchronous false response cannot revive it.
+    @MainActor static func dismissRelaunchConfirmation() {
+        guard let alert = retainedRelaunchConfirmation else { return }
+        dismissRelaunchAlert(alert)
+        finishRelaunchConfirmation(alert, accepted: false)
+    }
+
+    /// Retire retention before AppKit can synchronously complete a sheet or
+    /// unwind our modal session. Queued presentation blocks then become stale.
+    @MainActor static func dismissRelaunchRefusal() {
+        guard let alert = retainedRelaunchRefusal else { return }
+        retainedRelaunchRefusal = nil
+        dismissRelaunchAlert(alert)
+    }
+
+    @MainActor private static func dismissRelaunchAlert(_ alert: NSAlert) {
+        if alert.window.sheetParent != nil {
+            NSApp.endSheet(alert.window, returnCode: NSApplication.ModalResponse.abort.rawValue)
+        } else if runningRelaunchModal === alert && NSApp.modalWindow === alert.window {
+            NSApp.abortModal()
+        }
+        alert.window.orderOut(nil)
+    }
+
+    @MainActor private static func showRelaunchAlert(_ alert: NSAlert, parent: NSWindow?,
+                                                    completion: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        let owner = parent ?? [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first {
+            $0 !== alert.window && $0 !== retainedRelaunchRefusal?.window
+                && $0 !== runningRelaunchModal?.window && $0.isVisible
+        }
+        if let window = owner {
+            alert.beginSheetModal(for: window) { completion($0) }
+        } else {
+            RunLoop.main.perform(inModes: [.common]) {
+                guard retainedRelaunchConfirmation === alert || retainedRelaunchRefusal === alert else { return }
+                runningRelaunchModal = alert
+                let response = alert.runModal()
+                if runningRelaunchModal === alert { runningRelaunchModal = nil }
+                completion(response)
+            }
+        }
+    }
+
+    /// A refusal is visible even after a pending confirmation was retired.
+    /// These reasons are fixed admission copy, never chat text or a namespace.
+    @MainActor static func presentRelaunchRefusal(reason: String, parent: NSWindow? = nil) {
+        #if DEBUG
+        let presentationParent = parent ?? relaunchPresentationParentForTesting
+        #else
+        let presentationParent = parent
+        #endif
+        let confirmationWindow = retainedRelaunchConfirmation?.window
+        let owner = presentationParent ?? confirmationWindow?.sheetParent
+            ?? [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }.first {
+                $0 !== confirmationWindow && $0 !== retainedRelaunchRefusal?.window
+                    && $0 !== runningRelaunchModal?.window && $0.isVisible
+            }
+        dismissRelaunchConfirmation()
+        if let current = retainedRelaunchRefusal {
+            current.informativeText = reason
+            return
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Relaunch paused"
+        alert.informativeText = reason
+        alert.addButton(withTitle: "OK").keyEquivalent = "\r"
+        retainedRelaunchRefusal = alert
+        // End-sheet callbacks and removal retire on the run loop. Present the
+        // refusal after that turn, never as a second sheet on the old parent.
+        RunLoop.main.perform(inModes: [.common]) {
+            guard retainedRelaunchRefusal === alert else { return }
+            showRelaunchAlert(alert, parent: owner) { _ in
+                if retainedRelaunchRefusal === alert { retainedRelaunchRefusal = nil }
+            }
+        }
+    }
+
+    /// A button has one key equivalent: assigning Escape to the native
+    /// Return button clears its default cell. Keep Return native and route
+    /// only this alert's Escape through its existing accessory view.
+    @MainActor private final class RelaunchConfirmationList: NSScrollView {
+        weak var notNowButton: NSButton?
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard event.type == .keyDown,
+                  event.charactersIgnoringModifiers == "\u{1b}",
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                  let window, window.isVisible, event.windowNumber == window.windowNumber,
+                  let button = notNowButton, button.window === window,
+                  button.isEnabled, !button.isHiddenOrHasHiddenAncestor else {
+                return super.performKeyEquivalent(with: event)
+            }
+            button.performClick(nil)
+            return true
+        }
+    }
+
+    @MainActor static func relaunchConfirmationAlert(chats: [RelaunchGuardChat]) -> NSAlert {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Chat work may still be running"
+        let subject = chats.count == 1 ? "This chat will stop." : "These chats will stop."
+        alert.informativeText = subject
+        if chats.contains(where: \.workUncertain) {
+            alert.informativeText += "\nRunning work could not be determined."
+        }
+        let height = min(240, CGFloat(max(1, chats.count)) * 20 + 8)
+        let list = RelaunchConfirmationList(frame: NSRect(x: 0, y: 0, width: 400, height: height))
+        list.hasVerticalScroller = true
+        list.autohidesScrollers = true
+        list.borderType = .bezelBorder
+        list.setAccessibilityLabel("Chats that will stop")
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: height))
+        text.isEditable = false
+        text.isRichText = false
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.drawsBackground = false
+        text.textColor = .labelColor
+        text.font = .systemFont(ofSize: 13)
+        text.textContainerInset = NSSize(width: 4, height: 4)
+        text.maxSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
+        text.textContainer?.widthTracksTextView = true
+        text.textContainer?.containerSize = NSSize(width: 400, height: CGFloat.greatestFiniteMagnitude)
+        text.string = chats.map { "• " + $0.label }.joined(separator: "\n")
+        if let container = text.textContainer, let layout = text.layoutManager {
+            layout.ensureLayout(for: container)
+            text.setFrameSize(NSSize(width: 400, height: max(height, layout.usedRect(for: container).height + 8)))
+        }
+        list.documentView = text
+        alert.accessoryView = list
+        let notNow = alert.addButton(withTitle: "Not now")
+        let noun = chats.count == 1 ? "chat" : "chats"
+        alert.addButton(withTitle: "Relaunch anyway, stopping \(chats.count) \(noun)").keyEquivalent = ""
+        list.notNowButton = notNow
+        notNow.keyEquivalent = "\r"
+        alert.window.defaultButtonCell = notNow.cell as? NSButtonCell
+        return alert
+    }
     @MainActor static func relaunch() {
+        if RelaunchProgress.shared.inProgress {
+            guard relaunchAdmissionGranted else { return }
+            ChatRegistry.shared.forceFinishQuit()
+            return
+        }
+        AppRelaunchWorkAdmission.request { beginAdmittedRelaunch() }
+    }
+    @MainActor private static func beginAdmittedRelaunch() {
+        relaunchAdmissionGranted = true
         let progress = RelaunchProgress.shared
         if progress.inProgress {
             note("relaunch pressed again; not waiting for \(progress.waitingChats) running chat(s)")
@@ -98,7 +362,7 @@ enum AppUpdateWatch {
                                            onWaiting: { progress.waitingChats = $0 }) {
             progress.waitingChats = 0
             RunLoop.main.perform(inModes: [.common]) {
-                if !CommandemRelaunch.relaunch(notify: note) {
+                if !relaunchGuardEffects.launch() {
                     progress.inProgress = false
                     note("relaunch helper refused or failed; application remains open")
                 }
