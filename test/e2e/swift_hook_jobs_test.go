@@ -27,6 +27,7 @@ func swiftHookJobsRequireActualXcode(t *testing.T) {
 
 type swiftHookJobsRun struct {
 	calls  [][]string
+	aux    []string
 	code   int
 	stdout string
 	stderr string
@@ -43,12 +44,65 @@ func swiftHookJobsRecordedRun(t *testing.T, full bool, failure string) swiftHook
 		}
 	}
 	log := filepath.Join(root, "runner-argv.bin")
+	auxLog := filepath.Join(root, "dependency-calls.log")
+	bin := installSwiftHookFakeDisplayPolicy(t, root)
+	if full {
+		// Use production orchestration. Only its unrelated dependency receivers
+		// are fake; an absent batch target must not masquerade as a test failure.
+		makefile, err := os.ReadFile(filepath.Join(filepath.Dir(swiftTestFocusedScript(t)), "..", "..", "Makefile"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "Makefile"), makefile, 0600); err != nil {
+			t.Fatal(err)
+		}
+		// Make resolves its policy under this owned fixture; copy production
+		// bytes for the shared receiver, without observing the real display.
+		awakePath := filepath.Join(filepath.Dir(swiftTestFocusedScript(t)), "..", "native-qualification", "with-awake-display.py")
+		if awake, err := os.ReadFile(awakePath); err == nil {
+			writeFixtureFile(t, root, "scripts/native-qualification/with-awake-display.py", string(awake))
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		writeFixtureFile(t, root, "scripts/test-live-relaunch.py", "import os\nwith open(os.environ['CM_SWIFT_HOOK_AUX'],'a') as out: out.write('relaunch\\n')\n")
+		// Production Make evaluates these install-location queries on every
+		// invocation. They are metadata reads, not the native discrimination
+		// test. Admit only the actual known queries and exact test receiver.
+		writeFixtureFile(t, root, "bin/go", `#!/bin/sh
+case "$*" in
+  'env GOBIN') exit 0 ;;
+  'env GOPATH') printf '%s/go\n' "$HOME" ;;
+  'test -count=1 -run ^TestSwiftTestFocusedDiscriminationControl$ ./test/e2e')
+    printf 'go\n' >> "$CM_SWIFT_HOOK_AUX" ;;
+  *) printf 'unexpected fake go arguments\n' >&2; exit 91 ;;
+esac
+`)
+		writeFixtureFile(t, root, "scripts/git-hooks/tested-tree.sh", "#!/bin/sh\nprintf 'memo %s\\n' \"$*\" >> \"$CM_SWIFT_HOOK_AUX\"\n")
+		for _, executable := range []string{"bin/go", "scripts/git-hooks/tested-tree.sh"} {
+			if err := os.Chmod(filepath.Join(root, executable), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	runner := filepath.Join(root, "menubar", "swiftpm.sh")
 	const script = `#!/bin/sh
 set -eu
 printf '%s\000' "$@" >> "$CM_SWIFT_HOOK_ARGS"
 printf '\000' >> "$CM_SWIFT_HOOK_ARGS"
-if [ "${CM_SWIFT_HOOK_FAIL:-}" = "$1" ]; then exit 61; fi
+cohort="$1"
+if [ "$1" = test ]; then
+    cohort=focused
+    if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = 1 ]; then
+        cohort=ordinary
+        for arg in "$@"; do
+            if [ "$arg" = --filter ]; then cohort=snapshot; fi
+        done
+    fi
+fi
+if [ "${CM_SWIFT_HOOK_FAIL:-}" = "$1" ] || [ "${CM_SWIFT_HOOK_FAIL:-}" = "$cohort" ]; then
+    printf 'FAKE_SWIFT_JOBS_FAILURE cohort=%s status=61\n' "$cohort"
+    exit 61
+fi
 exit 0
 `
 	if err := os.WriteFile(runner, []byte(script), 0700); err != nil {
@@ -59,11 +113,11 @@ exit 0
 	cmd := exec.CommandContext(ctx, "/bin/bash", swiftTestFocusedScript(t), "menubar/Sources/CommandemMenuBar/RoadmapView.swift")
 	cmd.Dir = root
 	cmd.Env = []string{
-		"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "HOME=" + home, "CFFIXED_USER_HOME=" + home,
+		"PATH=" + bin + ":/usr/bin:/bin:/usr/sbin:/sbin", "HOME=" + home, "CFFIXED_USER_HOME=" + home,
 		"TMPDIR=" + tmp + "/", "COMMANDEM_HOME=" + filepath.Join(home, "commandem"),
 		"COMMANDEM_SWIFT_TEST_FOCUSED_ROOT=" + root,
 		"COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN=0", "CM_SWIFT_HOOK_ARGS=" + log,
-		"CM_SWIFT_HOOK_FAIL=" + failure, "LANG=C", "LC_ALL=C",
+		"CM_SWIFT_HOOK_FAIL=" + failure, "CM_SWIFT_HOOK_AUX=" + auxLog, "LANG=C", "LC_ALL=C",
 	}
 	// Preserve the same explicit Xcode selection used by the real prerequisite
 	// probe. Otherwise probe and hook could disagree about Xcode availability.
@@ -103,8 +157,20 @@ exit 0
 		}
 		calls = append(calls, args)
 	}
-	t.Logf("actual hook recording: full=%t failure=%q exit=%d calls=%q", full, failure, code, calls)
-	return swiftHookJobsRun{calls: calls, code: code, stdout: stdout.String(), stderr: stderr.String()}
+	var aux []string
+	if rawAux, err := os.ReadFile(auxLog); err == nil {
+		if len(rawAux) > 4096 {
+			t.Fatal("INSTRUMENT INVALID: unbounded dependency receiver log")
+		}
+		if text := strings.TrimSpace(string(rawAux)); text != "" {
+			aux = strings.Split(text, "\n")
+		}
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	assertSwiftHookFakeDisplayPolicy(t, stdout.String(), len(calls))
+	t.Logf("actual hook recording: full=%t failure=%q exit=%d calls=%q dependencies=%q", full, failure, code, calls, aux)
+	return swiftHookJobsRun{calls: calls, aux: aux, code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
 func TestSwiftHookJobsBoundedRealExecution(t *testing.T) {
@@ -116,28 +182,18 @@ func TestSwiftHookJobsBoundedRealExecution(t *testing.T) {
 	}{{"focused", false}, {"full", true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := swiftHookJobsRecordedRun(t, tc.full, "")
-			if r.code != 0 || len(r.calls) != 2 || len(r.calls[0]) == 0 || len(r.calls[1]) == 0 || r.calls[0][0] != "build" || r.calls[1][0] != "test" {
-				t.Fatalf("INSTRUMENT INVALID: expected successful delivered build+test: %+v", r)
-			}
-			if !containsSwiftHookArg(r.calls[0], "--build-tests") {
-				t.Fatal("actual hook lost package+test compile gate", r.calls)
-			}
-			filter := ""
-			for i, arg := range r.calls[1] {
-				if arg == "--filter" && i+1 < len(r.calls[1]) {
-					filter = r.calls[1][i+1]
-				}
-			}
+			wantCalls := 2
+			var wantAux []string
 			if tc.full {
-				if containsSwiftHookArg(r.calls[1], "--filter") {
-					t.Fatal("FULL path unexpectedly filtered", r.calls[1])
-				}
-			} else {
-				for _, name := range []string{"RoadmapDoneDocTests", "RoadmapSearchTests", "WireVocabTests", "StreamArgumentsTests", "RenderStormGuardTests"} {
-					if !strings.Contains(filter, name) {
-						t.Fatalf("focused filter lost %s: %q", name, filter)
-					}
-				}
+				wantCalls = 3
+				wantAux = []string{"relaunch", "go", "memo record swift-full"}
+			}
+			if r.code != 0 || len(r.calls) != wantCalls {
+				t.Fatalf("INSTRUMENT INVALID: expected successful delivered native cohorts: %+v", r)
+			}
+			swiftHookJobsAssertCallContract(t, r.calls, tc.full)
+			if !reflect.DeepEqual(r.aux, wantAux) {
+				t.Fatalf("production batch dependency/memo receiver mismatch: got %q want %q", r.aux, wantAux)
 			}
 			for _, call := range r.calls {
 				call := call
@@ -164,33 +220,71 @@ func TestSwiftHookJobsBoundedRealExecution(t *testing.T) {
 	}
 }
 
-func containsSwiftHookArg(args []string, want string) bool {
-	for _, arg := range args {
-		if arg == want {
-			return true
+func swiftHookJobsAssertCallContract(t *testing.T, calls [][]string, full bool) {
+	t.Helper()
+	if len(calls) == 0 || !reflect.DeepEqual(calls[0], []string{"build", "--build-tests", "--jobs", "2"}) {
+		t.Fatalf("actual hook lost exact package+test compile gate: %q", calls)
+	}
+	if len(calls) == 1 {
+		return // Build failure must prevent any test receiver.
+	}
+	const snapshotSelector = `(^|\.)SnapshotTests/`
+	if full {
+		want := [][]string{{"test", "--jobs", "2", "--skip", snapshotSelector}, {"test", "--jobs", "2", "--filter", snapshotSelector}}
+		if !reflect.DeepEqual(calls[1:], want) {
+			t.Fatalf("mandatory batch must deliver ordinary then exact Snapshot cohort once: got %q want %q", calls[1:], want)
+		}
+		return
+	}
+	if len(calls) != 2 || len(calls[1]) != 7 || !reflect.DeepEqual(calls[1][:6], []string{"test", "--jobs", "2", "--skip", snapshotSelector, "--filter"}) {
+		t.Fatalf("focused receiver lost exact Snapshot exclusion or filter: %q", calls)
+	}
+	filter := calls[1][6]
+	for _, name := range []string{"RoadmapDoneDocTests", "RoadmapSearchTests", "WireVocabTests", "StreamArgumentsTests", "RenderStormGuardTests"} {
+		if !strings.Contains(filter, name) {
+			t.Fatalf("focused filter lost %s: %q", name, filter)
 		}
 	}
-	return false
 }
 
 func TestSwiftHookJobsRecordingPreservesGateFailures(t *testing.T) {
 	t.Parallel()
 	swiftHookJobsRequireActualXcode(t)
 	for _, tc := range []struct {
-		name string
-		full bool
-	}{{"focused", false}, {"full", true}} {
-		for _, failure := range []string{"build", "test"} {
-			t.Run(tc.name+"/"+failure, func(t *testing.T) {
-				r := swiftHookJobsRecordedRun(t, tc.full, failure)
-				want := 1
-				if failure == "test" {
-					want = 2
+		name    string
+		full    bool
+		failure string
+		calls   int
+		aux     []string
+	}{
+		{"focused/build", false, "build", 1, nil},
+		{"focused/test", false, "test", 2, nil},
+		{"full/build", true, "build", 1, nil},
+		{"full/ordinary", true, "ordinary", 3, nil},
+		{"full/snapshot", true, "snapshot", 3, []string{"relaunch", "go"}},
+		{"full/test", true, "test", 3, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := swiftHookJobsRecordedRun(t, tc.full, tc.failure)
+			if r.code == 0 || len(r.calls) != tc.calls {
+				t.Fatalf("real hook bypassed recorded %s failure or a mandatory cohort: %+v", tc.failure, r)
+			}
+			swiftHookJobsAssertCallContract(t, r.calls, tc.full)
+			phases := []string{tc.failure}
+			if tc.failure == "test" {
+				phases = []string{"focused"}
+				if tc.full {
+					phases = []string{"ordinary", "snapshot"}
 				}
-				if r.code == 0 || len(r.calls) != want || len(r.calls[0]) == 0 || r.calls[0][0] != "build" || (want == 2 && (len(r.calls[1]) == 0 || r.calls[1][0] != "test")) {
-					t.Fatalf("real hook bypassed recorded %s failure: %+v", failure, r)
+			}
+			for _, phase := range phases {
+				if !strings.Contains(r.stdout, "FAKE_SWIFT_JOBS_FAILURE cohort="+phase+" status=61") {
+					t.Fatalf("actual fake failure was not delivered for %s: %+v", phase, r)
 				}
-			})
-		}
+			}
+			if !reflect.DeepEqual(r.aux, tc.aux) {
+				t.Fatalf("failed batch dependency/memo receiver mismatch: got %q want %q", r.aux, tc.aux)
+			}
+		})
 	}
 }
