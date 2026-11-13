@@ -59,7 +59,7 @@ func helper(mode string) int {
 	if mode != "append" && mode != "crash" && mode != "stream" && mode != "ack-before" {
 		return 23
 	}
-	j := &Journal{Dir: dir}
+	j := &Journal{Dir: dir, AdmitSubject: ownedSubjectAdmission}
 	count, err := strconv.Atoi(os.Getenv("JOURNAL_TEST_COUNT"))
 	if err != nil || count < 1 || count > 10000 {
 		return 24

@@ -81,9 +81,11 @@ type Ref struct {
 type Cursor = Ref
 
 type Journal struct {
-	Dir string
-	ops *fsOps
-	now func() time.Time
+	AdmitSubject SubjectAdmission
+	RefusalSink  func(Refusal)
+	Dir          string
+	ops          *fsOps
+	now          func() time.Time
 }
 
 func Default() *Journal { return &Journal{Dir: support.InspectionPath("journal")} }

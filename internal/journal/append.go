@@ -14,6 +14,13 @@ const MaxBatchEvents = 1024
 const MaxBatchBytes = 8 << 20
 
 func (j *Journal) AppendBatch(ctx context.Context, es []Event) ([]Ref, error) {
+	refs, err := j.appendBatch(ctx, es)
+	if err != nil {
+		j.reportRefusal(err)
+	}
+	return refs, err
+}
+func (j *Journal) appendBatch(ctx context.Context, es []Event) ([]Ref, error) {
 	if len(es) == 0 {
 		return []Ref{}, nil
 	}
@@ -44,6 +51,9 @@ func (j *Journal) AppendBatch(ctx context.Context, es []Event) ([]Ref, error) {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := j.admitBusiness(ctx, es); err != nil {
 		return nil, err
 	}
 	if err := j.fs().mkdirAll(j.Dir, 0700); err != nil {
