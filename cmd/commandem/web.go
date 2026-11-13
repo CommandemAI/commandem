@@ -1058,6 +1058,8 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 		resp.Counts = counts
 	}
 	if rc, err := agents.RecentReceipts(15); err == nil && rc != nil {
+		branchConfigs, _ := registry.Load()
+		rc = receiptBranchStates(rc, branchConfigs)
 		// newest-first for display
 		for i := len(rc) - 1; i >= 0; i-- {
 			resp.Receipts = append(resp.Receipts, rc[i])

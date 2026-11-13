@@ -91,6 +91,9 @@ public sealed record RunRow
 
 public sealed record ReceiptSummary
 {
+    [JsonPropertyName("branch_state")]
+    public string? BranchState { get; init; }
+
     [JsonPropertyName("origin_signal")]
     public string? OriginSignal { get; init; }
 
