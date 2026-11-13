@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -246,6 +246,13 @@ swift-test-full: menubar-test
 	$(MAKE) menubar-relaunch-test
 	COMMANDEM_E2E_SWIFT=1 go test -count=1 -run '^TestSwiftTestFocusedDiscriminationControl$$' ./test/e2e
 	-scripts/git-hooks/tested-tree.sh record swift-full
+# Re-run only the XCTest classes that failed in a previous full run:
+#   make swift-test-rerun-failed LOG=/tmp/batchN-swift.log
+# Triage only. The batch still ends with ONE full `make swift-test-full` on
+# the final tree.
+swift-test-rerun-failed:
+	@test -n "$(LOG)" || { echo "usage: make swift-test-rerun-failed LOG=<previous full-run log>"; exit 2; }
+	scripts/swift-rerun-failed.sh "$(LOG)"
 # Full Go suite for a merge batch, then record the pass by tree hash so the
 # pre-push hook can skip an identical, clean tree (scripts/git-hooks/
 # tested-tree.sh). Not recorded when the suite fails or the tree is dirty.
