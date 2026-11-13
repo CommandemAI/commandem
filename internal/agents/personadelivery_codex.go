@@ -42,7 +42,7 @@ func codexInstructions(p *ChatPersona) string {
 // codexLimitConfig is the `config` object (app-server) / -c key set (exec) that
 // removes the tools a persona's capabilities do not name.
 func codexLimitConfig(p *ChatPersona, mcpServers []string) map[string]any {
-	if !p.limited() {
+	if !p.limited() && !(p != nil && p.DeclaresMCP) {
 		return nil
 	}
 	has := map[string]bool{}
@@ -50,10 +50,10 @@ func codexLimitConfig(p *ChatPersona, mcpServers []string) map[string]any {
 		has[c] = true
 	}
 	cfg := map[string]any{}
-	if !has["bash"] {
+	if p.limited() && !has["bash"] {
 		cfg["features"] = map[string]any{"shell_tool": false}
 	}
-	if !has["web_search"] {
+	if p.limited() && !has["web_search"] {
 		cfg["web_search"] = "disabled"
 	}
 	if len(mcpServers) > 0 {
@@ -191,7 +191,7 @@ func codexPersonaDelivery(d PersonaDelivery, route PersonaRoute, p *ChatPersona)
 		return d
 	}
 	var mcp []string
-	if p.limited() {
+	if p.limited() || p.DeclaresMCP {
 		mcp = route.MCPServers
 	}
 	limit := ""

@@ -40,8 +40,12 @@ func resolveChatPersona(workingDir, slug string) (*agents.ChatPersona, error) {
 		switch {
 		case err == nil:
 			def = doc.Definition
+			noteProjectPersona(workingDir, slug)
 		case errors.Is(err, agentdef.ErrNotFound) || errors.Is(err, os.ErrNotExist):
-			// Not defined in the project: the built-in template below applies.
+			if wasProjectPersona(workingDir, slug) {
+				return nil, fmt.Errorf("persona %q was defined by this project and its file is gone; not substituting the built-in template of the same name", slug)
+			}
+			// Never project-defined: the built-in template below applies.
 		default:
 			// A project definition exists but cannot be loaded (malformed, a
 			// newer schema, unreadable). Falling back to the built-in of the
