@@ -52,6 +52,10 @@ type Receipt struct {
 	MissionBasis string    `json:"mission_basis"`
 	BaseProject  string    `json:"base_project"`
 	BinaryVer    string    `json:"binary_version"`
+	Privacy      string    `json:"privacy"`
+	StartCommit  string    `json:"start_commit"`
+	ParentRunID  string    `json:"parent_run_id"`
+	Worktree     string    `json:"worktree"`
 	Project      string    `json:"project"`
 	Kind         string    `json:"kind"`
 	FinishedAt   time.Time `json:"finished_at"`
@@ -64,6 +68,15 @@ type Run struct {
 	Kind    string
 	Phase   string
 	EndedAt time.Time
+	// Link fields as stored on the run, to detect an older binary's
+	// read-modify-write having stripped them.
+	Privacy, StartCommit, ParentRunID, Worktree string
+}
+
+// Stripped names a run record that lacks a link field its own receipt carries.
+type Stripped struct {
+	RunID  string   `json:"run_id"`
+	Fields []string `json:"fields"`
 }
 
 // UnlinkedRow names one receipt that failed the link test and why.
@@ -111,7 +124,16 @@ type Report struct {
 	UnlinkedTruncated           int                 `json:"unlinked_truncated"`
 	RunsWithoutReceiptTruncated int                 `json:"runs_without_receipt_truncated"`
 	ReasonCounts                map[string]int      `json:"reason_counts"`
-	NotRecorded                 []string            `json:"not_recorded"`
+	// PrivacyCounts, WithStartCommit, WithParentRun and OnLane count the
+	// receipts since the epoch that carry each field.
+	PrivacyCounts   map[string]int `json:"privacy_counts"`
+	WithStartCommit int            `json:"with_start_commit"`
+	WithParentRun   int            `json:"with_parent_run"`
+	OnLane          int            `json:"on_lane"`
+	// Stripped lists runs whose record lacks a field their receipt has.
+	Stripped      []Stripped `json:"stripped"`
+	StrippedCount int        `json:"stripped_count"`
+	NotRecorded   []string   `json:"not_recorded"`
 	// SkippedLines counts receipt lines that could not be decoded (torn or
 	// corrupt). Missing history is reported, never read as success.
 	SkippedLines int `json:"skipped_lines"`
@@ -145,6 +167,8 @@ func Compute(receipts []Receipt, runs []Run) Report {
 		RunsWithoutReceiptByPhase: map[string]int{},
 		UnlinkedRows:              []UnlinkedRow{},
 		ReasonCounts:              map[string]int{},
+		PrivacyCounts:             map[string]int{},
+		Stripped:                  []Stripped{},
 		NotRecorded:               NotRecorded,
 	}
 	rs := append([]Receipt(nil), receipts...)
@@ -174,6 +198,20 @@ func Compute(receipts []Receipt, runs []Run) Report {
 			continue
 		}
 		rep.Total++
+		p := r.Privacy
+		if p == "" {
+			p = "unknown"
+		}
+		rep.PrivacyCounts[p]++
+		if r.StartCommit != "" {
+			rep.WithStartCommit++
+		}
+		if r.ParentRunID != "" {
+			rep.WithParentRun++
+		}
+		if r.Worktree != "" {
+			rep.OnLane++
+		}
 		reasons := Reasons(r)
 		if len(reasons) == 0 {
 			rep.Linked++
@@ -199,6 +237,40 @@ func Compute(receipts []Receipt, runs []Run) Report {
 	}
 	if rep.Total > 0 {
 		rep.Percent = rep.Linked * 100 / rep.Total
+	}
+
+	// Stripping: a field on the receipt that its run record no longer has.
+	runByID := map[string]Run{}
+	for _, run := range runs {
+		runByID[run.RunID] = run
+	}
+	for _, r := range rs {
+		if rep.Epoch == nil || r.FinishedAt.Before(*rep.Epoch) || r.RunID == "" || r.RunOrphan {
+			continue
+		}
+		run, ok := runByID[r.RunID]
+		if !ok {
+			continue
+		}
+		var lost []string
+		if r.Privacy != "" && r.Privacy != "unknown" && run.Privacy == "" {
+			lost = append(lost, "privacy")
+		}
+		if r.StartCommit != "" && run.StartCommit == "" {
+			lost = append(lost, "start_commit")
+		}
+		if r.ParentRunID != "" && run.ParentRunID == "" {
+			lost = append(lost, "parent_run_id")
+		}
+		if r.Worktree != "" && run.Worktree == "" {
+			lost = append(lost, "worktree")
+		}
+		if len(lost) > 0 {
+			rep.StrippedCount++
+			if len(rep.Stripped) < MaxRows {
+				rep.Stripped = append(rep.Stripped, Stripped{RunID: r.RunID, Fields: lost})
+			}
+		}
 	}
 
 	seen := map[string]bool{}
@@ -234,6 +306,7 @@ func fromAgents(a agents.Receipt) Receipt {
 		ReceiptID: a.ReceiptID, RunID: a.RunID, RunOrphan: a.RunOrphan,
 		MissionID: a.MissionID, MissionRef: a.MissionRef, MissionBasis: a.MissionBasis,
 		BaseProject: a.BaseProject, BinaryVer: a.BinaryVersion,
+		Privacy: a.Privacy, StartCommit: a.StartCommit, ParentRunID: a.ParentRunID, Worktree: a.Worktree,
 		Project: a.Project, Kind: a.Kind, FinishedAt: a.FinishedAt,
 	}
 }
@@ -295,6 +368,19 @@ func (r Report) Text() string {
 		b.WriteString("       Mission " + itoa(r.Mission) + ", no Mission by choice " + itoa(r.DeclaredNone) +
 			", not linked " + itoa(r.Unlinked) + ". All time: run " + itoa(r.AllTime.Run) + " of " + itoa(r.AllTime.Total) +
 			", Mission " + itoa(r.AllTime.Mission) + " of " + itoa(r.AllTime.Total) + ".\n")
+	}
+	if r.Epoch != nil {
+		var pc []string
+		for _, k := range []string{"standard", "incognito", "strict", "unknown"} {
+			if n := r.PrivacyCounts[k]; n > 0 {
+				pc = append(pc, k+" "+itoa(n))
+			}
+		}
+		b.WriteString("       privacy: " + strings.Join(pc, ", ") + "; start_commit " + itoa(r.WithStartCommit) +
+			", parent_run " + itoa(r.WithParentRun) + ", on a lane " + itoa(r.OnLane) + ".\n")
+		if r.StrippedCount > 0 {
+			b.WriteString("       " + itoa(r.StrippedCount) + " run record(s) stripped of a link field their receipt has (an older binary rewrote them).\n")
+		}
 	}
 	if r.RunsWithoutReceiptCount > 0 {
 		var ph []string
