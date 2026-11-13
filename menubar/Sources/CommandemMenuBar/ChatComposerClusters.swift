@@ -282,7 +282,7 @@ struct ComposerCommandMenu: View, Equatable {
                 // sent during a turn as the NEXT turn (reference_claude_midturn_
                 // stdin_autoqueue), so it need not be greyed while busy.
                 .init(title: state.supports("compact", agent: chatAgent) ? "Compact conversation" : "Compaction unavailable for this agent",
-                      disabled: !state.connected || !state.supports("compact", agent: chatAgent)) { chat.send("/compact") },
+                      disabled: !state.connected || !state.supports("compact", agent: chatAgent)) { chat.send("/compact", authorship: .ownerRelayed) },
                 // Branch into a new session, leaving the original intact
                 // (claude --fork-session).
                 .init(title: state.supports("fork", agent: chatAgent) ? "Fork conversation" : "Fork unavailable for this agent",
@@ -342,7 +342,7 @@ struct ComposerCommandMenu: View, Equatable {
                 // active sessions". Only a dead session (!connected) disables them.
                 let cmdItem: (String) -> DeferredMenu.Item = { cmd in
                     .init(title: "/\(cmd)",
-                          disabled: !state.connected) { chat.send("/\(cmd)") }
+                          disabled: !state.connected) { chat.send("/\(cmd)", authorship: .ownerRelayed) }
                 }
                 if groups.count == 1 {
                     // One bucket: nest the whole list in a single submenu so the

@@ -596,6 +596,8 @@ struct SettingsWindowView: View {
                 Text((PrivacyMode(rawValue: privacyModeRaw) ?? .standard).explanation)
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                PrivacyMessagesSettings(commandemPath: model.commandemPath,
+                                        projects: model.projects.map(\.name))
                 HStack {
                     Button("Profile evidence…") { showAgentModelManager = true }
                     Button("Loadout presets…") { showLoadouts = true }
