@@ -171,7 +171,7 @@ extension Snapshot {
 
     @MainActor static func renderChatLooks(into dir: String) {
         let suiteName = "snapshot-chatlook-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
         let priorDefaults = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {
