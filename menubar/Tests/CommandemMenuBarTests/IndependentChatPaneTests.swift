@@ -9,6 +9,7 @@ import XCTest
 final class IndependentChatPaneTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
+    private var ownedChats: [CommandemChat] = []
 
     override func setUp() {
         super.setUp()
@@ -18,10 +19,39 @@ final class IndependentChatPaneTests: XCTestCase {
     }
 
     override func tearDown() {
+        closeOwnedChats()
         TestPrefsOverride.active = nil
         defaults.removePersistentDomain(forName: suiteName)
         defaults = nil
         super.tearDown()
+    }
+
+    private func chat(for project: String, secondary: Bool = false, agent: String? = nil) -> CommandemChat {
+        let owned = ChatRegistry.shared.chat(for: project, secondary: secondary, agent: agent)
+        if !ownedChats.contains(where: { $0 === owned }) { ownedChats.append(owned) }
+        return owned
+    }
+
+    private func closeOwnedChats() {
+        let registry = ChatRegistry.shared
+        for owned in ownedChats {
+            let namespace = owned.registryPreferenceKey
+            guard registry.existingChat(project: owned.registryProject, key: namespace,
+                                        agent: owned.registryAgent) === owned else {
+                owned.stop()
+                continue
+            }
+            // Last-tab protection needs a sibling before an owned root can close. The sibling is
+            // only private fixture tab state; it never allocates a controller or starts a process.
+            if !ChatRegistry.isChatTabKey(namespace), ChatTabStore.isOpen(namespace: namespace) {
+                if ChatTabStore.state(for: namespace).ids.count == 1 {
+                    _ = ChatTabStore.addTab(to: namespace)
+                }
+                _ = ChatTabStore.closeTab(0, in: namespace)
+            }
+            registry.closeChatTab(namespace: namespace)
+        }
+        ownedChats = []
     }
 
     func testSecondaryProjectTabUsesItsOwnMemoryOrRoadmap() {
@@ -47,12 +77,12 @@ final class IndependentChatPaneTests: XCTestCase {
 
     func testSameProjectPanesOwnDifferentChatObjects() {
         let project = "two-pane-" + UUID().uuidString
-        let primary = ChatRegistry.shared.chat(for: project)
-        let secondary = ChatRegistry.shared.chat(for: project, secondary: true)
+        let primary = chat(for: project)
+        let secondary = chat(for: project, secondary: true)
 
         XCTAssertFalse(primary === secondary)
-        XCTAssertTrue(ChatRegistry.shared.chat(for: project) === primary)
-        XCTAssertTrue(ChatRegistry.shared.chat(for: project, secondary: true) === secondary)
+        XCTAssertTrue(chat(for: project) === primary)
+        XCTAssertTrue(chat(for: project, secondary: true) === secondary)
         XCTAssertEqual(primary.registryProject, project)
         XCTAssertEqual(secondary.registryProject, project)
         XCTAssertEqual(primary.registryPreferenceKey, project)
@@ -62,16 +92,34 @@ final class IndependentChatPaneTests: XCTestCase {
 
     func testOnePaneKeepsADistinctRuntimeForEachProvider() {
         let project = "provider-slots-" + UUID().uuidString
-        let claude = ChatRegistry.shared.chat(for: project, agent: "claude")
-        let codex = ChatRegistry.shared.chat(for: project, agent: "codex")
+        let claude = chat(for: project, agent: "claude")
+        let codex = chat(for: project, agent: "codex")
 
         XCTAssertFalse(claude === codex)
-        XCTAssertTrue(ChatRegistry.shared.chat(for: project, agent: "claude") === claude)
-        XCTAssertTrue(ChatRegistry.shared.chat(for: project, agent: "codex") === codex)
+        XCTAssertTrue(chat(for: project, agent: "claude") === claude)
+        XCTAssertTrue(chat(for: project, agent: "codex") === codex)
         XCTAssertEqual(claude.registryPreferenceKey, project)
         XCTAssertEqual(codex.registryPreferenceKey, project)
         XCTAssertEqual(claude.registryAgent, "claude")
         XCTAssertEqual(codex.registryAgent, "codex")
+
+        let registry = ChatRegistry.shared
+        let unrelatedProject = "independent-cleanup-unrelated-" + UUID().uuidString
+        let unrelatedKey = ChatRegistry.chatTabKey(paneKey: unrelatedProject, tab: 1)
+        let unrelated = registry.chat(project: unrelatedProject, key: unrelatedKey, agent: "codex")
+        defer { registry.closeChatTab(namespace: unrelatedKey) }
+        XCTAssertTrue(registry.existingChat(for: project, agent: "claude") === claude)
+        XCTAssertTrue(registry.existingChat(for: project, agent: "codex") === codex)
+        XCTAssertTrue(registry.existingChat(project: unrelatedProject, key: unrelatedKey, agent: "codex") === unrelated)
+
+        closeOwnedChats()
+
+        XCTAssertNil(registry.existingChat(for: project, agent: "claude"),
+                     "fixture close must unregister its exact owned Claude controller")
+        XCTAssertNil(registry.existingChat(for: project, agent: "codex"),
+                     "fixture close must unregister its exact owned Codex controller")
+        XCTAssertTrue(registry.existingChat(project: unrelatedProject, key: unrelatedKey, agent: "codex") === unrelated,
+                      "fixture close must not clear unrelated registry controllers")
     }
 
     func testAgentSwitchStopsAStartedButUnusedProviderProxy() async throws {
@@ -87,8 +135,8 @@ final class IndependentChatPaneTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700],
                                               ofItemAtPath: fixture.path)
 
-        let claude = ChatRegistry.shared.chat(for: project, agent: "claude")
-        let codex = ChatRegistry.shared.chat(for: project, agent: "codex")
+        let claude = chat(for: project, agent: "claude")
+        let codex = chat(for: project, agent: "codex")
         defer { claude.stop(); codex.stop() }
         claude.start(commandemPath: fixture.path, project: project,
                      mode: "default", resume: nil, agent: "claude")
@@ -105,7 +153,7 @@ final class IndependentChatPaneTests: XCTestCase {
 
         XCTAssertFalse(claude.isRunning,
                        "the abandoned blank proxy must release its project lock slot")
-        XCTAssertTrue(ChatRegistry.shared.chat(for: project, agent: "claude") === claude,
+        XCTAssertTrue(chat(for: project, agent: "claude") === claude,
                       "the provider slot remains resumable when selected again")
     }
 
@@ -122,8 +170,8 @@ final class IndependentChatPaneTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700],
                                               ofItemAtPath: fixture.path)
 
-        let claude = ChatRegistry.shared.chat(for: project, agent: "claude")
-        let codex = ChatRegistry.shared.chat(for: project, agent: "codex")
+        let claude = chat(for: project, agent: "claude")
+        let codex = chat(for: project, agent: "codex")
         defer { claude.stop(); codex.stop() }
         claude.start(commandemPath: fixture.path, project: project,
                      mode: "default", resume: nil, agent: "claude")
