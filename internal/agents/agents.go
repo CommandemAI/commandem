@@ -438,7 +438,7 @@ func (s *Store) mutate(fn func() error) error {
 		s.mu.Lock()
 		ferr := fn()
 		if ferr == nil {
-			s.capTerminalRunsLocked()
+			ferr = s.capTerminalRunsLocked()
 		}
 		s.mu.Unlock()
 		if ferr != nil {
@@ -459,11 +459,16 @@ func (s *Store) mutate(fn func() error) error {
 			// history so agents.json can't grow unbounded (see maxTerminalRuns).
 			// Runs only on a committed write -- a refused fn leaves the store
 			// byte-identical.
-			s.capTerminalRunsLocked()
+			ferr = s.capTerminalRunsLocked()
 		}
 		s.mu.Unlock()
 		if ferr != nil {
-			opErr = ferr // fn refused the write; leave the store as reloaded
+			// A failed cap may follow fn's in-memory mutation. Restore the
+			// exact persisted maps before returning the refused write.
+			opErr = ferr
+			if err := s.reloadFromDisk(); err != nil {
+				opErr = errors.Join(ferr, fmt.Errorf("restore refused agents mutation: %w", err))
+			}
 			return
 		}
 		if cerr := s.writeCaps(); cerr != nil {

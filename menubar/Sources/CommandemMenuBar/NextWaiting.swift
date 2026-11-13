@@ -21,18 +21,26 @@ struct NextWaitingItem: Decodable, Equatable {
     var age: String? = nil
     var ref: String? = nil
     var node: String? = nil
+    var failure: Failure? = nil
+
+    struct Failure: Decodable, Equatable {
+        let kind: String
+        var file: String?
+        var line: Int?
+        var action: String?
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, source, kind, project, urgency, reason, age, ref, node
+        case id, source, kind, project, urgency, reason, age, ref, node, failure
         case reasonKind = "reason_kind"
     }
 
     init(id: String, source: String = "inbox", kind: String, project: String, urgency: Int = 0,
          reason: String, reasonKind: String = "waiting_on_you", age: String? = nil,
-         ref: String? = nil, node: String? = nil) {
+         ref: String? = nil, node: String? = nil, failure: Failure? = nil) {
         self.id = id; self.source = source; self.kind = kind; self.project = project
         self.urgency = urgency; self.reason = reason; self.reasonKind = reasonKind
-        self.age = age; self.ref = ref; self.node = node
+        self.age = age; self.ref = ref; self.node = node; self.failure = failure
     }
 
     init(from decoder: Decoder) throws {
@@ -47,6 +55,8 @@ struct NextWaitingItem: Decodable, Equatable {
         age = try v.decodeIfPresent(String.self, forKey: .age)
         ref = try v.decodeIfPresent(String.self, forKey: .ref)
         node = try v.decodeIfPresent(String.self, forKey: .node)
+        // Unknown/malformed optional cause metadata keeps the ordinary Debrief route.
+        failure = try? v.decodeIfPresent(Failure.self, forKey: .failure)
     }
 }
 
@@ -99,11 +109,12 @@ enum NextWaitingDestination: Equatable {
     case pullRequests                  // the fleet-wide "N pull requests" row
     case stalled(String)               // the project's Chat tab
     case checks(String)                // the project's Checks tab
+    case projectFile(project: String, relativePath: String)
 
     /// The project this destination needs to exist in the window, if any.
     var project: String? {
         switch self {
-        case .stalled(let p), .checks(let p): return p
+        case .stalled(let p), .checks(let p), .projectFile(let p, _): return p
         default: return nil
         }
     }
@@ -118,6 +129,11 @@ enum NextWaitingDestination: Equatable {
         switch item.kind {
         case "approval": return .approval(ref: item.ref ?? "", project: item.project)
         case "run":
+            if !item.project.isEmpty, let failure = item.failure,
+               RunFailureKindVocab(rawValue: failure.kind) == .manifestSyntax, failure.action == "open-file",
+               failure.file == "commandem.toml" {
+                return .projectFile(project: item.project, relativePath: "commandem.toml")
+            }
             // A run with no id has no report to open; fall back to the Review tab.
             return (item.ref ?? "").isEmpty ? .reviewTab : .finishedRun(item.ref ?? "")
         case "review":
@@ -269,6 +285,8 @@ final class NextWaitingController {
         case .pullRequest(let project, let number):
             model.pendingWindowCommand = "reviewsFocus:\(project)#\(number)"
         case .pullRequests: model.pendingWindowCommand = "reviews"
+        case .projectFile(let project, let relativePath):
+            model.openFileRequest = FileOpenRequest(project: project, relativePath: relativePath)
         case .finishedRun(let runID):
             // The single seam the notification click uses, so a walked run and
             // a clicked alert open the same place.

@@ -21,6 +21,9 @@
           "age": {
             "type": "string"
           },
+          "count": {
+            "type": "integer"
+          },
           "created": {
             "format": "date-time",
             "type": "string"
@@ -29,6 +32,36 @@
             "type": "string"
           },
           "episode": {
+            "type": "string"
+          },
+          "failure": {
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "message"
+            ],
+            "type": "object"
+          },
+          "failure_signature": {
+            "type": "string"
+          },
+          "group_id": {
             "type": "string"
           },
           "kind": {
@@ -119,6 +152,12 @@
           },
           "risk_why": {
             "type": "string"
+          },
+          "run_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "swarm_id": {
             "type": "string"
