@@ -82,7 +82,7 @@ var _ = register(&Scenario{
 			r, ok := t.ResultFor("c1")
 			return verdict(ok && !r.B("tool_error"), "the native call alongside reasoning_content executed")
 		}},
-		{ID: "R4-b", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "R4-b", Fn: func(t *Trace) (string, string) {
 			ts := t.Terminals()
 			if len(ts) < 2 {
 				return fail("%d terminals", len(ts))
@@ -101,7 +101,7 @@ var _ = register(&Scenario{
 		return Forever(Reply{SSE: []string{Content("partial")}, Stall: time.Hour})
 	},
 	Checks: []Check{
-		{ID: "T1", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "T1", Fn: func(t *Trace) (string, string) {
 			ts := t.Terminals()
 			named := len(ts) > 0 && ts[len(ts)-1].Kind() == "error" && strings.Contains(strings.ToLower(ts[len(ts)-1].S("message")), "time")
 			return verdict(!t.TimedOut && named, fmt.Sprintf("runner killed the child at the cap: %v; %d terminal(s)", t.TimedOut, len(ts)))
@@ -117,7 +117,7 @@ var _ = register(&Scenario{
 		return byPrompt(map[string]Script{"Turn B": Seq(Say("ok"))}, Seq(Reply{Status: 500, Body: "boom"}))
 	},
 	Checks: []Check{
-		{ID: "T2", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "T2", Fn: func(t *Trace) (string, string) {
 			ts := t.Terminals()
 			if len(ts) < 2 {
 				return fail("%d terminal(s)", len(ts))
@@ -143,7 +143,7 @@ var _ = register(&Scenario{
 		}
 	},
 	Checks: []Check{
-		{ID: "T3", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "T3", Fn: func(t *Trace) (string, string) {
 			r, ok := t.ResultFor("c2")
 			ran := ok && !r.B("tool_error")
 			return verdict(!ran, fmt.Sprintf("second read ran after Stop: %v", ran))
@@ -175,7 +175,7 @@ var _ = register(&Scenario{
 			}
 			return verdict(first.Kind() == "error" && strings.Contains(first.S("message"), "image") && turnA == 0, fmt.Sprintf("%q; %d request(s) carried turn A", first.S("message"), turnA))
 		}},
-		{ID: "I1-b", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "I1-b", Fn: func(t *Trace) (string, string) {
 			ts := t.Terminals()
 			if len(ts) < 2 {
 				return fail("%d terminal(s)", len(ts))

@@ -93,7 +93,7 @@ var _ = register(&Scenario{
 				r2.B("tool_error") && strings.Contains(r2.S("text"), "command is missing or too large"),
 				fmt.Sprintf("read_file {} -> %q; shell {} -> %q", r1.S("text"), r2.S("text")))
 		}},
-		{ID: "M4-edit", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "M4-edit", Fn: func(t *Trace) (string, string) {
 			r, _ := t.ResultFor("m3")
 			cfg := t.FileText("src/config.ini")
 			return verdict(r.B("tool_error") && strings.HasPrefix(r.S("text"), "Invalid edit_file request:") && cfg == "port = 8080\n",
@@ -136,7 +136,7 @@ var _ = register(&Scenario{
 	},
 	// H-ALL-2 is the same property seen from the wire; M7-named states it for the model.
 	Checks: []Check{
-		{ID: "M7", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "M7", Fn: func(t *Trace) (string, string) {
 			r, ok := t.ResultFor("c1")
 			if !ok {
 				return fail("call c1 vanished: no tool event or result (terminal %s %q)", lastTerminalKind(t), func() string { ts := t.Terminals(); return ts[len(ts)-1].S("message") }())

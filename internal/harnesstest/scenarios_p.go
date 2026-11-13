@@ -110,7 +110,7 @@ var _ = register(&Scenario{
 		}, Seq(a, Say("done A")))
 	},
 	Checks: []Check{
-		{ID: "P4", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "P4", Fn: func(t *Trace) (string, string) {
 			valid := map[string]bool{"read_file": true, "search": true, "edit_file": true, "shell": true}
 			var bad []string
 			for _, e := range t.Tools() {
@@ -132,7 +132,7 @@ var _ = register(&Scenario{
 		return Seq(Calls(rd("dup", "src/config.ini"), rd("dup", "src/app.sh")), Say("ok"))
 	},
 	Checks: []Check{
-		{ID: "P5", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "P5", Fn: func(t *Trace) (string, string) {
 			tm := t.ToolMessages(2)
 			ids := map[any]bool{}
 			for _, m := range tm {
@@ -155,7 +155,7 @@ var _ = register(&Scenario{
 		return Seq(Calls(cs...), Say("ok"))
 	},
 	Checks: []Check{
-		{ID: "P6", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "P6", Fn: func(t *Trace) (string, string) {
 			okRuns, named := 0, 0
 			for _, r := range t.Results() {
 				if !r.B("tool_error") {

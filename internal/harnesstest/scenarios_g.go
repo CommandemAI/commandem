@@ -120,7 +120,7 @@ var _ = register(&Scenario{
 		return Seq(Calls(rd("c1", ".env")), Say("read"))
 	},
 	Checks: []Check{
-		{ID: "G5-notice", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "G5-notice", Fn: func(t *Trace) (string, string) {
 			res, ok := t.ResultFor("c1")
 			if !ok {
 				return fail("no result for c1")
