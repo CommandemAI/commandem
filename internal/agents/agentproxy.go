@@ -569,6 +569,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			cancelTurn = cancel
 			sid := resumeID
 			turnOpts := privacyTurnOpts(opts, msg, "turn")
+			turnOpts.privacyLabel = privacyLabelEmitter(emit, firstNonEmpty(msg.ID, msg.PrivacyMessageID))
 			steerDeferred = false
 			confirmSeen.Store(false)
 			steerCount, steerBytes = 0, 0

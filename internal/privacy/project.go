@@ -122,6 +122,15 @@ type Decision struct {
 	RestrictedContext bool              `json:"restricted_context"`
 	Cause             DecisionCause     `json:"cause"`
 	RequirementSource RequirementSource `json:"requirement_source"`
+	// Additive owner-message fields (omitted when empty). Labelled means the
+	// decision is allow because an owner-written message carried only personal
+	// data that was labelled instead of blocked. The category list lives on
+	// privacygate.Result so Decision stays comparable.
+	Labelled        bool   `json:"labelled,omitempty"`
+	Authorship      string `json:"authorship,omitempty"`
+	RuleID          string `json:"rule_id,omitempty"`
+	RuleSource      string `json:"rule_source,omitempty"`
+	InsertedContent bool   `json:"inserted_content,omitempty"`
 }
 
 // EvaluateProject is the no-egress preview used by the CLI and composer. It

@@ -135,6 +135,16 @@ export interface CommandemChatProxyNDJSONEventV1 {
     phase: string;
     [k: string]: unknown;
   };
+  privacy_label?: {
+    authorship: string;
+    categories: string[] | null;
+    covered?: boolean;
+    inserted_content?: boolean;
+    message_id?: string;
+    rule_id: string;
+    rule_source: string;
+    [k: string]: unknown;
+  };
   privacy_override?: {
     classification: string;
     message_ids?: string[];
