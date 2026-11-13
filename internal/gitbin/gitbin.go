@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -21,7 +22,16 @@ var (
 	err  error
 )
 
-var candidates = []string{"/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git"}
+// candidates prefer real binaries over /usr/bin/git, which on macOS is an xcrun
+// shim costing 700 ms or more on a first spawn under a fresh TMPDIR. The shim
+// is the last resort.
+var candidates = []string{
+	"/opt/homebrew/bin/git",
+	"/usr/local/bin/git",
+	"/Library/Developer/CommandLineTools/usr/bin/git",
+	"/Applications/Xcode.app/Contents/Developer/usr/bin/git",
+	"/usr/bin/git",
+}
 
 // Path returns the resolved absolute git binary.
 func Path() (string, error) {
@@ -40,7 +50,14 @@ func resolve() (string, error) {
 			return false
 		}
 		st, e := os.Stat(rp)
-		return e == nil && !st.IsDir() && st.Mode()&0o111 != 0
+		if e != nil || st.IsDir() || st.Mode()&0o111 == 0 || st.Mode()&0o022 != 0 {
+			return false
+		}
+		// Owned by root or by us: a binary another user can swap is not trusted.
+		if sys, isSys := st.Sys().(*syscall.Stat_t); isSys && sys.Uid != 0 && int(sys.Uid) != os.Getuid() {
+			return false
+		}
+		return true
 	}
 	for _, c := range candidates {
 		if ok(c) {
