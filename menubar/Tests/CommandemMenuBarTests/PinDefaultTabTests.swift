@@ -22,7 +22,7 @@ final class PinDefaultTabTests: XCTestCase {
         // racing other `swift test` processes on the real, shared
         // UserDefaults.standard domain.
         let suiteName = "commandem-pin-default-tab-test-\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: suiteName)!
+        let d = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = d
         let keys = ["commandem.tab.migrate-proj-a",
                     "commandem.tab.migrate-proj-b\u{1}secondary",

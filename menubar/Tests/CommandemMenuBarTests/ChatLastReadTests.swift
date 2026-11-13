@@ -24,7 +24,7 @@ final class ChatLastReadTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-lastread-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatLastRead.resetForTesting()
     }

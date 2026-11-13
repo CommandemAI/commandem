@@ -113,7 +113,7 @@ final class CreatedProjectDropBaselineTests: XCTestCase {
             status = fixtureRoot.appendingPathComponent("status.json")
             registration = fixtureRoot.appendingPathComponent("registration.json")
             suite = suiteName
-            defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName), "INVALID: private defaults unavailable")
+            defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName), "INVALID: private defaults unavailable")
             defaults.removePersistentDomain(forName: suiteName)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
                 attributes: [.posixPermissions: 0o700])

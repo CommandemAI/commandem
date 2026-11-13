@@ -32,7 +32,7 @@ final class ChatHistoryReplayHooksTests: XCTestCase {
                                                 attributes: [.posixPermissions: 0o700])
         rootOwned = true
         suite = "commandem-chat-history-hooks-" + UUID().uuidString
-        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         guard defaults.persistentDomain(forName: suite)?.isEmpty != false else {
             throw invalid("NAMED_SUITE_NOT_FRESH")
         }

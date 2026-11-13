@@ -43,7 +43,7 @@ final class VoiceInputMenuRefreshTests: XCTestCase {
         let _ = NSApplication.shared
         let probe = Probe()
         let suite = "commandem-dictation-refresh-fixture-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let host = NSHostingView(rootView: Fixture(probe: probe).defaultAppStorage(defaults))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 80),

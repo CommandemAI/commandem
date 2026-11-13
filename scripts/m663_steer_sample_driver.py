@@ -120,7 +120,7 @@ def main():
     # for "steer" (absent) and the absence of any "confirm" event. The
     # preregistration's arms are literally "Claude default proxy" / "Codex
     # watched (--approve)" -- i.e. the DOCUMENTED default ("interactive chat
-    # defaults --mode default", CLAUDE.md CLI conventions), not whatever a
+    # defaults --mode default", docs/dev-workflow.md CLI conventions), not whatever a
     # personal global pref happens to be. Pin it explicitly so the sample
     # matches the design's stated configuration regardless of local prefs.
     cmd = [COMMANDEM, "chat", project, "--agent", agent, "--mode", "default"]

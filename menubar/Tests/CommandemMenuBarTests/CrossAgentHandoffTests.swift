@@ -48,7 +48,7 @@ final class CrossAgentHandoffTests: XCTestCase {
         // `swift test` processes on the real, shared UserDefaults.standard
         // domain.
         let suiteName = "commandem-cross-agent-handoff-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = ScratchDefaults(suiteName: suiteName)!
         TestPrefsOverride.active = defaults
         let project = "graph-handoff-" + UUID().uuidString
         defer {

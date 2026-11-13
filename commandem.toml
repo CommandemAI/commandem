@@ -27030,6 +27030,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Owner review convicted two separate capture issues: demo wrapper moved native chrome over17chips, now fixed with column-local disclosure and a two-theme pass; screencapture added29transparent rows despite native1500x900bounds, so private capture now uses exact-window Quartz bounds and content-only opacity with the unchanged95percent threshold. External Quartz pixels remain unverified. Custom captions now use a separate Rename Tab path, leave announce routing unchanged, show routing beneath the field, and appear beside handles in suggestions/cards. Five red caption controls reproduced10missing-behavior assertions;94focused matching/adjacent checks pass and six light/dark AppKit tab renders were inspected. Overview copy and ordinary overlay diagnosis remain open; no install, provider use or site publication."
     at = "2026-11-12T22:47:17Z"
 
+  [[mission.comment]]
+    text = "Harbor capture-4aghgtxe now supplies eight inspected 1500x900 composited PNGs; six final frames are owner-review candidates. Light app and capture checks passed but its parent census retained two activity children, so overall light closure remains failed. Local/custom icon raster controls were red on both letter fallbacks, then processor/terminal templates passed 27 focused and adjacent guards plus three icon/render methods; both theme snapshots inspected. Local caption/catalog integration remains in progress; no site publication, install or provider turn."
+    at = "2026-11-12T23:40:25Z"
+
+  [[mission.comment]]
+    text = "Local tab model identity: the real local-turn engine omitted the resolved model, and the per-turn canonical session adapter dropped it even when present. Fake-server and real stdout-adapter controls were red at both boundaries (after correcting an exec.Command fixture prerequisite). Model is now additive on the existing session shape and folded into exactly one canonical session event; focused Local/RunTurn/resume controls pass. No real model request or new pricing/permission behavior."
+    at = "2026-11-12T23:42:44Z"
+
+  [[mission.comment]]
+    text = "Local-model UI unit: six original controls were red with10missing caption/tooltip/picker assertions. Cached catalog and actual session-model facts now drive per-tab model captions, middle truncation, full sanitized server/tier tooltips, note cards and @ suggestions; custom captions still win and missing data says Local (no model). The same-session next-turn event control updates the name only after the reported turn. Watched Local mapping was also seen red and now preserves model metadata. Fifty-five focused UI/copy/render controls and focused Local/RunTurn/resume Go controls pass; six Local-caption light/dark renders inspected. One intermediate matching build was compile-invalid on a helper variable collision and is retained. No real provider, install, publication or new discovery loop."
+    at = "2026-11-12T23:57:57Z"
+
+  [[mission.comment]]
+    text = "The first Local caption commit hook refused with three policy assertions: a real oversized-model shaping regression plus the old normal-Local caption expectation. Kept the inspection-count and opposing controls, restored a physical512-byte bound before shaping, and changed only the intended model-name expectation. Thirty-seven focused checks then passed. An additional cached-unreachable-server control was red at its two intended assertions; catalog availability now gates the caption and the tooltip names the last-catalog failure. Final38focused caption/budget/copy/render controls pass, and all8Local light/dark renders were inspected. The first hook refusal remains failed; normal commit hooks are next."
+    at = "2026-11-13T00:16:43Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
@@ -27223,5 +27239,26 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Plan screens for agent work: build slices (Swift-2)"
   status = "now"
   note = "TRIGGER: owner 2026-11-12: Plan shows what agents are doing and holds them to it; keep all five views and fix each; counts row plus a one-line Next suggestion. Stated by the owner: \"Not blocked by another Mission.\" is the sentence for an unblocked Mission. ORDER: /tmp/design-review/18-plan-and-bridge-build-order.md (S2 lane: P1+P2 one cycle, then P3+P4). Stage grouping NOT in scope (waits for Mission links): where stage would appear nothing is shown.\nEVIDENCE (design-review 13): the orange banner is the app dropping a valid payload when `roadmap --board --json` exits 1 (one unreadable manifest elsewhere); first Mission row at y=517 of 952 with two vocabularies (In flight/Queued/Shipped vs Now/Next/Later/Done).\nP1: decode stdout on a non-zero exit; source errors become one quiet footer line. P2: pulse tiles removed, counts row, one-line Next.\nAFFORDANCE LEDGER, Plan Table -> one document (PlanTableDoc), written before the code. STAYS: click selects, arrows move, double-click opens, Pin/Unpin by right-click, theater group headers, Operation tick (ballot glyph at line start, toggled by right-click Add/Remove Operation preview; the Mission panel keeps its tick). MOVES: comment badge -> Notes column + right-click Comments; column header is the first line of the document. LOST: per-row hover, separate comment-badge click target, status dot. COLUMNS: drawn only when a shown row has the field; Project only in fleet scope; blank, never a dash. CAPS: title 160, project 14, 200 rows then Show more. Old PlanTableLine/PlanTableRow types stay (Snapshot/LiveSnapshot/SuperPane reference them; lane Swift-1 owns those files)."
+  issue = 0
+
+[[mission]]
+  id = "m-fc4713b8"
+  title = "Slim CLAUDE.md to a short core with pointers"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 asked to use Fable more efficiently. Evidence: CLAUDE.md is 373,389 bytes (~93k tokens) loaded by every agent start. Change: ~2.3k-token core plus verbatim docs under docs/. Effect: ~86.6k tokens saved per agent start (estimate at chars/4)."
+  issue = 0
+
+[[mission]]
+  id = "m-095b4b03"
+  title = "Architecture stage 0: stop the bleeding"
+  status = "now"
+  note = "Trigger: red-team review 2026-11-12, owner accepted all eight recommendations. Stage 0: survive a bad manifest, backup excludes, prune health/state growth, manifest schema_version, commit design docs."
+  issue = 0
+
+[[mission]]
+  id = "m-19fe176c"
+  title = "Harness runs can never change the owner's preferences"
+  status = "now"
+  note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
   issue = 0
 # <<< commandem roadmap <<<

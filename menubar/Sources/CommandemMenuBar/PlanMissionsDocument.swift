@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The Plan "Missions" list: one calm DOCUMENT, never a stack of composed rows
-/// (CLAUDE.md render-performance doctrine; the roadmap froze as rows and was
+/// (docs/render-performance.md render-performance doctrine; the roadmap froze as rows and was
 /// fixed as a document). One line per Mission: project, tasks done, gate state,
 /// title. Everything else about a Mission (progress, note, actions) lives in the
 /// details panel for the selected Mission, so a 1,000-Mission roadmap costs one
@@ -14,7 +14,7 @@ enum PlanMissionsDoc {
     /// the scope itself is Done.
     static let order = ["now", "next", "later", "done"]
     static let missionIDAttr = NSAttributedString.Key("commandemPlanMissionID")
-    /// Content cap: a read cap is not a render cap (CLAUDE.md). The line is one
+    /// Content cap: a read cap is not a render cap (docs/render-performance.md). The line is one
     /// physical line that truncates anyway; the cap keeps one outlier title
     /// from becoming a giant string in the document.
     static let titleCap = 160
@@ -126,7 +126,7 @@ enum PlanMissionsDoc {
     }
 
     /// Note content caps for the details panel (a read cap is not a render cap,
-    /// CLAUDE.md): folded to `noteCap` characters with Show more; even the
+    /// docs/render-performance.md): folded to `noteCap` characters with Show more; even the
     /// expanded text is bounded by `noteHardCap`.
     static let noteCap = 600
     static let noteHardCap = 6_000

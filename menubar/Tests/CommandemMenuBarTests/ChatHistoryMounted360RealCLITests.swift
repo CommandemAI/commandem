@@ -708,7 +708,7 @@ final class ChatHistoryMounted360RealCLITests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
                                                attributes: [.posixPermissions: 0o700])
         let suite = "commandem-history-real360-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         guard defaults.persistentDomain(forName: suite)?.isEmpty != false else { throw invalid("FRESH_SUITE_REQUIRED") }
         let previousDefaults = TestPrefsOverride.active
         let previousJournal = InteractionEventJournal.pathOverride

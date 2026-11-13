@@ -31,6 +31,7 @@ old TOMLs bootstrap-import via `commandem migrate`.)
 | field | type | required | meaning |
 |---|---|---|---|
 | `name` | string | **yes** | Display name; also the registry slug source. |
+| `manifest_schema` | integer | no (absent means 1) | Layout version of this file. A commandem that understands only an older version reads the file but refuses to rewrite it (roadmap, manifest fields, health seed). Written as `1` by `commandem init`. |
 | `working_dir` | string | no (defaults to the manifest's dir) | Absolute path the project runs in. |
 | `icon_emoji` | string | no | Menubar/display glyph. |
 | `check_command` | string | mode A | Shell command run on an interval (periodic mode). |

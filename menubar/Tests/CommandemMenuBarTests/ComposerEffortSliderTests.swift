@@ -30,7 +30,7 @@ final class ComposerEffortSliderTests: XCTestCase {
     func testLongVisibleCaptionKeepsTheFullModelAndPendingProfileAccessible() throws {
         _ = NSApplication.shared
         let suite = "composer-long-target-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
@@ -151,7 +151,7 @@ final class ComposerEffortSliderTests: XCTestCase {
     func testAnOpenOldAgentSliderCannotChangeTheNewAgentEffort() throws {
         _ = NSApplication.shared
         let suite = "composer-stale-effort-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }
@@ -202,7 +202,7 @@ final class ComposerEffortSliderTests: XCTestCase {
                                     check: (NSMenu) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "composer-catalog-effort-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }

@@ -5,7 +5,7 @@ import XCTest
 final class FollowingPaneDefaultTests: XCTestCase {
     func testFollowingUsesSessionDefaultWithoutRewritingSavedTab() {
         let suite = "following-pane-" + UUID().uuidString
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = ScratchDefaults(suiteName: suite)!
         TestPrefsOverride.active = defaults
         defer {
             TestPrefsOverride.active = nil

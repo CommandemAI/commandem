@@ -15,7 +15,7 @@ final class ChatProviderModelsTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-provider-models-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
     }
 

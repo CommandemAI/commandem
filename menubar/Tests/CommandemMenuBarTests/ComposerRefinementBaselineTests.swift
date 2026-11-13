@@ -36,7 +36,7 @@ final class ComposerRefinementBaselineTests: XCTestCase {
                             check: ([NSButton], Values) throws -> Void) throws {
         _ = NSApplication.shared
         let suiteName = "composer-refinement-baseline-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         let privateRoot = FileManager.default.temporaryDirectory
