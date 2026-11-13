@@ -99,10 +99,10 @@ func TestScratchSymlinkCannotMakeTheTrustedSideOverwriteAnOwnerFile(t *testing.T
 
 // Audit item 4: the confined step gets a minimal environment, not the parent's
 // (an API key in the environment must not reach code the run planted), and
-// whatever it left running is killed after each step (the audit's background
+// whatever stays in its process group is killed after each step (the audit's background
 // process added a blob of an out-of-tree file to the index between `add` and
 // `write-tree`).
-func TestConfinedStepHasAMinimalEnvironmentAndNothingSurvivesAStep(t *testing.T) {
+func TestConfinedStepHasAMinimalEnvironmentAndAGroupSurvivorCannotChangeTheTip(t *testing.T) {
 	need(t)
 	t.Setenv("PROBE_API_KEY", "sk-probe-env-secret")
 	env := confinedEnv("/scratch/S", "/tree", "/scratch/S/git")

@@ -132,3 +132,38 @@ func TestEverySandboxedSpawnSeamMarksTheTreeConfined(t *testing.T) {
 		}
 	}
 }
+
+// A run branch from before the /work leaf (polaris/<name>) resumed after an
+// upgrade must not fall back to the whole refs/heads grant.
+func TestCodexGrantForAPreWorkLeafRunBranchIsNotAllOfRefsHeads(t *testing.T) {
+	repo, err := os.MkdirTemp("/var/tmp", "grant-legacy-")
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(repo) })
+	repo, _ = filepath.EvalSymlinks(repo)
+	g := func(dir string, a ...string) {
+		t.Helper()
+		c := exec.Command("git", append([]string{"-C", dir}, a...)...)
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", a, err, out)
+		}
+	}
+	g(repo, "init", "-q")
+	g(repo, "commit", "-q", "--allow-empty", "-m", "base")
+	g(repo, "branch", "polaris/legacy-run-20260101")
+	w, err := worktree.ResumeAt(repo, "polaris/legacy-run-20260101", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	got := strings.Join(codexWritableRootsArg(w.Dir), " ")
+	heads := filepath.Join(repo, ".git", "refs", "heads")
+	if strings.Contains(got, `"`+heads+`"`) {
+		t.Fatalf("a pre-/work run branch got the whole refs/heads grant:\n%s", got)
+	}
+	if !strings.Contains(got, `"`+filepath.Join(heads, "polaris")+`"`) {
+		t.Fatalf("it must get the polaris/ ref directory:\n%s", got)
+	}
+}

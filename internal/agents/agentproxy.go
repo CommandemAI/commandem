@@ -1412,7 +1412,11 @@ func codexWritableRootsArg(workingDir string) []string {
 			}
 		}
 		{
-			if strings.HasPrefix(br, "polaris/") && strings.HasSuffix(br, "/work") {
+			if strings.HasPrefix(br, "polaris/") {
+				// polaris/<name>/work owns its ref directory. A branch from before
+				// the /work leaf (polaris/<name>) can only be granted the polaris/
+				// directory (git's <ref>.lock needs a directory): main and the
+				// durable lanes stay out, sibling run branches do not.
 				dir := filepath.Dir(filepath.FromSlash(br))
 				refsDir, logsDir = filepath.Join(refsDir, dir), filepath.Join(logsDir, dir)
 			}

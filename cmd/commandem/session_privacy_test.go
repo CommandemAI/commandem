@@ -1,7 +1,10 @@
 package main
 
 import (
+	"os"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 )
@@ -58,5 +61,102 @@ func TestStricterPrivacy(t *testing.T) {
 		if got := agents.StricterPrivacy(c[0], c[1]); got != c[2] {
 			t.Errorf("Stricter(%q,%q)=%q want %q", c[0], c[1], got, c[2])
 		}
+	}
+}
+
+// Re-check item 9: ask --worktree and legacy approve must fail like the other
+// callers when a nested repository was not captured, keep the worktree, and not
+// print "agent made no changes".
+func nestedRepoClaude(t *testing.T) {
+	t.Helper()
+	bin := os.Getenv("COMMANDEM_CLAUDE_BIN")
+	script := "#!/bin/sh\nmkdir -p pkg && cd pkg && git init -q && git -c user.name=a -c user.email=a@a commit -q --allow-empty -m inner && echo work > w.txt && cd ..\n" +
+		"echo ok > ok.txt\n" +
+		"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"session_id\":\"s1\",\"total_cost_usd\":0.01}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAskWorktreeFailsAndKeepsTheWorktreeWhenANestedRepoIsNotCaptured(t *testing.T) {
+	approveFixture(t)
+	nestedRepoClaude(t)
+	code, out := execVerb(t, "ask", "--mode", "acceptEdits", "--worktree", "--force", "role-fixture", "do it")
+	if code == 0 || !strings.Contains(out, "not captured") {
+		t.Fatalf("code=%d out=%s", code, out)
+	}
+	if strings.Contains(out, "made no changes") || strings.Contains(out, "discarded worktree") {
+		t.Fatalf("a failed run must not say it made no changes: %s", out)
+	}
+	store, _ := agents.LoadStore()
+	if st := store.Get("role-fixture"); st == nil || st.Phase != agents.Failed {
+		t.Fatalf("the task must be recorded Failed, got %+v", st)
+	}
+}
+
+func TestLegacyApproveFailsWhenANestedRepoIsNotCaptured(t *testing.T) {
+	approveFixture(t)
+	nestedRepoClaude(t)
+	store, _ := agents.LoadStore()
+	if err := store.Set(&agents.State{Agent: "claude", Project: "role-fixture", Task: "t", Plan: "p", Phase: agents.Planned, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	code, out := execVerb(t, "approve", "--force", "role-fixture")
+	if code == 0 || !strings.Contains(out, "not captured") {
+		t.Fatalf("code=%d out=%s", code, out)
+	}
+	if strings.Contains(out, "made no changes") {
+		t.Fatalf("a failed run must not say it made no changes: %s", out)
+	}
+	if st := func() *agents.State { s2, _ := agents.LoadStore(); return s2.Get("role-fixture") }(); st == nil || st.Phase != agents.Failed {
+		t.Fatalf("the task must be recorded Failed, got %+v", st)
+	}
+}
+
+// Re-check item 10: a standard tab written AFTER an incognito one must not
+// launder it. Without a known session the strictest recorded privacy wins;
+// with a known session that session's own privacy is used.
+func TestSessionPrivacyIsTheStrictestNotTheNewest(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "")
+	t.Setenv("COMMANDEM_CHAT_INCOGNITO", "")
+	registerHandoffProject(t, "Origin")
+	registerHandoffProject(t, "Target")
+	st, _ := agents.LoadStore()
+	_ = st.SetLastChatSessionPrivacy("Origin", "s-incog", agents.PrivacyIncognito)
+	time.Sleep(10 * time.Millisecond)
+	_ = st.SetLastChatSessionPrivacy("Origin#agent:codex", "s-std", agents.PrivacyStandard)
+
+	if got := st.InheritedPrivacy("Origin", ""); got != agents.PrivacyIncognito {
+		t.Fatalf("no known session: strictest wins, got %q", got)
+	}
+	if got := st.InheritedPrivacy("Origin", "s-std"); got != agents.PrivacyStandard {
+		t.Fatalf("a known standard session keeps its own privacy, got %q", got)
+	}
+	if got := st.InheritedPrivacy("Origin", "s-incog"); got != agents.PrivacyIncognito {
+		t.Fatalf("a known incognito session, got %q", got)
+	}
+	if got := st.InheritedPrivacy("Origin", "never-recorded"); got != agents.PrivacyIncognito {
+		t.Fatalf("an unrecorded session falls back to the strictest, got %q", got)
+	}
+	if code, out := execVerb(t, "handoff", "--from", "Origin", "Target", "Do", "it"); code != 0 {
+		t.Fatalf("handoff %d: %s", code, out)
+	}
+	if got := stagedRunFor(t, "Target").Privacy; got != agents.PrivacyIncognito {
+		t.Fatalf("handoff run privacy = %q, want incognito (the newer standard tab must not launder it)", got)
+	}
+}
+
+func TestRenameCarriesRecordedSessionPrivacy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "")
+	st, _ := agents.LoadStore()
+	_ = st.SetLastChatSessionPrivacy("OldName", "s1", agents.PrivacyIncognito)
+	if err := st.CopyChatPrivacy("OldName", "NewName"); err != nil {
+		t.Fatal(err)
+	}
+	st2, _ := agents.LoadStore()
+	if got := st2.InheritedPrivacy("NewName", "s1"); got != agents.PrivacyIncognito {
+		t.Fatalf("a renamed project forgot its incognito session: %q", got)
 	}
 }
