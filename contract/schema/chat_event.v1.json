@@ -435,6 +435,44 @@
       ],
       "type": "object"
     },
+    "privacy_label": {
+      "properties": {
+        "authorship": {
+          "type": "string"
+        },
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "covered": {
+          "type": "boolean"
+        },
+        "inserted_content": {
+          "type": "boolean"
+        },
+        "message_id": {
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "rule_source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorship",
+        "categories",
+        "rule_id",
+        "rule_source"
+      ],
+      "type": "object"
+    },
     "privacy_override": {
       "properties": {
         "classification": {
