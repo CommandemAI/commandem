@@ -111,6 +111,10 @@ func TestWorkbenchTakeE2E(t *testing.T) {
 		t.Fatalf("slot is not a worktree: %v", err)
 	}
 	_ = repo
+	// The first slot stays reserved for its taker until released.
+	if _, e, rc := c.run("workbench", "take", "--release", "claude-1", "poolrepo"); rc != 0 {
+		t.Fatalf("release: %d %s", rc, e)
+	}
 	jout, _, code := c.run("workbench", "take", "claude", "poolrepo", "--json")
 	if code != 0 || !strings.Contains(jout, `"agent": "claude-1"`) || !strings.Contains(jout, `"created": false`) {
 		t.Fatalf("second take should reuse: %d %s", code, jout)

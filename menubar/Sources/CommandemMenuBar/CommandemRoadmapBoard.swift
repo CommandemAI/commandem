@@ -236,6 +236,9 @@ enum CommandemRoadmapBoard {
         let missions: [Mission]
         let campaigns: [Campaign]
         var sourceErrors: [String: String] = [:]
+        /// The payload came from a non-zero exit: some source could not be read,
+        /// so this may not be the whole roadmap (audit P3).
+        var partial = false
     }
 
     struct PlanCommitment: Decodable, Hashable {
@@ -749,8 +752,15 @@ enum CommandemRoadmapBoard {
 
     static func loadSnapshotIfAvailable(commandemPath: String?) async -> Snapshot? {
         let r = await FleetRoadmapRead.capture(commandemPath: commandemPath, board: true)
-        guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
-        return decodeSnapshotForTest(data)
+        // `roadmap --board --json` exits 1 when ANY one project's manifest cannot
+        // be read, yet still prints the full valid payload (design-review 13
+        // section 3). A decodable payload is data whatever the exit code; only
+        // "nothing decodable" is a failed read. The skipped project is reported
+        // through Plan's `source_errors` (the quiet footer line).
+        guard let data = r.output.data(using: .utf8), !data.isEmpty,
+              var snap = decodeSnapshotForTest(data) else { return nil }
+        snap.partial = !r.ok
+        return snap
     }
 
     // Exposed for tests: decode the same Envelope loadSnapshotIfAvailable

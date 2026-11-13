@@ -361,3 +361,38 @@ func TestOperationVerdictDeriveAllScansLandOnceColdAndNeverWhenWarm(t *testing.T
 		t.Fatalf("warm cached batch added Land scans: total=%d, want one", calls)
 	}
 }
+
+// Owner decision: a check that passed but nobody approved never reads
+// verified. It reads unverified with the gate as source and a stated reason;
+// integrity_warning stays for refused, tampered and could-not-run verdicts.
+func TestOperationVerdictOutcomeTrust(t *testing.T) {
+	cases := []struct {
+		name, reason, trust, source string
+	}{
+		{"passed_unapproved reads unverified from the gate",
+			"passed_unapproved: passed a check nobody approved (verifier outcome: passed_unapproved)", TrustUnverified, SourceGate},
+		{"approved and passed reads verified",
+			"verified: an approved check passed (verifier outcome: verified)", TrustVerified, SourceGate},
+		{"tampered stays an integrity warning",
+			"branch_gate_tampered: check files changed (verifier outcome: tampered)", TrustIntegrityWarning, SourceNone},
+		{"could not run stays an integrity warning",
+			"branch_gate_infrastructure-error: tool missing (verifier outcome: could_not_run)", TrustIntegrityWarning, SourceNone},
+		{"not discriminating stays an integrity warning",
+			"vacuous_gate: bare artifact (verifier outcome: not_discriminating)", TrustIntegrityWarning, SourceNone},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			item := fixtureOperationVerdict(t, "m-00000001")
+			item.Verdict.Reason = c.reason
+			got := Derive(operationInput(item))
+			if got.Trust != c.trust || got.Source != c.source {
+				t.Fatalf("trust/source = %s/%s, want %s/%s: %+v", got.Trust, got.Source, c.trust, c.source, got)
+			}
+			if c.trust == TrustUnverified {
+				if got.Step != StepVerify || !strings.Contains(strings.Join(got.Reasons, "|"), "passed a check nobody approved") {
+					t.Fatalf("unapproved reason or step missing: %+v", got)
+				}
+			}
+		})
+	}
+}
