@@ -125,6 +125,7 @@ func museCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, error) {
 	cmd := exec.CommandContext(ctx, bin, museArgs(opts)...)
 	cmd.Dir = opts.WorkingDir
 	cmd.Env = childenv.WithoutServerTokens(os.Environ())
+	applyRunID(cmd, ctx)
 	return cmd, nil
 }
 

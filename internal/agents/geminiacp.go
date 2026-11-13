@@ -121,6 +121,7 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 		"HTTPS_PROXY="+px, "HTTP_PROXY="+px, "ALL_PROXY="+px,
 		"https_proxy="+px, "http_proxy="+px, "all_proxy="+px,
 		"NO_PROXY=", "no_proxy=")
+	applyRunID(cmd, ctx)
 	return cmd, func() {
 		_ = proxy.Close()
 		if authOverrideDir != "" {

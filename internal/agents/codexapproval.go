@@ -139,6 +139,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	tlog("entered runCodexApprovalTurn")
 	cmd := codexbin.CommandAt(ctx, opts.AgentHome, "app-server", "--listen", "stdio://")
 	cmd.Dir = opts.WorkingDir
+	applyRunID(cmd, ctx)
 	reapProcessGroup(cmd)
 	var stderr codexStderr
 	cmd.Stderr = &stderr

@@ -87,6 +87,7 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	cmd := exec.CommandContext(ctx, bin, "--sandbox", grokSandboxProfile, "agent", "--no-leader", "stdio")
 	cmd.Env = env
 	cmd.Dir = opts.WorkingDir
+	applyRunID(cmd, ctx)
 	return cmd, func() {}, nil
 }
 

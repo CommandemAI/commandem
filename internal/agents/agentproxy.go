@@ -1028,6 +1028,7 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 // hook + extra env vars onto an otherwise ordinary antigravityAgent command --
 // can reuse the exact same streaming/error semantics instead of forking them.
 func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, resumeID string, emit func(ChatEvent)) (string, error) {
+	applyRunID(cmd, ctx) // codex exec, gemini headless, goose, antigravity, local and provider turns all spawn here
 	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
