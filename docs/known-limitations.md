@@ -172,6 +172,7 @@ miss.
   enrolled (`commandem cap touchid`), phase 1 IS a real boundary against a
   confused/opportunistic agent -- see the committee-audit findings under
   "Agent runtime" in CLAUDE.md.
+- **Run capture.** On macOS a run's files are captured by a confined step that can write only its own scratch directory and has no network, and imported as checked data. The capture starts from a copy of the run worktree's own index and then runs `git add -A` with your configuration, so for every repository shape in the differential test table (internal/runcapture/differential_test.go: filters, ignores, line endings, case and unicode names, modes, symlinks, sparse checkouts, skip-worktree and assume-unchanged entries, files the agent staged, unstaged or committed, submodules) the tree it commits equals the tree your own `git add -A && git commit` produces in that worktree, or the capture is refused with a reason. Not covered by the table: the real git-crypt (a shape with a `tr` filter stands in for it), `core.worktree`, and paths longer than the operating system allows; the 200 MB and 300 MB file rows run only with `COMMANDEM_CAPTURE_BIG=1`. The differences left are these. A submodule that moved to another commit keeps the base's commit in the capture; its path is recorded as not captured, the run reads Failed with a plain message and its worktree is kept (no distinct "done with content not captured" state exists yet). Edits inside a submodule and nested repositories are listed in Debrief and not imported. There is no fallback: if the capture cannot use the run worktree's own index exactly as your git would (missing, unreadable, a symlink, a split index whose shared part is missing, or one git cannot parse), it refuses with a plain reason and keeps the worktree; for a missing index your own git would succeed, so the reason says to run `git reset` in the worktree or commit it yourself. Of the run worktree's own `config.worktree` (read only when the shared config sets `extensions.worktreeConfig`, as git does) only these keys are read, as data: `core.ignorecase`, `core.precomposeunicode`, `core.symlinks`, `core.filemode`, `core.trustctime`, `core.autocrlf`, `core.safecrlf`, `core.eol`, `core.checkstat`, `core.whitespace`, `core.sparseCheckout`, `core.sparseCheckoutCone` and `index.sparse` (booleans and small enums only); settings that cannot change the tree `git add -A` produces (identity, `core.untrackedCache`, `core.fsmonitor`, `gc.*`, `maintenance.*`, `branch.*`, `remote.*`, `advice.*`, `color.*` and similar bookkeeping) are accepted and carry nothing (an fsmonitor program is never enabled); any other key in it, in particular anything that can name a program or change the tree (`core.hooksPath`, `filter.*`, `diff.*`, `merge.*`, `core.attributesFile`, `core.excludesFile`, `core.worktree`, `include`/`includeIf`, `alias.*`, `credential.*`), refuses the capture ("the run changed worktree git settings Commandem does not carry"). The listing of the index snapshot reads the primary's objects and the scratch objects as read-only alternates, so in a sparse-index repository a process that outlived a step could alter a scratch object the listing reads; that is limited to what it could already shape through the add step, and the capture then fails or disagrees with the claimed tree. A path outside the sparse-checkout definition that the run wrote is recorded as not captured (your own git add skips it too) and the run is failed-for-review. A clean filter that cannot run inside the confinement (it needs your home directory, a key under a protected location such as `~/.gnupg`, or a program under `~/bin`) refuses the capture, even if it is not marked `required` in your configuration, rather than storing the file unfiltered. The captured tree is the run's index plus `git add -A`, not the files on disk: a file the run marked assume-unchanged or skip-worktree, or an equal-size edit with a restored modification time, is not captured (your own git skips these too). The capture is always one single-parent commit, even mid-merge. Review the branch diff, not the worktree. Paths the run marked that way, which your own index did not, are listed as review caveats in Debrief. A pack over 256 MB (`MaxPackBytes`) refuses the capture. Your filters, ignore rules and case settings are read from your own git configuration by Commandem, never from a file in the run tree, and a `filter` attribute with no driver there refuses the capture and names the filter. The confined step can read anything you can read except a named list of locations: ssh, aws, azure, gcloud, gh, anthropic, codex, claude (including `~/.claude.json`), gemini, antigravity and cursor credentials; huggingface tokens; keychains, gnupg, netrc, docker, kube, npm and pypi credentials; shell and tool histories; the profiles of Chrome, Chromium, Firefox, Safari, Arc, Brave, Edge and Vivaldi; Cookies, Mail and Messages; Commandem's own support directory (except the scratch directory of the capture); and `.env*` files in the repository's primary checkout. The `.env*` denial looks three directory levels deep, skips `node_modules`, `vendor`, `.venv` and `target`, and applies only when the repository's common directory is named `.git`; a run worktree inside the primary checkout keeps its own `.env*` files readable. That list is a deny list, not an allowlist: a readable file it does not name can still be placed into a run's branch by a hostile run, so review a run branch before pushing it. A repository or worktree that lives under one of those locations fails the capture with a message naming the path. A process that starts a new session can outlive a step (a process-group kill does not reach it); it cannot change the result, because the tip is verified against an index snapshot copied out when the add step exits, and any difference refuses the capture. Agent commits are kept as history only when the run has a start time and no other ref, other worktree HEAD or reflog ever held them; a resumed run is always squashed to one commit on the base. Run records from before the repository anchor was recorded resume unverified. Not covered: Commandem's own git reads of a run tree or workbench during and after a run (Diff, status, health, review, handoff, workbench list and land, and the app's git calls) still run unconfined; an unsandboxed engine; the verify gate; durable workbenches; anything you build or check out from the branch. On Linux and Windows the capture is refused. `COMMANDEM_UNCONFINED_CAPTURE=1` lets the owner capture as themselves where no sandbox exists; every use prints a warning, and a run created under it records `unconfined_capture`.
 - **A codex run in a linked worktree can still repoint other branches, and
   the sandbox was only verified with `codex sandbox`, not a real run.**
   Real codex 0.167.0 under `workspace-write` left /tmp and $TMPDIR writable
@@ -182,12 +183,41 @@ miss.
   its reflog. Measured with `codex sandbox` (TestCodexSandboxConfinement):
   /tmp, $TMPDIR, other worktrees' files and gitdirs, and the primary's
   .git/config and .git/hooks are DENIED; the workspace, its own gitdir and a
-  `git commit` work. STILL OPEN: (1) refs/heads and the object store stay
-  writable because a commit needs them, so a codex run can move another
-  branch's ref (e.g. main) or add objects; git cannot be given a single-ref
-  grant because it creates `<ref>.lock` beside the ref. A run in the PRIMARY
-  checkout (not a worktree) is unchanged: its `.git` is inside the workspace.
-  (2) A path outside both $TMPDIR and /tmp that the user can write (for
+  `git commit` work. PARTLY CLOSED 2026-11-12 (audits C1, H1 and the second audit S1 to S4); read
+  this paragraph before claiming a boundary. A throwaway run branch is now
+  `polaris/<name>/work` and a codex run on it is granted only
+  `refs/heads/polaris/<name>/` (git's `<ref>.lock` lands inside that
+  directory, so a directory grant works where a single-ref grant cannot);
+  `codex sandbox` shows main and sibling refs denied there
+  (TestCodexSandboxRunBranchCannotMoveOtherRefs). The grant is derived from the
+  gitdir, common dir and branch RECORDED at worktree creation (process memory,
+  not files the run can write), and a turn refuses to start in a worktree whose
+  plumbing drifted. The capture of a run tree is described in the
+  "Run capture" entry above (docs/architecture/17-run-capture-boundary-spec.md);
+  what is left here is the codex grant. `internal/safegit` still verifies a
+  recorded tree (pointer file, commondir, HEAD, sha256 of the gitdir's config,
+  config.worktree and info/attributes) and an AST test, TestNoRawGitOnRunTrees,
+  lists the known remaining owner-read sites (sources/git, hooks.go,
+  missionstep/land.go, debrief/gitcli.go, swarmmerge). For an UNSANDBOXED engine (claude without `--sandbox`) the
+  deny list is the boundary. An UNRECORDED linked tree is checked only for the
+  commondir shape and gitdir back-link. The codex grant includes the shared
+  object store (a per-run object directory is the follow-up, not built). The
+  `--verify` gate still runs agent-written code OUTSIDE the sandbox. STILL OPEN: (1) a codex run on a
+  durable lane branch (`agent/<name>`) still gets all of refs/heads and the
+  object store, so it can move another branch's ref. For every worktree run,
+  whatever the engine, `worktree.Commit` compares ALL other refs
+  (heads, tags, replace, stash, notes) with a creation snapshot; other refs that changed are recorded for Debrief only; nothing is restored and the run does not fail.
+  Moves into a commit that another existing ref already contains (a lane
+  landing) are not flagged; sibling `polaris/*` run branches and
+  refs/remotes are excluded (a fan-out in one repo and `git fetch` move them
+  legitimately), so a run can still repoint a sibling run branch. A run in the
+  PRIMARY checkout (not a worktree) is unchanged and has no post-run
+  verification. (1b) The `--verify` gate and any test the run adds execute
+  agent-written code with the owner's environment OUTSIDE the sandbox
+  (cmd/commandem/gatecmd.go), and `--verify` is required for non-claude
+  engines, so for a gated run the kernel sandbox bounds the agent's own tools
+  only, not its tests. Wrapping the gate in the same seatbelt profile is not
+  done. The persona fixes are partial: a declared `url` MCP server is started even if it was never in the owner's ambient config (the project persona file is agent-writable; gating on the ambient config is not built), gemini's MCP name limit still applies only when the persona also limits tools, and a deleted project persona file is refused only after that slug resolved from the project once on this machine. (2) A path outside both $TMPDIR and /tmp that the user can write (for
   example the home directory) is NOT excluded by these keys: workspace-write
   still blocks it only because codex roots writes at the workspace plus the
   roots above; the `codex sandbox` run showed home paths denied, but a real
