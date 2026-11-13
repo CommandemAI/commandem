@@ -1,0 +1,334 @@
+# Testing: e2e, snapshots, live-snapshots, soak
+
+> Moved verbatim from the root CLAUDE.md (original line ranges: 4542,4870). Unedited; see STALE.md.
+
+## How the app is tested end-to-end (`test/e2e`)
+
+The unit tests cover the internal LOGIC; they do NOT prove the shipped
+binary actually parses a flag, resolves a project, formats output, and
+exits correctly. That gap is closed by **`test/e2e`** (`make e2e`, also
+part of `go test ./...` so the pre-PUSH hook stage runs it -- the full test
+suite gates pushes, not commits, since the 2026-08 hooks audit moved it to
+shrink the parallel-session stash race): a blackbox harness that
+**builds the real `commandem` binary once** (TestMain) and drives actual
+`commandem <verb>` invocations, asserting on stdout/stderr/exit code.
+
+Doctrine for it, so it stays trustworthy:
+
+- **Hermetic by construction.** Every case runs in its OWN temp `HOME`
+  with a deliberately MINIMAL env (`HOME` + `PATH` only -- no `POLARIS_*`
+  / API keys leak in), so the support dir (registry, state), `~/.claude`
+  sessions, and `triggers.toml` are isolated and provider availability /
+  embed config are deterministic. A test can never see or mutate your
+  real commandem state, and `route` deterministically picks claude (the
+  only PATH-available provider in that env) with NO tokens spent.
+- **Real fixtures, real verbs.** Helpers build a git repo + `commandem.toml`
+  and register it via the actual `commandem add`, and seed synthetic
+  `~/.claude` transcripts (encoded dir + jsonl) so `trace`/`import`/
+  `sessions` have genuine data. The checks exercise the new feature
+  surface (add/projects/status/recipe/route/context/trace/import/
+  triggers/orchestrate) plus exit-code contracts (unknown verb -> 2,
+  one-task `orchestrate` -> 2).
+- **It earns its place: it caught a real thing on first run.** The
+  `triggers` preview fetches a snapshot, so it errors on an EMPTY
+  registry exactly like `status` does -- the harness surfaced that the
+  preview path shares the no-project-source contract (the test now seeds
+  a project, the realistic path). That class of wiring fact is invisible
+  to a unit test.
+- **Adding a case is the norm, not an afterthought.** A new verb gets an
+  e2e check alongside its unit tests; "it compiles + the logic test
+  passes" is explicitly NOT sufficient evidence the verb works. Keep the
+  harness fast (the binary build is `go test`-cached; reuse it across
+  cases) and hermetic (never reach the network or osascript).
+
+## How the app is tested visually (`make snapshots`)
+
+The unit + e2e harnesses prove the LOGIC and the CLI contract; they say
+nothing about whether the menubar app actually *looks* right. That gap is
+closed by the **visual snapshot harness** -- a standing testing convention,
+not a one-off tool -- alongside the unit and e2e layers.
+
+`menubar/Sources/CommandemMenuBar/Snapshot.swift` renders every significant
+view (25 today: overview, detail, palette, sidebar, search, files, diff,
+agents, monitor, terminal, roadmap, source editor, the light/accent theme,
+...) into an OFF-SCREEN `NSHostingView` and writes each to a PNG. It runs
+when `POLARIS_SNAPSHOT=<dir>` is set: the app renders the set and exits
+without ever opening or activating a window (the `.accessory` +
+snapshot-guard path -- this is also why a stray snapshot run must never
+steal focus; that regression already bit once and is guarded in
+`PolarisApp`/`LaunchWindowOpener`/`GlobalHotKey`).
+
+Run it with **`make snapshots`** (builds debug, renders to
+`menubar/.snapshots/`, hang-bounded). Doctrine, so it stays trustworthy and
+useful:
+
+- **A new or restyled view gets a snapshot case.** Add it to
+  `Snapshot.renderAll` with realistic fixture data (`Snapshot.fixtureModel`),
+  the same way a new verb gets an e2e case. "It compiles" is NOT evidence a
+  view looks right.
+- **Eyeball the renders before shipping a UI change.** `make snapshots`
+  then look at the PNGs (diff against a prior run if you kept one). This is
+  how a visual regression is caught locally rather than after install. It is
+  also the grounding surface for an AI design pass -- an agent reads the
+  PNGs and proposes concrete fixes against real pixels, not guesses.
+- **Dev-only, macOS-only, deliberately NOT in `go test`.** Rendering needs a
+  Mac + a GUI toolkit + a debug app build, so it's a `make` target a human
+  (or an agent) runs, not part of the hermetic Go/Swift unit suites. Keep
+  the harness itself hermetic otherwise: fixture data only, no network, no
+  real registry, no focus steal.
+
+## How the ASSEMBLED window is tested visually (`make live-snapshots`)
+
+The off-screen harness above has one STRUCTURAL blind spot, and it is
+exactly where every unverified UI regression has shipped: it renders each
+view as a standalone off-screen `NSHostingView`, which CANNOT render the
+composed window -- `NavigationSplitView` assertion-fails under a borderless
+off-screen host (see the `03-detail` note in `Snapshot.swift`). So the
+sidebar+detail SPLIT, the super-pane OVERLAYS (home / Settings), `Form`
+scroll/tab behavior, and any LIVE render-storm are all invisible to it.
+Those are precisely the surfaces where "it compiles + looks right in code"
+kept being wrong (the Settings tab filter that shipped broken; the theme
+being hard to reach). **The lesson, written after that pattern repeated:
+static reasoning is least trustworthy on the assembled, layer-hosted,
+runtime-driven window -- so verify it with a real one, don't ship on faith.**
+
+`menubar/Sources/CommandemMenuBar/LiveSnapshot.swift` closes it. Gated by
+`COMMANDEM_LIVE_SNAPSHOT=<dir>`, the app launches NORMALLY (real window on
+screen, real registry data -- it is NOT `isSnapshotting`, and it bypasses
+BOTH singleton locks so it runs alongside a live `Commandem.app`; `NSApp.windows`
+is per-process, so it captures its OWN window), the window's `onAppear` calls
+`LiveSnapshot.run`, which SCRIPTS the window through states (select a project;
+open Settings and cycle each tab via the persisted `commandem.settingsTab`
+key; ...), captures each, and quits. Run with **`make live-snapshots`**
+(debug build, briefly opens a window, self-quits, writes to
+`menubar/.live-snapshots/`).
+
+Two capture paths, tried best-first on EVERY capture, no opt-in required:
+(1) `CGWindowListCreateImage` of the window -- the fully-COMPOSITED window
+including the layer-hosted sidebar and any other Core-Animation-hosted
+SwiftUI surface, needing the Screen Recording permission; absent it, the
+call silently returns a blank/nil image rather than prompting, so trying
+it unconditionally never triggers TCC's consent dialog -- (2) `cacheDisplay`
+on the content view -- no permission, renders the laid-out hierarchy, but
+cannot composite CA-hosted content (the `NavigationSplitView` sidebar
+column, and apparently more, see the OPEN FOLLOW-UP note below) and comes
+out BLANK there (its table layer isn't traversed).
+
+**CORRECTED 2026-10-21 (Mission m-59b6972f, coordinator finding):** this
+section used to say the harness "auto-selects: composite when permitted,
+else the reliable cacheDisplay floor" -- true of `WindowSelfCapture.
+captureLatest` (the separate diagnostics "capture window" route, which
+always tried the compositor first), but NOT true of `LiveSnapshot.capture`,
+the function this harness actually calls. It required an explicit
+`COMMANDEM_LIVE_COMPOSITE=1` opt-in before even ATTEMPTING the compositor
+path, so a bare `make live-snapshots` silently stayed on the `cacheDisplay`
+floor for every state -- even on a machine that already held the Screen
+Recording grant for the signed debug binary. The trigger: a night of lanes
+found Fleet panes rendering white with only colored text, the Agent
+Builder sheet measuring 0% opaque, and several other panes (chat document,
+project switcher, activity tabs) at only ~20-30% opaque, while an
+explicit `COMMANDEM_LIVE_COMPOSITE=1` run on the same machine produced
+complete, correct captures of the same states. The mechanism was the
+opt-in gate itself, not a wrong permission probe or a missing grant.
+`LiveSnapshot.capture` now tries the compositor FIRST on every call, with
+no opt-in or env var: it measures `WindowSelfCapture.opaqueSampleFraction`
+on whatever comes back and only falls back to `cacheDisplay` when that
+measurement is below `WindowSelfCapture.completenessFloor` (0.80). The
+blank-sidebar case from `cacheDisplay` alone is fine in isolation because
+the sidebar IS covered by the off-screen `07-sidebar` case -- the two
+harnesses are COMPLEMENTARY: off-screen = each pane's pixels; live = the
+assembly, the overlays, the tab filtering, and any active `RenderWatch`
+storm. (Its first real run immediately surfaced a live `ActivityEventRow`
+render storm the off-screen set could never show.)
+
+**Incompleteness is now LOUD, not something a human has to notice in a PNG
+viewer.** Every `capture()` call is recorded (name, source used, measured
+opaque fraction); at the end of the run `LiveSnapshot.run` prints a CAPTURE
+SUMMARY naming every state and flagging any below the completeness floor,
+and -- unless `COMMANDEM_LIVE_SNAPSHOT_ALLOW_INCOMPLETE=1` is set -- calls
+`exit(1)` when one exists. `make live-snapshots` captures the app's own
+stdout/stderr to `<dir>/live-snapshots.log`, greps the CAPTURE SUMMARY +
+INCOMPLETE/FAILING lines to the terminal, and propagates that exit code as
+its own, so a regression to the cacheDisplay-only floor (a dropped Screen
+Recording grant after a rebuild with no persistent signing identity, say)
+fails the `make` target instead of shipping an unverified claim that the
+assembled window was checked.
+
+Doctrine: a change to WINDOW-LEVEL structure (the split, an overlay/super-pane,
+Settings tab filtering, themed chrome) gets driven + eyeballed here before
+shipping -- "the off-screen snapshot looks right" is NOT evidence the assembled
+window does. Add a scripted state to `LiveSnapshot.run` the same way a new pane
+gets an off-screen case. Dev-only, macOS-only, never in `go test`.
+
+**A SHEET STACKED ON A SHEET needs a window-identity fix, and its content can
+still be unfaithful under the `cacheDisplay` floor for a THIRD, separate
+reason (Mission m-59b6972f).** Two lanes found the Agent Builder sheet
+(Profiles -> Personas -> Agent Builder, a `.sheet()` presented from inside
+another `.sheet()`'s content) captured mostly blank. Investigated with
+`logWindowDiagnostics`/`logAllWindows` (dump every `NSApp.windows` entry's
+class/frame/`isSheet`/`sheetParent`/`appearance`/`effectiveAppearance` and
+its content view's `needsLayout`/subtree, right before capture) and
+`WindowSelfCapture.opaqueSampleFraction` (the existing popover completeness
+gate, reused as a measurement). Three convicted/ruled-out mechanisms, all now
+handled in `LiveSnapshot.cacheDisplayCorrectly` + `LiveSnapshot.capture`:
+
+1. **WRONG WINDOW (the actual original bug).** AppKit genuinely supports a
+   sheet attached to a sheet (`window.sheetParent` chains two levels deep,
+   confirmed live: a `SheetPresentationWindow` whose own `sheetParent` is
+   another `SheetPresentationWindow`), but the old capture logic broke on the
+   FIRST non-main window it found -- the OUTER Profiles sheet, which becomes
+   key within ~0.3s, well before the INNER Agent Builder sheet (opened from
+   an async `model.reload` inside the pane's own `.task`) ever presents. Fix:
+   poll for the non-main window COUNT to reach 2, not just >0, before
+   capturing (see the "AGENT BUILDER sheet" block in `LiveSnapshot.run`).
+2. **LAYOUT TIMING (CONVICTED).** `cacheDisplay` does not itself trigger
+   `-layout`; the newly-presented sheet's content view logged
+   `needsLayout=true` at the exact moment of the old capture. Fix:
+   `view.layoutSubtreeIfNeeded()` before `cacheDisplay`.
+3. **CA COMPOSITING (CONVICTED as the Agent Builder sheet's remaining,
+   UNFIXABLE-without-Screen-Recording cause).** Even with the window-identity
+   and layout fixes both applied (`needsLayout == false` at capture time),
+   `live-10-agent-builder.png` measured an `opaqueSampleFraction` of **0.0**
+   -- `cacheDisplay` wrote an almost entirely TRANSPARENT bitmap, because the
+   sheet's content is heavily Core-Animation-hosted SwiftUI (a template
+   gallery grid, a `DiffDoc` compile preview) that the no-permission
+   `cacheDisplay` path cannot composite at all -- the exact limitation this
+   file's own header comment already named before either fix above existed.
+   A transparent region renders as a plain, misleading WHITE field in an
+   image viewer rather than visibly "missing", which is why it read as
+   "blank" rather than "obviously broken". `LiveSnapshot.capture` measures
+   this on every cacheDisplay-path write and LOGS it loudly. **There is no
+   code fix for `cacheDisplay` itself**: a faithful capture of this specific
+   sheet needs either the compositor path (`CGWindowListCreateImage`) or
+   the Screen Recording permission grant it requires -- neither obtainable
+   in a headless/CI-style run. CORRECTED 2026-10-21: `capture()` now tries
+   the compositor path FIRST, automatically, on every call, so on a
+   machine that already holds the grant (as this project's dev machine
+   does, per signing-identity.sh's persistent identity) this sheet is
+   captured faithfully with no manual flag or re-run. Reaching the
+   cacheDisplay fallback with a sub-floor fraction logged is itself the
+   signal that the grant is missing on THAT machine, not a code bug to
+   re-chase.
+
+An APPEARANCE-resolution mechanism (`cacheDisplay` resolving dynamic
+system/theme colors against whatever `NSAppearance` is ambient rather than
+the captured window's own -- the same "must not depend on ambient Aqua"
+class `ChromePalette.resolve` already guards for layer colors) was
+hardened defensively in the same helper after a DIFFERENT lane (Swarms)
+reported a white-background-with-only-hardcoded-colors symptom on
+`live-11`/`live-12`; it is cheap insurance (`NSAppearance.
+performAsCurrentDrawingAppearance` around the `cacheDisplay` call) but was
+NOT independently reproduced against the Agent Builder sheet -- that
+sheet's own window already reported `effectiveAppearance ==
+NSAppearanceNameDarkAqua` correctly even without the guard.
+
+**RESOLVED 2026-10-21 (Mission m-59b6972f) -- the OPEN FOLLOW-UP above was
+the same opt-in-gate mechanism, at wider scope, not a new AppKit bug.**
+Once `LiveSnapshot.capture` started trying the compositor path FIRST on
+every call (no opt-in), a verification run with NO env var set
+(`LIVEDIR=/tmp/livecomposite-live make live-snapshots`) captured all 24
+scripted states -- including every one named above
+(`live-07-chat-document`, `live-08-project-switcher`, the
+`live-01c-activity-*` set) plus `live-10-agent-builder` and
+`live-11-fleet-overview` -- at a measured 100% opaque fraction via the
+`composited` source, confirmed by eye against the PNGs. So the ~20-30%
+cacheDisplay fractions previously logged for these "should be ordinary
+AppKit" panes were real measurements of a real gap, just not a NEW
+mechanism: they were cacheDisplay's documented inability to composite
+CA-hosted content, hit far more often than the single sidebar column
+because `LiveSnapshot.capture` was defaulting to the cacheDisplay-only
+path for every state, every run, until this fix. Re-open this only if a
+future `make live-snapshots` CAPTURE SUMMARY reports an INCOMPLETE state
+again -- the log will name the source used (`composited` vs
+`cacheDisplay`) and the exact fraction for that state.
+
+## How the app is tested under interaction (`make soak`)
+
+The third harness, and for UI-PERF changes the REQUIRED bar. Born 2026-08-09,
+when three typing-driven freezes shipped in one day past unit suites, both
+visual harnesses, AND a 60-second idle RenderWatch tail -- because **idle-clean
+is structurally not evidence for classes that only fire while the user TYPES
+across live chats**. The owner had been the stress harness; this replaces them.
+
+`LiveSoak.swift` (COMMANDEM_SOAK=1, wrapped by `make soak`): launches the real
+app beside any running one (singleton bypassed), pointed at a THROWAWAY support
+dir via COMMANDEM_SUPPORT_DIR -- so the live app's own render_storms.log lines
+can never fail or mask a soak, and soak writes touch no real state. It then
+selects three real projects, pins a second pane, and for COMMANDEM_SOAK_SECONDS
+(default 90) TYPES into the composer through real AppKit key events
+(`window.sendEvent` -> the composer NSTextView -- no Accessibility permission
+needed, unlike CGEvent posting) at ~8-12 chars/s with bursts, while the
+non-visible projects' chats receive synthesized message appends (the
+multi-live-chat churn) and the selection rotates every ~15s.
+
+PASS/FAIL is deterministic and reuses the shipped instrumentation: ANY new
+STALL/HANG/STORM line in the (isolated) render_storms.log, or any new
+hang_samples/ file, fails the run and prints the offenders. A pass REQUIRES
+the explicit PASS line -- an early exit 0 is not evidence (the first-ever run
+was exactly that: a missed singleton carve-out exited 0 before soaking, which
+the Makefile now refuses to count).
+
+Honesty about coverage: sessions are NEVER spawned (CommandemChat.start is a
+no-op under soak -- zero cloud spend), so the claude proxy pipe, refusal, and
+stream-error paths stay uncovered here; churn approximates streaming by
+appending whole messages at flush-ish cadence. Transcript preloads are real.
+It earned its keep on its FIRST honest run: 75s of typing reproduced the field
+freeze as two 5.5s HANGs in pane=detail:Diff with auto-captured samples naming
+the exact recursion (CoreText typesetting under nested flex frames), on a build
+where 60s of idle had been clean. Doctrine: **a UI-perf change ships only
+after `make soak` passes; the soak-caught sample, not intuition, names the
+next fix.** Dev-only, macOS-only, never in `go test`.
+
+**The load a harness OMITS is the class it cannot gate (2026-08-11).** The
+soak pinned a Diff pane from the start, and the detail:Diff wedge still went
+un-reproducible for two days -- because NOTHING EVER CHANGED under that pane.
+It mounted once and then cost nothing; a `sample` of a passing run contains no
+diff frames at all. The field composition is the opposite: an agent EDITS
+FILES CONTINUOUSLY while it streams, so the pane reloads every few seconds for
+the whole run. The soak now owns a git repo under the throwaway support dir
+(`LiveSoak.prepareWorkRepo`), injects it as a project, pins the second pane to
+it, and rewrites a file every `COMMANDEM_SOAK_EDIT_SECONDS` (3) -- real
+FSEvents, the real `refreshFromWatcher` coalescer, real `git diff`. The
+harness therefore takes ownership of `model.projects` (the real stream's
+snapshot assignment is skipped under soak, `LiveSoak.ownsProjects`) since it
+already synthesizes that churn itself. Two calibration facts, recorded because
+both were learned the wrong way first:
+
+- **A harness-owned fixture removes an AMBIENT dependency, which is where the
+  flakiness lived.** Before this, the pinned pane's content was whatever the
+  user's repos happened to be that day -- a loaded pane one day, an empty one
+  the next, from the identical command.
+- **Size the fixture ABOVE the field, on purpose, and say so.** A tree matching
+  a real dirty repo (measured: 142 KB / 3.3k diff lines) PASSES; ~3.7x that
+  wedges main for 5.5s and trips the 30s auto-restart. A gate calibrated to
+  exactly field conditions sits on its own threshold and is flaky by
+  construction. `COMMANDEM_SOAK_DIFF_FUNCS` tunes it back down for an A/B
+  against real scale.
+
+Also honest about what the gate is NOT: pre-fix it failed ~2 runs in 7 at the
+stress size, so a SINGLE pass has never been evidence and a single failure is
+not a regression. Run it 3+ times. For development, `sample`ing the soak
+process (a debug build names our own views, unlike the release app) and
+comparing MAIN-THREAD BUSY between two builds is the finer instrument -- the
+STALL tier posts one heartbeat per second, so it structurally under-samples
+sub-second wedges and cannot serve as a continuous measure.
+
+**A SOAK RATE MEASURED ON A BUSY MACHINE IS NOT EVIDENCE (2026-08-19).** An
+entire session of rates -- broken-vs-healthy arms, a field-scale arm, ~30
+reps -- was thrown away because the machine had been running a game at ~141%
+CPU (plus WindowServer ~47%) the whole time, so ambient load sat at 6-7 on 16
+cores with NOTHING running. This harness measures main-thread wedges, which is
+exactly what ambient load induces, so the arms were measuring the machine. The
+tell was never care; it was a CONTRADICTION -- a batch reported 8/8 FAIL while
+a hand-run rep of the identical command passed minutes later. Three rules came
+out of it, the first two now ENFORCED by `soak-preflight` (which refuses over
+35% load/core and names the top consumers, and refuses beside another
+CommandemMenuBar since $(SOAKDIR) is one fixed path the target wipes on entry):
+quiet the machine; never run two soaks at once; and INTERLEAVE arms rep-by-rep
+rather than batching them, because sequential batches let load drift map onto
+the arm boundary. What survived the retraction is the useful lesson about
+WHICH findings are load-proof: samples and counts (the AttributeGraph leaf
+profile, per-view eval counts, remount tallies) held up, while everything
+timing-derived did not.
+
+
