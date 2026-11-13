@@ -358,6 +358,12 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			xerr = fmt.Errorf("verify failed: %w: %s", err, output)
 		}
 	}
+	if wt != nil && xerr == nil {
+		if ierr := wt.CheckIntegrity(); ierr != nil {
+			gateFailureReason = "worktree-integrity"
+			xerr = fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
+		}
+	}
 	r.EndedAt = time.Now().UTC()
 	finishWorktree()
 	if xerr != nil {

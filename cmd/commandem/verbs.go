@@ -1958,6 +1958,9 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if wt != nil {
+		if ierr := wt.CheckIntegrity(); ierr != nil && runErr == nil {
+			runErr = fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
+		}
 		presentWorktree(wt, "commandem approve: "+shorten(st.Task, 50))
 	}
 	if runErr != nil {

@@ -947,6 +947,13 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		tokensCached = &v
 	}
 	actualModel := tokenTally.ActualModel()
+	// A run whose worktree plumbing or other refs were touched is FAILED with
+	// that reason, before the record is finished (audit C1/H1 follow-up).
+	if wt != nil {
+		if ierr := wt.CheckIntegrity(); ierr != nil {
+			out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
+		}
+	}
 	if rec != nil {
 		rec.Agent, rec.Model = failover.Agent, failover.Model
 		rec.InTokens, rec.OutTokens = tokensIn, tokensOut

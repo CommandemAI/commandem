@@ -1,0 +1,107 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
+
+// A run that tampers with its worktree's git plumbing must be recorded FAILED
+// with a plain reason by every caller family, never as done (audit C1 follow-up).
+const tamperScript = "#!/bin/sh\n" +
+	"gd=$(sed 's/^gitdir: //' .git)\n" +
+	"echo 'ref: refs/heads/somewhere-else' > \"$gd/HEAD\"\n" +
+	"echo changed > agent-output.txt\n" +
+	"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done AUTOPILOT_DONE\",\"session_id\":\"s1\",\"total_cost_usd\":0.01}'\n"
+
+func tamperingClaude(t *testing.T) {
+	t.Helper()
+	bin := os.Getenv("COMMANDEM_CLAUDE_BIN")
+	if err := os.WriteFile(bin, []byte(tamperScript), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func requireIntegrityFailure(t *testing.T, run *agents.AgentRun) {
+	t.Helper()
+	if run.Phase != agents.Failed || run.Reason != "worktree-integrity" ||
+		!strings.Contains(run.Err, "kept in") || !strings.Contains(run.Err, "nothing was merged") {
+		t.Fatalf("a tampered run must be failed with a plain reason: phase=%q reason=%q err=%q", run.Phase, run.Reason, run.Err)
+	}
+}
+
+func TestApproveRunTamperedWorktreeIsFailedNotDone(t *testing.T) {
+	approveFixture(t)
+	tamperingClaude(t)
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "integrity-approve", Project: "role-fixture", Task: "t", Plan: "p",
+		Phase: agents.AwaitingApproval, Mode: "acceptEdits"}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeRun(context.Background(), store, run, true); err == nil {
+		t.Fatal("a tampered approved run must return an error")
+	}
+	requireIntegrityFailure(t, run)
+}
+
+func TestRunnerTamperedWorktreeIsFailedNotDone(t *testing.T) {
+	approveFixture(t)
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "integrity-runner", Project: "role-fixture", Task: "t", Phase: agents.Planning}
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		return "p", 0, nil
+	}
+	execute := func(_ context.Context, dir, _, _, _, _ string, _ int) (string, string, float64, error) {
+		b, _ := os.ReadFile(filepath.Join(dir, ".git"))
+		gd := strings.TrimSpace(strings.TrimPrefix(string(b), "gitdir:"))
+		_ = os.WriteFile(filepath.Join(gd, "HEAD"), []byte("ref: refs/heads/somewhere-else\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "agent-output.txt"), []byte("x\n"), 0o644)
+		return "o", "s", 0, nil
+	}
+	runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, true, "true", plan, execute)
+	requireIntegrityFailure(t, run)
+}
+
+func TestAutopilotTamperedWorktreeIsAnErrorRun(t *testing.T) {
+	approveFixture(t)
+	tamperingClaude(t)
+	code, out := execVerb(t, "autopilot", "--worktree", "--yes", "--max-turns", "1", "role-fixture", "do it")
+	if code == 0 || !strings.Contains(out, "nothing was merged") {
+		t.Fatalf("a tampered autopilot run must fail loudly, code=%d out=%s", code, out)
+	}
+	receipts, _ := agents.RecentReceipts(5)
+	if len(receipts) == 0 || receipts[0].Reason != "error" {
+		t.Fatalf("receipt must record the failure, got %+v", receipts)
+	}
+}
+
+func TestFanoutWorkerTamperedWorktreeIsFailedNotDone(t *testing.T) {
+	approveFixture(t)
+	tamperingClaude(t)
+	code, oout := execVerb(t, "orchestrate", "role-fixture", "--task", "one", "--task", "two", "--execute", "--yes", "--force", "--json")
+	t.Logf("orchestrate exit %d: %s", code, oout)
+	ro, err := agents.LoadStoreReadOnly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failed int
+	for _, r := range ro.ListRuns() {
+		if r.Project != "role-fixture" {
+			continue
+		}
+		if r.Phase == agents.Done {
+			t.Fatalf("a tampered fan-out worker was recorded done: %+v", r)
+		}
+		if r.Phase == agents.Failed && strings.Contains(r.Err, "nothing was merged") {
+			failed++
+		}
+	}
+	if failed == 0 {
+		t.Fatalf("no fan-out worker was recorded failed with the integrity reason: %+v", ro.ListRuns())
+	}
+}

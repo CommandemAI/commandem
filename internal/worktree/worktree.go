@@ -42,6 +42,10 @@ type Worktree struct {
 
 	// refs is every other ref at creation, for CheckRefs.
 	refs map[string]string
+
+	// integrity is the first integrity failure CheckIntegrity saw. It is sticky:
+	// a later Commit must keep refusing even after CheckRefs restored the refs.
+	integrity error
 }
 
 type pins struct {
@@ -157,10 +161,7 @@ func Resume(repoDir, branch string) (*Worktree, error) {
 // commit of agent output, not a developer commit, and a hook (or a pre-commit
 // config the agent edited) would execute agent-chosen code as the owner.
 func (w *Worktree) Commit(message string) (changed bool, err error) {
-	if err := w.Verify(); err != nil {
-		return false, err
-	}
-	if err := w.CheckRefs(); err != nil {
+	if err := w.CheckIntegrity(); err != nil {
 		return false, err
 	}
 	if _, err := w.pgit("add", "-A"); err != nil {
@@ -459,4 +460,28 @@ func (w *Worktree) CheckRefs() error {
 		return fmt.Errorf("%w: %s", ErrRefsMoved, strings.Join(moved, ", "))
 	}
 	return nil
+}
+
+// CheckIntegrity runs Verify and CheckRefs and remembers the first failure.
+// Callers run it BEFORE they record a run as finished, so a tampered or
+// ref-moving run is recorded FAILED with this plain reason instead of done;
+// Commit calls it too and keeps refusing afterwards.
+func (w *Worktree) CheckIntegrity() error {
+	if w.integrity != nil {
+		return w.integrity
+	}
+	if err := w.Verify(); err != nil {
+		w.integrity = err
+		return err
+	}
+	if err := w.CheckRefs(); err != nil {
+		w.integrity = err
+		return err
+	}
+	return nil
+}
+
+// IsIntegrityError reports whether err came from CheckIntegrity/Commit.
+func IsIntegrityError(err error) bool {
+	return errors.Is(err, ErrTampered) || errors.Is(err, ErrRefsMoved)
 }
