@@ -577,6 +577,7 @@ final class ChatTabBarView: NSStackView {
         let roles: [String?]
         let iconsOnly: Bool
         let modelLabels: [String?]
+        let localModelDetails: [String?]
         let efforts: [String]
         let busy: [Bool]
         let filePaths: [String?]
@@ -645,7 +646,7 @@ final class ChatTabBarView: NSStackView {
 
         let signature = Signature(ids: items.map(\.id), titles: items.map(\.title),
             displayTitles: items.map(\.displayTitle), agents: items.map(\.agent), customCaptions: items.map(\.customCaption), roles: items.map(\.roleID), iconsOnly: iconsOnly,
-            modelLabels: items.map(\.modelLabel), efforts: items.map(\.effort),
+            modelLabels: items.map(\.modelLabel), localModelDetails: items.map(\.localModelDetail), efforts: items.map(\.effort),
             busy: items.map(\.busy), filePaths: items.map(\.filePath),
             closableFlags: items.map(closable), paneKey: paneKey, hoverScope: Data(hoverScope.utf8),
             canStartDrag: canStartDrag, accent: accent, dark: dark)
@@ -1072,7 +1073,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         titleField.textColor = .labelColor
         // The root-owned chat projection is already a short caption. Full
         // model/effort remains in hover and the composite chip's AX detail.
-        titleField.lineBreakMode = item.filePath != nil ? .byTruncatingMiddle : .byTruncatingTail
+        titleField.lineBreakMode = item.filePath != nil || item.agent == "local" ? .byTruncatingMiddle : .byTruncatingTail
         titleField.translatesAutoresizingMaskIntoConstraints = false
         titleField.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         titleField.isHidden = hidesTitle
@@ -1137,7 +1138,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private var hasHoverCard: Bool { item.filePath == nil && bar?.hoverSnapshot != nil }
 
     fileprivate func refreshHoverCapability() {
-        toolTip = hasHoverCard && !item.customCaption ? nil : item.helpText
+        toolTip = hasHoverCard && !item.customCaption && item.localModelDetail == nil ? nil : item.helpText
         if !hasHoverCard { cancelHover() }
     }
 
@@ -1569,7 +1570,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     override func accessibilityRole() -> NSAccessibility.Role? { .button }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityLabel() -> String? { item.accessibilityText }
-    override func accessibilityHelp() -> String? { hasHoverCard ? nil : item.helpText }
+    override func accessibilityHelp() -> String? { hasHoverCard && item.localModelDetail == nil ? nil : item.helpText }
     override func accessibilityPerformPress() -> Bool {
         bar?.selectChip(item.id)
         return true

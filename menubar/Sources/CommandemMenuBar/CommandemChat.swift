@@ -6046,7 +6046,14 @@ final class CommandemChat {
             if let sc = ev.slashCommands, !sc.isEmpty { slashCommands = sc }
             // The model claude RESOLVED for this session. Surfaced so the model
             // menu can show what "Default" actually is (the #50364 confusion).
-            if let m = ev.model, !m.isEmpty { sessionModel = m }
+            if let m = ev.model, !m.isEmpty {
+                sessionModel = m
+                if (lastStartArgs?.agent ?? registryAgent) == "local" {
+                    let ns = registryPreferenceKey.isEmpty ? registryProject : registryPreferenceKey
+                    LocalModelTabCache.shared.record(model: m, namespace: ns)
+                    MentionDirectory.shared.refreshCaptions()
+                }
+            }
             timingLogger?("received session id")
         case "ready":
             // Consume this generation's request before a pending delivery can

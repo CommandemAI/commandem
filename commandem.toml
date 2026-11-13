@@ -27028,6 +27028,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Local tab model identity: the real local-turn engine omitted the resolved model, and the per-turn canonical session adapter dropped it even when present. Fake-server and real stdout-adapter controls were red at both boundaries (after correcting an exec.Command fixture prerequisite). Model is now additive on the existing session shape and folded into exactly one canonical session event; focused Local/RunTurn/resume controls pass. No real model request or new pricing/permission behavior."
     at = "2026-11-12T23:42:44Z"
 
+  [[mission.comment]]
+    text = "Local-model UI unit: six original controls were red with10missing caption/tooltip/picker assertions. Cached catalog and actual session-model facts now drive per-tab model captions, middle truncation, full sanitized server/tier tooltips, note cards and @ suggestions; custom captions still win and missing data says Local (no model). The same-session next-turn event control updates the name only after the reported turn. Watched Local mapping was also seen red and now preserves model metadata. Fifty-five focused UI/copy/render controls and focused Local/RunTurn/resume Go controls pass; six Local-caption light/dark renders inspected. One intermediate matching build was compile-invalid on a helper variable collision and is retained. No real provider, install, publication or new discovery loop."
+    at = "2026-11-12T23:57:57Z"
+
+  [[mission.comment]]
+    text = "The first Local caption commit hook refused with three policy assertions: a real oversized-model shaping regression plus the old normal-Local caption expectation. Kept the inspection-count and opposing controls, restored a physical512-byte bound before shaping, and changed only the intended model-name expectation. Thirty-seven focused checks then passed. An additional cached-unreachable-server control was red at its two intended assertions; catalog availability now gates the caption and the tooltip names the last-catalog failure. Final38focused caption/budget/copy/render controls pass, and all8Local light/dark renders were inspected. The first hook refusal remains failed; normal commit hooks are next."
+    at = "2026-11-13T00:16:43Z"
+
 [[mission]]
   id = "m-fd33d2a9"
   title = "Retest live Antigravity approvals and conversation boundaries"
