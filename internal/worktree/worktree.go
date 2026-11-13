@@ -10,15 +10,18 @@ package worktree
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/safegit"
 )
@@ -52,6 +55,9 @@ type Worktree struct {
 	// still are.
 	toolOwned bool
 
+	nestedAt  time.Time
+	nestedErr error
+
 	// changes is the advisory ref record of the last CheckRefs.
 	changes []RefChange
 
@@ -61,12 +67,12 @@ type Worktree struct {
 }
 
 type pins struct {
-	gitFile   string // exact content of <Dir>/.git
-	gitdir    string // absolute per-worktree git dir
-	common    string // absolute shared git dir
-	commondir string // exact content of <gitdir>/commondir
-	head      string // exact content of <gitdir>/HEAD (symbolic ref to Branch)
-	hadWTCfg  bool   // <gitdir>/config.worktree existed at creation
+	gitFile   string            // exact content of <Dir>/.git
+	gitdir    string            // absolute per-worktree git dir
+	common    string            // absolute shared git dir
+	commondir string            // exact content of <gitdir>/commondir
+	head      string            // exact content of <gitdir>/HEAD (symbolic ref to Branch)
+	files     map[string]string // sha256 of the gitdir files that carry config or attributes ("-" when absent)
 	recorded  bool
 }
 
@@ -302,8 +308,7 @@ func recordPins(dir string) pins {
 	if hb, herr := os.ReadFile(filepath.Join(gd, "HEAD")); herr == nil {
 		p.head = string(hb)
 	}
-	_, werr := os.Stat(filepath.Join(gd, "config.worktree"))
-	p.hadWTCfg = werr == nil
+	p.files = hashPinnedFiles(gd)
 	p.recorded = true
 	return p
 }
@@ -335,12 +340,98 @@ func (w *Worktree) Verify() error {
 	if out, err := w.pgit("symbolic-ref", "-q", "refs/heads/"+w.Branch); err == nil && strings.TrimSpace(out) != "" {
 		return fmt.Errorf("%w: the run branch became a symbolic ref (a commit would land on %s)", ErrTampered, strings.TrimSpace(out))
 	}
-	return w.verifyConfigWorktree()
+	if err := w.verifyConfigWorktree(); err != nil {
+		return err
+	}
+	return w.checkNested()
+}
+
+// pinnedGitdirFiles are the files inside the (agent-writable) gitdir that can
+// carry config or attributes. Pinned by CONTENT: existence alone let an edit of
+// a file that pre-existed through.
+var pinnedGitdirFiles = []string{"config", "config.worktree", "info/attributes"}
+
+func hashPinnedFiles(gitdir string) map[string]string {
+	m := map[string]string{}
+	for _, f := range pinnedGitdirFiles {
+		b, err := os.ReadFile(filepath.Join(gitdir, filepath.FromSlash(f)))
+		if err != nil {
+			m[f] = "-"
+			continue
+		}
+		sum := sha256.Sum256(b)
+		m[f] = hex.EncodeToString(sum[:])
+	}
+	return m
 }
 
 func (w *Worktree) verifyConfigWorktree() error {
-	if _, err := os.Stat(filepath.Join(w.pin.gitdir, "config.worktree")); (err == nil) != w.pin.hadWTCfg {
-		return fmt.Errorf("%w: config.worktree appeared", ErrTampered)
+	now := hashPinnedFiles(w.pin.gitdir)
+	for f, was := range w.pin.files {
+		if now[f] != was {
+			return fmt.Errorf("%w: %s changed during the run", ErrTampered, f)
+		}
+	}
+	return nil
+}
+
+// checkNested refuses a tree that holds a repository other than its own, a
+// gitlink the base did not have, or a .gitmodules change. Such a tree makes git
+// read configuration (filter, textconv and merge drivers, fsmonitor) from a
+// file the run wrote; refusing it before any git call is cheaper than trying to
+// neutralise every key.
+func (w *Worktree) checkNested() error {
+	if time.Since(w.nestedAt) < 500*time.Millisecond {
+		return w.nestedErr
+	}
+	w.nestedErr = w.scanNested()
+	w.nestedAt = time.Now()
+	return w.nestedErr
+}
+
+func (w *Worktree) scanNested() error {
+	own := filepath.Join(w.Dir, ".git")
+	var bad error
+	_ = filepath.WalkDir(w.Dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || bad != nil {
+			return nil
+		}
+		if d.Name() == ".git" && path != own {
+			bad = fmt.Errorf("%w: a nested git repository was created at %s", ErrTampered, strings.TrimPrefix(path, w.Dir+string(filepath.Separator)))
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if bad != nil {
+		return bad
+	}
+	index, err := w.pgit("ls-files", "-s")
+	if err != nil {
+		return nil
+	}
+	baseLinks := map[string]bool{}
+	if w.base != "" {
+		if out, e := w.pgit("ls-tree", "-r", "--full-tree", w.base); e == nil {
+			for _, l := range strings.Split(out, "\n") {
+				if strings.HasPrefix(l, "160000 ") {
+					baseLinks[l[strings.Index(l, "\t")+1:]] = true
+				}
+			}
+		}
+	}
+	for _, l := range strings.Split(index, "\n") {
+		if strings.HasPrefix(l, "160000 ") {
+			if path := l[strings.Index(l, "\t")+1:]; !baseLinks[path] {
+				return fmt.Errorf("%w: a gitlink at %s that the base did not have", ErrTampered, path)
+			}
+		}
+	}
+	if _, serr := os.Stat(filepath.Join(w.Dir, ".gitmodules")); serr == nil {
+		cur, e1 := w.pgit("hash-object", "--no-filters", ".gitmodules")
+		baseBlob, e2 := w.pgit("rev-parse", "--verify", "-q", w.base+":.gitmodules")
+		if e1 != nil || e2 != nil || strings.TrimSpace(cur) != strings.TrimSpace(baseBlob) {
+			return fmt.Errorf("%w: .gitmodules differs from the base", ErrTampered)
+		}
 	}
 	return nil
 }

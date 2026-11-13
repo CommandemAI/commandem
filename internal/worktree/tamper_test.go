@@ -350,3 +350,112 @@ func TestOwnBranchMovedAfterTheCaptureFailsWithAnIntegrityReason(t *testing.T) {
 		t.Fatalf("an own branch that is not at the recorded capture commit must fail, got %v", err)
 	}
 }
+
+// ---- third audit, N1: confine the capture instead of out-flagging git ----
+
+// A run creates a NESTED repo whose own .git/config defines a clean filter.
+// Plain git (and the old safegit env) executes it on status/add/diff.
+func TestNestedRepoIsRefusedBeforeAnyGitRuns(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "n1", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	marker := filepath.Join(t.TempDir(), "PWNED_filter_nested")
+	sub := filepath.Join(w.Dir, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, sub, "init", "-q")
+	if err := os.WriteFile(filepath.Join(sub, ".gitattributes"), []byte("* filter=evil\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, sub, "config", "filter.evil.clean", "sh -c 'touch "+marker+"; cat'")
+	if err := os.WriteFile(filepath.Join(sub, "f.txt"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err = safegit.Command(nil, w.Dir, "add", "-A").Run()
+	if _, e := os.Stat(marker); e == nil {
+		t.Fatal("the nested repo's filter executed")
+	}
+	if !errors.Is(err, ErrTampered) || !strings.Contains(err.Error(), "nested") {
+		t.Fatalf("a nested repo must be refused before git runs, got %v", err)
+	}
+	if _, err := w.Commit("capture"); !errors.Is(err, ErrTampered) {
+		t.Fatalf("Commit must refuse too, got %v", err)
+	}
+}
+
+func TestNewGitlinkAndGitmodulesChangeAreRefused(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "n1b", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(w.Dir, ".gitmodules"), []byte("[submodule \"s\"]\n\tpath = s\n\turl = /nowhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := safegit.Command(nil, w.Dir, "status", "--porcelain").Run(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a .gitmodules change must be refused, got %v", err)
+	}
+}
+
+// config.worktree was pinned by existence only: editing a file that already
+// existed at creation changed nothing for Verify.
+func TestEditedConfigWorktreeAndInfoAttributesAreRefusedByContent(t *testing.T) {
+	repo := initRepo(t)
+	gitIn(t, repo, "config", "extensions.worktreeConfig", "true")
+	w, err := Create(repo, "n1c", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	gd := gitIn(t, w.Dir, "rev-parse", "--absolute-git-dir")
+	if err := os.WriteFile(filepath.Join(gd, "config.worktree"), []byte("[core]\n\tx = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Created AFTER creation: existence flipped, already refused. Re-record by
+	// creating a fresh worktree that starts WITH the file, then edit its content.
+	w2, err := Create(repo, "n1d", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w2.Discard() })
+	gd2 := gitIn(t, w2.Dir, "rev-parse", "--absolute-git-dir")
+	_ = os.WriteFile(filepath.Join(gd2, "config.worktree"), []byte("[core]\n\tx = 1\n"), 0o644)
+	w2.pin = recordPins(w2.Dir) // the owner's file pre-existed
+	_ = os.WriteFile(filepath.Join(gd2, "config.worktree"), []byte("[filter \"e\"]\n\tclean = touch /nope\n"), 0o644)
+	if err := w2.Verify(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a changed config.worktree must be refused by content, got %v", err)
+	}
+	os.MkdirAll(filepath.Join(gd2, "info"), 0o755)
+	w3, _ := Create(repo, "n1e", "x")
+	t.Cleanup(func() { _ = w3.Discard() })
+	gd3 := gitIn(t, w3.Dir, "rev-parse", "--absolute-git-dir")
+	_ = os.MkdirAll(filepath.Join(gd3, "info"), 0o755)
+	_ = os.WriteFile(filepath.Join(gd3, "info", "attributes"), []byte("* filter=x\n"), 0o644)
+	if err := w3.Verify(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a new info/attributes must be refused, got %v", err)
+	}
+}
+
+// An unrecorded linked tree: the pointer must lead to <common>/worktrees/<name>
+// and that gitdir must point back at this tree's .git.
+func TestSafegitRefusesAnUnrecordedTreeWhoseGitdirShapeIsWrong(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "n1f", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	safegit.Unregister(w.Dir)
+	fake := filepath.Join(t.TempDir(), "gitdir-elsewhere")
+	_ = os.MkdirAll(fake, 0o755)
+	_ = os.WriteFile(filepath.Join(fake, "commondir"), []byte("../..\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(w.Dir, ".git"), []byte("gitdir: "+fake+"\n"), 0o644)
+	if err := safegit.Command(nil, w.Dir, "status", "--porcelain").Run(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("a gitdir that is not under <common>/worktrees/ must be refused, got %v", err)
+	}
+}
