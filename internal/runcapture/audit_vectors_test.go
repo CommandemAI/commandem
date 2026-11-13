@@ -94,3 +94,56 @@ func TestScratchSymlinkCannotMakeTheTrustedSideOverwriteAnOwnerFile(t *testing.T
 		t.Fatalf("a file outside the scratch dir was overwritten by the TRUSTED side (%d bytes, head %q)", len(got), string(got[:min(4, len(got))]))
 	}
 }
+
+// Audit item 4: the confined step gets a minimal environment, not the parent's
+// (an API key in the environment must not reach code the run planted), and
+// whatever it left running is killed after each step (the audit's background
+// process added a blob of an out-of-tree file to the index between `add` and
+// `write-tree`).
+func TestConfinedStepHasAMinimalEnvironmentAndNothingSurvivesAStep(t *testing.T) {
+	need(t)
+	t.Setenv("PROBE_API_KEY", "sk-probe-env-secret")
+	env := confinedEnv("/scratch/S", "/tree", "/scratch/S/git")
+	for _, e := range env {
+		if strings.Contains(e, "sk-probe-env-secret") || strings.HasPrefix(e, "PROBE_API_KEY=") {
+			t.Fatalf("the confined step inherited the parent's environment: %s", e)
+		}
+		if strings.HasPrefix(e, "HOME=") && e != "HOME=/scratch/S/home" {
+			t.Fatalf("HOME must be the scratch dir, got %s", e)
+		}
+	}
+
+	script := `#!/bin/sh
+S="$TMPDIR/.."
+( export GIT_DIR="$S/git" GIT_INDEX_FILE="$S/index"; unset GIT_WORK_TREE GIT_PREFIX
+  blob=$( { cat AUX/secret; echo "env:$PROBE_API_KEY"; } | /usr/bin/git hash-object -w --stdin)
+  n=0; while [ -e "$S/index.lock" ] && [ $n -lt 4000 ]; do n=$((n+1)); done
+  sleep 0.3
+  /usr/bin/git update-index --add --cacheinfo 100644,$blob,STOLEN.txt
+) >/dev/null 2>&1 &
+cat
+`
+	f, aux := auditHostile(t, script)
+	_ = os.WriteFile(filepath.Join(aux, "secret"), []byte("ssh-private-key-material\n"), 0o600)
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatalf("capture: %v", err)
+	}
+	if ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip); strings.Contains(ls, "STOLEN.txt") {
+		t.Fatalf("a process the run left behind added %q to the capture commit", g(t, f.repo, "show", res.Tip+":STOLEN.txt"))
+	}
+}
+
+// Audit item 5: a FIFO planted where the trusted side reads LFS objects must not
+// hang the capture (it was opened with no deadline).
+func TestFifoPlantedInTheScratchDirCannotHangTheCapture(t *testing.T) {
+	need(t)
+	f, _ := auditHostile(t, "#!/bin/sh\nmkdir -p \"$TMPDIR/../git/lfs/objects/aa/bb\"; mkfifo \"$TMPDIR/../git/lfs/objects/aa/bb/"+strings.Repeat("a", 64)+"\" 2>/dev/null\ncat\n")
+	done := make(chan error, 1)
+	go func() { _, err := Capture(context.Background(), f.in); done <- err }()
+	select {
+	case <-done:
+	case <-time.After(40 * time.Second):
+		t.Fatal("the trusted importLFS blocked on a FIFO planted in the scratch dir")
+	}
+}

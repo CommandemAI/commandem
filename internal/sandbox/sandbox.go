@@ -154,7 +154,13 @@ func WrapConfinedWithProtectedFiles(name string, args, writable, protected []str
 // here. scratch must be a path Commandem owns, outside the run tree, /tmp and
 // $TMPDIR; it is resolved so a symlinked /var does not silently deny the
 // process its own scratch.
-func CaptureProfile(scratch string) string {
+func CaptureProfile(scratch string) string { return CaptureProfileDenying(scratch) }
+
+// CaptureProfileDenying is CaptureProfile plus read denies. SBPL is last-match
+// wins, so the denies follow the broad file-read allow: each path (a file or a
+// directory subtree) becomes unreadable to the confined process. The capture
+// step needs to read the run tree and the owner's objects, never credentials.
+func CaptureProfileDenying(scratch string, deny ...string) string {
 	if rp, err := filepath.EvalSymlinks(scratch); err == nil {
 		scratch = rp
 	}
@@ -164,6 +170,15 @@ func CaptureProfile(scratch string) string {
 	fmt.Fprintf(&b, `(allow file-write* (subpath %q))`, scratch)
 	b.WriteString(`(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper"))`)
 	b.WriteString(`(allow file-ioctl (literal "/dev/null") (literal "/dev/dtracehelper"))`)
+	for _, d := range deny {
+		if d == "" {
+			continue
+		}
+		if rp, err := filepath.EvalSymlinks(d); err == nil {
+			d = rp
+		}
+		fmt.Fprintf(&b, `(deny file-read* (subpath %q))`, d)
+	}
 	return b.String()
 }
 
@@ -171,8 +186,13 @@ func CaptureProfile(scratch string) string {
 // ok=false (original argv) when the sandbox is unavailable; the caller owns
 // fail-closed (the capture is refused rather than run unconfined).
 func WrapCapture(name string, args []string, scratch string) (string, []string, bool) {
+	return WrapCaptureDenying(name, args, scratch)
+}
+
+// WrapCaptureDenying is WrapCapture with read denies (see CaptureProfileDenying).
+func WrapCaptureDenying(name string, args []string, scratch string, deny ...string) (string, []string, bool) {
 	if !Available() {
 		return name, args, false
 	}
-	return sandboxExecPath, append([]string{"-p", CaptureProfile(scratch), name}, args...), true
+	return sandboxExecPath, append([]string{"-p", CaptureProfileDenying(scratch, deny...), name}, args...), true
 }
