@@ -1149,11 +1149,19 @@ Inspect the cross-project experiment lifecycle ledger or statistical results wit
 
 | flag | meaning |
 |---|---|
+| `--ack-missing` | With --seal: acknowledge a missing prereg, results or transcripts (needs --reason). |
+| `--apply` | With --seal: write the seal (new files only). |
 | `--fleet` | Collect compatible same-name declarations across every registered project; refuse protocol conflicts. |
+| `--include-recent` | With --seal: lift the 48h recently-modified guard. |
 | `--json` | Emit lifecycle metadata or statistical evidence as JSON. |
 | `--list` | List cross-project lifecycle status, spend/cap and next steps; an explicit --manifest restricts lifecycle rows to that file. Retain local statistical suites. |
 | `--manifest` | With --list/--show, read lifecycle metadata only from this exact source; also selects local statistical inputs. |
 | `--name` | Report one declared statistical experiment. |
+| `--reason` | With --ack-missing: why the gap is acknowledged. |
+| `--seal` | Seal a study tree (path or name under research-archive): dry run by default; --apply writes only new files under <support>/sealed. Deletes nothing. |
+| `--seal-anchor` | Anchor directory for seal copies (default docs/seals in the current repository). |
+| `--seal-drop` | Not enabled: no deletion step exists until the owner approves a drop list. |
+| `--seal-verify` | Re-prove a sealed study (path or id under <support>/sealed) against its manifest, unit ledger and committed anchor; read-only. |
 | `--show` | Show lifecycle metadata for an exact unique name or Project::name; --manifest previews only that source. |
 
 ### `commandem fleet`
@@ -2087,6 +2095,7 @@ Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (
 | `--json` | With ls, prune or take: emit machine-readable workbench state. |
 | `--older-than` | With prune: minimum idle duration (Go syntax, e.g. 48h) before a workbench is eligible. |
 | `--push` | With land: also push trunk after a successful fast-forward. |
+| `--release` | With take: clear the reservation on this slot (e.g. claude-2) instead of taking one. |
 | `--rm` | With land: also remove the workbench afterward through the same safe path as `rm` (never --force). |
 
 ### `commandem workspace [ls|use|new|add|drop|rm|export|import] ...`
