@@ -1984,6 +1984,7 @@ func subcommands() []*cobra.Command {
 				fs.String("output", "", "Custom output path for the backup archive.")
 				fs.String("restore", "", "Restore from this archive (with confirmation).")
 				fs.Bool("yes", false, "Skip the restore confirmation prompt (for scripts).")
+				fs.Bool("include-large", false, "Also archive the large non-state trees the default skips (research-archive, orchestration, codex-accounts, caches, diagnostics, ...); can be hundreds of GB.")
 			}, cmdBackup),
 		leafCobra("sync-state [flags]",
 			"Sync commandem state across machines via iCloud Drive.",
