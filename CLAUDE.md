@@ -2878,6 +2878,23 @@ lives at the MERGE BATCH instead: the integration lane runs `make
 swift-test-full` once before landing a batch of workbench commits, not on
 every individual commit.
 
+**Merge-batch reruns: failures only, then ONE full pass on the final tree
+(2026-11-12).** After a failed full run a batch may rerun only what failed:
+`make swift-test-rerun-failed LOG=<previous full-run log>`
+(`scripts/swift-rerun-failed.sh`, failed XCTest classes only) and a failing Go
+package with `go test <pkg>`. That is triage, not the gate: the batch must
+finish with ONE full pass (`make swift-test-full`, and the full Go suite) on
+the final tree, with nothing changed after it. A green rerun of the failed
+classes says nothing about the classes it skipped. A full Go pass is recorded
+by tree hash (`make test-go-recorded`, `scripts/git-hooks/tested-tree.sh`) and
+`pre-push` then skips `go test ./...` only for that exact, clean tree
+(`COMMANDEM_FORCE_TESTS=1` forces the run; any doubt runs the tests). Hook
+durations go to `<git common dir>/commandem-hook/hook-timing.log`. Reading a
+full Swift log: XCTest's "N failures (0 unexpected)" counts thrown exceptions
+only, so "0 unexpected" does NOT mean the failures are expected; exit 2 means
+at least one assertion failed (batch13: two real assertion failures in
+CursorImportReviewTests, not a harness fault).
+
 **Server-side CI (`.github/workflows/ci.yml`).** GitHub Actions runs the
 SAME gates the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails
 if any file is unformatted), `go test ./...` -- plus `govulncheck ./...`
