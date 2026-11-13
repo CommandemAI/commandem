@@ -30,7 +30,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -673,27 +672,26 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 		return nil, err
 	}
 	reviews, reviewErr := reviewState()
-	archived, archiveErr := agents.ArchivedReviewRuns()
+	// Poll only the bounded live store until JN5 supplies the journal cut-over
+	// and archive projection. Explicit archive diagnostics remain separate;
+	// an ordinary Inbox refresh must not open or scan runs_archive.jsonl.
 	rows := store.ListRuns()
-	known := map[string]bool{}
-	for _, r := range rows {
-		if r != nil {
-			known[r.RunID] = true
-		}
-	}
-	for _, r := range archived {
-		if r != nil && !known[r.RunID] {
-			rows = append(rows, r)
-		}
-	}
 	receipts, _ := agents.RecentReceipts(200)
 	var items []inboxItem
 	for _, r := range rows {
 		if r == nil {
 			continue
 		}
-		if (r.Phase == agents.Failed || r.Phase == agents.Killed) && reviewErr == nil && reviews.Reviewed(r.RunID) {
-			continue
+		if (r.Phase == agents.Failed || r.Phase == agents.Killed) && reviewErr == nil {
+			if reviews.Reviewed(r.RunID) {
+				continue
+			}
+			// Existing live backlog keeps its legacy window until a journal
+			// birth is supplied. A review read error keeps rows and
+			// reports the incomplete source rather than guessing a cut-over.
+			if !reviews.AfterBirth(r.EndedAt) && !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+				continue
+			}
 		}
 		switch r.Phase {
 		case agents.AwaitingApproval:
@@ -710,12 +708,9 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 				Episode: notifications.EpisodeKey(notifications.KindPlan, r.Project, r.RunID),
 			})
 		case agents.Killed:
-			// Age out exactly like Failed below -- this cutoff was previously
-			// MISSING here (the asymmetry that let killed runs accumulate in
-			// the inbox/notification surface indefinitely; see
-			// internal/notifications' doc comment). A killed run is kept
-			// visible in `queue --receipts` / activity regardless; this only
-			// bounds how far back the inbox/notification view looks.
+			// Stops remain quiet and collapse by project/origin/squadron.
+			// The pre-journal age window was applied above; only known
+			// post-birth records become sticky until admitted acknowledgment.
 
 			krisk, kwhy := runRiskFromReceipts(r.RunID, receipts)
 			items = append(items, inboxItem{
@@ -816,7 +811,7 @@ func inboxRunsErr(cutoff time.Time) ([]inboxItem, error) {
 			})
 		}
 	}
-	return collapseRunFailures(items), errors.Join(reviewErr, archiveErr)
+	return collapseRunFailures(items), reviewErr
 }
 
 // inboxRemoteRuns folds every registered fleet surface's runs -- an Outpost
@@ -840,14 +835,13 @@ func inboxRemoteRuns(ctx context.Context, cutoff time.Time) []inboxItem {
 	fctx, cancel := context.WithTimeout(ctx, fleetQueueTimeout)
 	defer cancel()
 	runs, _, _ := remoteRunsForQueue(fctx)
-	reviews, reviewErr := reviewState()
 	var items []inboxItem
 	for _, r := range runs {
 		if r == nil {
 			continue
 		}
-		if (r.Phase == agents.Failed || r.Phase == agents.Killed) && reviewErr == nil && reviews.Reviewed(r.RunID) {
-			continue
+		if (r.Phase == agents.Failed || r.Phase == agents.Killed) && !r.EndedAt.IsZero() && r.EndedAt.Before(cutoff) {
+			continue // Remote Outpost runs keep their existing recency rule.
 		}
 		switch r.Phase {
 		case agents.AwaitingApproval, agents.Planned:

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/notifications"
@@ -46,7 +47,9 @@ func reportedRunFailure(r *agents.AgentRun) (*runreview.Failure, string) {
 
 // Group only one origin/project/squadron and one cause. Unknown errors also
 // bind task/check/provider so a generic exit code cannot merge unrelated work.
-// Group identity/notification episode stays stable while new repeats arrive.
+// Group identity stays stable as fresh repeats join. Its notification episode
+// follows the newest member: an unchanged poll/backfill cannot consume a fresh
+// failure, and a genuinely fresh failure does not reuse an old consumed alert.
 func collapseRunFailures(items []inboxItem) []inboxItem {
 	type group struct {
 		members []inboxItem
@@ -93,7 +96,10 @@ func collapseRunFailures(items []inboxItem) []inboxItem {
 		row.Notify = g.notify
 		digest := sha256.Sum256([]byte(key + "\x00" + g.oldest.Ref))
 		row.GroupID = hex.EncodeToString(digest[:])
-		row.Episode = notifications.EpisodeKey(notifications.KindRun, row.Project, "cause:"+row.FailureSignature+":"+g.oldest.Ref)
+		// Do not hash the whole membership: acknowledging or backfilling an
+		// older member would re-notify the already observed newest failure.
+		cause := sha256.Sum256([]byte(key))
+		row.Episode = notifications.EpisodeKey(notifications.KindRun, row.Project, "cause:"+hex.EncodeToString(cause[:]), g.newest.Ref, g.newest.Created.UTC().Format(time.RFC3339Nano))
 		if len(g.members) > 1 {
 			row.Count = len(g.members)
 			row.Title = fmt.Sprintf("%d failed runs: %s", row.Count, row.Failure.Message)

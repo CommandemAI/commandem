@@ -49,7 +49,14 @@ func observeBridgeTier(s observeSignal) int {
 		return bridgeQuiet
 	}
 	if s.Kind == "run" {
-		switch agents.Phase(s.State) {
+		// Pre-journal terminal observations keep legacy aging. An explicit
+		// post-birth pending row already returned waiting above; do not revive
+		// an old raw inventory signal just because its phase is still failed.
+		phase := agents.Phase(s.State)
+		if s.Stale && (phase == agents.Failed || phase == agents.Killed) {
+			return bridgeQuiet
+		}
+		switch phase {
 		case agents.Failed, agents.Killed, agents.AwaitingApproval, agents.AwaitingContextReview, agents.Planned:
 			return bridgeWaiting
 		case agents.Planning, agents.Executing, agents.Queued, agents.WaitingQuota:

@@ -64,7 +64,7 @@
     "compaction"
   ],
   "run_failure_kinds": ["run-failed", "manifest-syntax", "quota", "agent-missing", "check-failed"],
-  "receipt_branch_states": ["open", "merged", "rejected", "gone"],
+  "receipt_branch_states": ["open", "merged", "rejected", "gone", "no-changes"],
   "bridge_fix_states": ["none", "staged", "running", "failed", "resolved", "unconfirmed"],
   "persona_enforcement": [
     "enforced",

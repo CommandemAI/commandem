@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
@@ -454,6 +455,10 @@ func TestObserveOnlyReviewedOrSuccessfulRunsAgeOutAfterTheRunEventWindow(t *test
 		t.Fatal(err)
 	}
 	old := now.Add(-39 * 24 * time.Hour)
+	memory := &runreview.Memory{}
+	memory.SetBirth(old.Add(-time.Hour))
+	restore := runreview.UseBackend(memory)
+	defer restore()
 	recent := now.Add(-2 * time.Hour)
 	for _, run := range []*agents.AgentRun{
 		{RunID: "old-failed", Project: "P", Task: "a", Agent: "claude", Phase: agents.Failed, EnqueuedAt: old, EndedAt: old},

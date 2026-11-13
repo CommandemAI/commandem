@@ -990,7 +990,7 @@ func queueOnce(jsonOut, prune bool, swarmIDs ...string) int {
 		if jsonOut {
 			writer = os.Stderr
 		}
-		fmt.Fprintf(writer, "commandem: pruned %d reviewed/successful terminal run(s); unseen failed/stopped records are retained.\n", n)
+		fmt.Fprintf(writer, "commandem: archived %d terminal live run(s); pending failed/stopped history remains in the archive.\n", n)
 		// fall through to list what remains
 	}
 	// Iterate the ExecutionSurface set (internal/execsurface) instead of

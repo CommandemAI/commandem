@@ -159,8 +159,7 @@ type storeFile struct {
 // v2 (phase 15b) adds State.RunID + the `runs` array (see runs.go).
 // Purely additive: load ignores SchemaVersion and unknown fields, so
 // a v1 file loads as v2 and an old binary tolerates a v2 file.
-// v3 protects pending failed/stopped reviews from older automatic pruners.
-const storeSchemaVersion = 3
+const storeSchemaVersion = 2
 
 // StorePath is the canonical on-disk location.
 func StorePath() string { return support.Path("agents.json") }
@@ -439,7 +438,7 @@ func (s *Store) mutate(fn func() error) error {
 		s.mu.Lock()
 		ferr := fn()
 		if ferr == nil {
-			s.capTerminalRunsLocked()
+			ferr = s.capTerminalRunsLocked()
 		}
 		s.mu.Unlock()
 		if ferr != nil {
@@ -460,11 +459,16 @@ func (s *Store) mutate(fn func() error) error {
 			// history so agents.json can't grow unbounded (see maxTerminalRuns).
 			// Runs only on a committed write -- a refused fn leaves the store
 			// byte-identical.
-			s.capTerminalRunsLocked()
+			ferr = s.capTerminalRunsLocked()
 		}
 		s.mu.Unlock()
 		if ferr != nil {
-			opErr = ferr // fn refused the write; leave the store as reloaded
+			// A failed cap may follow fn's in-memory mutation. Restore the
+			// exact persisted maps before returning the refused write.
+			opErr = ferr
+			if err := s.reloadFromDisk(); err != nil {
+				opErr = errors.Join(ferr, fmt.Errorf("restore refused agents mutation: %w", err))
+			}
 			return
 		}
 		if cerr := s.writeCaps(); cerr != nil {

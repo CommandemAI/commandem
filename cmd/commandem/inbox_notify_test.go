@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/runreview"
 )
 
 // TestInboxKilledRunsAreNeverNotifyWorthy pins the Phase 1 finding: a
@@ -37,10 +38,10 @@ func TestInboxKilledRunsAreNeverNotifyWorthy(t *testing.T) {
 	}
 }
 
-// Owner decision 2026-11-12 supersedes the old 48-hour parity rule.
-// An unseen stop stays visible, quietly, until an admitted owner acknowledgment.
-func TestInboxOldKilledRunsStayUntilReviewed(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+// The new lifetime is cut over at journal birth, not binary launch: an old
+// stop remains hidden until an explicit born-before-stop projection applies.
+func TestInboxOldKilledRunsKeepLegacyWindowUntilBirth(t *testing.T) {
+	groundworkHome(t)
 	store, err := agents.LoadStore()
 	if err != nil {
 		t.Fatal(err)
@@ -54,8 +55,16 @@ func TestInboxOldKilledRunsStayUntilReviewed(t *testing.T) {
 	}
 
 	items := inboxRuns(time.Now().Add(-48 * time.Hour))
+	if len(items) != 0 {
+		t.Fatalf("old pre-journal stop reappeared: %+v", items)
+	}
+	memory := &runreview.Memory{}
+	memory.SetBirth(time.Now().Add(-7 * 24 * time.Hour))
+	restore := runreview.UseBackend(memory)
+	defer restore()
+	items = inboxRuns(time.Now().Add(-48 * time.Hour))
 	if len(items) != 1 || items[0].Notify {
-		t.Fatalf("old unseen stop must remain visible without a notification: %+v", items)
+		t.Fatalf("post-birth old stop must remain quiet and visible: %+v", items)
 	}
 }
 
