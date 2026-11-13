@@ -139,6 +139,8 @@ type Receipt struct {
 	// a path has no run record (bare autopilot) or no session id.
 	RunID     string `json:"run_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
+	// Stage 1 link fields (links.go), flattened into this object.
+	ReceiptLinks
 	// SwarmID / SwarmWorker join a worker's receipt to its swarm record and
 	// roster entry (internal/swarm). Additive/omitempty.
 	SwarmID     string `json:"swarm_id,omitempty"`
@@ -243,6 +245,7 @@ func AppendReceipt(r Receipt) error {
 	if r.FinishedAt.IsZero() {
 		r.FinishedAt = time.Now().UTC()
 	}
+	stampReceipt(&r)
 	if r.Title == "" {
 		r.Title = DeriveReceiptTitle(r)
 	}
