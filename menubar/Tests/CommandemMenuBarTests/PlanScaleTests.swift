@@ -21,7 +21,10 @@ final class PlanScaleTests: XCTestCase {
         }
     }
 
-    func testTwoThousandMissionTableStaysLazyAndMountsOneEditor() {
+    /// The Table is ONE document since slice P4: 2,000 Missions evaluate zero
+    /// composed rows, the document paints at most `PlanTableDoc.rowCap` lines, and
+    /// the planning editor still mounts once (the selected Mission's panel).
+    func testTwoThousandMissionTableIsOneBoundedDocumentAndMountsOneEditor() {
         let rowsBefore = RenderWatch.evaluationCount(for: "PlanTableRow")
         let editorsBefore = RenderWatch.evaluationCount(for: "PlanPlanningEditor")
         let model = CommandemModel()
@@ -42,22 +45,20 @@ final class PlanScaleTests: XCTestCase {
         for _ in 0..<20 {
             hosting.layoutSubtreeIfNeeded()
             RunLoop.current.run(until: Date().addingTimeInterval(0.025))
-            if RenderWatch.evaluationCount(for: "PlanTableRow") > rowsBefore,
-               RenderWatch.evaluationCount(for: "PlanPlanningEditor") > editorsBefore {
-                break
-            }
+            if RenderWatch.evaluationCount(for: "PlanPlanningEditor") > editorsBefore { break }
         }
         hosting.layoutSubtreeIfNeeded()
 
         let rowEvaluations = RenderWatch.evaluationCount(for: "PlanTableRow") - rowsBefore
         let editorEvaluations = RenderWatch.evaluationCount(for: "PlanPlanningEditor") - editorsBefore
+        let views = PlanDocProbe.textViews(in: hosting)
         let elapsedMS = Int(Date().timeIntervalSince(started) * 1_000)
-        print("plan-scale: 2000 missions, row evaluations=\(rowEvaluations), "
-              + "editor evaluations=\(editorEvaluations), first layout=\(elapsedMS)ms")
+        print("plan-scale: 2000 missions table document lines=\(views.first.map(PlanDocProbe.missionLines) ?? -1), "
+              + "row evaluations=\(rowEvaluations), editor evaluations=\(editorEvaluations), first layout=\(elapsedMS)ms")
 
-        XCTAssertGreaterThan(rowEvaluations, 0, "the fixture must reach the real table rows")
-        XCTAssertLessThan(rowEvaluations, 250,
-                          "the 620pt viewport must not evaluate all 2,000 Mission rows")
+        XCTAssertEqual(rowEvaluations, 0, "the Table is a document, never composed rows")
+        XCTAssertEqual(views.count, 1)
+        XCTAssertLessThanOrEqual(views.first.map(PlanDocProbe.missionLines) ?? Int.max, PlanTableDoc.rowCap)
         XCTAssertGreaterThan(editorEvaluations, 0, "the selected Mission inspector must mount")
         XCTAssertLessThan(editorEvaluations, 10,
                           "planning editors belong only to the selected inspector, never table rows")
