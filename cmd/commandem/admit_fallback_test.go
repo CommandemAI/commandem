@@ -35,8 +35,8 @@ func TestPreadmittedSkipsOnlyTheVerifyRequirement(t *testing.T) {
 	if _, err := admitEngine(engineAdmission{Agent: "codex", Surface: engineSurfaceFanout, Phase: engineExecute, Preadmitted: true}); err != nil {
 		t.Errorf("Preadmitted must waive the verify requirement: %v", err)
 	}
-	if _, err := admitEngine(engineAdmission{Agent: "goose", Surface: engineSurfaceFanout, Phase: engineExecute, Preadmitted: true}); err == nil {
-		t.Error("Preadmitted must not waive the goose refusal")
+	if _, err := admitEngine(engineAdmission{Agent: "local", Surface: engineSurfaceFanout, Phase: engineExecute, Preadmitted: true}); err == nil {
+		t.Error("Preadmitted must not waive the tool-less local refusal")
 	}
 	if _, err := admitEngine(engineAdmission{Agent: "codex", Surface: engineSurfaceFanout, Phase: engineExecute, Preadmitted: true, AllowWeb: true}); err == nil {
 		t.Error("Preadmitted must not waive the inert-flag refusal")
