@@ -21,6 +21,8 @@ bidirectional state merge.
   guards against a future add). `fleet` / `fleet ls` lists nodes +
   reachability + run counts; `fleet rm` unregisters.
 
+> Superseded (2026-11-12): the surfaces are named Fleet, Bridge, Outpost, Crew, Squadron and Log, and screens follow Plan, Bridge, Review; there is no Agents window or Runs/Monitor screen name in the new set.
+
 - **The merge is Go-side, at the verb layer -- so the whole Mac
   surface inherits it for free.** The menubar + iOS read the queue
   from the LOCAL CLI (`commandem queue --json`), not HTTP, so folding

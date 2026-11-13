@@ -210,6 +210,8 @@ handled in `LiveSnapshot.cacheDisplayCorrectly` + `LiveSnapshot.capture`:
    signal that the grant is missing on THAT machine, not a code bug to
    re-chase.
 
+> Superseded (2026-11-12): the user-facing names are Squadron (was Swarm) and Crew (was Team); the CLI verb name `swarm` is unchanged.
+
 An APPEARANCE-resolution mechanism (`cacheDisplay` resolving dynamic
 system/theme colors against whatever `NSAppearance` is ambient rather than
 the captured window's own -- the same "must not depend on ambient Aqua"

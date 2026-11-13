@@ -77,6 +77,8 @@ Commandem's evidenced differentiation is the combination below:
 Competitors can add overlapping capabilities. Re-run the official-doc matrix
 before a public comparison and claim only the measured combination.
 
+> Superseded (2026-11-06): chat is the main function of the product and is marketed; product shots and marketing centre on it, overriding "never market it".
+
 **The uncomfortable implication -- apply this honestly and some of our own verbs
 FAIL it.** `commit` (draft a message), `explain`, `write-tests` -- claude does
 those. Most pointedly: **`chat` is a PROXY to claude and is NOT a differentiator.**
@@ -536,6 +538,8 @@ standard `brief` was held to):
   A named, logged, off-by-default per-run exception to the egress floor (web
   fetch only); recorded in full under "How the agent runtime works". The
   guardrails-before-autonomy doctrine held: confirmed + logged, never silent.
+> Superseded (2026-11-12): the user-facing name Swarm is now Squadron (and Team is now Crew); the `swarm` and `op` verbs have shipped, so "that door stays closed" is dated. The "no self-starting" constraint is unchanged.
+
 - **Operation auto-merge (`op start --execute` / `op integrate --execute`,
   Mission 850 P3, task t-b7732e5f)** — SANCTIONED, and the deliberate,
   RECORDED refinement of the `orchestrate` doctrine line this document states
@@ -604,6 +608,10 @@ standard `brief` was held to):
   TypeScript, bundled by `web/gen`'s esbuild Go API) with a guarded Poller
   (in-flight + backoff, the direct fix for the measured overlapping-poll
   bug), plain-language label formatting (no raw CLI strings survive to the
+> Superseded (2026-11-12): "Needs You" is an inbox label, not a screen; screens follow Plan, Bridge, Review and the names are Fleet, Bridge, Outpost, Crew, Squadron, Log.
+
+> Superseded (2026-11-12): web/src/screens now contains ChatScreen.tsx, DiffScreen.tsx, RoadmapScreen.tsx and PairScreen.tsx (plus Squadron screens), so P2/P3 are at least partly built; the text below is the original plan status.
+
   UI), and four screens -- Status, Needs You (merged `/api/inbox`), Fleet
   (paged `/api/queue`, never an unbounded dump), and project detail. The
   built `web/dist/app.js`/`app.css` are COMMITTED -- a disclosed, explicit
@@ -726,6 +734,8 @@ that is recorded rather than denied.
   the coding pipeline (remote Figma MCP in .mcp.json, mockups versioned under
   design/); it is NEVER a design EDITOR. Growth channel = OSS/GitHub (v1.0),
   not consumer app stores.
+> Superseded (2026-09-11): iOS publishing goes through the owner's company (Scarcrux LLC, App Store/TestFlight), overriding "personal/self-hosted only".
+
 - **Native iOS app (`ios/`)** — SANCTIONED, a THIRD rendering shell alongside
   the CLI and the macOS menubar. It's a thin SwiftUI iPhone/iPad client of the
   Go core's HTTP API (`commandem web`/`control`: /api/status, /api/dispatch,

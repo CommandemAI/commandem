@@ -109,6 +109,8 @@ polaris/
                           not status sources
 ```
 
+> Superseded (2026-11-12): internal/support/support.go:113,116 and :154-173 resolve the support dir to `.../commandem/` (COMMANDEM_HOME, legacy POLARIS_HOME) with the old `polaris` dir migrated or used as a fallback; `polaris/` is only the legacy path.
+
 State + the agent store stay inline (state.json / agents.json /
 ratelimit.jsonl / quota_samples.jsonl / the `projects/` registry, all
 under `~/Library/Application Support/polaris/`). Each store calls
