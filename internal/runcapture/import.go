@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 )
@@ -20,7 +21,7 @@ import (
 // changed, a .gitmodules differing from the base, case-fold duplicate paths in
 // one tree, and a claimed id that is not a tree.
 func importPack(ctx context.Context, tq *trusted, in Input, packPath, claimed string) error {
-	if len(claimed) != 40 && len(claimed) != 64 {
+	if !hexID.MatchString(claimed) {
 		return fmt.Errorf("%w: the claimed tree id %q is not an object id", ErrInvalidCapture, claimed)
 	}
 	f, err := os.Open(packPath)
@@ -306,3 +307,5 @@ func fsckRange(ctx context.Context, tg *trusted, in Input, head, workDir string)
 	}
 	return nil
 }
+
+var hexID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)

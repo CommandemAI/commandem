@@ -166,11 +166,12 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 		return Result{}, err
 	}
 	defer os.RemoveAll(O)
-	claimed, packPath, skipped, err := confinedCapture(ctx, in, S, O)
+	cr, err := confinedCapture(ctx, tg, in, S, O)
 	if err != nil {
-		return Result{Skipped: skipped}, err
+		return Result{Skipped: cr.skipped}, err
 	}
-	res := Result{Skipped: skipped, Tree: claimed}
+	claimed, packPath := cr.tree, cr.pack
+	res := Result{Skipped: cr.skipped, Tree: claimed}
 
 	// History: decided in the trusted side from object ids.
 	parent, verdict := chooseParent(ctx, tg, in, expected, O)
@@ -185,6 +186,12 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 	tq := *tg
 	tq.objDir = Q
 	if err := importPack(ctx, &tq, in, packPath, claimed); err != nil {
+		return res, err
+	}
+	if err := verifySnapshot(ctx, &tq, cr.snap, claimed, cr.baseLinks); err != nil {
+		return res, err
+	}
+	if err := cr.oc.checkFilters(ctx, &tq, claimed); err != nil {
 		return res, err
 	}
 
@@ -223,28 +230,43 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 	return res, nil
 }
 
-// confinedCapture runs the capture sequence under the deny-default profile and
-// returns the claimed tree id, the pack path and what was skipped.
-func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath string, skipped []Skipped, err error) {
+// confinedResult is what the confined sequence hands back. snap is the index
+// the trusted side copied out the moment the add step exited (see
+// verifySnapshot): nothing a surviving process does later can change it.
+type confinedResult struct {
+	tree, pack, snap string
+	oc               *ownerConfig
+	baseLinks        map[string]string
+	skipped          []Skipped
+}
+
+// confinedCapture runs the capture sequence under the deny-default profile.
+func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (res confinedResult, err error) {
 	bin, err := gitbin.Path()
 	if err != nil {
-		return "", "", nil, err
+		return res, err
 	}
-	// The trusted side authors the capture gitdir: no agent config in it.
+	// The trusted side authors the capture gitdir: no agent config in it, only
+	// what it reads from the OWNER's repository and global config.
 	gitdir := filepath.Join(S, "git")
 	if err := os.MkdirAll(filepath.Join(gitdir, "objects", "info"), 0o700); err != nil {
-		return "", "", nil, err
+		return res, err
 	}
-	for _, d := range []string{"refs", "tmp"} {
+	for _, d := range []string{"refs", "tmp", "home"} {
 		_ = os.MkdirAll(filepath.Join(S, d), 0o700)
 	}
 	_ = os.MkdirAll(filepath.Join(gitdir, "refs"), 0o700)
+	_ = os.MkdirAll(filepath.Join(gitdir, "info"), 0o700)
 	_ = os.WriteFile(filepath.Join(gitdir, "HEAD"), []byte("ref: refs/heads/capture\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(gitdir, "config"), []byte("[core]\n\trepositoryformatversion = 0\n\tbare = false\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(gitdir, "objects", "info", "alternates"), []byte(filepath.Join(in.Primary.CommonDir, "objects")+"\n"), 0o600)
+	oc, err := writeOwnerConfig(ctx, tg, in, gitdir)
+	if err != nil {
+		return res, err
+	}
+	res.oc = oc
 
 	env := confinedEnv(S, in.TreeDir, gitdir)
-	ownerLFSConfig(ctx, in, filepath.Join(S, "home"))
 	cg := func(stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
 		full := append([]string{"-C", in.TreeDir}, args...)
 		name, wrapped, ok := wrapCapture(bin, full, S)
@@ -270,8 +292,10 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 		if err == nil {
 			pgid := cmd.Process.Pid
 			err = cmd.Wait()
-			// Nothing the run planted may outlive the step: a background process
-			// could otherwise write to the index between `add` and `write-tree`.
+			// Kills what stayed in the step's process group. A process that
+			// started its own session (setsid) is NOT reached; that is why the
+			// result is verified against an index snapshot taken at add-exit
+			// instead of trusting that nothing survives.
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
 		}
 		if stepCtx.Err() == context.DeadlineExceeded {
@@ -289,15 +313,24 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 	// Seed the index from the base: an EMPTY index would record every
 	// unpopulated base submodule as deleted.
 	if _, err := cg(nil, nil, "read-tree", in.Base); err != nil {
-		return "", "", nil, err
+		return res, err
 	}
 	if _, rerr := cg(nil, nil, "update-index", "-q", "--refresh"); rerr != nil && errors.Is(rerr, ErrInvalidCapture) { // before add: otherwise add rewrites every object
-		return "", "", nil, rerr // a timeout is never ignored
+		return res, rerr // a timeout is never ignored
 	}
 	addErr, aerr := cg(nil, nil, "add", "-A", "--ignore-errors")
 	if aerr != nil && errors.Is(aerr, ErrInvalidCapture) {
-		return "", "", nil, aerr
+		return res, aerr
 	}
+	// The index as add left it, copied by the trusted side. Everything the tip
+	// becomes is checked against THIS file, not against what a process that
+	// outlived the step may have done to the live index afterwards.
+	snap, err := snapshotIndex(filepath.Join(S, "index"), O)
+	if err != nil {
+		return res, err
+	}
+	res.snap = snap
+	var skipped []Skipped
 	var failed []string
 	for _, l := range strings.Split(addErr, "\n") {
 		l = strings.TrimSpace(l)
@@ -316,65 +349,93 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 		}
 	}
 	if len(failed) > 0 {
-		return "", "", nil, fmt.Errorf("%w: paths could not be added (a filter failed or a path was unreadable): %s", ErrInvalidCapture, strings.Join(failed, "; "))
+		return res, fmt.Errorf("%w: paths could not be added (a filter failed or a path was unreadable): %s", ErrInvalidCapture, strings.Join(failed, "; "))
 	}
-	if aerr != nil && len(failed) == 0 {
-		// --ignore-errors can exit non-zero; any real error line was handled above.
-		_ = aerr
-	}
-	// Nested repositories: never captured. A gitlink the base lacks is dropped; a
-	// base gitlink is restored to the base's commit.
+	// Nested repositories are never captured. A gitlink the base lacks is
+	// dropped. A base gitlink is carried over silently when the submodule is
+	// untouched (same commit, clean tree, or never populated); it is reported
+	// only when its HEAD moved or its working tree is dirty, and then restored
+	// to the base's commit.
 	baseLinks, err := gitlinks(ctx, cg, in.Base)
 	if err != nil {
-		return "", "", nil, err
+		return res, err
 	}
+	res.baseLinks = baseLinks
 	idx, err := cg(nil, nil, "ls-files", "-s")
 	if err != nil {
-		return "", "", nil, err
+		return res, err
 	}
+	var linkPaths []string
+	moved := map[string]bool{}
 	for _, l := range strings.Split(idx, "\n") {
 		if !strings.HasPrefix(l, "160000 ") {
 			continue
 		}
 		path := l[strings.Index(l, "\t")+1:]
-		if sha, ok := baseLinks[path]; ok {
-			if _, err := cg(nil, nil, "update-index", "--cacheinfo", "160000,"+sha+","+path); err != nil {
-				return "", "", nil, err
+		linkPaths = append(linkPaths, path)
+		f := strings.Fields(l[:strings.Index(l, "\t")])
+		if sha, ok := baseLinks[path]; ok && len(f) >= 2 && f[1] != sha {
+			moved[path] = true
+		}
+	}
+	dirty := map[string]bool{}
+	if len(linkPaths) > 0 {
+		out, derr := cg(nil, nil, "diff-files", "-z", "--name-only", "--ignore-submodules=none")
+		if derr != nil {
+			return res, derr
+		}
+		for _, p := range strings.Split(out, "\x00") {
+			if p != "" {
+				dirty[p] = true
 			}
-			skipped = append(skipped, Skipped{Path: path, Reason: "nested repository content is never captured; the base gitlink is kept"})
-			continue
 		}
-		if _, err := cg(nil, nil, "update-index", "--force-remove", "--", path); err != nil {
-			return "", "", nil, err
+	}
+	for _, path := range linkPaths {
+		sha, inBase := baseLinks[path]
+		switch {
+		case inBase && moved[path]:
+			if _, err := cg(nil, nil, "update-index", "--cacheinfo", "160000,"+sha+","+path); err != nil {
+				return res, err
+			}
+			skipped = append(skipped, Skipped{Path: path, Reason: "the submodule moved to another commit; its content is never captured, the base gitlink is kept"})
+		case inBase && dirty[path]:
+			skipped = append(skipped, Skipped{Path: path, Reason: "the submodule has changes inside it; its content is never captured, the base gitlink is kept"})
+		case inBase:
+			// untouched: carried over from the base, nothing to report
+		default:
+			if _, err := cg(nil, nil, "update-index", "--force-remove", "--", path); err != nil {
+				return res, err
+			}
+			skipped = append(skipped, Skipped{Path: path, Reason: "nested repository: not captured"})
 		}
-		skipped = append(skipped, Skipped{Path: path, Reason: "nested repository: not captured"})
 	}
 	treeOut, err := cg(nil, nil, "write-tree")
 	if err != nil {
-		return "", "", skipped, err
+		return res, err
 	}
-	tree = strings.TrimSpace(treeOut)
+	tree := strings.TrimSpace(treeOut)
 	commit, err := cg(nil, nil, "commit-tree", tree, "-p", in.Base, "-m", "capture")
 	if err != nil {
-		return "", "", skipped, err
+		return res, err
 	}
 	commit = strings.TrimSpace(commit)
-	packPath = filepath.Join(O, "out.pack")
+	packPath := filepath.Join(O, "out.pack")
 	pf, err := os.OpenFile(packPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // O_EXCL: never an existing path
 	if err != nil {
-		return "", "", skipped, err
+		return res, err
 	}
 	capped := &capWriter{w: pf, max: in.MaxPackBytes}
 	_, perr := cg(strings.NewReader(commit+"\n^"+in.Base+"\n"), capped, "pack-objects", "--revs", "--stdout", "-q")
 	_ = pf.Close()
 	if capped.over {
-		return "", "", skipped, fmt.Errorf("%w: the captured pack exceeds %d bytes", ErrInvalidCapture, in.MaxPackBytes)
+		return res, fmt.Errorf("%w: the captured pack exceeds %d bytes", ErrInvalidCapture, in.MaxPackBytes)
 	}
 	if perr != nil {
-		return "", "", skipped, perr
+		return res, perr
 	}
 	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Path < skipped[j].Path })
-	return tree, packPath, skipped, nil
+	res.tree, res.pack, res.skipped = tree, packPath, skipped
+	return res, nil
 }
 
 var quotedDir = regexp.MustCompile(`'([^']+)/'`)
@@ -438,33 +499,6 @@ func confinedEnv(S, treeDir, gitdir string) []string {
 		"GIT_CONFIG_KEY_1=core.hooksPath", "GIT_CONFIG_VALUE_1=/dev/null",
 		"GIT_CONFIG_KEY_2=protocol.file.allow", "GIT_CONFIG_VALUE_2=never",
 	}
-}
-
-// ownerLFSConfig writes S/home/.gitconfig with ONLY the owner's filter.lfs.*
-// settings (how git-lfs reaches git), read by the trusted side from the owner's
-// global config. Nothing else of the owner's config enters the confined step.
-func ownerLFSConfig(ctx context.Context, in Input, home string) {
-	_ = os.MkdirAll(home, 0o700)
-	bin, err := gitbin.Path()
-	if err != nil {
-		return
-	}
-	cmd := exec.CommandContext(ctx, bin, "config", "--global", "--get-regexp", `^filter\.lfs\.`)
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + os.Getenv("HOME"), "GIT_CONFIG_NOSYSTEM=1"}
-	out, err := cmd.Output()
-	if err != nil {
-		return
-	}
-	var b strings.Builder
-	b.WriteString("[filter \"lfs\"]\n")
-	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		k, v, ok := strings.Cut(l, " ")
-		if !ok || !strings.HasPrefix(k, "filter.lfs.") {
-			continue
-		}
-		fmt.Fprintf(&b, "\t%s = %q\n", strings.TrimPrefix(k, "filter.lfs."), v)
-	}
-	_ = os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(b.String()), 0o600)
 }
 
 // credentialPaths are locations the confined step must not read. The step can
