@@ -254,7 +254,10 @@ func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation
 		var in struct {
 			Path    string `json:"path"`
 			OldText string `json:"old_text"`
-			NewText string `json:"new_text"`
+			// NewText is a pointer so an ABSENT new_text is refused, never
+			// read as "" (which would delete the matched text once approved).
+			// An explicit empty string is a legitimate deletion.
+			NewText *string `json:"new_text"`
 		}
 		if err := decodeLocalToolArgs(call.Arguments, &in); err != nil {
 			return op, err
@@ -262,6 +265,10 @@ func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation
 		if in.OldText == "" {
 			return op, fmt.Errorf("old_text must be non-empty")
 		}
+		if in.NewText == nil {
+			return op, fmt.Errorf("new_text is required (send an empty string to delete the matched text)")
+		}
+		newText := *in.NewText
 		path, rel, err := localProjectPath(root, in.Path)
 		if err != nil {
 			return op, err
@@ -270,8 +277,8 @@ func prepareLocalOperation(root string, call localchat.ToolCall) (localOperation
 		if err != nil {
 			return op, err
 		}
-		op.card = ChatEvent{Tool: "Edit", ToolID: call.ID, ToolInput: rel, FilePath: path, Pattern: rel, Diff: cappedToolText("- " + in.OldText + "\n+ " + in.NewText)}
-		op.execute = func(context.Context) localchat.ToolResult { return localEditFile(path, in.OldText, in.NewText) }
+		op.card = ChatEvent{Tool: "Edit", ToolID: call.ID, ToolInput: rel, FilePath: path, Pattern: rel, Diff: cappedToolText("- " + in.OldText + "\n+ " + newText)}
+		op.execute = func(context.Context) localchat.ToolResult { return localEditFile(path, in.OldText, newText) }
 	case "shell":
 		var in struct {
 			Command string `json:"command"`
