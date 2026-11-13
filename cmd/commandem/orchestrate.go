@@ -594,6 +594,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
 				ierr = fmt.Errorf("capture failed: %w", cerr)
 			}
+			if rec != nil {
+				rec.ReviewCaveats = w.ReviewCaveats()
+			}
 			if nerr := notCapturedError(w); ierr == nil && nerr != nil {
 				if rec != nil {
 					rec.NotCaptured = w.NotCapturedPaths()
@@ -1624,6 +1627,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
 				if _, cerr := w.Commit("commandem orchestrate sub-task"); cerr != nil {
 					ierr = fmt.Errorf("capture failed: %w", cerr)
+				}
+				if rec != nil {
+					rec.ReviewCaveats = w.ReviewCaveats()
 				}
 				if nerr := notCapturedError(w); ierr == nil && nerr != nil {
 					if rec != nil {

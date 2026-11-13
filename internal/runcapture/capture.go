@@ -90,10 +90,11 @@ type Result struct {
 	Parent  string
 	History HistoryVerdict
 	Skipped []Skipped
-	// SeededFrom says where the scratch index came from: "the run worktree's
-	// index" or, when that file was missing or unreadable, "the run branch head
-	// (the worktree index could not be read)".
-	SeededFrom string
+	// Caveats are review notes, not failures: index entries the run marked
+	// assume-unchanged or skip-worktree that the owner's own index did not have.
+	// The captured tree may differ from the files on disk for those paths (your
+	// own git skips them too); the capture does NOT force a re-hash.
+	Caveats []string
 }
 
 // wrapCapture is the confinement step, a variable so a test can run the
@@ -182,17 +183,17 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 	// O holds what the confined step hands back. It is a SIBLING of S that the
 	// profile cannot write, and the trusted side opens its files itself and
 	// passes them as the child's stdout: it never trusts a path inside S.
-	O, err := os.MkdirTemp(in.ScratchRoot, "o-"+id+"-")
-	if err != nil {
+	O := S + ".out" // a sibling the profile can READ (the snapshot listing) but never write
+	if err := os.Mkdir(O, 0o700); err != nil {
 		return Result{}, err
 	}
 	defer os.RemoveAll(O)
-	cr, err := confinedCapture(ctx, tg, in, S, O, expected)
+	cr, err := confinedCapture(ctx, tg, in, S, O)
 	if err != nil {
 		return Result{Skipped: cr.skipped}, err
 	}
 	claimed, packPath := cr.tree, cr.pack
-	res := Result{Skipped: cr.skipped, Tree: claimed, SeededFrom: cr.seeded}
+	res := Result{Skipped: cr.skipped, Tree: claimed, Caveats: cr.caveats}
 
 	// History: decided in the trusted side from object ids.
 	parent, verdict := chooseParent(ctx, tg, in, expected, O)
@@ -209,7 +210,7 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 	if err := importPack(ctx, &tq, in, packPath, claimed); err != nil {
 		return res, err
 	}
-	if err := verifySnapshot(ctx, &tq, cr.snap, claimed, cr.baseLinks); err != nil {
+	if err := verifySnapshot(ctx, &tq, cr.snapList, claimed, cr.baseLinks); err != nil {
 		return res, err
 	}
 	if err := cr.oc.checkFilters(ctx, &tq, claimed); err != nil {
@@ -268,13 +269,14 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 type confinedResult struct {
 	tree, pack, snap string
 	oc               *ownerConfig
-	seeded           string
+	snapList         string // `ls-files -s -z` of the snapshot, produced INSIDE the confinement
+	caveats          []string
 	baseLinks        map[string]string
 	skipped          []Skipped
 }
 
 // confinedCapture runs the capture sequence under the deny-default profile.
-func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head string) (res confinedResult, err error) {
+func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (res confinedResult, err error) {
 	bin, err := gitbin.Path()
 	if err != nil {
 		return res, err
@@ -293,11 +295,19 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head stri
 	_ = os.WriteFile(filepath.Join(gitdir, "HEAD"), []byte("ref: refs/heads/capture\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(gitdir, "config"), []byte("[core]\n\trepositoryformatversion = 0\n\tbare = false\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(gitdir, "objects", "info", "alternates"), []byte(filepath.Join(in.Primary.CommonDir, "objects")+"\n"), 0o600)
-	oc, err := writeOwnerConfig(ctx, tg, in, gitdir)
+	// The run worktree's own index: required. If the capture cannot use it exactly
+	// as the owner's git would, it refuses (and the worktree is kept); there is no
+	// fallback, because a different starting point would silently change the tree.
+	idxPath := indexPathFor(in)
+	if idxPath == "" {
+		return res, fmt.Errorf("%w: the run worktree's index could not be located inside your repository, so the capture is refused and the worktree kept (your own git add -A could not work there either)", ErrInvalidCapture)
+	}
+	oc, err := writeOwnerConfig(ctx, tg, in, gitdir, filepath.Dir(idxPath))
 	if err != nil {
 		return res, err
 	}
 	res.oc = oc
+	cfgBytes, _ := os.ReadFile(filepath.Join(gitdir, "config")) // trusted-authored, kept for the snapshot check
 	env := confinedEnv(S, in.TreeDir, gitdir)
 	deny := denyPaths(in)
 	if err := checkPlacement(in, deny); err != nil {
@@ -305,6 +315,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head stri
 	}
 
 	var lastStderr string // stderr of the most recent step, also when it succeeded
+	curEnv := env
 	cg := func(stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
 		full := append([]string{"-C", in.TreeDir}, args...)
 		name, wrapped, ok := wrapCapture(bin, full, S, deny)
@@ -315,7 +326,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head stri
 		defer cancel()
 		lastStderr = ""
 		cmd := exec.CommandContext(stepCtx, name, wrapped...)
-		cmd.Env = env
+		cmd.Env = curEnv
 		cmd.Stdin = stdin
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) } // the whole group, not just sandbox-exec
@@ -346,7 +357,10 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head stri
 			if len(msg) > 400 {
 				msg = msg[:400]
 			}
-			return errb.String(), fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, msg)
+			if msg == "" {
+				msg = err.Error()
+			}
+			return errb.String(), fmt.Errorf("git %s: %s", args[0], msg)
 		}
 		if stdout == nil {
 			return out.String(), nil
@@ -355,55 +369,33 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head stri
 	}
 
 	// plain turns a raw git failure after the add step into a reason a person can
-	// read: the usual cause is a process the run left behind holding the files.
+	// read, naming what was wrong when it can be told.
 	plain := func(err error) error {
 		if err == nil || errors.Is(err, ErrInvalidCapture) {
 			return err
 		}
-		msg := err.Error()
-		if len(msg) > 200 {
-			msg = msg[:200]
-		}
-		return fmt.Errorf("%w: the capture could not finish after the files were added; a process the run left running may be interfering with it (%s)", ErrInvalidCapture, msg)
+		return fmt.Errorf("%w: %s", ErrInvalidCapture, plainGitReason(err.Error()))
 	}
+
 	// Seed the scratch index from a COPY of the run worktree's own index, so the
 	// capture starts where the owner's own `git add -A` would: stat data (a
 	// stat-clean entry is not re-cleaned), skip-worktree and assume-unchanged
-	// bits, sparse state, and whatever the agent staged or removed from the
-	// index. The file is agent-written data: the trusted side only copies it
-	// (no symlink, regular file, capped, mtime kept so racy-clean detection
-	// behaves) and ONLY the confined git parses it. Missing or unreadable: seed
-	// from the run branch head, not the base, and say so.
-	res.seeded = "the run worktree's index"
-	seededFromIndex := false
-	if idxPath := indexPathFor(in); idxPath != "" {
-		if err := copyIndex(idxPath, filepath.Join(S, "index")); err == nil {
-			seededFromIndex = true
-		}
+	// bits, split-index state, and whatever the agent staged or removed. The file
+	// is agent-written data: the trusted side only copies it (regular file, no
+	// symlink, capped, mtime kept so racy-clean detection behaves) and ONLY the
+	// confined git parses it.
+	if err := copyIndex(idxPath, filepath.Join(S, "index")); err != nil {
+		return res, fmt.Errorf("%w: the run worktree's index cannot be used (%v), so the capture is refused and the worktree kept; your own git add -A would fail there too", ErrInvalidCapture, err)
 	}
-	seedFromHead := func() error {
-		_ = os.Remove(filepath.Join(S, "index"))
-		res.seeded = "the run branch head (the worktree index could not be read)"
-		_, err := cg(nil, nil, "read-tree", head)
-		return err
+	if err := copySharedIndexes(filepath.Dir(idxPath), gitdir); err != nil {
+		return res, fmt.Errorf("%w: the run worktree uses a split index whose shared part cannot be used (%v), so the capture is refused and the worktree kept", ErrInvalidCapture, err)
 	}
-	if !seededFromIndex {
-		if err := seedFromHead(); err != nil {
-			return res, err
-		}
-	}
-	if _, rerr := cg(nil, nil, "update-index", "-q", "--refresh"); rerr != nil { // before add: a stat-clean entry is never re-cleaned
+	// --unmerged: stages 1-3 make a plain refresh exit 1; that is not a read failure.
+	if _, rerr := cg(nil, nil, "update-index", "-q", "--unmerged", "--refresh"); rerr != nil {
 		if errors.Is(rerr, ErrInvalidCapture) {
-			return res, rerr // a timeout is never ignored
+			return res, rerr // a timeout
 		}
-		if seededFromIndex { // the copied index did not parse
-			if err := seedFromHead(); err != nil {
-				return res, err
-			}
-			if _, rerr := cg(nil, nil, "update-index", "-q", "--refresh"); rerr != nil && errors.Is(rerr, ErrInvalidCapture) {
-				return res, rerr
-			}
-		}
+		return res, fmt.Errorf("%w: git cannot read the run worktree's index (%s), so the capture is refused and the worktree kept; your own git add -A would fail there too", ErrInvalidCapture, shortMsg(rerr.Error(), 240))
 	}
 	_, aerr := cg(nil, nil, "add", "-A", "--ignore-errors")
 	addErr := lastStderr
@@ -418,10 +410,31 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head stri
 		return res, err
 	}
 	res.snap = snap
+	list, flagged, err := listSnapshot(ctx, cg, &curEnv, env, S, O, snap, cfgBytes, in)
+	if err != nil {
+		return res, plain(err)
+	}
+	res.snapList = list
+	res.caveats = caveatsFor(ctx, tg, flagged)
 	var skipped []Skipped
 	var failed []string
-	for _, l := range strings.Split(addErr, "\n") {
-		l = strings.TrimSpace(l)
+	inSparse := false
+	for _, raw := range strings.Split(addErr, "\n") {
+		l := strings.TrimSpace(raw)
+		// git's sparse notice: the paths it names exist outside the sparse-checkout
+		// definition and were NOT added (your own git add -A exits 1 there).
+		if strings.Contains(l, "updated in the index:") {
+			inSparse = true
+			continue
+		}
+		if inSparse {
+			if l == "" || strings.HasPrefix(l, "hint:") || strings.HasPrefix(l, "error:") || strings.HasPrefix(l, "fatal:") {
+				inSparse = false
+			} else {
+				skipped = append(skipped, Skipped{Path: l, Reason: "outside the sparse-checkout definition: git add skips it, so it is not captured"})
+				continue
+			}
+		}
 		switch {
 		case strings.Contains(l, "does not have a commit checked out"), isNestedDirError(l):
 			// a nested repository with no commit (git refuses to index a
