@@ -479,6 +479,20 @@ commandem doctor --owner-eye    # OWNER'S-EYE presentation audit (Mission
                               #   `health` owner_eye signal (board+inbox
                               #   only) runs every health pass; --json
                               #   available.
+commandem doctor --links        # LINK COVERAGE (architecture stage 1, read-only):
+                              #   how many receipts since the first link-aware
+                              #   one (receipt_id) carry a run id, a Mission
+                              #   choice (mission_id, or mission_basis "none"
+                              #   reported separately), a base project and a
+                              #   binary stamp; names each unlinked row with
+                              #   exact reason codes (no_receipt_id, no_run,
+                              #   no_mission_choice, no_base_project,
+                              #   no_binary_stamp), finished runs with no
+                              #   receipt, and the surfaces that write none yet.
+                              #   --json key `links`; plain `doctor` prints the
+                              #   same summary as a non-failing signal and adds
+                              #   a `links` key. Tolerates the additive fields
+                              #   being absent (counts them unlinked).
 commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   READINESS: commandem.toml present + a
                               #   roadmap ([[mission]] or ROADMAP.md); plus

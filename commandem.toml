@@ -27189,4 +27189,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: red-team review 2026-11-12, owner accepted all eight recommendations. Stage 0: survive a bad manifest, backup excludes, prune health/state growth, manifest schema_version, commit design docs."
   issue = 0
+
+[[mission]]
+  id = "m-db5579d0"
+  title = "Mission links: coverage instrument (doctor --links)"
+  status = "now"
+  note = "Trigger: architecture stage 1 (owner accepted 2026-11-12). Evidence: 1 of the last 15 receipts names a Mission; 334 old receipts lack a run id. Slice 0: read-only doctor --links coverage instrument with a five-row red control (50%, two named rows with exact reasons); measured before the link fields land so the change is measured."
+  issue = 0
 # <<< commandem roadmap <<<
