@@ -27,6 +27,10 @@ func laneVerdict(ctx context.Context, cfg Config, repoDir, trunkHead string, c C
 			return v, ""
 		}
 		branchHead = strings.TrimSpace(out)
+		if tip := strings.TrimSpace(c.Tip); tip != "" && tip != branchHead {
+			v.Reason = "branch_gate_infrastructure-error: lane branch " + c.Branch + " moved after its run returned (recorded " + tip + ", now " + branchHead + "); refusing to integrate a ref the run could have repointed"
+			return v, ""
+		}
 	}
 	if c.GateContract == nil && strings.TrimSpace(c.Verify) == "" {
 		v.Reason = "vacuous_gate: no Mission contract or explicit verify command; repo health is not completion evidence"

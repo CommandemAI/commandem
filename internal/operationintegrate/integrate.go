@@ -105,6 +105,10 @@ func boundOutput(s string) string {
 type Candidate struct {
 	LaneID string
 	Branch string
+	// Tip is the commit recorded when the lane's run returned. When set, the
+	// integrator uses it and refuses a lane whose branch ref has since moved
+	// (a run, or anything else, repointing it). Empty = legacy, read the ref.
+	Tip    string
 	Verify string
 	// GateContract is the frozen Mission definition; it takes precedence over
 	// Verify without flattening authored checks into a shell command.

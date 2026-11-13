@@ -16,8 +16,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 )
+
+// RunBranchLeaf ends every throwaway run branch: polaris/<name>/work. The run
+// owns the whole directory refs/heads/polaris/<name>/, so a sandbox can be
+// granted write access to that directory alone (git creates <ref>.lock beside
+// the ref, which is why a single-ref grant is impossible) instead of all of
+// refs/heads, where a run could move main or a sibling lane's branch.
+const RunBranchLeaf = "/work"
 
 // Worktree is an isolated git worktree on a new branch off the repo's HEAD.
 type Worktree struct {
@@ -31,6 +39,9 @@ type Worktree struct {
 	// the worktree's git plumbing can be trusted: Verify compares these, and the
 	// post-run git calls run with GIT_DIR/GIT_COMMON_DIR forced to them.
 	pin pins
+
+	// refs is every other ref at creation, for CheckRefs.
+	refs map[string]string
 }
 
 type pins struct {
@@ -62,7 +73,7 @@ func Create(repoDir, label, uniq string) (*Worktree, error) {
 	// timestamp would otherwise collide and the second `worktree add` would
 	// fail before doing work. Create runs before the single-flight lock, so it
 	// can't rely on serialization. (Audit L1.)
-	branch := "polaris/" + sanitize(label) + "-" + sanitize(uniq) + "-" + randSuffix()
+	branch := "polaris/" + sanitize(label) + "-" + sanitize(uniq) + "-" + randSuffix() + RunBranchLeaf
 	dir, err := os.MkdirTemp("", "polaris-wt-")
 	if err != nil {
 		return nil, err
@@ -92,7 +103,7 @@ func CreateAt(repoDir, label, uniq, commit string) (*Worktree, error) {
 		return nil, fmt.Errorf("commit %q does not exist in %s: %w", commit, repoDir, err)
 	}
 	resolved = strings.TrimSpace(resolved)
-	branch := "polaris/" + sanitize(label) + "-" + sanitize(uniq) + "-" + randSuffix()
+	branch := "polaris/" + sanitize(label) + "-" + sanitize(uniq) + "-" + randSuffix() + RunBranchLeaf
 	dir, err := os.MkdirTemp("", "polaris-wt-")
 	if err != nil {
 		return nil, err
@@ -147,6 +158,9 @@ func Resume(repoDir, branch string) (*Worktree, error) {
 // config the agent edited) would execute agent-chosen code as the owner.
 func (w *Worktree) Commit(message string) (changed bool, err error) {
 	if err := w.Verify(); err != nil {
+		return false, err
+	}
+	if err := w.CheckRefs(); err != nil {
 		return false, err
 	}
 	if _, err := w.pgit("add", "-A"); err != nil {
@@ -204,6 +218,7 @@ var ErrTampered = errors.New("worktree git plumbing changed during the run")
 func newWorktree(repo, dir, branch, base string) *Worktree {
 	w := &Worktree{Repo: repo, Dir: dir, Branch: branch, base: base}
 	w.pin = recordPins(dir)
+	w.refs = w.snapshotRefs()
 	return w
 }
 
@@ -366,4 +381,82 @@ func sanitize(s string) string {
 		out = out[:40]
 	}
 	return out
+}
+
+// ErrRefsMoved means the run repointed a ref other than its own branch.
+var ErrRefsMoved = errors.New("run moved a ref outside its own branch")
+
+func (w *Worktree) snapshotRefs() map[string]string {
+	out, err := w.pgit("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/tags")
+	if err != nil {
+		return nil
+	}
+	m := map[string]string{}
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		name, sha, ok := strings.Cut(l, " ")
+		if !ok || w.ownRef(name) {
+			continue
+		}
+		m[name] = sha
+	}
+	return m
+}
+
+// ownRef: the run's own branch, and the throwaway run branches of sibling runs
+// (a fan-out in one repo moves those legitimately; op integration pins their
+// tips from recorded results instead).
+func (w *Worktree) ownRef(name string) bool {
+	return name == "refs/heads/"+w.Branch || strings.HasPrefix(name, "refs/heads/polaris/")
+}
+
+// CheckRefs compares every other ref with the creation snapshot. The attack it
+// polices is a run pointing main (or another branch) at its own commits, which
+// the next owner push would publish unreviewed. A ref whose new value is the
+// run's HEAD or one of its ancestors is restored (compare-and-swap, so a
+// concurrent legitimate move is never overwritten) and the run is failed,
+// naming the refs. A ref that moved to a commit outside the run's history (the
+// owner or another lane landing on main during a long run) is not ours to undo
+// and is not flagged.
+func (w *Worktree) CheckRefs() error {
+	if w.refs == nil {
+		return nil
+	}
+	now := w.snapshotRefs()
+	if now == nil {
+		return nil
+	}
+	head, err := w.pgit("rev-parse", "HEAD")
+	if err != nil {
+		return nil
+	}
+	head = strings.TrimSpace(head)
+	var moved []string
+	for name, was := range w.refs {
+		cur, ok := now[name]
+		if !ok || cur == was {
+			continue
+		}
+		if cur == head {
+			// fallthrough to restore
+		} else if _, e := w.pgit("merge-base", "--is-ancestor", cur, head); e != nil {
+			continue
+		}
+		if _, e := w.pgit("update-ref", name, was, cur); e != nil {
+			moved = append(moved, name+" (restore FAILED, repoint it by hand to "+was+")")
+			continue
+		}
+		moved = append(moved, name+" (restored to "+was[:min(len(was), 12)]+")")
+	}
+	for name, cur := range now {
+		if _, existed := w.refs[name]; !existed && cur == head {
+			if _, e := w.pgit("update-ref", "-d", name, cur); e == nil {
+				moved = append(moved, name+" (created by the run; removed)")
+			}
+		}
+	}
+	if len(moved) > 0 {
+		sort.Strings(moved)
+		return fmt.Errorf("%w: %s", ErrRefsMoved, strings.Join(moved, ", "))
+	}
+	return nil
 }
