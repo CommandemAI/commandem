@@ -27442,4 +27442,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Trigger: app dispatches inherited or omitted privacy instead of preserving the originating tab. Evidence: core helper first failed 17 assertions; six actual receiving sites failed 18 privacy assertions, then chat custom/open/run plus nil capture failed 10 more with healthy argv/sentinel controls. Shared environment now clears inherited keys for global Standard actions and exports exact incognito/strict for captured tab actions, including moved home namespaces; Board/Gate retain the scalar across confirmations/fanout. Matching 77 focused native methods pass, including 22 new controls and source audit; 15 scanner opposites pass, and an injected new bypass is refused. No Go change, provider, app interaction, installation or full-batch claim."
     at = "2026-11-13T07:04:06Z"
+[[mission]]
+  id = "m-2bf4cdbf"
+  title = "Archived failure summary for the inbox"
+  status = "now"
+  note = "Trigger: journal lane's rule 'a failed run stays visible until the owner clears it' needs archived failed/killed runs countable, but ArchivedReviewRuns scans the whole runs_archive.jsonl in every fresh process and every Inbox poll is one. Mechanism: no maintained summary. Change: runs_archive_failures.json, a derived cache written under the archive lock by archiveRunsLocked, pinned to archive size/mtime/inode; ArchivedFailureSummary reads only it plus one stat; mismatch/absence/corruption reads unavailable, never a scan; capped at 5000 rows/2 MiB with truncated_before; doctor reports coverage. Effect: 5000-row read ~4 ms. Confidence: unit-proven with mutation reds; Inbox integration is the journal lane's."
+  issue = 0
 # <<< commandem roadmap <<<
