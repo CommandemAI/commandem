@@ -625,11 +625,12 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
-	missionRef, merr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	choice, merr := resolveMissionChoice(cmd, *cfg, "enqueue")
 	if merr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", merr)
 		return 2
 	}
+	missionRef := choice.Ref
 	task := strings.Join(args[1:], " ")
 	gateRevision := ""
 	var frozenGate *gatecontract.GateContract
@@ -702,6 +703,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		VerifyCmd:      verifyCmd,
 		GateContractID: gateID, GateContractRevision: gateRevision, GateContract: frozenGate,
 		MissionRef: missionRef, MaxBudgetUSD: maxBudget,
+		RunLinks: agents.RunLinks{MissionID: choice.ID, MissionBasis: choice.Basis},
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: enqueue failed: %v\n", err)

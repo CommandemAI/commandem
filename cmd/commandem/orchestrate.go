@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"os"
 	"os/signal"
 	"sort"
@@ -79,6 +80,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	policy.PinGlobal()
 
 	missionRaw, _ := cmd.Flags().GetString("mission")
+	noMission, _ := cmd.Flags().GetBool("no-mission")
 	taskList, _ := cmd.Flags().GetStringArray("task")
 	fanout, _ := cmd.Flags().GetInt("fanout")
 	execute, _ := cmd.Flags().GetBool("execute")
@@ -164,7 +166,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 	if all || group != "" || tag != "" || theater != "" || goal != "" || len(explicitProjects) > 0 {
 		return orchestrateAcross(orchestrateAcrossOpts{
-			all: all, group: group, tag: tag, theater: theater, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw,
+			all: all, group: group, tag: tag, theater: theater, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd), missionRaw: missionRaw, noMission: noMission,
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget, budgetExplicit: explicitBudget > 0,
 			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
@@ -189,11 +191,12 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
-	missionRef, missionErr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	missionChoice, missionErr := resolveMissionChoice(cmd, *cfg, "orchestrate")
 	if missionErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", missionErr)
 		return 2
 	}
+	missionRef := missionChoice.Ref
 	requestedModel, requestedEffort := model, effort
 	binding := executionRole(resolveTaskRunRole(*cfg, "implement", "", agentName, model, explicitCommandRole(cmd)))
 	var accountErr error
@@ -453,7 +456,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			return orchestrate.SubResult{Reason: "stopped", Err: "swarm stop requested or worker removed before launch"}
 		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
-			kind: "orchestrate", agent: binding.Agent, account: binding.Account, missionRef: missionRef,
+			kind: "orchestrate", agent: binding.Agent, account: binding.Account, missionRef: missionRef, missionID: missionChoice.ID, missionBasis: missionChoice.Basis,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
 			swarmID: launch.swarmID(), swarmWorker: launch.workerFor(slot(st.ID)),
 		})
@@ -803,6 +806,7 @@ func truncTask(s string, n int) string {
 // orchestrateAcrossOpts carries the cross-project orchestrate flags.
 type orchestrateAcrossOpts struct {
 	missionRaw       string
+	noMission        bool
 	role             string
 	all              bool
 	group, tag, goal string
@@ -882,6 +886,11 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	missionRef, err := resolveDispatchMissionRefFlag(o.missionRaw, projects)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	missionID, missionBasis, berr := multiMissionBasis(missionRef, o.noMission, "orchestrate")
+	if berr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", berr)
 		return 2
 	}
 	// Per-project health gate: drop unhealthy ones with a note (unless --force),
@@ -1005,7 +1014,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fmt.Printf("\ncommandem: %s across %d project(s) (fan-out %d)...\n", kind, len(targets), fanout)
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
-		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget, budgetExplicit: o.budgetExplicit, missionRef: missionRef,
+		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget, budgetExplicit: o.budgetExplicit, missionRef: missionRef, missionID: missionID, missionBasis: missionBasis,
 		agent: o.agent, account: o.account, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
 		onLimit: o.onLimit, waitQuota: o.waitQuota, waitQuotaSet: o.waitQuotaSet,
@@ -1115,6 +1124,13 @@ func initialAssignmentOptions(opts acrossRunOpts, route *initialWorkerRoute) (ac
 			*field.dst = field.value
 		}
 	}
+	if route.missionRef != "" {
+		// An operation lane's Mission was planned from the roadmap, not typed.
+		opts.missionBasis = "planned"
+		if p, ok := roadmap.ParseRef(route.missionRef); ok {
+			opts.missionID = p.ID
+		}
+	}
 	return opts, nil
 }
 
@@ -1160,6 +1176,9 @@ type acrossRunOpts struct {
 	// (op lanes in one stage each carry their own). Empty = no Mission
 	// attached. Carried onto registerFleetRun's AgentRun.MissionRef.
 	missionRef string
+	// missionID and missionBasis are the stage-1 link fields for the run:
+	// the bare Mission id, and flag | none | planned ("" = never asked).
+	missionID, missionBasis string
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -1793,6 +1812,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		StartedAt:       now,
 		MissionRef:      o.missionRef,
 	}
+	r.MissionID, r.MissionBasis = o.missionID, o.missionBasis
 	if o.gate != nil {
 		r.GateContract, r.GateContractID, r.GateContractRevision = o.gate, o.gate.ID, o.gate.Revision
 	}

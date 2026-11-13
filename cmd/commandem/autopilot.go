@@ -91,7 +91,6 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	capTTL, _ := cmd.Flags().GetDuration("cap-ttl")
 	onLimit, _ := cmd.Flags().GetString("on-limit")
 	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
-	missionRaw, _ := cmd.Flags().GetString("mission")
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
@@ -104,11 +103,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// Validate --mission against THIS project's current roadmap before
 	// anything else (Mission m-fed79cd3): a dangling/wrong-project reference
 	// must refuse before a worktree or process spawns, never silently.
-	missionRef, missionErr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	missionChoice, missionErr := resolveMissionChoice(cmd, *cfg, "autopilot")
 	if missionErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", missionErr)
 		return 2
 	}
+	missionRef := missionChoice.Ref
 	// The registry snapshot may predate an in-repo limits edit. Authorization
 	// must freeze the live manifest revision, just as role resolution does,
 	// otherwise a declared chain can be silently ignored until the next scan.
@@ -698,7 +698,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
 		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
-			missionRef: missionRef, originSignal: originSignal})
+			missionRef: missionRef, missionID: missionChoice.ID, missionBasis: missionChoice.Basis, originSignal: originSignal})
 	if rec != nil && wt != nil {
 		rec.StartCommit = wt.Base() // actual worktree base at run start
 	}

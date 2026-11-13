@@ -8,10 +8,17 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"os"
+	"regexp"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
 // resolveMissionRefFlag validates raw (an explicit --mission flag value)
@@ -70,4 +77,119 @@ func resolveDispatchMissionRefFlag(raw string, projects []registry.ProjectConfig
 		return "", fmt.Errorf("--mission requires exactly one selected project; narrow --projects/--group/--tag before attaching a Mission")
 	}
 	return resolveMissionRefFlag(raw, projects[0].Name, projects[0].WorkingDir)
+}
+
+// missionChoice is what a launch said about its Mission: a flag (Ref and ID),
+// an explicit none, or nothing (Basis empty, the run shows as "not linked").
+type missionChoice struct{ Ref, ID, Basis string }
+
+var bareMissionID = regexp.MustCompile(`^m-[0-9a-f]{8}$`)
+
+// requireMission is the switch the owner flips once launch paths pass a choice.
+// Default off: a launch with neither flag warns and proceeds.
+func requireMission() bool {
+	if os.Getenv("COMMANDEM_REQUIRE_MISSION") == "1" {
+		return true
+	}
+	p, err := support.LoadPreferences()
+	return err == nil && p.RequireMission
+}
+
+// resolveMissionChoice reads --mission / --no-mission off cmd. verb names the
+// command in the warning.
+func resolveMissionChoice(cmd *cobra.Command, cfg registry.ProjectConfig, verb string) (missionChoice, error) {
+	raw, _ := cmd.Flags().GetString("mission")
+	none, _ := cmd.Flags().GetBool("no-mission")
+	return resolveMissionChoiceFrom(raw, none, cfg, verb, requireMission(), os.Stderr)
+}
+
+// resolveMissionChoiceFrom is the testable core. A workbench run may name its
+// BASE project's Mission: <base>@m-id, or a bare id, is resolved against the
+// lane's own manifest first and then the base's. The stored Ref is
+// <target>@m-id when the target's manifest has it, else <base>@m-id; the join
+// key for "runs under this Mission" is (base_project, mission_id), never
+// mission_ref.
+func resolveMissionChoiceFrom(raw string, none bool, cfg registry.ProjectConfig, verb string, require bool, warn io.Writer) (missionChoice, error) {
+	raw = strings.TrimSpace(raw)
+	switch {
+	case raw != "" && none:
+		return missionChoice{}, fmt.Errorf("--mission and --no-mission are exclusive: name a Mission or say there is none, not both")
+	case none:
+		return missionChoice{Basis: "none"}, nil
+	case raw == "":
+		msg := fmt.Sprintf("%s: no Mission given. Pass --mission <id> or --no-mission; this run will show as \"not linked\".", verb)
+		if require {
+			return missionChoice{}, fmt.Errorf("%s Refusing because require_mission is on.", strings.TrimSuffix(msg, " this run will show as \"not linked\"."))
+		}
+		fmt.Fprintln(warn, "commandem:", msg)
+		return missionChoice{}, nil
+	}
+	if bareMissionID.MatchString(raw) {
+		raw = cfg.Name + "@" + raw
+	}
+	ref, err := resolveMissionRefFlag(raw, cfg.Name, cfg.WorkingDir)
+	if err != nil {
+		// A lane may name its base project's Mission.
+		if parsed, ok := roadmap.ParseRef(raw); ok {
+			base := workbench.ResolveBase(cfg.Name)
+			if base.Project != cfg.Name && parsed.Project != cfg.Name {
+				if parsed.Project != base.Project {
+					return missionChoice{}, fmt.Errorf("--mission %q names project %q, not the target %q or its base %q", raw, parsed.Project, cfg.Name, base.Project)
+				}
+				if bp, found := registeredProject(base.Project); found {
+					if r2, e2 := resolveMissionRefFlag(raw, bp.Name, bp.WorkingDir); e2 == nil {
+						ref, err = r2, nil
+					}
+				}
+			} else if parsed.Project == cfg.Name && base.Project != cfg.Name {
+				// A bare id the lane's copy lacks: try the base.
+				if bp, found := registeredProject(base.Project); found {
+					if r2, e2 := resolveMissionRefFlag(base.Project+"@"+parsed.ID, bp.Name, bp.WorkingDir); e2 == nil {
+						ref, err = r2, nil
+					}
+				}
+			}
+		}
+		if err != nil {
+			return missionChoice{}, err
+		}
+	}
+	id := ""
+	if parsed, ok := roadmap.ParseRef(ref); ok {
+		id = parsed.ID
+	}
+	return missionChoice{Ref: ref, ID: id, Basis: "flag"}, nil
+}
+
+func registeredProject(name string) (registry.ProjectConfig, bool) {
+	all, err := registry.Load()
+	if err != nil {
+		return registry.ProjectConfig{}, false
+	}
+	for _, p := range all {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return registry.ProjectConfig{}, false
+}
+
+// multiMissionBasis is the Mission link for a fan-out over several projects
+// (orchestrate --goal, conduct): the choice is made once. A Mission can only be
+// named for exactly one selected project (existing rule); with --no-mission the
+// basis is none; with neither it warns once and the runs read "not linked".
+func multiMissionBasis(ref string, none bool, verb string) (id, basis string, err error) {
+	switch {
+	case ref != "" && none:
+		return "", "", fmt.Errorf("--mission and --no-mission are exclusive: name a Mission or say there is none, not both")
+	case none:
+		return "", "none", nil
+	case ref != "":
+		if p, ok := roadmap.ParseRef(ref); ok {
+			id = p.ID
+		}
+		return id, "flag", nil
+	}
+	c, e := resolveMissionChoiceFrom("", false, registry.ProjectConfig{}, verb, requireMission(), os.Stderr)
+	return c.ID, c.Basis, e
 }
