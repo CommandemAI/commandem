@@ -361,7 +361,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	runDir := cfg.WorkingDir
 	var wt *worktree.Worktree
 	if useWorktree {
-		w, err := worktree.Create(cfg.WorkingDir, "autopilot-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, err := worktree.CreateForRun(cfg.WorkingDir, "autopilot-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: --worktree: %v\n", err)
 			return 1
