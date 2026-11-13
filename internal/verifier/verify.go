@@ -17,7 +17,9 @@ import (
 // Cause (an instrument that returns an error is an instrument whose failure
 // somebody reads as a pass). Nothing is executed in req.Subject.RepoDir.
 func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
-	a := &attempt{ctx: ctx, req: req, deps: deps, limit: req.Bounds.outputCap()}
+	wallCtx, cancelWall := context.WithTimeout(ctx, req.Bounds.wall())
+	defer cancelWall()
+	a := &attempt{ctx: wallCtx, caller: ctx, req: req, deps: deps, limit: req.Bounds.outputCap()}
 	started := a.now()
 	rec = Record{
 		ID: newRecordID(), Schema: recordSchema, VerifierVersion: Version, RuleVersion: ruleVersion,
@@ -25,7 +27,7 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 		Check:       CheckInfo{Revision: req.Check.Revision(), Kind: checkKind(req.Check), Label: checkLabel(req.Check), Binding: req.Check.Binding},
 		Guard:       GuardInfo{Scanner: "verifyguard", Languages: []string{"go"}},
 		Environment: environment(),
-		Bounds:      BoundsInfo{ArmTimeoutS: int(req.Bounds.armTimeout().Seconds()), Hit: hitNone},
+		Bounds:      BoundsInfo{ArmTimeoutS: int(req.Bounds.armTimeout().Seconds()), WallS: int(req.Bounds.wall().Seconds()), Hit: hitNone},
 		Arms:        []ArmRecord{},
 		StartedAt:   started,
 	}
@@ -83,18 +85,25 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 		return rec
 	}
 
-	changedFiles, diffErr := diffFiles(sub.RepoDir, base, work)
-	subj.FilesChanged = len(changedFiles)
-	rec.Subject = subj
-	facts.Changed = len(changedFiles) > 0 || len(sub.Added) > 0 || len(sub.Patch) > 0
-
-	var baseRes, workRes armResult
-	baseRes = a.runArm(ArmBase, base, false)
-	if len(sub.Patch) > 0 || len(sub.Added) > 0 {
-		workRes = notRun(ArmWork, work, "patch subjects are not supported yet")
+	isPatch := len(sub.Patch) > 0 || len(sub.Added) > 0
+	var guardFiles []verifyguard.File
+	var diffErr error
+	baseRes := a.runArm(ArmBase, base, false, nil)
+	var workRes armResult
+	if isPatch {
+		workRes = a.runArm(ArmWork, base, false, patchPrep(sub.Patch, sub.Added))
+		facts.Changed = workRes.prepared.Changed
+		subj.FilesChanged = workRes.prepared.N
+		guardFiles = workRes.prepared.Files
 	} else {
-		workRes = a.runArm(ArmWork, work, facts.Changed)
+		var files []changedFile
+		files, diffErr = diffFiles(sub.RepoDir, base, work)
+		subj.FilesChanged = len(files)
+		facts.Changed = len(files) > 0
+		guardFiles = guardInputs(sub.RepoDir, work, files)
+		workRes = a.runArm(ArmWork, work, facts.Changed, nil)
 	}
+	rec.Subject = subj
 	facts.Base, facts.Work = baseRes.facts, workRes.facts
 	rec.Arms = append(rec.Arms, baseRes.rec, workRes.rec)
 	for _, r := range []armResult{baseRes, workRes} {
@@ -130,7 +139,7 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 		facts.Work = workRes.facts
 		rec.Arms[1] = workRes.rec
 	} else {
-		findings := guardScan(sub.RepoDir, work, changedFiles)
+		findings := verifyguard.Scan(guardFiles)
 		severe := verifyguard.Severe(findings)
 		facts.GuardSevere = len(severe)
 		rec.Guard.Severe, rec.Guard.Advisory = len(severe), len(findings)-len(severe)
@@ -146,8 +155,31 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 		}
 	}
 
+	if deps.Evidence != nil {
+		rec.Evidence = a.saveEvidence(rec.ID, []armResult{baseRes, workRes}, &rec)
+		facts.EvidenceSaveFailed = !rec.Evidence.Kept
+	}
+
 	rec.Outcome, rec.Reason = Classify(facts)
 	return rec
+}
+
+// saveEvidence stores each arm's redacted output. Any failure leaves nothing
+// recorded as kept: an attempt whose evidence was lost is could_not_run.
+func (a *attempt) saveEvidence(id string, arms []armResult, rec *Record) EvidenceInfo {
+	info := EvidenceInfo{}
+	for _, r := range arms {
+		name := r.rec.Label + ".txt"
+		sum, err := a.deps.Evidence.Put(id, name, r.output)
+		if err != nil {
+			rec.Cause = "evidence could not be saved: " + err.Error()
+			return EvidenceInfo{}
+		}
+		info.Files = append(info.Files, EvidenceFile{Name: name, SHA256: sum, Bytes: len(r.output), Redacted: r.redacted})
+	}
+	info.Kept = true
+	info.Dir = "verify/" + id + "/"
+	return info
 }
 
 // resolve pins the base and work commits and the trunk ref.
@@ -163,6 +195,12 @@ func (a *attempt) resolve(sub Subject) (base, work string, info SubjectInfo, err
 		info.TrunkAtStart = t
 	}
 	hasPatch := len(sub.Patch) > 0 || len(sub.Added) > 0
+	if hasPatch {
+		info.PatchSHA256 = patchHash(sub.Patch, sub.Added)
+	}
+	if hasPatch && sub.WorkCommit != "" {
+		return "", "", info, fmt.Errorf("a subject is either a work commit or a patch with added files, not both")
+	}
 	switch {
 	case sub.WorkCommit != "":
 		if work, err = resolveCommit(sub.RepoDir, sub.WorkCommit); err != nil {
@@ -199,6 +237,9 @@ func (a *attempt) resolve(sub Subject) (base, work string, info SubjectInfo, err
 		work = base
 	}
 	info.BaseCommit, info.WorkCommit = base, work
+	if hasPatch {
+		info.WorkCommit = ""
+	}
 	return base, work, info, nil
 }
 
@@ -225,9 +266,9 @@ func diffFiles(repo, base, work string) ([]changedFile, error) {
 	return files, nil
 }
 
-// guardScan runs the Go verifier guard over the changed Go files, reading
-// their contents from the work commit.
-func guardScan(repo, work string, files []changedFile) []verifyguard.Finding {
+// guardInputs reads the changed Go files from the work commit for the
+// verifier guard.
+func guardInputs(repo, work string, files []changedFile) []verifyguard.File {
 	var in []verifyguard.File
 	for _, cf := range files {
 		if filepath.Ext(cf.Path) != ".go" {
@@ -243,5 +284,5 @@ func guardScan(repo, work string, files []changedFile) []verifyguard.Finding {
 		}
 		in = append(in, file)
 	}
-	return verifyguard.Scan(in)
+	return in
 }

@@ -14,10 +14,13 @@ import (
 
 // attempt is the state shared by the two arms of one Verify call.
 type attempt struct {
-	ctx   context.Context
-	req   Request
-	deps  Deps
-	limit int
+	// ctx is the caller's context bounded by the wall budget; caller is the
+	// caller's own, kept to tell a cancelled caller from an expired budget.
+	ctx    context.Context
+	caller context.Context
+	req    Request
+	deps   Deps
+	limit  int
 }
 
 func (a *attempt) now() time.Time {
@@ -47,7 +50,9 @@ type armResult struct {
 	rec       ArmRecord
 	protected []gatecontract.ProtectedInputFinding
 	output    []byte
+	redacted  bool
 	hit       string
+	prepared  prepared
 }
 
 func newArm(label ArmLabel, commit string) armResult {
@@ -77,7 +82,7 @@ func notRun(label ArmLabel, commit, cause string) armResult {
 // runArm checks out commit in a scratch directory, runs the check there, and
 // verifies the check left the checkout as it found it. It never returns an
 // error: every failure is a cause on the arm.
-func (a *attempt) runArm(label ArmLabel, commit string, changed bool) (res armResult) {
+func (a *attempt) runArm(label ArmLabel, commit string, changed bool, prep prepFn) (res armResult) {
 	res = newArm(label, commit)
 	res.rec.StartedAt = a.now()
 	defer func() { res.rec.FinishedAt = a.now() }()
@@ -92,13 +97,29 @@ func (a *attempt) runArm(label ArmLabel, commit string, changed bool) (res armRe
 			_ = discard()
 		}
 	}()
-	head0, tracked0, err := checkoutState(dir)
+	head0, _, err := checkoutState(dir)
 	if err != nil {
 		res.fail("could not inspect the scratch checkout: " + err.Error())
 		return res
 	}
 	if head0 != commit {
 		res.fail("scratch checkout is not at the pinned commit")
+		return res
+	}
+	if prep != nil {
+		p, err := prep(dir)
+		if err != nil {
+			res.fail(err.Error())
+			return res
+		}
+		res.prepared = p
+		changed = p.Changed
+	}
+	// The baseline is taken after the subject is applied, so a patch's own
+	// edits are not mistaken for the check tampering with tracked files.
+	_, tracked0, err := checkoutState(dir)
+	if err != nil {
+		res.fail("could not inspect the scratch checkout: " + err.Error())
 		return res
 	}
 	res.facts.Ran = true
@@ -122,6 +143,12 @@ func (a *attempt) runArm(label ArmLabel, commit string, changed bool) (res armRe
 		res.facts.HeadMoved = head1 != commit
 		res.facts.TrackedChanged = tracked1 != tracked0
 	}
+	// Output is redacted once, here, so every later consumer (the hash, the
+	// excerpt, the evidence files) sees only the redacted bytes.
+	raw := string(res.output)
+	clean := secrets.Apply(strings.ToValidUTF8(raw, "?"))
+	res.redacted = clean != raw
+	res.output = []byte(clean)
 	sum := sha256.Sum256(res.output)
 	res.rec.OutputSHA256 = hex.EncodeToString(sum[:])
 	res.rec.Excerpt = excerpt(res.output)
@@ -131,10 +158,12 @@ func (a *attempt) runArm(label ArmLabel, commit string, changed bool) (res armRe
 // armTimedOut classifies why an arm's context ended and records the bound.
 func (a *attempt) timeoutCause(armCtx context.Context) (cause, hit string, ended bool) {
 	switch {
-	case a.ctx.Err() == context.Canceled:
+	case a.caller.Err() == context.Canceled:
 		return "cancelled before the check finished", hitNone, true
+	case a.caller.Err() == context.DeadlineExceeded:
+		return "the caller's own deadline passed", hitWall, true
 	case a.ctx.Err() == context.DeadlineExceeded:
-		return "the overall time budget ran out", hitWall, true
+		return fmt.Sprintf("the overall time budget of %s ran out", a.req.Bounds.wall()), hitWall, true
 	case armCtx.Err() == context.DeadlineExceeded:
 		return fmt.Sprintf("timed out after %s", a.req.Bounds.armTimeout()), hitArmTimeout, true
 	}

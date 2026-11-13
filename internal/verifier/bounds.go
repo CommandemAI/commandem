@@ -4,6 +4,7 @@ import "time"
 
 const (
 	defaultArmTimeout = 120 * time.Second
+	defaultWall       = 20 * time.Minute
 	defaultOutputCap  = 1 << 20
 	// excerptBytes bounds what a record keeps of an arm's output.
 	excerptBytes = 2048
@@ -28,4 +29,11 @@ func (b Bounds) outputCap() int {
 		return b.OutputCap
 	}
 	return defaultOutputCap
+}
+
+func (b Bounds) wall() time.Duration {
+	if b.Wall > 0 {
+		return b.Wall
+	}
+	return defaultWall
 }
