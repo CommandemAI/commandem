@@ -104,7 +104,10 @@ func dUnmerged(t *testing.T, h string, f *fx) {
 }
 
 // dSparse is a sparse primary (cone or legacy) and a linked run worktree.
-func dSparse(t *testing.T, h string, cone bool) *fx {
+func dSparse(t *testing.T, h string, cone bool) *fx { return dSparseX(t, h, cone, false) }
+
+// dSparseX is dSparse, optionally with a sparse INDEX (sparse directory entries).
+func dSparseX(t *testing.T, h string, cone, sparseIndex bool) *fx {
 	f := newFx(t, func(r string) {
 		dWrite(r, "keep/k.txt", "k\n")
 		dWrite(r, "other/o.txt", "o\n")
@@ -112,7 +115,11 @@ func dSparse(t *testing.T, h string, cone bool) *fx {
 		g(t, r, "add", "-A")
 	})
 	if cone {
-		dMust(t, h, f.repo, "sparse-checkout", "set", "--cone", "keep")
+		args := []string{"sparse-checkout", "set", "--cone"}
+		if sparseIndex {
+			args = append(args, "--sparse-index")
+		}
+		dMust(t, h, f.repo, append(args, "keep")...)
 	} else {
 		dMust(t, h, f.repo, "config", "core.sparseCheckout", "true")
 		dWrite(f.repo, ".git/info/sparse-checkout", "/keep/\n/a.txt\n")
@@ -709,6 +716,94 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 			f := newFx(t, nil)
 			dMust(t, h, f.tree, "update-index", "--add", "--cacheinfo", "100644,deadbeefdeadbeefdeadbeefdeadbeefdeadbeef,ghost.txt")
 			dMust(t, h, f.tree, "update-index", "--skip-worktree", "ghost.txt")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+	)
+
+	// worktreeCfg writes the run worktree's own config.worktree (what
+	// `git config --worktree` writes when extensions.worktreeConfig is on).
+	worktreeCfg := func(t *testing.T, h string, f *fx, kv ...string) {
+		for i := 0; i+1 < len(kv); i += 2 {
+			dMust(t, h, f.tree, "config", "--worktree", kv[i], kv[i+1])
+		}
+	}
+	extOn := func(t *testing.T, h string, f *fx) {
+		dMust(t, h, f.repo, "config", "extensions.worktreeConfig", "true")
+	}
+	shapes = append(shapes,
+		shape{"sparse-index: ordinary in-cone edit", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := dSparseX(t, h, true, true)
+			f.write(t, "keep/k.txt", "edited in cone\n")
+			return f
+		}},
+		shape{"sparse-index: agent widens its worktree and edits", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := dSparseX(t, h, true, true)
+			dMust(t, h, f.tree, "sparse-checkout", "add", "other")
+			f.write(t, "other/o.txt", "EDITED by agent\n")
+			f.write(t, "other/new.txt", "new\n")
+			return f
+		}},
+		shape{"sparse-index: agent writes an out-of-cone file", wantIdenticalNotCapt, "other/new.txt", func(t *testing.T, h string) *fx {
+			f := dSparseX(t, h, true, true)
+			f.write(t, "keep/in.txt", "in\n")
+			f.write(t, "other/new.txt", "new\n")
+			return f
+		}},
+		shape{"config.worktree ignored by git (extension unset): agent writes sparseCheckout=true", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, func(r string) { dWrite(r, "keep/k.txt", "k\n"); dWrite(r, "other/o.txt", "o\n"); g(t, r, "add", "-A") })
+			gd := dMust(t, h, f.tree, "rev-parse", "--absolute-git-dir")
+			_ = os.WriteFile(filepath.Join(gd, "config.worktree"), []byte("[core]\n\tsparseCheckout = true\n"), 0o644)
+			_ = os.MkdirAll(filepath.Join(gd, "info"), 0o755)
+			_ = os.WriteFile(filepath.Join(gd, "info", "sparse-checkout"), []byte("/keep/\n"), 0o644)
+			_ = os.Remove(filepath.Join(f.tree, "other", "o.txt"))
+			f.write(t, "keep/k.txt", "edited\n")
+			return f
+		}},
+		shape{"config.worktree: core.filemode=false + chmod", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "core.filemode", "false")
+			_ = os.Chmod(filepath.Join(f.tree, "a.txt"), 0o755)
+			dWrite(f.tree, "run.sh", "#!/bin/sh\n")
+			_ = os.Chmod(filepath.Join(f.tree, "run.sh"), 0o755)
+			return f
+		}},
+		shape{"config.worktree: core.autocrlf=true + CRLF file", wantIdentical, "", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "core.autocrlf", "true")
+			f.write(t, "new.txt", "crlf\r\nfile\r\n")
+			return f
+		}},
+		shape{"config.worktree: core.ignorecase=false + filesystem case rename (refused by the case-collision check)", wantRefused, "differ only in case", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "core.ignorecase", "false")
+			_ = os.Rename(filepath.Join(f.tree, "a.txt"), filepath.Join(f.tree, "tmp.txt"))
+			_ = os.Rename(filepath.Join(f.tree, "tmp.txt"), filepath.Join(f.tree, "A.txt"))
+			return f
+		}},
+		shape{"config.worktree: a setting Commandem does not carry", wantRefused, "does not carry", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "user.name", "someone")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"config.worktree: a hooks path (names a program directory)", wantRefused, "core.hookspath", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			extOn(t, h, f)
+			worktreeCfg(t, h, f, "core.hooksPath", "/tmp/evilhooks")
+			f.write(t, "n.txt", "n\n")
+			return f
+		}},
+		shape{"index: more than 50 shared index files", wantRefused, "update-index --no-split-index", func(t *testing.T, h string) *fx {
+			f := newFx(t, nil)
+			gd := dMust(t, h, f.tree, "rev-parse", "--absolute-git-dir")
+			for i := 0; i < 51; i++ {
+				_ = os.WriteFile(filepath.Join(gd, fmt.Sprintf("sharedindex.%040x", i)), []byte("x"), 0o644)
+			}
 			f.write(t, "n.txt", "n\n")
 			return f
 		}},

@@ -2,6 +2,7 @@ package runcapture
 
 import (
 	"context"
+	"fmt"
 	"github.com/Scarcrux/commandem/internal/gitbin"
 	"os"
 	"os/exec"
@@ -258,7 +259,7 @@ func TestMissingWorktreeIndexRefusesTheCapture(t *testing.T) {
 	f.in.RunStart = time.Now().Add(-time.Minute)
 	before := f.ref(t)
 	_, err := Capture(context.Background(), f.in)
-	if err == nil || !strings.Contains(err.Error(), "index cannot be used") || strings.Contains(err.Error(), "exit status") {
+	if err == nil || !strings.Contains(err.Error(), "index cannot be used") || !strings.Contains(err.Error(), "git reset") || strings.Contains(err.Error(), "would fail there too") || strings.Contains(err.Error(), "exit status") {
 		t.Fatalf("a missing index must refuse plainly, got %v", err)
 	}
 	if f.ref(t) != before {
@@ -370,5 +371,23 @@ func TestReviewCaveatsListFlagsTheOwnersIndexDidNotHave(t *testing.T) {
 	}
 	if len(res2.Caveats) != 0 {
 		t.Fatalf("the owner's own sparse entries must not be caveats: %v", res2.Caveats)
+	}
+}
+
+// Re-check 4: the review-caveat list stored on the run is capped (first 50 + a count).
+func TestReviewCaveatsAreCapped(t *testing.T) {
+	need(t)
+	f := newFx(t, nil)
+	tg, err := newTrusted(f.in.Primary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flagged := map[string]bool{}
+	for i := 0; i < 80; i++ {
+		flagged[fmt.Sprintf("p%03d.txt", i)] = true
+	}
+	got := caveatsFor(context.Background(), tg, flagged)
+	if len(got) != 51 || !strings.Contains(got[50], "30 more") {
+		t.Fatalf("want 50 paths and a count, got %d: last %q", len(got), got[len(got)-1])
 	}
 }

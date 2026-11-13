@@ -39,7 +39,7 @@ UNTRUSTED SIDE (confined, every engine, every run tree):
   `GIT_INDEX_FILE=S/index`, `TMPDIR=S/tmp`, `GIT_OPTIONAL_LOCKS=0`. Sequence:
     copy of the run worktree's own index (and any sharedindex.<hex>) -> S/index; update-index -q --unmerged
     --refresh; add -A --ignore-errors; (drop gitlinks the base lacks, restore
-    base gitlinks); write-tree; commit-tree (throwaway, parent base); pack-objects --revs (<c> ^<base>) > S/out.pack
+    base gitlinks); write-tree; commit-tree (throwaway, parent base); pack-objects --revs (<c> ^<base>) > <S>.out/out.pack (a sibling the profile can read but not write; the trusted side opens it and hands it to the child as stdout)
   Output is DATA: `out.pack`, a claimed tree id, optionally `hist.pack` + claimed agent head, new LFS objects,
   and a list of skipped nested repositories. Whatever executes (nested filters, fsmonitor) executes inside the
   profile and can only shape those bytes. PROVEN P02 arm C, P08 arm 2: every planted mechanism attempted its
@@ -138,8 +138,9 @@ UNKNOWN (not probed, do not claim)
   All inside the profile.
 - Dirty index, agent commits, detached HEAD, reset: NOT irrelevant since batch-20 re-check 2: the tree is the run's index
   plus `git add -A`. Staged and committed state is carried; a file marked assume-unchanged or skip-worktree, or an
-  equal-size edit with a restored modification time, is not captured (the owner's own git skips these too) and is
-  reported as a review caveat.
+  equal-size edit with a restored modification time, is not captured (the owner's own git skips these too). Only the
+  assume-unchanged and skip-worktree FLAGS the owner's index did not have are reported as review caveats; an equal-size
+  edit with a restored modification time is not detectable and is not reported.
   Relevant only to history, which is verified data (section 2).
 - Nested repositories the agent created: not captured, listed in `Result.Skipped`, shown in Debrief
   ("not captured: nested repository at sub/"). Today they fail the run as tampering.
