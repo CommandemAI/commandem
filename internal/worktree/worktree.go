@@ -160,7 +160,7 @@ func Resume(repoDir, branch string) (*Worktree, error) { return ResumeAt(repoDir
 // the in-process registry does not). Empty wantTip skips the comparison. The
 // resumed instance starts with wantTip as its recorded tip, so a later move is
 // caught by CheckIntegrity.
-func ResumeAt(repoDir, branch, wantTip string) (*Worktree, error) {
+func ResumeAt(repoDir, branch, wantTip string, wantAnchor ...runcapture.Anchor) (*Worktree, error) {
 	branch = strings.TrimSpace(branch)
 	if !isGitRepo(repoDir) || branch == "" {
 		return nil, errors.New("resume worktree requires a repository and branch")
@@ -188,6 +188,13 @@ func ResumeAt(repoDir, branch, wantTip string) (*Worktree, error) {
 		return nil, fmt.Errorf("git worktree add existing branch: %w", err)
 	}
 	w, err := finishCreate(repoDir, dir, branch, strings.TrimSpace(base))
+	if err == nil && len(wantAnchor) > 0 && wantAnchor[0].CommonDir != "" {
+		// The anchor recorded on the run record must still name this repository.
+		if w.anchor != wantAnchor[0] {
+			_ = w.Remove()
+			return nil, fmt.Errorf("%w: the repository is not the one recorded for this run (path, device or inode differs); refusing to resume", ErrTampered)
+		}
+	}
 	if err == nil {
 		w.created = time.Time{} // a resumed run: earlier captures are legitimately older
 	}
@@ -212,8 +219,9 @@ func ResumeAt(repoDir, branch, wantTip string) (*Worktree, error) {
 // capture is refused (runcapture.ErrCannotConfine) unless the owner set
 // COMMANDEM_UNCONFINED_CAPTURE=1 (never honoured inside an unattended run).
 func (w *Worktree) Commit(message string) (changed bool, err error) {
-	if !sandbox.Available() {
+	if !sandboxAvailable() {
 		if os.Getenv("COMMANDEM_UNCONFINED_CAPTURE") == "1" && os.Getenv("COMMANDEM_AGENT_RUN") == "" {
+			fmt.Fprintf(os.Stderr, "commandem: WARNING capturing %s UNCONFINED (COMMANDEM_UNCONFINED_CAPTURE=1, no kernel sandbox here): the tree is untrusted and git runs as you\n", w.Dir)
 			return w.commitUnconfined(message)
 		}
 		return false, fmt.Errorf("%w (set COMMANDEM_UNCONFINED_CAPTURE=1 to capture as yourself, knowing the tree is untrusted)", runcapture.ErrCannotConfine)
@@ -233,6 +241,40 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 	tips[w.Branch] = res.Tip
 	tipMu.Unlock()
 	return res.Changed, nil
+}
+
+// sandboxAvailable is a seam so tests can stand in for a platform with no sandbox.
+var sandboxAvailable = sandbox.Available
+
+// CaptureAdmission refuses, before an agent spends tokens, a run whose capture
+// could not be confined here: no sandbox-exec and no owner opt-in. It is the
+// same condition Commit enforces after the work.
+func CaptureAdmission() error {
+	if sandboxAvailable() {
+		return nil
+	}
+	if os.Getenv("COMMANDEM_UNCONFINED_CAPTURE") == "1" && os.Getenv("COMMANDEM_AGENT_RUN") == "" {
+		return nil
+	}
+	return fmt.Errorf("%w (set COMMANDEM_UNCONFINED_CAPTURE=1 to capture as yourself, knowing the tree is untrusted)", runcapture.ErrCannotConfine)
+}
+
+// CreateForRun is Create preceded by CaptureAdmission, for an agent run whose
+// result will be captured.
+func CreateForRun(repoDir, label, uniq string) (*Worktree, error) {
+	if err := CaptureAdmission(); err != nil {
+		return nil, err
+	}
+	return Create(repoDir, label, uniq)
+}
+
+// RecordedAnchor is the repository anchor of a run branch's worktree, for the
+// run record.
+func RecordedAnchor(branch string) (runcapture.Anchor, bool) {
+	tipMu.Lock()
+	defer tipMu.Unlock()
+	a, ok := anchors[branch]
+	return a, ok
 }
 
 // SkippedPaths lists what the last capture deliberately did not capture
@@ -338,6 +380,9 @@ func finishCreate(repo, dir, branch, base string) (*Worktree, error) {
 	if w.pin.recorded {
 		if a, aerr := runcapture.AnchorOf(w.pin.common); aerr == nil {
 			w.anchor = a
+			tipMu.Lock()
+			anchors[branch] = a
+			tipMu.Unlock()
 		}
 		safegit.Register(dir, w)
 	}
@@ -770,6 +815,8 @@ func IsIntegrityError(err error) bool {
 var (
 	tipMu sync.Mutex
 	tips  = map[string]string{}
+	// anchors maps a run branch to its repository anchor (see RecordedAnchor).
+	anchors = map[string]runcapture.Anchor{}
 )
 
 // RecordedTip returns the commit Commandem recorded for a run branch when it

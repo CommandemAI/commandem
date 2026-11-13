@@ -471,7 +471,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 
 		wtMu.Lock()
-		w, err := worktree.Create(cfg.WorkingDir, fmt.Sprintf("orch-%s-%d", cfg.Name, st.ID), uniq+"-"+strconv.Itoa(st.ID))
+		w, err := worktree.CreateForRun(cfg.WorkingDir, fmt.Sprintf("orch-%s-%d", cfg.Name, st.ID), uniq+"-"+strconv.Itoa(st.ID))
 		wtMu.Unlock()
 		if err != nil {
 			res := orchestrate.SubResult{Reason: "error", Err: err.Error()}
@@ -1439,7 +1439,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				}
 			}
 			wtMu.Lock()
-			w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
+			w, werr := worktree.CreateForRun(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
 			wtMu.Unlock()
 			if werr == nil && rec != nil {
 				rec.StartCommit = w.Base() // actual worktree base at run start

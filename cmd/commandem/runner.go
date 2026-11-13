@@ -824,7 +824,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	// never touches the live working tree. Same isolation as autopilot --worktree.
 	var wt *worktree.Worktree
 	if useWorktree && !resumeInPlace {
-		w, werr := worktree.Create(cfg.WorkingDir, "runner-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, werr := worktree.CreateForRun(cfg.WorkingDir, "runner-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if werr != nil {
 			logf("run %s: worktree creation failed: %v", run.RunID, werr)
 			run.Phase = agents.Failed
@@ -983,7 +983,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			if ds := presentWorktree(wt, "commandem runner: "+shorten(run.Task, 50)); ds != "" {
 				run.WorktreeBranch = wt.Branch
 				run.WorktreeTip, _ = worktree.RecordedTip(wt.Branch)
-				run.WorktreeTip, _ = worktree.RecordedTip(wt.Branch)
+				run.WorktreeAnchor = recordedAnchor(wt.Branch)
 			}
 		}
 		if err := store.PutRun(run); err != nil {
@@ -1121,6 +1121,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				} else {
 					run.WorktreeBranch = branch
 					run.WorktreeTip, _ = worktree.RecordedTip(branch)
+					run.WorktreeAnchor = recordedAnchor(branch)
 					wt = nil
 				}
 			}
