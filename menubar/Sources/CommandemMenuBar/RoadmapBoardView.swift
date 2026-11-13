@@ -174,6 +174,7 @@ struct RoadmapBoardView: View {
     @State private var planMutator: PlanMutator?
     @State private var needsYouCount = 0
     @State private var sourceErrors: [String: String] = [:]
+    @State private var roadmapSourceErrors: [String: String] = [:]
     @State private var capacityRows: [CommandemRoadmapBoard.CapacityRow] = []
     // Active now + last-run times from `plan --json` (the refresh Plan already
     // performs). Assigned only on change; the Activity sort reads them.
@@ -840,6 +841,10 @@ struct RoadmapBoardView: View {
                 icon: "exclamationmark.triangle.fill",
                 message: Self.partialSourceMessage(presentedSourceErrors), color: StatusPalette.warn,
                 dismiss: nil)
+        }
+        if let note = FleetRoadmapRead.partialMessage(roadmapSourceErrors) {
+            statusBanner(icon: "exclamationmark.triangle.fill", message: note,
+                         color: StatusPalette.warn, dismiss: nil)
         }
     }
 
@@ -2342,6 +2347,7 @@ struct RoadmapBoardView: View {
     }
 
     @MainActor private func publishRoadmap(_ snapshot: CommandemRoadmapBoard.Snapshot) {
+        if roadmapSourceErrors != snapshot.sourceErrors { roadmapSourceErrors = snapshot.sourceErrors }
         let snapshotChanged = snapshot.missions != canonicalCards || snapshot.campaigns != campaigns
         // An unchanged poll preserves the last checked context, Week subset,
         // count availability and checklist details throughout awaited enrichment.
