@@ -1,0 +1,114 @@
+import AppKit
+
+@MainActor struct RelaunchGuardEffects {
+    let descendants: ([Int32]) async -> [Int32: Int]
+    let confirm: ([RelaunchGuardChat], @escaping @MainActor (Bool) -> Void) -> Void
+    let launch: () -> Bool
+    let log: (String) -> Void
+    var refuse: (String) -> Void = { _ in }
+    var pendingTimeout: TimeInterval = 120
+    var isPresented: () -> Bool = { AppUpdateWatch.isRelaunchConfirmationPresented }
+    var bringForward: () -> Void = { _ = AppUpdateWatch.bringRelaunchConfirmationForward() }
+}
+
+/// Every managed user/script relaunch enters here before any chat is stopped.
+@MainActor enum AppRelaunchWorkAdmission {
+    private static var pending = false
+    private static var generation = UUID()
+    private static var watchdog: Task<Void, Never>?
+    private static var checking: Task<Void, Never>?
+    private static var pendingEffects: RelaunchGuardEffects?
+
+    static func request(proceed: @escaping () -> Void) {
+        guard !pending else {
+            pendingEffects?.bringForward()
+            return
+        }
+        AppUpdateWatch.dismissRelaunchRefusal()
+        pending = true
+        generation = UUID()
+        let token = generation
+        // Keep this request's effects through every await. A fixture reset must
+        // never make a late callback fetch the production launch/presenter.
+        let effects = AppUpdateWatch.relaunchGuardEffects
+        pendingEffects = effects
+        guard effects.pendingTimeout.isFinite, effects.pendingTimeout > 0,
+              effects.pendingTimeout <= Double(UInt64.max / 1_000_000_000) else {
+            refuse(token: token, effects: effects, code: "invalid-timeout",
+                   reason: "Relaunch could not be checked. Try again.")
+            return
+        }
+        let nanoseconds = UInt64(effects.pendingTimeout * 1_000_000_000)
+        watchdog = Task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: nanoseconds) } catch { return }
+                guard pending, token == generation else { return }
+                // A person reading an onscreen choice has no answer deadline.
+                // Keep checking so a later hidden/lost completion still retires.
+                if effects.isPresented() { continue }
+                refuse(token: token, effects: effects, code: "timeout",
+                       reason: "Relaunch timed out. Try again.")
+                return
+            }
+        }
+        checking = Task { await check(token: token, effects: effects, approved: [], attempts: 0, proceed: proceed) }
+    }
+
+    private static func retire() {
+        pending = false
+        pendingEffects = nil
+        generation = UUID()
+        watchdog?.cancel(); watchdog = nil
+        checking?.cancel(); checking = nil
+    }
+    static func resetForTesting() {
+        retire()
+        AppUpdateWatch.dismissRelaunchConfirmation()
+        AppUpdateWatch.dismissRelaunchRefusal()
+    }
+    private static func refuse(token: UUID, effects: RelaunchGuardEffects, code: String, reason: String) {
+        guard pending, token == generation else { return }
+        retire() // Invalidates any synchronous dismissal completion first.
+        AppUpdateWatch.dismissRelaunchConfirmation()
+        effects.log("relaunch-work refused=" + code)
+        effects.refuse(reason)
+    }
+
+    private static func check(token: UUID, effects: RelaunchGuardEffects, approved: Set<String>,
+                              attempts: Int, proceed: @escaping () -> Void) async {
+        guard pending, token == generation, !Task.isCancelled else { return }
+        let before = ChatRegistry.shared.relaunchGuardChats()
+        let counts = await effects.descendants(before.compactMap(\.pid))
+        guard pending, token == generation, !Task.isCancelled else { return }
+        let current = ChatRegistry.shared.relaunchGuardChats()
+        guard before == current else {
+            guard attempts < 3 else {
+                refuse(token: token, effects: effects, code: "chat-state-changed",
+                       reason: "Chat state kept changing. Try relaunching again.")
+                return
+            }
+            await check(token: token, effects: effects, approved: approved, attempts: attempts + 1, proceed: proceed)
+            return
+        }
+        for chat in current { effects.log(RelaunchWorkGuard.logLine(chat: chat, descendants: counts)) }
+        let uncertain = Set(RelaunchWorkGuard.uncertain(chats: current, descendants: counts).map(\.id))
+        let needsDecision = Set(RelaunchWorkGuard.risks(chats: current, descendants: counts).map(\.id)).union(uncertain)
+        guard needsDecision.contains(where: { !approved.contains($0) }) else {
+            retire()
+            proceed()
+            return
+        }
+        let stopping = current.filter { !$0.willDetach && ($0.live || $0.busy || needsDecision.contains($0.id)) }.map { chat in
+            var row = chat
+            row.workUncertain = uncertain.contains(chat.id)
+            return row
+        }
+        effects.confirm(stopping) { accepted in
+            guard pending, token == generation else { return }
+            guard accepted else { retire(); return }
+            checking = Task {
+                await check(token: token, effects: effects, approved: Set(stopping.map(\.id)), attempts: 0, proceed: proceed)
+            }
+        }
+    }
+}
