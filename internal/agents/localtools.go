@@ -340,6 +340,13 @@ func localProjectPath(root, requested string) (string, string, error) {
 	return filepath.Join(canonicalRoot, filepath.FromSlash(rel)), rel, nil
 }
 
+// Read caps. Lines: what one call may return. Bytes: the ceiling on the result
+// regardless of line shape (a single multi-megabyte line is one "line").
+const (
+	localReadMaxLines = 400
+	localReadMaxBytes = 128 * 1024
+)
+
 func localReadFile(path string, offset, limit int) localchat.ToolResult {
 	if info, err := os.Stat(path); err != nil {
 		return localToolError("Read failed: ", err)
@@ -353,28 +360,62 @@ func localReadFile(path string, offset, limit int) localchat.ToolResult {
 	if len(b) > 4*1024*1024 || !utf8.Valid(b) {
 		return localchat.ToolResult{Text: "Read failed: file is larger than 4 MiB or is not UTF-8 text.", IsError: true}
 	}
-	lines := strings.Split(string(b), "\n")
+	text := string(b)
+	lines := strings.Split(text, "\n")
+	if strings.HasSuffix(text, "\n") {
+		lines = lines[:len(lines)-1] // the final newline ends the last line; it does not start another
+	}
+	total := len(lines)
 	if offset < 1 {
 		offset = 1
 	}
-	if limit <= 0 || limit > 400 {
-		limit = 400
+	// A label is owed only when OUR cap shortened the answer; a slice the model
+	// asked for (an explicit limit within the cap) needs none.
+	lineCapApplies := limit <= 0 || limit > localReadMaxLines
+	if lineCapApplies {
+		limit = localReadMaxLines
 	}
 	start := offset - 1
-	if start >= len(lines) {
-		return localchat.ToolResult{Text: "Read succeeded: offset is beyond the end of the file."}
+	if start >= total {
+		return localchat.ToolResult{Text: fmt.Sprintf("Read succeeded: offset %d is beyond the end of the file (%d lines).", offset, total)}
 	}
 	end := start + limit
-	if end > len(lines) {
-		end = len(lines)
+	if end > total {
+		end = total
 	}
 	var out strings.Builder
+	shown := start
+	byteCut := false
 	for i := start; i < end; i++ {
-		fmt.Fprintf(&out, "%d\t%s\n", i+1, lines[i])
-		if out.Len() > 128*1024 {
-			out.WriteString("... output truncated by Commandem\n")
+		row := fmt.Sprintf("%d\t%s\n", i+1, lines[i])
+		if out.Len()+len(row) > localReadMaxBytes {
+			// Cap by bytes, not only by lines: one very long line must not
+			// bypass the cap. Keep what fits, on a rune boundary, and say so.
+			room := localReadMaxBytes - out.Len()
+			if room > 0 {
+				cut := row[:room]
+				for len(cut) > 0 && !utf8.ValidString(cut) {
+					cut = cut[:len(cut)-1]
+				}
+				out.WriteString(cut)
+				out.WriteString("\n")
+			}
+			fmt.Fprintf(&out, "... output truncated by Commandem at %d bytes (line %d is longer than the remaining room)\n", localReadMaxBytes, i+1)
+			byteCut = true
+			shown = i
+			if room > 0 {
+				shown = i + 1
+			}
 			break
 		}
+		out.WriteString(row)
+		shown = i + 1
+	}
+	// Label every cap so the model can page instead of assuming it saw it all.
+	if !byteCut && lineCapApplies && shown < total {
+		fmt.Fprintf(&out, "... showing lines %d-%d of %d; call read_file with offset %d for more\n", offset, shown, total, shown+1)
+	} else if byteCut {
+		fmt.Fprintf(&out, "... showing lines %d-%d of %d (byte cap); call read_file with offset %d for more\n", offset, shown, total, shown+1)
 	}
 	return localchat.ToolResult{Text: out.String()}
 }
