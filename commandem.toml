@@ -27203,4 +27203,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Owner decision 2026-11-12: default look Conversation, default colour level Vivid; Calm, Balanced and the other looks stay selectable. Vivid's status-word, figure and trailing-question detectors are unscored heuristics, on by owner decision; a small labelled corpus (ChatColourCorpusTests) reports precision but does not gate. Legacy preset users (stored managed keys, no structural keys) keep the old solid/leading look via ChatLookMigration. Scope note: the light syntax palette in SyntaxHighlight.swift (AA-safe string/number/type colours) changed for EVERY surface that uses it (Files, sidebar preview), not only chat. Chat code uses the active theme through TranscriptPalette."
     at = "2026-11-13T00:57:15Z"
+
+[[mission]]
+  id = "m-daf420c7"
+  title = "Seal experiment studies before any cleanup"
+  status = "now"
+  note = "Trigger: owner 2026-11-12 decision 8 and 'build the seal verb first; delete nothing until it exists'. Evidence: inventory shows research-archive 139.6 GB of which records are about 1.7 GB; SWE-bench checkouts hold local commits and untracked files with no remote; about 2,140 units lack transcripts in-tree. Built: internal/expseal + experiment --seal/--seal-verify (dry run default, writes only new seal files, verify red controls); --seal-drop is a refusing stub. Not built: drop, --pack, --transcript-root. See docs/design-experiment-seal.md."
+  issue = 0
 # <<< commandem roadmap <<<
