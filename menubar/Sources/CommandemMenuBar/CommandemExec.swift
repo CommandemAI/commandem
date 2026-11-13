@@ -165,7 +165,8 @@ enum CommandemExec {
     }
 
     static func captureRaw(binary: String, args: [String], cwd: String?,
-                           stdin: String? = nil, timeout: TimeInterval? = nil) async -> Result {
+                           stdin: String? = nil, timeout: TimeInterval? = nil,
+                           environment: [String: String]? = nil) async -> Result {
         let perfT0 = perfEnabled ? Date() : nil
         let perfLabel = perfEnabled
             ? "\((binary as NSString).lastPathComponent) \(args.prefix(3).joined(separator: " "))"
@@ -185,6 +186,9 @@ enum CommandemExec {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: binary)
                 p.arguments = args
+                // Captures without an originating tab are global actions.
+                // Never inherit privacy metadata from the app's launch context.
+                p.environment = environment ?? CommandemDispatchPrivacy.environment(privacyMode: .standard)
                 if let cwd, !cwd.isEmpty {
                     p.currentDirectoryURL = URL(fileURLWithPath: cwd)
                 }
@@ -257,13 +261,15 @@ enum CommandemExec {
     // window resolves once via `which commandem`, refuses cleanly if
     // it's missing. Most window features call this one.
     static func capture(commandemPath: String?, _ args: [String],
-                        stdin: String? = nil, timeout: TimeInterval? = nil) async -> Result {
+                        stdin: String? = nil, timeout: TimeInterval? = nil,
+                        environment: [String: String]? = nil) async -> Result {
         guard let commandemPath else {
             return Result(ok: false,
                           output: "commandem path not resolved yet.",
                           stderr: "",
                           exitCode: -1)
         }
-        return await captureRaw(binary: commandemPath, args: args, cwd: nil, stdin: stdin, timeout: timeout)
+        return await captureRaw(binary: commandemPath, args: args, cwd: nil, stdin: stdin,
+                                timeout: timeout, environment: environment)
     }
 }

@@ -73,6 +73,9 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 			}
 			marker := filepath.Join(home, "private-hook-ran")
 			if kind == "commit_failure_retained" {
+				// The capture runs with a gitdir Commandem authored, so the failure is
+				// induced the way git-lfs reaches it: a capture the validator refuses. The hook stays installed to
+				// prove it is NOT delivered.
 				hooks := filepath.Join(home, "private-hooks")
 				if err := os.Mkdir(hooks, 0o700); err != nil {
 					t.Fatal(err)
@@ -82,6 +85,12 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 					t.Fatal(err)
 				}
 				git(repo, "config", "core.hooksPath", hooks)
+				// The confined capture has a minimal env (HOME is scratch), so a global
+				// filter no longer reaches it; a changed .gitmodules is refused by the
+				// tree validator, which fails the capture the same way.
+				if err := os.WriteFile(filepath.Join(w.Dir, ".gitmodules"), []byte("[submodule \"x\"]\n\tpath = x\n\turl = https://example.invalid/x\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if kind == "remove_ignored_locked" {
 				git(repo, "worktree", "lock", "--reason", "private lifecycle fixture", w.Dir)
@@ -116,8 +125,8 @@ func TestSwarmBranchObservationCompletionLifecycle(t *testing.T) {
 				if branch != "" || stat != "" || grade != "" || !strings.Contains(note, "commit failed") || !strings.Contains(note, w.Dir) || dirErr != nil {
 					t.Fatal("commit failure did not retain checkout", branch, stat, note, grade, dirErr)
 				}
-				if data, err := os.ReadFile(marker); err != nil || string(data) != "rejected" {
-					t.Fatal("instrument_invalid: private rejection not delivered", err)
+				if _, err := os.ReadFile(marker); err == nil {
+					t.Fatal("repository hook ran during the capture commit")
 				}
 				if git(w.Dir, "rev-parse", "HEAD") != wantHead || !strings.Contains(git(w.Dir, "status", "--porcelain"), "payload.txt") {
 					t.Fatal("failed commit lost private work")

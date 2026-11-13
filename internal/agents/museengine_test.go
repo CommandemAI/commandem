@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -692,5 +693,24 @@ func TestMuseShellGateMatchesGeminiACPOnTheParityCorpus(t *testing.T) {
 	// Control: a muse gate that ignores policy would disagree on a blocked case.
 	if neverBlocks := func(string) bool { return false }; neverBlocks("touch denied-marker") == guardparityBlocked("gemini-acp", root, "touch denied-marker") {
 		t.Fatal("control failed: the comparison cannot tell a broken gate from a working one")
+	}
+}
+
+// A cancelled turn is reported as cancelled even when the killed child's EOF is
+// selected before ctx.Done(): the select can see either first, so the order is
+// forced here through the helper the EOF branch uses.
+func TestMuseEOFAfterCancelIsReportedAsCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	readErr := make(chan error, 1)
+	readErr <- io.EOF
+	err := museEOFError(ctx, readErr)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "acknowledgement unverified") {
+		t.Fatalf("EOF after a cancel must read cancelled, got %v", err)
+	}
+	live := make(chan error, 1)
+	live <- io.EOF
+	if err := museEOFError(context.Background(), live); errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "disconnected") {
+		t.Fatalf("an EOF with a live context is a disconnect, got %v", err)
 	}
 }

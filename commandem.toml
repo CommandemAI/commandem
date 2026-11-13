@@ -27246,6 +27246,20 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-db5579d0"
+  title = "Mission links: coverage instrument (doctor --links)"
+  status = "now"
+  note = "Trigger: architecture stage 1 (owner accepted 2026-11-12). Evidence: 1 of the last 15 receipts names a Mission; 334 old receipts lack a run id. Slice 0: read-only doctor --links coverage instrument with a five-row red control (50%, two named rows with exact reasons); measured before the link fields land so the change is measured."
+  issue = 0
+
+[[mission]]
+  id = "m-70dde325"
+  title = "Minimal journal: bounded facts and acknowledgment projections"
+  status = "now"
+  note = "The journal now has a private read/refusal CLI boundary: show, marks and verify delegate to the package, while all real mark/enable/repair operations remain unavailable until the coordinator releases the run-privacy producer and consumer binding. Shared context guards run before run lookup; fake receiver tests prove whole-batch subject refusal, unknown rather than owner attribution, clean administration-error stdout and explicit mode/parser bounds. Five harmful omission phases failed on their intended assertions with healthy opposites; matching 22 command methods passed. Two independent child-owner controls passed after their bounded timeout omission was seen red, and four actual CLI read/refusal methods passed without creating journal state; the original compile, nil-context and borrowed-descriptor fixture failures are retained. Root/journal help goldens, Markdown and JSON references are generated from the private CLI. Authored HTML adds only journal and the coordinator-approved previously missing slot verb; no other whole verb was missing, and the 574-row identity retains all 572 previous rows. The two actual-binary reference contract and authored/served identity methods pass. Broader reference checks retain unrelated control/default inventory drift, old persona/workbench summary drift, and three unchanged setup mutation assertions; no handbook release certification is claimed. The original growth performance validation FAILED: cold median 713.695 ms, warm sample p95 286.711 ms and peak RSS increase 291028992 bytes exceed unchanged bounds. Diagnostic CPU/heap profiling then confirmed repeated typed reason parsing/redaction and aggregate row-copy allocation churn; no optimized speedup is claimed yet. A derived disk projection is under preparation with prefix/source binding and explicit fallback. JN5 remains held; no production fact writer, full performance run, App action, provider turn, landing, push or install. Evidence: /tmp/codex-runs-groundwork.SbvyTL/journal-batch19/."
+  issue = 0
+
+[[mission]]
   id = "m-67df6ce3"
   title = "Screens follow Plan, Bridge, Review; naval naming set"
   status = "next"
@@ -27277,6 +27291,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-03953128"
+  title = "Close unattended Codex sandbox escape and admission bypasses"
+  status = "next"
+  issue = 0
+
+[[mission]]
   id = "m-fc4713b8"
   title = "Slim CLAUDE.md to a short core with pointers"
   status = "now"
@@ -27296,6 +27316,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
   issue = 0
+
+  [[mission.task]]
+    id = "t-8a34a984"
+    title = "Keep harness aliases outside app bundles and validate original bundle identity"
+    done = true
+
+  [[mission.comment]]
+    text = "Private startup fix: actual baseline exited78 after creating CommandemDemo-harness inside its prepared bundle. External per-run0700 aliases now leave bundle bytes unchanged and clean their owned paths on normal exit. The initial assumption that Foundation Bundle.main would preserve boxed identity was refuted; a cached executable-bound applicationBundle supplies only harness admission metadata/resources after throwaway preferences initialize. Validation predicates and strict tree guards are unchanged. All53 focused native controls pass, valid boxed/plain domain/resource probes pass, and three malformed boxed controls first succeeded incorrectly then refuse78 at their exact metadata/executable boundary. Fresh real seeded startup reaches capture-ready with byte-identical bundle (control intentionally stops the child there). Existing kill selfcheck passed after10 fixture PNGs: both real domains unchanged,11 chat-style keys observed in the throwaway domain. Corrected POSIX-spelling-only alias fixtures and one older owned partial-read test to use ScratchDefaults; assertions remain intact. SIGKILL can leave a private external alias directory because it cannot run atexit. Full qualification, marketing captures and quiet-window spawn measurement remain open; no delivery or provider turn."
+    at = "2026-11-13T05:35:49Z"
+
+  [[mission.comment]]
+    text = "Final same-source verification passed:53 focused native methods; actual seeded first-window capture-ready admission with identical bundle bytes; and the existing SIGKILL preference selfcheck with both real domains unchanged and11 throwaway chat-style keys. A further actual control showed an owned reserved alias without its harness marker could succeed with lost fixture identity; it now refuses78 before ordinary bootstrap. All four negative boxed/request controls were seen red then pass at their named refusal, alongside valid boxed/plain domain/resource and normal-exit cleanup opposites. No marketing capture, live interaction soak or real-app spawn-rate claim."
+    at = "2026-11-13T06:07:52Z"
 
 [[mission]]
   id = "m-cfa37d8c"
@@ -27405,4 +27438,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: owner 2026-11-12 'privacy option is annoying'. Evidence: privacy_receipts.jsonl 500 rows, 3 require_ack, 0 acknowledged; the app has no control that can ack a require_ack (hard block); composer preview evaluates an empty prompt so it says allow then send is refused; privacyPreflight clears override origin but not ack under COMMANDEM_AGENT_RUN/PLUGIN. Mechanism proven from source (design-review 19). Change: Go half, 7 slices: instrument, authorship input, label rows, privacy_owner_messages setting + ack message, preview fix, agent-env hole, detector corpus. Owner decisions 2026-11-13: owner personal data label only never block; credentials unchanged; inserted content labelled; agent file reads measure first. Confidence: mechanism PROVEN; effect (owner-composed require_ack count 0) not yet measured."
   issue = 0
+
+[[mission]]
+  id = "m-4d39baec"
+  title = "Carry originating chat privacy through app dispatches"
+  status = "done"
+  note = "Owner-approved Swift dispatch unit: capture PrivacyMode from the exact originating tab registry namespace when opening/submitting an action, retain through sheets and async fanout, and pass the same privacy variables as chat. Origin-free global actions are standard and clear inherited privacy keys. No destination-project or incognitoActive-only inference. One shared helper, actual per-site fake-child RED/GREEN controls, moved-tab capture and bypass source guard; Go changes remain in their assigned lane. Plan caller edits wait for batch19 base; no Window layout/body expansion."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Trigger: app dispatches inherited or omitted privacy instead of preserving the originating tab. Evidence: core helper first failed 17 assertions; six actual receiving sites failed 18 privacy assertions, then chat custom/open/run plus nil capture failed 10 more with healthy argv/sentinel controls. Shared environment now clears inherited keys for global Standard actions and exports exact incognito/strict for captured tab actions, including moved home namespaces; Board/Gate retain the scalar across confirmations/fanout. Matching 77 focused native methods pass, including 22 new controls and source audit; 15 scanner opposites pass, and an injected new bypass is refused. No Go change, provider, app interaction, installation or full-batch claim."
+    at = "2026-11-13T07:04:06Z"
 # <<< commandem roadmap <<<

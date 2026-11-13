@@ -5,8 +5,8 @@ package readonlyrun
 import (
 	"bytes"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"sort"
 	"strings"
 )
@@ -114,7 +114,7 @@ func lines(s string) []string {
 }
 
 func git(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := safegit.Command(nil, dir, args...)
 	cmd.Env = cleanGitEnv()
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

@@ -1190,7 +1190,8 @@ struct CommandemWindowView: View {
                 }
                 let path = model.commandemPath
                 Task {
-                    let r = await CommandemExec.capture(commandemPath: path, args)
+                    let r = await CommandemExec.capture(commandemPath: path, args,
+                        environment: CommandemDispatchPrivacy.environment(privacyMode: .standard))
                     let first = r.combined.split(separator: "\n").first.map(String.init) ?? (r.ok ? "done" : "failed")
                     model.flash("\(name): \(first.prefix(90))")
                 }
@@ -3899,7 +3900,8 @@ struct CommandemWindowView: View {
                     let t = handoffTask.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !t.isEmpty else { return }
                     CommandemDispatch.handoff(commandemPath: model.commandemPath,
-                                              from: handoffFrom, to: handoffTo, task: t)
+                                              from: handoffFrom, to: handoffTo, task: t,
+                                              privacyMode: .standard)
                     model.flash("Handed off to \(handoffTo) (staged)")
                 }
             }
@@ -5057,7 +5059,8 @@ struct CommandemWindowView: View {
         let task = bulkTaskText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !task.isEmpty else { return }
         for n in bulkSelected {
-            CommandemDispatch.enqueue(commandemPath: model.commandemPath, project: n, task: task)
+            CommandemDispatch.enqueue(commandemPath: model.commandemPath, project: n, task: task,
+                                      privacyMode: .standard)
         }
         model.flash("Queued task on \(bulkSelected.count)")
         bulkTaskText = ""

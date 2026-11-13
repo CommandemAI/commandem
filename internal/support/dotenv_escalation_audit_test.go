@@ -60,3 +60,18 @@ func TestAuditSupportDotenvPreservesOwnerAndOrdinaryEnvironment(t *testing.T) {
 		t.Error("ordinary configuration no longer loads")
 	}
 }
+
+// COMMANDEM_RUN_ID is attribution: the agent-writable support .env must not be
+// able to plant a parent run id.
+func TestSupportDotenvCannotSetRunID(t *testing.T) {
+	t.Setenv("COMMANDEM_RUN_ID", "")
+	_ = os.Unsetenv("COMMANDEM_RUN_ID")
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("COMMANDEM_RUN_ID=forged\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	loadDotenvFileFiltered(path, escalationVars)
+	if v, set := os.LookupEnv("COMMANDEM_RUN_ID"); set {
+		t.Fatalf("support .env set COMMANDEM_RUN_ID=%q", v)
+	}
+}

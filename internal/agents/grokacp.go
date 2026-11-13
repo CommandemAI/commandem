@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,6 +88,8 @@ func grokACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), erro
 	cmd := exec.CommandContext(ctx, bin, "--sandbox", grokSandboxProfile, "agent", "--no-leader", "stdio")
 	cmd.Env = env
 	cmd.Dir = opts.WorkingDir
+	worktree.MarkConfined(opts.WorkingDir)
+	applyRunID(cmd, ctx)
 	return cmd, func() {}, nil
 }
 

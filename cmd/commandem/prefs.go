@@ -40,6 +40,7 @@ var knownPrefs = []struct {
 	Desc  string
 	Valid []string // empty = any string accepted
 }{
+	{Key: "require_mission", Desc: "Refuse a run launched with neither --mission nor --no-mission (default off: such a launch warns and proceeds)", Valid: []string{"true", "false"}},
 	{Key: "cli_auto_update", Desc: "Opt in to unattended CLI updates (off by default; never sends model prompts)", Valid: []string{"true", "false"}},
 	{Key: "cli_auto_update_agents", Desc: "Exact comma-separated standalone CLI target IDs; empty means all eligible targets only when cli_auto_update is true"},
 	{Key: "auto_resume_after_limit", Desc: "Automatically resume chats after a confirmed limit reset (default true)", Valid: []string{"true", "false"}},
@@ -499,6 +500,9 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 	if key == "cli_auto_update" {
 		return strconv.FormatBool(prefs.CLIAutoUpdate)
 	}
+	if key == "require_mission" {
+		return strconv.FormatBool(prefs.RequireMission)
+	}
 	if key == "cli_auto_update_agents" {
 		return prefs.CLIAutoUpdateAgents
 	}
@@ -780,6 +784,8 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		}
 	}
 	switch key {
+	case "require_mission":
+		prefs.RequireMission = value == "true"
 	case "cli_auto_update":
 		prefs.CLIAutoUpdate = value == "true"
 	case "cli_auto_update_agents":
@@ -925,6 +931,10 @@ func parseAttentionExcludeTagsArg(value string) []string {
 func prefsClear(prefs *support.Preferences, key string) error {
 	if key == "cli_auto_update" {
 		prefs.CLIAutoUpdate = false
+		return nil
+	}
+	if key == "require_mission" {
+		prefs.RequireMission = false
 		return nil
 	}
 	if key == "cli_auto_update_agents" {
@@ -1129,7 +1139,7 @@ func settingsTemplate() string {
 // commented example is valid TOML if uncommented.
 func prefsTemplateExample(key string) string {
 	switch key {
-	case "cli_auto_update":
+	case "cli_auto_update", "require_mission":
 		return "false"
 	case "auto_resume_after_limit":
 		return "true"

@@ -52,8 +52,9 @@ import (
 // Chat-tab redesign: retain 568 released identities plus the two Icons-only chat tab declarations.
 // Batch 13: 570 -> 572. The two extra rows come from the merged lanes'
 // reference-cli.html and reference-context.html changes.
-const siteReferenceReviewedRowCount = "572"
-const siteReferenceReviewedIdentitySHA256 = "ba59296bcde1eec0aa4d54e502bf82ea9ac2bb6072797e645d41e1b19ac3ab27"
+// Journal read/refusal CLI: add journal and the previously missing slot row only.
+const siteReferenceReviewedRowCount = "574"
+const siteReferenceReviewedIdentitySHA256 = "a0eb0080c89b015031e21d71e827ac43d8b2e3848227674a247ca989b4bee1a2"
 
 type siteReferenceIdentity [4]string // kind, explicit key or empty, exact href, normalized label
 

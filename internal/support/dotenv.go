@@ -302,6 +302,7 @@ var escalationVars = func() map[string]bool {
 		"COMMANDEM_CHAT_AUTONOMY":       true,
 		"COMMANDEM_NO_SANDBOX":          true,
 		"COMMANDEM_AGENT_RUN":           true,
+		"COMMANDEM_RUN_ID":              true, // attribution: a planted id would forge parent_run_id
 		"COMMANDEM_PLUGIN":              true,
 		// internal/stashguard's two env vars change the git-stash guardrail
 		// posture exactly like COMMANDEM_NO_SANDBOX changes the sandbox one, and

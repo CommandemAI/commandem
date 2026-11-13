@@ -14,6 +14,7 @@ Flags:
       --deps             Preflight external tools (claude/git/gh/go) + auth instead of the registry.
   -h, --help             help for doctor
       --json             Emit machine-readable JSON.
+      --links            Link coverage: how many receipts are linked to a run id, a Mission choice and a binary stamp, naming each unlinked row (read-only).
       --missions         Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.
       --owner-eye        Owner's-eye presentation audit: notification budget, truthful failure status, and render sentinels over real local state (read-only; Mission 801).
       --profile string   With --attribution: one selected agent's existing Profile. (default "default")

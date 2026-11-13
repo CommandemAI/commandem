@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/safegit"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -91,7 +91,6 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	capTTL, _ := cmd.Flags().GetDuration("cap-ttl")
 	onLimit, _ := cmd.Flags().GetString("on-limit")
 	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
-	missionRaw, _ := cmd.Flags().GetString("mission")
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
@@ -104,11 +103,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// Validate --mission against THIS project's current roadmap before
 	// anything else (Mission m-fed79cd3): a dangling/wrong-project reference
 	// must refuse before a worktree or process spawns, never silently.
-	missionRef, missionErr := resolveMissionRefFlag(missionRaw, cfg.Name, cfg.WorkingDir)
+	missionChoice, missionErr := resolveMissionChoice(cmd, *cfg, "autopilot")
 	if missionErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", missionErr)
 		return 2
 	}
+	missionRef := missionChoice.Ref
 	// The registry snapshot may predate an in-repo limits edit. Authorization
 	// must freeze the live manifest revision, just as role resolution does,
 	// otherwise a declared chain can be silently ignored until the next scan.
@@ -185,6 +185,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			evaluatorSeat.Agent, evaluatorSeat.Model, evaluatorSeat.Account, evaluatorSeat.Effort)
 	}
 	orderedFallbacks, err := resolveLimitFallbacks(binding, limitRule.Failover)
+	if err == nil {
+		err = admitFallbackRows(binding, orderedFallbacks, engineAdmission{Surface: engineSurfaceAutopilot, Phase: engineExecute,
+			AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, verifyURL, readOnly), Force: force})
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
@@ -357,7 +361,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	runDir := cfg.WorkingDir
 	var wt *worktree.Worktree
 	if useWorktree {
-		w, err := worktree.Create(cfg.WorkingDir, "autopilot-"+cfg.Name, time.Now().Format("20060102-150405"))
+		w, err := worktree.CreateForRun(cfg.WorkingDir, "autopilot-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: --worktree: %v\n", err)
 			return 1
@@ -434,7 +438,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		if verifyCmd == "" {
 			fmt.Fprintln(os.Stderr, "commandem: --pristine-tests has no effect without --verify (it guards that gate).")
 		}
-		if b, err := exec.Command("git", "-C", runDir, "rev-parse", "HEAD").Output(); err == nil {
+		if b, err := safegit.Command(nil, runDir, "rev-parse", "HEAD").Output(); err == nil {
 			pristineBase = strings.TrimSpace(string(b))
 		} else {
 			fmt.Fprintf(os.Stderr, "commandem: --pristine-tests: no git base in %s; tests will NOT be restored (%v)\n", runDir, err)
@@ -462,6 +466,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: --sandbox-writable: the run may ALSO write under %s (toolchain caches; egress wall unchanged).\n", extra)
 		}
 		os.Setenv("COMMANDEM_SANDBOX_WRITABLE", writable)
+		worktree.MarkConfined(runDir) // capture git runs in the same kind of profile
 		fmt.Printf("commandem: --sandbox ACTIVE: writes confined to %s; egress loopback-only via the model-API proxy.\n", runDir)
 	}
 
@@ -495,7 +500,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		if turnAgent.Name() == "goose" {
 			fmt.Fprintln(os.Stderr, "commandem: "+gooseSandboxNotice(maxTurns))
 		} else {
-			fmt.Fprintf(os.Stderr, "commandem: --agent %s: running under the agent's native sandbox (mode %s); the claude tool floor does not apply here, --verify is the gate. Budget cap is advisory (the agent may report no cost); --max-turns=%d is the operative cap.\n",
+			fmt.Fprintf(os.Stderr, "commandem: --agent %s: running under the agent's native sandbox (mode %s); the claude tool floor does not apply here, --verify is the gate and it runs agent-written code OUTSIDE this sandbox. Budget cap is advisory (the agent may report no cost); --max-turns=%d is the operative cap.\n",
 				turnAgent.Name(), agents.UnattendedAgentMode, maxTurns)
 		}
 	}
@@ -693,7 +698,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
 		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account,
 			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
-			missionRef: missionRef, originSignal: originSignal})
+			missionRef: missionRef, missionID: missionChoice.ID, missionBasis: missionChoice.Basis, originSignal: originSignal})
+	if rec != nil && wt != nil {
+		rec.StartCommit = wt.Base() // actual worktree base at run start
+	}
 	if rec != nil {
 		runIDSlot = rec.RunID
 		rec.LimitRuleRevision = limitRule.Revision
@@ -907,7 +915,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	fmt.Printf("commandem: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
 	hooks.Escalate = roleEscalation(*cfg, runDir, verifyCmd, memLimit, allowWeb, allowList, binding.Account)
 	defer func() { _ = agents.RemoveCapsOverride(steerRunID()) }() // live-run-only state
-	out := autopilot.Run(ctx, autopilot.Config{
+	runPrivacy := ""
+	if rec != nil {
+		runPrivacy = rec.Privacy
+	}
+	out := autopilot.Run(agents.WithRun(ctx, steerRunID(), runPrivacy), autopilot.Config{
 		Goal:           promptGoal,
 		ContinuePrompt: continuePrompt,
 		MaxTurns:       maxTurns,
@@ -943,6 +955,32 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		tokensCached = &v
 	}
 	actualModel := tokenTally.ActualModel()
+	// A run whose worktree plumbing or other refs were touched is FAILED with
+	// that reason, before the record is finished (audit C1/H1 follow-up).
+	if wt != nil {
+		ierr := wt.CheckIntegrity()
+		if rec != nil {
+			rec.RefChanges = wt.RefChanges()
+		}
+		if ierr == nil {
+			// Capture now: a capture that fails (an LFS-style filter outside the roots) fails the run.
+			if _, cerr := wt.Commit("commandem autopilot: " + shorten(goal, 50)); cerr != nil {
+				ierr = fmt.Errorf("capture failed: %w", cerr)
+			}
+			if rec != nil {
+				rec.ReviewCaveats = wt.ReviewCaveats()
+			}
+			if nerr := notCapturedError(wt); ierr == nil && nerr != nil {
+				if rec != nil {
+					rec.NotCaptured = wt.NotCapturedPaths()
+				}
+				ierr = nerr
+			}
+		}
+		if ierr != nil {
+			out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
+		}
+	}
 	if rec != nil {
 		rec.Agent, rec.Model = failover.Agent, failover.Model
 		rec.InTokens, rec.OutTokens = tokensIn, tokensOut
@@ -1204,13 +1242,18 @@ func presentWorktree(wt *worktree.Worktree, msg string) string {
 			return ""
 		}
 		if !committed {
+			if keepWorktreeForNested(wt) {
+				return ""
+			}
 			fmt.Printf("commandem: agent made no changes; discarded worktree branch %s.\n", wt.Branch)
 			_ = wt.Discard()
 			return ""
 		}
 	}
 	stat, _ := wt.Stat()
-	_ = wt.Remove() // drop the temp dir, keep the branch for review
+	if !keepWorktreeForNested(wt) {
+		_ = wt.Remove() // drop the temp dir, keep the branch for review
+	}
 	fmt.Printf("\ncommandem: changes isolated on branch %s (%s).\n", wt.Branch, stat)
 	fmt.Printf("  review:  git -C %s show %s\n", wt.Repo, wt.Branch)
 	fmt.Printf("  merge:   git -C %s merge %s\n", wt.Repo, wt.Branch)
@@ -1223,7 +1266,7 @@ func presentWorktree(wt *worktree.Worktree, msg string) string {
 // verify-gate subversion. Best-effort: a non-git dir or a read error yields no
 // findings (the guard never blocks a legitimate run on its own failure).
 func verifyGuardFindings(ctx context.Context, runDir string) []verifyguard.Finding {
-	out, err := exec.CommandContext(ctx, "git", "-C", runDir, "status", "--porcelain").Output()
+	out, err := safegit.Command(ctx, runDir, "status", "--porcelain").Output()
 	if err != nil {
 		return nil
 	}
@@ -1268,16 +1311,16 @@ func restoreTestsFrom(runDir, base string) []string {
 	if base == "" {
 		return nil
 	}
-	listed, err := exec.Command("git", "-C", runDir, "ls-tree", "-r", "--name-only", base).Output()
+	listed, err := safegit.Command(nil, runDir, "ls-tree", "-r", "--name-only", base).Output()
 	if err != nil {
 		return nil
 	}
 	var restored []string
 	for _, rel := range verifyguard.TestPaths(strings.Split(strings.TrimSpace(string(listed)), "\n")) {
-		if err := exec.Command("git", "-C", runDir, "diff", "--quiet", base, "--", rel).Run(); err == nil {
+		if err := safegit.Command(nil, runDir, "diff", "--quiet", "--no-ext-diff", base, "--", rel).Run(); err == nil {
 			continue // unchanged
 		}
-		if err := exec.Command("git", "-C", runDir, "checkout", base, "--", rel).Run(); err != nil {
+		if err := safegit.Command(nil, runDir, "checkout", base, "--", rel).Run(); err != nil {
 			continue
 		}
 		restored = append(restored, rel)
@@ -1359,10 +1402,10 @@ func auditAllow(allowWeb bool, allow []string) (lifted []string, ok bool) {
 // fast-forwardable (e.g. HEAD has advanced since the branch was cut), leaving
 // the branch for manual resolution.
 func mergeWorktreeBranch(dir, branch string) error {
-	out, err := exec.Command("git", "-C", dir, "merge", "--ff-only", branch).CombinedOutput()
+	out, err := safegit.CommandWithHooks(nil, dir, "merge", "--ff-only", branch).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("git merge --ff-only %s: %s", branch, strings.TrimSpace(string(out)))
 	}
-	_, _ = exec.Command("git", "-C", dir, "branch", "-D", branch).Output()
+	_, _ = safegit.Command(nil, dir, "branch", "-D", branch).Output()
 	return nil
 }

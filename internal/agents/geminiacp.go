@@ -16,6 +16,7 @@ package agents
 import (
 	"context"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,12 +116,14 @@ func geminiACPCommand(ctx context.Context, opts ChatOpts) (*exec.Cmd, func(), er
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = opts.WorkingDir
+	worktree.MarkConfined(opts.WorkingDir)
 	px := "http://" + proxy.Addr()
 	cmd.Env = append(env,
 		"COMMANDEM_GEMINI_ACP_SANDBOX=confined",
 		"HTTPS_PROXY="+px, "HTTP_PROXY="+px, "ALL_PROXY="+px,
 		"https_proxy="+px, "http_proxy="+px, "all_proxy="+px,
 		"NO_PROXY=", "no_proxy=")
+	applyRunID(cmd, ctx)
 	return cmd, func() {
 		_ = proxy.Close()
 		if authOverrideDir != "" {

@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/chatchecks"
 	"github.com/Scarcrux/commandem/internal/childenv"
+	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"io"
 	"os"
 	"os/exec"
@@ -130,7 +132,7 @@ func recordSessionRoadmap(project, session, source, account, raw string) {
 // namespaced key per non-claude agent so two agents in one project never
 // collide on the same last-chat pointer. Best-effort: a store load/save
 // failure here must never fail the turn that already completed.
-func recordLastChatSessionForAgent(project, agent, account, session string) {
+func recordLastChatSessionForAgent(project, agent, account, session, privacy string) {
 	if strings.TrimSpace(session) == "" {
 		return
 	}
@@ -138,7 +140,7 @@ func recordLastChatSessionForAgent(project, agent, account, session string) {
 	if err != nil || store == nil {
 		return
 	}
-	_ = store.SetLastChatSession(ChatSessionStoreKey(project, agent, account), session)
+	_ = store.SetLastChatSessionPrivacy(ChatSessionStoreKey(project, agent, account), session, privacy)
 }
 
 // setChatWaitingInputForAgent records only neutral waiting metadata, never
@@ -260,6 +262,7 @@ func GeminiKeyReady() bool {
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	ctx = WithPrivacy(ctx, ChatPrivacy(opts)) // exported to every provider child (applyRunID)
 	if err := policy.EffectiveFor(opts.WorkingDir).ReadError(); err != nil {
 		return err
 	}
@@ -724,7 +727,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 							fmt.Fprintln(os.Stderr, "commandem: isolated chat remains Unverified:", err)
 						}
 					}
-					recordLastChatSessionForAgent(opts.Project, agent.Name(), opts.Account, result.sid)
+					recordLastChatSessionForAgent(opts.Project, agent.Name(), opts.Account, result.sid, ChatPrivacy(opts))
 				}
 				emit(*result.terminal)
 			}
@@ -1032,6 +1035,10 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 // hook + extra env vars onto an otherwise ordinary antigravityAgent command --
 // can reuse the exact same streaming/error semantics instead of forking them.
 func runResumePerTurnCmd(ctx context.Context, agent TurnAgent, cmd *exec.Cmd, resumeID string, emit func(ChatEvent)) (string, error) {
+	if err := safegit.VerifyDir(cmd.Dir); err != nil {
+		return "", fmt.Errorf("refusing to start a turn: %w", err)
+	}
+	applyRunID(cmd, ctx) // codex exec, gemini headless, goose, antigravity, local and provider turns all spawn here
 	reapProcessGroup(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -1364,15 +1371,24 @@ func codexSandboxExclusionArgs() []string {
 // operator-configured extra roots. Returns nil for a non-repo or a primary
 // checkout with no operator extras.
 func codexWritableRootsArg(workingDir string) []string {
-	out, err := exec.Command("git", "-C", workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir").Output()
-	if err != nil {
-		return nil
+	// A worktree Commandem created is granted from the values RECORDED at its
+	// creation (held in process memory, outside anything the run can write),
+	// never from <gitdir>/commondir or HEAD, which a previous turn may have
+	// rewritten (audit S3). Any other directory is read through safegit.
+	var common, gitdir, recordedBranch string
+	if g, c, b, ok := worktree.RecordedGitDirs(workingDir); ok {
+		gitdir, common, recordedBranch = g, c, b
+	} else {
+		out, err := safegit.Command(nil, workingDir, "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir").Output()
+		if err != nil {
+			return nil
+		}
+		lines := strings.Fields(strings.TrimSpace(string(out)))
+		if len(lines) < 2 {
+			return nil
+		}
+		common, gitdir = lines[0], lines[1]
 	}
-	lines := strings.Fields(strings.TrimSpace(string(out)))
-	if len(lines) < 2 {
-		return nil
-	}
-	common, gitdir := lines[0], lines[1]
 	// Compare resolved paths: git reports the physical dir while a caller may
 	// hold a symlinked one (/var vs /private/var on macOS).
 	abs, err := filepath.EvalSymlinks(workingDir)
@@ -1388,7 +1404,28 @@ func codexWritableRootsArg(workingDir string) []string {
 	roots := codexExtraWritableRoots()
 	if rel, err := filepath.Rel(abs, common); err != nil || strings.HasPrefix(rel, "..") {
 		var git []string
-		for _, r := range []string{gitdir, filepath.Join(common, "objects"), filepath.Join(common, "refs", "heads"), filepath.Join(common, "logs", "refs", "heads")} {
+		refsDir, logsDir := filepath.Join(common, "refs", "heads"), filepath.Join(common, "logs", "refs", "heads")
+		// A throwaway run branch (polaris/<name>/work) owns its ref DIRECTORY, so
+		// grant only that: the run cannot repoint main or a sibling lane's branch.
+		// Any other branch (a durable workbench lane, agent/<name>) keeps the
+		// whole refs/heads grant, which the before/after ref snapshot polices.
+		br := recordedBranch
+		if br == "" {
+			if b, err := safegit.Command(nil, workingDir, "symbolic-ref", "--short", "-q", "HEAD").Output(); err == nil {
+				br = strings.TrimSpace(string(b))
+			}
+		}
+		{
+			if strings.HasPrefix(br, "polaris/") {
+				// polaris/<name>/work owns its ref directory. A branch from before
+				// the /work leaf (polaris/<name>) can only be granted the polaris/
+				// directory (git's <ref>.lock needs a directory): main and the
+				// durable lanes stay out, sibling run branches do not.
+				dir := filepath.Dir(filepath.FromSlash(br))
+				refsDir, logsDir = filepath.Join(refsDir, dir), filepath.Join(logsDir, dir)
+			}
+		}
+		for _, r := range []string{gitdir, filepath.Join(common, "objects"), refsDir, logsDir} {
 			if st, err := os.Stat(r); err == nil && st.IsDir() {
 				git = append(git, r)
 			}
@@ -1454,6 +1491,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		args = []string{"exec", "--json", "-s", codexSandbox(mode), "--skip-git-repo-check",
 			"-c", "model_reasoning_summary=detailed"}
 		if codexSandbox(mode) == "workspace-write" {
+			worktree.MarkConfined(workingDir) // capture git runs in the same kind of profile
 			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)
 		}
@@ -1473,6 +1511,7 @@ func (codexAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mod
 		args = []string{"exec", "resume", "--json", "-c", "sandbox_mode=" + codexSandbox(mode),
 			"-c", "model_reasoning_summary=detailed"}
 		if codexSandbox(mode) == "workspace-write" {
+			worktree.MarkConfined(workingDir) // capture git runs in the same kind of profile
 			args = append(args, codexSandboxExclusionArgs()...)
 			args = append(args, codexWritableRootsArg(workingDir)...)
 		}
@@ -1599,6 +1638,7 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 		args = append(args, "--yolo")
 	default:
 		args = append(args, "-s", "--approval-mode", "yolo")
+		worktree.MarkConfined(workingDir) // gemini -s sandbox: capture git runs confined too
 	}
 	if model != "" && model != "default" {
 		args = append(args, "-m", model)

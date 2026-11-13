@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"os/exec"
 	"time"
 
@@ -17,6 +18,9 @@ type antigravityAgent struct{}
 func (*antigravityAgent) Name() string { return "antigravity" }
 func (*antigravityAgent) Command(ctx context.Context, dir, resume, prompt, model, mode, effort string) *exec.Cmd {
 	args := []string{"--output-format", "stream-json", "--disable-slash-commands"}
+	if mode == "" || mode == "default" || mode == "plan" || mode == "acceptEdits" {
+		worktree.MarkConfined(dir) // --sandbox: capture git runs confined too
+	}
 	switch mode {
 	case "", "default":
 		args = append(args, "--sandbox")
