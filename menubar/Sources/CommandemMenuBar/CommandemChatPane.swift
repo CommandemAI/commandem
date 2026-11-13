@@ -944,13 +944,13 @@ struct ChatPaneView: View {
         }
         items.append(.separator)
         items.append(.init(title: "Use \(agentAccount) as the default for new chats") {
-            AgentAccountPrefs.setGlobal(agentAccount, agent: chatAgent)
+            ProfileDefaultAccountSwitch.select(provider: chatAgent, account: agentAccount, model: model)
         })
         if AgentAccountPrefs.hasOverride(agent: chatAgent, for: project,
             preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey) {
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             let inherited = base == project ? AgentAccountPrefs.global(agent: chatAgent)
-                : AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: project)
+                : ProfileDefaultAccountSwitch.account(agent: chatAgent, for: project, preferenceKey: project)
             items.append(.init(title: "Use inherited account (\(inherited))") {
                 requestAgentAccount(inherited, clearOverride: true)
             })
@@ -975,11 +975,8 @@ struct ChatPaneView: View {
 
     private func applyAgentAccount(_ name: String, clearOverride: Bool = false) {
         let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-        if clearOverride {
-            AgentAccountPrefs.clear(agent: chatAgent, for: project, preferenceKey: base)
-        } else {
-            AgentAccountPrefs.set(name, agent: chatAgent, for: project, preferenceKey: base)
-        }
+        ProfileDefaultAccountSwitch.commitExplicitAccount(name, agent: chatAgent, project: project,
+                                                          preferenceKey: base, clearOverride: clearOverride)
         agentAccount = name
         pick = ChatPickPrefs.pick(
             for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent, account: name),
@@ -2186,7 +2183,7 @@ struct ChatPaneView: View {
             cancelHeldBurstPreview(keepSeparate: false)
             if let handoff = pendingAgentHandoff, handoff.targetAgent == newAgent {
                 agentAccount = handoff.targetAccount ?? (AgentAccountPrefs.supports(newAgent)
-                    ? AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
+                    ? ProfileDefaultAccountSwitch.account(agent: newAgent, for: project, preferenceKey: base)
                     : "default")
                 if let targetModel = handoff.targetModel { chatModel = targetModel }
                 if let targetEffort = handoff.targetEffort { chatEffort = targetEffort }
@@ -2210,7 +2207,7 @@ struct ChatPaneView: View {
             pendingAgentHandoff = nil
             matrixBridgePreview = nil
             guard AgentAccountPrefs.supports(newAgent) else { agentAccount = "default"; return }
-            agentAccount = AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
+            agentAccount = ProfileDefaultAccountSwitch.account(agent: newAgent, for: project, preferenceKey: base)
             pick = ChatPickPrefs.pick(
                 for: AgentAccountPrefs.sessionPreferenceKey(base, agent: newAgent,
                                                              account: agentAccount),
@@ -2269,7 +2266,7 @@ struct ChatPaneView: View {
             consumePendingDraft()
             if let personaLoadout = ChatTabPersonaLoadout.consume(namespace: key) { applyWorkModeToPane(personaLoadout) }
             agentAccount = AgentAccountPrefs.supports(chatAgent)
-                ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
+                ? ProfileDefaultAccountSwitch.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
             // Seed the model-switch settle-guard so the pane's first-ever
             // genuine model/effort change (with no prior agent switch to
@@ -2327,7 +2324,7 @@ struct ChatPaneView: View {
             loadedDraftKey = key
             consumePendingDraft()
             let switchedAccount = AgentAccountPrefs.supports(newAgent)
-                ? AgentAccountPrefs.account(agent: newAgent, for: newProject, preferenceKey: key) : "default"
+                ? ProfileDefaultAccountSwitch.account(agent: newAgent, for: newProject, preferenceKey: key) : "default"
             if switchedAccount != agentAccount { accountMovedBySwitch = true }
             agentAccount = switchedAccount
             // Read side of the account trace (writes trace in AgentAccountPrefs):
@@ -2342,7 +2339,7 @@ struct ChatPaneView: View {
             pendingAgentAccount = nil
             pendingAgentAccountClearsOverride = false
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-            agentAccount = AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key)
+            agentAccount = ProfileDefaultAccountSwitch.account(agent: chatAgent, for: project, preferenceKey: key)
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
@@ -2533,7 +2530,8 @@ struct ChatPaneView: View {
         if AgentAccountPrefs.supports(workMode.agent) {
             let known = AgentAccountProfiles.accounts(for: workMode.agent)
             let account = known.contains(where: { $0.name == workMode.account }) ? workMode.account : "default"
-            AgentAccountPrefs.set(account, agent: workMode.agent, for: project, preferenceKey: key)
+            ProfileDefaultAccountSwitch.commitExplicitAccount(account, agent: workMode.agent, project: project,
+                                                              preferenceKey: key)
             agentAccount = account
         } else {
             agentAccount = "default"

@@ -16,6 +16,13 @@ func fleetCachedTestEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// Provider-home overrides inherited from a live tab must not escape HOME.
+	providerHome := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(providerHome, "claude"))
+	t.Setenv("CODEX_HOME", filepath.Join(providerHome, "codex"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(providerHome, "config"))
+	t.Setenv("COMMANDEM_CLAUDE_BIN", filepath.Join(providerHome, "no-claude-probe"))
+	t.Setenv("COMMANDEM_CODEX_BIN", filepath.Join(providerHome, "no-codex-probe"))
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("OPENAI_API_KEY", "")
 	for _, k := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_PROFILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_SHARED_CREDENTIALS_FILE"} {

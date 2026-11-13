@@ -5,6 +5,7 @@ final class ProfileMenuLimitRowTests: XCTestCase {
     private func titles(_ lanes: [FleetLanesAtLimit]) -> [ProfileMenuRow] {
         var state = ProfileMenuInput(rows: [], now: Date(timeIntervalSince1970: 1_800_000_000),
                                      timeZone: TimeZone(identifier: "UTC")!)
+        state.lanesAtLimitStatus = "available"
         state.lanesAtLimit = lanes
         return ProfileMenuBuilder.rows(state).filter { $0.action == .openLimitedChats }
     }
@@ -26,6 +27,7 @@ final class ProfileMenuLimitRowTests: XCTestCase {
     func testRowSitsUnderTheAccountRows() {
         var state = ProfileMenuInput(rows: [], now: Date(timeIntervalSince1970: 1_800_000_000),
                                      timeZone: TimeZone(identifier: "UTC")!)
+        state.lanesAtLimitStatus = "available"
         state.lanesAtLimit = [FleetLanesAtLimit(provider: "codex", account: "work", tabs: 2)]
         let all = ProfileMenuBuilder.rows(state).map(\.title)
         XCTAssertEqual(all.firstIndex(of: "2 chats are on an account at its limit"),
@@ -34,7 +36,7 @@ final class ProfileMenuLimitRowTests: XCTestCase {
 
     /// Wired to the store: Go's lanes_at_limit reaches the menu input unchanged.
     func testStoreFeedsTheRow() async {
-        let json = #"{"schema_version":1,"rows":[],"lanes_at_limit":[{"provider":"codex","account":"work","tabs":2}]}"#
+        let json = #"{"schema_version":1,"rows":[],"lanes_at_limit_status":"available","lanes_at_limit":[{"provider":"codex","account":"work","tabs":2}]}"#
         let store = await AccountUsageStore(fetch: { _, _ in
             CommandemExec.Result(ok: true, output: json, stderr: "", exitCode: 0)
         })

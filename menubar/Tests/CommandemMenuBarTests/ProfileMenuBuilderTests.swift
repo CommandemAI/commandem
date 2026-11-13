@@ -10,7 +10,7 @@ final class ProfileMenuBuilderTests: XCTestCase {
                      limit: String, cache: String? = "fresh", evidence: String = "reported",
                      resets: String? = nil, asOf: String? = nil) -> FleetUsageRow {
         FleetUsageRow(provider: provider, account: account, kind: "subscription", window: window,
-                      evidence: evidence, used_pct: pct, resets_at: resets, as_of: asOf, source: "s",
+                      evidence: evidence, used_pct: pct, resets_at: resets, as_of: asOf, freshness: cache == "fresh" ? 0 : nil, source: "s",
                       limit_state: limit, cache_state: cache)
     }
     private func value(_ rows: [FleetUsageRow]?, _ provider: String = "claude", _ account: String = "work") -> ProfileUsageText.Value {
@@ -44,10 +44,10 @@ final class ProfileMenuBuilderTests: XCTestCase {
     }
 
     func testStaleIsKeptAndLabelled() {
-        let v = value([row("claude", "work", "7d", pct: 81, limit: "ok", cache: "stale", asOf: "2026-11-13T14:05:00Z")])
-        XCTAssertEqual(v.text, "week 81% · as of 14:05")
+        let v = value([row("claude", "work", "7d", pct: 81, limit: "ok", cache: "stale", asOf: "2026-11-13T11:05:00Z")])
+        XCTAssertEqual(v.text, "week 81% · stale · age 55m · as of 11:05")
         XCTAssertEqual(value([row("claude", "work", "7d", pct: 81, limit: "ok", cache: "stale")]).text,
-                       "week 81% · not current")
+                       "week 81% · stale · age unknown · not current")
     }
 
     func testNotReportedResetAndEmptyAreDistinct() {
@@ -70,7 +70,7 @@ final class ProfileMenuBuilderTests: XCTestCase {
         input.accounts = ["claude": ["default", "work"], "codex": ["default"], "gemini": ["default"]]
         let rows = ProfileMenuBuilder.rows(input)
         XCTAssertEqual(rows.map(\.title), ["Alex", "", "Accounts", "Claude · work", "Codex · default",
-                                           "Gemini CLI · default", "Antigravity", "", "Usage…", "Edit profile…", "Settings…"])
+                                           "Gemini CLI · default", "Antigravity", "Limited-chat count is unknown; coverage incomplete", "", "Usage…", "Edit profile…", "Settings…"])
         XCTAssertEqual(rows[0].kind, .header)
         let claude = rows[3]
         XCTAssertEqual(claude.detail, "week 81%")

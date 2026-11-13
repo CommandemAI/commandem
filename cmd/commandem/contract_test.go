@@ -46,6 +46,7 @@ type wireVocab struct {
 	LaunchDoneStates    []string `json:"launch_done_states"`
 	LaunchHistory       []string `json:"launch_history_states"`
 	OutcomeCheck        []string `json:"agentdef_outcome_check_states"`
+	UsageLaneCoverage   []string `json:"usage_lane_coverage_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -110,6 +111,11 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "chat_lane_states", []string{
 		chatlanes.StateBusy, chatlanes.StateIdle, chatlanes.StateAwaitingApproval,
 	}, v.ChatLaneStates)
+
+	assertSetEqual(t, "usage_lane_coverage_states", []string{
+		fleetLaneCoverageAvailable, fleetLaneCoverageMissing, fleetLaneCoverageInvalid,
+		fleetLaneCoveragePartial, fleetLaneCoverageStale,
+	}, v.UsageLaneCoverage)
 
 	assertSetEqual(t, "agentdef_outcome_check_states", []string{
 		outcomeCheckNone, outcomeCheckReady, outcomeCheckNotSetUp, outcomeCheckInvalid,

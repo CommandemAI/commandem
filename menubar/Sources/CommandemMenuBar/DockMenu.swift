@@ -181,8 +181,8 @@ extension SnapshotDelegate {
         guard let values = item.representedObject as? [String], values.count == 2 else { return }
         let provider = values[0]
         let account = values[1]
-        AgentAccountPrefs.setGlobal(account, agent: provider)
-        Self.dockModel?.flash("\(ChatAgentPrefs.label(provider)) now uses \(account)")
+        guard let model = Self.dockModel else { return }
+        ProfileDefaultAccountSwitch.select(provider: provider, account: account, model: model)
     }
 
     @objc private func selectLoadoutFromDock(_ item: NSMenuItem) {

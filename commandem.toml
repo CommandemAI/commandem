@@ -27461,6 +27461,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-13 claude-5: all slices committed on agent/claude-5, not landed. G1 691409bc0, G2 e76813a75 plus writers ad055eb40, S1 d9db0a865, S2 e4168dc37, S3 3970aedda, S4 ad4efd78f, S6 6c34d227b, S5 next commit. Known by: Go unit and e2e tests (cached verb 12 ms e2e, 0.02 to 0.04 s on real data), 333 focused Swift tests green on the final tree. Owed before calling it done: make soak (new 60 s usage read), make live-snapshots of the window, opening the menu in a running app, the full swift-test-batch at merge."
     at = "2026-11-13T14:15:12Z"
 
+  [[mission.comment]]
+    text = "Private NO-GO corrections: all three default-account actions now preserve started, unstarted and restored tabs through one authority, with quiet disclosure and Undo. Reproduced fresh-private persistence and heartbeat account-loss before fixing them; memory-only pin incarnation is separate from unchanged strict startup authority. Stale/incomplete usage retains positive evidence but never presents an exact limit count; failures retain percentages with age, and the join coverage has a canonical additive Go/Swift domain. Provider sign-in preserves its provider. The More row crowding predates this branch (d1a530e75, August 25, already on main); two-row layout now captures complete More/heading/Done in both themes. Final 86 native methods passed with no failures/skips; both actual 380x361 captures inspected, stable pre/post geometry inside the original 1.5-second deadline. Scoped Go and e2e passed 15 methods/31 subcases; vet and internal/contract passed. Prior fixture/compiler/geometry negatives retained. No assembled menu, install, App relaunch or push; full merge qualification remains separate."
+    at = "2026-11-13T21:29:36Z"
+
 [[mission]]
   id = "m-143dba97"
   title = "Beta: build from a curated export on a second Mac"

@@ -163,9 +163,10 @@ enum ProfileMenuState {
 
     static func input(ownerName: String, store: AccountUsageStore, updatePending: Bool = false,
                       now: Date = Date()) -> ProfileMenuInput {
-        var input = ProfileMenuInput(ownerName: ownerName, rows: store.rows, usageError: store.lastError,
+        var input = ProfileMenuInput(ownerName: ownerName, rows: store.rows, usageError: store.lastError ?? store.lastWarmError,
                                      defaultAccounts: defaultAccounts(), now: now)
         input.lanesAtLimit = store.lanesAtLimit
+        input.lanesAtLimitStatus = store.lanesAtLimitStatus
         input.updatePending = updatePending
         if updatePending {
             input.chatsMidTurn = midTurnCount(ChatRegistry.shared.allChats().map { $0.chat.busy })
@@ -191,52 +192,177 @@ enum ProfileDefaultAccountSwitch {
         var project: String
         var preferenceKey: String
         var agent: String
-        /// The account this chat resolves to today.
         var account: String
-        /// True when that account comes from the chat's or project's own choice.
         var hasOverride: Bool
     }
-
-    /// Pure: the open chats that must be pinned before `provider` moves to `newDefault`.
     static func pins(open: [OpenChat], provider: String, newDefault: String) -> [OpenChat] {
-        var seen = Set<String>()
+        var seen = Set<[Data]>()
         return open.filter {
             $0.agent == provider && !$0.hasOverride && $0.account != newDefault
-                && seen.insert($0.preferenceKey).inserted
+                && seen.insert([Data($0.project.utf8), Data($0.preferenceKey.utf8)]).inserted
         }
     }
+    private struct Key: Hashable {
+        let project: Data
+        let namespace: Data
+        let provider: Data
+        init(_ project: String, _ namespace: String, _ provider: String) {
+            self.project = Data(project.utf8); self.namespace = Data(namespace.utf8); self.provider = Data(provider.utf8)
+        }
+    }
+    private struct PrivatePin {
+        let account: String
+        let witness: OpenChatTabMounts.AccountPinWitness
+    }
+    @MainActor private static var privatePins: [Key: PrivatePin] = [:]
 
+    /// Private pins are process-local and bound to the actual lease identity.
+    /// Closing/replacing a tab never transfers its account to a new tab.
+    @MainActor static func account(agent: String, for project: String, preferenceKey: String? = nil) -> String {
+        let namespace = preferenceKey?.isEmpty == false ? preferenceKey! : project
+        let key = Key(project, namespace, agent)
+        if let pin = privatePins[key] {
+            if OpenChatTabMounts.shared.isCurrentAccountPin(pin.witness) { return pin.account }
+            privatePins[key] = nil
+        }
+        return AgentAccountPrefs.account(agent: agent, for: project, preferenceKey: preferenceKey)
+    }
+    @MainActor static func clearPrivatePin(agent: String, project: String, preferenceKey: String) {
+        privatePins[Key(project, preferenceKey, agent)] = nil
+    }
+    /// Only a committed explicit choice retires a volatile default-preservation
+    /// pin. Unchanged and deferred requests leave the pin intact.
+    @MainActor static func commitExplicitAccount(_ name: String, agent: String, project: String,
+                                                 preferenceKey: String, clearOverride: Bool = false) {
+        clearPrivatePin(agent: agent, project: project, preferenceKey: preferenceKey)
+        if clearOverride {
+            AgentAccountPrefs.clear(agent: agent, for: project, preferenceKey: preferenceKey)
+        } else {
+            AgentAccountPrefs.set(name, agent: agent, for: project, preferenceKey: preferenceKey)
+        }
+    }
+    @MainActor private static func capture(_ tab: OpenChatTabMount) -> OpenChat {
+        let key = Key(tab.project, tab.preferenceKey, tab.agent)
+        let volatile = privatePins[key].map { OpenChatTabMounts.shared.isCurrentAccountPin($0.witness) } == true
+        let own = volatile || AgentAccountPrefs.hasOverride(agent: tab.agent, for: tab.project, preferenceKey: tab.preferenceKey)
+            || (tab.preferenceKey != tab.project && AgentAccountPrefs.hasOverride(agent: tab.agent, for: tab.project, preferenceKey: tab.project))
+        let lastStart = tab.chatStarted
+            ? ChatRegistry.shared.existingChat(project: tab.project, key: tab.preferenceKey, agent: tab.agent)?.startedAccount
+            : nil
+        let current = lastStart?.agent == tab.agent ? lastStart?.account : nil
+        return OpenChat(project: tab.project, preferenceKey: tab.preferenceKey, agent: tab.agent,
+                        account: current ?? account(agent: tab.agent, for: tab.project, preferenceKey: tab.preferenceKey),
+                        hasOverride: own)
+    }
     @MainActor static func openChats(provider: String) -> [OpenChat] {
-        ChatRegistry.shared.allChats().compactMap { entry in
-            guard let started = entry.chat.startedAccount, started.agent == provider else { return nil }
-            let key = entry.chat.registryPreferenceKey.isEmpty ? entry.project : entry.chat.registryPreferenceKey
-            let own = AgentAccountPrefs.hasOverride(agent: provider, for: entry.project, preferenceKey: key)
-                || (key != entry.project
-                    && AgentAccountPrefs.hasOverride(agent: provider, for: entry.project, preferenceKey: entry.project))
-            return OpenChat(project: entry.project, preferenceKey: key, agent: provider,
-                            account: AgentAccountPrefs.account(agent: provider, for: entry.project, preferenceKey: key),
-                            hasOverride: own)
+        guard case .ready(let witnesses) = OpenChatTabMounts.shared.accountSwitchSnapshot else { return [] }
+        return witnesses.filter { $0.tab.agent == provider }.map { capture($0.tab) }
+    }
+    private struct Pinned {
+        let chat: OpenChat
+        let witness: OpenChatTabMounts.AccountPinWitness
+    }
+    @MainActor final class Change {
+        let provider: String
+        let previous: String
+        let selected: String
+        private let records: [Pinned]
+        var pinned: [OpenChat] { records.map(\.chat) }
+        private var consumed = false
+        fileprivate init(provider: String, previous: String, selected: String,
+                         records: [(OpenChat, OpenChatTabMounts.AccountPinWitness)]) {
+            self.provider = provider; self.previous = previous; self.selected = selected
+            self.records = records.map { Pinned(chat: $0.0, witness: $0.1) }
+        }
+        @discardableResult func undo() -> Bool {
+            guard !consumed else { return false }
+            consumed = true
+            guard AgentAccountPrefs.global(agent: provider) == selected,
+                  case .ready = OpenChatTabMounts.shared.accountSwitchSnapshot else { return false }
+            // Preserve chats opened since the original click before moving back.
+            _ = ProfileDefaultAccountSwitch.apply(provider: provider, account: previous)
+            for record in records where OpenChatTabMounts.shared.isCurrentAccountPin(record.witness) {
+                let pin = record.chat
+                let key = Key(pin.project, pin.preferenceKey, provider)
+                // A fresh privacy decision can create a volatile pin while
+                // the heartbeat witness still says standard. Undo the actual
+                // effect, rather than trusting that older privacy snapshot.
+                if let value = privatePins[key], value.account == pin.account,
+                   OpenChatTabMounts.shared.isCurrentAccountPin(value.witness) {
+                    privatePins[key] = nil
+                } else if AgentAccountPrefs.hasOverride(agent: provider, for: pin.project, preferenceKey: pin.preferenceKey),
+                          AgentAccountPrefs.account(agent: provider, for: pin.project, preferenceKey: pin.preferenceKey) == pin.account {
+                    AgentAccountPrefs.clear(agent: provider, for: pin.project, preferenceKey: pin.preferenceKey)
+                }
+            }
+            NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: provider)
+            return true
         }
     }
-
-    @MainActor static func apply(provider: String, account: String) {
-        for chat in pins(open: openChats(provider: provider), provider: provider, newDefault: account) {
-            AgentAccountPrefs.set(chat.account, agent: provider, for: chat.project, preferenceKey: chat.preferenceKey)
+    /// One synchronous authority for footer, Dock and chat-menu defaults.
+    /// Ambiguous mounts refuse before the first preference write.
+    @MainActor @discardableResult static func apply(provider: String, account selected: String) -> Change? {
+        guard AgentAccountPrefs.supports(provider), !selected.isEmpty,
+              case .ready(let witnesses) = OpenChatTabMounts.shared.accountSwitchSnapshot else { return nil }
+        let previous = AgentAccountPrefs.global(agent: provider)
+        guard previous != selected else { return nil }
+        privatePins = privatePins.filter { OpenChatTabMounts.shared.isCurrentAccountPin($0.value.witness) }
+        let candidates = witnesses.filter { $0.tab.agent == provider }
+        let selectedPins = pins(open: candidates.map { capture($0.tab) }, provider: provider, newDefault: selected)
+        let records = candidates.compactMap { witness -> (OpenChat, OpenChatTabMounts.AccountPinWitness)? in
+            guard let pin = selectedPins.first(where: {
+                Data($0.project.utf8) == Data(witness.tab.project.utf8)
+                    && Data($0.preferenceKey.utf8) == Data(witness.tab.preferenceKey.utf8)
+            }), let owner = OpenChatTabMounts.shared.captureAccountPin(witness) else { return nil }
+            return (pin, owner)
         }
-        AgentAccountPrefs.setGlobal(account, agent: provider)
+        guard records.count == selectedPins.count else { return nil }
+        for (pin, witness) in records {
+            let tab = witness.tab
+            // Mount privacy refreshes on a heartbeat. The current exact
+            // pane decision must prevent a private auto-pin immediately;
+            // a still-private witness remains a conservative veto too.
+            let ephemeral = tab.ephemeral || PrivacyModePrefs.effective(
+                project: tab.project, paneKey: tab.preferenceKey).usesEphemeralRetention
+            if ephemeral {
+                privatePins[Key(tab.project, tab.preferenceKey, provider)] = PrivatePin(account: pin.account, witness: witness)
+            } else {
+                AgentAccountPrefs.set(pin.account, agent: provider, for: pin.project, preferenceKey: pin.preferenceKey)
+            }
+        }
+        AgentAccountPrefs.setGlobal(selected, agent: provider)
+        return Change(provider: provider, previous: previous, selected: selected, records: records)
+    }
+    @MainActor static func select(provider: String, account: String, model: CommandemModel) {
+        if case .ambiguous = OpenChatTabMounts.shared.accountSwitchSnapshot {
+            model.flash("Account default was not changed because an open tab has conflicting identities.")
+            return
+        }
+        guard let change = apply(provider: provider, account: account) else { return }
+        let kept = change.pinned.count
+        let disclosure = kept == 0 ? "" : ". Kept \(kept) open chat\(kept == 1 ? "" : "s") on their current account"
+        model.flash("New \(ProfileUsageText.label(provider)) chats now use \(account)\(disclosure)", actionTitle: "Undo") { [weak model] in
+            if !change.undo() { model?.flash("The account default changed again. Nothing was undone.") }
+        }
     }
 }
 
-// SidebarProfileFooter is the footer row in the sidebar's account slot. A click
-// opens a native menu built at that moment from the shared usage store; the
-// name, emoji and colour editor is one row inside it. Its own small view so its
-// @AppStorage and store reads do not invalidate the window body.
+struct ProfileAccountSetupTarget: Identifiable {
+    let id = UUID()
+    let identity: AgentSetupIdentity
+    init(provider: String, account: String, commandemPath: String?) {
+        identity = AgentSetupIdentity(provider: provider, profile: account, commandemPath: commandemPath,
+            scopeKey: "profile-footer:" + provider, generation: 0, ownerID: UUID().uuidString)
+    }
+}
+
 struct SidebarProfileFooter: View {
     let model: CommandemModel
     @AppStorage(UserProfilePrefs.nameKey) private var name = ""
     @AppStorage(UserProfilePrefs.emojiKey) private var emoji = ""
     @AppStorage(UserProfilePrefs.colorKey) private var colorHex = ""
     @State private var editing = false
+    @State private var accountSetup: ProfileAccountSetupTarget?
     @State private var defaults = ProfileMenuState.defaultAccounts()
     @State private var anchor = ProfileMenuAnchor.Box()
 
@@ -257,6 +383,9 @@ struct SidebarProfileFooter: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemOpenProfileMenu)) { _ in openMenu() }
         .sheet(isPresented: $editing) { ProfileEditorSheet() }
+        .sheet(item: $accountSetup) { target in
+            AgentSetupView(identity: target.identity, commandemModel: model)
+        }
     }
 
     private func openMenu() {
@@ -269,9 +398,10 @@ struct SidebarProfileFooter: View {
     private func handle(_ action: ProfileMenuAction) {
         switch action {
         case .setDefaultAccount(let provider, let account):
-            ProfileDefaultAccountSwitch.apply(provider: provider, account: account)
-            model.flash("New \(ProfileUsageText.label(provider)) chats now use \(account)")
-        case .accountSignIn, .manageAccounts:
+            ProfileDefaultAccountSwitch.select(provider: provider, account: account, model: model)
+        case .accountSignIn(let provider):
+            accountSetup = ProfileAccountSetupTarget(provider: provider, account: AgentAccountPrefs.global(agent: provider), commandemPath: model.commandemPath)
+        case .manageAccounts:
             model.openConfiguration(.profiles)
         case .openLimitedChats:
             // Bridge will filter to these chats; until it lands, the Inbox.
@@ -364,26 +494,34 @@ private struct ProfileEditorContents: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Avatar").font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 6) {
-                    ForEach(UserProfilePrefs.quickEmoji, id: \.emoji) { choice in
-                        Button { emoji = choice.emoji } label: {
-                            Text(choice.emoji).font(.system(size: 20))
-                                .padding(4)
-                                .background(emoji == choice.emoji ? Color.accentColor.opacity(0.25) : .clear)
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                VStack(alignment: .leading, spacing: 6) {
+                    // Six choices fit without competing with the text action.
+                    ForEach(0..<2, id: \.self) { row in
+                        HStack(spacing: 6) {
+                            ForEach(Array(UserProfilePrefs.quickEmoji.dropFirst(row * 6).prefix(6)), id: \.emoji) { choice in
+                                Button { emoji = choice.emoji } label: {
+                                    Text(choice.emoji).font(.system(size: 20))
+                                        .padding(4)
+                                        .background(emoji == choice.emoji ? Color.accentColor.opacity(0.25) : .clear)
+                                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                                }
+                                .buttonStyle(.plain)
+                                .help(choice.name)
+                                .accessibilityLabel("\(choice.name) avatar")
+                                .accessibilityAddTraits(emoji == choice.emoji ? .isSelected : [])
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .help(choice.name)
-                        .accessibilityLabel("\(choice.name) avatar")
-                        .accessibilityAddTraits(emoji == choice.emoji ? .isSelected : [])
                     }
-                    Button("More…") { pickEmoji = true }.font(.caption)
-                        .accessibilityLabel("More avatars")
-                    if !emoji.isEmpty {
-                        Button { emoji = "" } label: { Image(systemName: "xmark.circle") }
-                            .buttonStyle(.plain).foregroundStyle(.tertiary)
-                            .help("Clear the emoji. The avatar falls back to your picture or initial.")
-                            .accessibilityLabel("Clear emoji")
+                    HStack(spacing: 8) {
+                        Button("More…") { pickEmoji = true }.font(.caption)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .accessibilityLabel("More avatars")
+                        if !emoji.isEmpty {
+                            Button { emoji = "" } label: { Image(systemName: "xmark.circle") }
+                                .buttonStyle(.plain).foregroundStyle(.tertiary)
+                                .help("Clear the emoji. The avatar falls back to your picture or initial.")
+                                .accessibilityLabel("Clear emoji")
+                        }
                     }
                 }
             }

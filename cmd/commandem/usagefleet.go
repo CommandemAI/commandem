@@ -56,6 +56,14 @@ const (
 	fleetCacheStale = "stale"
 	fleetCacheEmpty = "empty"
 
+	// Passive account/lane JOIN coverage is distinct from quota cache age.
+	// Pinned to usage_lane_coverage_states in contract/vocab.json.
+	fleetLaneCoverageAvailable = chatlanes.SourceAvailable
+	fleetLaneCoverageMissing   = chatlanes.SourceMissing
+	fleetLaneCoverageInvalid   = chatlanes.SourceInvalid
+	fleetLaneCoveragePartial   = "partial"
+	fleetLaneCoverageStale     = "stale"
+
 	fleetLimitNearPct = 90.0
 	fleetLimitAtPct   = 95.0
 	// fleetCacheStaleAfter is when cached account evidence stops being shown as
@@ -175,13 +183,25 @@ func foldLanesAtLimit(rows []fleetUsageRow, chats []fleetChatOnAccount) []fleetL
 // chat is alive; the count is what the app last recorded.
 func readFleetChatsOnAccounts(now time.Time) ([]fleetChatOnAccount, string) {
 	chats := []fleetChatOnAccount{}
-	snapshot, err := chatlanes.Read(support.InspectionPath("chat_processes.json"))
+	ledgerPath := support.InspectionPath("chat_processes.json")
+	snapshot, err := chatlanes.Read(ledgerPath)
 	status := snapshot.SourceStatus
 	if err != nil {
-		status = chatlanes.SourceInvalid
+		status = fleetLaneCoverageInvalid
+	}
+	if status == fleetLaneCoverageAvailable && len(snapshot.Warnings) > 0 {
+		status = fleetLaneCoveragePartial
+	}
+	if info, e := os.Lstat(ledgerPath); e != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) < 0 || now.Sub(info.ModTime()) > chatlanes.OpenPresenceMaxAge {
+		if status == fleetLaneCoverageAvailable {
+			status = fleetLaneCoverageStale
+		}
 	}
 	for _, lane := range snapshot.Lanes {
-		if lane.Agent == nil || lane.Account == nil {
+		if lane.Agent == nil || lane.Account == nil || *lane.Agent == "" || *lane.Account == "" {
+			if status == fleetLaneCoverageAvailable {
+				status = fleetLaneCoveragePartial
+			}
 			continue
 		}
 		key := ""
@@ -191,12 +211,79 @@ func readFleetChatsOnAccounts(now time.Time) ([]fleetChatOnAccount, string) {
 		case lane.PID != nil:
 			key = fmt.Sprintf("pid:%d", *lane.PID)
 		}
+		if key == "" {
+			if status == fleetLaneCoverageAvailable {
+				status = fleetLaneCoveragePartial
+			}
+			continue
+		}
 		chats = append(chats, fleetChatOnAccount{Provider: *lane.Agent, Account: *lane.Account, Key: key})
 	}
-	for _, tab := range chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), now).Tabs {
+	openPath := support.InspectionPath("chat_open_tabs")
+	open := chatlanes.ReadOpenTabs(openPath, now)
+	if open.SourceStatus != fleetLaneCoverageAvailable || len(open.Warnings) > 0 {
+		if status == fleetLaneCoverageAvailable {
+			status = fleetLaneCoveragePartial
+		}
+	}
+	if info, e := os.Lstat(openPath); e != nil || !info.IsDir() || now.Sub(info.ModTime()) < 0 || now.Sub(info.ModTime()) > chatlanes.OpenPresenceMaxAge {
+		if status == fleetLaneCoverageAvailable {
+			status = fleetLaneCoverageStale
+		}
+	}
+	for _, tab := range open.Tabs {
+		if tab.Account == "" {
+			if status == fleetLaneCoverageAvailable {
+				status = fleetLaneCoveragePartial
+			}
+			continue
+		}
 		chats = append(chats, fleetChatOnAccount{Provider: tab.Agent, Account: tab.Account, Key: tab.PreferenceKey})
 	}
 	return chats, status
+}
+
+// Coverage qualifies the JOIN, not the quota threshold. Retain positive records
+// even when another account/source is unknown; no incomplete report proves zero.
+func fleetLanesAtLimitCoverage(rows []fleetUsageRow, chats []fleetChatOnAccount, sourceStatus string, now time.Time) string {
+	if sourceStatus != fleetLaneCoverageAvailable {
+		return sourceStatus
+	}
+	byAccount := map[string][]fleetUsageRow{}
+	for _, r := range rows {
+		if r.Kind == "subscription" {
+			byAccount[r.Provider+"\x00"+r.Account] = append(byAccount[r.Provider+"\x00"+r.Account], r)
+		}
+	}
+	for _, c := range chats {
+		if c.Account == "" || c.Provider == "" || c.Key == "" {
+			return fleetLaneCoveragePartial
+		}
+		quota := byAccount[c.Provider+"\x00"+c.Account]
+		if len(quota) == 0 {
+			return fleetLaneCoveragePartial
+		}
+		for _, r := range quota {
+			if r.UsedPct == nil || r.LimitState == fleetLimitUnknown || r.CacheState == fleetCacheEmpty || r.CacheState == fleetCacheStale {
+				return fleetLaneCoveragePartial
+			}
+			known := false
+			if r.Freshness != nil && *r.Freshness >= 0 && *r.Freshness <= int64(fleetCacheStaleAfter/time.Second) {
+				known = true
+			}
+			if r.AsOf != "" {
+				at, e := time.Parse(time.RFC3339, r.AsOf)
+				if e != nil || now.Sub(at) < 0 || now.Sub(at) > fleetCacheStaleAfter {
+					return fleetLaneCoveragePartial
+				}
+				known = true
+			}
+			if !known {
+				return fleetLaneCoveragePartial
+			}
+		}
+	}
+	return fleetLaneCoverageAvailable
 }
 
 type fleetUsageInputs struct {
