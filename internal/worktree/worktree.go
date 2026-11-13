@@ -216,7 +216,7 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 	if !w.pin.recorded {
 		return false, errors.New("capture: the worktree has no recorded repository anchor")
 	}
-	res, err := runcapture.Capture(context.Background(), runcapture.Input{
+	res, err := runcapture.Capture(context.Background(), runcapture.Input{ // bounded inside by Timeout and StepTimeout
 		TreeDir: w.Dir, Base: w.base, Branch: w.Branch, Primary: w.anchor, Message: message, KeepHistory: true,
 	})
 	if err != nil {
