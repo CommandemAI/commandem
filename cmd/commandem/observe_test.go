@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/workbench"
 )
 
@@ -446,7 +447,7 @@ func TestObserveRanksStaleBelowCurrentAndKeepsOriginalSeverity(t *testing.T) {
 	}
 }
 
-func TestObserveTerminalRunsAgeOutAfterTheRunEventWindow(t *testing.T) {
+func TestObserveOnlyReviewedOrSuccessfulRunsAgeOutAfterTheRunEventWindow(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	now := time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC)
 	store, err := agents.LoadStore()
@@ -454,12 +455,17 @@ func TestObserveTerminalRunsAgeOutAfterTheRunEventWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := now.Add(-39 * 24 * time.Hour)
+	memory := &runreview.Memory{}
+	memory.SetBirth(old.Add(-time.Hour))
+	restore := runreview.UseBackend(memory)
+	defer restore()
 	recent := now.Add(-2 * time.Hour)
 	for _, run := range []*agents.AgentRun{
 		{RunID: "old-failed", Project: "P", Task: "a", Agent: "claude", Phase: agents.Failed, EnqueuedAt: old, EndedAt: old},
 		{RunID: "old-quota", Project: "P", Task: "b", Agent: "claude", Account: "default", Phase: agents.Failed,
 			Reason: "quota_exhausted", QuotaWindow: "five_hour", QuotaResetAt: "2026-09-25T17:00:00Z", EnqueuedAt: old, EndedAt: old},
 		{RunID: "new-failed", Project: "P", Task: "c", Agent: "claude", Phase: agents.Failed, EnqueuedAt: recent, EndedAt: recent},
+		{RunID: "old-done", Project: "P", Task: "success", Phase: agents.Done, EnqueuedAt: old, EndedAt: old},
 		{RunID: "old-running", Project: "P", Task: "d", Agent: "claude", Phase: agents.Executing, EnqueuedAt: old, StartedAt: old},
 	} {
 		if err := store.PutRun(run); err != nil {
@@ -476,11 +482,14 @@ func TestObserveTerminalRunsAgeOutAfterTheRunEventWindow(t *testing.T) {
 	for _, s := range snap.Signals {
 		got[s.ID] = s
 	}
-	if s := got["run:old-failed"]; !s.Stale || s.Severity != "critical" || s.EffectiveSeverity != "stale" {
-		t.Fatalf("39-day-old failed run must be stale, severity kept: %+v", s)
+	if s := got["run:old-failed"]; s.Stale || s.Severity != "critical" || !s.NeedsAction || s.Tier != bridgeWaiting {
+		t.Fatalf("39-day-old unseen failure must still wait for the owner: %+v", s)
 	}
-	if s := got["quota:claude:default:five_hour:2026-09-25T17:00:00Z"]; !s.Stale || s.Severity != "critical" {
-		t.Fatalf("39-day-old quota failure must be stale: %+v", s)
+	if s := got["quota:claude:default:five_hour:2026-09-25T17:00:00Z"]; s.Stale || s.Severity != "critical" || !s.NeedsAction {
+		t.Fatalf("39-day-old unseen quota failure stays pending: %+v", s)
+	}
+	if s := got["run:old-done"]; !s.Stale || s.EffectiveSeverity != "stale" {
+		t.Fatalf("old successful run must still age out: %+v", s)
 	}
 	if s := got["run:new-failed"]; s.Stale || s.EffectiveSeverity != "critical" {
 		t.Fatalf("2h-old failed run is current: %+v", s)

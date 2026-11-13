@@ -1,119 +1,117 @@
-# Teams slice 0: truthful persona grades and the Claude seam
+# Crews slice 0: persona delivery and truthful grades
 
-Design revision, 2026-11-12, Mission `m-ff91ecf0`. See [Teams](design-teams.md).
-Decision 4 was replaced: full persona is not a membership prerequisite. Harbor's
-Claude Plan, Codex Build and Gemini Review can Open together, before any spend.
-An unsupported persona route remains Role-only, visibly labelled exactly
-**instructions only, not enforced** in Open, roster, tab-chip tooltip and receipt.
-Also show that persona text was not delivered where that is the actual result;
-the label is not evidence of instructions reaching a provider.
+Design only, 2026-11-12, Mission `m-ff91ecf0`. [Crew design](design-teams.md).
+Baseline main `91b0edc1c` contains `7e53f86b5`; it is no longer a future branch.
+Crew is the UI name; proposed `team` verbs and template `kind = "chat"` stay.
+Full persona is not a membership prerequisite. Harbor Plan/Claude, Build/Codex and
+Review/Gemini can Open together with each route's actual grade and missing effect.
+Invalid/unresolved requested slugs refuse, never silently select None.
 
-Use the per-route grades from the built `personadelivery` seam: enforced,
-partial, instructed, unsupported. A partial row names each missing restriction;
-a Role-only row has the required label everywhere, including Start. Start shows
-the recipient's weaker tool limits and that peers can delegate to those powers.
-An unavailable background/resume transport can block Start for that independent
-reason; missing full persona cannot block Open or cause a hidden fallback.
-Invalid/unresolved persona definitions are errors, not implicit picks of None.
+## Four grades, not one Role-only label (E1-E4)
 
-## Evidence baseline and engine matrix
+Reuse `internal/agents/personadelivery.go`, not another engine mapping. Wire grades
+are `enforced`, `partial`, `instructed`, `unsupported`; keep vocab.json parity.
+Use the seam's labels verbatim, including its route-specific explanation:
+- `Persona: enforced.` means the stated tool restriction is engine-enforced;
+  instructions remain model instructions. Name the verified subset and version.
+- `Persona: partly enforced.` names exactly what is and is not limited.
+- `Persona: instructions only, not enforced.` ONLY when text was delivered.
+- `Persona: Role only. ... does not receive the persona's instructions or tool limits from Commandem yet.`
+  Unsupported resume routes use the seam's `Persona: not applied.` / `not changed.`
+  explanation instead; never claim instructions arrived when nothing was delivered.
 
-Audit source is `ffd99ce82`; newer delivery source is `7e53f86b5` on
-`agent/claude-4`, queued in batch 15. Its `docs/data-persona-live-checks.md` records
-18 owner-approved turns (six each for Codex, Gemini, Antigravity), with controls
-and negative results. These are the other lane's retained evidence, not new turns
-run for this design. Live instruction compliance is not universal tool enforcement.
+Slice 0 surfaces are the existing tab chip, tooltip and ChatEvent. Future Open,
+roster, Start and receipt reuse those labels when those surfaces are built, not a
+new slice-0 UI prerequisite. Re-evaluate account/transport/session changes; a Gemini
+key being removed must change the grade. Preserve a supported route's delivery.
 
-| Engine / route | Delivered mechanism and honest grade | What is still needed |
+## Ordinary chat evidence and engine matrix
+
+`docs/data-persona-live-checks.md`: 18 live turns, six each Codex/Gemini/Antigravity,
+ZERO Claude. Separate `/tmp/claude-persona-check/RESULTS.md`: seven Claude turns,
+2.1.322, low effort/haiku, $0.0146 reported. These are retained other-lane results,
+not tests run by this doc revision. Grades do not prove universal model compliance.
+
+| Engine / route | Actual delivery and evidence | Remaining limit |
 |---|---|---|
-| Claude chat | Appended prompt plus `--tools`; full built-in restriction only after the gaps below close | Unknown/empty limits, read-only shell, declared MCP and truncation remain gates; strict empty MCP config accepted by help, not live-qualified |
-| Codex app-server | New `developerInstructions`; changes by `thread/inject_items`. **Partial** limits | Resume field alone was ignored live; shell-off proved on exec, other built-in removal and repeated inject/compaction unverified |
-| Codex exec | Persona creation supported; shell-off on exact resume proved live. **Partial** or Role-only on unsupported change | No silent new session to swap persona; no arbitrary per-tool list. Keep history and disclose/refuse the change, not the member |
-| Gemini headless, API key | Overlay GEMINI.md swap preserved history; policy denied shell while allowing write. **Enforced in that tested subset** | MCP sentinel/name restriction and full capability coverage remain unverified; OAuth overlay failed before model work |
-| Gemini ACP, API key | Persona through overlay and exact `session/load` proved live; policy wiring built/fake-tested | G6 tested persona text, not an ACP tool-denial pair. Disclose narrower live coverage and history replay; do not transfer every headless result |
-| Antigravity | `--agent` and compiled agent file at conversation creation; shell/write limit proved there | **Creation-only/partial**. A3/A6 resume swaps failed. Keep history; never silently start a fresh conversation. File removal after creation and other tool names remain unverified |
-| Local | Role-only/text path now; full by-construction tool dispatch is a later slice | Append persona to project context, filter schemas AND reject guessed forbidden tool calls at dispatch; preserve exact ResumeID |
-| Grok | Role-only; no full persona delivery. Current adapter refuses resume/unattended use | Background transport/session history and permission behavior require qualification, independently of the Role-only label |
-| Muse | Role-only; no persona compiler/delivery, unattended binding unavailable | MSP next-turn context, exact resume, native preapproval/judge bypass and tool inventory need verification |
+| Claude new session | Appended persona marker proved against no-persona control; restricted Write rejected as disabled; strict empty MCP contrasted with control | Tested built-in/MCP subset, not every capability; full seam gaps below still gate truthful full support |
+| Claude exact resume, SAME creation persona | Original instructions persist; history recalled under same id; tool/MCP flags take effect on resume | Relies on the creation instructions persisting, NOT a replacement system prompt being applied |
+| Claude persona SWAP by resume | FAIL: T4/T5 retain old marker, T7 no-marker control does not adopt replacement; history preserved | Partial; another lane is injecting a one-time instruction change and offering a new chat. Crew requires NEW member session, not swap |
+| Codex app-server | New developerInstructions + measured thread/inject_items change; partial tools | Resume developerInstructions alone ignored; exec shell-off proof does not prove other built-in removal or compaction fidelity |
+| Codex exec | Persona creation FAKE-PROVEN; exact-resume shell-off live-proven | Partial/unsupported on change; no silent new thread or arbitrary allow-list claim |
+| Gemini API-key headless | Overlay swap kept 41 history entries; policy denied shell while allowing Write | Tested subset; MCP sentinel/name coverage unverified; creation and swaps still need full truncation/definition gates |
+| Gemini API-key ACP | Overlay + exact session/load marker live-proven | No ACP tool deny/allow live pair; do not transfer headless tool proof |
+| Gemini OAuth | Overlay failed before model with UNSUPPORTED_CLIENT | Unsupported/Role only on this route, never “instructions delivered”; API-key route bills that key |
+| Antigravity | Creation --agent instructions and shell/write pair passed | Partial/creation-only; resume swaps A3/A6 FAILED, retention after generated-file removal and other tool names unverified |
+| Local | Current text-only chat route does not deliver this persona | Unsupported; future by-construction schema filtering AND dispatch rejection, preserving ResumeID |
+| Grok | Current adapter lacks persona delivery, resume/unattended use | Unsupported; future exact session context, tool inventory and permission mediation |
+| Muse | No persona compiler/delivery or qualified unattended binding | Unsupported; future MSP next-turn context, exact resume, tool inventory and preapproval/judge mediation |
 
-Do not claim all engines “enforced”, all non-Claude engines “Role-only”, or only
-Claude eligible. Grade the actual engine, account and transport at preview and
-again at turn admission. Ordinary watched-chat proof does not qualify the NEW
-per-turn Team path. Opening a Team is not background execution approval.
+This table qualifies ordinary chat routes only. The background document has a
+SEPARATE Crew-turn admission table. Live Gemini/Antigravity checks under yolo/
+bypass cannot qualify the Crew non-bypass path. Opening tabs sends nothing.
 
-## Reuse and next-turn history
+## Claude creation-bound persona and gap closures
 
-Reuse definition validation, capability vocabulary and compatible compiler
-translations in `internal/agentdef/compile`; a generated subagent file is NOT
-proof a top-level chat loaded it. Use `personadelivery*.go` rather than a second
-mapping table. Surface its partial/unsupported disclosures instead of dropping
-warnings. In particular, Antigravity's older compiler maps write differently
-from the live `write_file` observation; reconcile that map before claiming parity.
+For Crews choose a persona BEFORE session creation. Freeze its definition hash and
+exact session, project, engine/account, model and tool restrictions. Only sessions
+with a proven matching creation record may join background; unknown/mismatched
+records require an explicit new member session. NEW `teams.CreationBinding` records the definition hash ONLY on confirmed new-session
+creation with the received persona bytes. A last-picked persona/PriorHash updated
+after a resume is not a creation witness. Test that a failed swap cannot rewrite
+the creation pin. No `@latest`, silent fork, hidden paid preparation turn or
+swapping to another historical persona. The creation
+prompt persisted on measured Claude resumes: `RunCrewTurn -p --resume` depends on
+that stored prompt; it must not pretend its appended replacement was honored.
+Reassert tools/MCP configuration each turn and verify session/hash at admission.
 
-Freeze definition hash, exact project/account/session and effective tools. Defer
-live changes to the next idle boundary. Never `@latest`, fork, lose history or
-spend a hidden turn to apply a pick. Codex watched uses the measured inject route;
-exec resume changes that cannot preserve history remain explicit unsupported
-changes. Antigravity does not swap persona on resume: keep its creation persona
-or leave a pending change with a plain reason. No force-new-conversation fallback.
-Provider self-updates or definition drift require revalidation, not inherited grades.
+The separate three-turn swap re-check is owner-approved for its implementing lane;
+no result exists here yet. Its possible success does not change Crew's creation-
+bound rule without another reviewed change. Existing history remains available;
+Start a new chat is an explicit alternative that discloses history does not migrate.
 
-Gemini uses the API-key overlay route verified in the data document; do not copy
-credentials or write global config. OAuth is not assumed to work because API key
-worked. ACP history chunks around load must not be mistaken for the new answer.
-A non-delivering path carries the Role-only label and its actual missing effect.
+Required slice-0 closures, with a fake receiver RED by removing each fix:
+1. `resolveChatPersona` already refuses an unresolved slug. Also refuse malformed
+   existing project definitions rather than same-slug built-in fallback
+   (`cmd/commandem/chatpersona.go:38-44`). Preserve the existing session.
+2. Preserve tools.allow KEY PRESENCE. Explicit `[]` emits `--tools ""` (deny-all);
+   absent key emits no tool-limit flag. Never infer unrestricted from empty output.
+3. Existing patterns are dropped, NOT widened. `Bash(git status:*)` must never
+   produce bare Bash. A dropped pattern downgrades grade to partial with its reason,
+   or refuses; do not call narrowed-but-different behavior fully enforced. Unknown
+   capabilities cannot silently disappear. Test matching/opposed shell commands.
+4. Read-only removes Bash, Edit, Write, Task/delegates and outward write tools.
+   Advice is not an enforced tool restriction. Assert the whole actual set.
+5. Strict pinned empty MCP config applies at creation AND resume when none allowed.
+   A declared MCP list needs a verified server/tool deny mechanism or partial grade;
+   native preapprovals cannot bypass it. Help acceptance was not proof; retain the
+   live strip contrast, including resumed T7 and the control's permission denial.
+6. Refuse >32 KiB instruction bytes for BOTH Claude and Gemini, never truncate the
+   last safety clause. Fake receiver must see exact hash/bytes and tool set.
+7. Existing supported route behavior stays; grade/label on ChatEvent and chip/tooltip
+   matches the seam, including route changes and unsupported nothing-delivered.
+8. Exact resume preserves history/session and creation-persona hash. Unknown hash
+   or changed persona refuses Crew admission before any turn; a fake resumed process
+   must receive the expected flags but must NOT rely on new append-system-prompt.
 
-## Claude full persona: required gap closures (audit 5)
+Reuse validation, vocabulary and compatible `internal/agentdef/compile` translations;
+a generated subagent file does not prove the top-level engine loaded it. Persona
+never widens the floor. Reconcile Antigravity compiler write_to_file vs live write_file
+before claiming parity. Provider/version updates require revalidation.
 
-These are slice 0 gates, not a demand to rewrite newer fixes. At `7e53f86b5`,
-`cmd/commandem/chatpersona.go:28-71` already errors on an unresolved slug; the
-chat persona argv already includes strict empty MCP configuration when applicable.
-Preserve and test those fixes. `personaArgs` still truncates over 32 KiB and
-LimitDeclared needs explicit definition-key presence, not translated-list length.
+## Retained Claude validation criteria and results (E3)
 
-1. An unresolved/invalid requested slug refuses the turn with its source/cause.
-   No warning-and-continue, no None downgrade. Existing session/history stays put.
-   A malformed existing project definition must not fall back to a same-slug
-   built-in (`resolveChatPersona:38-44` currently ignores the project load error).
-2. Empty `tools.allow = []` must mean deny-all, not an absent limit. Retain key
-   presence through parsing, ChatPersona and argv. Reject an ambiguous older
-   representation rather than treating zero translated tools as unrestricted.
-3. Do not collapse `Bash(cmd:*)` into bare Bash or silently drop unknown
-   capabilities. Reuse translations, but refuse an unsupported pattern unless a
-   real hook/dispatcher faithfully enforces it. A narrower drop is not faithful
-   full support. Test the exact allowed command and an opposed command.
-4. A read-only persona removes write-capable shell, edits, writes, delegates and
-   any outward tool path capable of those effects. Keeping Bash while saying
-   read-only is not enforced read-only. Shell-command advice is not a restriction.
-5. `--tools` controls built-ins, not MCP. When none are allowed, strict pinned
-   empty MCP configuration must actually suppress discovery. A declared MCP
-   allow-list needs a pinned server/tool inventory plus a verified deny gate for
-   all excluded server tools; otherwise report partial/unsupported rather than
-   full. Provider preapproved tools cannot bypass the gate. Help acceptance alone
-   is not live proof. Never inherit ambient MCP availability silently.
-6. Refuse oversized instructions rather than truncating their safety clauses.
-   Prove the exact instruction hash and effective tool set on both creation and
-   same-session resume. Pin policy independently; persona never widens the floor.
+The pre-registered discriminators now have measured results:
+marker WITH/WITHOUT persona passed; denied Write vs writable control passed;
+MCP control vs stripped creation/resume passed; unknown slug before spawn passed.
+Same-session HISTORY passed, replacement PERSONA did not. T2's read-only wording
+confounded denial; T3 removed that wording and still saw Write disabled. T7 ruled
+out history anchoring by resuming a no-marker session with the replacement prompt.
+MCP evidence is argv + contrasting observed calls/reports, not an init tool list
+(the stream has none). No claim of coverage for every MCP server/tool or model.
 
-For background Claude, pass the same resolved persona through the NEW typed
-RunTurn input before the final prompt; do not select a raw subagent file or
-pretend `COMMANDEM_CHAT_PERSONA` already affects RunTurn. Keep the unattended wall,
-per-turn dollar flag, timeout and account. A change must not enable standing grants.
-
-## Validation and staged development
-
-Slice 0 = Claude gap fixes plus grade/label plumbing on every visible surface.
-Fake receivers capture exact persona bytes, argv/config and same-session/history
-witnesses; attempt one allowed and one forbidden built-in, shell pattern and MCP
-call. Unresolved slug, explicit empty list, unknown capability, overlength prompt,
-read-only shell and native preapproval opposites must all discriminate RED first.
-Dropping persona or its restriction must make its detector fail, not just compile.
-
-Also gate Role-only labels in Open, roster, tooltip, Start and receipt, including
-provider/account route changes. Preserve a supported persona's existing delivery;
-the weaker-label decision does not justify removing it. A fake proves transport
-and mediation, not model compliance or a real binary honoring flags.
-Later slices: Local's by-construction path; close specific Codex/Gemini/Antigravity
-coverage gaps and resume limitations; then Grok/Muse persona support. Every claim
-stays per engine/model/effort/route/version. Further real-provider tests need
-separate owner approval; none is launched by this design revision.
+Future fake gates pin exact same-session turn bytes, omission/empty allow-list,
+pattern drop grading, malformed definitions, read-only set and 33 KiB Claude/Gemini
+refusal. New real-provider work needs its own approved criteria; no extra live turn
+is implied by these docs. Later slices extend Local, then each route's demonstrated
+coverage, never silently downgrade an unsupported delivery into an instructed one.

@@ -32,6 +32,9 @@
           "branch": {
             "type": "string"
           },
+          "branch_state": {
+            "type": "string"
+          },
           "cost_usd": {
             "type": "number"
           },

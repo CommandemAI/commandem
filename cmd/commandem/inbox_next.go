@@ -109,10 +109,22 @@ func gatherWaiting(ctx context.Context, src nextSources, cutoff time.Time, noPRs
 			}
 		}
 		reason, rk := nextitem.InboxReason(it.Kind, title, it.Detail, it.Age)
+		if it.Failure != nil {
+			tier = nextitem.TierBlocked
+			reason = it.Failure.Message
+			detail = it.Failure.Message
+			if it.Count > 1 {
+				reason = fmt.Sprintf("%d runs: %s", it.Count, reason)
+			}
+		}
+		id := it.Kind + ":" + it.Project + ":" + it.Ref
+		if it.GroupID != "" {
+			id = it.Kind + ":group:" + it.GroupID
+		}
 		inbox = append(inbox, nextitem.Item{
-			ID: it.Kind + ":" + it.Project + ":" + it.Ref, Source: "inbox", Kind: it.Kind, Tier: tier,
+			ID: id, Source: "inbox", Kind: it.Kind, Tier: tier,
 			Project: it.Project, Urgency: it.Urgency, Reason: reason, ReasonKind: rk,
-			Age: it.Age, Detail: detail, Ref: it.Ref, Action: it.Action, URL: it.URL, Node: it.Node,
+			Failure: it.Failure, Count: it.Count, RunIDs: it.RunIDs, Age: it.Age, Detail: detail, Ref: it.Ref, Action: it.Action, URL: it.URL, Node: it.Node,
 		})
 	}
 	for _, name := range []string{"approvals", "runs", "privacy_recovery"} {

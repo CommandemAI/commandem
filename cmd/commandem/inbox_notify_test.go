@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/runreview"
 )
 
 // TestInboxKilledRunsAreNeverNotifyWorthy pins the Phase 1 finding: a
@@ -37,13 +38,10 @@ func TestInboxKilledRunsAreNeverNotifyWorthy(t *testing.T) {
 	}
 }
 
-// TestInboxOldKilledRunsAgeOutLikeFailed pins the parity fix: the Killed
-// case had NO age cutoff while the Failed case right below it did (an
-// asymmetry -- the root cause of killed runs piling up in the inbox
-// indefinitely). A killed run older than the cutoff must be excluded, the
-// same as an old failed run already was.
-func TestInboxOldKilledRunsAgeOutLikeFailed(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+// The new lifetime is cut over at journal birth, not binary launch: an old
+// stop remains hidden until an explicit born-before-stop projection applies.
+func TestInboxOldKilledRunsKeepLegacyWindowUntilBirth(t *testing.T) {
+	groundworkHome(t)
 	store, err := agents.LoadStore()
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +56,15 @@ func TestInboxOldKilledRunsAgeOutLikeFailed(t *testing.T) {
 
 	items := inboxRuns(time.Now().Add(-48 * time.Hour))
 	if len(items) != 0 {
-		t.Fatalf("inboxRuns() = %d items, want 0 (the killed run is older than the cutoff)", len(items))
+		t.Fatalf("old pre-journal stop reappeared: %+v", items)
+	}
+	memory := &runreview.Memory{}
+	memory.SetBirth(time.Now().Add(-7 * 24 * time.Hour))
+	restore := runreview.UseBackend(memory)
+	defer restore()
+	items = inboxRuns(time.Now().Add(-48 * time.Hour))
+	if len(items) != 1 || items[0].Notify {
+		t.Fatalf("post-birth old stop must remain quiet and visible: %+v", items)
 	}
 }
 
