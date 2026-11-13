@@ -95,34 +95,6 @@ func softFindings(findings []privacy.Finding) bool {
 	return true
 }
 
-// coveredAcrossSegments is coveredFindings for text that mixes composed and
-// carried segments: covered values may come from either (path prompt|context).
-func coveredAcrossSegments(findings []privacy.Finding) bool {
-	if len(findings) == 0 {
-		return false
-	}
-	for _, f := range findings {
-		if f.Path != "prompt" && f.Path != "context" {
-			return false
-		}
-		if f.Category != "personal_data" && f.Category != "financial" {
-			return false
-		}
-	}
-	digests, all := findingDigests(findings)
-	if !all {
-		return false
-	}
-	acks.mu.Lock()
-	defer acks.mu.Unlock()
-	for _, d := range digests {
-		if !isCovered(d) {
-			return false
-		}
-	}
-	return true
-}
-
 func findingKinds(findings []privacy.Finding) []string {
 	seen := map[string]bool{}
 	var kinds []string
@@ -163,19 +135,6 @@ func applyOwnerContent(req Request, mode privacy.Mode, res Result) Result {
 		return res
 	}
 	watched := !req.Unattended && !AgentProcess()
-	// A value the owner already acknowledged this session is covered, whoever
-	// composed the text now (carried context included), so a moved or resent
-	// finding does not prompt twice. Never for an unattended or agent process.
-	if watched && (coveredFindings(res.Scan.Findings) || coveredAcrossSegments(res.Scan.Findings)) {
-		d.Decision = privacy.DecisionAllow
-		d.Labelled = true
-		d.RuleID = RowCoveredValue
-		d.RuleSource = SourceDefault
-		d.Reason = "personal data already acknowledged this session; labelled, not blocked"
-		res.Categories = findingKinds(res.Scan.Findings)
-		res.Decision = d
-		return res
-	}
 	// Which rule governs. The owner rule covers only findings in text the
 	// owner composed or sent in a watched chat; anything else is "other".
 	ownerClass := ownerGoverned(author, req.Unattended, AgentProcess(), res.Scan.Findings)
@@ -203,6 +162,18 @@ func applyOwnerContent(req Request, mode privacy.Mode, res Result) Result {
 		d.Reason = "personal data found; logged and labelled, not blocked"
 	case RuleAsk:
 		d.RuleID = rows[1]
+		// A value the owner already acknowledged in THIS chat answers the
+		// question, whoever composed the text now (carried context included),
+		// so a moved or resent finding does not prompt twice. Looked up only
+		// here: after the rule has resolved to ask, so it never beats block,
+		// and never for an unattended request or an agent process.
+		if watched && coveredFindings(chatScope(res), res.Scan.Findings) {
+			d.Decision = privacy.DecisionAllow
+			d.Labelled = true
+			d.RuleID = RowCoveredValue
+			d.RuleSource = SourceDefault
+			d.Reason = "personal data already acknowledged in this chat; labelled, not blocked"
+		}
 	default:
 		d.RuleID = rows[2]
 	}

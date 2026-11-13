@@ -28,6 +28,12 @@ import (
 // An acknowledgement is offered and accepted only in a watched chat, from a
 // process that is not an agent run or plugin (see ackable): for the owner's
 // own text, and for other text only when the owner opted into "ask" for it.
+//
+// A covered value belongs to the chat where the owner approved it: the
+// project, its root, the provider and the account (chatScope). The same value
+// in another project, or under another account, asks again. A covered value
+// answers the rule "ask" and nothing else; it is consulted only after the
+// rule has been resolved (owner.go), so it can never beat "block".
 const ackTTL = 10 * time.Minute
 
 // The memory is process-global, and one process can host many sessions (the
@@ -51,9 +57,10 @@ var (
 )
 
 type occurrence struct {
+	scope   string
 	digests []string
-	// bind is HMAC(process key, occurrence id, resolved authorship, composed
-	// text, carried context). It never leaves the process.
+	// bind is HMAC(process key, occurrence id, chat scope, resolved
+	// authorship, composed text, carried context). It never leaves the process.
 	bind    []byte
 	expires time.Time
 	used    bool // the owner acknowledged it
@@ -64,18 +71,27 @@ type occurrence struct {
 var acks = struct {
 	mu      sync.Mutex
 	occ     map[string]*occurrence
-	covered map[string]time.Time // value digest -> when it stops being covered
+	covered map[string]time.Time // chat scope + value digest -> when it stops being covered
 	key     []byte
 }{occ: map[string]*occurrence{}, covered: map[string]time.Time{}}
 
-// isCovered reports an unexpired covered value. Callers hold acks.mu.
-func isCovered(digest string) bool {
-	expires, ok := acks.covered[digest]
+// chatScope identifies the chat a decision belongs to within this process:
+// the project, its resolved root, the provider and the account.
+func chatScope(res Result) string {
+	return strings.Join([]string{res.Project, res.root, res.Provider, res.Account}, "\x00")
+}
+
+func coveredKey(scope, digest string) string { return scope + "\x00" + digest }
+
+// isCovered reports an unexpired covered value in this chat. Callers hold acks.mu.
+func isCovered(scope, digest string) bool {
+	key := coveredKey(scope, digest)
+	expires, ok := acks.covered[key]
 	if !ok {
 		return false
 	}
 	if !ackNow().Before(expires) {
-		delete(acks.covered, digest)
+		delete(acks.covered, key)
 		return false
 	}
 	return true
@@ -83,7 +99,7 @@ func isCovered(digest string) bool {
 
 // cover remembers a value, dropping expired ones and then the soonest to
 // expire when the bound is reached. Callers hold acks.mu.
-func cover(digest string) {
+func cover(scope, digest string) {
 	now := ackNow()
 	if len(acks.covered) >= maxCovered {
 		for d, expires := range acks.covered {
@@ -101,7 +117,7 @@ func cover(digest string) {
 		}
 		delete(acks.covered, oldest)
 	}
-	acks.covered[digest] = now.Add(coveredTTL)
+	acks.covered[coveredKey(scope, digest)] = now.Add(coveredTTL)
 }
 
 // bindingKey is random per process and never persisted. Callers hold acks.mu.
@@ -119,13 +135,13 @@ func bindingKey() []byte {
 // binding ties an occurrence to exactly the request that was refused. Fields
 // are length-prefixed so no two different requests share an encoding. Callers
 // hold acks.mu. A nil result (no entropy) binds nothing and matches nothing.
-func binding(id string, req Request) []byte {
+func binding(id, scope string, req Request) []byte {
 	key := bindingKey()
 	if key == nil {
 		return nil
 	}
 	mac := hmac.New(sha256.New, key)
-	for _, field := range []string{id, string(ResolveAuthorship(req.Authorship, req.Unattended)), req.Prompt, req.CarriedContext} {
+	for _, field := range []string{id, scope, string(ResolveAuthorship(req.Authorship, req.Unattended)), req.Prompt, req.CarriedContext} {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(field)))
 		mac.Write(n[:])
@@ -154,11 +170,21 @@ func findingDigests(findings []privacy.Finding) (digests []string, all bool) {
 	return digests, all
 }
 
-// coveredFindings reports whether every finding is personal data/financial
-// from the composed text and every matched value was already acknowledged.
-func coveredFindings(findings []privacy.Finding) bool {
-	if !softFindings(findings) {
+// coveredFindings reports whether every finding is personal data or
+// financial in text that is sent (composed text or carried context) and every
+// matched value was already acknowledged in THIS chat. Workspace files and
+// findings with no value digest are never covered.
+func coveredFindings(scope string, findings []privacy.Finding) bool {
+	if len(findings) == 0 {
 		return false
+	}
+	for _, f := range findings {
+		if f.Path != "prompt" && f.Path != "context" {
+			return false
+		}
+		if f.Category != "personal_data" && f.Category != "financial" {
+			return false
+		}
 	}
 	digests, all := findingDigests(findings)
 	if !all {
@@ -167,7 +193,7 @@ func coveredFindings(findings []privacy.Finding) bool {
 	acks.mu.Lock()
 	defer acks.mu.Unlock()
 	for _, d := range digests {
-		if !isCovered(d) {
+		if !isCovered(scope, d) {
 			return false
 		}
 	}
@@ -194,7 +220,8 @@ func registerOccurrence(req Request, res Result, ackable bool) string {
 	if len(acks.occ) >= maxOccurrences {
 		return ""
 	}
-	acks.occ[id] = &occurrence{digests: softDigests(res, digests), bind: binding(id, req), expires: now.Add(ackTTL), ackable: ackable}
+	scope := chatScope(res)
+	acks.occ[id] = &occurrence{scope: scope, digests: softDigests(res, digests), bind: binding(id, scope, req), expires: now.Add(ackTTL), ackable: ackable}
 	return id
 }
 
@@ -228,7 +255,7 @@ func Acknowledge(id string) error {
 	}
 	o.used = true
 	for _, d := range o.digests {
-		cover(d)
+		cover(o.scope, d)
 	}
 	// With no value digests (configured patterns, declared categories, carried
 	// context) nothing is remembered beyond this occurrence: consumeAck admits
@@ -260,12 +287,13 @@ func ackable(req Request, res Result) bool {
 }
 
 // consumeAck spends an acknowledged occurrence when this request is exactly
-// the one that was refused (same text, carried context and resolved
+// the one that was refused (same chat, text, carried context and resolved
 // authorship). Single use. Anything else leaves the acknowledgement unspent.
-func consumeAck(req Request) bool {
+func consumeAck(req Request, res Result) bool {
 	if req.Unattended || AgentProcess() {
 		return false
 	}
+	scope := chatScope(res)
 	acks.mu.Lock()
 	defer acks.mu.Unlock()
 	now := ackNow()
@@ -273,7 +301,7 @@ func consumeAck(req Request) bool {
 		if !o.used || o.spent || o.bind == nil || now.After(o.expires) {
 			continue
 		}
-		if hmac.Equal(o.bind, binding(id, req)) {
+		if hmac.Equal(o.bind, binding(id, scope, req)) {
 			o.spent = true
 			return true
 		}
