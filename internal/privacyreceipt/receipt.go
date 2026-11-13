@@ -57,6 +57,18 @@ type Receipt struct {
 	Acknowledged     bool           `json:"acknowledged,omitempty"`
 	Unattended       bool           `json:"unattended,omitempty"`
 	Unknowns         []string       `json:"unknowns,omitempty"`
+	// Additive (schema_version stays 1). Authorship is the resolved
+	// privacygate authorship; RuleID/RuleSource name the decision row and the
+	// setting that produced it; Labelled means an owner-written message was
+	// admitted with a label instead of a refusal; AckScope is how a
+	// require_ack was acknowledged (turn, session, process). Categories only,
+	// never values.
+	Authorship string   `json:"authorship,omitempty"`
+	RuleID     string   `json:"rule_id,omitempty"`
+	RuleSource string   `json:"rule_source,omitempty"`
+	Labelled   bool     `json:"labelled,omitempty"`
+	AckScope   string   `json:"ack_scope,omitempty"`
+	Categories []string `json:"categories,omitempty"`
 }
 
 // DigestFindings creates stable-within-this-installation identifiers from
@@ -141,7 +153,58 @@ func Append(r Receipt) error {
 	if err != nil {
 		return err
 	}
-	return store.AppendLineCapped(path(), b, 0o600, maxRecords)
+	return appendClassCapped(path(), b)
+}
+
+// isAllowLine reports whether a stored line is an allow decision. Unparseable
+// lines count as non-allow so corruption is never evicted as noise.
+func isAllowLine(line []byte) bool {
+	var probe struct {
+		Decision string `json:"decision"`
+	}
+	return json.Unmarshal(line, &probe) == nil && probe.Decision == "allow"
+}
+
+// appendClassCapped keeps the last maxRecords allow rows AND the last
+// maxRecords non-allow rows separately (so at most 2*maxRecords lines). With a
+// single cap, allow traffic evicted every refusal within about 15 hours
+// (2026-11-13 evidence: 497 of 500 rows were allow).
+func appendClassCapped(path string, line []byte) error {
+	return store.WithLock(path, func() error {
+		if err := store.AppendLine(path, line, 0o600); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil // best-effort: the append already landed
+		}
+		lines := store.SplitLines(data)
+		if len(lines) <= maxRecords {
+			return nil
+		}
+		keep := make([]bool, len(lines))
+		allows, others := 0, 0
+		for i := len(lines) - 1; i >= 0; i-- {
+			if isAllowLine(lines[i]) {
+				allows++
+				keep[i] = allows <= maxRecords
+			} else {
+				others++
+				keep[i] = others <= maxRecords
+			}
+		}
+		if allows <= maxRecords && others <= maxRecords {
+			return nil
+		}
+		out := make([]byte, 0, len(data))
+		for i, l := range lines {
+			if keep[i] {
+				out = append(out, l...)
+				out = append(out, '\n')
+			}
+		}
+		return store.WriteAtomic(path, out, 0o600)
+	})
 }
 
 func Recent(n int) ([]Receipt, error) {
