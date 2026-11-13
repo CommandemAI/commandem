@@ -520,8 +520,11 @@ type ChatOpts struct {
 	privacyAuthorship string
 	// privacyCarried is context the client did not compose (the reseed), scanned
 	// as its own segment; privacyLabel, when set, receives an admitted label.
-	privacyCarried              string
-	privacyLabel                func(ChatPrivacyLabel)
+	privacyCarried string
+	privacyLabel   func(ChatPrivacyLabel)
+	// privacyRunID is the run an unattended request belongs to, so a labelled
+	// send can be noted on that run's receipt (privacy_run_label.go).
+	privacyRunID                string
 	privacyRecoveryContinuation bool
 	privacyRecoveryNonChat      bool
 	privacyOverrideMessageIDs   []string

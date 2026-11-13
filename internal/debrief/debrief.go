@@ -180,18 +180,21 @@ type Debrief struct {
 	// ReviewCaveats: paths marked assume-unchanged or skip-worktree by the run
 	// that the owner's index did not have; the captured tree may differ from the
 	// files on disk there.
-	ReviewCaveats  []string `json:"review_caveats,omitempty"`
-	StartedAt      string   `json:"started_at"`
-	EndedAt        string   `json:"ended_at"`
-	DurationSecond int64    `json:"duration_seconds"`
-	Result         Result   `json:"result"`
-	Gate           Gate     `json:"gate"`
-	Changes        Changes  `json:"changes"`
-	Cost           Cost     `json:"cost"`
-	Mission        Mission  `json:"mission"`
-	Evidence       Evidence `json:"evidence"`
-	FailureSummary []string `json:"failure_summary"`
-	Next           []Next   `json:"next"`
+	ReviewCaveats []string `json:"review_caveats,omitempty"`
+	// PersonalDataSent: finding kinds the privacy gate labelled on text this
+	// run sent (logged, not refused). Kinds only, never values.
+	PersonalDataSent []string `json:"personal_data_sent,omitempty"`
+	StartedAt        string   `json:"started_at"`
+	EndedAt          string   `json:"ended_at"`
+	DurationSecond   int64    `json:"duration_seconds"`
+	Result           Result   `json:"result"`
+	Gate             Gate     `json:"gate"`
+	Changes          Changes  `json:"changes"`
+	Cost             Cost     `json:"cost"`
+	Mission          Mission  `json:"mission"`
+	Evidence         Evidence `json:"evidence"`
+	FailureSummary   []string `json:"failure_summary"`
+	Next             []Next   `json:"next"`
 
 	branchConfirmed bool
 }
@@ -293,6 +296,7 @@ func Build(in Inputs) Debrief {
 		if d.Posture == nil {
 			d.Posture = rc.Posture
 		}
+		d.PersonalDataSent = rc.PersonalDataSent
 		if d.RunID == "" {
 			d.RunID = rc.RunID
 		}

@@ -31,6 +31,9 @@ func Render(d Debrief) string {
 	if len(d.NotCaptured) > 0 {
 		w("Not captured: %s (a nested repository, a submodule change or a path outside the sparse checkout; its work stays in the kept worktree)", strings.Join(d.NotCaptured, ", "))
 	}
+	if len(d.PersonalDataSent) > 0 {
+		w("Personal data sent: %s (logged on a privacy receipt, not blocked)", strings.Join(capList(d.PersonalDataSent, 5), ", "))
+	}
 	w("Result:    %s%s, stopped by %s", d.Result.Phase, parenIf(d.Result.Reason), d.Result.StoppedBy)
 	if d.DurationSecond > 0 {
 		w("Duration:  %ds", d.DurationSecond)
