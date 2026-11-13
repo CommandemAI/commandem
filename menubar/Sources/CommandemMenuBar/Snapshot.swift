@@ -8778,6 +8778,34 @@ enum Snapshot {
         let reviewEmptyDoc = ReviewDoc.build(sections: ReviewPlan.plan(input: BridgeFixtures.reviewEmpty, scope: .all, now: bridgeNow),
                                              now: bridgeNow, lastDecided: "Commandem, merged yesterday")
         shot("79-review-empty", into: dir, size: CGSize(width: 720, height: 200)) { BridgeDocPreview(text: reviewEmptyDoc.text) }
+        // 90: sidebar filter row at the 258 pt minimum and wider, counts 1 and 128, both appearances,
+        // plus the 58 pt collapsed width (owner report 2026-11-13).
+        for width in [CGFloat(258), 280, 320, 400] {
+            for count in [1, 128] {
+                for (tag, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
+                    let name = "90-sidebar-filter-\(Int(width))-n\(count)-\(tag)"
+                    trace(name)
+                    shot(name, into: dir, size: CGSize(width: width, height: 44)) {
+                        SidebarFilterHeaderPreview(width: width, activeCount: count).preferredColorScheme(scheme)
+                    }
+                }
+            }
+        }
+        trace("90-sidebar-filter-collapsed-58")
+        shot("90-sidebar-filter-collapsed-58", into: dir, size: CGSize(width: 58, height: 44)) {
+            SidebarFilterHeaderPreview(width: 58, activeCount: 1).preferredColorScheme(.dark)
+        }
+        // 91: title-bar strip over the sidebar header row and the pane, built from the real chrome
+        // modifiers with an emulated 28 pt title-bar band (the real window needs live-snapshots).
+        for (name, scheme) in [
+            ("91a-titlebar-seam-dark", ColorScheme.dark),
+            ("91b-titlebar-seam-light", ColorScheme.light),
+        ] {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 520, height: 140)) {
+                ChromeSeamHost(emulatedBand: 28).preferredColorScheme(scheme)
+            }
+        }
     }
 
     private static func realSequenceSnapshotMessages() -> [CommandemChat.ChatMessage] {
