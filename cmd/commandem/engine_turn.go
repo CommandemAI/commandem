@@ -69,8 +69,13 @@ func admitEngine(a engineAdmission) (agents.TurnAgent, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := refuseUnverifiedSandboxEngine(a.Agent, a.Surface); err != nil {
-		return nil, err
+	// A Preadmitted turn was already checked against the surface it was really
+	// asked from (a worker turn is always built as fan-out even under
+	// autopilot, which allows a verified goose/antigravity run).
+	if !a.Preadmitted {
+		if err := refuseUnverifiedSandboxEngine(a.Agent, a.Surface); err != nil {
+			return nil, err
+		}
 	}
 	if a.Phase == engineExecute {
 		if err := refuseDollarCapForCostlessEngine(a.Agent, a.BudgetCapUSD); err != nil {
