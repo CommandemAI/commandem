@@ -1283,15 +1283,23 @@ Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persis
 |---|---|
 | `--account` | Named account profile for Claude, Codex, or Gemini CLI (empty = default). |
 | `--agent` | List a coding AGENT's chat models instead (codex today; the vendor CLI owns the catalog). Distinct from the local-server model this verb otherwise manages. |
+| `--arm` | With --stress --execute: fake (default without a model name), real, or both. |
 | `--check-account` | With --agent claude|codex: check native sign-in without exposing credentials; with gemini: read local profile configuration (sign-in unverified); with grok (EXPERIMENTAL): report the documented credential file's presence/mtime, never its contents (no native status command exists). |
 | `--clear` | Stop using a local model. |
 | `--conformance` | Run the adversarial corpus through the non-executing local tool loop and save attempt/gate escape rates. |
 | `--embedded` | With --sign-in: run native login in the current terminal instead of opening Terminal.app. |
+| `--execute` | With --stress: run the battery (refused inside an agent run or a plugin). |
+| `--family` | With --stress: only these scenario families (comma list of L,P,M,B,G,R,T,I). |
 | `--force` | Set a model the server doesn't list (or ignore an unreachable server). |
 | `--grade` | MEASURE the model: run a small deterministic battery against it, cache the tier (beats name inference for routing). Uses the configured server; billing depends on that server. |
 | `--json` | Emit machine-readable JSON. |
+| `--n` | With --stress real arm: runs per scenario (seeds seed, seed+1, ...). |
+| `--out` | With --stress real arm: study root (default: the support research archive, created at run time). |
 | `--report` | Print a reproducible Markdown table for every downloaded model from saved grade, brief A/B, and conformance evidence. |
+| `--scenario` | With --stress: only these scenario ids (comma list, for example M3,B1). |
+| `--seed` | With --stress: base seed (fixture nonce on the fake arm; temperature-0 seed on the real arm). |
 | `--sign-in` | With --agent claude|codex|antigravity|grok: open native interactive sign-in in Terminal (grok is EXPERIMENTAL). |
+| `--stress` | Local model stress battery for the tool loop: dry run lists the scenarios; --execute runs the fake-arm self-check, and with a model name the real arm. |
 | `--tier` | Override the inferred capability tier: low|medium|high. |
 | `--try` | Send one prompt to the selected model without changing defaults; use - for bounded stdin. Configured server may be metered. |
 | `--url` | The OpenAI-compatible server URL (default: auto-discover). |
