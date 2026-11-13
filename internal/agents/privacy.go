@@ -254,6 +254,10 @@ func privacyChatEvent(event ChatEvent, err error, phase string) ChatEvent {
 func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bool, scopes ...privacyRecoveryScope) error {
 	if opts.Unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
 		opts.PrivacyOverrideOrigin = ""
+		// No ack and no owner claim survives an agent process. The gate also
+		// enforces this; stating it here keeps the seam honest on its own.
+		opts.PrivacyAcknowledged = false
+		opts.privacyAuthorship = string(privacygate.AuthorAgent)
 	}
 	trigger := privacyTriggerKind(opts, scopes)
 	result, err := privacygate.Check(privacygate.Request{

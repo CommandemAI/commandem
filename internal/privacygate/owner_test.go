@@ -82,6 +82,10 @@ func TestAgentProcessCannotClaimOwnerOrAck(t *testing.T) {
 			if err != nil || res.Decision.Decision == "allow" || res.Decision.Labelled || res.Decision.Authorship != "agent" {
 				t.Fatalf("agent process got owner treatment: err=%v %+v", err, res.Decision)
 			}
+			_, err = Check(Request{WorkingDir: dir, Provider: "local", Prompt: ownerEmailText, Authorship: "owner_composed", Acknowledged: true})
+			if refusal(err) == nil {
+				t.Fatalf("an agent process must not be able to acknowledge: %v", err)
+			}
 		})
 	}
 }
