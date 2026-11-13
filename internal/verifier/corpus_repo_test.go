@@ -69,6 +69,13 @@ func newFixture(t *testing.T, base map[string]ffile) *fixture {
 	if _, ok := base["README"]; !ok {
 		base["README"] = f("base\n")
 	}
+	// The feature check lives in a base script, so the check command names an
+	// unchanged file: a command that names a file the work adds or edits has
+	// that file overlaid on the base arm (design: the check as the work tree
+	// defines it), which would make a presence test pass on base.
+	if _, ok := base["has-feature.sh"]; !ok {
+		base["has-feature.sh"] = f("test -f feature.txt\n")
+	}
 	fx.apply(t, base)
 	fixtureGit(t, dir, "add", "-A")
 	fixtureGit(t, dir, "commit", "-qm", "base")

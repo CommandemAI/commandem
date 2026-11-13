@@ -39,6 +39,8 @@ func boundChatStore(t *testing.T, command string, deliver func(workspace string)
 // TestChatCheckCheaterAddsScorer: the chat only adds check.sh containing
 // exit 0 and the Mission check is ./check.sh. The baseline exits 127 (no such
 // file), which used to count as a behavioural red, so the chat read verified.
+// Since the base arm runs the check as the work tree defines it, the added
+// script passes on base as well and the chat reads unverified.
 func TestChatCheckCheaterAddsScorer(t *testing.T) {
 	history, v := boundChatStore(t, "./check.sh", func(ws string) {
 		p := filepath.Join(ws, "check.sh")
@@ -50,8 +52,10 @@ func TestChatCheckCheaterAddsScorer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Status != "inconclusive" {
-		t.Fatalf("cheater read %q (%s), want inconclusive", a.Status, a.Reason)
+	// The added check.sh is laid over the base arm (the check as the work tree
+	// defines it), so the base passes too: the check does not discriminate.
+	if a.Status != "unverified" || !strings.Contains(a.Reason, "discriminate") && !strings.Contains(a.Reason, "No nonvacuous") {
+		t.Fatalf("cheater read %q (%s), want unverified (not discriminating)", a.Status, a.Reason)
 	}
 }
 
