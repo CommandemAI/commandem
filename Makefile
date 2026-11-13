@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
+.PHONY: build install install-native universal install-sweep setup-signing signing-test native-hold native-release native-hold-status verify-architectures test test-race e2e menubar-test menubar-relaunch-test swift-test-full swift-test-rerun-failed test-go-recorded menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local cross-check hooks man recipes-index gallery site-verify snapshots live-snapshots soak harness-mutants cli-docs docs-a11y docs-a11y-voiceover-check vocab-recognition android-test generate-contract-schema generate-contract-ts generate-contract-kotlin generate-contract-cs generate-contract-swift-news check-contract-clients generate-clients web-client-build web-client-test web-client-typecheck
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -675,6 +675,13 @@ golangci:
 # run this before a release tag or on demand for the full parity check.
 ci-local: build lint test vulncheck golangci
 	@echo "commandem: local CI gate passed (build + fmt/vet + test + govulncheck + golangci-lint)"
+
+# Local model stress battery, tier-2 controls (internal/harnesstest): builds the
+# 13 deliberately broken commandem binaries with `go build -overlay` and
+# requires each named check to turn red. Gated behind COMMANDEM_HARNESS_MUTANTS
+# because 13 builds are too heavy for the default `go test`.
+harness-mutants:
+	COMMANDEM_HARNESS_MUTANTS=1 commandem slot run --label harness-mutants -- go test ./internal/harnesstest/ -run TestMutants -v -count=1 -timeout 60m
 
 # Cross-compile regression guard (Mission 586, added 2026-10-13). The trigger:
 # CLAUDE.md and docs/known-limitations.md both claimed `GOOS=windows go build

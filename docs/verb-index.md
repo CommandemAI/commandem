@@ -88,6 +88,14 @@ commandem model --agent codex --check-account # native login status, selected no
 commandem model --agent grok --check-account # EXPERIMENTAL: grok exposes no status/whoami command, so this
                               #   reports signed_in/out/unknown from the documented auth.json cache's
                               #   existence + mtime only (never its contents)
+commandem model --stress [<name>] [--json] # local model stress battery for the tool loop (internal/harnesstest; design in its testdata/SPEC.md): dry run lists the 43 scenarios
+                              #   and starts nothing; --execute runs the FAKE arm (scripted OpenAI-compatible
+                              #   server, the real binary as a black-box child, no model) as a self-check;
+                              #   a model name adds the real arm through a recording proxy with a load guard.
+                              #   --arm fake|real|both --family L,P --scenario M3 --n --seed --out.
+                              #   --execute is refused inside an agent run or a plugin (the child must run
+                              #   without that marker or no tools are sent). Harness verdict and model
+                              #   score are reported apart, never combined. Notes: docs/local-harness-tests.md
 commandem setup --json --only agents # read-only registered agent profiles; bounded free status, no cache or setup writes
 commandem setup --json --only gh # opt-in content-free GitHub status; no Commandem setup/cache writes
 commandem setup --check --only codex # agent-only readiness; unknown needs attention; other kinds not checked

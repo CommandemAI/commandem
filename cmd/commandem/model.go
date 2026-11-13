@@ -250,6 +250,9 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	if cmd.Flags().Changed("try") {
 		return cmdTryLocalModel(cmd, args, jsonOut)
 	}
+	if stress, _ := cmd.Flags().GetBool("stress"); stress {
+		return cmdModelStress(cmd, args, jsonOut)
+	}
 	clear, _ := cmd.Flags().GetBool("clear")
 	force, _ := cmd.Flags().GetBool("force")
 	urlFlag, _ := cmd.Flags().GetString("url")
