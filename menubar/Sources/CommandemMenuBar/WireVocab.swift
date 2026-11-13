@@ -381,6 +381,19 @@ enum MissionTrustStateVocab: String, CaseIterable {
     }
 }
 
+/// Mirrors contract/vocab.json `week_review_statuses` (cmd/commandem/week.go).
+/// Frozen wire values. `linkedRun` is spelled "verified" on the wire and
+/// only means a done commitment has a linked run. It is NOT a grade: what
+/// checked that run is on the receipt's trust fields, and the app shows
+/// those. Never render this case as the word verified.
+enum WeekReviewStatusVocab: String, CaseIterable {
+    case linkedRun = "verified"
+    case noReceipt = "unverified"
+    case unfinished
+    case missing
+    case notChecked = "not_checked"
+}
+
 /// Mirrors missionstep.Sources(): what established a Verify-level Trust
 /// (owner decision 2, docs/design-mission-phase-trust.md -- a passing
 /// project test and a passed outcome gate both render the same filled
