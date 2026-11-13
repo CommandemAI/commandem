@@ -692,7 +692,8 @@ struct GuidedNewView: View {
     private func runStep(_ label: String, _ args: [String], preserveFailure: Bool = false) async -> String? {
         let idx = progress.count
         progress.append(GuidedStepItem(label: label, state: .running))
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args,
+            environment: CommandemDispatchPrivacy.environment(privacyMode: .standard))
         if r.ok {
             progress[idx].state = .ok
             return r.output

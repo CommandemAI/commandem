@@ -132,7 +132,8 @@ struct HomeStuckSessionsPanel: View {
         acting = s.id
         defer { acting = nil }
         // Runs one bounded claude turn under the denylist floor; may take a bit.
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["nudge", s.project, "--yes"])
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["nudge", s.project, "--yes"],
+            environment: CommandemDispatchPrivacy.environment(privacyMode: .standard))
         model.flash(r.ok ? "Nudged \(s.project)." : "Couldn't nudge \(s.project) (see `commandem stalled`).")
         await refresh()
     }

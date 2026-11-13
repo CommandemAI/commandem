@@ -197,6 +197,15 @@ enum CommandemGate {
             + route.arguments + [mission.project, mission.title]
     }
 
+    /// The Gate confirmation retains the origin captured when review opened.
+    static func dispatch(commandemPath: String?, mission: CommandemRoadmapBoard.Mission,
+                         contract: Contract, route: DispatchRoute,
+                         privacyMode: PrivacyMode) async -> CommandemExec.Result {
+        await CommandemExec.capture(commandemPath: commandemPath,
+            dispatchArgs(for: mission, contract: contract, route: route),
+            environment: CommandemDispatchPrivacy.environment(privacyMode: privacyMode))
+    }
+
     static func shortRevision(_ revision: String) -> String {
         let digest = revision.hasPrefix("sha256:") ? String(revision.dropFirst(7)) : revision
         return String(digest.prefix(12))
@@ -213,6 +222,7 @@ enum CommandemGate {
 struct GateComposerCard: View {
     let model: CommandemModel
     let mission: CommandemRoadmapBoard.Mission
+    var dispatchPrivacyMode: PrivacyMode = .standard
     var previewEntry: CommandemGate.Entry? = nil
     @State private var catalog: CommandemGate.Catalog?
     @State private var loading = true
@@ -220,6 +230,7 @@ struct GateComposerCard: View {
     @State private var showComposer = false
     @State private var confirmPreflight = false
     @State private var showDispatchReview = false
+    @State private var pendingDispatchPrivacyMode: PrivacyMode = .standard
     @State private var outcome: String?
 
     private var entry: CommandemGate.Entry? {
@@ -271,7 +282,10 @@ struct GateComposerCard: View {
                         .disabled(working || !contract.provenance.reviewed)
                 }
                 .buttonStyle(.bordered)
-                Button("Review & queue with Gate…") { showDispatchReview = true }
+                Button("Review & queue with Gate…") {
+                    pendingDispatchPrivacyMode = dispatchPrivacyMode
+                    showDispatchReview = true
+                }
                     .buttonStyle(.borderedProminent)
                     .disabled(working || entry?.readiness != "preflighted")
                 if !contract.provenance.reviewed {
@@ -308,9 +322,10 @@ struct GateComposerCard: View {
         }
         .sheet(isPresented: $showDispatchReview) {
             if let contract = entry?.contract {
+                let privacyMode = pendingDispatchPrivacyMode
                 GateDispatchReviewSheet(mission: mission, contract: contract, working: working) { route in
                     showDispatchReview = false
-                    Task { await dispatch(contract, route: route) }
+                    Task { await dispatch(contract, route: route, privacyMode: privacyMode) }
                 }
             }
         }
@@ -356,12 +371,11 @@ struct GateComposerCard: View {
     }
 
     private func dispatch(_ contract: CommandemGate.Contract,
-                          route: CommandemGate.DispatchRoute) async {
+                          route: CommandemGate.DispatchRoute, privacyMode: PrivacyMode) async {
         working = true
         defer { working = false }
-        let result = await CommandemExec.capture(
-            commandemPath: model.commandemPath,
-            CommandemGate.dispatchArgs(for: mission, contract: contract, route: route))
+        let result = await CommandemGate.dispatch(commandemPath: model.commandemPath, mission: mission,
+            contract: contract, route: route, privacyMode: privacyMode)
         if result.ok {
             let revision = CommandemGate.shortRevision(contract.revision)
             outcome = "Queued with frozen Gate revision \(revision). Review the plan before execution."
