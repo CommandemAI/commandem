@@ -58,7 +58,8 @@ enum ProfileFooterSnapshotCatalog {
                 for scheme in ["light", "dark"] { names.append("profile-footer-\(look.rawValue)-\(state)-\(scheme).png") }
             }
         }
-        return names + ["profile-menu-list-light.png", "profile-menu-list-dark.png"]
+        return names + ["profile-menu-list-light.png", "profile-menu-list-dark.png",
+                        "profile-editor-light.png", "profile-editor-dark.png"]
     }
 }
 
@@ -112,6 +113,14 @@ extension Snapshot {
                             .preferredColorScheme(dark ? .dark : .light)
                     }
                 }
+            }
+        }
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults.set("Alex Rivera", forKey: UserProfilePrefs.nameKey)
+        defaults.set("#10B981", forKey: UserProfilePrefs.colorKey)
+        for (scheme, dark) in [("light", false), ("dark", true)] {
+            shot("profile-editor-\(scheme)", into: dir, size: CGSize(width: 380, height: 340)) {
+                ProfileEditorSheet().defaultAppStorage(defaults).preferredColorScheme(dark ? .dark : .light)
             }
         }
         let rows = ProfileMenuBuilder.rows(profileMenuSampleInput())

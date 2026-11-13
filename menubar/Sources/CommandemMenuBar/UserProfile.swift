@@ -17,6 +17,29 @@ enum UserProfilePrefs {
     static let colors: [String] = [
         "", "#3B82F6", "#10B981", "#8B5CF6", "#F59E0B", "#EF4444", "#EC4899", "#14B8A6",
     ]
+
+    /// Spoken and tooltip name for a swatch, so a colour is never chosen by
+    /// sight alone.
+    static func colorName(_ hex: String) -> String {
+        switch hex {
+        case "": "App accent"
+        case "#3B82F6": "Blue"
+        case "#10B981": "Green"
+        case "#8B5CF6": "Purple"
+        case "#F59E0B": "Amber"
+        case "#EF4444": "Red"
+        case "#EC4899": "Pink"
+        case "#14B8A6": "Teal"
+        default: hex
+        }
+    }
+
+    /// The quick avatar choices with the name VoiceOver reads for each.
+    static let quickEmoji: [(emoji: String, name: String)] = [
+        ("🧑‍💻", "Technologist"), ("👩‍💻", "Woman technologist"), ("👨‍💻", "Man technologist"),
+        ("🦊", "Fox"), ("🐙", "Octopus"), ("🚀", "Rocket"), ("⭐️", "Star"), ("🔥", "Fire"),
+        ("🎯", "Target"), ("🧠", "Brain"), ("👑", "Crown"), ("🐳", "Whale"),
+    ]
 }
 
 // ProfileAvatar renders the identity badge. Owner decision 2026-11-13: the
@@ -316,14 +339,13 @@ private struct ProfileEditorContents: View {
             }))
     }
 
-    private static let quickEmoji = ["🧑‍💻","👩‍💻","👨‍💻","🦊","🐙","🚀","⭐️","🔥","🎯","🧠","👑","🐳"]
-
     var body: some View {
         let name = autosave.draft
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 ProfileAvatar(emoji: emoji, name: name, colorHex: colorHex, size: 48)
                 Text("Your profile").font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
             }
 
@@ -343,20 +365,25 @@ private struct ProfileEditorContents: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Avatar").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 6) {
-                    ForEach(Self.quickEmoji, id: \.self) { e in
-                        Button { emoji = e } label: {
-                            Text(e).font(.system(size: 20))
+                    ForEach(UserProfilePrefs.quickEmoji, id: \.emoji) { choice in
+                        Button { emoji = choice.emoji } label: {
+                            Text(choice.emoji).font(.system(size: 20))
                                 .padding(4)
-                                .background(emoji == e ? Color.accentColor.opacity(0.25) : .clear)
+                                .background(emoji == choice.emoji ? Color.accentColor.opacity(0.25) : .clear)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
                         .buttonStyle(.plain)
+                        .help(choice.name)
+                        .accessibilityLabel("\(choice.name) avatar")
+                        .accessibilityAddTraits(emoji == choice.emoji ? .isSelected : [])
                     }
                     Button("More…") { pickEmoji = true }.font(.caption)
+                        .accessibilityLabel("More avatars")
                     if !emoji.isEmpty {
                         Button { emoji = "" } label: { Image(systemName: "xmark.circle") }
                             .buttonStyle(.plain).foregroundStyle(.tertiary)
-                            .help("Clear emoji (use a monogram)")
+                            .help("Clear the emoji. The avatar falls back to your picture or initial.")
+                            .accessibilityLabel("Clear emoji")
                     }
                 }
             }
@@ -365,12 +392,19 @@ private struct ProfileEditorContents: View {
                 Text("Color").font(.caption).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
                     ForEach(UserProfilePrefs.colors, id: \.self) { hex in
-                        Circle()
-                            .fill(hex.isEmpty ? Color.accentColor : Color(hex: hex))
-                            .frame(width: 22, height: 22)
-                            .overlay(Circle().strokeBorder(.primary.opacity(colorHex == hex ? 0.8 : 0), lineWidth: 2))
-                            .overlay(hex.isEmpty ? Text("A").font(.caption2).foregroundStyle(.white) : nil)
-                            .onTapGesture { colorHex = hex }
+                        // A real button: focusable from the keyboard and named
+                        // for VoiceOver. It was a Circle with a tap gesture.
+                        Button { colorHex = hex } label: {
+                            Circle()
+                                .fill(hex.isEmpty ? Color.accentColor : Color(hex: hex))
+                                .frame(width: 22, height: 22)
+                                .overlay(Circle().strokeBorder(.primary.opacity(colorHex == hex ? 0.8 : 0), lineWidth: 2))
+                                .overlay(hex.isEmpty ? Text("A").font(.caption2).foregroundStyle(.white) : nil)
+                        }
+                        .buttonStyle(.plain)
+                        .help(UserProfilePrefs.colorName(hex))
+                        .accessibilityLabel("\(UserProfilePrefs.colorName(hex)) avatar color")
+                        .accessibilityAddTraits(colorHex == hex ? .isSelected : [])
                     }
                 }
             }
