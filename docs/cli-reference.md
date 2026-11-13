@@ -683,7 +683,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 | `--mode` | Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). |
 | `--model` | Claude model (empty = default). |
 | `--no-seed` | Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal. |
-| `--privacy-ack` | Acknowledge a reviewable Privacy gate finding for this interactive chat (never honored by unattended runs). |
+| `--privacy-ack` | Acknowledge one reviewable Privacy gate finding when this chat runs at a terminal (one refused request; never honored for the app, a pipe, a web request or an unattended run). |
 | `--privacy-override-client` | Checked per-use Privacy disclosure contract; requires --authorize-project-privacy and chat-v1. |
 | `--resume` | Resume a session ID owned by the selected agent. |
 | `--transport` | Chat I/O: stdio or unix-v1 (opt-in local transport; desktop adoption is not enabled). |

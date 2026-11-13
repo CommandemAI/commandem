@@ -159,3 +159,25 @@ func TestWebChatOrdinaryReturnedErrorRetainsFallback(t *testing.T) {
 		t.Error("ordinary returned error must not be classified as a privacy failure")
 	}
 }
+
+// Re-audit F2, web half: the request field privacy_ack used to admit any
+// reviewable decision for the whole request. A web or phone request is not the
+// owner's app on the chat's own stdio, so the field is accepted on the wire
+// (frozen shape) and no longer acknowledges anything.
+func TestWebChatRequestCannotAcknowledgeAPrivacyReview(t *testing.T) {
+	for _, ack := range []string{"", `,"privacy_ack":true`} {
+		_, marker := webPrivacyErrorFixture(t, "categories = [\"customer_data\"]\n")
+		events := webPrivacyErrorRequest(t, newTestWebServer(t), `{"project":"web-privacy-fixture","message":"hello","agent":"claude","privacy_mode":"standard"`+ack+`}`)
+		if _, err := os.Stat(marker); !os.IsNotExist(err) {
+			t.Fatalf("ack=%q: a web request acknowledged a privacy review and launched the provider", ack)
+		}
+		var issue map[string]json.RawMessage
+		if len(events) != 1 || json.Unmarshal(events[0]["privacy"], &issue) != nil ||
+			webPrivacyErrorString(t, issue, "kind") != "review_required" {
+			t.Fatalf("ack=%q: want one review_required event, got %d", ack, len(events))
+		}
+		if string(issue["ackable"]) == "true" {
+			t.Errorf("ack=%q: a web client must not be offered an acknowledgement it cannot make", ack)
+		}
+	}
+}
