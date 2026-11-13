@@ -110,9 +110,23 @@ func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir, runGit
 		}
 	}
 	if runGitDir != "" {
-		if b, ok := readRegular(filepath.Join(runGitDir, "config.worktree")); ok {
-			for k, v := range parseSparseKeys(string(b)) {
-				_, _ = tg.run(ctx, nil, "config", "--file", cfgPath, k, v)
+		// git reads <gitdir>/config.worktree ONLY when the shared config sets
+		// extensions.worktreeConfig; gate on it exactly as git does.
+		if out, err := tg.run(ctx, nil, "config", "--local", "--type=bool", "--get", "extensions.worktreeconfig"); err == nil && strings.TrimSpace(out) == "true" {
+			if b, ok := readRegular(filepath.Join(runGitDir, "config.worktree")); ok {
+				kv, other, perr := parseWorktreeConfig(string(b))
+				if perr != nil {
+					return nil, fmt.Errorf("%w: the run's worktree git settings could not be read (%v), so the capture is refused and the worktree kept", ErrInvalidCapture, perr)
+				}
+				if len(other) > 0 {
+					sort.Strings(other)
+					return nil, fmt.Errorf("%w: the run changed worktree git settings Commandem does not carry: %s; the capture is refused and the worktree kept (undo them with `git config --worktree --unset <key>`)", ErrInvalidCapture, strings.Join(other, ", "))
+				}
+				for k, v := range kv {
+					if _, err := tg.run(ctx, nil, "config", "--file", cfgPath, k, v); err != nil {
+						return nil, fmt.Errorf("%w: %v", ErrInvalidCapture, err)
+					}
+				}
 			}
 		}
 		if b, ok := readRegular(filepath.Join(runGitDir, "info", "sparse-checkout")); ok {
@@ -265,12 +279,14 @@ func snapshotIndex(src, O string) (string, error) {
 // index (or the objects) afterwards produces a mismatch here and the capture is
 // refused; it cannot add a file to the tip.
 func verifySnapshot(ctx context.Context, tq *trusted, sOut, tree string, baseLinks map[string]string) error {
-	cOut, err := tq.run(ctx, nil, "ls-tree", "-r", "-z", tree)
+	cOut, err := tq.run(ctx, nil, "ls-tree", "-r", "-t", "-z", tree)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidCapture, err)
 	}
 	type ent struct{ mode, sha string }
 	snapM, claimM := map[string]ent{}, map[string]ent{}
+	sparseDirs := map[string]string{} // sparse directory entry of a sparse index -> tree id
+	claimTrees := map[string]string{}
 	for _, e := range strings.Split(sOut, "\x00") {
 		meta, path, ok := strings.Cut(e, "\t")
 		if !ok {
@@ -279,6 +295,10 @@ func verifySnapshot(ctx context.Context, tq *trusted, sOut, tree string, baseLin
 		f := strings.Fields(meta)
 		if len(f) != 3 || f[2] != "0" {
 			return fmt.Errorf("%w: the index snapshot has an unmerged or malformed entry for %q", ErrInvalidCapture, path)
+		}
+		if f[0] == "040000" {
+			sparseDirs[strings.TrimSuffix(path, "/")] = f[1]
+			continue
 		}
 		snapM[path] = ent{f[0], f[1]}
 	}
@@ -291,7 +311,24 @@ func verifySnapshot(ctx context.Context, tq *trusted, sOut, tree string, baseLin
 		if len(f) != 3 {
 			return fmt.Errorf("%w: malformed tree entry for %q", ErrInvalidCapture, path)
 		}
+		if f[1] == "tree" {
+			claimTrees[path] = f[2]
+			continue
+		}
 		claimM[path] = ent{f[0], f[2]}
+	}
+	for d, sha := range sparseDirs {
+		if claimTrees[d] != sha {
+			return fmt.Errorf("%w: the sparse directory %q in the captured tree differs from what the add step recorded (something changed the capture after it ran)", ErrInvalidCapture, d)
+		}
+	}
+	under := func(path string) bool {
+		for d := range sparseDirs {
+			if strings.HasPrefix(path, d+"/") {
+				return true
+			}
+		}
+		return false
 	}
 	for path, s := range snapM {
 		c, inTree := claimM[path]
@@ -306,7 +343,7 @@ func verifySnapshot(ctx context.Context, tq *trusted, sOut, tree string, baseLin
 		}
 	}
 	for path := range claimM {
-		if _, ok := snapM[path]; !ok {
+		if _, ok := snapM[path]; !ok && !under(path) {
 			return fmt.Errorf("%w: %q is in the captured tree but was never added (something changed the capture after the add step)", ErrInvalidCapture, path)
 		}
 	}
@@ -377,12 +414,85 @@ func validBool(v string) bool {
 	return false
 }
 
-// parseSparseKeys reads ONLY the three sparse keys out of a config file's text
-// (a minimal parser: sections and key = value lines). Nothing else in an
-// agent-written config.worktree is ever used, and nothing is parsed by git.
-func parseSparseKeys(text string) map[string]string {
-	out := map[string]string{}
+// worktreeKey validates the value of one setting Commandem carries from a run
+// worktree's config.worktree as DATA (booleans and small enums; nothing that can
+// name a program or a path). pass=false accepts the key without carrying it.
+type worktreeKey struct {
+	ok   func(v string) bool
+	pass bool
+}
+
+var enumRE = func(vals ...string) func(string) bool {
+	return func(v string) bool {
+		for _, x := range vals {
+			if v == x {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+var whitespaceRE = regexp.MustCompile(`^[A-Za-z0-9,=\-]*$`)
+
+var worktreeKeys = map[string]worktreeKey{
+	"core.ignorecase": {validBool, true}, "core.precomposeunicode": {validBool, true}, "core.symlinks": {validBool, true},
+	"core.filemode": {validBool, true}, "core.trustctime": {validBool, true},
+	"core.sparsecheckout": {validBool, true}, "core.sparsecheckoutcone": {validBool, true}, "index.sparse": {validBool, true},
+	"core.autocrlf":   {enumRE("true", "false", "input"), true},
+	"core.safecrlf":   {func(v string) bool { return validBool(v) || v == "warn" }, true},
+	"core.eol":        {enumRE("lf", "crlf", "native"), true},
+	"core.checkstat":  {enumRE("default", "minimal"), true},
+	"core.whitespace": {whitespaceRE.MatchString, true},
+	"core.bare":       {validBool, false}, // git writes core.bare=false here; harmless, not carried
+}
+
+// parseWorktreeConfig reads the run worktree's config.worktree with a strict
+// minimal parser. kv holds the allowed, validated settings; other lists every
+// key it does not carry (or whose value is not acceptable); an error means a
+// line this parser does not recognise (the caller refuses).
+func parseWorktreeConfig(text string) (kv map[string]string, other []string, err error) {
+	kv = map[string]string{}
 	section := ""
+	handle := func(key, val string, hasVal bool) {
+		if !hasVal {
+			val = "true"
+		}
+		val = strings.ToLower(strings.TrimSpace(val))
+		wk, known := worktreeKeys[key]
+		if !known || !wk.ok(val) {
+			other = append(other, key)
+			return
+		}
+		if wk.pass {
+			kv[key] = val
+		}
+	}
+	parseKV := func(line string) error {
+		if line == "" {
+			return nil
+		}
+		k, v, hasVal := strings.Cut(line, "=")
+		k = strings.TrimSpace(k)
+		if k == "" || strings.ContainsAny(k, " \t\"") {
+			return fmt.Errorf("unrecognised line %q", shortMsg(line, 60))
+		}
+		v = strings.TrimSpace(v)
+		if strings.HasSuffix(v, "\\") {
+			return fmt.Errorf("a continued line is not supported")
+		}
+		if strings.HasPrefix(v, `"`) {
+			end := strings.Index(v[1:], `"`)
+			if end < 0 || strings.Contains(v[1:1+end], `\`) {
+				return fmt.Errorf("unrecognised quoted value")
+			}
+			v = v[1 : 1+end]
+		} else if i := strings.IndexAny(v, "#;"); i >= 0 {
+			v = strings.TrimSpace(v[:i])
+		}
+		handle(section+"."+strings.ToLower(k), v, hasVal)
+		return nil
+	}
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' || line[0] == ';' {
@@ -391,51 +501,102 @@ func parseSparseKeys(text string) map[string]string {
 		if line[0] == '[' {
 			end := strings.Index(line, "]")
 			if end < 0 {
-				section = ""
-				continue
+				return nil, nil, fmt.Errorf("unrecognised section line %q", shortMsg(line, 60))
 			}
-			section = strings.ToLower(strings.TrimSpace(line[1:end]))
+			head := strings.TrimSpace(line[1:end])
+			name, sub, hasSub := strings.Cut(head, " ")
+			section = strings.ToLower(name)
+			if hasSub {
+				section += "." + strings.Trim(strings.TrimSpace(sub), `"`)
+			}
+			if rest := strings.TrimSpace(line[end+1:]); rest != "" && rest[0] != '#' && rest[0] != ';' {
+				if err := parseKV(rest); err != nil {
+					return nil, nil, err
+				}
+			}
 			continue
 		}
-		k, v, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		key := section + "." + strings.ToLower(strings.TrimSpace(k))
-		v = strings.TrimSpace(v)
-		if i := strings.IndexAny(v, "#;"); i >= 0 {
-			v = strings.TrimSpace(v[:i])
-		}
-		if sparseKeys[key] && validBool(v) {
-			out[key] = strings.ToLower(v)
+		if err := parseKV(line); err != nil {
+			return nil, nil, err
 		}
 	}
-	return out
+	return kv, other, nil
 }
 
 var sharedIndexRE = regexp.MustCompile(`^sharedindex\.[0-9a-f]{40,64}$`)
 
 // copySharedIndexes copies the split-index shared parts (sharedindex.<hex>) next
 // to the run worktree's index into the scratch gitdir: validated names, regular
-// files, capped. The confined git finds the one the index links to.
-func copySharedIndexes(srcDir, gitdir string) error {
+// files, at most 50 and 1 GB in total, checked against the deadline between files.
+func copySharedIndexes(ctx context.Context, srcDir, gitdir string) error {
 	ents, err := os.ReadDir(srcDir)
 	if err != nil {
 		return nil // no gitdir listing: the index copy will have failed first
 	}
-	n := 0
+	n, total := 0, int64(0)
 	for _, e := range ents {
 		if !sharedIndexRE.MatchString(e.Name()) {
 			continue
 		}
-		if n++; n > 50 {
-			return fmt.Errorf("more than 50 shared index files")
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		if err := copyIndex(filepath.Join(srcDir, e.Name()), filepath.Join(gitdir, e.Name())); err != nil {
+		if n++; n > 50 {
+			return fmt.Errorf("the worktree has more than 50 shared index files; run `git update-index --no-split-index` in it, then capture again")
+		}
+		src := filepath.Join(srcDir, e.Name())
+		if st, err := os.Lstat(src); err == nil {
+			if total += st.Size(); total > 1<<30 {
+				return fmt.Errorf("the shared index files are over 1 GB in total; run `git update-index --no-split-index` in the worktree, then capture again")
+			}
+		}
+		if err := copyIndex(src, filepath.Join(gitdir, e.Name())); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// snapshotAll copies, at ONE moment (the add step just exited), the index and
+// every split-index shared part into O, which the profile cannot write.
+func snapshotAll(ctx context.Context, S, O string) (snap, sg string, err error) {
+	sg = filepath.Join(O, "snapgit")
+	if err := os.MkdirAll(filepath.Join(sg, "objects", "info"), 0o700); err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(filepath.Join(sg, "refs"), 0o700); err != nil {
+		return "", "", err
+	}
+	snap, err = snapshotIndex(filepath.Join(S, "index"), O)
+	if err != nil {
+		return "", "", err
+	}
+	ents, e := os.ReadDir(filepath.Join(S, "git"))
+	if e != nil {
+		return snap, sg, nil
+	}
+	n, total := 0, int64(0)
+	for _, en := range ents {
+		if !sharedIndexRE.MatchString(en.Name()) {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return "", "", err
+		}
+		src := filepath.Join(S, "git", en.Name())
+		if n++; n > 50 {
+			return "", "", fmt.Errorf("%w: the capture scratch holds more than 50 shared index files", ErrInvalidCapture)
+		}
+		if st, err := os.Lstat(src); err == nil {
+			if total += st.Size(); total > 1<<30 {
+				return "", "", fmt.Errorf("%w: the shared index files in the capture scratch are over 1 GB", ErrInvalidCapture)
+			}
+		}
+		if err := copyIndex(src, filepath.Join(sg, en.Name())); err != nil {
+			return "", "", err
+		}
+	}
+	return snap, sg, nil
 }
 
 func shortMsg(m string, n int) string {
@@ -450,24 +611,9 @@ func shortMsg(m string, n int) string {
 // per-path flags of the snapshot index, so the trusted side never parses
 // agent-written index bytes. The snapshot and its shared index files live in O,
 // which the profile cannot write; the config is the trusted-authored one.
-func listSnapshot(ctx context.Context, cg func(io.Reader, io.Writer, ...string) (string, error), curEnv *[]string, env []string, S, O, snap string, cfg []byte, in Input) (list string, flagged map[string]bool, err error) {
-	sg := filepath.Join(O, "snapgit")
-	for _, d := range []string{"objects", "refs"} {
-		if err := os.MkdirAll(filepath.Join(sg, d), 0o700); err != nil {
-			return "", nil, err
-		}
-	}
+func listSnapshot(ctx context.Context, cg func(io.Reader, io.Writer, ...string) (string, error), stderr func() string, curEnv *[]string, env []string, S, sg, snap string, cfg []byte, in Input) (list string, flagged map[string]bool, err error) {
 	_ = os.WriteFile(filepath.Join(sg, "HEAD"), []byte("ref: refs/heads/capture\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(sg, "config"), cfg, 0o600)
-	if ents, e := os.ReadDir(filepath.Join(S, "git")); e == nil {
-		for _, en := range ents {
-			if sharedIndexRE.MatchString(en.Name()) {
-				if err := copyIndex(filepath.Join(S, "git", en.Name()), filepath.Join(sg, en.Name())); err != nil {
-					return "", nil, err
-				}
-			}
-		}
-	}
 	snapEnv := append([]string{}, env...)
 	for i, e := range snapEnv {
 		switch {
@@ -477,6 +623,23 @@ func listSnapshot(ctx context.Context, cg func(io.Reader, io.Writer, ...string) 
 			snapEnv[i] = "GIT_INDEX_FILE=" + snap
 		}
 	}
+	// The listing git must not read the agent-writable $HOME/.gitconfig.
+	snapEnv = append(snapEnv, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	// A sparse index is expanded (its sparse directories read as trees, cache-tree
+	// repaired), which may write tree objects: they go to a scratch object dir the
+	// profile can write, while the primary's objects and the ones the add step just
+	// wrote are READ-ONLY alternates. Without them git prints "invalid object" or
+	// "Could not read" and exits 0 with entries missing. A process that outlived
+	// the step could alter the scratch alternate, but only toward what it could
+	// already shape through the add step: the listing then fails or disagrees
+	// with the claimed tree.
+	_ = os.MkdirAll(filepath.Join(S, "snapobjs"), 0o700)
+	snapEnv = append(snapEnv, "GIT_OBJECT_DIRECTORY="+filepath.Join(S, "snapobjs"),
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(in.Primary.CommonDir, "objects")+":"+filepath.Join(S, "git", "objects"))
+	bad := func(msg string) bool {
+		l := strings.ToLower(msg)
+		return strings.Contains(l, "error:") || strings.Contains(l, "fatal:") || strings.Contains(l, "could not read")
+	}
 	old := *curEnv
 	*curEnv = snapEnv
 	defer func() { *curEnv = old }()
@@ -484,9 +647,15 @@ func listSnapshot(ctx context.Context, cg func(io.Reader, io.Writer, ...string) 
 	if err != nil {
 		return "", nil, fmt.Errorf("the index snapshot cannot be listed: %w", err)
 	}
+	if bad(stderr()) { // exit 0 with entries missing is not a listing
+		return "", nil, fmt.Errorf("the index snapshot could not be listed completely: %s", shortMsg(stderr(), 200))
+	}
 	vout, err := cg(nil, nil, "ls-files", "-v", "-z")
 	if err != nil {
 		return "", nil, fmt.Errorf("the index snapshot cannot be listed: %w", err)
+	}
+	if bad(stderr()) {
+		return "", nil, fmt.Errorf("the index snapshot could not be listed completely: %s", shortMsg(stderr(), 200))
 	}
 	flagged = map[string]bool{}
 	for _, e := range strings.Split(vout, "\x00") {
@@ -524,6 +693,10 @@ func caveatsFor(ctx context.Context, tg *trusted, flagged map[string]bool) []str
 		}
 	}
 	sort.Strings(out)
+	if len(out) > 50 {
+		n := len(out)
+		out = append(out[:50], fmt.Sprintf("... and %d more", n-50))
+	}
 	return out
 }
 
