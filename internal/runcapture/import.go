@@ -93,7 +93,7 @@ func validateTree(ctx context.Context, tq *trusted, base, tree string, allowGitm
 // ref (linear-from-base alone accepted the owner's unmerged branch in the
 // probe), and every such commit's tree validates. Otherwise the capture is one
 // commit on Base and the verdict says why.
-func chooseParent(ctx context.Context, tg *trusted, in Input, head string) (string, HistoryVerdict) {
+func chooseParent(ctx context.Context, tg *trusted, in Input, head, workDir string) (string, HistoryVerdict) {
 	if head == in.Base {
 		return in.Base, HistoryVerdict{Reason: "the run branch is at the base"}
 	}
@@ -143,6 +143,33 @@ func chooseParent(ctx context.Context, tg *trusted, in Input, head string) (stri
 	}
 	if n := len(strings.Fields(newOut)); n != len(commits) {
 		return no("some commits are already reachable from another ref in your repository")
+	}
+	// "New" also means made during the run: a commit older than the run existed
+	// before it (an owner's dangling or detached commit passes reachability).
+	if !in.RunStart.IsZero() {
+		dates, derr := tg.run(ctx, nil, "log", "--format=%H %ct", in.Base+".."+head)
+		if derr != nil {
+			return no("cannot read the commit dates")
+		}
+		for _, l := range strings.Split(strings.TrimSpace(dates), "\n") {
+			f := strings.Fields(l)
+			if len(f) != 2 {
+				return no("cannot read the commit dates")
+			}
+			var ts int64
+			for _, ch := range f[1] {
+				ts = ts*10 + int64(ch-'0')
+			}
+			if ts < in.RunStart.Unix() {
+				return no("a commit is older than the run (it existed before the run started)")
+			}
+		}
+	}
+	// Every kept commit's objects go through index-pack --strict (a tree with a
+	// .git entry, a bad mode, ... is refused) and the same tree validator as the
+	// capture tree.
+	if err := fsckRange(ctx, tg, in, head, workDir); err != nil {
+		return no("the commits failed fsck: " + err.Error())
 	}
 	for _, c := range commits {
 		tree, err := tg.line(ctx, "rev-parse", "--verify", "-q", c+"^{tree}")
@@ -246,4 +273,36 @@ func devOf(st os.FileInfo) uint64 {
 		return uint64(sys.Dev)
 	}
 	return 0
+}
+
+// fsckRange packs the objects of base..head and runs them through index-pack
+// --strict into a throwaway quarantine, so kept agent history is checked as
+// strictly as the captured tree.
+func fsckRange(ctx context.Context, tg *trusted, in Input, head, workDir string) error {
+	list, err := tg.run(ctx, nil, "rev-list", "--objects", head, "^"+in.Base)
+	if err != nil {
+		return err
+	}
+	var ids strings.Builder
+	for _, l := range strings.Split(strings.TrimSpace(list), "\n") {
+		if f := strings.Fields(l); len(f) > 0 {
+			ids.WriteString(f[0] + "\n")
+		}
+	}
+	pack, err := tg.run(ctx, strings.NewReader(ids.String()), "pack-objects", "--stdout", "-q")
+	if err != nil {
+		return err
+	}
+	Q, err := os.MkdirTemp(workDir, "fsck-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(Q)
+	_ = os.MkdirAll(filepath.Join(Q, "pack"), 0o700)
+	tq := *tg
+	tq.objDir = Q
+	if _, err := tq.run(ctx, strings.NewReader(pack), "index-pack", "--strict", "--stdin"); err != nil {
+		return err
+	}
+	return nil
 }

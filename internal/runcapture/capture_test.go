@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/sandbox"
 )
@@ -435,4 +436,95 @@ func TestLFSRepositoryCapturesWithPointersAndVerifiedObjects(t *testing.T) {
 func sha256sum(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
+}
+
+// ---- audit items 6 and 7 ----
+
+func commitWithTree(t *testing.T, repo, tree, parent, date string) string {
+	t.Helper()
+	c := exec.Command("git", "-C", repo, "commit-tree", tree, "-p", parent, "-m", "agent")
+	c.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@a", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@a",
+		"GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	out, err := c.Output()
+	if err != nil {
+		t.Fatalf("commit-tree: %v", err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// Item 6: kept agent history is fsck'd. A commit whose tree has a .git entry used
+// to be kept (the check only ran ls-tree).
+func TestAgentHistoryWithADotGitTreeIsNotKept(t *testing.T) {
+	need(t)
+	f := newFx(t, nil)
+	blob := g(t, f.repo, "rev-parse", f.base+":a.txt")
+	sub := hashTree(t, f.repo, rawTree([3]string{"100644", "config", blob}))
+	evil := hashTree(t, f.repo, rawTree([3]string{"40000", ".git", sub}, [3]string{"100644", "a.txt", blob}))
+	c := commitWithTree(t, f.repo, evil, f.base, time.Now().Format(time.RFC3339))
+	g(t, f.repo, "update-ref", "refs/heads/"+f.branch, c)
+	f.write(t, "b.txt", "b\n")
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.History.Kept {
+		t.Fatalf("a commit with a .git tree entry was kept as history: %+v", res.History)
+	}
+	if out := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip); strings.Contains(out, ".git/") {
+		t.Fatalf("the .git entry reached the run branch: %s", out)
+	}
+}
+
+// Item 7a: when history is refused the run ref ends at the recorded base (or a
+// capture commit on it), never at the owner's commit it was pointed at.
+func TestRefusedHistoryResetsTheRunRefToTheBase(t *testing.T) {
+	need(t)
+	f := newFx(t, nil)
+	g(t, f.repo, "checkout", "-q", "-b", "secret")
+	_ = os.WriteFile(filepath.Join(f.repo, "secret.txt"), []byte("owner's secret\n"), 0o644)
+	g(t, f.repo, "add", "-A")
+	g(t, f.repo, "commit", "-qm", "unmerged secret")
+	secret := g(t, f.repo, "rev-parse", "HEAD")
+	g(t, f.repo, "checkout", "-q", "main")
+	g(t, f.repo, "update-ref", "refs/heads/"+f.branch, secret)
+	// The tree on disk is identical to the base: no net change.
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Tip != f.base || f.ref(t) != f.base {
+		t.Fatalf("history refused: the run ref must be reset to the base %s, tip=%s ref=%s", f.base, res.Tip, f.ref(t))
+	}
+}
+
+// Item 7b: "new" means the commit did not exist before the run. A dangling or
+// detached commit of the owner's (older than the run, reachable from no ref)
+// passes a reachability check and must not be accepted as agent history.
+func TestAnOwnersOlderDanglingCommitIsNotAgentHistory(t *testing.T) {
+	need(t)
+	f := newFx(t, nil)
+	tree := g(t, f.repo, "rev-parse", f.base+"^{tree}")
+	// Linear from the base, single parent, reachable from no ref, but made long
+	// before the run started.
+	old := commitWithTree(t, f.repo, tree, f.base, "2020-01-01T00:00:00Z")
+	g(t, f.repo, "update-ref", "refs/heads/"+f.branch, old)
+	f.in.RunStart = time.Now().Add(-time.Minute)
+	f.write(t, "b.txt", "b\n")
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.History.Kept {
+		t.Fatalf("a commit older than the run was kept as agent history: %+v", res.History)
+	}
+	// Control: a commit made during the run is kept.
+	f2 := newFx(t, nil)
+	f2.in.RunStart = time.Now().Add(-time.Minute)
+	fresh := commitWithTree(t, f2.repo, g(t, f2.repo, "rev-parse", f2.base+"^{tree}"), f2.base, time.Now().Format(time.RFC3339))
+	g(t, f2.repo, "update-ref", "refs/heads/"+f2.branch, fresh)
+	f2.write(t, "b.txt", "b\n")
+	res, err = Capture(context.Background(), f2.in)
+	if err != nil || !res.History.Kept {
+		t.Fatalf("a commit made during the run must be kept: %+v %v", res.History, err)
+	}
 }

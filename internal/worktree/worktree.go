@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/runcapture"
 	"github.com/Scarcrux/commandem/internal/safegit"
@@ -65,6 +66,7 @@ type Worktree struct {
 
 	tip string // the commit this instance's capture recorded
 
+	created time.Time         // run start: agent history must be newer than this
 	anchor  runcapture.Anchor // the owner's common dir by path + device + inode (the trusted side's only cwd)
 	skipped []runcapture.Skipped
 
@@ -186,6 +188,9 @@ func ResumeAt(repoDir, branch, wantTip string) (*Worktree, error) {
 		return nil, fmt.Errorf("git worktree add existing branch: %w", err)
 	}
 	w, err := finishCreate(repoDir, dir, branch, strings.TrimSpace(base))
+	if err == nil {
+		w.created = time.Time{} // a resumed run: earlier captures are legitimately older
+	}
 	if err == nil && wantTip != "" {
 		w.tip = strings.TrimSpace(wantTip)
 	}
@@ -217,7 +222,7 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 		return false, errors.New("capture: the worktree has no recorded repository anchor")
 	}
 	res, err := runcapture.Capture(context.Background(), runcapture.Input{ // bounded inside by Timeout and StepTimeout
-		TreeDir: w.Dir, Base: w.base, Branch: w.Branch, Primary: w.anchor, Message: message, KeepHistory: true,
+		TreeDir: w.Dir, Base: w.base, Branch: w.Branch, Primary: w.anchor, Message: message, KeepHistory: true, RunStart: w.created,
 	})
 	if err != nil {
 		return false, err
@@ -329,6 +334,7 @@ var ErrTampered = safegit.ErrTampered
 // be recorded: an unpinned worktree would verify trivially, which is fail-open.
 func finishCreate(repo, dir, branch, base string) (*Worktree, error) {
 	w := newWorktree(repo, dir, branch, base)
+	w.created = time.Now()
 	if w.pin.recorded {
 		if a, aerr := runcapture.AnchorOf(w.pin.common); aerr == nil {
 			w.anchor = a
