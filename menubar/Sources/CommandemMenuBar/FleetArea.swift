@@ -94,6 +94,8 @@ enum FleetAreaTab: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case swarms = "Swarms"
     var id: String { rawValue }
+    /// Display only: the raw value is the persisted/selection identifier.
+    var title: String { self == .swarms ? "Squadrons" : rawValue }
 }
 
 struct FleetAreaView: View {
@@ -166,7 +168,7 @@ struct FleetAreaView: View {
             Label(ProductWorkspace.fleet.title, systemImage: ProductWorkspace.fleet.systemImage)
                 .font(.title2).bold()
             Picker("", selection: $tab) {
-                ForEach(FleetAreaTab.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(FleetAreaTab.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .frame(width: 220)
@@ -204,11 +206,11 @@ struct FleetAreaView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
                 Image(systemName: "bolt.fill").foregroundStyle(.secondary)
-                Text("Active swarms").font(.headline)
+                Text("Squadrons under way").font(.headline)
                 Text("\(activeSwarms.count)").font(.caption).foregroundStyle(.secondary)
             }
             if activeSwarms.isEmpty {
-                Text(fleetError != nil ? "Active swarm status unavailable." : (fleetLoaded ? "No swarm has a worker executing right now." : "Loading…"))
+                Text(fleetError != nil ? "Squadron status unavailable." : (fleetLoaded ? "No squadron is running." : "Loading…"))
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 ForEach(activeSwarms) { a in
@@ -238,12 +240,12 @@ struct FleetAreaView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
                 Image(systemName: "network").foregroundStyle(.secondary)
-                Text("Nodes & surfaces").font(.headline)
+                Text("Outposts").font(.headline)
                 Text("\(nodes.count)").font(.caption).foregroundStyle(.secondary)
             }
             if nodes.isEmpty {
-                Text(fleetError != nil ? "Node status unavailable." : (fleetLoaded
-                     ? "No fleet nodes or Managed Agents surfaces registered. Local capacity still runs ordinary autopilot/conduct/orchestrate work."
+                Text(fleetError != nil ? "Outpost status unavailable." : (fleetLoaded
+                     ? "No Outposts. Runs execute on This Mac."
                      : "Loading…"))
                     .font(.callout).foregroundStyle(.secondary)
             } else {
@@ -349,9 +351,9 @@ struct FleetAreaView: View {
         let decoded = r.ok ? try? JSONDecoder().decode(FleetAreaFleetJSON.self, from: Data(r.output.utf8)) : nil
         if !r.ok {
             let reason = r.combined.trimmingCharacters(in: .whitespacesAndNewlines)
-            detail = "Fleet unavailable: " + (reason.isEmpty ? "command failed." : String(reason.prefix(300)))
+            detail = "Outposts unavailable: " + (reason.isEmpty ? "command failed." : String(reason.prefix(300)))
         } else if decoded == nil {
-            detail = "Fleet unavailable: invalid JSON or fleet shape."
+            detail = "Outposts unavailable: invalid JSON or fleet shape."
         } else { detail = nil }
         let error = detail.map { fleetLoaded ? $0 + " Showing last successful fleet." : $0 }
         if fleetError != error { fleetError = error }

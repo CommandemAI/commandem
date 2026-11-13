@@ -1385,7 +1385,7 @@ struct NotifRow: View, Equatable {
         case .update: return "UPDATE"
         case .approval: return "APPROVAL"
         case .plan: return "PLAN"
-        case .fleet: return "FLEET"
+        case .fleet: return "OUTPOST"
         case .attention: return "ATTENTION"
         case .killed: return "KILLED"
         case .review: return "REVIEW"
