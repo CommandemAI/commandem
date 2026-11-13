@@ -1372,7 +1372,19 @@ func codexWritableRootsArg(workingDir string) []string {
 	roots := codexExtraWritableRoots()
 	if rel, err := filepath.Rel(abs, common); err != nil || strings.HasPrefix(rel, "..") {
 		var git []string
-		for _, r := range []string{gitdir, filepath.Join(common, "objects"), filepath.Join(common, "refs", "heads"), filepath.Join(common, "logs", "refs", "heads")} {
+		refsDir, logsDir := filepath.Join(common, "refs", "heads"), filepath.Join(common, "logs", "refs", "heads")
+		// A throwaway run branch (polaris/<name>/work) owns its ref DIRECTORY, so
+		// grant only that: the run cannot repoint main or a sibling lane's branch.
+		// Any other branch (a durable workbench lane, agent/<name>) keeps the
+		// whole refs/heads grant, which the before/after ref snapshot polices.
+		if b, err := exec.Command("git", "-C", workingDir, "symbolic-ref", "--short", "-q", "HEAD").Output(); err == nil {
+			br := strings.TrimSpace(string(b))
+			if strings.HasPrefix(br, "polaris/") && strings.HasSuffix(br, "/work") {
+				dir := filepath.Dir(filepath.FromSlash(br))
+				refsDir, logsDir = filepath.Join(refsDir, dir), filepath.Join(logsDir, dir)
+			}
+		}
+		for _, r := range []string{gitdir, filepath.Join(common, "objects"), refsDir, logsDir} {
 			if st, err := os.Stat(r); err == nil && st.IsDir() {
 				git = append(git, r)
 			}
