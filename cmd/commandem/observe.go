@@ -566,7 +566,9 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 			}
 		}
 		var pending *bool
-		if run.Phase == agents.Failed || run.Phase == agents.Killed {
+		if (run.Phase == agents.Failed || run.Phase == agents.Killed) && (reviewErr != nil || reviews.AfterBirth(run.EndedAt)) {
+			// A zero cut-over keeps legacy aging. A read error is explicitly
+			// incomplete and conservatively preserves pending visibility.
 			p := reviewErr != nil || !reviews.Reviewed(run.RunID)
 			pending = &p
 			if p {
@@ -653,7 +655,6 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 	}
 	runs, nodeErrors := fleet.FetchRuns(ctx, nodes)
 	out := make([]observeSignal, 0, len(nodes)+len(runs))
-	reviews, reviewErr := reviewState()
 	runsByNode := map[string]int{}
 	for _, run := range runs {
 		runsByNode[run.Node]++
@@ -662,14 +663,8 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 		if run.Phase == string(agents.Failed) {
 			severity = "critical"
 		}
-		var pending *bool
-		if run.Phase == string(agents.Failed) || run.Phase == string(agents.Killed) {
-			p := reviewErr != nil || !reviews.Reviewed(id)
-			pending = &p
-		}
 		out = append(out, observeSignal{
-			ReviewPending: pending,
-			ID:            "fleet-run:" + id, Source: "fleet", Kind: "run", State: run.Phase, Severity: severity,
+			ID: "fleet-run:" + id, Source: "fleet", Kind: "run", State: run.Phase, Severity: severity,
 			Summary: run.Task, Evidence: "reported by node " + run.Node, ObservedAt: signalTime(run.StartedAt, now),
 			FreshUntil: now.Add(observeSourceTTL("fleet")), Project: run.Project, Node: run.Node,
 			CorrelationKey: "node:" + run.Node,
@@ -689,7 +684,7 @@ func collectFleetSignals(ctx context.Context, now time.Time) ([]observeSignal, e
 			References: signalRefs(observeReference{Kind: "node", ID: node.Name, URL: node.BaseURL}), Actions: signalActions("open"),
 		})
 	}
-	return out, reviewErr
+	return out, nil
 }
 
 func collectCapacitySignals(ctx context.Context, now time.Time) ([]observeSignal, error) {
