@@ -336,9 +336,15 @@ struct ChatMessageRow: View, Equatable {
         let _ = RenderWatch.tick("ChatMessageRow")
         let _ = Self.bodyEvalProbe?(message)
         if message.role == "history_activity" {
-            ChatHistoricalActivityRow(message: message, expanded: toolExpanded,
-                onToggleExcerpt: { actions.toggleTool(message.id) })
-                .equatable()
+            // In the look's column, like every other row (it ran full width beside a centred column).
+            TranscriptLaneLayout(
+                look: TranscriptRowLook.resolve(look: look, bubbleName: bubbleColorName,
+                    bodySize: ChatAppearancePrefs.size(fontSizeName), radius: ChatAppearancePrefs.bubbleRadius),
+                isUser: false, constrained: false) {
+                ChatHistoricalActivityRow(message: message, expanded: toolExpanded,
+                    onToggleExcerpt: { actions.toggleTool(message.id) })
+                    .equatable()
+            }
         } else if message.role == "tool" {
             // Claude's TodoWrite is the agent's live plan -- render it as a real
             // checklist (like the VS Code plan panel), not a generic tool row.
