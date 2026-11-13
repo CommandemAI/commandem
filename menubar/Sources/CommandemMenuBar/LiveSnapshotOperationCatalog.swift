@@ -11,6 +11,12 @@ enum LiveSnapshotOperationCatalog: Equatable {
                 count >= 0, String(count) == value.dropFirst(6) { self = .ready(count) }
         else { return nil }
     }
+    /// The rendered witness exists for the live-snapshot harness only. The
+    /// product view never shows it (it counted only Missions with an id and so
+    /// contradicted a list full of Missions).
+    static func witnessEnabled(_ env: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        env["COMMANDEM_LIVE_SNAPSHOT"] != nil || env["POLARIS_LIVE_SNAPSHOT"] != nil
+    }
     var value: String {
         switch self {
         case .loading: return "loading"
