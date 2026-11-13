@@ -61,6 +61,11 @@ type Input struct {
 	// whole capture. Defaults 5 and 20 minutes.
 	StepTimeout time.Duration
 	Timeout     time.Duration
+	// RunStart is when the run began. Agent history is kept only when every
+	// commit was made at or after it: a commit older than the run existed before
+	// it (the owner's dangling or detached commit). Zero skips the date check
+	// (a resumed run; reachability still applies).
+	RunStart time.Time
 }
 
 // Skipped is something deliberately not captured.
@@ -168,7 +173,7 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 	res := Result{Skipped: skipped, Tree: claimed}
 
 	// History: decided in the trusted side from object ids.
-	parent, verdict := chooseParent(ctx, tg, in, expected)
+	parent, verdict := chooseParent(ctx, tg, in, expected, O)
 	res.History, res.Parent = verdict, parent
 
 	// Trusted import into a quarantine inside the primary's common dir.
@@ -189,8 +194,13 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 	}
 	if parentTree == claimed {
 		res.Changed, res.Tip = false, expected
-		if verdict.Kept {
-			res.Tip = expected
+		if !verdict.Kept && expected != in.Base {
+			// History refused: the run ref must not stay on the commit it was
+			// pointed at (an owner's unmerged branch). Reset it to the base by CAS.
+			if _, err := tg.run(ctx, nil, "update-ref", "--no-deref", "-m", "commandem capture: history refused", ref, in.Base, expected); err != nil {
+				return res, fmt.Errorf("%w: resetting %s to the base failed: %v", ErrRefMoved, in.Branch, err)
+			}
+			res.Tip = in.Base
 		}
 		importLFS(S, in.Primary.CommonDir)
 		return res, nil
