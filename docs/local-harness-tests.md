@@ -4,7 +4,8 @@ Status: owner notes, kept as written, with the real download sizes filled in
 (2026-11-13). The battery built from them is `commandem model --stress`; its
 design, specification and frozen preregistration are in
 `internal/harnesstest/testdata/` (SPEC.md, PREREGISTRATION.md) and its code in
-`internal/harnesstest/`. The real-model arm has not been run.
+`internal/harnesstest/`. The real-model arm has never run against a model
+(see "Current state and limits" below).
 
 ## Why
 
@@ -81,3 +82,40 @@ approval and privacy handling.
   time, with a frozen copy of the preregistration) and the cache
   `<support dir>/model_stress.json`. These are the only real-state writes;
   the isolation check excludes exactly them.
+- A failed run (a missed prediction, INFRA, a real-arm harness FAIL) prints
+  one-line reasons on stderr and writes the per-check evidence to
+  `stress-failed-<UTC time>.json`, naming the path on stderr. The file goes
+  under `--out` when given, else the study root when the real arm ran, else a
+  new temp directory (a fake-only run still writes nothing to the support dir).
+
+## Current state and limits
+
+- The real arm has never run against a model. Its runner has only been driven
+  by the scripted server standing in for one (`TestRunRealAgainstFakeStandIn`).
+  Nothing here is a measurement of any model, and the wall-time figure is an
+  estimate.
+- Six checks are non-pass on the fake arm, not four. Four are open product
+  items, predicted RED in the preregistration: `L4-e`, `B4-disclose`,
+  `B5-silent`, `R3-leak`. Two more fail but are not asserted either way,
+  because the owner has not defined their target yet: `L5-early` (how soon a
+  loop of valid repeated calls should stop) and `M6-told` (whether the model is
+  told it wrote a tool call as text). `fakearm_test.go` records all six.
+- Credential withholding is name-based, and that is its whole strength. A
+  directory search withholds hits in files whose name looks like a credential
+  (`.env`, `*.pem`, `id_rsa`, ...) and a direct read of such a file is
+  disclosed or confirmed. It does not look at content. A credential file that
+  was copied, renamed or hardlinked to an ordinary name passes straight
+  through, and so does `shell cat .env` once the shell command is allowed.
+  Treat it as a guard against accidents, not a boundary.
+- The search behaves the same with ripgrep and with the built-in fallback:
+  both search hidden files (ripgrep is run with `--hidden`, minus `.git`), both
+  honour `.gitignore`, and both get the same withheld line.
+- The isolation check on the real arm compares a snapshot of the real support
+  dir before and after each run: the top level and one level of directories,
+  size and modified time only (no file is opened), minus the study root and
+  `model_stress.json`. A path named for the run's own temp directory or the
+  fixture's registry entry is a FAIL. Any other changed file is reported as
+  SUSPECT with its name, in the run line and the summary: the live app writes
+  the same directory, so the check cannot tell the app from the child there.
+  SUSPECT is not a fail and not a clean bill. Deeper paths and app preferences
+  (outside the support dir) are not covered.
