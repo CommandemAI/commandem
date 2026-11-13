@@ -212,6 +212,12 @@ func writeFailureSummaryLocked(lines [][]byte) error {
 		// Over the byte cap: drop the oldest tenth (at least one) and retry.
 		drop := len(rows)/10 + 1
 		rows = rows[drop:]
+		if len(rows) == 0 {
+			// A cache cannot represent even this single header within its byte
+			// bound. Preserve the archive and report unavailable; publishing
+			// available/empty would conceal an archived failure.
+			return fmt.Errorf("archived failure header exceeds %d-byte summary limit; cache unavailable", maxFailureSummaryBytes)
+		}
 		t := rows[0].EndedAt
 		sum.TruncatedBefore = &t
 	}
