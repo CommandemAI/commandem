@@ -1,6 +1,28 @@
 # Testing: e2e, snapshots, live-snapshots, soak
 
-> Moved verbatim from the root CLAUDE.md (original line ranges: 4542,4870). Unedited; see STALE.md.
+> Historical sections moved from root CLAUDE.md (original line ranges: 4542,4870).
+> Current native cohort requirements are below; historical evidence is preserved.
+
+## Current native qualification entry
+
+Use `make swift-test-batch`: ordinary `swift-test-full` excludes only the exact
+SnapshotTests class, then mandatory `snapshot-test` runs once separately. Both
+cohorts execute sequentially even if the ordinary cohort fails, and either
+failure fails the batch. Missing renderer is a failure, never a skipped cohort.
+`menubar-test` remains a complete-batch alias. A complete-suite tested-tree memo
+is written only after both cohorts pass; ordinary full alone is incomplete.
+
+Workbench commits remain compile-only by default. COMMANDEM_COMMIT_TESTS=1
+forces focused tests; COMMANDEM_FULL_SWIFT_TEST=1 forces the complete batch.
+Every real build/test branch records display pre-state, holds caffeinate -dimsu
+and boundedly requires actual awake before native execution. Already-asleep to
+observed-awake is valid; persistent asleep/unknown fails without native work.
+
+SnapshotTests owns its renderer through an independent watchdog with a finite
+600-second renderer budget, caller-lifetime pipe, retained same-group identity,
+bounded receiving wait and explicit UNKNOWN cleanup outcomes. This covers only
+same-group descendants. Signal errors retain their phase/errno/message; closure
+requires independent child waits and group absence, not successful signal calls.
 
 ## How the app is tested end-to-end (`test/e2e`)
 
