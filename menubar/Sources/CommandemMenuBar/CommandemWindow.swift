@@ -3130,9 +3130,9 @@ struct CommandemWindowView: View {
         ]) {
             WorkspacePopoverButton(model: model).sidebarIconHit()
             Menu {
-                // The folder icon that used to sit in the row (the least-used of the three) lives
-                // here, so the row keeps all three filter segments at the 258 pt minimum.
-                Button { selectSidebarActivity(.files) } label: { Label("Browse files", systemImage: "folder") }
+                // File browsing lives in this text menu row, so the header
+                // keeps all three filter segments at the 258 pt minimum.
+                Button { selectSidebarActivity(.files) } label: { Text("Browse files") }
                     .disabled(selection == nil)
                 Divider()
                 Button { showingAdd = true } label: { Label("Add project…", systemImage: "plus") }
