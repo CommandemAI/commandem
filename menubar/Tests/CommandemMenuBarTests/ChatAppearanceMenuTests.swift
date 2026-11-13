@@ -6,7 +6,7 @@ import XCTest
 final class ChatAppearanceMenuTests: XCTestCase {
     private func withDefaults(_ body: (UserDefaults, String) throws -> Void) throws {
         let suite = "context-menu-appearance-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         try body(defaults, suite)
     }

@@ -56,7 +56,7 @@ final class DesktopMiddleGestureNativeTests: XCTestCase {
             window.orderOut(nil); window.contentView = nil; window.close()
         }
         windows = []
-        for suite in privateSuites { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        for suite in privateSuites { ScratchDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
         privateSuites = []
         super.tearDown()
     }
@@ -228,7 +228,7 @@ final class DesktopMiddleGestureNativeTests: XCTestCase {
     private func sidebarFixture() throws -> SidebarFixture {
         let suite = "commandem-middle-native-" + UUID().uuidString
         privateSuites.append(suite)
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults))
         model.commandemPath = nil
         model.projects = try JSONDecoder().decode([CommandemProject].self, from: Data(#"[{"name":"fixture","working_dir":"/fixture/one","bucket":"quiet"},{"name":"sibling","working_dir":"/fixture/two","bucket":"quiet"}]"#.utf8))

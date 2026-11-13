@@ -22,7 +22,7 @@ final class SettingsTextAutosaveAdapterTests: XCTestCase {
     private var inProcessFallbackSuiteNames: [String] = []
     override func tearDown() {
         for name in inProcessFallbackSuiteNames {
-            UserDefaults(suiteName: name)?.removePersistentDomain(forName: name)
+            ScratchDefaults(suiteName: name)?.removePersistentDomain(forName: name)
         }
         inProcessFallbackSuiteNames.removeAll()
         super.tearDown()
@@ -190,7 +190,7 @@ final class SettingsTextAutosaveAdapterTests: XCTestCase {
             throw XCTSkip("S1: distinguishing real UserDefaults.standard from an explicitly supplied store needs the root launcher's relocated Foundation HOME (COMMANDEM_S1_AUTOSAVE_PRIVATE_ROOT); faking that in-process would touch the owner's real UserDefaults.standard or destabilize the whole test worker, so this one check is skipped rather than faked")
         }
         let suiteName = "commandem-s1-inprocess-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else {
             throw FixtureError.invalid("INVALID_FIXTURE: in-process private UserDefaults suite unavailable")
         }
         inProcessFallbackSuiteNames.append(suiteName)
@@ -253,7 +253,7 @@ final class SettingsTextAutosaveAdapterTests: XCTestCase {
     private func withProfile(_ check: (Mounted, UserDefaults) throws -> Void) throws {
         _ = try admitPrivateStandard()
         let suiteName = "commandem-s1-profile-test-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else { throw FixtureError.invalid("INVALID_FIXTURE: private profile suite unavailable") }
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { throw FixtureError.invalid("INVALID_FIXTURE: private profile suite unavailable") }
         defaults.set("Fixture initial", forKey: UserProfilePrefs.nameKey)
         defaults.set("", forKey: UserProfilePrefs.emojiKey)
         defaults.set("#EF4444", forKey: UserProfilePrefs.colorKey)
@@ -407,7 +407,7 @@ final class SettingsTextAutosaveAdapterTests: XCTestCase {
     func testContinueWriterResetDoesNotReplayAnAcceptedOtherScope() throws {
         _ = try admitPrivateStandard()
         let suite = "commandem-s1-continue-writer-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { throw FixtureError.invalid("INVALID_FIXTURE: private writer suite unavailable") }
+        guard let defaults = ScratchDefaults(suiteName: suite) else { throw FixtureError.invalid("INVALID_FIXTURE: private writer suite unavailable") }
         defer { defaults.removePersistentDomain(forName: suite) }
         let project = "S1SyntheticWriter"
         let chatKey = CommandemChat.continueTextProjectKey(project)
@@ -429,7 +429,7 @@ final class SettingsTextAutosaveAdapterTests: XCTestCase {
     func testContinueWriterResetAlsoAcceptsActuallyPendingOtherScope() throws {
         _ = try admitPrivateStandard()
         let suite = "commandem-s1-continue-writer-\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else { throw FixtureError.invalid("INVALID_FIXTURE: private writer suite unavailable") }
+        guard let defaults = ScratchDefaults(suiteName: suite) else { throw FixtureError.invalid("INVALID_FIXTURE: private writer suite unavailable") }
         defer { defaults.removePersistentDomain(forName: suite) }
         let project = "S1SyntheticWriter"
         let chatKey = CommandemChat.continueTextProjectKey(project)
@@ -450,8 +450,8 @@ final class SettingsTextAutosaveAdapterTests: XCTestCase {
         for changeProject in [false, true] {
             let suiteA = "commandem-s1-target-a-\(UUID().uuidString)"
             let suiteB = "commandem-s1-target-b-\(UUID().uuidString)"
-            guard let defaultsA = UserDefaults(suiteName: suiteA),
-                  let defaultsB = UserDefaults(suiteName: suiteB) else {
+            guard let defaultsA = ScratchDefaults(suiteName: suiteA),
+                  let defaultsB = ScratchDefaults(suiteName: suiteB) else {
                 throw FixtureError.invalid("INVALID_FIXTURE: target private suites unavailable")
             }
             let projectA = "S1SyntheticTargetA"

@@ -43,7 +43,7 @@ final class ChatElapsedClockTests: XCTestCase {
     func testActivityClockTicksInActualConstraintQuietHost() async throws {
         guard HostConstraintStats.quiet else { throw XCTSkip("Requires default constraint-quiet host") }
         let suiteName = "commandem-clock-test-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName))
         defaults.set("Working", forKey: CustomMessages.thinkingWordsKey)
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let app = NSApplication.shared

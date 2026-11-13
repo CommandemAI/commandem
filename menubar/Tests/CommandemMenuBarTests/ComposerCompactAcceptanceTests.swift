@@ -168,7 +168,7 @@ final class ComposerCompactAcceptanceTests: XCTestCase {
                               _ check: (Fixture) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "commandem-compact-acceptance-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer {

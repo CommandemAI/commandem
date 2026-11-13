@@ -4,7 +4,7 @@ import XCTest
 final class PrefsMigrationTests: XCTestCase {
     // A throwaway defaults suite so the test never touches the real domain.
     private func scratch() -> UserDefaults {
-        let d = UserDefaults(suiteName: "PrefsMigrationTests-\(UUID().uuidString)")!
+        let d = ScratchDefaults(suiteName: "PrefsMigrationTests-\(UUID().uuidString)")!
         return d
     }
 

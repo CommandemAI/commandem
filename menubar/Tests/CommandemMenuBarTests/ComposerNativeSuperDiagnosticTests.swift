@@ -154,7 +154,7 @@ final class ComposerNativeSuperDiagnosticTests: XCTestCase {
     private func diagnose(inside: Bool) throws {
         _ = NSApplication.shared
         let suite = "composer-native-super-diagnostic-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)), prior = TestPrefsOverride.active
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite)), prior = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = prior; defaults.removePersistentDomain(forName: suite) }
         // Both are fresh actual ComposerField hosts; namespaces differ only to
