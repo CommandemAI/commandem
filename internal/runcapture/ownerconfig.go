@@ -35,9 +35,15 @@ var coreKeys = map[string]bool{
 	"core.ignorecase": true, "core.precomposeunicode": true, "core.autocrlf": true, "core.eol": true,
 	"core.safecrlf": true, "core.symlinks": true, "core.filemode": true, "core.whitespace": true,
 	"core.checkstat": true, "core.trustctime": true,
+	// sparse checkout state, so skip-worktree entries and out-of-cone paths are
+	// handled as the owner's git handles them
+	"core.sparsecheckout": true, "core.sparsecheckoutcone": true, "index.sparse": true,
 }
 
-var filterVars = map[string]bool{"clean": true, "smudge": true, "process": true, "required": true}
+// "required" is never copied: every driver is written required=true below, so a
+// driver that cannot run inside the confinement refuses the capture instead of
+// git storing the file unfiltered.
+var filterVars = map[string]bool{"clean": true, "smudge": true, "process": true}
 
 const maxOwnerFile = 1 << 20
 
@@ -88,6 +94,11 @@ func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir string)
 			return nil, fmt.Errorf("%w: %v", ErrInvalidCapture, err)
 		}
 	}
+	for name := range oc.drivers {
+		if _, err := tg.run(ctx, nil, "config", "--file", cfgPath, "filter."+name+".required", "true"); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidCapture, err)
+		}
+	}
 	home := os.Getenv("HOME")
 	xdg := os.Getenv("XDG_CONFIG_HOME")
 	if xdg == "" {
@@ -115,6 +126,9 @@ func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir string)
 	copyOwner("core.attributesfile", filepath.Join(xdg, "git", "attributes"), "global-attributes", "core.attributesFile")
 	if b, ok := readRegular(filepath.Join(in.Primary.CommonDir, "info", "exclude")); ok {
 		_ = os.WriteFile(filepath.Join(gitdir, "info", "exclude"), b, 0o600)
+	}
+	if b, ok := readRegular(filepath.Join(in.Primary.CommonDir, "info", "sparse-checkout")); ok {
+		_ = os.WriteFile(filepath.Join(gitdir, "info", "sparse-checkout"), b, 0o600)
 	}
 	if b, ok := readRegular(filepath.Join(in.Primary.CommonDir, "info", "attributes")); ok {
 		_ = os.WriteFile(filepath.Join(gitdir, "info", "attributes"), b, 0o600)
@@ -281,4 +295,60 @@ func verifySnapshot(ctx context.Context, tq *trusted, snap, tree string, baseLin
 		}
 	}
 	return nil
+}
+
+// copyIndex copies the run worktree's index into the scratch directory without
+// parsing it: a regular file (never a symlink), capped, with the source's
+// modification time so racy-clean detection behaves as it would in place.
+func copyIndex(src, dst string) error {
+	fd, err := syscall.Open(src, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	f := os.NewFile(uintptr(fd), src)
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > 512<<20 {
+		return fmt.Errorf("the worktree index is not a regular file of a sane size")
+	}
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, io.LimitReader(f, 512<<20)); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Chtimes(dst, st.ModTime(), st.ModTime())
+}
+
+// indexPathFor is the run worktree's index file: the recorded one, or (for a
+// caller with no record) derived from the tree's .git pointer, and only when
+// that points inside the primary's worktrees directory.
+func indexPathFor(in Input) string {
+	if in.IndexPath != "" {
+		return in.IndexPath
+	}
+	b, ok := readBig(filepath.Join(in.TreeDir, ".git"), 4096)
+	if !ok {
+		return ""
+	}
+	gd := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(b)), "gitdir:"))
+	if gd == "" {
+		return ""
+	}
+	if rp, err := filepath.EvalSymlinks(gd); err == nil {
+		gd = rp
+	}
+	common := in.Primary.CommonDir
+	if rp, err := filepath.EvalSymlinks(common); err == nil {
+		common = rp
+	}
+	if !strings.HasPrefix(filepath.Clean(gd), filepath.Join(common, "worktrees")+string(os.PathSeparator)) {
+		return ""
+	}
+	return filepath.Join(gd, "index")
 }

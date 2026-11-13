@@ -66,6 +66,10 @@ type Input struct {
 	// it (the owner's dangling or detached commit). Zero skips the date check
 	// (a resumed run; reachability still applies).
 	RunStart time.Time
+	// IndexPath is the run worktree's own index file (recorded at creation). The
+	// capture seeds its scratch index from a COPY of it, as the owner's
+	// `git add -A` would start from it; empty derives it from the worktree.
+	IndexPath string
 }
 
 // Skipped is something deliberately not captured.
@@ -86,6 +90,10 @@ type Result struct {
 	Parent  string
 	History HistoryVerdict
 	Skipped []Skipped
+	// SeededFrom says where the scratch index came from: "the run worktree's
+	// index" or, when that file was missing or unreadable, "the run branch head
+	// (the worktree index could not be read)".
+	SeededFrom string
 }
 
 // wrapCapture is the confinement step, a variable so a test can run the
@@ -179,12 +187,12 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 		return Result{}, err
 	}
 	defer os.RemoveAll(O)
-	cr, err := confinedCapture(ctx, tg, in, S, O)
+	cr, err := confinedCapture(ctx, tg, in, S, O, expected)
 	if err != nil {
 		return Result{Skipped: cr.skipped}, err
 	}
 	claimed, packPath := cr.tree, cr.pack
-	res := Result{Skipped: cr.skipped, Tree: claimed}
+	res := Result{Skipped: cr.skipped, Tree: claimed, SeededFrom: cr.seeded}
 
 	// History: decided in the trusted side from object ids.
 	parent, verdict := chooseParent(ctx, tg, in, expected, O)
@@ -260,12 +268,13 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 type confinedResult struct {
 	tree, pack, snap string
 	oc               *ownerConfig
+	seeded           string
 	baseLinks        map[string]string
 	skipped          []Skipped
 }
 
 // confinedCapture runs the capture sequence under the deny-default profile.
-func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (res confinedResult, err error) {
+func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O, head string) (res confinedResult, err error) {
 	bin, err := gitbin.Path()
 	if err != nil {
 		return res, err
@@ -295,6 +304,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		return res, err
 	}
 
+	var lastStderr string // stderr of the most recent step, also when it succeeded
 	cg := func(stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
 		full := append([]string{"-C", in.TreeDir}, args...)
 		name, wrapped, ok := wrapCapture(bin, full, S, deny)
@@ -303,6 +313,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		}
 		stepCtx, cancel := context.WithTimeout(ctx, in.StepTimeout)
 		defer cancel()
+		lastStderr = ""
 		cmd := exec.CommandContext(stepCtx, name, wrapped...)
 		cmd.Env = env
 		cmd.Stdin = stdin
@@ -326,6 +337,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 			// instead of trusting that nothing survives.
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
 		}
+		lastStderr = errb.String()
 		if stepCtx.Err() == context.DeadlineExceeded {
 			return errb.String(), fmt.Errorf("%w: git %s timed out after %v", ErrInvalidCapture, args[0], in.StepTimeout)
 		}
@@ -342,15 +354,59 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		return errb.String(), nil
 	}
 
-	// Seed the index from the base: an EMPTY index would record every
-	// unpopulated base submodule as deleted.
-	if _, err := cg(nil, nil, "read-tree", in.Base); err != nil {
-		return res, err
+	// plain turns a raw git failure after the add step into a reason a person can
+	// read: the usual cause is a process the run left behind holding the files.
+	plain := func(err error) error {
+		if err == nil || errors.Is(err, ErrInvalidCapture) {
+			return err
+		}
+		msg := err.Error()
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		return fmt.Errorf("%w: the capture could not finish after the files were added; a process the run left running may be interfering with it (%s)", ErrInvalidCapture, msg)
 	}
-	if _, rerr := cg(nil, nil, "update-index", "-q", "--refresh"); rerr != nil && errors.Is(rerr, ErrInvalidCapture) { // before add: otherwise add rewrites every object
-		return res, rerr // a timeout is never ignored
+	// Seed the scratch index from a COPY of the run worktree's own index, so the
+	// capture starts where the owner's own `git add -A` would: stat data (a
+	// stat-clean entry is not re-cleaned), skip-worktree and assume-unchanged
+	// bits, sparse state, and whatever the agent staged or removed from the
+	// index. The file is agent-written data: the trusted side only copies it
+	// (no symlink, regular file, capped, mtime kept so racy-clean detection
+	// behaves) and ONLY the confined git parses it. Missing or unreadable: seed
+	// from the run branch head, not the base, and say so.
+	res.seeded = "the run worktree's index"
+	seededFromIndex := false
+	if idxPath := indexPathFor(in); idxPath != "" {
+		if err := copyIndex(idxPath, filepath.Join(S, "index")); err == nil {
+			seededFromIndex = true
+		}
 	}
-	addErr, aerr := cg(nil, nil, "add", "-A", "--ignore-errors")
+	seedFromHead := func() error {
+		_ = os.Remove(filepath.Join(S, "index"))
+		res.seeded = "the run branch head (the worktree index could not be read)"
+		_, err := cg(nil, nil, "read-tree", head)
+		return err
+	}
+	if !seededFromIndex {
+		if err := seedFromHead(); err != nil {
+			return res, err
+		}
+	}
+	if _, rerr := cg(nil, nil, "update-index", "-q", "--refresh"); rerr != nil { // before add: a stat-clean entry is never re-cleaned
+		if errors.Is(rerr, ErrInvalidCapture) {
+			return res, rerr // a timeout is never ignored
+		}
+		if seededFromIndex { // the copied index did not parse
+			if err := seedFromHead(); err != nil {
+				return res, err
+			}
+			if _, rerr := cg(nil, nil, "update-index", "-q", "--refresh"); rerr != nil && errors.Is(rerr, ErrInvalidCapture) {
+				return res, rerr
+			}
+		}
+	}
+	_, aerr := cg(nil, nil, "add", "-A", "--ignore-errors")
+	addErr := lastStderr
 	if aerr != nil && errors.Is(aerr, ErrInvalidCapture) {
 		return res, aerr
 	}
@@ -381,7 +437,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		}
 	}
 	if len(failed) > 0 {
-		return res, fmt.Errorf("%w: paths could not be added (a filter failed or a path was unreadable): %s", ErrInvalidCapture, strings.Join(failed, "; "))
+		return res, fmt.Errorf("%w: paths could not be added: %s. A clean filter that cannot run inside the confinement (it needs your home directory, a key under a protected location such as ~/.gnupg, or a program under ~/bin) refuses the capture instead of storing the file unfiltered; a path the step cannot read does too", ErrInvalidCapture, strings.Join(failed, "; "))
 	}
 	// Nested repositories are never captured. A gitlink the base lacks is
 	// dropped. A base gitlink is carried over silently when the submodule is
@@ -390,12 +446,12 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	// to the base's commit.
 	baseLinks, err := gitlinks(ctx, cg, in.Base)
 	if err != nil {
-		return res, err
+		return res, plain(err)
 	}
 	res.baseLinks = baseLinks
 	idx, err := cg(nil, nil, "ls-files", "-s")
 	if err != nil {
-		return res, err
+		return res, plain(err)
 	}
 	var linkPaths []string
 	moved := map[string]bool{}
@@ -414,7 +470,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	if len(linkPaths) > 0 {
 		out, derr := cg(nil, nil, "diff-files", "-z", "--name-only", "--ignore-submodules=none")
 		if derr != nil {
-			return res, derr
+			return res, plain(derr)
 		}
 		for _, p := range strings.Split(out, "\x00") {
 			if p != "" {
@@ -427,7 +483,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		switch {
 		case inBase && moved[path]:
 			if _, err := cg(nil, nil, "update-index", "--cacheinfo", "160000,"+sha+","+path); err != nil {
-				return res, err
+				return res, plain(err)
 			}
 			skipped = append(skipped, Skipped{Path: path, Reason: "the submodule moved to another commit; its content is never captured, the base gitlink is kept"})
 		case inBase && dirty[path]:
@@ -436,25 +492,25 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 			// untouched: carried over from the base, nothing to report
 		default:
 			if _, err := cg(nil, nil, "update-index", "--force-remove", "--", path); err != nil {
-				return res, err
+				return res, plain(err)
 			}
 			skipped = append(skipped, Skipped{Path: path, Reason: "nested repository: not captured"})
 		}
 	}
 	treeOut, err := cg(nil, nil, "write-tree")
 	if err != nil {
-		return res, err
+		return res, plain(err)
 	}
 	tree := strings.TrimSpace(treeOut)
 	commit, err := cg(nil, nil, "commit-tree", tree, "-p", in.Base, "-m", "capture")
 	if err != nil {
-		return res, err
+		return res, plain(err)
 	}
 	commit = strings.TrimSpace(commit)
 	packPath := filepath.Join(O, "out.pack")
 	pf, err := os.OpenFile(packPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // O_EXCL: never an existing path
 	if err != nil {
-		return res, err
+		return res, plain(err)
 	}
 	capped := &capWriter{w: pf, max: in.MaxPackBytes}
 	_, perr := cg(strings.NewReader(commit+"\n^"+in.Base+"\n"), capped, "pack-objects", "--revs", "--stdout", "-q")
@@ -463,7 +519,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		return res, fmt.Errorf("%w: the captured pack exceeds %d bytes", ErrInvalidCapture, in.MaxPackBytes)
 	}
 	if perr != nil {
-		return res, perr
+		return res, plain(perr)
 	}
 	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Path < skipped[j].Path })
 	res.tree, res.pack, res.skipped = tree, packPath, skipped
@@ -614,8 +670,8 @@ func denyPaths(in Input) []string {
 			}
 			return nil
 		}
-		if strings.HasPrefix(e.Name(), ".env") {
-			d = append(d, p)
+		if strings.HasPrefix(e.Name(), ".env") && !underDir(p, in.TreeDir) {
+			d = append(d, p) // the run tree's own copy (a worktree inside the primary) is the run's data
 		}
 		return nil
 	})
@@ -642,4 +698,17 @@ func checkPlacement(in Input, deny []string) error {
 		}
 	}
 	return nil
+}
+
+func underDir(p, dir string) bool {
+	if dir == "" {
+		return false
+	}
+	if rp, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = rp
+	}
+	if rp, err := filepath.EvalSymlinks(p); err == nil {
+		p = rp
+	}
+	return p == dir || strings.HasPrefix(p, dir+string(os.PathSeparator))
 }
