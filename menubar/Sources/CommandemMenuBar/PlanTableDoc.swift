@@ -54,7 +54,12 @@ enum PlanTableDoc {
         var showProject = true
         var showSteps = true
         var limit = PlanTableDoc.rowCap
+        /// Width of the document. nil = unconstrained (every column drawn).
+        var width: CGFloat?
     }
+
+    /// The title always keeps at least this much room.
+    static let minTitleWidth: CGFloat = 180
 
     static func checkWord(_ readiness: String?) -> String {
         switch readiness ?? "missing" {
@@ -90,6 +95,24 @@ enum PlanTableDoc {
             if !(r.due ?? "").isEmpty { c.due = true }
             if (inputs.commentCounts[r.id] ?? 0) > 0 { c.comments = true }
         }
+        if let w = inputs.width { c = fit(c, width: w) }
+        return c
+    }
+
+    /// Room left for the title (the last cell) at `width`.
+    static func titleRoom(_ c: Columns, width: CGFloat) -> CGFloat {
+        width - (tabStops(c).last ?? 0) - DocDecor.cardContentIndent
+    }
+
+    /// Drops the lowest-priority columns until the title has `minTitleWidth`.
+    /// Marker, status and # are never dropped.
+    static func fit(_ columns: Columns, width: CGFloat) -> Columns {
+        var c = columns
+        let order: [WritableKeyPath<Columns, Bool>] = [
+            \.comments, \.due, \.step, \.tasks, \.size, \.check, \.priority, \.project]
+        for key in order where titleRoom(c, width: width) < minTitleWidth {
+            if c[keyPath: key] { c[keyPath: key] = false }
+        }
         return c
     }
 
@@ -102,7 +125,7 @@ enum PlanTableDoc {
     static func key(_ inputs: Inputs) -> Int {
         var h = Hasher()
         h.combine(inputs.selectedID); h.combine(inputs.showProject); h.combine(inputs.showSteps)
-        h.combine(inputs.limit); h.combine(inputs.operationSelected.sorted())
+        h.combine(inputs.limit); h.combine(inputs.width); h.combine(inputs.operationSelected.sorted())
         for g in inputs.groups {
             h.combine(g.label)
             for c in g.cards.prefix(inputs.limit) {

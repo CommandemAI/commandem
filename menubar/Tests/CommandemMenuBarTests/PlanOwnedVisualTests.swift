@@ -260,6 +260,18 @@ final class PlanOwnedVisualTests: XCTestCase {
                     previewGateEntries: currentGates, refreshFixture: refused).preferredColorScheme(.dark)
             }
         }
+        // The 980 pt window with rail and details panel: heading on one line,
+        // a title column that survives (Plan 980 defects).
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            withOwnedDefaults { defaults, m, refused, _ in
+                shot("23g-plan-980-" + suffix, into: dir, size: CGSize(width: 980, height: 620), defaults: defaults) {
+                    RoadmapBoardView(model: m, previewCards: planCurrentCards,
+                        previewCapacity: planCapacityClean, previewTasks: boardTasks,
+                        previewGateEntries: currentGates, refreshFixture: refused)
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
         withOwnedDefaults { defaults, m, refused, _ in
             shot("23b-roadmap-search", into: dir, size: CGSize(width: 980, height: 620), defaults: defaults) {
                 RoadmapBoardView(model: m, previewCards: boardCards, previewCampaigns: boardCampaigns,
@@ -304,7 +316,7 @@ final class PlanOwnedVisualTests: XCTestCase {
         }
         let expected = ["23-roadmap-board", "23-plan-current", "23b-roadmap-search",
                         "23c-plan-dependencies", "23d-plan-timeline", "23e-plan-capacity",
-                        "23f-plan-scenario-overlay", "23j-plan-sort-menu-pinned"]
+                        "23f-plan-scenario-overlay", "23g-plan-980-light", "23g-plan-980-dark", "23j-plan-sort-menu-pinned"]
         for name in expected {
             let path = root.appendingPathComponent(name + ".png")
             let data = try Data(contentsOf: path)
