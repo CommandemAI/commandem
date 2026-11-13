@@ -666,7 +666,7 @@ enum LiveSnapshot {
         guard savedViewsOnly,
               let mode = ChatTabRedesignMode(rawValue: env["COMMANDEM_CHAT_TAB_REDESIGN_CAPTURE"] ?? ""),
               let home = env["HOME"], home == env["CFFIXED_USER_HOME"], home == NSHomeDirectory(),
-              let bundleID = Bundle.main.bundleIdentifier,
+              let bundleID = HarnessPrefsIsolation.applicationBundle.bundleIdentifier,
               bundleID.hasPrefix("org.commandem.fixture.chat-tabs."),
               (env["COMMANDEM_COMBINED_REAL_OVERVIEW_CAPTURE"] == nil
                 || (env["COMMANDEM_COMBINED_REAL_OVERVIEW_CAPTURE"] == "1" && mode == .normal)),
@@ -681,7 +681,7 @@ enum LiveSnapshot {
               env["COMMANDEM_HOME"] == root.appendingPathComponent("go-state").path,
               env["COMMANDEM_SUPPORT_DIR"] == root.appendingPathComponent("swift-support").path,
               env["COMMANDEM_LIVE_SNAPSHOT"] == root.appendingPathComponent("captures").path,
-              Bundle.main.bundleURL.path == root.appendingPathComponent("ChatTabsFixture.app").path,
+              HarnessPrefsIsolation.applicationBundle.bundleURL.path == root.appendingPathComponent("ChatTabsFixture.app").path,
               CommandemExec.commandemBinaryPath(home: home, environment: env) == cli,
               FileManager.default.isExecutableFile(atPath: cli) else { throw Failure.admission }
         // Caller independently pins owner/modes/bytes/resources and the fixed
