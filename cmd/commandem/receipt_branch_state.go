@@ -57,7 +57,7 @@ func branchProbeGit(ctx context.Context, root string, args ...string) (string, e
 	}
 	return out.String(), err
 }
-func probeReceiptBranches(ctx context.Context, root string) *receiptBranchProbe {
+func probeReceiptBranches(ctx context.Context, root string, statusBudget *int, needsClean map[string]bool) *receiptBranchProbe {
 	p := &receiptBranchProbe{heads: map[string]string{}, merged: map[string]bool{}, dirty: map[string]bool{}, unknown: map[string]bool{}}
 	raw, err := branchProbeGit(ctx, root, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(worktreepath)%00", "refs/heads/")
 	if err != nil {
@@ -90,7 +90,6 @@ func probeReceiptBranches(ctx context.Context, root string) *receiptBranchProbe 
 	}
 	// Normally presentWorktree commits and removes a run's checkout. An error
 	// can leave uncommitted work: ancestry alone must not call that merged.
-	checked := 0
 	names := make([]string, 0, len(paths))
 	for name := range paths {
 		names = append(names, name)
@@ -98,14 +97,14 @@ func probeReceiptBranches(ctx context.Context, root string) *receiptBranchProbe 
 	sort.Strings(names)
 	for _, name := range names {
 		path := paths[name]
-		if path == "" || !p.merged[name] || name == base {
+		if path == "" || (!p.merged[name] && !needsClean[name]) || (name == base && !needsClean[name]) {
 			continue
 		}
-		if checked >= 16 {
+		if *statusBudget <= 0 || ctx.Err() != nil {
 			p.unknown[name] = true
 			continue
 		}
-		checked++
+		*statusBudget--
 		status, err := branchProbeGit(ctx, path, "status", "--porcelain", "--untracked-files=normal")
 		if err != nil {
 			p.unknown[name] = true
@@ -123,6 +122,22 @@ func receiptBranchStates(receipts []agents.Receipt, configs []registry.ProjectCo
 		roots[c.Name] = c.WorkingDir
 	}
 	probes := map[string]*receiptBranchProbe{}
+	// A captured base can belong to an unmerged parent branch. Those worktrees
+	// also need a cleanliness check before equal HEAD means no changes.
+	cleanCandidates := map[string]map[string]bool{}
+	for _, r := range out {
+		root := roots[r.Project]
+		if root != "" && r.Branch != "" && receiptStartingCommit(r) != "" {
+			if cleanCandidates[root] == nil {
+				cleanCandidates[root] = map[string]bool{}
+			}
+			cleanCandidates[root][r.Branch] = true
+		}
+	}
+	// One status count for the entire queue/receipt poll, not 16 per repository.
+	// A branch we cannot check stays unknown instead of being called merged or
+	// no-changes with unobserved edits in its surviving worktree.
+	statusBudget := 16
 	// One bounded request budget, not a timeout multiplied by receipt count.
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -142,19 +157,40 @@ func receiptBranchStates(receipts []agents.Receipt, configs []registry.ProjectCo
 		}
 		p, ok := probes[root]
 		if !ok {
-			p = probeReceiptBranches(ctx, root)
+			p = probeReceiptBranches(ctx, root, &statusBudget, cleanCandidates[root])
 			probes[root] = p
 		}
-		if p == nil || p.unknown[r.Branch] {
+		if p == nil {
 			continue
 		}
-		if _, exists := p.heads[r.Branch]; !exists {
+		head, exists := p.heads[r.Branch]
+		if !exists {
 			r.BranchState = agents.BranchGone
-		} else if p.merged[r.Branch] && !p.dirty[r.Branch] {
+			continue
+		}
+		base := receiptStartingCommit(*r)
+		equalBase := base != "" && head == base
+		if (equalBase || p.merged[r.Branch]) && p.unknown[r.Branch] {
+			continue
+		}
+		if p.dirty[r.Branch] {
+			r.BranchState = agents.BranchOpen
+		} else if equalBase {
+			r.BranchState = agents.BranchNoChanges
+		} else if p.merged[r.Branch] {
 			r.BranchState = agents.BranchMerged
 		} else {
 			r.BranchState = agents.BranchOpen
 		}
 	}
 	return out
+}
+
+// ReadOnlyBase predates StartCommit and records exactly the captured starting
+// HEAD for that inspection-only route. No other mutable ref is used as a base.
+func receiptStartingCommit(r agents.Receipt) string {
+	if r.StartCommit != "" {
+		return r.StartCommit
+	}
+	return r.ReadOnlyBase
 }

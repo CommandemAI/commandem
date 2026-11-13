@@ -1,6 +1,8 @@
 // Package runreview is the replaceable owner-acknowledgment projection.
 // Durable owner acknowledgments await the accepted minimal journal (stage 2b). Production
-// treats retained failures as unseen; it creates no per-feature state file.
+// treats retained failures as unseen but invents no journal birth; legacy
+// recency rules stay in place until the journal adapter supplies a cut-over.
+// It creates no per-feature state file.
 package runreview
 
 import (
@@ -16,7 +18,19 @@ type Acknowledgment struct {
 	Actor  string
 	Source string
 }
-type Snapshot struct{ Records map[string]Acknowledgment }
+type Snapshot struct {
+	// Birth is the first journal header timestamp. Zero means the journal has
+	// never been written; it must not make the existing backlog sticky.
+	Birth   time.Time
+	Records map[string]Acknowledgment
+}
+
+// AfterBirth applies the new owner-review lifetime only to a known failure
+// timestamp at or after the journal cut-over. Unknown timestamps retain the
+// caller's legacy unknown-age behavior; no time is guessed.
+func (s Snapshot) AfterBirth(ended time.Time) bool {
+	return !s.Birth.IsZero() && !ended.IsZero() && !ended.Before(s.Birth)
+}
 
 func (s Snapshot) Reviewed(id string) bool {
 	a := s.Records[id]
@@ -56,18 +70,28 @@ func UseBackend(b Backend) func() {
 // Memory is a test/provisional adapter. No CLI action claims process persistence.
 type Memory struct {
 	sync.RWMutex
+	birth   time.Time
 	records map[string]Acknowledgment
 }
 
 func (m *Memory) Read() (Snapshot, error) {
 	m.RLock()
 	defer m.RUnlock()
-	s := Snapshot{Records: map[string]Acknowledgment{}}
+	s := Snapshot{Birth: m.birth, Records: map[string]Acknowledgment{}}
 	for k, v := range m.records {
 		s.Records[k] = v
 	}
 	return s, nil
 }
+
+// SetBirth supplies a cut-over in a test/provisional adapter. It never writes a
+// persistence file and is not a CLI capability.
+func (m *Memory) SetBirth(at time.Time) {
+	m.Lock()
+	defer m.Unlock()
+	m.birth = at
+}
+
 func (m *Memory) Record(id string, a Acknowledgment) {
 	m.Lock()
 	defer m.Unlock()

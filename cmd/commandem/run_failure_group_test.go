@@ -103,10 +103,14 @@ func TestRunFailureGroupArchiveCapCannotEvictUnseen(t *testing.T) {
 	}
 }
 
-func TestRunFailureGroupOldBacklogQuietAndEpisodeStable(t *testing.T) {
+func TestRunFailureGroupOldBacklogQuietAndEpisodesTrackFreshFailures(t *testing.T) {
 	groundworkHome(t)
 	st, _ := agents.LoadStore()
 	base := time.Now().Add(-30 * 24 * time.Hour)
+	memory := &runreview.Memory{}
+	memory.SetBirth(base.Add(-time.Hour))
+	restore := runreview.UseBackend(memory)
+	defer restore()
 	add := func(id string, at time.Time) {
 		t.Helper()
 		if err := st.PutRun(&agents.AgentRun{RunID: id, Project: "P", Task: id, Phase: agents.Failed, Kind: "runner", Err: `commandem.toml: toml: line 43: expected value`, EndedAt: at}); err != nil {
@@ -122,18 +126,23 @@ func TestRunFailureGroupOldBacklogQuietAndEpisodeStable(t *testing.T) {
 	episode := before[0]["episode"]
 	add("fresh-1", time.Now().Add(-time.Minute))
 	after := failureGroupRows(t)
-	if len(after) != 1 || after[0]["episode"] != episode {
-		t.Fatalf("repeat created another notification episode: %v", after)
+	if len(after) != 1 || after[0]["episode"] == episode || after[0]["group_id"] != before[0]["group_id"] {
+		t.Fatalf("fresh failure must have a new episode in the same group: %v", after)
+	}
+	repeated := failureGroupRows(t)
+	if repeated[0]["episode"] != after[0]["episode"] {
+		t.Fatal("unchanged poll churned episode")
 	}
 	add("fresh-2", time.Now())
 	latest := failureGroupRows(t)
-	if latest[0]["episode"] != episode || latest[0]["group_id"] != before[0]["group_id"] {
-		t.Fatal("group/notification identity churned on each failure")
+	if latest[0]["episode"] == after[0]["episode"] || latest[0]["group_id"] != before[0]["group_id"] {
+		t.Fatal("second fresh failure did not change episode while keeping the group")
 	}
 }
-func TestRunFailureGroupLiveAndArchiveRetentionUseAcknowledgmentInterface(t *testing.T) {
+func TestRunFailureGroupLiveCapAndArchiveReaderPreservePendingRecords(t *testing.T) {
 	groundworkHome(t)
 	memory := &runreview.Memory{}
+	memory.SetBirth(time.Now().Add(-31 * 24 * time.Hour))
 	restore := runreview.UseBackend(memory)
 	defer restore()
 	st, _ := agents.LoadStore()
@@ -143,26 +152,42 @@ func TestRunFailureGroupLiveAndArchiveRetentionUseAcknowledgmentInterface(t *tes
 		}
 	}
 	st, _ = agents.LoadStore()
-	if len(st.ListRuns()) != 205 {
-		t.Fatal("200-record cap removed unseen failures")
+	if len(st.ListRuns()) != 200 {
+		t.Fatalf("live terminal records=%d want hard ceiling200", len(st.ListRuns()))
+	}
+	archived, err := agents.RecentArchivedRuns(0)
+	if err != nil || len(archived) != 5 {
+		t.Fatalf("cap did not preserve five archived failures: n=%d err=%v", len(archived), err)
 	}
 	memory.Record("pending-000", runreview.Acknowledgment{Kind: "seen", Actor: "owner", Source: "test", At: time.Now()})
 	n, err := st.PruneTerminalRunsOlderThan(time.Now().Add(-7 * 24 * time.Hour))
-	if err != nil || n != 1 {
-		t.Fatalf("prune reviewed only n=%d err=%v", n, err)
+	if err != nil || n != 200 {
+		t.Fatalf("age prune must archive all old live terminals: n=%d err=%v", n, err)
 	}
 	st, _ = agents.LoadStore()
-	if st.GetRun("pending-000") != nil || st.GetRun("pending-001") == nil {
-		t.Fatal("review boundary pruned the wrong records")
+	if len(st.ListRuns()) != 0 {
+		t.Fatalf("age prune retained %d old live terminals", len(st.ListRuns()))
 	}
-	rows, err := inboxRunsErr(time.Now().Add(-48 * time.Hour))
+	// Retention and explicit archive recovery do not imply archive exposure in
+	// the Inbox poll. The journal adapter will own that future integration.
+	rows, err := agents.ArchivedReviewRuns()
 	if err != nil {
 		t.Fatal(err)
 	}
+	members := map[string]bool{}
 	for _, r := range rows {
-		if r.Ref == "pending-000" {
-			t.Error("reviewed archived run reappeared")
-		}
+		members[r.RunID] = true
+	}
+	if len(members) != 205 || !members["pending-000"] || !members["pending-001"] || !members["pending-204"] {
+		t.Fatalf("explicit archive reader lost retained records: count=%d members=%v", len(members), members)
+	}
+	reviews, err := memory.Read()
+	if err != nil || !reviews.Reviewed("pending-000") || reviews.Reviewed("pending-001") {
+		t.Fatalf("future acknowledgment projection lost its boundary: %+v %v", reviews, err)
+	}
+	poll, err := inboxRunsErr(time.Now().Add(-48 * time.Hour))
+	if err != nil || len(poll) != 0 {
+		t.Fatalf("pre-journal Inbox must not read archive after live prune: %+v %v", poll, err)
 	}
 }
 func TestRunFailureGroupUnreadableArchiveCannotHalfPrune(t *testing.T) {
@@ -179,20 +204,42 @@ func TestRunFailureGroupUnreadableArchiveCannotHalfPrune(t *testing.T) {
 	if err := st.PutRun(&agents.AgentRun{RunID: "keep-on-error", Phase: agents.Done, EndedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.PruneTerminalRuns(); err == nil {
-		t.Error("prune did not report unreadable archive")
+	n, err := st.PruneTerminalRuns()
+	if err != nil || n != 1 {
+		t.Fatalf("recoverable fragment blocked prune: n=%d err=%v", n, err)
 	}
 	st, _ = agents.LoadStore()
-	if st.GetRun("keep-on-error") == nil {
-		t.Error("live record deleted before archival confirmation")
+	if st.GetRun("keep-on-error") != nil {
+		t.Fatal("successfully archived record stayed live")
 	}
-	after, _ := os.ReadFile(path)
-	if !bytes.Equal(before, after) {
-		t.Error("unreadable archive overwritten")
+	archived, err := agents.RecentArchivedRuns(0)
+	if err != nil || len(archived) != 1 || archived[0].RunID != "keep-on-error" {
+		t.Fatalf("successful quarantine lost valid history: %+v %v", archived, err)
+	}
+	quarantines, err := filepath.Glob(path + ".*.corrupt")
+	if err != nil || len(quarantines) != 1 {
+		t.Fatalf("quarantine files=%v err=%v", quarantines, err)
+	}
+	bad, err := os.ReadFile(quarantines[0])
+	if err != nil || !bytes.Equal(bad, before) {
+		t.Fatalf("original bad bytes not preserved: %q %v", bad, err)
+	}
+	info, err := os.Stat(quarantines[0])
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("quarantine must stay private: %v %v", info, err)
+	}
+	if n, err = st.PruneTerminalRuns(); err != nil || n != 0 {
+		t.Fatalf("repeat prune should be a healthy no-op: %d %v", n, err)
+	}
+	if err = st.PutRun(&agents.AgentRun{RunID: "later-valid", Phase: agents.Done, EndedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err = st.PruneTerminalRuns(); err != nil || n != 1 {
+		t.Fatalf("archive did not recover for later writes: %d %v", n, err)
 	}
 }
 
-func TestRunFailureGroupPartialArchiveKeepsReadableFailures(t *testing.T) {
+func TestRunFailureGroupExplicitArchiveReaderKeepsReadableFailures(t *testing.T) {
 	groundworkHome(t)
 	path := support.Path("runs_archive.jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -202,12 +249,16 @@ func TestRunFailureGroupPartialArchiveKeepsReadableFailures(t *testing.T) {
 	if err := os.WriteFile(path, append(append(row, '\n'), []byte("{broken\n")...), 0600); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := inboxRunsErr(time.Now().Add(-48 * time.Hour))
+	rows, err := agents.ArchivedReviewRuns()
 	if err == nil {
 		t.Fatal("incomplete archive was reported healthy")
 	}
-	if len(rows) != 1 || rows[0].Ref != "archive-readable" {
-		t.Fatalf("readable pending failure vanished: %+v", rows)
+	if len(rows) != 1 || rows[0].RunID != "archive-readable" {
+		t.Fatalf("explicit archive reader lost readable failure: %+v", rows)
+	}
+	poll, err := inboxRunsErr(time.Now().Add(-48 * time.Hour))
+	if err != nil || len(poll) != 0 {
+		t.Fatalf("unreadable archive must not affect pre-journal live-only Inbox: %+v %v", poll, err)
 	}
 }
 
