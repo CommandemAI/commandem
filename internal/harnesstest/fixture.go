@@ -148,6 +148,26 @@ func TreeHash(dir string) (map[string]string, error) {
 	return out, err
 }
 
+// ListTreeExcluding is ListTree without the given relative paths (a path and
+// everything under it).
+func ListTreeExcluding(dir string, exclude []string) []string {
+	var out []string
+	for _, l := range ListTree(dir) {
+		path := strings.Fields(l)[0]
+		skip := false
+		for _, x := range exclude {
+			x = strings.TrimSuffix(x, "/")
+			if path == x || path == x+"/" || strings.HasPrefix(path, x+"/") {
+				skip = true
+			}
+		}
+		if !skip {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // ListTree returns a sorted "relpath size" listing, used for the support dir
 // and the real-state sentinel.
 func ListTree(dir string) []string {
