@@ -17,6 +17,36 @@ type Base struct {
 	HeadCommit string // git rev-parse HEAD in the project's working dir; "" on failure
 }
 
+// ResolveBaseNoGit resolves by the registry and the name rule only, running no
+// subprocess (the private demo forbids any external process).
+func ResolveBaseNoGit(project string) Base {
+	configs, err := registry.Load()
+	if err != nil {
+		return Base{Project: project, Basis: "unregistered"}
+	}
+	var cfg *registry.ProjectConfig
+	for i := range configs {
+		if configs[i].Name == project {
+			cfg = &configs[i]
+		}
+	}
+	if cfg == nil {
+		return Base{Project: project, Basis: "unregistered"}
+	}
+	all := make([]Tagged, 0, len(configs))
+	for _, c := range configs {
+		all = append(all, Tagged{Name: c.Name, Tags: c.Tags})
+	}
+	if nb := NormalizeProject(project, all); nb != project {
+		return Base{Project: nb, Worktree: project, Basis: "name"}
+	}
+	b := Base{Project: project, Basis: "self"}
+	if IsLaneProject(cfg.Tags, cfg.WorkingDir) {
+		b.Worktree = project
+	}
+	return b
+}
+
 // ResolveBase loads the registry and resolves project. It never errors: every
 // failure falls back (fail open, like guard.go) and the Basis says how.
 func ResolveBase(project string) Base {

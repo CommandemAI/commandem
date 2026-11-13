@@ -98,9 +98,21 @@ func requireMission() bool {
 // resolveMissionChoice reads --mission / --no-mission off cmd. verb names the
 // command in the warning.
 func resolveMissionChoice(cmd *cobra.Command, cfg registry.ProjectConfig, verb string) (missionChoice, error) {
+	return resolveMissionChoiceWarn(cmd, cfg, verb, true)
+}
+
+// resolveMissionChoiceWarn is resolveMissionChoice with the warning switchable:
+// a dry-run preview creates no run, so it neither warns nor enforces
+// require_mission (a preview must stay quiet and always work).
+func resolveMissionChoiceWarn(cmd *cobra.Command, cfg registry.ProjectConfig, verb string, creatingRun bool) (missionChoice, error) {
 	raw, _ := cmd.Flags().GetString("mission")
 	none, _ := cmd.Flags().GetBool("no-mission")
-	return resolveMissionChoiceFrom(raw, none, cfg, verb, requireMission(), os.Stderr)
+	var warn io.Writer = os.Stderr
+	require := requireMission()
+	if !creatingRun {
+		warn, require = io.Discard, false
+	}
+	return resolveMissionChoiceFrom(raw, none, cfg, verb, require, warn)
 }
 
 // resolveMissionChoiceFrom is the testable core. A workbench run may name its
@@ -178,7 +190,7 @@ func registeredProject(name string) (registry.ProjectConfig, bool) {
 // (orchestrate --goal, conduct): the choice is made once. A Mission can only be
 // named for exactly one selected project (existing rule); with --no-mission the
 // basis is none; with neither it warns once and the runs read "not linked".
-func multiMissionBasis(ref string, none bool, verb string) (id, basis string, err error) {
+func multiMissionBasis(ref string, none bool, verb string, creatingRun bool) (id, basis string, err error) {
 	switch {
 	case ref != "" && none:
 		return "", "", fmt.Errorf("--mission and --no-mission are exclusive: name a Mission or say there is none, not both")
@@ -190,6 +202,11 @@ func multiMissionBasis(ref string, none bool, verb string) (id, basis string, er
 		}
 		return id, "flag", nil
 	}
-	c, e := resolveMissionChoiceFrom("", false, registry.ProjectConfig{}, verb, requireMission(), os.Stderr)
+	var warn io.Writer = os.Stderr
+	require := requireMission()
+	if !creatingRun {
+		warn, require = io.Discard, false
+	}
+	c, e := resolveMissionChoiceFrom("", false, registry.ProjectConfig{}, verb, require, warn)
 	return c.ID, c.Basis, e
 }
