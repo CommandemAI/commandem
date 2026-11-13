@@ -52,8 +52,11 @@ type Worktree struct {
 	// still are.
 	toolOwned bool
 
+	// changes is the advisory ref record of the last CheckRefs.
+	changes []RefChange
+
 	// integrity is the first integrity failure CheckIntegrity saw. It is sticky:
-	// a later Commit must keep refusing even after CheckRefs restored the refs.
+	// a later Commit must keep refusing.
 	integrity error
 }
 
@@ -463,8 +466,17 @@ func sanitize(s string) string {
 	return out
 }
 
-// ErrRefsMoved means the run repointed a ref other than its own branch.
-var ErrRefsMoved = errors.New("run moved a ref outside its own branch")
+// ErrRefsMoved is kept for callers that test for it: it now only signals an
+// anomaly of the run's OWN branch (missing, symbolic or not at the commit
+// Commandem recorded). Other refs moving is advisory and never an error.
+var ErrRefsMoved = errors.New("the run's own branch is missing or was moved")
+
+// RefChange is one ref that differs between worktree creation and now.
+type RefChange struct {
+	Name string `json:"name"`
+	Old  string `json:"old,omitempty"` // empty: created during the run
+	New  string `json:"new,omitempty"` // empty: deleted during the run
+}
 
 func (w *Worktree) snapshotRefs() map[string]string {
 	out, err := w.pgit("for-each-ref", "--format=%(refname) %(objectname)")
@@ -490,17 +502,35 @@ func (w *Worktree) ownRef(name string) bool {
 		strings.HasPrefix(name, "refs/remotes/") // git fetch moves these legitimately
 }
 
-// CheckRefs compares every ref outside the run's own namespace (heads, tags,
-// replace, stash, notes) with the creation snapshot, by exact value.
-//   - A ref the run pointed at its own commits (HEAD or an ancestor) is restored
-//     with compare-and-swap and reported: that is the attack, and the restore
-//     cannot clobber anything else.
-//   - A ref that moved to a commit another existing ref already contains is a
-//     lane landing and is left alone.
-//   - Anything else (moved elsewhere, deleted, newly created) FAILS the run
-//     needing review and is NOT restored: the owner committing on main during a
-//     long run looks identical, and an owner's work must never be overwritten.
+// CheckRefs does two different things.
+//
+// ADVISORY: it records every ref outside the run's own namespace that differs
+// from the creation snapshot (name, old, new) in RefChanges so Debrief can
+// show them. It never deletes, restores or fails the run because of them: the
+// owner or another lane creating a branch or tag, committing on main or
+// resetting a branch during a long run is normal, and Commandem must never
+// touch an owner ref. The protection against a run moving main is the kernel
+// grant limited to the run's own ref directory (agentproxy.go); for an engine
+// with no such sandbox this record is all there is.
+//
+// CLOSED: the run's own branch is the one thing Commandem created and
+// recorded, so it fails the run when it is missing, symbolic, or (after the
+// capture) not at the commit Commandem recorded.
 func (w *Worktree) CheckRefs() error {
+	own := "refs/heads/" + w.Branch
+	tip, err := w.pgit("rev-parse", "--verify", own+"^{commit}")
+	if err != nil {
+		return fmt.Errorf("%w: the run's own branch %s is missing or unreadable", ErrRefsMoved, w.Branch)
+	}
+	if out, e := w.pgit("symbolic-ref", "-q", own); e == nil && strings.TrimSpace(out) != "" {
+		return fmt.Errorf("%w: the run branch became a symbolic ref (to %s)", ErrTampered, strings.TrimSpace(out))
+	}
+	tipMu.Lock()
+	recorded, have := tips[w.Branch]
+	tipMu.Unlock()
+	if have && strings.TrimSpace(tip) != recorded {
+		return fmt.Errorf("%w: the run branch is at %s, not at the commit Commandem recorded (%s)", ErrRefsMoved, strings.TrimSpace(tip)[:12], recorded[:12])
+	}
 	if w.refs == nil {
 		return nil
 	}
@@ -508,77 +538,26 @@ func (w *Worktree) CheckRefs() error {
 	if now == nil {
 		return nil
 	}
-	head, err := w.pgit("rev-parse", "HEAD")
-	if err != nil {
-		return nil
-	}
-	head = strings.TrimSpace(head)
-	names := map[string]bool{}
-	for n := range w.refs {
-		names[n] = true
-	}
-	for n := range now {
-		names[n] = true
-	}
-	var report []string
-	for name := range names {
-		was, hadBefore := w.refs[name]
-		cur, hasNow := now[name]
-		if hadBefore && hasNow && cur == was {
-			continue
-		}
-		short := func(x string) string { return x[:min(len(x), 12)] }
-		switch {
-		case hasNow && w.intoRunHistory(cur, head):
-			if !hadBefore {
-				if _, e := w.pgit("update-ref", "-d", name, cur); e == nil {
-					report = append(report, name+" (created by the run; removed)")
-				} else {
-					report = append(report, name+" (created by the run; REMOVAL FAILED)")
-				}
-			} else if _, e := w.pgit("update-ref", name, was, cur); e == nil {
-				report = append(report, name+" (restored to "+short(was)+")")
-			} else {
-				report = append(report, name+" (restore FAILED; repoint it by hand to "+was+")")
-			}
-		case hasNow && hadBefore && w.containedElsewhere(name, cur, now):
-			// a lane landing: another ref already contains the new commit
-		case hasNow && !hadBefore:
-			report = append(report, name+" (new ref, needs review, left in place)")
-		case !hasNow:
-			report = append(report, name+" (deleted, needs review; it was "+short(was)+")")
-		default:
-			report = append(report, name+" (moved "+short(was)+" -> "+short(cur)+", needs review, left in place)")
+	var changes []RefChange
+	for name, was := range w.refs {
+		if cur, ok := now[name]; !ok {
+			changes = append(changes, RefChange{Name: name, Old: was})
+		} else if cur != was {
+			changes = append(changes, RefChange{Name: name, Old: was, New: cur})
 		}
 	}
-	if len(report) > 0 {
-		sort.Strings(report)
-		return fmt.Errorf("%w: %s", ErrRefsMoved, strings.Join(report, ", "))
+	for name, cur := range now {
+		if _, ok := w.refs[name]; !ok {
+			changes = append(changes, RefChange{Name: name, New: cur})
+		}
 	}
+	sort.Slice(changes, func(i, j int) bool { return changes[i].Name < changes[j].Name })
+	w.changes = changes
 	return nil
 }
 
-func (w *Worktree) intoRunHistory(cur, head string) bool {
-	if cur == head {
-		return true
-	}
-	_, err := w.pgit("merge-base", "--is-ancestor", cur, head)
-	return err == nil
-}
-
-// containedElsewhere reports whether some OTHER ref already contains commit.
-func (w *Worktree) containedElsewhere(self, commit string, now map[string]string) bool {
-	out, err := w.pgit("for-each-ref", "--contains", commit, "--format=%(refname)")
-	if err != nil {
-		return false
-	}
-	for _, r := range strings.Split(strings.TrimSpace(out), "\n") {
-		if r != "" && r != self && r != "refs/heads/"+w.Branch {
-			return true
-		}
-	}
-	return false
-}
+// RefChanges returns what CheckRefs last recorded (advisory, never an error).
+func (w *Worktree) RefChanges() []RefChange { return w.changes }
 
 // CheckIntegrity runs Verify and CheckRefs and remembers the first failure.
 // Callers run it BEFORE they record a run as finished, so a tampered or

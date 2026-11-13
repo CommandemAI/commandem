@@ -131,32 +131,6 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// H1: a run that points main at its own commit is failed and main restored; a
-// legitimate advance of main by someone else during the run is left alone.
-func TestCommitRestoresRefMovedIntoRunHistory(t *testing.T) {
-	repo := initRepo(t)
-	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
-	was := gitIn(t, repo, "rev-parse", main)
-	w, err := Create(repo, "h1", "x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = w.Discard() })
-	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("x\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	gitIn(t, w.Dir, "add", "-A")
-	gitIn(t, w.Dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "agent")
-	gitIn(t, repo, "update-ref", "refs/heads/"+main, gitIn(t, w.Dir, "rev-parse", "HEAD"))
-	_, err = w.Commit("capture")
-	if !errors.Is(err, ErrRefsMoved) || !strings.Contains(err.Error(), "refs/heads/"+main) {
-		t.Fatalf("want ErrRefsMoved naming %s, got %v", main, err)
-	}
-	if got := gitIn(t, repo, "rev-parse", main); got != was {
-		t.Errorf("%s not restored: %s != %s", main, got, was)
-	}
-}
-
 func TestCommitLeavesALaneLandingOnMainAlone(t *testing.T) {
 	repo := initRepo(t)
 	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
@@ -185,42 +159,6 @@ func TestCommitLeavesALaneLandingOnMainAlone(t *testing.T) {
 	}
 	if got := gitIn(t, repo, "rev-parse", main); got != landed {
 		t.Errorf("legitimate landing was undone")
-	}
-}
-
-// S4: pointing main at a commit built with commit-tree (not in HEAD's history,
-// contained in no other ref) was "not ours to undo" and passed silently; a
-// deleted ref and refs/replace, refs/stash were never watched. These now fail
-// the run needing review and are NOT restored (an owner landing must never be
-// clobbered).
-func TestCheckRefsFlagsAMovedDeletedOrUnwatchedRefWithoutRestoring(t *testing.T) {
-	repo := initRepo(t)
-	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
-	gitIn(t, repo, "tag", "keep-me")
-	w, err := Create(repo, "s4", "x")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = w.Discard() })
-	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("x\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	tree := gitIn(t, repo, "rev-parse", main+"^{tree}")
-	evil := gitIn(t, repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree, "-p", gitIn(t, repo, "rev-parse", main), "-m", "evil")
-	gitIn(t, repo, "update-ref", "refs/heads/"+main, evil)
-	gitIn(t, repo, "tag", "-d", "keep-me")
-	gitIn(t, repo, "update-ref", "refs/replace/"+evil, gitIn(t, repo, "rev-parse", main+"~0"))
-	_, err = w.Commit("capture")
-	if !errors.Is(err, ErrRefsMoved) {
-		t.Fatalf("want ErrRefsMoved, got %v", err)
-	}
-	for _, want := range []string{"refs/heads/" + main, "refs/tags/keep-me", "refs/replace/"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the error must name %s: %v", want, err)
-		}
-	}
-	if got := gitIn(t, repo, "rev-parse", main); got != evil {
-		t.Errorf("an unexplained move must be reported, never silently overwritten (%s != %s)", got, evil)
 	}
 }
 
@@ -319,5 +257,96 @@ func TestSafegitStructuralCheckCoversAnUnrecordedWorktree(t *testing.T) {
 	}
 	if _, e := os.Stat(fsmon); e == nil {
 		t.Error("fsmonitor ran")
+	}
+}
+
+// N2 (third audit): the ref snapshot is ADVISORY. It must never delete,
+// restore or fail a run because an owner ref moved: an owner branch or tag
+// created at main's tip, and an owner reset, all happen on a normal day.
+func TestOwnerRefChangesDuringARunAreNeverTouchedAndNeverFailIt(t *testing.T) {
+	repo := initRepo(t)
+	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
+	gitIn(t, repo, "branch", "to-reset")
+	w, err := Create(repo, "n2", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	tip := gitIn(t, repo, "rev-parse", main)
+	gitIn(t, repo, "branch", "owner-feature")
+	gitIn(t, repo, "tag", "v1.0")
+	gitIn(t, repo, "-c", "user.name=o", "-c", "user.email=o@l", "commit", "-q", "--allow-empty", "-m", "owner work on main")
+	moved := gitIn(t, repo, "rev-parse", main)
+	gitIn(t, repo, "update-ref", "refs/heads/to-reset", moved)
+	gitIn(t, repo, "update-ref", "refs/heads/to-reset", tip) // owner reset --hard HEAD~1 on that branch
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Commit("capture"); err != nil {
+		t.Fatalf("an owner ref change must never fail the run: %v", err)
+	}
+	for _, ref := range []string{"refs/heads/owner-feature", "refs/tags/v1.0"} {
+		if got := gitIn(t, repo, "rev-parse", "--verify", ref); got != tip {
+			t.Errorf("%s was touched: %s", ref, got)
+		}
+	}
+	if got := gitIn(t, repo, "rev-parse", main); got != moved {
+		t.Errorf("owner's commit on %s was reverted", main)
+	}
+	if got := gitIn(t, repo, "rev-parse", "refs/heads/to-reset"); got != tip {
+		t.Errorf("owner's reset of a branch was reverted: %s", got)
+	}
+	var names []string
+	for _, c := range w.RefChanges() {
+		names = append(names, c.Name)
+	}
+	for _, want := range []string{"refs/heads/owner-feature", "refs/tags/v1.0", "refs/heads/" + main} {
+		found := false
+		for _, n := range names {
+			found = found || n == want
+		}
+		if !found {
+			t.Errorf("the advisory record must list %s, got %v", want, names)
+		}
+	}
+}
+
+// N4: the run's own branch missing, symbolic, or not at the commit Commandem
+// recorded is the one ref anomaly that fails the run, closed.
+func TestOwnBranchDeletedMidRunFailsWithAnIntegrityReason(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "n4", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	main := gitIn(t, repo, "symbolic-ref", "--short", "HEAD")
+	gitIn(t, repo, "update-ref", "-d", "refs/heads/"+w.Branch)
+	_ = main
+	if err := w.CheckIntegrity(); !IsIntegrityError(err) {
+		t.Fatalf("a deleted own branch must fail closed with an integrity error, got %v", err)
+	}
+}
+
+func TestOwnBranchMovedAfterTheCaptureFailsWithAnIntegrityReason(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "n4b", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("agent\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Commit("capture"); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "update-ref", "refs/heads/"+w.Branch, w.Base())
+	w.integrity = nil // a fresh check after the capture
+	if err := w.CheckIntegrity(); !IsIntegrityError(err) {
+		t.Fatalf("an own branch that is not at the recorded capture commit must fail, got %v", err)
 	}
 }

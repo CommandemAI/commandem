@@ -17,6 +17,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/workbench"
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
 // RunLinks is embedded in AgentRun (flattens into the same JSON object).
@@ -30,6 +31,9 @@ type RunLinks struct {
 	BinaryVersion string `json:"binary_version,omitempty"` // resolveVersion() of the creating binary
 	BinaryCommit  string `json:"binary_commit,omitempty"`  // full vcs.revision of the creating binary, "" if not embedded
 	StartCommit   string `json:"start_commit,omitempty"`   // the commit the run's tree started from (worktree base when isolated)
+	// RefChanges is ADVISORY: refs outside the run's own branch that changed
+	// during the run window (the owner or another lane may have moved them).
+	RefChanges []worktree.RefChange `json:"ref_changes,omitempty"`
 }
 
 // RunIDEnv names the variable a child process inherits so a run it creates can
