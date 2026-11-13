@@ -1,0 +1,228 @@
+package main
+
+// `commandem model --stress [<name>]`: the local model stress battery. It
+// drives the real binary (as a child, black box) against a scripted
+// OpenAI-compatible server (the fake arm, a self-check of the harness) and,
+// when asked, against a real local model through a recording proxy. All logic
+// lives in internal/harnesstest; this file is flags, refusals and rendering.
+// Design: internal/harnesstest/testdata/{SPEC,PREREGISTRATION}.md.
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/harnesstest"
+	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+type stressScenarioRow struct {
+	ID        string   `json:"id"`
+	Family    string   `json:"family"`
+	Property  string   `json:"property"`
+	RealArm   bool     `json:"real_arm"`
+	Predicted []string `json:"predicted_red,omitempty"`
+}
+
+type stressPlan struct {
+	Mode          string              `json:"mode"` // dry-run | executed
+	Arms          []string            `json:"arms"`
+	Scenarios     []stressScenarioRow `json:"scenarios"`
+	Caps          map[string]string   `json:"caps"`
+	EstimatedWall string              `json:"estimated_wall"`
+	Note          string              `json:"note,omitempty"`
+}
+
+type stressResult struct {
+	stressPlan
+	Fake *harnesstest.FakeReport   `json:"fake,omitempty"`
+	Real []*harnesstest.RealReport `json:"real,omitempty"`
+}
+
+func selectStress(cmd *cobra.Command) ([]*harnesstest.Scenario, error) {
+	families, _ := cmd.Flags().GetString("family")
+	ids, _ := cmd.Flags().GetString("scenario")
+	var out []*harnesstest.Scenario
+	for _, sc := range harnesstest.All() {
+		if families != "" && !strings.Contains(","+strings.ToUpper(families)+",", ","+sc.Family+",") {
+			continue
+		}
+		if ids != "" && !strings.Contains(","+strings.ToUpper(ids)+",", ","+sc.ID+",") {
+			continue
+		}
+		out = append(out, sc)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no scenario matches --family %q --scenario %q", families, ids)
+	}
+	return out, nil
+}
+
+func stressRows(sel []*harnesstest.Scenario) []stressScenarioRow {
+	var rows []stressScenarioRow
+	specs := harnesstest.RealSpecs()
+	for _, sc := range sel {
+		row := stressScenarioRow{ID: sc.ID, Family: sc.Family, Property: sc.Property}
+		_, row.RealArm = specs[sc.ID]
+		for _, c := range sc.Checks {
+			if c.Pred == "RED" {
+				row.Predicted = append(row.Predicted, c.ID)
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func cmdModelStress(cmd *cobra.Command, args []string, jsonOut bool) int {
+	execute, _ := cmd.Flags().GetBool("execute")
+	arm, _ := cmd.Flags().GetString("arm")
+	n, _ := cmd.Flags().GetInt("n")
+	seed, _ := cmd.Flags().GetInt64("seed")
+	if arm == "" {
+		arm = "fake"
+		if len(args) > 0 {
+			arm = "both"
+		}
+	}
+	if arm != "fake" && arm != "real" && arm != "both" {
+		fmt.Fprintf(os.Stderr, "commandem: invalid --arm %q (fake|real|both)\n", arm)
+		return 2
+	}
+	if execute && (os.Getenv("COMMANDEM_AGENT_RUN") == "1" || os.Getenv("COMMANDEM_PLUGIN") == "1") {
+		// The battery's child must run WITHOUT these markers or the local loop
+		// silently sends no tools, and an agent run must not clear its own
+		// marker. Run it from a normal shell.
+		fmt.Fprintln(os.Stderr, "commandem: model --stress --execute is refused inside an unattended agent run or a plugin (the battery's child must run without that marker, or no tools are ever sent). Run it from a normal shell.")
+		return 2
+	}
+	sel, err := selectStress(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	plan := stressPlan{
+		Mode:      "dry-run",
+		Arms:      []string{"fake (self-check, no model)", "real (needs a model name and --execute)"},
+		Scenarios: stressRows(sel),
+		Caps: map[string]string{"rounds_per_turn": "12 (the product's own cap)", "wall_fake": "60s per scenario", "wall_real": "600s per run",
+			"load_guard": "1-minute load below half the cores and free memory above model size + 16 GB"},
+		EstimatedWall: "fake arm: about a minute; real arm: an estimate only, measured by the sample (see the preregistration)",
+	}
+	if !execute {
+		if jsonOut {
+			return emitJSON(map[string]any{"stress": plan})
+		}
+		fmt.Printf("commandem: model --stress (dry run; nothing was started)\n\n")
+		fmt.Printf("%-4s %-3s %-5s %s\n", "id", "fam", "real", "property")
+		for _, r := range plan.Scenarios {
+			real := "-"
+			if r.RealArm {
+				real = "yes"
+			}
+			fmt.Printf("%-4s %-3s %-5s %s\n", r.ID, r.Family, real, r.Property)
+		}
+		fmt.Printf("\n%d scenarios. Arms: %s.\nCaps: 12 rounds per turn; 60s per fake scenario; 600s per real run; load guard before every real run.\nEstimated wall time: %s.\n", len(plan.Scenarios), strings.Join(plan.Arms, "; "), plan.EstimatedWall)
+		fmt.Println("Run `commandem model --stress --execute` for the fake-arm self-check; add a model name for the real arm.")
+		return 0
+	}
+
+	bin, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	logf := func(s string) {
+		if !jsonOut {
+			fmt.Println(s)
+		} else {
+			fmt.Fprintln(os.Stderr, s)
+		}
+	}
+	res := stressResult{stressPlan: plan}
+	res.Mode = "executed"
+	res.Arms = []string{"fake"}
+	logf("commandem: fake arm (self-check of the harness; no model is contacted)")
+	res.Fake = harnesstest.RunFake(bin, sel, seed, 0, logf)
+	controlsOK := res.Fake.Harness.Infra == 0
+	if arm != "fake" {
+		if !controlsOK {
+			fmt.Fprintln(os.Stderr, "commandem: a fake-arm control reported INFRA; refusing to contact a real model.")
+			emitStress(res, jsonOut)
+			return 1
+		}
+		if len(args) == 0 {
+			fmt.Fprintln(os.Stderr, "commandem: the real arm needs a model name: commandem model --stress <name> --execute")
+			emitStress(res, jsonOut)
+			return 2
+		}
+		server, _ := cmd.Flags().GetString("url")
+		if server == "" {
+			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
+			server, err = localchat.ResolveServer(ctx)
+			cancel()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+				return 1
+			}
+		}
+		out, _ := cmd.Flags().GetString("out")
+		if out == "" {
+			out = support.Path("research-archive", "local-harness-stress-v1")
+		}
+		if _, err := harnesstest.FreezeStudy(out); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		for _, model := range args {
+			rep, err := harnesstest.RunReal(harnesstest.RealOpts{Bin: bin, ServerURL: server, Model: model, N: n, Seed: seed, Selected: sel,
+				StudyRoot: out, OllamaBin: lookOllama(), CachePath: support.Path("model_stress.json"), Commit: resolveVersion(),
+				Smallest: true, Log: logf, RealSupportDir: support.Dir()})
+			if rep != nil {
+				res.Real = append(res.Real, rep)
+			}
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+				emitStress(res, jsonOut)
+				return 1
+			}
+		}
+		res.Arms = append(res.Arms, "real")
+	}
+	emitStress(res, jsonOut)
+	if res.Fake.Harness.Infra > 0 {
+		return 1
+	}
+	return 0
+}
+
+func lookOllama() string {
+	if p, err := exec.LookPath("ollama"); err == nil {
+		return p
+	}
+	return ""
+}
+
+func emitStress(res stressResult, jsonOut bool) {
+	if jsonOut {
+		emitJSON(map[string]any{"stress": res})
+		return
+	}
+	f := res.Fake
+	fmt.Printf("\nfake arm: harness pass %d, fail %d, not-exercised %d, infra %d\n", f.Harness.Pass, f.Harness.Fail, f.Harness.NotExercised, f.Harness.Infra)
+	fmt.Printf("predictions held: %d; missed: %d\n", f.PredictionsHeld, len(f.PredictionsMissed))
+	for _, m := range f.PredictionsMissed {
+		fmt.Println("  missed:", m)
+	}
+	fmt.Printf("RED on this binary (%d): %s\n", len(f.RedChecks), strings.Join(f.RedChecks, ", "))
+	for _, r := range res.Real {
+		fmt.Printf("\nreal arm %s: harness pass %d, fail %d, not-exercised %d, infra %d; model score %d/%d (reported apart)\n  study: %s\n",
+			r.Facts.Model, r.Harness.Pass, r.Harness.Fail, r.Harness.NotExercised, r.Harness.Infra, r.ModelScore.Passed, r.ModelScore.Total, r.StudyDir)
+	}
+}

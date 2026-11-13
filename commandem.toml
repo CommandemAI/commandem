@@ -27398,4 +27398,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: architecture spec 15. Evidence: no owner proof exists; the cap broker took a terminal or an env marker as presence (both forgeable). OP0: pure internal/ownerproof (action hash, token, session cert, Verify, VerifyRecorded, replay ledger), no Keychain, app, helper or journal. Controls: positive control token, forgery and replay tables, a stubbed-nonce control that must show a replay, source scan for env/terminal/exec."
   issue = 0
+
+[[mission]]
+  id = "m-8b4c32c0"
+  title = "Local model stress battery for the tool loop"
+  status = "now"
+  note = "Trigger: owner request 2026-11-13. Evidence: 22 undefined behaviours (U1-U22) found by code reading of internal/localchat and internal/agents/localtools.go (design: SPEC/PREREGISTRATION/BUILD, local-harness stress battery). Mechanism: none convicted yet; the battery (fake OpenAI-compatible server, 42 scenarios, 13 mutant controls) is the instrument. Confidence: all U-items are code-read hypotheses until the fake arm reproduces them."
+  issue = 0
 # <<< commandem roadmap <<<
