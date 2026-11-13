@@ -10,6 +10,7 @@ import SwiftUI
 @MainActor
 enum CommandemEntry {
     static func main() {
+        HarnessPrefsIsolation.enforceAtLaunch()
         do { try SeededDemoWorkspace.admitIfRequested() }
         catch {
             let reason = (error as? SeededDemoWorkspace.Refusal)?.reason ?? "admission failed"

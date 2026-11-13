@@ -24,7 +24,7 @@ final class SettingsAutosaveCaptureTests: XCTestCase {
             throw NSError(domain: "INVALID_S1_CAPTURE_HOME", code: 1)
         }
         let name = "commandem-s1-capture-" + UUID().uuidString
-        return (name, try XCTUnwrap(UserDefaults(suiteName: name)))
+        return (name, try XCTUnwrap(ScratchDefaults(suiteName: name)))
     }
 
     private func capture<V: View>(_ view: V, name: String, size: NSSize, dark: Bool) throws {

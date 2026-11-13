@@ -4,7 +4,7 @@ import XCTest
 final class ChatAutoScrollPrefsTests: XCTestCase {
     func testAbsentAndUnknownModesPreserveDefault() throws {
         let name = "commandem.tests.autoscroll.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertEqual(ChatAutoScrollPrefs.mode(in: defaults), .atBottomOnly)
         defaults.set("future-mode", forKey: ChatAutoScrollPrefs.key)

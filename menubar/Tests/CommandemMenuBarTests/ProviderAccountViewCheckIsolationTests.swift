@@ -253,7 +253,7 @@ final class ProviderAccountViewCheckIsolationTests: XCTestCase {
     private func withPendingCheck(_ check: (NSHostingView<AnyView>, Pending) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "provider-account-check-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defer { TestPrefsOverride.active = previous; defaults.removePersistentDomain(forName: suite) }

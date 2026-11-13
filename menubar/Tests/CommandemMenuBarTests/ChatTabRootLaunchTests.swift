@@ -22,7 +22,7 @@ final class ChatTabRootLaunchTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suiteName = "commandem-chat-tab-root-launch-test-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)
+        defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
         ChatTabStore.resetForTesting()
     }

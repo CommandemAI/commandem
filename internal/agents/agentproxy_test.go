@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -261,8 +262,25 @@ func TestCodexCommandShape(t *testing.T) {
 		t.Errorf("primary checkout must get no writable-roots grant, got %v", got)
 	}
 	got := codexWritableRootsArg(linked)
-	if len(got) != 2 || got[0] != "-c" || !strings.HasPrefix(got[1], "sandbox_workspace_write.writable_roots=[") || !strings.Contains(got[1], ".git") {
-		t.Errorf("linked worktree must grant its git common dir, got %v", got)
+	if len(got) != 2 || got[0] != "-c" || !strings.HasPrefix(got[1], "sandbox_workspace_write.writable_roots=[") {
+		t.Errorf("linked worktree must grant its git dirs, got %v", got)
+	}
+	// NARROW grant: this worktree's own gitdir + objects + refs/heads, never the
+	// whole common .git (config/hooks/other worktrees' gitdirs stay read-only).
+	if len(got) == 2 {
+		realPrimary, _ := filepath.EvalSymlinks(primary)
+		for _, must := range []string{
+			filepath.Join(realPrimary, ".git", "worktrees", "wt"),
+			filepath.Join(realPrimary, ".git", "objects"),
+			filepath.Join(realPrimary, ".git", "refs", "heads"),
+		} {
+			if !strings.Contains(got[1], fmt.Sprintf("%q", must)) {
+				t.Errorf("grant must name %s: %s", must, got[1])
+			}
+		}
+		if strings.Contains(got[1], fmt.Sprintf("%q", filepath.Join(realPrimary, ".git"))) {
+			t.Errorf("grant must not name the whole common .git dir: %s", got[1])
+		}
 	}
 	wt := a.Command(t.Context(), linked, "", "go", "", "", "")
 	if !contains(wt.Args, got[1]) {
@@ -276,7 +294,7 @@ func TestCodexCommandShape(t *testing.T) {
 		t.Errorf("primary + extras must grant exactly the extras: %v", extra)
 	}
 	both := codexWritableRootsArg(linked)
-	if len(both) != 2 || !strings.Contains(both[1], ".git") || !strings.Contains(both[1], `"/tmp/gocache"`) {
+	if len(both) != 2 || !strings.Contains(both[1], "refs") || !strings.Contains(both[1], `"/tmp/gocache"`) {
 		t.Errorf("linked + extras must grant the git dir AND the extras: %v", both)
 	}
 	t.Setenv(CodexWritableRootsEnv, "")
@@ -1127,5 +1145,38 @@ func TestRecordLastChatSessionForAgent(t *testing.T) {
 	st2, _ := LoadStore()
 	if st2.Get(ChatSessionStoreKey("proj2", "gemini", "")) != nil {
 		t.Error("an empty session id must not create a State record")
+	}
+}
+
+// Canary R3 (2026-11-12): codex workspace-write defaults leave /tmp and
+// $TMPDIR writable. Every workspace-write turn (first and resume, unattended
+// or chat) must carry both exclusions; read-only and the explicit
+// danger-full-access opt-out must not grow sandbox_workspace_write keys.
+func TestCodexWorkspaceWriteExcludesTmpRoots(t *testing.T) {
+	want := []string{"sandbox_workspace_write.exclude_slash_tmp=true", "sandbox_workspace_write.exclude_tmpdir_env_var=true"}
+	for _, resume := range []string{"", "saved-thread"} {
+		for _, mode := range []string{"default", "acceptEdits"} {
+			cmd := (codexAgent{}).Command(t.Context(), "/repo", resume, "go", "", mode, "")
+			for _, w := range want {
+				if !hasSeq(cmd.Args, "-c", w) {
+					t.Errorf("resume=%q mode=%s missing -c %s: %v", resume, mode, w, cmd.Args)
+				}
+			}
+		}
+		// Unattended bypass is capped back to the sandbox, so it carries them too.
+		t.Setenv("COMMANDEM_AGENT_RUN", "1")
+		cmd := (codexAgent{}).Command(t.Context(), "/repo", resume, "go", "", "bypassPermissions", "")
+		for _, w := range want {
+			if !hasSeq(cmd.Args, "-c", w) {
+				t.Errorf("unattended bypass resume=%q missing %s: %v", resume, w, cmd.Args)
+			}
+		}
+		t.Setenv("COMMANDEM_AGENT_RUN", "")
+		for _, mode := range []string{"plan", "bypassPermissions"} {
+			cmd := (codexAgent{}).Command(t.Context(), "/repo", resume, "go", "", mode, "")
+			if containsPrefix(cmd.Args, "sandbox_workspace_write.") {
+				t.Errorf("mode %s must not carry workspace-write keys: %v", mode, cmd.Args)
+			}
+		}
 	}
 }

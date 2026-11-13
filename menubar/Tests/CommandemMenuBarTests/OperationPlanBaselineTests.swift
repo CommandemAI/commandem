@@ -21,6 +21,7 @@ final class OperationPlanBaselineTests: XCTestCase {
         let window: OwnedWindow
         let model: CommandemModel
         let renderBefore: [String: Int]
+        let expectedCount: Int
         func settle() {
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
@@ -64,20 +65,7 @@ final class OperationPlanBaselineTests: XCTestCase {
         return node.perform(selector)?.takeUnretainedValue() as? String ?? ""
     }
     private func nodes(_ root: NSView) throws -> [NSObject] {
-        var pending: [NSObject] = [root], seen = Set<ObjectIdentifier>(), result: [NSObject] = []
-        while !pending.isEmpty, seen.count < 4096 {
-            let node = pending.removeFirst()
-            guard seen.insert(ObjectIdentifier(node)).inserted else { continue }
-            result.append(node)
-            if NSStringFromClass(type(of: node)).contains("NSAccessibilityTextLink") { continue }
-            let children: NSArray?
-            if let ax = node as? any NSAccessibilityProtocol { children = ax.accessibilityChildren() as NSArray? }
-            else { children = (node as AnyObject).accessibilityChildren?() as NSArray? }
-            if let children { for child in children { if let child = child as? NSObject { pending.append(child) } } }
-            if let view = node as? NSView { pending.append(contentsOf: view.subviews) }
-        }
-        guard pending.isEmpty else { throw InvalidObserver.unavailable("AX traversal exceeded4096") }
-        return result
+        try LiveSnapshotOperationAX.nodes(root)
     }
     private func identified(_ id: String, fixture: Fixture) throws -> NSObject? {
         let matches = try nodes(fixture.host).filter { string($0, "accessibilityIdentifier") == id }
@@ -106,13 +94,16 @@ final class OperationPlanBaselineTests: XCTestCase {
         let editor = (after["PlanPlanningEditor"] ?? 0) - (fixture.renderBefore["PlanPlanningEditor"] ?? 0)
         // No BoardCard counter exists. The actual native mode plus the real
         // inspector witness confirms installed Board state without inventing one.
-        guard board > 0, editor >= 1, mode != "Table" || rows >= 2 else { return false }
+        guard board > 0 else { return false }
+        if fixture.expectedCount > 0 {
+            guard editor >= 1, mode != "Table" || rows >= fixture.expectedCount else { return false }
+        } else if rows != 0 { return false }
         return try actualMode(fixture) == mode
     }
-    private func withBoard(mode: String, _ check: (Fixture) throws -> Void) throws {
+    private func withBoard(mode: String, count: Int = 2, _ check: (Fixture) throws -> Void) throws {
         _ = NSApplication.shared
         let suite = "commandem-operation-plan-baseline-r5-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let ownedRoot = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
         try FileManager.default.createDirectory(at: ownedRoot, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let previous = TestPrefsOverride.active
@@ -123,7 +114,7 @@ final class OperationPlanBaselineTests: XCTestCase {
         }
         var cards: [CommandemRoadmapBoard.Mission] = []
         for (index, entry) in [("BirchFixture", "Inspect cobalt routing", "m-0000000a"),
-                               ("LarchFixture", "Review amber results", "m-0000000b")].enumerated() {
+                               ("LarchFixture", "Review amber results", "m-0000000b")].prefix(count).enumerated() {
             let root = ownedRoot.appendingPathComponent(entry.0, isDirectory: true)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
             let wire: [String: Any] = ["project": entry.0, "working_dir": root.path,
@@ -141,14 +132,17 @@ final class OperationPlanBaselineTests: XCTestCase {
         let gates = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, gate) })
         let host = NSHostingView(rootView: AnyView(
             RoadmapBoardView(model: model, previewCards: cards, previewPlanMode: mode, previewGateEntries: gates)
-                .defaultAppStorage(defaults).environment(\.accessibilityEnabled, true)))
+                .defaultAppStorage(defaults).environment(\.accessibilityEnabled, true)
+                .environment(\.colorScheme, .light)
+                .background(Color(nsColor: .windowBackgroundColor))))
         host.frame = NSRect(x: 0, y: 0, width: 1480, height: 800)
         let window = OwnedWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1480, height: 800),
                                  styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
         window.animationBehavior = .none
         window.contentView = host; window.orderFront(nil)
-        let fixture = Fixture(host: host, window: window, model: model, renderBefore: before)
+        let fixture = Fixture(host: host, window: window, model: model, renderBefore: before, expectedCount: count)
         defer {
             host.rootView = AnyView(EmptyView()); fixture.settle()
             window.makeFirstResponder(nil); window.orderOut(nil); window.contentView = nil; window.close(); fixture.settle()
@@ -181,4 +175,64 @@ final class OperationPlanBaselineTests: XCTestCase {
             XCTAssertTrue(try admitted(fixture, mode: "Table"), "existing production rows and single inspector must mount")
         }
     }
+    func testLiveProbeFindsTwoSelectableMissionsInLoadedTable() throws {
+        try withBoard(mode: "Table") { fixture in
+            let found = try nodes(fixture.host).filter {
+                string($0, "accessibilityIdentifier").hasPrefix("operation.select.")
+                    && LiveSnapshotOperationAX.isCheckbox($0) && (try? enabled($0)) == true
+            }
+            let ids = Set(found.map { string($0, "accessibilityIdentifier") })
+            print("operation-live-selection observed=\(ids.count) expected=2 loaded=true")
+            XCTAssertEqual(ids.count, 2,
+                "A loaded two-Mission table must expose selectable controls to the live probe; waiting longer cannot repair a missing AX route")
+            for id in ids.sorted() {
+                let raw = found.filter { string($0, "accessibilityIdentifier") == id }
+                print("operation-checkbox-observation classes=\(raw.map { NSStringFromClass(type(of: $0)) })")
+                let node = try XCTUnwrap(LiveSnapshotOperationAX.uniqueControl(raw))
+                XCTAssertTrue(LiveSnapshotOperationAX.press(node))
+                fixture.settle()
+            }
+            let summary = try XCTUnwrap(identified("operation.selection-summary", fixture: fixture))
+            XCTAssertTrue(["accessibilityLabel", "accessibilityTitle", "accessibilityValue"]
+                .contains { string(summary, $0).hasPrefix("2 Missions selected") })
+            try capture(fixture, count: 2)
+
+        }
+    }
+
+    func testLoadedEmptyAndSingleMissionHaveExplicitCatalogWitness() throws {
+        for count in [0, 1] {
+            try withBoard(mode: "Table", count: count) { fixture in
+                let witness = try XCTUnwrap(identified("operation.catalog-state", fixture: fixture))
+                XCTAssertEqual(string(witness, "accessibilityValue"), "ready:\(count)")
+                if count == 0 {
+                    XCTAssertNil(try identified("operation.preview", fixture: fixture),
+                        "An empty Plan has no preview footer; cleanup must use the catalog witness instead")
+                }
+                XCTAssertEqual(string(witness, "accessibilityLabel"), LiveSnapshotOperationCatalog.ready(count).label)
+                let ids = try nodes(fixture.host).filter {
+                    string($0, "accessibilityIdentifier").hasPrefix("operation.select.")
+                }
+                XCTAssertEqual(Set(ids.map { string($0, "accessibilityIdentifier") }).count, count)
+                try capture(fixture, count: count)
+            }
+        }
+    }
+
+    private func capture(_ fixture: Fixture, count: Int) throws {
+        guard let path = ProcessInfo.processInfo.environment["COMMANDEM_OPERATION_CATALOG_CAPTURES"] else { return }
+        fixture.settle()
+        let rep = try XCTUnwrap(fixture.host.bitmapImageRepForCachingDisplay(in: fixture.host.bounds))
+        cacheDisplayCorrectly(fixture.host, in: fixture.host.bounds, to: rep, window: fixture.window)
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        XCTAssertGreaterThan(png.count, 4000)
+        try png.write(to: URL(fileURLWithPath: path).appendingPathComponent("catalog-\(count).png"), options: .atomic)
+    }
+
+    func testTwoRealCheckboxesRemainAmbiguous() {
+        let a = NSButton(checkboxWithTitle: "Synthetic A", target: nil, action: nil)
+        let b = NSButton(checkboxWithTitle: "Synthetic B", target: nil, action: nil)
+        XCTAssertThrowsError(try LiveSnapshotOperationAX.uniqueControl([a, b]))
+    }
+
 }

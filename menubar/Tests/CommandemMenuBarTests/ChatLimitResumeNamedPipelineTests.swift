@@ -154,7 +154,7 @@ final class ChatLimitResumeNamedPipelineTests: XCTestCase {
         try FileManager.default.createDirectory(at: named, withIntermediateDirectories: false,
                                                attributes: [.posixPermissions: 0o700])
         let suite = "commandem-limit-named-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previousDefaults = TestPrefsOverride.active
         let previousNamed = NamedAnnounceStore.dirOverride
         let previousLegacy = AnnounceWatch.dirOverride

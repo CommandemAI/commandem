@@ -33,7 +33,7 @@ final class ChatStartupHistoryTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("startup-history-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let suite = "commandem.startup-history." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let prior = TestPrefsOverride.active, journal = InteractionEventJournal.pathOverride
         let env = ProcessInfo.processInfo.environment
         let watchRoot = URL(fileURLWithPath: try XCTUnwrap(env["COMMANDEM_SUPPORT_DIR"]))
