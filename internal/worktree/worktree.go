@@ -21,7 +21,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/Scarcrux/commandem/internal/safegit"
 )
@@ -54,9 +53,6 @@ type Worktree struct {
 	// branch are not pinned, but the .git pointer, commondir and config.worktree
 	// still are.
 	toolOwned bool
-
-	nestedAt  time.Time
-	nestedErr error
 
 	// confined: the run executed under a kernel sandbox, so every git command
 	// on this tree runs inside a seatbelt profile with the same writable roots.
@@ -402,23 +398,22 @@ func (w *Worktree) verifyConfigWorktree() error {
 // read configuration (filter, textconv and merge drivers, fsmonitor) from a
 // file the run wrote; refusing it before any git call is cheaper than trying to
 // neutralise every key.
-func (w *Worktree) checkNested() error {
-	if time.Since(w.nestedAt) < 500*time.Millisecond {
-		return w.nestedErr
-	}
-	w.nestedErr = w.scanNested()
-	w.nestedAt = time.Now()
-	return w.nestedErr
-}
+func (w *Worktree) checkNested() error { return w.scanNested() } // never cached: a repo planted after a clean scan would run
 
 func (w *Worktree) scanNested() error {
 	own := filepath.Join(w.Dir, ".git")
 	var bad error
-	_ = filepath.WalkDir(w.Dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || bad != nil {
-			return nil
+	werr := filepath.WalkDir(w.Dir, func(path string, d fs.DirEntry, err error) error {
+		if bad != nil {
+			return filepath.SkipAll
 		}
-		if d.Name() == ".git" && path != own {
+		if err != nil {
+			// Fail CLOSED: a directory the scan cannot read could hold anything.
+			bad = fmt.Errorf("%w: cannot scan %s for nested repositories: %v", ErrTampered, strings.TrimPrefix(path, w.Dir+string(filepath.Separator)), err)
+			return filepath.SkipAll
+		}
+		// EqualFold: APFS and NTFS open .GIT as .git.
+		if strings.EqualFold(d.Name(), ".git") && path != own {
 			bad = fmt.Errorf("%w: a nested git repository was created at %s", ErrTampered, strings.TrimPrefix(path, w.Dir+string(filepath.Separator)))
 			return filepath.SkipDir
 		}
@@ -427,9 +422,12 @@ func (w *Worktree) scanNested() error {
 	if bad != nil {
 		return bad
 	}
+	if werr != nil {
+		return fmt.Errorf("%w: cannot scan the tree for nested repositories: %v", ErrTampered, werr)
+	}
 	index, err := w.pgit("ls-files", "-s")
 	if err != nil {
-		return nil
+		return fmt.Errorf("%w: cannot read the index to check gitlinks: %v", ErrTampered, err)
 	}
 	baseLinks := map[string]bool{}
 	if w.base != "" {
@@ -443,8 +441,13 @@ func (w *Worktree) scanNested() error {
 	}
 	for _, l := range strings.Split(index, "\n") {
 		if strings.HasPrefix(l, "160000 ") {
-			if path := l[strings.Index(l, "\t")+1:]; !baseLinks[path] {
+			path := l[strings.Index(l, "\t")+1:]
+			if !baseLinks[path] {
 				return fmt.Errorf("%w: a gitlink at %s that the base did not have", ErrTampered, path)
+			}
+			// Even a gitlink the base has must not carry a repository the run made.
+			if _, serr := os.Lstat(filepath.Join(w.Dir, filepath.FromSlash(path), ".git")); serr == nil {
+				return fmt.Errorf("%w: gitlink %s holds a .git the run created", ErrTampered, path)
 			}
 		}
 	}
