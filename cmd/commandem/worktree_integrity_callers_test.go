@@ -182,13 +182,13 @@ func TestApproveRefusesToResumeABranchMovedSinceItsRecordedTip(t *testing.T) {
 // must fail the run with a plain reason, not leave it Done with no branch.
 func failingCaptureFilter(t *testing.T, projectDir string) {
 	t.Helper()
-	for _, a := range [][]string{
-		{"config", "filter.bad.clean", "false"}, {"config", "filter.bad.required", "true"},
-	} {
-		c := exec.Command("git", append([]string{"-C", projectDir}, a...)...)
-		if out, err := c.CombinedOutput(); err != nil {
-			t.Fatalf("%v %s", err, out)
-		}
+	// The capture runs with a gitdir Commandem authored, so a filter reaches it
+	// only through the owner's GLOBAL config (this is how git-lfs gets there).
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cfg := "[filter \"bad\"]\n\tclean = false\n\trequired = true\n"
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(projectDir, ".gitattributes"), []byte("*.dat filter=bad\n"), 0o644); err != nil {
 		t.Fatal(err)

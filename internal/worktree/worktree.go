@@ -9,6 +9,7 @@ package worktree
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,7 +25,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Scarcrux/commandem/internal/runcapture"
 	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/Scarcrux/commandem/internal/sandbox"
 )
 
 // RunBranchLeaf ends every throwaway run branch: polaris/<name>/work. The run
@@ -61,6 +64,9 @@ type Worktree struct {
 	confined bool
 
 	tip string // the commit this instance's capture recorded
+
+	anchor  runcapture.Anchor // the owner's common dir by path + device + inode (the trusted side's only cwd)
+	skipped []runcapture.Skipped
 
 	// changes is the advisory ref record of the last CheckRefs.
 	changes []RefChange
@@ -186,38 +192,65 @@ func ResumeAt(repoDir, branch, wantTip string) (*Worktree, error) {
 	return w, err
 }
 
-// Commit stages everything the agent changed and commits it on the branch, so
-// the branch is a self-contained, reviewable unit. Returns false (no error) if
-// the agent changed nothing. Uses an explicit commandem identity so it works even
-// in a repo with no configured user.
+// Commit captures everything the run changed onto its branch, so the branch is
+// a self-contained, reviewable unit. Returns false (no error) if the run
+// changed nothing on top of what the branch already held.
 //
-// This runs OUTSIDE the agent's sandbox on a tree the agent wrote, so it is
-// hardened: the git plumbing is verified against what was recorded at creation
-// (Verify), git is pinned to those dirs, and hooks and the fsmonitor are off.
-// Disabling hooks is deliberate and correct here: this is the tool's own capture
-// commit of agent output, not a developer commit, and a hook (or a pre-commit
-// config the agent edited) would execute agent-chosen code as the owner.
+// The capture boundary (docs/architecture/17): the tree is read by a CONFINED
+// process (deny-default seatbelt, write only its own scratch dir, no network)
+// that never uses the agent's gitdir, and the result is imported into the
+// owner's repository as checked data by a step that never opens the tree.
+// Whatever a nested repository's filter or fsmonitor executes executes inside
+// that profile. Commandem creates the capture commit itself and moves the run
+// branch with update-ref --no-deref compare-and-swap. Nested repositories are
+// skipped (SkippedPaths), not failures. Where no kernel sandbox exists the
+// capture is refused (runcapture.ErrCannotConfine) unless the owner set
+// COMMANDEM_UNCONFINED_CAPTURE=1 (never honoured inside an unattended run).
 func (w *Worktree) Commit(message string) (changed bool, err error) {
+	if !sandbox.Available() {
+		if os.Getenv("COMMANDEM_UNCONFINED_CAPTURE") == "1" && os.Getenv("COMMANDEM_AGENT_RUN") == "" {
+			return w.commitUnconfined(message)
+		}
+		return false, fmt.Errorf("%w (set COMMANDEM_UNCONFINED_CAPTURE=1 to capture as yourself, knowing the tree is untrusted)", runcapture.ErrCannotConfine)
+	}
+	if !w.pin.recorded {
+		return false, errors.New("capture: the worktree has no recorded repository anchor")
+	}
+	res, err := runcapture.Capture(context.Background(), runcapture.Input{
+		TreeDir: w.Dir, Base: w.base, Branch: w.Branch, Primary: w.anchor, Message: message, KeepHistory: true,
+	})
+	if err != nil {
+		return false, err
+	}
+	w.skipped = res.Skipped
+	w.tip = res.Tip
+	tipMu.Lock()
+	tips[w.Branch] = res.Tip
+	tipMu.Unlock()
+	return res.Changed, nil
+}
+
+// SkippedPaths lists what the last capture deliberately did not capture
+// (nested repositories), for Debrief.
+func (w *Worktree) SkippedPaths() []runcapture.Skipped { return w.skipped }
+
+// commitUnconfined is the pre-boundary capture, kept ONLY for the explicit
+// owner opt-in on a platform with no sandbox.
+func (w *Worktree) commitUnconfined(message string) (changed bool, err error) {
 	if err := w.CheckIntegrity(); err != nil {
 		return false, err
 	}
 	defer func() {
 		if err == nil {
-			w.recordTip() // the verified capture result, not a ref re-read later
+			w.recordTip()
 		}
 	}()
 	if _, err := w.pgit("add", "-A"); err != nil {
 		return false, err
 	}
-	// `diff --cached --quiet` exits non-zero (err != nil) when something is
-	// staged; exits 0 (err == nil) when the index matches HEAD == no change.
 	if _, e := w.pgit("diff", "--cached", "--quiet", "--no-ext-diff"); e == nil {
 		return false, nil
 	}
-	// Plumbing, not `git commit`: porcelain follows HEAD -> branch -> any symref
-	// the run planted in its own ref file and would advance THAT ref. commit-tree
-	// writes only an object, and update-ref --no-deref moves exactly the run's
-	// branch, compare-and-swap against the value we just verified.
 	tree, err := w.pgit("write-tree")
 	if err != nil {
 		return false, fmt.Errorf("commit: %w", err)
@@ -227,53 +260,54 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 		return false, fmt.Errorf("commit: %w", err)
 	}
 	old = strings.TrimSpace(old)
-	newSHA, err := w.pgit("-c", "user.name=polaris", "-c", "user.email=polaris@localhost",
+	newSHA, err := w.pgit("-c", "user.name=commandem", "-c", "user.email=commandem@localhost",
 		"commit-tree", strings.TrimSpace(tree), "-p", old, "-m", message)
 	if err != nil {
 		return false, fmt.Errorf("commit: %w", err)
 	}
-	newSHA = strings.TrimSpace(newSHA)
-	if _, err := w.pgit("update-ref", "--no-deref", "-m", "commandem capture", "refs/heads/"+w.Branch, newSHA, old); err != nil {
+	if _, err := w.pgit("update-ref", "--no-deref", "-m", "commandem capture", "refs/heads/"+w.Branch, strings.TrimSpace(newSHA), old); err != nil {
 		return false, fmt.Errorf("commit: %w", err)
 	}
-	// Record what we made, THEN re-check: the check compares the own branch with
-	// the recorded tip, so a move between update-ref and here fails the run.
 	w.recordTip()
-	if err := w.CheckIntegrity(); err != nil {
-		return false, err
+	return true, w.CheckIntegrity()
+}
+
+// branchTip is the branch value for HasCommits, Diff and Stat: the captured tip
+// when there is one, else read by the trusted side from the owner's repository.
+func (w *Worktree) branchTip() (string, error) {
+	if w.tip != "" {
+		return w.tip, nil
 	}
-	return true, nil
+	return runcapture.RefValue(context.Background(), w.anchor, w.Branch)
 }
 
 // HasCommits reports whether the branch has moved past its base -- work the
-// agent committed ITSELF, which Commit's clean-index check cannot see (a clean
-// index after `add -A` means "nothing uncommitted", not "nothing done").
+// agent committed ITSELF or a capture commit.
 func (w *Worktree) HasCommits() (bool, error) {
-	if err := w.Verify(); err != nil {
-		return false, err
-	}
-	head, err := w.pgit("rev-parse", "HEAD")
+	tip, err := w.branchTip()
 	if err != nil {
 		return false, err
 	}
-	return strings.TrimSpace(head) != w.base, nil
+	return tip != w.base, nil
 }
 
-// Diff returns the unified diff of the branch vs its base (what the agent did).
+// Diff returns the unified diff of the branch vs its base (what the run did),
+// read from the owner's repository by object id.
 func (w *Worktree) Diff() (string, error) {
-	if err := w.Verify(); err != nil {
+	tip, err := w.branchTip()
+	if err != nil {
 		return "", err
 	}
-	return w.pgit("diff", "--no-ext-diff", "--no-textconv", w.base, "HEAD")
+	return runcapture.Diff(context.Background(), w.anchor, w.base, tip)
 }
 
 // Stat returns a short diffstat summary (files changed, +ins, -dels), trimmed.
 func (w *Worktree) Stat() (string, error) {
-	if err := w.Verify(); err != nil {
+	tip, err := w.branchTip()
+	if err != nil {
 		return "", err
 	}
-	out, err := w.pgit("diff", "--no-ext-diff", "--no-textconv", "--shortstat", w.base, "HEAD")
-	return strings.TrimSpace(out), err
+	return runcapture.Stat(context.Background(), w.anchor, w.base, tip)
 }
 
 // ErrTampered means the worktree's git plumbing changed after creation. An
@@ -286,6 +320,9 @@ var ErrTampered = safegit.ErrTampered
 func finishCreate(repo, dir, branch, base string) (*Worktree, error) {
 	w := newWorktree(repo, dir, branch, base)
 	if w.pin.recorded {
+		if a, aerr := runcapture.AnchorOf(w.pin.common); aerr == nil {
+			w.anchor = a
+		}
 		safegit.Register(dir, w)
 	}
 	if !w.pin.recorded {
@@ -340,6 +377,19 @@ func (w *Worktree) ToolOwned() *Worktree { w.toolOwned = true; return w }
 // to what creation recorded. A worktree built without pins (never from Create,
 // CreateAt or Resume) verifies trivially.
 func (w *Worktree) Verify() error {
+	if err := w.verifyPlumbing(); err != nil {
+		return err
+	}
+	if w.toolOwned {
+		return nil
+	}
+	return w.checkNested()
+}
+
+// verifyPlumbing is Verify without the nested-repository scan. The capture
+// never trusts or uses the agent's gitdir, so nested content is skipped there,
+// not a failure; mid-run reads through safegit still call the full Verify.
+func (w *Worktree) verifyPlumbing() error {
 	if !w.pin.recorded {
 		return nil
 	}
@@ -360,10 +410,7 @@ func (w *Worktree) Verify() error {
 	if out, err := w.pgit("symbolic-ref", "-q", "refs/heads/"+w.Branch); err == nil && strings.TrimSpace(out) != "" {
 		return fmt.Errorf("%w: the run branch became a symbolic ref (a commit would land on %s)", ErrTampered, strings.TrimSpace(out))
 	}
-	if err := w.verifyConfigWorktree(); err != nil {
-		return err
-	}
-	return w.checkNested()
+	return w.verifyConfigWorktree()
 }
 
 // pinnedGitdirFiles are the files inside the (agent-writable) gitdir that can
@@ -592,7 +639,7 @@ func sanitize(s string) string {
 // ErrRefsMoved is kept for callers that test for it: it now only signals an
 // anomaly of the run's OWN branch (missing, symbolic or not at the commit
 // Commandem recorded). Other refs moving is advisory and never an error.
-var ErrRefsMoved = errors.New("the run's own branch is missing or was moved")
+var ErrRefsMoved = runcapture.ErrRefMoved
 
 // RefChange is one ref that differs between worktree creation and now.
 type RefChange struct {
@@ -688,7 +735,7 @@ func (w *Worktree) CheckIntegrity() error {
 	if w.integrity != nil {
 		return w.integrity
 	}
-	if err := w.Verify(); err != nil {
+	if err := w.verifyPlumbing(); err != nil {
 		w.integrity = err
 		return err
 	}

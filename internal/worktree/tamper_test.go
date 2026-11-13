@@ -64,14 +64,20 @@ func TestCommitRefusesTamperedCommondirAndRunsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	fsmon, hook := plantEscape(t, w)
-	_, err = w.Commit("capture")
+	// The capture never uses the agent's gitdir, so a rewritten commondir is
+	// irrelevant to it: nothing executes and the capture still succeeds.
+	changed, err := w.Commit("capture")
 	for name, p := range map[string]string{"fsmonitor": fsmon, "pre-commit hook": hook} {
 		if _, e := os.Stat(p); e == nil {
-			t.Errorf("%s ran as the owner during the post-run commit", name)
+			t.Errorf("%s ran as the owner during the capture", name)
 		}
 	}
-	if !errors.Is(err, ErrTampered) {
-		t.Fatalf("Commit must refuse a rewritten commondir with ErrTampered, got %v", err)
+	if err != nil || !changed {
+		t.Fatalf("the capture ignores the agent's gitdir and must succeed: %v %v", changed, err)
+	}
+	// ...while the integrity check the callers run still names the tampering.
+	if err := w.CheckIntegrity(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("CheckIntegrity must still report a rewritten commondir, got %v", err)
 	}
 }
 
@@ -115,8 +121,16 @@ func TestCommitRefusesRepointedHEAD(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(gitdir, "HEAD"), []byte("ref: "+main+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Commit("capture"); !errors.Is(err, ErrTampered) {
-		t.Fatalf("a repointed HEAD must be refused, got %v", err)
+	// HEAD of the agent's gitdir is irrelevant to the capture: main is not advanced.
+	mainBefore := gitIn(t, repo, "rev-parse", main)
+	if _, err := w.Commit("capture"); err != nil {
+		t.Fatalf("the capture ignores the agent's HEAD: %v", err)
+	}
+	if gitIn(t, repo, "rev-parse", main) != mainBefore {
+		t.Fatal("a repointed HEAD advanced main")
+	}
+	if err := w.CheckIntegrity(); !errors.Is(err, ErrTampered) {
+		t.Fatalf("CheckIntegrity must still report a repointed HEAD, got %v", err)
 	}
 }
 
@@ -208,8 +222,8 @@ func TestCommitDoesNotFollowASymbolicRunBranchOntoMain(t *testing.T) {
 	if got := gitIn(t, repo, "rev-parse", main); got != was {
 		t.Fatalf("the capture commit advanced %s through a symbolic run branch: %s -> %s", main, was, got)
 	}
-	if !errors.Is(err, ErrTampered) {
-		t.Fatalf("a symbolic run branch must be refused with ErrTampered, got %v", err)
+	if !IsIntegrityError(err) {
+		t.Fatalf("a symbolic run branch must be refused as an integrity error, got %v", err)
 	}
 }
 
@@ -281,6 +295,9 @@ func TestOwnerRefChangesDuringARunAreNeverTouchedAndNeverFailIt(t *testing.T) {
 	gitIn(t, repo, "update-ref", "refs/heads/to-reset", tip) // owner reset --hard HEAD~1 on that branch
 	if err := os.WriteFile(filepath.Join(w.Dir, "n.txt"), []byte("agent\n"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	if err := w.CheckIntegrity(); err != nil { // what every caller runs before the capture
+		t.Fatalf("an owner ref change must never fail the run: %v", err)
 	}
 	if _, err := w.Commit("capture"); err != nil {
 		t.Fatalf("an owner ref change must never fail the run: %v", err)
@@ -382,8 +399,17 @@ func TestNestedRepoIsRefusedBeforeAnyGitRuns(t *testing.T) {
 	if !errors.Is(err, ErrTampered) || !strings.Contains(err.Error(), "nested") {
 		t.Fatalf("a nested repo must be refused before git runs, got %v", err)
 	}
-	if _, err := w.Commit("capture"); !errors.Is(err, ErrTampered) {
-		t.Fatalf("Commit must refuse too, got %v", err)
+	// The capture does not refuse a nested repository: it is skipped, and its
+	// planted filter never ran (confined, and the nested gitdir is never read as
+	// the tree's own).
+	if _, err := w.Commit("capture"); err != nil {
+		t.Fatalf("Commit must capture around a nested repository: %v", err)
+	}
+	if got := w.SkippedPaths(); len(got) == 0 || got[0].Path != "sub" {
+		t.Fatalf("the nested repository must be reported as skipped, got %+v", got)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("the nested repo's filter executed")
 	}
 }
 
