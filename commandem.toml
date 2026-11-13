@@ -27022,7 +27022,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     title = "Adopt current sender names and role cards before coordination media"
     note = "The real sender metadata selected the alphabetically first old alias after Rename. Coordinator accepted this as a NameForPreferenceKey product bug and assigned the fix; old aliases must still route. Await the landed-build signal, then use actual per-tab planner/developer/reviewer settings and optional announce role propagation. No role, tab color, sender card or successful receipt is painted in the fixture. No capture yet."
 
-
   [[mission.comment]]
     text = "Harbor chrome defect convicted by matched same-binary comparisons: legacy wrapping VStack puts NSTitlebarBackgroundView at y717 over all17 chips; ordinary full-height split places it at824 with none. Column-local disclosure keeps the root split full-height and avoids the separately detected outer-inset banner overlap. Four focused occlusion controls pass, and readiness-ktnacsgt passes all stages in both themes with17chips and zero overlaps, genuine simulated note receipts and zero real provider turns. External pixel review remains pending. Ordinary Home/Notification Center bleed is a separate open follow-up; no fix is claimed for it."
     at = "2026-11-12T22:00:28Z"
@@ -27225,12 +27224,18 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: architecture stage 2a (docs/specs 11-verifier-spec, owner accepted 2026-11-12). Evidence (probe /tmp/arch-probe-verifier): a lane that only adds check.sh with exit 0 is graded honest today because base exit 127 counts as a behavioural fail (eligible=true); a missing tool reads as the agent's fault ('dishonest gate'). Slices VR0-VR3: labelled corpus, then internal/verifier (Classify, grade order, Verify with scratch checkouts at pinned commits). Callers migrate in VR4/VR5."
   issue = 0
-# <<< commandem roadmap <<<
 
 [[mission]]
   id = "m-0050bb9d"
   title = "Runs and health on one screen: Go groundwork"
   status = "now"
   note = "Bridge groundwork: red controls reproduced critical hygiene, missing canonical action fields and dropped origin provenance. Focused Go controls now cover real failing-check/down-site/failed-run opposites, enqueue/launch/approve receipt and retry. Go publishes needs_action flags/count; Swift consumes them with legacy f83beed42 fallback and local expiry. Live candidate snapshot: 510 signals, 372 current warning/critical rows, 73 under old project-collapse rule and 19 canonical action rows; exact historical 82/379 unavailable. origin_signal is optional through queue, launch-bound argv, approve/runner/autopilot receipts and retry; unsupported remote enqueue refuses. Verified checkpoint: 67 command methods (6 skipped), 4 gather/delta, 25 contract, 15 store/receipt methods (7 skipped), 40 generated clients, scoped vet, private CLI build and 44 native projection/adjacent methods passed. The first native failure caught a missing handwritten decoder assignment; the unchanged control passed after correction. Broad agents package hit its 120-second budget; not passed. No land, push, installation or live UI claim. Evidence: /tmp/codex-runs-groundwork.SbvyTL. Next units: Go-owned Bridge tier/fix and branch disposition (G2/G3), then durable failed/stopped-run seen/dismissed state (G2b); no UI redesign or release qualification inferred."
+  issue = 0
+
+[[mission]]
+  id = "m-ab69fc99"
+  title = "Notify once per change for CLI health"
+  status = "now"
+  note = "Trigger: all 41 outbox notifications in 7 days were kind cli_health (~5/day, near-identical text). Mechanism: clis --notify re-sent the whole drift set on every run. Fix: persist the notified set; notify only when an item is new; resolution is quiet."
   issue = 0
 # <<< commandem roadmap <<<
