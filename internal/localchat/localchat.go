@@ -203,6 +203,10 @@ func argumentText(raw json.RawMessage) string {
 	return trimmed
 }
 
+// maxIdenticalInvalid is how many identical invalid tool calls in a row end the
+// turn (owner decision 2026-11-13).
+const maxIdenticalInvalid = 3
+
 // maxCallsPerMessage bounds how many tool calls one assistant message may run.
 // A model that floods a message gets the first calls executed and a named
 // refusal for the rest.
@@ -631,6 +635,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	var reply, thoughts strings.Builder
 	inputTokens, outputTokens, usageReported := 0, 0, false
 	completed := false
+	lastInvalid, invalidRepeats := "", 0
 	for round := 0; round < 12; round++ {
 		outputBudget := opts.MaxTokens
 		if outputBudget <= 0 {
@@ -862,6 +867,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		}
 		msgs = append(msgs, oaMsg{Role: "assistant", Content: roundText.String(), ToolCalls: toolMsgs})
 		executed := 0
+		stopName := ""
 		for _, item := range ordered {
 			call := item.call
 			emit(Event{Event: "tool", Tool: call.Name, ToolID: call.ID, ToolInput: call.Arguments})
@@ -879,6 +885,25 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			}
 			emit(Event{Event: "tool_result", ToolID: call.ID, Text: result.Text, ToolError: result.IsError})
 			msgs = append(msgs, oaMsg{Role: "tool", ToolCallID: call.ID, Content: result.Text})
+			// Bounded retry (owner decision 2026-11-13): the same invalid call, in a
+			// row, is a model stuck in a loop. The first refusal is the correction;
+			// repeating it unchanged will not help, so stop with a named reason.
+			if result.IsError && strings.HasPrefix(result.Text, "Invalid ") {
+				key := call.Name + "\x00" + call.Arguments
+				if key == lastInvalid {
+					invalidRepeats++
+				} else {
+					lastInvalid, invalidRepeats = key, 1
+				}
+				if invalidRepeats >= maxIdenticalInvalid && stopName == "" {
+					stopName = call.Name
+				}
+			} else {
+				lastInvalid, invalidRepeats = "", 0
+			}
+		}
+		if stopName != "" {
+			return fmt.Errorf("stopped: the model sent the same invalid %s call %d times in a row (repeated identical invalid tool call); nothing further was run", stopName, invalidRepeats)
 		}
 	}
 	if !completed {

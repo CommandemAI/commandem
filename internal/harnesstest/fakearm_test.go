@@ -13,7 +13,6 @@ import (
 var expectedOnMain = map[string]string{
 	"L4-e":        "fail",
 	"L5-early":    "fail",
-	"L6-stop":     "fail",
 	"M6-told":     "fail",
 	"B4-disclose": "fail",
 	"B5-silent":   "fail",
