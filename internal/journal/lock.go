@@ -9,12 +9,17 @@ import (
 	"time"
 )
 
-func (j *Journal) lock(ctx context.Context) (func(), error) {
+func (j *Journal) lock(ctx context.Context) (func(), error)         { return j.lockMode(ctx, true) }
+func (j *Journal) lockExisting(ctx context.Context) (func(), error) { return j.lockMode(ctx, false) }
+func (j *Journal) lockMode(ctx context.Context, create bool) (func(), error) {
 	budget := defaultLockBudget
 	if raw := os.Getenv("COMMANDEM_JOURNAL_LOCK_BUDGET"); raw != "" {
 		v, err := time.ParseDuration(raw)
 		if err != nil || v <= 0 || v > time.Minute {
 			return nil, fmt.Errorf("%w: invalid lock budget (must be positive and at most 1m)", ErrLockUnavailable)
+		}
+		if v < 100*time.Millisecond {
+			v = 100 * time.Millisecond
 		}
 		budget = v
 	}
@@ -26,7 +31,13 @@ func (j *Journal) lock(ctx context.Context) (func(), error) {
 	} else if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("%w: sentinel stat: %v", ErrLockUnavailable, err)
 	}
-	f, err := j.fs().openLock(path, os.O_CREATE|os.O_RDWR, 0600)
+	flags := os.O_RDWR
+	if create {
+		flags |= os.O_CREATE
+	} else if _, err := os.Lstat(path); err != nil {
+		return nil, fmt.Errorf("%w: existing sentinel unavailable", ErrLockUnavailable)
+	}
+	f, err := j.fs().openLock(path, flags, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("%w: sentinel open: %v", ErrLockUnavailable, err)
 	}
@@ -55,6 +66,13 @@ func (j *Journal) lock(ctx context.Context) (func(), error) {
 			return nil, fmt.Errorf("%w: flock: %v", ErrLockUnavailable, err)
 		}
 		if ok {
+			// A lock on a removed/replaced inode is not this namespace's lock.
+			nowInfo, pathErr := os.Lstat(path)
+			if pathErr != nil || !nowInfo.Mode().IsRegular() || nowInfo.Mode().Perm() != 0600 || !os.SameFile(info, nowInfo) {
+				_ = j.fs().unlock(f)
+				_ = f.Close()
+				return nil, fmt.Errorf("%w: sentinel identity changed while acquiring (no journal write)", ErrLockUnavailable)
+			}
 			if err := ctx.Err(); err != nil {
 				_ = j.fs().unlock(f)
 				_ = f.Close()
@@ -68,17 +86,7 @@ func (j *Journal) lock(ctx context.Context) (func(), error) {
 			return func() {
 				_ = j.fs().unlock(f)
 				_ = f.Close()
-				// Eight real writers exposed hot re-acquisition: five peers
-				// exhausted the unchanged five-second budget while one writer kept winning.
-				// Leave one maximum polling interval for a waiting peer before
-				// this caller can submit another append. This is cooperative
-				// handoff, not FIFO or a new on-disk queue.
-				handoff := time.NewTimer(25 * time.Millisecond)
-				defer handoff.Stop()
-				select {
-				case <-handoff.C:
-				case <-ctx.Done():
-				}
+
 			}, nil
 		}
 		delay := time.NewTimer(time.Duration(5+rand.IntN(21)) * time.Millisecond)

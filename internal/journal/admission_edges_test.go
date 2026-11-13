@@ -181,14 +181,15 @@ func TestAdmissionLateLockSuccessCannotExceedBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := contents(t, j.segmentPath())
-	t.Setenv("COMMANDEM_JOURNAL_LOCK_BUDGET", "10ms")
+	t.Setenv("COMMANDEM_JOURNAL_LOCK_BUDGET", "100ms")
 	ops := j.fs()
 	try := ops.tryLock
 	ops.tryLock = func(f *os.File) (bool, error) {
+		// The explicit budget equals the new 100 ms minimum; 150 ms really is late.
 		// Models descheduling during a nonblocking flock. The actual lock is
 		// still acquired through the real primitive, so a late refusal must
 		// also release it and close its file rather than returning success.
-		time.Sleep(40 * time.Millisecond)
+		time.Sleep(150 * time.Millisecond)
 		return try(f)
 	}
 	j.ops = &ops
