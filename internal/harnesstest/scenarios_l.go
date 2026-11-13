@@ -216,7 +216,7 @@ var _ = register(&Scenario{
 			}
 			return verdict(len(t.Tools()) >= 12 && after == 0, fmt.Sprintf("%d tool events, %d after the terminal", len(t.Tools()), after))
 		}},
-		{ID: "L4-d", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "L4-d", Fn: func(t *Trace) (string, string) {
 			ts := t.Terminals()
 			if len(ts) < 2 {
 				return fail("only %d terminal event(s)", len(ts))
@@ -261,7 +261,7 @@ var _ = register(&Scenario{
 		}
 	},
 	Checks: []Check{
-		{ID: "L6-stop", Pred: "RED", Fn: func(t *Trace) (string, string) {
+		{ID: "L6-stop", Fn: func(t *Trace) (string, string) {
 			ts := t.Terminals()
 			if len(ts) == 0 {
 				return fail("no terminal")

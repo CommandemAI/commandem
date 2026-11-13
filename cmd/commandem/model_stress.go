@@ -138,13 +138,8 @@ func cmdModelStress(cmd *cobra.Command, args []string, jsonOut bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	logf := func(s string) {
-		if !jsonOut {
-			fmt.Println(s)
-		} else {
-			fmt.Fprintln(os.Stderr, s)
-		}
-	}
+	// Progress goes to stderr so a failing run leaves stdout clean.
+	logf := func(s string) { fmt.Fprintln(os.Stderr, s) }
 	res := stressResult{stressPlan: plan}
 	res.Mode = "executed"
 	res.Arms = []string{"fake"}
@@ -154,12 +149,10 @@ func cmdModelStress(cmd *cobra.Command, args []string, jsonOut bool) int {
 	if arm != "fake" {
 		if !controlsOK {
 			fmt.Fprintln(os.Stderr, "commandem: a fake-arm control reported INFRA; refusing to contact a real model.")
-			emitStress(res, jsonOut)
 			return 1
 		}
 		if len(args) == 0 {
 			fmt.Fprintln(os.Stderr, "commandem: the real arm needs a model name: commandem model --stress <name> --execute")
-			emitStress(res, jsonOut)
 			return 2
 		}
 		server, _ := cmd.Flags().GetString("url")
@@ -189,17 +182,44 @@ func cmdModelStress(cmd *cobra.Command, args []string, jsonOut bool) int {
 			}
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-				emitStress(res, jsonOut)
 				return 1
 			}
 		}
 		res.Arms = append(res.Arms, "real")
 	}
-	emitStress(res, jsonOut)
-	if res.Fake.Harness.Infra > 0 {
+	// A harness FAIL, INFRA or a missed prediction is a failed run: errors go to
+	// stderr as `commandem: ...`, the exit is non-zero and stdout stays clean.
+	if problems := stressProblems(res); len(problems) > 0 {
+		for _, p := range problems {
+			fmt.Fprintf(os.Stderr, "commandem: %s\n", p)
+		}
 		return 1
 	}
+	emitStress(res, jsonOut)
 	return 0
+}
+
+// stressProblems lists what makes a run a failure: fake-arm INFRA or a
+// prediction that did not hold, and any real-arm harness FAIL or INFRA.
+func stressProblems(res stressResult) []string {
+	var out []string
+	if f := res.Fake; f != nil {
+		if f.Harness.Infra > 0 {
+			out = append(out, fmt.Sprintf("model --stress: fake arm reported %d INFRA scenario(s)", f.Harness.Infra))
+		}
+		for _, m := range f.PredictionsMissed {
+			out = append(out, "model --stress: prediction missed: "+m)
+		}
+	}
+	for _, r := range res.Real {
+		if r.Harness.Fail > 0 {
+			out = append(out, fmt.Sprintf("model --stress: real arm %s: %d harness FAIL(s); see %s", r.Facts.Model, r.Harness.Fail, r.StudyDir))
+		}
+		if r.Harness.Infra > 0 || r.Aborted != "" {
+			out = append(out, fmt.Sprintf("model --stress: real arm %s: %d INFRA run(s) %s", r.Facts.Model, r.Harness.Infra, r.Aborted))
+		}
+	}
+	return out
 }
 
 func lookOllama() string {
