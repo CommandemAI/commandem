@@ -200,6 +200,8 @@ type ChatEvent struct {
 	// PrivacyLabel accompanies a `notice` event for an owner-written turn the
 	// gate admitted with a label instead of a refusal. Categories only.
 	PrivacyLabel *ChatPrivacyLabel `json:"privacy_label,omitempty"`
+	// PrivacyAck answers a privacy_ack input line (accepted or refused, why).
+	PrivacyAck *ChatPrivacyAck `json:"privacy_ack,omitempty"`
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
@@ -2862,6 +2864,16 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// Sidecar request: answer a side question without touching the live
 		// turn. Checked BEFORE userTurn because it also carries a `text`
 		// field (a bare userTurn has no "type").
+		// Owner answer to a refused privacy occurrence. Checked before userTurn
+		// because it is not a message and must never be sent to the provider.
+		var pa struct {
+			Type       string `json:"type"`
+			Occurrence string `json:"occurrence_id"`
+		}
+		if json.Unmarshal([]byte(line), &pa) == nil && pa.Type == "privacy_ack" {
+			emit(privacyAckEvent(pa.Occurrence))
+			continue
+		}
 		var sr sidecarRequest
 		if json.Unmarshal([]byte(line), &sr) == nil && sr.Type == "sidecar" {
 			if sidecar != nil {

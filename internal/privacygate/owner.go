@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // The owner-message rule (contract/vocab.json privacy_owner_messages_rules).
@@ -29,8 +30,9 @@ const (
 )
 
 // ownerRule resolves the effective owner-message rule for a project and where
-// it came from. Slice 4 replaces the default with the settings reader.
-var ownerRule = func(project string) (rule, source string) { return RuleLabel, SourceDefault }
+// it came from: the owner's settings.toml (per-project, then global), else the
+// default. A variable so tests can pin it.
+var ownerRule = support.ReadOwnerMessagesRule
 
 // softFindings reports whether every finding is personal data or financial and
 // came from the text the client composed (path "prompt"). Carried context
@@ -41,6 +43,34 @@ func softFindings(findings []privacy.Finding) bool {
 	}
 	for _, f := range findings {
 		if f.Path != "prompt" || (f.Category != "personal_data" && f.Category != "financial") {
+			return false
+		}
+	}
+	return true
+}
+
+// coveredAcrossSegments is coveredFindings for text that mixes composed and
+// carried segments: covered values may come from either (path prompt|context).
+func coveredAcrossSegments(findings []privacy.Finding) bool {
+	if len(findings) == 0 {
+		return false
+	}
+	for _, f := range findings {
+		if f.Path != "prompt" && f.Path != "context" {
+			return false
+		}
+		if f.Category != "personal_data" && f.Category != "financial" {
+			return false
+		}
+	}
+	digests, all := findingDigests(findings)
+	if !all {
+		return false
+	}
+	acks.mu.Lock()
+	defer acks.mu.Unlock()
+	for _, d := range digests {
+		if !acks.covered[d] {
 			return false
 		}
 	}
@@ -76,6 +106,19 @@ func applyOwnerContent(req Request, mode privacy.Mode, res Result) Result {
 	d.Authorship = string(author)
 	res.Decision = d
 	if req.Unattended || AgentProcess() || res.Scan.RestrictedContext {
+		return res
+	}
+	// A value the owner already acknowledged this session is covered, whoever
+	// composed the text now (carried context included), so a moved or resent
+	// finding does not prompt twice.
+	if coveredFindings(res.Scan.Findings) || coveredAcrossSegments(res.Scan.Findings) {
+		d.Decision = privacy.DecisionAllow
+		d.Labelled = true
+		d.RuleID = RowCoveredValue
+		d.RuleSource = SourceDefault
+		d.Reason = "personal data already acknowledged this session; labelled, not blocked"
+		res.Categories = findingKinds(res.Scan.Findings)
+		res.Decision = d
 		return res
 	}
 	if !softFindings(res.Scan.Findings) || !author.owner() || mode != privacy.ModeStandard {

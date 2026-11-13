@@ -61,6 +61,9 @@ public sealed record ChatEvent
     [JsonPropertyName("privacy_label")]
     public ChatPrivacyLabel? PrivacyLabel { get; init; }
 
+    [JsonPropertyName("privacy_ack")]
+    public ChatPrivacyAck? PrivacyAck { get; init; }
+
     [JsonPropertyName("confirm_id")]
     public string? ConfirmId { get; init; }
 
@@ -264,6 +267,15 @@ public sealed record ChatPrivacyIssue
 
     [JsonPropertyName("audit_failed")]
     public bool AuditFailed { get; init; }
+
+    [JsonPropertyName("occurrence_id")]
+    public string? OccurrenceId { get; init; }
+
+    [JsonPropertyName("ackable")]
+    public bool? Ackable { get; init; }
+
+    [JsonPropertyName("categories")]
+    public List<string>? Categories { get; init; }
 }
 
 public sealed record Item
@@ -345,6 +357,18 @@ public sealed record ChatPrivacyLabel
 
     [JsonPropertyName("covered")]
     public bool? Covered { get; init; }
+}
+
+public sealed record ChatPrivacyAck
+{
+    [JsonPropertyName("occurrence_id")]
+    public string OccurrenceId { get; init; } = "";
+
+    [JsonPropertyName("accepted")]
+    public bool Accepted { get; init; }
+
+    [JsonPropertyName("reason")]
+    public string? Reason { get; init; }
 }
 
 public sealed record Request

@@ -418,10 +418,22 @@
     },
     "privacy": {
       "properties": {
+        "ackable": {
+          "type": "boolean"
+        },
         "audit_failed": {
           "type": "boolean"
         },
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "kind": {
+          "type": "string"
+        },
+        "occurrence_id": {
           "type": "string"
         },
         "phase": {
@@ -432,6 +444,24 @@
         "audit_failed",
         "kind",
         "phase"
+      ],
+      "type": "object"
+    },
+    "privacy_ack": {
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        },
+        "occurrence_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "accepted",
+        "occurrence_id"
       ],
       "type": "object"
     },

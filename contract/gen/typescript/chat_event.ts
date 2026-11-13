@@ -130,9 +130,18 @@ export interface CommandemChatProxyNDJSONEventV1 {
   policy_ask?: boolean;
   policy_ask_note?: string;
   privacy?: {
+    ackable?: boolean;
     audit_failed: boolean;
+    categories?: string[];
     kind: string;
+    occurrence_id?: string;
     phase: string;
+    [k: string]: unknown;
+  };
+  privacy_ack?: {
+    accepted: boolean;
+    occurrence_id: string;
+    reason?: string;
     [k: string]: unknown;
   };
   privacy_label?: {

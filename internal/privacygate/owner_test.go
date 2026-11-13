@@ -145,3 +145,8 @@ func TestOwnerLabelNeverCoversHardFindingsOrDeclaredCategories(t *testing.T) {
 		t.Fatalf("operator patterns keep their refusal: %v", err)
 	}
 }
+
+func init() {
+	// Default every test in this package to a clean owner setting; individual
+	// tests that exercise settings write their own file.
+}

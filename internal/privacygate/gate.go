@@ -77,6 +77,12 @@ type Result struct {
 type Refusal struct {
 	Result      Result
 	AckRequired bool
+	// OccurrenceID names this refused decision for a protocol acknowledgement
+	// (privacy_ack); Ackable is false for a block or an owner rule of "block".
+	// Categories are finding kinds, never values.
+	OccurrenceID string
+	Ackable      bool
+	Categories   []string
 }
 
 func (e *Refusal) Error() string {
@@ -158,7 +164,15 @@ func Check(req Request) (Result, error) {
 	// Determine admission before audit work can fail, but still require that
 	// audit to complete. A recording failure must not erase a known refusal or
 	// authorize an otherwise allowed request.
-	refusal := decisionRefusal(req, result)
+	ackScope := ""
+	if result.Decision.Decision == privacy.DecisionRequireAck && !req.Unattended && !AgentProcess() {
+		if req.Acknowledged {
+			ackScope = "process"
+		} else if consumeToken(result) {
+			ackScope = "turn"
+		}
+	}
+	refusal := decisionRefusal(req, result, ackScope != "")
 	digests, err := privacyreceipt.DigestFindings(result.Scan.Findings)
 	if err != nil {
 		return result, &auditFailure{refusal: refusal, stage: auditDigest, cause: err}
@@ -201,7 +215,8 @@ func Check(req Request) (Result, error) {
 		FindingCounts:    result.Scan.Counts,
 		FindingDigests:   digests,
 		Restricted:       result.Scan.RestrictedContext,
-		Acknowledged:     req.Acknowledged && !req.Unattended && !AgentProcess(),
+		Acknowledged:     ackScope != "",
+		AckScope:         ackScope,
 		Unattended:       req.Unattended,
 		Unknowns:         unknowns,
 		RuleID:           decision.RuleID,
@@ -216,7 +231,7 @@ func Check(req Request) (Result, error) {
 
 // Return an error interface explicitly so an admitted request cannot become a
 // nonnil interface containing a nil *Refusal.
-func decisionRefusal(req Request, result Result) error {
+func decisionRefusal(req Request, result Result, acknowledged bool) error {
 	switch result.Decision.Decision {
 	case privacy.DecisionAllow:
 		return nil
@@ -225,10 +240,19 @@ func decisionRefusal(req Request, result Result) error {
 		// acknowledgement is honored only on an interactive launch.
 		// A process inside an agent run or plugin is not a human either: its
 		// --privacy-ack flag or env is ignored (it used to be honored).
-		if !req.Unattended && !AgentProcess() && req.Acknowledged {
+		if !req.Unattended && !AgentProcess() && acknowledged {
 			return nil
 		}
-		return &Refusal{Result: result, AckRequired: !req.Unattended}
+		r := &Refusal{Result: result, AckRequired: !req.Unattended}
+		if !req.Unattended && !AgentProcess() {
+			r.Categories = findingKinds(result.Scan.Findings)
+			r.Ackable = result.Decision.RuleID != RowOwnerBlock
+			r.OccurrenceID = registerOccurrence(result, r.Ackable)
+			if r.OccurrenceID == "" {
+				r.Ackable = false
+			}
+		}
+		return r
 	default:
 		return &Refusal{Result: result}
 	}

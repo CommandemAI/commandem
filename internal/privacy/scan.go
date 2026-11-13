@@ -3,6 +3,10 @@ package privacy
 import (
 	"bufio"
 	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"io/fs"
 	"os"
@@ -26,6 +30,43 @@ type Finding struct {
 	Severity string `json:"severity"`
 	Path     string `json:"path,omitempty"`
 	Line     int    `json:"line,omitempty"`
+	// MatchDigest identifies the matched VALUE (not its place) for the
+	// acknowledgement memory: a salted, process-local digest, never serialized,
+	// never persisted, never emitted. Empty for kinds that must never be
+	// coverable (credentials, configured patterns).
+	MatchDigest string `json:"-"`
+}
+
+// matchSalt is random per process, so a MatchDigest is meaningless outside the
+// process that computed it and cannot be joined across machines or restarts.
+var matchSalt = func() []byte {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic("privacy: no entropy for match digest salt")
+	}
+	return b
+}()
+
+func matchDigest(kind, normalized string) string {
+	mac := hmac.New(sha256.New, matchSalt)
+	_, _ = mac.Write([]byte(kind + "\x00" + normalized))
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// matchDigests keeps one finding per kind and line (the existing contract) while
+// remembering every distinct value on that line: a sorted, comma-joined list.
+func matchDigests(kind string, values []string) string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		d := matchDigest(kind, v)
+		if !seen[d] {
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
 }
 
 type ScanResult struct {
@@ -352,28 +393,37 @@ func scanText(result *ScanResult, text, path string, patterns []*regexp.Regexp) 
 		value := scanner.Text()
 		// An exempt first candidate must not hide a later finding. Keep the
 		// existing one-finding-per-kind/line contract when several match.
+		var emails []string
 		for _, candidate := range emailPattern.FindAllString(value, -1) {
 			if !nonPersonalEmail(candidate) {
-				addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line})
-				break
+				emails = append(emails, strings.ToLower(candidate))
 			}
 		}
-		if ssnPattern.MatchString(value) {
-			addFinding(result, Finding{Category: "personal_data", Kind: "us_ssn", Severity: "high", Path: path, Line: line})
+		if len(emails) > 0 {
+			addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line,
+				MatchDigest: matchDigests("email_address", emails)})
+		}
+		if ms := ssnPattern.FindAllString(value, -1); len(ms) > 0 {
+			addFinding(result, Finding{Category: "personal_data", Kind: "us_ssn", Severity: "high", Path: path, Line: line,
+				MatchDigest: matchDigests("us_ssn", ms)})
 		}
 		cardCandidates := cardPattern.FindAllStringIndex(value, -1)
 		var urlIdentifiers []urlIdentifierRange
 		if len(cardCandidates) > 0 {
 			urlIdentifiers = opaqueURLIdentifierRanges(value)
 		}
+		var cards []string
 		for _, candidate := range cardCandidates {
 			if inOpaqueURLIdentifier(candidate[0], candidate[1], urlIdentifiers) {
 				continue
 			}
 			if validLuhn(value[candidate[0]:candidate[1]]) {
-				addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line})
-				break
+				cards = append(cards, digitsOnly(value[candidate[0]:candidate[1]]))
 			}
+		}
+		if len(cards) > 0 {
+			addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line,
+				MatchDigest: matchDigests("payment_card", cards)})
 		}
 		for _, pattern := range patterns {
 			if pattern.MatchString(value) {
@@ -455,4 +505,14 @@ func compactStrings(values []string) []string {
 		}
 	}
 	return out
+}
+
+func digitsOnly(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

@@ -12,6 +12,7 @@ import (
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 type privacyCLIResult struct {
@@ -28,6 +29,47 @@ type privacyCLIResult struct {
 	PrivacyMode   string                          `json:"privacy_mode,omitempty"`
 	Retention     *incognito.Support              `json:"retention,omitempty"`
 	Unknowns      []string                        `json:"unknowns,omitempty"`
+	// Effective states what the gate will do, and why (additive; `show` only).
+	Effective *privacyEffective `json:"effective,omitempty"`
+}
+
+type privacyRuleLine struct {
+	Rule   string `json:"rule"`
+	Source string `json:"source,omitempty"`
+	Why    string `json:"why"`
+}
+
+type privacyEffective struct {
+	OwnerMessages   privacyRuleLine `json:"owner_messages"`
+	InsertedContent privacyRuleLine `json:"inserted_content"`
+	NonOwnerContent privacyRuleLine `json:"non_owner_content"`
+	UnattendedRuns  privacyRuleLine `json:"unattended_runs"`
+	Credentials     privacyRuleLine `json:"credentials"`
+	NotCovered      string          `json:"not_covered"`
+}
+
+func effectivePrivacy(project string, policy privacydata.ProjectPolicy) *privacyEffective {
+	rule, source := support.ReadOwnerMessagesRule(project)
+	why := map[string]string{
+		privacygate.SourceDefault: "built-in default; no setting",
+		privacygate.SourceGlobal:  "global setting privacy_owner_messages",
+		privacygate.SourceProject: "this project's setting (commandem prefs privacy_owner_messages <value> <project>)",
+	}[source]
+	e := &privacyEffective{
+		OwnerMessages:   privacyRuleLine{Rule: rule, Source: source, Why: why},
+		InsertedContent: privacyRuleLine{Rule: rule, Source: source, Why: "text something else placed in the composer that you sent counts as yours, labelled 'includes inserted content'"},
+		NonOwnerContent: privacyRuleLine{Rule: "ask", Why: "relayed, automatic and unknown-authorship text is refused until you acknowledge it once; never labelled away"},
+		UnattendedRuns:  privacyRuleLine{Rule: "refuse", Why: "no one to ask; no setting, ack or authorship claim changes it"},
+		Credentials:     privacyRuleLine{Rule: "refuse", Why: "credential-like material is always blocked"},
+		NotCovered:      "files an agent reads after launch and where it sends them; see autopilot --sandbox and the egress allow-list",
+	}
+	switch c := policy.EffectiveClassification(); {
+	case c == privacydata.ClassificationConfidential || c == privacydata.ClassificationRestricted:
+		e.OwnerMessages.Why += "; this project is " + string(c) + ", where findings follow the provider posture rule instead"
+	case len(policy.Categories) > 0:
+		e.OwnerMessages.Why += "; declared data categories still require acknowledgement"
+	}
+	return e
 }
 
 func cmdPrivacy(cmd *cobra.Command, args []string) int {
@@ -55,6 +97,7 @@ func cmdPrivacy(cmd *cobra.Command, args []string) int {
 	result := privacyCLIResult{SchemaVersion: 1, Project: cfg.Name, Policy: cfg.Privacy}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if mode == "show" {
+		result.Effective = effectivePrivacy(cfg.Name, cfg.Privacy)
 		return printPrivacyResult(result, jsonOut)
 	}
 	agent, _ := cmd.Flags().GetString("agent")
@@ -160,6 +203,15 @@ func printPrivacyResult(result privacyCLIResult, jsonOut bool) int {
 	}
 	if len(policy.Categories) > 0 {
 		fmt.Printf("  categories      %s\n", strings.Join(policy.Categories, ", "))
+	}
+	if e := result.Effective; e != nil {
+		fmt.Println("\nEffective rule")
+		fmt.Printf("  Owner-written messages  %-8s (%s)\n", e.OwnerMessages.Rule, e.OwnerMessages.Why)
+		fmt.Printf("  Inserted or relayed     %-8s (%s)\n", e.InsertedContent.Rule, e.InsertedContent.Why)
+		fmt.Printf("  Other-authored text     %-8s (%s)\n", e.NonOwnerContent.Rule, e.NonOwnerContent.Why)
+		fmt.Printf("  Unattended runs         %-8s (%s)\n", e.UnattendedRuns.Rule, e.UnattendedRuns.Why)
+		fmt.Printf("  Credentials             %-8s (%s)\n", e.Credentials.Rule, e.Credentials.Why)
+		fmt.Printf("  Not covered             %s\n", e.NotCovered)
 	}
 	if result.Scan != nil {
 		fmt.Printf("\nLocal scan · %d files · %d findings", result.Scan.FilesScanned, len(result.Scan.Findings))
