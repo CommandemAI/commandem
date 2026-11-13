@@ -156,6 +156,11 @@ func streamIdleTimeout() time.Duration {
 	return 5 * time.Minute
 }
 
+// maxCallsPerMessage bounds how many tool calls one assistant message may run.
+// A model that floods a message gets the first calls executed and a named
+// refusal for the rest.
+const maxCallsPerMessage = 16
+
 // generatedSessionID is the shape NewSessionID produces. Only an id of this
 // shape may resume with no file (see RunTurnEvents); an arbitrary id that does
 // not exist is still refused.
@@ -766,10 +771,19 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			toolMsgs = append(toolMsgs, oaToolCall{ID: item.call.ID, Type: "function", Function: oaFunctionCall{Name: item.call.Name, Arguments: item.call.Arguments}})
 		}
 		msgs = append(msgs, oaMsg{Role: "assistant", Content: roundText.String(), ToolCalls: toolMsgs})
+		executed := 0
 		for _, item := range ordered {
 			call := item.call
 			emit(Event{Event: "tool", Tool: call.Name, ToolID: call.ID, ToolInput: call.Arguments})
-			result := opts.HandleTool(ctx, call)
+			var result ToolResult
+			if executed >= maxCallsPerMessage {
+				// Every call still gets an answer (the provider API requires one per
+				// call id), but past the cap it is a named refusal, not an execution.
+				result = ToolResult{Text: fmt.Sprintf("Too many tool calls in one message (limit %d): this call was not run. Send at most %d calls per message.", maxCallsPerMessage, maxCallsPerMessage), IsError: true}
+			} else {
+				executed++
+				result = opts.HandleTool(ctx, call)
+			}
 			if strings.TrimSpace(result.Text) == "" {
 				result.Text = "Tool returned no output."
 			}
