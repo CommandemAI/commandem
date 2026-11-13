@@ -37,10 +37,10 @@ final class CleanChatTargetTests: XCTestCase {
             XCTAssertTrue(ComposerProviderPill.visibleLabel(agent: "claude", model: "opus",
                 effort: "xhigh", compact: compact).hasSuffix(" · Extra high"), "FULL_REASONING_EXPECTATION")
             XCTAssertTrue(ComposerProviderPill.visibleLabel(agent: "codex", model: "default",
-                effort: "default", compact: compact).hasSuffix(" · Provider default"), "FULL_REASONING_EXPECTATION")
+                effort: "default", compact: compact).hasSuffix(" · Default reasoning"), "FULL_REASONING_EXPECTATION")
             let unsupported = ComposerProviderPill.visibleLabel(agent: "gemini", model: "default",
                                                                  effort: "high", compact: compact)
-            XCTAssertEqual(unsupported, "Gemini Default", "do not invent a provider control")
+            XCTAssertEqual(unsupported, "Gemini Default model", "do not invent a provider control")
         }
     }
 
