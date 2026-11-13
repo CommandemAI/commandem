@@ -581,6 +581,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			}
 		}
 
+		if ierr := w.CheckIntegrity(); ierr != nil {
+			out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", w.Dir, ierr)
+		}
 		branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, cfg.CheckCommand)
 		res := orchestrate.SubResult{
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD, VerifyFails: out.VerifyFails,
@@ -1567,6 +1570,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				}
 			}
 
+			if ierr := w.CheckIntegrity(); ierr != nil {
+				out.Reason, out.Err = "error", fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", w.Dir, ierr)
+			}
 			branch, stat, note, graded, gradeDetail := commitWorktreeQuiet(w, &wtMu, p.CheckCommand)
 			res := orchestrate.SubResult{
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD, VerifyFails: out.VerifyFails,
