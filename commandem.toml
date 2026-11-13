@@ -27182,4 +27182,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Stop the announce history prune burning a core; make the render log trustworthy"
   status = "now"
   issue = 0
+
+[[mission]]
+  id = "m-095b4b03"
+  title = "Architecture stage 0: stop the bleeding"
+  status = "now"
+  note = "Trigger: red-team review 2026-11-12, owner accepted all eight recommendations. Stage 0: survive a bad manifest, backup excludes, prune health/state growth, manifest schema_version, commit design docs."
+  issue = 0
 # <<< commandem roadmap <<<
