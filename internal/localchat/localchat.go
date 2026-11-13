@@ -822,7 +822,8 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 						switch {
 						case part.ID != "" && call.ID != "" && part.ID != call.ID:
 							known = false // a different call id on a reused index
-						case part.Function.Name != "" && call.Name != "" && call.Arguments != "" && json.Valid([]byte(call.Arguments)):
+						case part.ID == "" && part.Function.Name != "" && call.Name != "" && call.Arguments != "" && json.Valid([]byte(call.Arguments)):
+							// (only without an id: a chunk repeating the SAME id is the same call)
 							known = false // a new name after complete arguments
 						}
 					}
