@@ -1,0 +1,236 @@
+package runcapture
+
+import (
+	"context"
+	"github.com/Scarcrux/commandem/internal/gitbin"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Fidelity: the capture must produce what the owner's own `git add -A && git
+// commit` would have produced in that worktree, or refuse; never silently
+// differ. These tests are built from the batch-20 re-check probes.
+
+const upper = "tr a-z A-Z"
+const lower = "tr A-Z a-z"
+
+// cryptRepo prepares a repo whose OWN config (not the global one) defines a
+// git-crypt-shaped clean/smudge pair: base blobs hold the "encrypted" (upper
+// case) form, worktrees hold plaintext (lower case).
+func cryptRepo(t *testing.T, name string) *fx {
+	t.Helper()
+	return newFx(t, func(repo string) {
+		g(t, repo, "config", "filter."+name+".clean", upper)
+		g(t, repo, "config", "filter."+name+".smudge", lower)
+		g(t, repo, "config", "filter."+name+".required", "true")
+		_ = os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.sec filter="+name+"\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(repo, "secret.sec"), []byte("secret plaintext\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(repo, "touched.sec"), []byte("old\n"), 0o644)
+		g(t, repo, "add", "-A")
+	})
+}
+
+func testLocalFilter(t *testing.T, name string) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f := cryptRepo(t, name)
+	baseSecret := g(t, f.repo, "rev-parse", f.base+":secret.sec")
+	if got := g(t, f.repo, "show", f.base+":secret.sec"); got != "SECRET PLAINTEXT" {
+		t.Fatalf("fixture: the base blob must be the filtered form, got %q", got)
+	}
+	f.write(t, "touched.sec", "new content\n")
+	f.write(t, "plain.txt", "plain\n")
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatalf("capture: %v", err)
+	}
+	if got := g(t, f.repo, "rev-parse", res.Tip+":secret.sec"); got != baseSecret {
+		t.Fatalf("an UNTOUCHED filtered file must keep its base blob; it became %q (plaintext: %q)", got, g(t, f.repo, "show", res.Tip+":secret.sec"))
+	}
+	if got := g(t, f.repo, "show", res.Tip+":touched.sec"); got != "NEW CONTENT" {
+		t.Fatalf("a touched filtered file must be cleaned by the owner's driver, got %q", got)
+	}
+	if got := g(t, f.repo, "show", res.Tip+":plain.txt"); got != "plain" {
+		t.Fatalf("plain.txt = %q", got)
+	}
+}
+
+func TestFidelityRepoLocalCleanFilterKeepsUntouchedBlobAndCleansTouched(t *testing.T) {
+	testLocalFilter(t, "crypt")
+}
+
+// `git lfs install --local` writes filter.lfs.* into the repository's own config.
+func TestFidelityLfsInstalledLocallyIsHonoured(t *testing.T) { testLocalFilter(t, "lfs") }
+
+func TestFidelityFilterAttributeWithNoDriverRefusesTheCapture(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f := newFx(t, func(repo string) {
+		_ = os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.bin filter=ghostfilter\n"), 0o644)
+		g(t, repo, "add", ".gitattributes")
+	})
+	f.write(t, "x.bin", "payload\n")
+	before := f.ref(t)
+	_, err := Capture(context.Background(), f.in)
+	if err == nil || !strings.Contains(err.Error(), "ghostfilter") {
+		t.Fatalf("a filter attribute with no trusted driver must refuse the capture, naming the filter; got %v", err)
+	}
+	if f.ref(t) != before {
+		t.Fatal("a refused capture moved the branch")
+	}
+}
+
+// A filter defined ONLY by a file the run can write (its own worktree's config
+// or a nested repository) is never an owner-trusted driver.
+func TestFidelityFilterDefinedOnlyInTheRunTreeIsNotTrusted(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f := newFx(t, nil)
+	f.write(t, ".gitattributes", "*.bin filter=planted\n")
+	f.write(t, "x.bin", "payload\n")
+	gd := g(t, f.tree, "rev-parse", "--absolute-git-dir")
+	_ = os.WriteFile(filepath.Join(gd, "config.worktree"), []byte("[filter \"planted\"]\n\tclean = cat\n"), 0o644)
+	_, err := Capture(context.Background(), f.in)
+	if err == nil || !strings.Contains(err.Error(), "planted") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestFidelityOwnerIgnoresAreHonoured(t *testing.T) {
+	need(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	_ = os.WriteFile(filepath.Join(home, ".gitignore_global"), []byte(".DS_Store\n*.globalignored\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[core]\n\texcludesFile = ~/.gitignore_global\n"), 0o644)
+	f := newFx(t, nil)
+	_ = os.WriteFile(filepath.Join(f.repo, ".git", "info", "exclude"), []byte("*.infoexcluded\n"), 0o644)
+	f.write(t, "keep.txt", "k\n")
+	f.write(t, ".DS_Store", "x")
+	f.write(t, "n.globalignored", "x")
+	f.write(t, "n.infoexcluded", "x")
+	f.write(t, "sub/.DS_Store", "x")
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip)
+	for _, bad := range []string{".DS_Store", "globalignored", "infoexcluded"} {
+		if strings.Contains(ls, bad) {
+			t.Fatalf("%s is ignored by the owner and must not be captured:\n%s", bad, ls)
+		}
+	}
+	if !strings.Contains(ls, "keep.txt") {
+		t.Fatalf("keep.txt missing:\n%s", ls)
+	}
+}
+
+func TestFidelityCaseOnlyRenameDoesNotFailTheCapture(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f := newFx(t, nil)
+	if err := os.Rename(filepath.Join(f.tree, "a.txt"), filepath.Join(f.tree, "A.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.tree, "a.txt")); err != nil {
+		t.Skip("this filesystem is case-sensitive; a case-only rename is an ordinary rename here")
+	}
+	f.write(t, "b.txt", "other work\n")
+	if _, err := Capture(context.Background(), f.in); err != nil {
+		t.Fatalf("a case-only rename must not fail the capture: %v", err)
+	}
+}
+
+// --- submodules ---
+
+func submoduleFx(t *testing.T) (f *fx, libsrc string) {
+	t.Helper()
+	libsrc, _ = filepath.EvalSymlinks(t.TempDir())
+	g(t, libsrc, "init", "-q")
+	_ = os.WriteFile(filepath.Join(libsrc, "l"), []byte("l\n"), 0o644)
+	g(t, libsrc, "add", "l")
+	g(t, libsrc, "commit", "-qm", "lib")
+	libsha := g(t, libsrc, "rev-parse", "HEAD")
+	f = newFx(t, func(repo string) {
+		g(t, repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", libsrc, "vend")
+		g(t, repo, "update-index", "--add", "--cacheinfo", "160000,"+sha1hex("unpopulated")+",unpop")
+	})
+	// vend is POPULATED in the run's worktree; unpop never is.
+	lib := filepath.Join(f.tree, "vend")
+	_ = os.MkdirAll(lib, 0o755)
+	g(t, lib, "init", "-q", ".")
+	g(t, lib, "fetch", "-q", libsrc, "HEAD")
+	g(t, lib, "reset", "-q", "--hard", libsha)
+	return f, libsrc
+}
+
+func TestFidelityUntouchedSubmodulesAreCarriedSilently(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f, _ := submoduleFx(t)
+	f.write(t, "ok.txt", "ordinary edit\n")
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Skipped) != 0 {
+		t.Fatalf("an untouched populated and an unpopulated submodule must not be reported: %+v", res.Skipped)
+	}
+	if !res.Changed || g(t, f.repo, "ls-tree", res.Tip, "vend") != g(t, f.repo, "ls-tree", f.base, "vend") ||
+		!strings.Contains(g(t, f.repo, "ls-tree", res.Tip, "unpop"), sha1hex("unpopulated")) {
+		t.Fatalf("the gitlinks must be carried over from the base: %+v\nbase: %s\ntip: %s", res, g(t, f.repo, "ls-tree", f.base), g(t, f.repo, "ls-tree", res.Tip))
+	}
+}
+
+func TestFidelityEditInsideASubmoduleIsRecorded(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	f, _ := submoduleFx(t)
+	_ = os.WriteFile(filepath.Join(f.tree, "vend", "l"), []byte("edited inside\n"), 0o644)
+	res, err := Capture(context.Background(), f.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Skipped) != 1 || res.Skipped[0].Path != "vend" {
+		t.Fatalf("an edit inside the submodule must be recorded as not captured: %+v", res.Skipped)
+	}
+	// and a commit inside it (its HEAD moved)
+	f2, _ := submoduleFx(t)
+	_ = os.WriteFile(filepath.Join(f2.tree, "vend", "l"), []byte("committed inside\n"), 0o644)
+	g(t, filepath.Join(f2.tree, "vend"), "commit", "-qam", "inside")
+	res2, err := Capture(context.Background(), f2.in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res2.Skipped) != 1 || res2.Skipped[0].Path != "vend" {
+		t.Fatalf("a moved submodule HEAD must be recorded: %+v", res2.Skipped)
+	}
+}
+
+// --- survivors ---
+
+// Audit E: a process that starts its OWN SESSION is not in the step's process
+// group, so killing the group does not reach it. It must still not be able to
+// add a file to the tip: the tip is verified against the index the trusted side
+// copied out when the add step exited.
+func TestFidelityASetsidSurvivorCannotAddAFileToTheTip(t *testing.T) {
+	need(t)
+	t.Setenv("HOME", t.TempDir())
+	bin, _ := gitbin.Path()
+	script := `#!/bin/sh
+S="$TMPDIR/.."
+/usr/bin/perl -MPOSIX -e 'fork and exit; POSIX::setsid(); open(STDIN,"</dev/null");open(STDOUT,">/dev/null");open(STDERR,">/dev/null"); my $S=$ARGV[0]; $ENV{GIT_DIR}="$S/git"; $ENV{GIT_INDEX_FILE}="$S/index"; delete $ENV{GIT_WORK_TREE}; delete $ENV{GIT_PREFIX}; my $b=` + "`echo stolen | GITBIN hash-object -w --stdin`" + `; chomp $b; for(1..3000){ last unless -e "$S/index.lock"; select(undef,undef,undef,0.002);} system("GITBIN","update-index","--add","--cacheinfo","100644,$b,STOLEN.txt"); sleep 20; # FIDELITYSURVIVOR' "$S" </dev/null >/dev/null 2>&1
+cat
+`
+	script = strings.ReplaceAll(script, "GITBIN", bin)
+	f, _ := auditHostile(t, script)
+	defer func() { _ = exec.Command("pkill", "-f", "FIDELITYSURVIVOR").Run() }()
+	res, err := Capture(context.Background(), f.in)
+	if err == nil {
+		if ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip); strings.Contains(ls, "STOLEN.txt") {
+			t.Fatalf("a setsid process the run left behind added STOLEN.txt to the tip:\n%s", ls)
+		}
+	}
+}

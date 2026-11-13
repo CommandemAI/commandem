@@ -22,6 +22,8 @@ type trusted struct {
 	// objDir, when set, is GIT_OBJECT_DIRECTORY (the quarantine) with the
 	// primary's objects as the alternate: new objects land only there.
 	objDir string
+	// index, when set, is GIT_INDEX_FILE (a snapshot to read, never the live one).
+	index string
 }
 
 func newTrusted(a Anchor) (*trusted, error) {
@@ -46,6 +48,9 @@ func (t *trusted) env() []string {
 	}
 	if t.objDir != "" {
 		env = append(env, "GIT_OBJECT_DIRECTORY="+t.objDir, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+t.common+"/objects")
+	}
+	if t.index != "" {
+		env = append(env, "GIT_INDEX_FILE="+t.index)
 	}
 	return env
 }
