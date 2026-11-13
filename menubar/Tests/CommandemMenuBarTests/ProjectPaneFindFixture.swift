@@ -19,9 +19,11 @@ class ProjectPaneFindFixture: XCTestCase {
     private var chats: [CommandemChat] = []
     private var isolationSuiteName: String!
     private var isolationDefaults: UserDefaults!
+    private var registryOwnership: ChatRegistryFixtureOwnership?
 
     override func setUp() {
         super.setUp()
+        registryOwnership = ChatRegistryFixtureOwnership(owner: name)
         isolationSuiteName = "commandem-project-pane-find-test-\(UUID().uuidString)"
         isolationDefaults = ScratchDefaults(suiteName: isolationSuiteName)
         TestPrefsOverride.active = isolationDefaults
@@ -29,6 +31,8 @@ class ProjectPaneFindFixture: XCTestCase {
 
     override func tearDown() {
         closeOwnedWindowsAndChats()
+        registryOwnership?.assertReleased()
+        registryOwnership = nil
         for root in roots { try? FileManager.default.removeItem(at: root) }
         windows = []; roots = []; projects = []
         TestPrefsOverride.active = nil
@@ -124,6 +128,7 @@ class ProjectPaneFindFixture: XCTestCase {
         let state = ChatRegistry.shared.viewState(for: name, secondary: secondary)
         state.tab = tab
         let chat = ChatRegistry.shared.chat(project: name, key: key, agent: state.chatAgent)
+        registryOwnership?.record(chat)
         chats.append(chat)
         let view = ProjectDetailView(project: project, model: model, chat: chat,
             state: state, chatRegistry: ChatRegistry.shared, secondaryChat: secondary,

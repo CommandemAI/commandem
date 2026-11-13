@@ -7540,7 +7540,42 @@ final class ChatRegistry: ObservableObject {
     // App-lifetime singleton so app-termination (AppDelegate) can
     // stopAll() — otherwise a quit with the window open orphaned the
     // claude processes (they only died indirectly via pipe EOF).
+    #if DEBUG
+    private static let processRegistry = ChatRegistry()
+    private static var isolatedRegistryForTesting: ChatRegistry?
+    static var shared: ChatRegistry { isolatedRegistryForTesting ?? processRegistry }
+
+    /// The real relaunch entry and census use `.shared`; a fixture owns that registry for its entire
+    /// async lifetime, then restores the previous registry and its exact inventory/cohorts untouched.
+    static func withIsolatedRegistryForTesting<Result>(
+        _ body: @MainActor (ChatRegistry) async throws -> Result
+    ) async throws -> Result {
+        guard isolatedRegistryForTesting == nil else {
+            throw NSError(domain: "ChatRegistryFixture", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "A registry fixture already owns this worker."])
+        }
+        // Force the ordinary lazy registry to publish its initial membership BEFORE the snapshot.
+        // Otherwise a first isolated scope could restore an inventory that lazy init later clears.
+        _ = processRegistry
+        return try await RelaunchChatInventory.withRestoredStateForTesting {
+            let previousRecovery = LiveChatRelaunchRecovery.active
+            LiveChatRelaunchRecovery.active = nil
+            let owned = ChatRegistry()
+            isolatedRegistryForTesting = owned
+            defer {
+                // Only the owned registry is retired. Never stop or forget the surrounding worker's
+                // intentionally retained application controllers.
+                owned.forceFinishQuit()
+                owned.stopAll()
+                isolatedRegistryForTesting = nil
+                LiveChatRelaunchRecovery.active = previousRecovery
+            }
+            return try await body(owned)
+        }
+    }
+    #else
     static let shared = ChatRegistry()
+    #endif
     private init() { RelaunchChatInventory.publish([]) }
 
     private var chats: [String: CommandemChat] = [:] {

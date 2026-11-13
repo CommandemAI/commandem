@@ -12,10 +12,40 @@ enum RelaunchChatInventory {
     }
     static func idleBaseline(chatID: String) -> RelaunchIdleBaseline.Baseline? { store.idleBaseline(chatID: chatID) }
 
+    #if DEBUG
+    static func snapshotForTesting() -> Store.SnapshotForTesting { store.snapshotForTesting() }
+
+    /// A registry fixture must not prune the surrounding worker's saved idle cohorts. Publication of
+    /// only its new membership would otherwise destroy those baselines even after rows were restored.
+    @MainActor static func withRestoredStateForTesting<Result>(
+        _ body: @MainActor () async throws -> Result
+    ) async rethrows -> Result {
+        let previous = store.snapshotForTesting()
+        defer { store.restoreForTesting(previous) }
+        return try await body()
+    }
+    #endif
+
     final class Store: @unchecked Sendable {
         private let lock = NSLock()
         private var rows: [String: RelaunchGuardChat]?
         private var idleBaselines: [String: RelaunchIdleBaseline.Baseline] = [:]
+
+        #if DEBUG
+        struct SnapshotForTesting: Equatable {
+            fileprivate let rows: [String: RelaunchGuardChat]?
+            fileprivate let idleBaselines: [String: RelaunchIdleBaseline.Baseline]
+        }
+        func snapshotForTesting() -> SnapshotForTesting {
+            lock.lock(); defer { lock.unlock() }
+            return .init(rows: rows, idleBaselines: idleBaselines)
+        }
+        func restoreForTesting(_ snapshot: SnapshotForTesting) {
+            lock.lock(); defer { lock.unlock() }
+            rows = snapshot.rows
+            idleBaselines = snapshot.idleBaselines
+        }
+        #endif
 
         private func contentFree(_ chat: RelaunchGuardChat) -> RelaunchGuardChat {
             .init(id: chat.id, label: "", agent: chat.agent, busy: chat.busy,

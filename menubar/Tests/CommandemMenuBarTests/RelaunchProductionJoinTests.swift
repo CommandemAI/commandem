@@ -255,6 +255,12 @@ final class RelaunchProductionJoinTests: XCTestCase {
     }
 
     private func withFixture(_ body: (Fixture, CommandemChat) async throws -> Void) async throws {
+        try await ChatRegistry.withIsolatedRegistryForTesting { _ in
+            try await withOwnedFixture(body)
+        }
+    }
+
+    private func withOwnedFixture(_ body: (Fixture, CommandemChat) async throws -> Void) async throws {
         _ = NSApplication.shared
         let registry = ChatRegistry.shared.allChats()
         let progressIdle = !RelaunchProgress.shared.inProgress
