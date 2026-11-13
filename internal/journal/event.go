@@ -200,6 +200,13 @@ func (j *Journal) prepare(e Event) (Event, error) {
 	if json.Unmarshal(e.Payload, &body) != nil || body == nil {
 		return e, fmt.Errorf("%w: payload must be an object", ErrInvalidEvent)
 	}
+	if e.Type == OwnerSeen || e.Type == OwnerDismissed {
+		var err error
+		e.Payload, err = normalizeOwnerPayload(e.Payload)
+		if err != nil {
+			return e, err
+		}
+	}
 	if e.Type == CheckRunCompleted && len(e.Payload) > 48<<10 {
 		return e, fmt.Errorf("%w: verification payload exceeds 48 KiB", ErrInvalidEvent)
 	}
