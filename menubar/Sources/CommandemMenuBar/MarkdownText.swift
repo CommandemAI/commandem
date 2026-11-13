@@ -16,8 +16,8 @@ struct MarkdownText: View {
     /// other surface (Files viewer, roadmap docs) exactly as before.
     @Environment(\.transcriptLook) private var look
     let text: String
-    // Base directory for resolving relative/local image paths (the doc's
-    // own folder in the Files viewer). nil in chat (only remote images).
+    // Base directory a relative image path is resolved against (the doc's own
+    // folder in the Files viewer). nil in chat: relative to the media root.
     var baseURL: URL? = nil
     // Zoom factor for the heading ramp. Body text inherits the ambient font
     // (which the chat pane already scales with its zoom pref), but headings
@@ -1134,49 +1134,46 @@ private extension Array {
     }
 }
 
-// MarkdownImageView renders a markdown image: remote http(s) URLs via
-// AsyncImage, local/relative paths resolved against the doc's baseURL.
-// Falls back to the alt text (or src) if it can't load.
+// MarkdownImageView renders a Markdown image in a SwiftUI row (the chat's
+// live tail, a document preview). The owner rule is the settled transcript's
+// (TranscriptMedia): a remote URL is a link labelled with the alt text and is
+// NEVER fetched; a local file is shown only from inside the surface's media
+// root, as the shared bounded thumbnail; everything else keeps the text.
+// `body` touches no file: the path checks and the decode run in `.task`, off
+// the main thread. (Before 2026-11-13 this view fetched any http(s) URL with
+// AsyncImage as soon as the line appeared, and read any absolute path with
+// NSImage(contentsOfFile:) from `body`.)
 struct MarkdownImageView: View {
     let alt: String
     let src: String
     let baseURL: URL?
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
+    @State private var picture: NSImage?
 
     var body: some View {
-        Group {
-            if let url = remoteURL {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let img): img.resizable().scaledToFit()
-                    case .empty: ProgressView().controlSize(.small)
-                    default: fallback
-                    }
+        switch TranscriptMedia.rowPresentation(alt: alt, src: src, root: mediaRoot) {
+        case .link(let label, let url):
+            LinkOpenWebLink(url: url) { Text(label) }
+                .buttonStyle(.link)
+                .help(LinkOpen.shown(url))
+        case .text:
+            fallback
+        case .local:
+            Group {
+                if let picture {
+                    let box = TranscriptMedia.box(for: picture.size)
+                    Image(nsImage: picture).resizable().scaledToFit()
+                        .frame(width: box.width, height: box.height, alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
+                        .accessibilityLabel(alt.isEmpty ? "image" : alt)
+                } else {
+                    fallback
                 }
-            } else if let nsImage = localImage {
-                Image(nsImage: nsImage).resizable().scaledToFit()
-            } else {
-                fallback
+            }
+            .task(id: src + "\u{1}" + (mediaRoot ?? "")) {
+                picture = await TranscriptMedia.rowPicture(src: src, base: baseURL, root: mediaRoot)
             }
         }
-        .frame(maxWidth: 480, maxHeight: 360, alignment: .leading)
-        .accessibilityLabel(alt.isEmpty ? "image" : alt)
-    }
-
-    private var remoteURL: URL? {
-        guard src.hasPrefix("http://") || src.hasPrefix("https://") else { return nil }
-        return URL(string: src)
-    }
-
-    private var localImage: NSImage? {
-        let path: String
-        if src.hasPrefix("/") {
-            path = src
-        } else if let base = baseURL {
-            path = base.appendingPathComponent(src).path
-        } else {
-            return nil
-        }
-        return NSImage(contentsOfFile: path)
     }
 
     private var fallback: some View {

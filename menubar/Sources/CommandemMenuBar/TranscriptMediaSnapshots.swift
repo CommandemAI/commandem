@@ -5,7 +5,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // Snapshot cases for media in the settled transcript (TranscriptImage,
-// TranscriptMedia): a framed, captioned tool image and local Markdown images,
+// TranscriptMedia) and in the live tail rows below it: a framed, captioned
+// tool image and local Markdown images,
 // beside the references that must NOT render (a remote image is a link, a
 // data: URL and a path outside the project keep their text), for the default
 // look and the three review-11 looks, light and dark.
@@ -166,6 +167,7 @@ extension Snapshot {
 
                 ![Private notes](/etc/private-notes.png)
                 """),
+            msg("user", "And the recording?"),
             msg("assistant", """
                 I recorded the walkthrough. Double-click the poster to open it.
 
@@ -182,11 +184,22 @@ extension Snapshot {
                 [Hosted demo](https://example.com/videos/demo.mp4)
                 """),
         ]
-        // The six newest messages are live rows; these keep the media above in
-        // the settled document, which is what this case is about.
+        // The six newest messages are live SwiftUI rows, not the settled
+        // document. One of them holds media too, because the same rule must
+        // hold there: the local picture shows, the hosted one is a link.
+        // (Six short fillers here once kept all media in the document, which
+        // hid that the live rows fetched remote images.)
         messages += [
             msg("user", "Good. Keep the header colour."),
-            msg("assistant", "Kept. Nothing else in the header changed."),
+            msg("assistant", """
+                Kept. The header after the change:
+
+                ![Header after the change](docs/dashboard.png)
+
+                The hosted reference stays a link here too:
+
+                ![Design reference](https://example.com/design/reference.png)
+                """),
             msg("user", "And the bars?"),
             msg("assistant", "The bars use the same scale as before."),
             msg("user", "Ship it."),
