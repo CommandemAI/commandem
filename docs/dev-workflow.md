@@ -472,3 +472,13 @@ full Swift log: XCTest's "N failures (0 unexpected)" counts thrown exceptions
 only, so "0 unexpected" does NOT mean the failures are expected; exit 2 means
 at least one assertion failed (batch13: two real assertion failures in
 CursorImportReviewTests, not a harness fault).
+
+**Workbench commits are compile-only (owner decision 2026-11-12).** In a
+linked worktree (`git rev-parse --git-dir` differs from `--git-common-dir`)
+the hook runs only `swift build --build-tests` (through the build slot) and
+prints one line saying tests were skipped because this is a workbench; the
+primary checkout still runs the focused tests. The merge batch runs the
+preflight of the touched test classes and one clean full pass on the final
+tree. `COMMANDEM_COMMIT_TESTS=1` forces the focused tests in a workbench;
+`COMMANDEM_FULL_SWIFT_TEST=1` still forces the full suite. The hook prints
+`swift-test-focused: mode=compile-only|focused|full` on every run.
