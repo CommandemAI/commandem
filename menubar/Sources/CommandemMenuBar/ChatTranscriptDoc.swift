@@ -1434,7 +1434,7 @@ enum TranscriptDoc {
                                         range: NSRange(location: 0, length: max(0, attributed.length - 1)))
             }
             // Status words per CELL (Vivid only; whole-cell strict match).
-            if let pal, style.colour == .vivid, band?.alpha != 0.06 {
+            if let pal, style.colour == .vivid, band?.isHeader != true {
                 var offset = 0
                 for cell in fitted {
                     for run in StatusWords.runs(in: cell, context: .tableCell) {
@@ -1449,7 +1449,7 @@ enum TranscriptDoc {
 
         let balanced = pal != nil && style.colour.atLeast(.balanced)
         out.append(line(headers, font: bold, color: balanced ? pal!.color(.meta) : .labelColor,
-                        band: balanced ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.06) : nil))
+                        band: balanced ? BandDecoration(kind: .line, color: pal!.color(.ink), alpha: 0.06, isHeader: true) : nil))
         // The rule is a THIN underline attribute on a blank line, not a row of
         // dashes: dashes are the ASCII-art habit this replaces, and they
         // wander the moment the font is proportional.
@@ -3230,10 +3230,13 @@ final class BandDecoration: NSObject {
     let kind: Kind
     let color: NSColor
     let alpha: CGFloat
-    init(kind: Kind, color: NSColor, alpha: CGFloat) {
+    /// The table header band (explicit, so nothing compares a float alpha).
+    let isHeader: Bool
+    init(kind: Kind, color: NSColor, alpha: CGFloat, isHeader: Bool = false) {
         self.kind = kind
         self.color = color
         self.alpha = alpha
+        self.isHeader = isHeader
     }
 }
 
