@@ -1329,6 +1329,10 @@ struct RoadmapBoardView: View {
     /// The Table as ONE document (PlanTableDoc; the affordance ledger is there and
     /// in the roadmap Mission note). `tableLimit` is the "Show more" step.
     private var tableView: some View {
+        GeometryReader { geo in tableContent(width: geo.size.width) }
+    }
+
+    private func tableContent(width: CGFloat) -> some View {
         let groups: [PlanTableDoc.Group] = groupByTheater
             ? theaterGroupedCards.map { PlanTableDoc.Group(label: $0.label, cards: $0.cards) }
             : [PlanTableDoc.Group(label: nil, cards: scopedCards)]
@@ -1339,6 +1343,8 @@ struct RoadmapBoardView: View {
                                          commentCounts: counts, showProject: !inProject,
                                          showSteps: showStepColumn)
         inputs.limit = tableLimit
+        // Quantized so a drag does not rebuild the document on every point.
+        inputs.width = (width / 8).rounded(.down) * 8
         let built = PlanTableMemo.built(key: PlanTableDoc.key(inputs)) { PlanTableDoc.build(inputs) }
         let total = groups.reduce(0) { $0 + $1.cards.count }
         return VStack(alignment: .leading, spacing: 0) {
