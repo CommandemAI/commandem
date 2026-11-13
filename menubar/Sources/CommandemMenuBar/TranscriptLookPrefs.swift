@@ -30,17 +30,23 @@ enum TranscriptLookPrefs {
     enum UserFill: String, CaseIterable, Equatable {
         case solid, tint, stripe
         static let `default`: UserFill = .solid
+        /// What a chat with no stored preference uses: the Conversation look.
+        static let chatDefault: UserFill = .tint
     }
     /// `none` is the settled document's long-standing agent look (no fill);
     /// `soft` is a quiet neutral bubble.
     enum AgentFill: String, CaseIterable, Equatable {
         case none, soft
         static let `default`: AgentFill = .none
+        static let chatDefault: AgentFill = .soft
     }
     enum Column: String, CaseIterable, Equatable {
         case leading, centered
         static let `default`: Column = .leading
+        static let chatDefault: Column = .centered
     }
+    /// Conversation's text lane, the chat default (0 stays "automatic").
+    static let chatDefaultMeasure: Double = 680
 
     /// The text-lane width rule, ONE function for both renderers (review 11
     /// item 6/7): the settled document's TextKit container and the live
@@ -132,10 +138,10 @@ enum TranscriptLookPrefs {
                       lineSpacing: LineSpacing(rawValue: lineSpacingRaw) ?? .default,
                       wrapCode: wrapCode,
                       density: Density(rawValue: densityRaw) ?? .default)
-            self.userFill = UserFill(rawValue: userFillRaw) ?? .default
-            self.agentFill = AgentFill(rawValue: agentFillRaw) ?? .default
+            self.userFill = UserFill(rawValue: userFillRaw) ?? .chatDefault
+            self.agentFill = AgentFill(rawValue: agentFillRaw) ?? .chatDefault
             self.measure = measure.isFinite ? CGFloat(min(max(measure, 0), 1200)) : 0
-            self.column = Column(rawValue: columnRaw) ?? .default
+            self.column = Column(rawValue: columnRaw) ?? .chatDefault
             self.colour = ChatColourLevel.parse(colourRaw.isEmpty ? nil : colourRaw)
         }
 
@@ -146,7 +152,7 @@ enum TranscriptLookPrefs {
                    densityRaw: defaults.string(forKey: densityKey) ?? "",
                    userFillRaw: defaults.string(forKey: userFillKey) ?? "",
                    agentFillRaw: defaults.string(forKey: agentFillKey) ?? "",
-                   measure: (defaults.object(forKey: measureKey) as? NSNumber)?.doubleValue ?? 0,
+                   measure: (defaults.object(forKey: measureKey) as? NSNumber)?.doubleValue ?? chatDefaultMeasure,
                    columnRaw: defaults.string(forKey: columnKey) ?? "",
                    colourRaw: defaults.string(forKey: colourKey) ?? "")
         }

@@ -74,6 +74,7 @@ final class ChatColourPerfProbeTests: XCTestCase {
             Arm(name: "default + Balanced", preset: nil, level: .balanced),
             Arm(name: "default + Vivid", preset: nil, level: .vivid),
             Arm(name: "Page + Vivid", preset: .page, level: .vivid),
+            Arm(name: "Conversation + Vivid (the default)", preset: .conversation, level: .vivid),
         ]
         let steps = 100, delta: CGFloat = 60
         var totals: [Arm: [TimeInterval]] = [:], moved: [Arm: CGFloat] = [:]

@@ -238,7 +238,7 @@ struct ChatPaneView: View {
     // settled document and the live SwiftUI rows cannot disagree.
     @AppStorage(TranscriptLookPrefs.userFillKey) var transcriptUserFillRaw = ""
     @AppStorage(TranscriptLookPrefs.agentFillKey) var transcriptAgentFillRaw = ""
-    @AppStorage(TranscriptLookPrefs.measureKey) var transcriptMeasure = 0.0
+    @AppStorage(TranscriptLookPrefs.measureKey) var transcriptMeasure = TranscriptLookPrefs.chatDefaultMeasure
     @AppStorage(TranscriptLookPrefs.columnKey) var transcriptColumnRaw = ""
     @AppStorage(TranscriptLookPrefs.colourKey) var transcriptColourRaw = ""
     @Environment(\.colorScheme) private var paneColorScheme
