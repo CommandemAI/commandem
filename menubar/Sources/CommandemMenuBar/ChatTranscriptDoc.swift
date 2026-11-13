@@ -4438,7 +4438,12 @@ struct TranscriptDocView: NSViewRepresentable {
             // and expanded documents. Seal the actual post-write attributes,
             // retaining the original exact-body contract for every later use.
             record("sealInstalledBody")
-            guard let sealed = ChatHistoryViewport.sealNativeBody(storage) else { return nil }
+            let sealing = ChatHistoryViewport.sealNativeBodyReporting(storage)
+            guard let sealed = sealing.sealed else {
+                // Name the refusal (attribute key and type), never a silent nil.
+                record("sealInstalledBody refused: " + (sealing.rejection ?? "unknown"))
+                return nil
+            }
             record("nativeWriteBindingAfterSeal")
             guard view.textStorage === storage, view.delegate === owner, !owner.dismantled,
                   owner.key == key, owner.lastStyle == inputs.style,
