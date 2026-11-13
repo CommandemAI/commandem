@@ -1818,8 +1818,7 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 	if wt != nil {
 		// A write-mode run whose worktree plumbing was tampered with must fail
 		// like the other callers, not print the commit error and read Executed.
-		if ierr := wt.CheckIntegrity(); ierr != nil {
-			presentWorktree(wt, "commandem ask run")
+		if ierr := captureForRun(wt, "commandem ask run"); ierr != nil {
 			st.Phase = agents.Failed
 			st.Err = ierr.Error()
 			_ = agentStore.Set(st)
@@ -1968,10 +1967,16 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if wt != nil {
-		if ierr := wt.CheckIntegrity(); ierr != nil && runErr == nil {
+		msg := "commandem approve: " + shorten(st.Task, 50)
+		if runErr != nil {
+			// The agent failed: keep whatever it left, quietly. A failed run never
+			// prints "no changes" or discards the worktree.
+			_ = captureForRun(wt, msg)
+		} else if ierr := captureForRun(wt, msg); ierr != nil {
 			runErr = fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
+		} else {
+			presentWorktree(wt, msg)
 		}
-		presentWorktree(wt, "commandem approve: "+shorten(st.Task, 50))
 	}
 	if runErr != nil {
 		st.Phase = agents.Failed

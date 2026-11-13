@@ -65,3 +65,17 @@ func resumeAnchor(r *agents.AgentRun) []runcapture.Anchor {
 	}
 	return []runcapture.Anchor{{CommonDir: r.WorktreeAnchor.CommonDir, Dev: r.WorktreeAnchor.Dev, Ino: r.WorktreeAnchor.Ino}}
 }
+
+// captureForRun is the shared capture step for a run in an isolated worktree:
+// integrity, then the capture, then nested repositories left behind. A non-nil
+// result means the run must read Failed and the worktree must be kept; the
+// caller must not discard it or print "no changes".
+func captureForRun(wt *worktree.Worktree, message string) error {
+	if err := wt.CheckIntegrity(); err != nil {
+		return err
+	}
+	if _, err := wt.Commit(message); err != nil {
+		return fmt.Errorf("capture failed: %w", err)
+	}
+	return notCapturedError(wt)
+}
