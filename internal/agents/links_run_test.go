@@ -1,6 +1,9 @@
 package agents
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestPutRunStampsBaseOnceAndSkipsTerminal(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -54,5 +57,68 @@ func TestAppendReceiptBackfillsLinksFromRun(t *testing.T) {
 	l := got[0].ReceiptLinks
 	if l.MissionID != "m-aaaaaaaa" || l.MissionBasis != "flag" || l.BaseProject != "Ghost" || l.StartCommit != "abc123" {
 		t.Fatalf("receipt must backfill from its run: %+v", l)
+	}
+}
+
+// Privacy: stamped once at run creation from the launch's privacy decision;
+// a legacy record without the field reads "unknown"; it survives phase updates.
+func TestRunPrivacyIsStampedOnceAndLegacyReadsUnknown(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "incognito")
+	st, err := LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &AgentRun{RunID: "p-inc", Project: "Ghost", Phase: Queued}
+	if err := st.PutRun(r); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := RunPrivacy("p-inc"); !ok || got != "incognito" {
+		t.Fatalf("an incognito launch must record incognito, got %q %v", got, ok)
+	}
+	// Phase updates (and a different launch environment) never rewrite it.
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "")
+	cur := st.GetRun("p-inc")
+	cur.Phase = Executing
+	if err := st.PutRun(cur); err != nil {
+		t.Fatal(err)
+	}
+	cur.Phase = Done
+	_ = st.PutRun(cur)
+	if got, _ := RunPrivacy("p-inc"); got != "incognito" {
+		t.Fatalf("privacy must survive phase updates, got %q", got)
+	}
+	// A standard launch.
+	_ = st.PutRun(&AgentRun{RunID: "p-std", Project: "Ghost", Phase: Queued})
+	if got, _ := RunPrivacy("p-std"); got != "standard" {
+		t.Fatalf("an ordinary launch records standard, got %q", got)
+	}
+	// Legacy: a record with no field (written by an older binary), then re-put.
+	legacy := &AgentRun{RunID: "p-old", Project: "Ghost", Phase: Done, EndedAt: time.Now()}
+	st.mutate(func() error { st.runs["p-old"] = legacy; return nil })
+	if got, ok := RunPrivacy("p-old"); !ok || got != "unknown" {
+		t.Fatalf("a legacy record must read unknown, got %q %v", got, ok)
+	}
+	_ = st.PutRun(st.GetRun("p-old"))
+	if got, _ := RunPrivacy("p-old"); got != "unknown" {
+		t.Fatalf("re-putting a legacy run must not invent a value, got %q", got)
+	}
+	if got, ok := RunPrivacy("no-such-run"); ok || got != "unknown" {
+		t.Fatalf("a missing run is unknown and not found, got %q %v", got, ok)
+	}
+}
+
+func TestReceiptCarriesTheRunsPrivacy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "strict")
+	st, _ := LoadStore()
+	_ = st.PutRun(&AgentRun{RunID: "p-rcpt", Project: "Ghost", Phase: Queued})
+	t.Setenv("COMMANDEM_PRIVACY_MODE", "")
+	if err := AppendReceipt(Receipt{Project: "Ghost", RunID: "p-rcpt", Reason: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := RecentReceipts(1)
+	if got[0].Privacy != "strict" {
+		t.Fatalf("a receipt must carry its run's privacy, got %q", got[0].Privacy)
 	}
 }
