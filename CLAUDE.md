@@ -2878,6 +2878,17 @@ lives at the MERGE BATCH instead: the integration lane runs `make
 swift-test-full` once before landing a batch of workbench commits, not on
 every individual commit.
 
+**Workbench commits are compile-only (owner decision 2026-11-12).** In a
+linked worktree (`git rev-parse --git-dir` differs from `--git-common-dir`)
+the hook runs only `swift build --build-tests` (through the build slot) and
+prints one line saying tests were skipped because this is a workbench; the
+primary checkout still runs the focused tests. The merge batch runs the
+preflight of the touched test classes and one clean full pass on the final
+tree. `COMMANDEM_COMMIT_TESTS=1` forces the focused tests in a workbench;
+`COMMANDEM_FULL_SWIFT_TEST=1` still forces the full suite. The hook prints
+`swift-test-focused: mode=compile-only|focused|full` on every run (this base
+has no separate hook-timing log, and no embedded copy of this hook).
+
 **Server-side CI (`.github/workflows/ci.yml`).** GitHub Actions runs the
 SAME gates the local hooks run -- `go build`, `go vet`, `gofmt -l` (fails
 if any file is unformatted), `go test ./...` -- plus `govulncheck ./...`
