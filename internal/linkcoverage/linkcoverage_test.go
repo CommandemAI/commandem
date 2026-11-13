@@ -1,12 +1,15 @@
 package linkcoverage
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 func ts(s string) time.Time {
@@ -139,5 +142,21 @@ func TestAllTimeMissionCountsLegacyMissionRef(t *testing.T) {
 	rep := Compute([]Receipt{old}, nil)
 	if rep.AllTime.Mission != 1 {
 		t.Fatalf("legacy mission_ref must count all-time: %+v", rep.AllTime)
+	}
+}
+
+// The instrument reads these keys through agents.Receipt; if the typed
+// receipt drops or renames one, this fails instead of every row reading as
+// unlinked.
+func TestInstrumentKeysExistOnTheTypedReceipt(t *testing.T) {
+	r := agents.Receipt{Project: "p", Kind: "k", RunID: "r", MissionRef: "p@m-1", FinishedAt: time.Now(),
+		ReceiptLinks: agents.ReceiptLinks{ReceiptID: "rc", RunOrphan: true, MissionID: "m-1", MissionBasis: "flag", BaseProject: "b", BinaryVersion: "v"}}
+	b, _ := json.Marshal(r)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	for _, k := range []string{"receipt_id", "run_id", "run_orphan", "mission_id", "mission_ref", "mission_basis", "base_project", "binary_version", "project", "kind", "finished_at"} {
+		if _, ok := m[k]; !ok {
+			t.Errorf("agents.Receipt does not emit %q", k)
+		}
 	}
 }

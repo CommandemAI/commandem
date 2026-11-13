@@ -3,10 +3,9 @@
 // stage 1, "Links"). It is a read-only instrument: it never writes, never
 // spends, and never changes an exit code.
 //
-// It decodes receipts by JSON key with its own small struct on purpose. The
-// link fields (receipt_id, mission_id, ...) are additive and may be absent from
-// today's data (absent means UNKNOWN, which this instrument counts as
-// unlinked after the epoch) and from agents.Receipt until the writer lands.
+// It decodes receipts through agents.Receipt, the typed reader that now owns the
+// additive link fields (receipt_id, mission_id, ...). Absent means UNKNOWN,
+// which this instrument counts as unlinked after the epoch.
 package linkcoverage
 
 import (
@@ -18,6 +17,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
 )
 
 // Reason codes, in the order they are reported per row.
@@ -228,6 +229,15 @@ func Compute(receipts []Receipt, runs []Run) Report {
 	return rep
 }
 
+func fromAgents(a agents.Receipt) Receipt {
+	return Receipt{
+		ReceiptID: a.ReceiptID, RunID: a.RunID, RunOrphan: a.RunOrphan,
+		MissionID: a.MissionID, MissionRef: a.MissionRef, MissionBasis: a.MissionBasis,
+		BaseProject: a.BaseProject, BinaryVer: a.BinaryVersion,
+		Project: a.Project, Kind: a.Kind, FinishedAt: a.FinishedAt,
+	}
+}
+
 // LoadReceipts reads receipts.jsonl and its archive segments under dir
 // (oldest segment first), decoding each line by key. Missing files are empty;
 // undecodable lines are counted, not fatal. Read-only, takes no lock.
@@ -253,12 +263,15 @@ func LoadReceipts(dir string) ([]Receipt, int, error) {
 			if len(bytes.TrimSpace(line)) == 0 {
 				continue
 			}
-			var r Receipt
-			if json.Unmarshal(line, &r) != nil {
+			// The TYPED reader: agents.Receipt owns these keys, so renaming one
+			// there breaks this decode (and TestInstrumentKeysExistOnTheTypedReceipt)
+			// instead of silently reading as "unlinked".
+			var ar agents.Receipt
+			if json.Unmarshal(line, &ar) != nil {
 				skipped++
 				continue
 			}
-			out = append(out, r)
+			out = append(out, fromAgents(ar))
 		}
 	}
 	return out, skipped, nil
