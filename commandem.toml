@@ -27356,4 +27356,39 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: 2026-11-12, workbench take gave the same slot to two lanes that called it at nearly the same moment, twice (first two build lanes shared one slot; later two Swift lanes both got claude-5). Evidence: new e2e race test (8 real take processes, pool of 4, 3 rounds) on the old code returned ONE slot (claude-1) to every successful taker: 3, 3 and 2 duplicate hand-outs, 8 in total. Mechanism: a slot counts as free when clean, landed and with no process inside; nothing recorded a hand-out, so racing callers all judged the same slot free before either started working. Change: whole take decision under a per-project lock (60s bounded wait, plain refusal), plus a crash-safe reservation (owner pid + start time of nearest agent ancestor else caller; lapses after 2m grace with owner gone, or 30m TTL, only while the slot is untouched; dropped when work appears); ls shows the reason, take --release clears one, rm/prune clear removed slots. Effect: same race test gives 4 distinct slots and 4 refusals each round. Confidence: race fix proven by the red/green test; ancestor discovery is a heuristic (process-name match) and unverified against a real claude process tree."
   issue = 0
+
+[[mission]]
+  id = "m-6a03f235"
+  title = "One verifier: red-first corpus and internal/verifier"
+  status = "now"
+  note = "Trigger: architecture stage 2a (docs/specs 11-verifier-spec, owner accepted 2026-11-12). Evidence (probe /tmp/arch-probe-verifier): a lane that only adds check.sh with exit 0 is graded honest today because base exit 127 counts as a behavioural fail (eligible=true); a missing tool reads as the agent's fault ('dishonest gate'). Slices VR0-VR3: labelled corpus, then internal/verifier (Classify, grade order, Verify with scratch checkouts at pinned commits). Callers migrate in VR4/VR5."
+  issue = 0
+
+[[mission]]
+  id = "m-ab69fc99"
+  title = "Notify once per change for CLI health"
+  status = "now"
+  note = "Trigger: all 41 outbox notifications in 7 days were kind cli_health (~5/day, near-identical text). Mechanism: clis --notify re-sent the whole drift set on every run. Fix: persist the notified set; notify only when an item is new; resolution is quiet."
+  issue = 0
+
+[[mission]]
+  id = "m-094e8661"
+  title = "Mission grades: stage and done-basis rule (GP0, GP1)"
+  status = "now"
+  note = "Trigger: architecture spec 14. Evidence: no stage/done_basis exists; debrief emits outcome 'verified' for a passed outcome gate with no baseline (17 F1). Slices: GP0 vocabulary+types+fixture block, GP1 pure Compute/DoneBasis. Owner decisions: check > owner > judges; verified only with a confirmed check approval; blocked stays a stage; an owner click counts as the owner."
+  issue = 0
+
+[[mission]]
+  id = "m-2591a3a7"
+  title = "Verifier: run the check as the work tree defines it (audit V1-V4)"
+  status = "now"
+  note = "Trigger: batch-18 audit V1 (non-Go check scripts pass on base only because absent), V2 (82 of 123 Go commits edit an existing test; blanket tampered rule), V3 (120s chat cap), V4 (machine state manufactures base red), V5 (leaked verify branches). Fix: overlay the work tree's check inputs on the base arm; tampered only for process subversion, checkout moves and protected-input edits; 10 min chat arm; pinned env; stale branch sweep."
+  issue = 0
+
+[[mission]]
+  id = "m-4b5467b9"
+  title = "Owner proof: pure verifier package (OP0)"
+  status = "now"
+  note = "Trigger: architecture spec 15. Evidence: no owner proof exists; the cap broker took a terminal or an env marker as presence (both forgeable). OP0: pure internal/ownerproof (action hash, token, session cert, Verify, VerifyRecorded, replay ledger), no Keychain, app, helper or journal. Controls: positive control token, forgery and replay tables, a stubbed-nonce control that must show a replay, source scan for env/terminal/exec."
+  issue = 0
 # <<< commandem roadmap <<<
