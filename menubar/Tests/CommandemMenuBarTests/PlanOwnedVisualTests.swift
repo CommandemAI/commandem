@@ -96,7 +96,7 @@ final class PlanOwnedVisualTests: XCTestCase {
     private func withOwnedDefaults(mode: String = "Table", sort: RoadmapSortMode = .workflow,
                                    _ body: (UserDefaults, CommandemModel, Board.RefreshFixture, Witness) throws -> Void) rethrows {
         let suite = "commandem-plan-owned-visual-" + UUID().uuidString
-        guard let defaults = UserDefaults(suiteName: suite) else {
+        guard let defaults = ScratchDefaults(suiteName: suite) else {
             XCTFail("INSTRUMENT_INVALID: named defaults suite unavailable"); return
         }
         defaults.set(mode, forKey: "commandem.plan.view")

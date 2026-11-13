@@ -362,6 +362,7 @@ type Event struct {
 	Text          string `json:"text,omitempty"`
 	Role          string `json:"role,omitempty"`
 	Session       string `json:"session_id,omitempty"`
+	Model         string `json:"model,omitempty"`
 	Tool          string `json:"tool,omitempty"`
 	ToolInput     string `json:"tool_input,omitempty"`
 	ToolID        string `json:"tool_id,omitempty"`
@@ -518,7 +519,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		prior = h.Messages
 	}
 	if !opts.NoSession {
-		emit(Event{Event: "session", Session: id})
+		emit(Event{Event: "session", Session: id, Model: model})
 	}
 
 	systemPrompt := opts.SystemPrompt

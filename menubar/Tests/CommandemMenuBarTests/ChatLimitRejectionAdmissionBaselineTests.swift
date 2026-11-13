@@ -7,7 +7,7 @@ import XCTest
 final class ChatLimitRejectionAdmissionBaselineTests: XCTestCase {
     private func withPrivatePreferences(_ body: () throws -> Void) throws {
         let suite = "commandem-limit-rejection-baseline-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active
         TestPrefsOverride.active = defaults
         defaults.set(false, forKey: ChatAutoContinuePrefs.defaultOnKey)

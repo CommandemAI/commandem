@@ -312,7 +312,7 @@ private final class PassiveMarkdownRouteAppTestState {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         suite = "commandem-passive-markdown-route-" + UUID().uuidString
-        defaults = UserDefaults(suiteName: suite)!
+        defaults = ScratchDefaults(suiteName: suite)!
         previousDefaults = TestPrefsOverride.active
         previousEnvironment = Dictionary(uniqueKeysWithValues: ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"].map { key in
             (key, getenv(key).map { String(cString: $0) })

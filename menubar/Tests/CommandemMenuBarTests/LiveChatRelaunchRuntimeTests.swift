@@ -49,7 +49,7 @@ final class LiveChatRelaunchRuntimeTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("live-relaunch-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         let suite = "live-relaunch-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let oldDefaults = TestPrefsOverride.active, oldJournal = InteractionEventJournal.pathOverride
         let oldRecovery = LiveChatRelaunchRecovery.active
         let env: [String: String?] = Dictionary(uniqueKeysWithValues: ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_HOME", "POLARIS_SUPPORT_DIR"].map { ($0, getenv($0).map { String(cString: $0) }) })

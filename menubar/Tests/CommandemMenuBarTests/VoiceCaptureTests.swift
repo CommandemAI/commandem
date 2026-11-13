@@ -66,7 +66,7 @@ final class MicDevicesTests: XCTestCase {
             throw XCTSkip("No connected microphone is available for this test fixture")
         }
         let suiteName = "commandem-mic-picker-test-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName),
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suiteName),
                                      "The owned microphone preference suite must be available")
         defer { defaults.removePersistentDomain(forName: suiteName) }
         defaults.set(selected.uid, forKey: micDeviceUIDKey)

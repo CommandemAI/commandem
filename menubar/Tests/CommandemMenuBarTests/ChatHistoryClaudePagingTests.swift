@@ -20,7 +20,7 @@ final class ChatHistoryClaudePagingTests: XCTestCase {
     }
     func testClaudeLocalReplayDoesNotPretendProviderAcceptedASession() throws {
         let suite = "commandem.claude-display." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previous = TestPrefsOverride.active, journal = InteractionEventJournal.pathOverride
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])

@@ -11,7 +11,7 @@ final class ChatTabPersonaTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suite = "ChatTabPersonaTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = ScratchDefaults(suiteName: suite)
         TestPrefsOverride.active = defaults
     }
     override func tearDown() {
@@ -251,7 +251,7 @@ final class ChatTabPersonaLoadoutTests: XCTestCase {
     override func setUp() {
         super.setUp()
         suite = "ChatTabPersonaLoadoutTests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
+        defaults = ScratchDefaults(suiteName: suite)
     }
     override func tearDown() {
         defaults.removePersistentDomain(forName: suite)

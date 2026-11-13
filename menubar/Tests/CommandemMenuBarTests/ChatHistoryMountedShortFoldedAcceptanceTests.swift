@@ -342,7 +342,7 @@ final class ChatHistoryMountedShortFoldedAcceptanceTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
             attributes: [.posixPermissions: 0o700])
         let suite = "commandem.mounted-short-folded." + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
         let previousDefaults = TestPrefsOverride.active, previousJournal = InteractionEventJournal.pathOverride
         InteractionEventJournal.flushForTesting()
         TestPrefsOverride.active = defaults
