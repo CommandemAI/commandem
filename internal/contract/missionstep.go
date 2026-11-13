@@ -22,13 +22,20 @@ package contract
 // webtypes_test.go) is the one-directional drift guard: every field here
 // must exist, same JSON tag and kind, on the real missionstep.Result.
 type MissionStep struct {
-	Step       string   `json:"step"`
-	StepIndex  int      `json:"step_index"`
-	Trust      string   `json:"trust"`
-	Source     string   `json:"source"`
-	Why        string   `json:"why"`
-	Reasons    []string `json:"reasons,omitempty"`
-	RunRef     string   `json:"run_ref,omitempty"`
-	ReceiptRef string   `json:"receipt_ref,omitempty"`
-	LandedSHA  string   `json:"landed_sha,omitempty"`
+	Step      string   `json:"step"`
+	StepIndex int      `json:"step_index"`
+	Trust     string   `json:"trust"`
+	Source    string   `json:"source"`
+	Why       string   `json:"why"`
+	Reasons   []string `json:"reasons,omitempty"`
+	// TrustState names the exact evidence state behind Trust (contract/
+	// vocab.json mission_trust_states); TrustLabel is that state in plain
+	// words and KnownBy says which check, run and arm it rests on. A client
+	// shows TrustLabel and KnownBy as given and never derives "verified".
+	TrustState string `json:"trust_state,omitempty"`
+	TrustLabel string `json:"trust_label,omitempty"`
+	KnownBy    string `json:"known_by,omitempty"`
+	RunRef     string `json:"run_ref,omitempty"`
+	ReceiptRef string `json:"receipt_ref,omitempty"`
+	LandedSHA  string `json:"landed_sha,omitempty"`
 }

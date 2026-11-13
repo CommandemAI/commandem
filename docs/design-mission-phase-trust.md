@@ -427,6 +427,17 @@ rather than inventing a parallel one:
 
 ## Owner decisions, resolved (2026-10-21)
 
+> **Superseded in part, 2026-11-13.** Decision 2 below made a passing
+> project test render the filled `verified` glyph. The later owner decision
+> ("Verified" means a check passed; `docs/architecture/DECISIONS.md`
+> decision 5, which wins over this file) and a release-readiness audit
+> changed that: a passing project test or receipt gate still advances the
+> step to Verify, but it ran with no base arm, so its trust is `unverified`
+> with `trust_state: check_passed_unproven` ("check passed, not shown to
+> discriminate"). The word is decided by `internal/missiongrade` (`Trust`).
+> The source naming rule stands: the card still says which kind of check
+> passed.
+
 The owner accepted the recommendations with one change: "Accept, but make
 Verify also count a passing project test as verified."
 

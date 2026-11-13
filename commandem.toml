@@ -27442,4 +27442,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Trigger: app dispatches inherited or omitted privacy instead of preserving the originating tab. Evidence: core helper first failed 17 assertions; six actual receiving sites failed 18 privacy assertions, then chat custom/open/run plus nil capture failed 10 more with healthy argv/sentinel controls. Shared environment now clears inherited keys for global Standard actions and exports exact incognito/strict for captured tab actions, including moved home namespaces; Board/Gate retain the scalar across confirmations/fanout. Matching 77 focused native methods pass, including 22 new controls and source audit; 15 scanner opposites pass, and an injected new bypass is refused. No Go change, provider, app interaction, installation or full-batch claim."
     at = "2026-11-13T07:04:06Z"
+
+[[mission]]
+  id = "m-646cc45e"
+  title = "One rule decides the word verified on the Mission card"
+  status = "now"
+  note = "Trigger: release-readiness audit 2026-11-13 found verified meant three things. Evidence: the card (internal/missionstep) gave verified to any passed receipt gate or project-test pass with no base arm and no approval; the verifier calls that passed_unapproved at best; internal/missiongrade had no production caller. Mechanism: the card kept its own rule. Change: missiongrade.Trust is the one rule and missionstep calls it; verified only for verifier outcome verified (red on base, green on work, approved); a pass with no base arm is check_passed_unproven (card word unverified); additive trust_state, trust_label, known_by on step JSON; vocab block mission_trust_states; docs aligned. Effect: unit, table and e2e tests seen red on main bc6e6d1fe, green after. Open: Swift still derives its own word in ReceiptsView receiptTrust (brief handed to the next lane); CLAUDE.md line 152 needs the owner-approved sentence; no real run can read verified until check approval ships."
+  issue = 0
 # <<< commandem roadmap <<<

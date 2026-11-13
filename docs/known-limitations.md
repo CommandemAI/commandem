@@ -549,6 +549,45 @@ miss.
   see the verdicts; (6) the original-window-disappearing handback case and
   some wording that assumes 5 hours are unchanged.
 
+## What "verified" means, and where it is not yet one thing (2026-11-13)
+
+"Verified" has one definition: the verifier ran the check on the unchanged
+base and on the work, the check failed on the base and passed on the work,
+and the check was approved (`docs/architecture/DECISIONS.md` decision 5; the
+rule is `internal/missiongrade`). Limits that follow from it:
+
+- **No Mission reads "verified" today.** Nothing writes a check approval yet
+  (check authoring, spec 14 slice GP3, is not built), so the best real result
+  is "check passed, nobody approved the check". When approval ships, its
+  proof does not (spec 15), so the label will read "verified by check (check
+  approval not confirmed)" until that lands.
+- **A passed gate or project test on a receipt is not "verified".** Those run
+  on the work only, with no base run, so the card reads "check passed, not
+  shown to discriminate" (`trust_state: check_passed_unproven`, card word
+  `unverified`). Before 2026-11-13 the card read "verified" for the same
+  receipts; `roadmap --json` consumers that compared `step.trust ==
+  "verified"` now see `unverified` for them. The wire values themselves did
+  not change, and `trust_state`, `trust_label` and `known_by` are new fields.
+- **The card reads the verifier's outcome from an operation lane verdict's
+  reason text**, not from a verifier record. Only operation lanes carry one.
+  Autopilot, runner and queued runs do not run the verifier yet (spec 11
+  slice VR8, which needs the reserved files), so the most their receipts can
+  show is "check passed, not shown to discriminate". The reason text sits in
+  Commandem's own support directory; a process that can write there can write
+  the word.
+- **The macOS app does not show the named state yet.** It draws the glyph for
+  the coarse card word, so "check passed, not shown to discriminate" and
+  "marked done, no evidence" share the hollow ring until the app reads
+  `trust_state` and `trust_label`. The Receipts list still derives its own
+  word in Swift (`receiptTrust`, `ReceiptsView.swift`) and still prints
+  "verified - project tests" and "verified - outcome gate" for a receipt
+  with no base run. That is the last place the old meaning is shown.
+- **Frozen wire values keep their old, weaker meaning and are not grades:**
+  `debrief` `outcome: "verified"` (a passed outcome gate, no base run), the
+  receipt stop reason `verified` (the in-loop verify command passed) and the
+  weekly review's `verified` (a commitment has a linked run). New code must
+  not map any of them to "verified".
+
 ## Spotlight and Finder indexing can slow builds and the app
 
 Observed 2026-11-12. After a day of heavy file churn (about 100 GB of

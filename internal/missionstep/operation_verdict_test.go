@@ -34,8 +34,10 @@ func fixtureOperationVerdict(t *testing.T, id string) LaneVerdictEvidence {
 		t.Fatalf("invalid frozen fixture: %v", issues)
 	}
 	item := LaneVerdictEvidence{OperationID: "recorded-op", OperationSchema: operation.CurrentSchemaVersion,
-		Lane:    operation.Lane{ID: "s0-l0", Project: "demo", MissionRef: frozen.MissionRef, GateContract: &frozen, State: operation.LaneDispatched},
-		Verdict: operation.LaneVerdict{LaneID: "s0-l0", BaseFailed: true, BranchPassed: true, Eligible: true}}
+		Lane: operation.Lane{ID: "s0-l0", Project: "demo", MissionRef: frozen.MissionRef, GateContract: &frozen, State: operation.LaneDispatched},
+		// The verifier's verified outcome is on record: only that reads
+		// verified. trust_rule_test.go covers the untagged record.
+		Verdict: operation.LaneVerdict{LaneID: "s0-l0", BaseFailed: true, BranchPassed: true, Eligible: true, Reason: reasonVerified}}
 	fixtureEvaluateOperation(t, &item, false)
 	return item
 }
@@ -212,8 +214,12 @@ func TestOperationVerdictAcceptsActualEvaluatorAndPreservesDisplayRules(t *testi
 	in = operationInput(item)
 	in.VerdictByMission[item.Lane.MissionRef][0].Verdict.Eligible = false
 	in.Receipts = []agents.Receipt{{Project: "demo", MissionRef: item.Lane.MissionRef, Graded: "pass"}}
-	if got := Derive(in); got.Step != StepVerify || got.Trust != TrustVerified || got.Source != SourceProjectTests {
-		t.Fatalf("op warning incorrectly erased independently passing project tests: %+v", got)
+	// A passing project test still reaches the Verify step and stays in the
+	// reasons, but it ran with no base arm: it cannot hide the refused op
+	// verdict behind a better word (changed 2026-11-13; it read verified).
+	if got := Derive(in); got.Step != StepVerify || got.Trust != TrustIntegrityWarning || got.Source != SourceNone ||
+		!strings.Contains(strings.Join(got.Reasons, "|"), "project tests passed") {
+		t.Fatalf("refused op verdict hidden behind, or erased, passing project tests: %+v", got)
 	}
 }
 

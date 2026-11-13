@@ -31,10 +31,12 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/operation"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/verifier"
 )
 
 // Step names how far a Mission's real work has gotten. Steps are computed
@@ -74,13 +76,20 @@ func Index(step string) int {
 // five the design doc opened with -- Ungated was added by the owner's
 // resolved decision 4 so "nobody ever attached a gate" renders distinctly,
 // quietly, from "a gate/test ran and could not establish anything" (amber).
+//
+// 2026-11-13: the word is decided by ONE rule, missiongrade.Trust, and these
+// constants are its card words. "verified" is produced only for a verifier
+// attempt that ended verified (red on the base arm, green on the work arm,
+// check approved). A passed gate or project test with no base arm reads
+// unverified with TrustState check_passed_unproven. Result.TrustState names
+// the exact state and Result.KnownBy says how it is known.
 const (
-	TrustVerified         = "verified"
-	TrustUnverified       = "unverified"
-	TrustIntegrityWarning = "integrity_warning"
-	TrustFailed           = "failed"
-	TrustUngated          = "ungated"
-	TrustUnknown          = "unknown"
+	TrustVerified         = missiongrade.CardVerified
+	TrustUnverified       = missiongrade.CardUnverified
+	TrustIntegrityWarning = missiongrade.CardIntegrityWarning
+	TrustFailed           = missiongrade.CardFailed
+	TrustUngated          = missiongrade.CardUngated
+	TrustUnknown          = missiongrade.CardUnknown
 	// TrustLegacy is a 2026-10-21 DESIGN AMENDMENT beyond the design doc's
 	// resolved decisions, proposed in response to a coordinator real-
 	// output review: on this repo, 735 of 888 Missions (the overwhelming
@@ -99,7 +108,7 @@ const (
 	// case. Pending owner confirmation like every other value here; see
 	// docs/design-mission-phase-trust.md's vocabulary table for the
 	// full rationale.
-	TrustLegacy = "legacy"
+	TrustLegacy = missiongrade.CardLegacy
 )
 
 // Trusts lists every Trust value. Asserted against contract/vocab.json's
@@ -108,10 +117,11 @@ func Trusts() []string {
 	return []string{TrustVerified, TrustUnverified, TrustIntegrityWarning, TrustFailed, TrustUngated, TrustUnknown, TrustLegacy}
 }
 
-// Source names WHAT established a Verify-level Trust, so the hover
-// card/context menu can always say "verified by project tests" vs.
-// "verified by outcome gate" rather than collapsing them (owner decision 2,
-// docs/design-mission-phase-trust.md "Owner decisions, resolved").
+// Source names WHICH kind of check passed when one did (an outcome gate or
+// the project's tests), so the hover card never collapses them (owner
+// decision 2, docs/design-mission-phase-trust.md "Owner decisions,
+// resolved"). It is "none" unless a check passed. It does not say the pass
+// is verified: Trust and TrustState say that.
 const (
 	SourceGate         = "gate"
 	SourceProjectTests = "project_tests"
@@ -138,12 +148,21 @@ type LandInfo struct {
 type Result struct {
 	Step      string `json:"step"`       // shape|build|verify|land|done
 	StepIndex int    `json:"step_index"` // 0-4, for a progress bar without string comparison
-	Trust     string `json:"trust"`      // verified|unverified|integrity_warning|failed|ungated|unknown
-	Source    string `json:"source"`     // gate|project_tests|none -- what established Trust==verified
+	Trust     string `json:"trust"`      // verified|unverified|integrity_warning|failed|ungated|unknown|legacy
+	Source    string `json:"source"`     // gate|project_tests|none -- which kind of check passed, if one did
 	// Why is the one-line, self-describing cause for Step+Trust (the
 	// hover-card headline before the full Reasons list). Always non-empty.
 	Why     string   `json:"why"`
 	Reasons []string `json:"reasons,omitempty"`
+
+	// TrustState is the named state behind Trust (contract/vocab.json
+	// mission_trust_states), decided by missiongrade.Trust. Trust stays the
+	// coarse card word; TrustState says exactly which evidence stands.
+	TrustState string `json:"trust_state,omitempty"`
+	// TrustLabel is TrustState in plain words. A client shows it as given.
+	TrustLabel string `json:"trust_label,omitempty"`
+	// KnownBy says how the state is known: which check, which run, which arm.
+	KnownBy string `json:"known_by,omitempty"`
 
 	RunRef     string `json:"run_ref,omitempty"`
 	ReceiptRef string `json:"receipt_ref,omitempty"`
@@ -191,20 +210,27 @@ type Input struct {
 }
 
 // evidence is the intermediate tally gatherEvidence builds by scanning
-// Input's lists once; Derive turns it into a Result.
+// Input's lists once; Derive hands its findings to missiongrade.Trust.
 type evidence struct {
-	buildHeld    bool
-	verifyHeld   bool
-	verifySource string
-	// unapproved: a check passed but nobody approved it (verifier outcome
-	// passed_unapproved). Reaches Verify, reads unverified, never verified.
-	unapproved       bool
-	integrityProblem bool
-	genuineFailure   bool
-	runRef           string
-	receiptRef       string
-	gate             *gatecontract.GateResult
-	reasons          []string
+	buildHeld bool
+	// findings is every check result linked to the Mission. The trust word
+	// is decided from these by missiongrade.Trust and nowhere else.
+	findings   []missiongrade.Finding
+	runRef     string
+	receiptRef string
+	gate       *gatecontract.GateResult
+	reasons    []string
+}
+
+// checkName names a gate contract for the "how it is known" text.
+func checkName(id, revision string) string {
+	if len(revision) > 19 {
+		revision = revision[:19]
+	}
+	if id == "" || revision == "" {
+		return id + revision
+	}
+	return id + "@" + revision
 }
 
 // anchoredRef resolves a run/receipt's effective MissionRef: its own direct
@@ -236,25 +262,43 @@ func anchoredRef(anchors []sessiongraph.Anchor, direct, project, session string)
 // derived trust reflects the best evidence it ever earned, matching "the
 // highest step whose evidence condition holds."
 func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
+	run := ""
+	if rec.RunID != "" {
+		run = "run " + rec.RunID
+	}
+	add := func(f missiongrade.Finding, reason string) {
+		f.Run = run
+		ev.findings = append(ev.findings, f)
+		ev.reasons = append(ev.reasons, reason)
+	}
+	// A receipt's gate or grade ran on the work only. No base arm ran and no
+	// verifier outcome is recorded, so a pass here can never read verified.
 	switch {
 	case rec.Gate != nil:
 		if ev.gate == nil {
 			ev.gate = rec.Gate
 		}
+		f := missiongrade.Finding{Kind: missiongrade.FindingOutcomeGate, Check: checkName(rec.Gate.ContractID, rec.Gate.ContractRevision)}
 		switch rec.Gate.Status {
 		case gatecontract.ResultPassed:
-			ev.verifyHeld = true
-			if ev.verifySource == "" {
-				ev.verifySource = SourceGate
-			}
-			ev.reasons = append(ev.reasons, "outcome gate passed")
+			f.Observed = missiongrade.ObservedPassed
+			add(f, "outcome gate passed")
 		case gatecontract.ResultRejected:
-			ev.genuineFailure = true
-			ev.reasons = append(ev.reasons, "outcome gate rejected")
+			f.Observed = missiongrade.ObservedFailed
+			add(f, "outcome gate rejected")
+		case gatecontract.ResultVacuous:
+			f.Observed = missiongrade.ObservedVacuous
+		case gatecontract.ResultTampered:
+			f.Observed = missiongrade.ObservedTampered
+		case gatecontract.ResultInconclusive:
+			f.Observed = missiongrade.ObservedInconclusive
+		case gatecontract.ResultInfrastructureError:
+			f.Observed = missiongrade.ObservedCouldNotRun
+		}
+		switch rec.Gate.Status {
 		case gatecontract.ResultVacuous, gatecontract.ResultTampered,
 			gatecontract.ResultInconclusive, gatecontract.ResultInfrastructureError:
-			ev.integrityProblem = true
-			ev.reasons = append(ev.reasons, fmt.Sprintf("outcome gate %s", rec.Gate.Status))
+			add(f, fmt.Sprintf("outcome gate %s", rec.Gate.Status))
 		}
 	case rec.VacuousVerify || rec.TestsRestored > 0:
 		// The --verify gate accepted the run on an empty diff, or a test file
@@ -262,23 +306,38 @@ func applyReceiptEvidence(ev *evidence, rec agents.Receipt) {
 		// 2026-09-05 fan-out incident this field exists to catch). This is
 		// evidence of a PROBLEM WITH THE EVIDENCE, not necessarily the work --
 		// never conflated with a genuine failure.
-		ev.integrityProblem = true
-		ev.reasons = append(ev.reasons, "project-test evidence is vacuous or tampered")
-	case rec.Graded == "pass":
-		// A non-vacuous passing project test: owner decision 2 (docs/
-		// design-mission-phase-trust.md) -- advances to Verify the same as a
-		// passed outcome gate, source distinguished so the hover never hides
-		// which kind of evidence it was.
-		ev.verifyHeld = true
-		if ev.verifySource == "" {
-			ev.verifySource = SourceProjectTests
+		f := missiongrade.Finding{Kind: missiongrade.FindingProjectTests, Observed: missiongrade.ObservedVacuous}
+		if rec.TestsRestored > 0 {
+			f.Observed = missiongrade.ObservedTampered
+			f.Detail = fmt.Sprintf("%d changed test file(s) were restored from the base before grading", rec.TestsRestored)
 		}
-		ev.reasons = append(ev.reasons, "project tests passed")
+		add(f, "project-test evidence is vacuous or tampered")
+	case rec.Graded == "pass":
+		// A non-vacuous passing project test reaches the Verify step (owner
+		// decision 2, docs/design-mission-phase-trust.md), source kept
+		// distinct from a gate. It ran on the work only, so it reads "check
+		// passed, not shown to discriminate", never verified.
+		add(missiongrade.Finding{Kind: missiongrade.FindingProjectTests, Observed: missiongrade.ObservedPassed}, "project tests passed")
 	case rec.Graded == "fail":
-		ev.genuineFailure = true
-		ev.reasons = append(ev.reasons, "project tests failed")
+		add(missiongrade.Finding{Kind: missiongrade.FindingProjectTests, Observed: missiongrade.ObservedFailed}, "project tests failed")
 	}
 }
+
+// verdictOutcomeTag returns the verifier outcome a lane verdict reason ends
+// with ("... (verifier outcome: tampered)"), or "" when it carries none.
+func verdictOutcomeTag(reason string) verifier.Outcome {
+	for _, o := range verifier.AllOutcomes() {
+		if strings.HasSuffix(reason, "(verifier outcome: "+string(o)+")") {
+			return o
+		}
+	}
+	return ""
+}
+
+// refusedPrefix starts the problem text for a verdict whose binding and
+// contract are sound but which the integrator itself refused. Only then is
+// the reason's verifier outcome read as the cause.
+const refusedPrefix = "integrator refused the gate evidence: "
 
 // operationVerdictProblem checks the recorded integrator's admission facts,
 // not a new evaluation or an authorization to merge. Historical preflight
@@ -330,7 +389,7 @@ func operationVerdictProblem(item LaneVerdictEvidence, project, missionRef strin
 	informational := verdict.Eligible && verdictOutcome(verdict.Reason) != ""
 	if !verdict.Eligible || !verdict.BaseFailed || !verdict.BranchPassed || (strings.TrimSpace(verdict.Reason) != "" && !informational) {
 		if verdict.Reason != "" {
-			return "integrator refused the gate evidence: " + verdict.Reason
+			return refusedPrefix + verdict.Reason
 		}
 		return "integrator did not record an eligible, baseline-rejected and branch-passed gate"
 	}
@@ -506,24 +565,42 @@ func gatherEvidence(in Input, refStr string) evidence {
 			ev.runRef = item.Lane.RunID
 		}
 		context := fmt.Sprintf("op %s stage %d lane %s", item.OperationID, item.StageIndex, item.Lane.ID)
+		f := missiongrade.Finding{Kind: missiongrade.FindingOutcomeGate, Run: context}
+		if c := item.Lane.GateContract; c != nil {
+			f.Check = checkName(c.ID, c.Revision)
+		}
 		if problem := operationVerdictProblem(item, in.Project.Name, refStr); problem != "" {
-			ev.integrityProblem = true
+			// A problem can lower trust under the verifier's own word when
+			// the integrator refused a soundly bound verdict; otherwise the
+			// record proves nothing either way.
+			f.Untrusted = problem
+			if strings.HasPrefix(problem, refusedPrefix) {
+				f.Outcome = verdictOutcomeTag(item.Verdict.Reason)
+			}
+			ev.findings = append(ev.findings, f)
 			ev.reasons = append(ev.reasons, context+": "+problem)
 			if ev.gate == nil {
 				ev.gate = item.Verdict.BranchGate
 			}
 			continue
 		}
-		if verdictOutcome(item.Verdict.Reason) == "passed_unapproved" {
-			ev.unapproved = true
-			ev.gate = item.Verdict.BranchGate
-			ev.reasons = append(ev.reasons, context+": passed a check nobody approved")
-			continue
-		}
-		ev.verifyHeld = true
-		ev.verifySource = SourceGate
+		// The recorded verdict is sound: the gate rejected the unchanged
+		// baseline and passed the lane branch. Whether that reads verified
+		// depends on the verifier outcome the reason carries (an approved
+		// check) and is decided by missiongrade.Trust.
+		f.BaseRejected = true
+		f.Outcome = verifier.Outcome(verdictOutcome(item.Verdict.Reason))
 		ev.gate = item.Verdict.BranchGate
-		ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch")
+		switch f.Outcome {
+		case verifier.Verified:
+			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; the check was approved")
+		case verifier.PassedUnapproved:
+			ev.reasons = append(ev.reasons, context+": passed a check nobody approved")
+		default:
+			f.Observed = missiongrade.ObservedPassed
+			ev.reasons = append(ev.reasons, context+": outcome gate rejected unchanged baseline and passed lane branch; no verifier outcome or approval is recorded")
+		}
+		ev.findings = append(ev.findings, f)
 	}
 
 	return ev
@@ -561,45 +638,69 @@ func missionPredatesEvidenceConvention(m registry.Mission, earliestTrailerAt tim
 	return t.Before(earliestTrailerAt)
 }
 
+// shortSHA trims a commit id for display.
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
 // why renders the one-line, self-describing headline for a Result -- the
 // hover card's first sentence, per CLAUDE.md's causal-design directive
 // ("self-describing output: telemetry, errors, and surfaces should state
-// their own cause"). Order matters: the declared-done-unevidenced override
-// and genuine problems are named before the quiet, common "ungated" case.
+// their own cause"). It is the rule's label plus how the state is known, so
+// "done" always says how it is known.
 func why(r Result) string {
-	switch {
-	case r.Step == StepDone:
-		return "landed on the default branch and marked done"
-	case r.Trust == TrustLegacy:
-		return "marked done before this project tracked Missions in commit trailers -- no evidence is expected"
-	case r.Trust == TrustUnverified:
-		return "marked done, but no commit or merged lane names this Mission yet"
-	case r.Trust == TrustVerified && r.Source == SourceGate:
-		return "verified by outcome gate"
-	case r.Trust == TrustVerified && r.Source == SourceProjectTests:
-		return "verified by project tests"
-	case r.Trust == TrustIntegrityWarning:
-		return "an evaluation ran but could not establish anything trustworthy (vacuous, tampered, or inconclusive)"
-	case r.Trust == TrustFailed:
-		return "evaluated and found wanting"
-	case r.Step == StepLand:
-		return "landed on the default branch, but no linked run or receipt was ever evaluated"
-	case r.Trust == TrustUngated:
-		return "work was attempted, but no outcome gate or project test has evaluated it yet"
-	default:
-		return "no work has been attempted under this Mission yet"
+	if r.Step == StepDone {
+		label := r.TrustLabel
+		if label != "" {
+			label = strings.ToLower(label[:1]) + label[1:]
+		}
+		return "marked done and landed on the default branch (commit " + shortSHA(r.LandedSHA) + "); " + label + ": " + r.KnownBy
 	}
+	return r.TrustLabel + ": " + r.KnownBy
+}
+
+// attemptRef names the work that links to the Mission when no check
+// evaluated it.
+func attemptRef(ev evidence, land LandInfo) string {
+	var parts []string
+	switch {
+	case ev.receiptRef != "":
+		parts = append(parts, "run "+ev.receiptRef)
+	case ev.runRef != "":
+		parts = append(parts, "run "+ev.runRef)
+	case ev.buildHeld:
+		parts = append(parts, "a linked run or lane")
+	}
+	if land.Landed {
+		parts = append(parts, "commit "+shortSHA(land.SHA)+" on the default branch")
+	}
+	return strings.Join(parts, " and ")
 }
 
 // Derive computes one Mission's step/trust from already-gathered evidence.
 // Pure: no I/O, safe to call for every Mission on every render.
+//
+// The step is how far the work got. The trust word is NOT decided here: every
+// check result is handed to missiongrade.Trust, the one rule.
 func Derive(in Input) Result {
 	refStr := roadmap.MissionRef{Project: in.Project.Name, ID: in.Mission.Id}.String()
 	ev := gatherEvidence(in, refStr)
 
+	// A check ran and passed (verified, unapproved or unproven): the work
+	// reached the Verify step. How much that pass is worth is the trust word.
+	passed := false
+	for _, f := range ev.findings {
+		if missiongrade.TrustStrength(missiongrade.FindingState(f)) >= missiongrade.TrustStrength(missiongrade.TrustStateCheckPassedUnproven) {
+			passed = true
+		}
+	}
+
 	r := Result{Source: SourceNone}
 	switch {
-	case ev.verifyHeld || ev.unapproved:
+	case passed:
 		r.Step = StepVerify
 	case ev.buildHeld:
 		r.Step = StepBuild
@@ -615,55 +716,30 @@ func Derive(in Input) Result {
 	}
 	r.StepIndex = Index(r.Step)
 
-	switch {
-	case ev.verifyHeld:
-		r.Trust = TrustVerified
-		r.Source = ev.verifySource
-	case ev.integrityProblem:
-		r.Trust = TrustIntegrityWarning
-	case ev.genuineFailure:
-		r.Trust = TrustFailed
-	case ev.unapproved:
-		r.Trust = TrustUnverified
-		r.Source = SourceGate
-	case ev.buildHeld || in.Land.Landed:
-		// Owner decision 4 (docs/design-mission-phase-trust.md): Ungated
-		// applies whenever SOME evidence exists -- a run/receipt/lane
-		// (Build) OR a landed commit -- but neither a gate nor a passing
-		// non-vacuous project test ever evaluated it. It is NOT
-		// conditioned on "a run specifically": a Mission can reach Land
-		// purely via its git trailer with no run ever dispatched (a
-		// hand-authored commit, or one from before AgentRun.MissionRef
-		// existed), and that is still "something happened, nothing
-		// evaluated it" -- the same quiet, unremarkable signal, not
-		// TrustUnknown's "nothing is known at all." Fixed 2026-10-21
-		// (coordinator review): this case previously fell through to
-		// TrustUnknown whenever only Land evidence existed.
-		r.Trust = TrustUngated
-	default:
-		r.Trust = TrustUnknown
-	}
-	// The declared-done-unevidenced gap (docs/design-mission-phase-trust.md
-	// "Honest gaps"): a human-marked-done Mission with no Land evidence is
-	// the ONE case the step track and the trust glyph are meant to visibly
-	// diverge on purpose. This overrides whatever Trust the raw evidence
-	// computed above -- the mismatch itself is the signal worth surfacing,
-	// and the underlying evidence (if any) stays available via Reasons/
-	// GateResult for the hover card.
-	//
-	// TrustLegacy vs TrustUnverified (2026-10-21 design amendment, see
-	// TrustLegacy's doc comment): a Mission whose own activity predates
-	// this project's EARLIEST Mission-trailer commit (or that carries no
-	// timestamped activity at all) gets the quiet TrustLegacy instead --
-	// it is unfair to call a pre-convention completion "unverified" when
-	// the evidence convention itself did not exist yet.
-	if in.Mission.Status == "done" && !in.Land.Landed {
-		if missionPredatesEvidenceConvention(in.Mission, in.EarliestTrailerAt) {
-			r.Trust = TrustLegacy
-		} else {
-			r.Trust = TrustUnverified
+	// Ungated/claimed applies whenever SOME evidence exists -- a run,
+	// receipt or lane (Build) OR a landed commit -- and no check evaluated it
+	// (owner decision 4, docs/design-mission-phase-trust.md; a Mission can
+	// reach Land purely via its git trailer). A human-marked-done Mission
+	// with no Land evidence overrides whatever the evidence says: that
+	// mismatch is the signal (legacy when the Mission predates the project's
+	// earliest Mission trailer, see TrustLegacy). The underlying evidence
+	// stays available via Reasons/GateResult.
+	declaredDone := in.Mission.Status == "done" && !in.Land.Landed
+	tr := missiongrade.Trust(missiongrade.TrustInput{
+		Findings:         ev.findings,
+		Attempted:        ev.buildHeld || in.Land.Landed,
+		AttemptRef:       attemptRef(ev, in.Land),
+		DeclaredDone:     declaredDone,
+		PredatesTracking: declaredDone && missionPredatesEvidenceConvention(in.Mission, in.EarliestTrailerAt),
+	})
+	r.Trust, r.TrustState, r.TrustLabel, r.KnownBy = tr.Card, string(tr.State), tr.Label, tr.KnownBy
+	if tr.Finding != nil && missiongrade.TrustStrength(tr.State) > 0 {
+		switch tr.Finding.Kind {
+		case missiongrade.FindingOutcomeGate:
+			r.Source = SourceGate
+		case missiongrade.FindingProjectTests:
+			r.Source = SourceProjectTests
 		}
-		r.Source = SourceNone
 	}
 
 	r.RunRef = ev.runRef

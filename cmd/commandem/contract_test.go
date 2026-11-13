@@ -422,6 +422,7 @@ func TestMissionStepVocabMatchesContract(t *testing.T) {
 		MissionSteps         []string `json:"mission_steps"`
 		MissionTrust         []string `json:"mission_trust"`
 		MissionVerifySources []string `json:"mission_verify_sources"`
+		MissionTrustStates   []string `json:"mission_trust_states"`
 	}
 	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
 	if err != nil {
@@ -433,6 +434,9 @@ func TestMissionStepVocabMatchesContract(t *testing.T) {
 	assertSetEqual(t, "mission_steps", missionstep.Steps(), v.MissionSteps)
 	assertSetEqual(t, "mission_trust", missionstep.Trusts(), v.MissionTrust)
 	assertSetEqual(t, "mission_verify_sources", missionstep.Sources(), v.MissionVerifySources)
+	// The named state behind the card's trust word (missiongrade.Trust, the
+	// one rule). Additive block: mission_trust itself is unchanged.
+	assertSetEqual(t, "mission_trust_states", missiongrade.AllTrustStates(), v.MissionTrustStates)
 }
 
 // TestDebriefVocabMatchesContract pins internal/debrief's closed vocabularies

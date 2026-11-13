@@ -11,6 +11,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -34,6 +35,10 @@ type missionStepJSON struct {
 	Source    string `json:"source"`
 	Why       string `json:"why"`
 	LandedSHA string `json:"landed_sha,omitempty"`
+	// Additive (2026-11-13): the named state behind trust and how it is known.
+	TrustState string `json:"trust_state,omitempty"`
+	TrustLabel string `json:"trust_label,omitempty"`
+	KnownBy    string `json:"known_by,omitempty"`
 }
 
 type missionWithStepJSON struct {
@@ -115,5 +120,61 @@ func TestRoadmapJSONStepFieldsReflectLandedCommit(t *testing.T) {
 	// silently promoted just because a sibling Mission landed.
 	if unlanded.Step.Step != "shape" || unlanded.Step.Trust != "unknown" {
 		t.Errorf("unlanded Mission step=%q trust=%q, want shape/unknown", unlanded.Step.Step, unlanded.Step.Trust)
+	}
+	// Every state says how it is known.
+	if landed.Step.TrustState != "claimed" || !strings.Contains(landed.Step.KnownBy, "commit "+wantSHA[:7]) {
+		t.Errorf("landed Mission trust_state=%q known_by=%q, want claimed naming commit %s", landed.Step.TrustState, landed.Step.KnownBy, wantSHA[:7])
+	}
+	if unlanded.Step.TrustState != "unknown" || unlanded.Step.KnownBy == "" || unlanded.Step.TrustLabel == "" {
+		t.Errorf("unlanded Mission trust_state=%q label=%q known_by=%q, want unknown with text", unlanded.Step.TrustState, unlanded.Step.TrustLabel, unlanded.Step.KnownBy)
+	}
+}
+
+// A receipt whose project tests passed ran on the work only: no base arm, no
+// verifier outcome. `roadmap --json` must not call that Mission verified. It
+// names the weaker state and says which check and run it rests on. Before
+// 2026-11-13 this read trust "verified" ("verified by project tests").
+func TestRoadmapJSONPassedProjectTestIsNotVerified(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	c.gitRepo("alpha")
+	if _, stderr, code := c.run("roadmap", "alpha", "--add", "Tests pass, nothing more", "--status", "now"); code != 0 {
+		t.Fatalf("roadmap --add exit %d: %s", code, stderr)
+	}
+	id := missionIDFromRoadmap(t, c, "alpha")
+	dir := supportPath(c.home)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	row := `{"receipt_id":"rc-e2e","run_id":"run-e2e","project":"alpha","kind":"autopilot","reason":"done","graded":"pass","mission_ref":"alpha@` + id + `","finished_at":"2026-11-13T10:00:00Z"}`
+	if err := os.WriteFile(filepath.Join(dir, "receipts.jsonl"), []byte(row+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, code := c.run("roadmap", "alpha", "--json")
+	if code != 0 {
+		t.Fatalf("roadmap --json exit %d: %s", code, stderr)
+	}
+	var decoded struct {
+		Missions []missionWithStepJSON `json:"missions"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil || len(decoded.Missions) != 1 || decoded.Missions[0].Step == nil {
+		t.Fatalf("decode roadmap --json: %v\n%s", err, out)
+	}
+	step := decoded.Missions[0].Step
+	// Treatment delivered: the receipt was read and linked (step verify,
+	// source project_tests). Without this the assertions below pass vacuously.
+	if step.Step != "verify" || step.Source != "project_tests" {
+		t.Fatalf("the seeded receipt was not linked to the Mission: %+v", step)
+	}
+	if step.Trust == "verified" || strings.Contains(strings.ToLower(step.Why+step.TrustLabel), "verified") {
+		t.Fatalf("a passed project test with no base arm reads verified: %+v", step)
+	}
+	if step.Trust != "unverified" || step.TrustState != "check_passed_unproven" {
+		t.Errorf("trust=%q trust_state=%q, want unverified/check_passed_unproven", step.Trust, step.TrustState)
+	}
+	for _, want := range []string{"project tests", "run run-e2e", "no base arm ran"} {
+		if !strings.Contains(step.KnownBy, want) {
+			t.Errorf("known_by %q does not name %q", step.KnownBy, want)
+		}
 	}
 }
