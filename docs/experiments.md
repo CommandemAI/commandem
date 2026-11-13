@@ -213,3 +213,13 @@ reproducibility_opt_out = { dataset = "synthetic code fixtures; no human or exte
 The recognized keys are `seed`, `environment`, `dataset`, `regeneration`,
 `protocol`, and `artifact_hygiene`. Opt-outs appear as explicit `skip` checks;
 they do not disappear from the evidence.
+
+## Sealing old study trees
+
+`commandem experiment --seal <study>` (dry run) and `--seal-verify <id>` are the
+safe first half of cleaning `research-archive`. A seal copies the kept records
+to `<support>/sealed/<id>/`, writes a hash manifest and a per-attempt unit
+ledger (failed, aborted and never-started units are rows of their own), and
+replaces each checkout with its remote URL, base commit and patches only when
+every change is captured. It deletes nothing and `--seal-drop` refuses. See
+`docs/design-experiment-seal.md`.
