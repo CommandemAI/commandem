@@ -796,7 +796,7 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 				continue
 			case m, ok := <-incoming:
 				if !ok {
-					return sid, fmt.Errorf("Meta Muse disconnected before turn completion: %w", <-readErr)
+					return sid, museEOFError(ctx, readErr)
 				}
 				msg = m
 			}
@@ -1039,3 +1039,13 @@ func (museTurnAgent) Command(ctx context.Context, workingDir, _, _, _, _, _ stri
 }
 
 func (museTurnAgent) MapEvent([]byte, time.Time) ([]ChatEvent, string) { return nil, "" }
+
+// museEOFError turns the reader's EOF into the right error. CommandContext
+// kills the child on cancel, so EOF can arrive before ctx.Done() is selected: a
+// cancelled turn is reported as cancelled, not as a disconnect.
+func museEOFError(ctx context.Context, readErr <-chan error) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("Meta Muse process cancelled; graceful protocol acknowledgement unverified: %w", ctx.Err())
+	}
+	return fmt.Errorf("Meta Muse disconnected before turn completion: %w", <-readErr)
+}
