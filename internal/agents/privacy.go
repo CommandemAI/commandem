@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/Scarcrux/commandem/internal/privacygate"
@@ -20,6 +21,20 @@ const (
 	ChatPrivacyPhaseSteer        ChatPrivacyPhase = "steer"
 	ChatPrivacyPhaseContinuation ChatPrivacyPhase = "continuation"
 )
+
+// ChatPrivacyLabel is the content-free label for an owner-written message that
+// carried personal data and was admitted. Categories are finding kinds such as
+// email_address; no value, line or path ever appears. It rides a `notice` event
+// (field privacy_label) whose user_message_id names the admitted turn.
+type ChatPrivacyLabel struct {
+	MessageID       string   `json:"message_id,omitempty"`
+	Categories      []string `json:"categories"`
+	InsertedContent bool     `json:"inserted_content,omitempty"`
+	RuleID          string   `json:"rule_id"`
+	RuleSource      string   `json:"rule_source"`
+	Authorship      string   `json:"authorship"`
+	Covered         bool     `json:"covered,omitempty"`
+}
 
 // ChatPrivacyIssue is a content-free description of a failed privacy check.
 // Kind is blocked, review_required, or check_failed; Phase is startup, turn,
@@ -241,9 +256,10 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 		opts.PrivacyOverrideOrigin = ""
 	}
 	trigger := privacyTriggerKind(opts, scopes)
-	_, err := privacygate.Check(privacygate.Request{
+	result, err := privacygate.Check(privacygate.Request{
 		TriggerKind:           trigger,
 		Authorship:            opts.privacyAuthorship,
+		CarriedContext:        opts.privacyCarried,
 		Project:               opts.Project,
 		WorkingDir:            opts.WorkingDir,
 		Provider:              provider,
@@ -264,6 +280,15 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 			return newPrivacyPreflightFailure(opts, err, scopes[0])
 		}
 		return &privacyPreflightFailure{cause: err}
+	}
+	if result.Decision.Labelled && opts.privacyLabel != nil {
+		id := ""
+		if len(opts.privacyOverrideMessageIDs) == 1 {
+			id = opts.privacyOverrideMessageIDs[0]
+		}
+		opts.privacyLabel(ChatPrivacyLabel{MessageID: id, Categories: result.Categories,
+			InsertedContent: result.Decision.InsertedContent, RuleID: result.Decision.RuleID,
+			RuleSource: result.Decision.RuleSource, Authorship: result.Decision.Authorship})
 	}
 	return nil
 }
@@ -290,4 +315,30 @@ func privacyTriggerKind(opts ChatOpts, scopes []privacyRecoveryScope) string {
 		}
 	}
 	return ""
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// privacyLabelEvent builds the additive `notice` carrying a label. Old clients
+// render the text as an ordinary notice and ignore privacy_label.
+func privacyLabelEvent(l ChatPrivacyLabel, messageID string) ChatEvent {
+	if l.MessageID == "" {
+		l.MessageID = messageID
+	}
+	text := "Personal data detected (" + strings.Join(l.Categories, ", ") + "); sent, not blocked."
+	if l.InsertedContent {
+		text = "Personal data detected (" + strings.Join(l.Categories, ", ") + ") in inserted content; sent, not blocked."
+	}
+	return ChatEvent{Event: "notice", Ts: nowRFC(), Text: text, UserMessageID: l.MessageID, PrivacyLabel: &l}
+}
+
+func privacyLabelEmitter(emit func(ChatEvent), messageID string) func(ChatPrivacyLabel) {
+	return func(l ChatPrivacyLabel) { emit(privacyLabelEvent(l, messageID)) }
 }

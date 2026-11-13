@@ -58,6 +58,9 @@ public sealed record ChatEvent
     [JsonPropertyName("privacy_override")]
     public ChatPrivacyOverride? PrivacyOverride { get; init; }
 
+    [JsonPropertyName("privacy_label")]
+    public ChatPrivacyLabel? PrivacyLabel { get; init; }
+
     [JsonPropertyName("confirm_id")]
     public string? ConfirmId { get; init; }
 
@@ -318,6 +321,30 @@ public sealed record ChatPrivacyOverride
 
     [JsonPropertyName("message_ids")]
     public List<string>? MessageIds { get; init; }
+}
+
+public sealed record ChatPrivacyLabel
+{
+    [JsonPropertyName("message_id")]
+    public string? MessageId { get; init; }
+
+    [JsonPropertyName("categories")]
+    public List<string>? Categories { get; init; }
+
+    [JsonPropertyName("inserted_content")]
+    public bool? InsertedContent { get; init; }
+
+    [JsonPropertyName("rule_id")]
+    public string RuleId { get; init; } = "";
+
+    [JsonPropertyName("rule_source")]
+    public string RuleSource { get; init; } = "";
+
+    [JsonPropertyName("authorship")]
+    public string Authorship { get; init; } = "";
+
+    [JsonPropertyName("covered")]
+    public bool? Covered { get; init; }
 }
 
 public sealed record Request

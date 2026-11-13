@@ -32,6 +32,11 @@ type Request struct {
 	// agent-process callers and unknown for anything unrecognised.
 	TriggerKind string
 	Authorship  string
+	// CarriedContext is text the client did not compose (resume ledger,
+	// continuation, compaction seed). It is scanned as its own segment with
+	// path "context", so a clean owner turn is not charged for it and carried
+	// findings can never be labelled away as the owner's.
+	CarriedContext string
 	// PrivacyMode is standard, incognito, or strict. Incognito changes local
 	// retention at the adapter; strict additionally strengthens provider data
 	// use to an attested/verified no-training or local posture here.
@@ -55,12 +60,15 @@ type Result struct {
 	Posture  privacy.Posture `json:"posture"`
 	// Scope names what the decision was computed over. A prompt-scope decision
 	// is not a claim about the workspace, and says so rather than implying one.
-	Scope    Scope               `json:"scope"`
-	Scan     privacy.ScanResult  `json:"scan"`
-	Decision privacy.Decision    `json:"decision"`
-	Override *OverrideDisclosure `json:"-"`
-	policy   privacy.ProjectPolicy
-	root     string
+	Scope    Scope              `json:"scope"`
+	Scan     privacy.ScanResult `json:"scan"`
+	Decision privacy.Decision   `json:"decision"`
+	// Categories are the finding kinds of a labelled owner message
+	// (for example email_address); never values or locations.
+	Categories []string            `json:"categories,omitempty"`
+	Override   *OverrideDisclosure `json:"-"`
+	policy     privacy.ProjectPolicy
+	root       string
 }
 
 // Refusal is safe to display: it names policy and posture, never prompt text
@@ -196,6 +204,10 @@ func Check(req Request) (Result, error) {
 		Acknowledged:     req.Acknowledged && !req.Unattended,
 		Unattended:       req.Unattended,
 		Unknowns:         unknowns,
+		RuleID:           decision.RuleID,
+		RuleSource:       decision.RuleSource,
+		Labelled:         decision.Labelled,
+		Categories:       result.Categories,
 	}); err != nil {
 		return result, &auditFailure{refusal: refusal, stage: auditReceipt, cause: err}
 	}
@@ -245,6 +257,16 @@ func Decide(req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("privacy gate: scan context: %w", err)
 	}
+	if req.CarriedContext != "" {
+		carried, cErr := privacy.ScanText(req.CarriedContext, policy)
+		if cErr != nil {
+			return Result{}, fmt.Errorf("privacy gate: scan carried context: %w", cErr)
+		}
+		for i := range carried.Findings {
+			carried.Findings[i].Path = "context"
+		}
+		scan = mergeScans(scan, carried)
+	}
 	scope := ScopeFor(policy)
 	if scope == ScopeWorkspace && dir != "" {
 		// A provider-native client can read these files after spawn, so the
@@ -269,7 +291,8 @@ func Decide(req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("privacy gate: %w", err)
 	}
-	return Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision, policy: policy, root: dir}, nil
+	result := Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision, policy: policy, root: dir}
+	return applyOwnerContent(req, mode, result), nil
 }
 
 func mergeScans(prompt, workspace privacy.ScanResult) privacy.ScanResult {

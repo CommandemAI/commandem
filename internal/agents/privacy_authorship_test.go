@@ -2,6 +2,7 @@ package agents
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
@@ -69,5 +70,32 @@ func TestBatchAuthorshipNeverUpgradesAMix(t *testing.T) {
 		if got := batchAuthorship(origins); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestPrivacyPreflightEmitsContentFreeLabelForOwnerText(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Setenv("COMMANDEM_PLUGIN", "")
+	var got []ChatPrivacyLabel
+	opts := privacyAuthorshipOpts(ChatOpts{WorkingDir: t.TempDir()}, userTurn{Authorship: "owner_relayed"})
+	opts.privacyLabel = func(l ChatPrivacyLabel) { got = append(got, l) }
+	if err := privacyPreflight(opts, "local", "mail jane.doe@gmail.com", false, privacyRecoveryTurn); err != nil {
+		t.Fatalf("owner-relayed email must be admitted: %v", err)
+	}
+	if len(got) != 1 || got[0].RuleID != "owner_label" || !got[0].InsertedContent || len(got[0].Categories) != 1 || got[0].Categories[0] != "email_address" {
+		t.Fatalf("label = %+v", got)
+	}
+	ev := privacyLabelEvent(got[0], "m-1")
+	b, _ := json.Marshal(ev)
+	if ev.Event != "notice" || ev.UserMessageID != "m-1" || strings.Contains(string(b), "jane") || strings.Contains(string(b), "gmail") {
+		t.Fatalf("label event must be a content-free notice: %s", b)
+	}
+	// unattended with the same claim: refused, no label.
+	got = nil
+	un := opts
+	un.Unattended = true
+	if err := privacyPreflight(un, "local", "mail jane.doe@gmail.com", false, privacyRecoveryTurn); err == nil || len(got) != 0 {
+		t.Fatalf("unattended must refuse with no label: err=%v labels=%v", err, got)
 	}
 }

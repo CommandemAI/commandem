@@ -197,6 +197,9 @@ type ChatEvent struct {
 	PrivacyRecovery     *privacyrecovery.Episode `json:"privacy_recovery,omitempty"`
 	PrivacyRecoveryItem *privacyrecovery.Item    `json:"privacy_recovery_item,omitempty"`
 	PrivacyOverride     *ChatPrivacyOverride     `json:"privacy_override,omitempty"`
+	// PrivacyLabel accompanies a `notice` event for an owner-written turn the
+	// gate admitted with a label instead of a refusal. Categories only.
+	PrivacyLabel *ChatPrivacyLabel `json:"privacy_label,omitempty"`
 	// confirm: a gated tool is awaiting the user's Allow/Deny. The
 	// window answers by writing {"confirm_id":..,"decision":..} back
 	// on the proxy stdin. See chatperm.go.
@@ -512,7 +515,11 @@ type ChatOpts struct {
 	privacyOverridePhase  string
 	// privacyAuthorship is the per-turn authorship declared by the chat client
 	// (privacygate.Authorship values). It is resolved, never trusted, at the gate.
-	privacyAuthorship           string
+	privacyAuthorship string
+	// privacyCarried is context the client did not compose (the reseed), scanned
+	// as its own segment; privacyLabel, when set, receives an admitted label.
+	privacyCarried              string
+	privacyLabel                func(ChatPrivacyLabel)
 	privacyRecoveryContinuation bool
 	privacyRecoveryNonChat      bool
 	privacyOverrideMessageIDs   []string
@@ -2893,7 +2900,10 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		var privacyErr error
 		if opts.PrivacyAuthorization == nil {
 			injectedSeed, privacyErr = rs.takeAfterCheck(func(seed string) error {
-				if err := privacyPreflight(privacyAuthorshipOpts(opts, t), "claude", continuationpkg.ComposeAutomaticInput(t.Text, seed), true, privacyRecoveryInputScope(t)); err != nil {
+				po := privacyAuthorshipOpts(opts, t)
+				po.privacyCarried = seed
+				po.privacyLabel = privacyLabelEmitter(emit, firstNonEmpty(t.ID, t.PrivacyMessageID))
+				if err := privacyPreflight(po, "claude", t.Text, true, privacyRecoveryInputScope(t)); err != nil {
 					return err
 				}
 				return materializeTurn()

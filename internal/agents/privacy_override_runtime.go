@@ -242,6 +242,12 @@ func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []by
 	// Capture the same immutable batch identity before every possible failure,
 	// including an unsupported writer or a failed channel deadline.
 	dispatch := privacyBatchOpts(opts, origins)
+	if opts.privacyOverrideOutput != nil {
+		dispatch.privacyLabel = func(l ChatPrivacyLabel) {
+			e := privacyLabelEvent(l, "")
+			_ = json.NewEncoder(opts.privacyOverrideOutput).Encode(e)
+		}
+	}
 	scope := privacyRecoveryBatchScope(origins)
 	bounded, ok := stdin.(interface{ SetWriteDeadline(time.Time) error })
 	if !ok {
@@ -281,7 +287,9 @@ func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []by
 				return err
 			}
 		}
-		if err := privacyPreflight(dispatch, "claude", extractUserText(wire), true, scope); err != nil {
+		checked := dispatch
+		checked.privacyCarried = seed
+		if err := privacyPreflight(checked, "claude", extractUserText(input), true, scope); err != nil {
 			return err
 		}
 		wire = append(wire, '\n')
