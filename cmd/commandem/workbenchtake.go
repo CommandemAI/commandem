@@ -157,10 +157,10 @@ func workbenchTakeLocked(base *registry.ProjectConfig, prov string, store workbe
 		}
 		return store.Save(out)
 	}
-	ownerPID, ownerStart := workbench.DiscoverOwner()
+	ownerPID, ownerStart, ownerKnown := workbench.DiscoverOwner()
 	// reserve records the hand-out BEFORE the lock is released.
 	reserve := func(agent string, r *takeResult) bool {
-		rec := workbench.Reservation{Slot: agent, PID: ownerPID, PIDStart: ownerStart, Caller: os.Getpid(), At: now.UTC()}
+		rec := workbench.Reservation{Slot: agent, PID: ownerPID, PIDStart: ownerStart, Caller: os.Getpid(), OwnerKnown: ownerKnown, At: now.UTC()}
 		resByAgent[agent] = rec
 		dirty = true
 		if err := flush(); err != nil {

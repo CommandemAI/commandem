@@ -47,11 +47,15 @@ const (
 
 // Reservation records one hand-out.
 type Reservation struct {
-	Slot     string    `json:"slot"`
-	PID      int       `json:"pid"`
-	PIDStart string    `json:"pid_start,omitempty"` // `ps lstart` text; guards pid reuse
-	Caller   int       `json:"caller_pid,omitempty"`
-	At       time.Time `json:"at"`
+	Slot     string `json:"slot"`
+	PID      int    `json:"pid"`
+	PIDStart string `json:"pid_start,omitempty"` // `ps lstart` text; guards pid reuse
+	Caller   int    `json:"caller_pid,omitempty"`
+	// OwnerKnown is true when PID is a real agent process (an identified
+	// ancestor or an explicit override). When false, PID is the exiting `take`
+	// process itself, so liveness says nothing and only the TTL applies.
+	OwnerKnown bool      `json:"owner_known,omitempty"`
+	At         time.Time `json:"at"`
 }
 
 type reservationFile struct {
@@ -168,7 +172,7 @@ func DecideReservation(r Reservation, clean, atTrunk bool, ownerAlive bool, now 
 	if age >= ttl {
 		return ReservationExpired, fmt.Sprintf("reservation older than %s with the slot untouched", ttl)
 	}
-	if !ownerAlive && age >= grace {
+	if r.OwnerKnown && !ownerAlive && age >= grace {
 		return ReservationExpired, "reserving process is gone and the slot is untouched"
 	}
 	return ReservationLive, fmt.Sprintf("reserved by pid %d since %s", r.PID, r.At.Local().Format("15:04:05"))
@@ -200,33 +204,84 @@ func OwnerAlive(r Reservation) bool {
 
 var agentMarkers = []string{"claude", "codex", "gemini", "antigravity", "agy"}
 
-// DiscoverOwner finds the long-lived agent process that called take by walking
-// the ancestors of this process (an agent's shell tool exits right after the
-// command, so the immediate parent is usually useless). When no agent ancestor
-// is found it returns the caller itself, which lapses by the grace rule.
-func DiscoverOwner() (pid int, start string) {
-	self := os.Getpid()
-	cur := os.Getppid()
-	for i := 0; i < 12 && cur > 1; i++ {
+// MatchesAgentProcess reports whether a process looks like a coding agent,
+// from its comm and its full args. Observed on this machine (2026-11-12): the
+// Claude Code process has comm `claude`, Codex has comm `codex` (with a
+// `codex-code-mode-host` helper); a versioned install (.../claude/versions/x)
+// or a node wrapper (node .../@openai/codex/..., .../gemini-cli/...) is matched
+// through the args. A bare `commandem` or shell never matches.
+func MatchesAgentProcess(comm, args string) bool {
+	base := func(s string) string { return strings.ToLower(filepath.Base(strings.TrimSpace(s))) }
+	argv := strings.Fields(args)
+	cands := []string{base(comm)}
+	if len(argv) > 0 {
+		cands = append(cands, base(argv[0]))
+	}
+	for _, c := range cands {
+		for _, m := range agentMarkers {
+			if c == m || strings.HasPrefix(c, m+"-") {
+				return true
+			}
+		}
+	}
+	// Versioned installs: the binary is named by version under .../<agent>/versions/.
+	if len(argv) > 0 {
+		l := strings.ToLower(argv[0])
+		for _, m := range agentMarkers {
+			if strings.Contains(l, "/"+m+"/versions/") {
+				return true
+			}
+		}
+	}
+	// Interpreter wrappers: look at the script/package path, not at flags.
+	if len(argv) > 1 && (base(argv[0]) == "node" || base(argv[0]) == "bun" || base(argv[0]) == "python3") {
+		for _, a := range argv[1:] {
+			if strings.HasPrefix(a, "-") {
+				continue
+			}
+			l := strings.ToLower(a)
+			for _, m := range []string{"/claude/", "claude-code", "/codex/", "@openai/codex", "gemini-cli", "/gemini/", "antigravity"} {
+				if strings.Contains(l, m) {
+					return true
+				}
+			}
+			break
+		}
+	}
+	return false
+}
+
+// DiscoverOwner finds the long-lived agent process that called take. An
+// explicit COMMANDEM_TAKE_OWNER_PID wins. Otherwise it walks the ancestors of
+// this process (an agent's shell tool exits right after the command, so the
+// immediate parent is useless). known is false when none is identified; the
+// caller itself is then returned and the reservation is held by TTL only.
+func DiscoverOwner() (pid int, start string, known bool) {
+	if v := strings.TrimSpace(os.Getenv("COMMANDEM_TAKE_OWNER_PID")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 1 {
+			return n, ProcessStart(n), true
+		}
+	}
+	ps := func(cur int, field string) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		out, err := exec.CommandContext(ctx, "ps", "-o", "ppid=,command=", "-p", strconv.Itoa(cur)).Output()
-		cancel()
+		defer cancel()
+		out, err := exec.CommandContext(ctx, "ps", "-o", field+"=", "-p", strconv.Itoa(cur)).Output()
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(out))
+	}
+	cur := os.Getppid()
+	for i := 0; i < 16 && cur > 1; i++ {
+		ppid, err := strconv.Atoi(ps(cur, "ppid"))
 		if err != nil {
 			break
 		}
-		f := strings.Fields(string(out))
-		if len(f) < 2 {
-			break
-		}
-		ppid, _ := strconv.Atoi(f[0])
-		exe := strings.ToLower(filepath.Base(f[1]))
-		path := strings.ToLower(f[1])
-		for _, m := range agentMarkers {
-			if strings.Contains(exe, m) || strings.Contains(path, "/"+m) {
-				return cur, ProcessStart(cur)
-			}
+		if MatchesAgentProcess(ps(cur, "comm"), ps(cur, "args")) {
+			return cur, ProcessStart(cur), true
 		}
 		cur = ppid
 	}
-	return self, ProcessStart(self)
+	self := os.Getpid()
+	return self, ProcessStart(self), false
 }
