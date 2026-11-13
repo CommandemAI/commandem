@@ -135,8 +135,17 @@ if result.exists():
  shutil.copyfile(result,parent/'SIMULATION_RESULT.json');(parent/'SIMULATION_RESULT.json').chmod(0o600)
  print(result.read_text(),flush=True)
 else:print('No simulation result; app.log retained.',flush=True)
-rows=subprocess.check_output(['/bin/ps','-axo','pid,ppid,pgid,command'],text=True,timeout=5)
-owned=[row for row in rows.splitlines() if str(root) in row]
-(parent/'remaining-processes.txt').write_text('\n'.join(owned))
+shutdown_module=module('harbor_probe_shutdown')
+shutdown=shutdown_module.observe_shutdown(root,p.pid)
+(parent/'SHUTDOWN_RESULT.json').write_text(json.dumps(shutdown,indent=2))
+owned=shutdown['remaining']
+(parent/'remaining-processes.txt').write_text('\n'.join(json.dumps(row,sort_keys=True) for row in owned))
 print('remaining owned rows',len(owned),flush=True)
-raise SystemExit(0 if rc==0 and result.exists() and json.loads(result.read_text()).get('passed') and not owned else 1)
+simulation,simulation_error=None,None
+if result.exists():
+ try:simulation=json.loads(result.read_text())
+ except (OSError,ValueError) as error:simulation_error='actual simulation result could not be read: '+str(error)
+verdict=shutdown_module.probe_verdict(rc,simulation,shutdown,simulation_error=simulation_error)
+(parent/'PROBE_RESULT.json').write_text(json.dumps(verdict,indent=2))
+if verdict['error']:print('probe_error',verdict['error'],flush=True)
+raise SystemExit(0 if verdict['passed'] else 1)
