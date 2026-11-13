@@ -399,6 +399,10 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	orderedByTask := make(map[int][]roleRow, len(taskBindings))
 	for id, binding := range taskBindings {
 		fallbacks, err := resolveLimitFallbacks(binding, limitRule.Failover)
+		if err == nil {
+			err = admitFallbackRows(binding, fallbacks, engineAdmission{Surface: engineSurfaceFanout, Phase: engineExecute,
+				AllowWeb: allowWeb, Allow: allowList, Verify: agentVerificationGate(verifyCmd, "", readOnly), BudgetCapUSD: explicitBudget})
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: limits: %v\n", err)
 			return 2
@@ -1272,6 +1276,10 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 
 			fallbacks, err = resolveLimitFallbacks(b, rule.Failover)
+			if err == nil {
+				err = admitFallbackRows(b, fallbacks, engineAdmission{Surface: engineSurfaceFanout, Phase: engineExecute,
+					AllowWeb: o.allowWeb, Allow: o.allow, Verify: verificationFloor, BudgetCapUSD: o.explicitBudgetUSD()})
+			}
 			if err != nil {
 				return fmt.Errorf("%s limits: %w", a.proj.Name, err)
 			}

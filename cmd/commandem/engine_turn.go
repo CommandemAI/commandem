@@ -43,17 +43,31 @@ type engineAdmission struct {
 	Preadmitted bool
 }
 
+// admitFallbackRows admits every row of a resolved limits.failover chain whose
+// engine differs from the primary's, with the real surface, verifier and cap
+// of the run. Without this a claude worker that hits quota could continue on
+// goose or a verify-less codex that the primary route would have refused
+// (audit H2): worker turns are built Preadmitted and skip the primary checks.
+func admitFallbackRows(primary roleRow, rows []roleRow, a engineAdmission) error {
+	for _, r := range rows {
+		if strings.EqualFold(r.Agent, primary.Agent) {
+			continue
+		}
+		fa := a
+		fa.Agent, fa.Preadmitted = r.Agent, false
+		if _, err := admitEngine(fa); err != nil {
+			return fmt.Errorf("limits.failover to %s: %w", r.Agent, err)
+		}
+	}
+	return nil
+}
+
 // admitEngine is the one place the pre-spawn rules for an unattended engine
 // live. It returns the turn adapter (nil means claude).
 func admitEngine(a engineAdmission) (agents.TurnAgent, error) {
 	adapter, err := resolveAutopilotAgent(a.Agent)
 	if err != nil {
 		return nil, err
-	}
-	if a.Preadmitted {
-		// The caller already admitted this exact route (with its real verifier
-		// and surface) before any worktree or run record existed.
-		return adapter, nil
 	}
 	if err := refuseUnverifiedSandboxEngine(a.Agent, a.Surface); err != nil {
 		return nil, err
@@ -65,7 +79,11 @@ func admitEngine(a engineAdmission) (agents.TurnAgent, error) {
 		if err := refuseToollessUnattended(a.Agent); err != nil {
 			return nil, err
 		}
-		if err := validateAgentFlags(a.Agent, false, a.AllowWeb, a.Allow, nil, a.Verify, a.Force); err != nil {
+		// Preadmitted waives ONLY the verify requirement (force=true here): the
+		// caller admitted this exact route with its real verifier. Every other
+		// rule, including the claude-only flags being inert for another engine,
+		// still applies.
+		if err := validateAgentFlags(a.Agent, false, a.AllowWeb, a.Allow, nil, a.Verify, a.Force || a.Preadmitted); err != nil {
 			return nil, err
 		}
 	}
