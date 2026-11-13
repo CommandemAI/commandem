@@ -10,9 +10,11 @@ final class IndependentChatPaneTests: XCTestCase {
     private var suiteName: String!
     private var defaults: UserDefaults!
     private var ownedChats: [CommandemChat] = []
+    private var registryOwnership: ChatRegistryFixtureOwnership?
 
     override func setUp() {
         super.setUp()
+        registryOwnership = ChatRegistryFixtureOwnership(owner: name)
         suiteName = "commandem-independent-chat-pane-test-\(UUID().uuidString)"
         defaults = ScratchDefaults(suiteName: suiteName)
         TestPrefsOverride.active = defaults
@@ -20,6 +22,8 @@ final class IndependentChatPaneTests: XCTestCase {
 
     override func tearDown() {
         closeOwnedChats()
+        registryOwnership?.assertReleased()
+        registryOwnership = nil
         TestPrefsOverride.active = nil
         defaults.removePersistentDomain(forName: suiteName)
         defaults = nil
@@ -28,6 +32,7 @@ final class IndependentChatPaneTests: XCTestCase {
 
     private func chat(for project: String, secondary: Bool = false, agent: String? = nil) -> CommandemChat {
         let owned = ChatRegistry.shared.chat(for: project, secondary: secondary, agent: agent)
+        registryOwnership?.record(owned)
         if !ownedChats.contains(where: { $0 === owned }) { ownedChats.append(owned) }
         return owned
     }

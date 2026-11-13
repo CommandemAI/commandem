@@ -166,18 +166,22 @@ class PassiveMarkdownRouteFixture: XCTestCase {
         var textViews: [NSTextView] = []
     }
     private var privateState: PassiveMarkdownRouteAppTestState!
+    private var registryOwnership: ChatRegistryFixtureOwnership?
     private var windows: [Window] = []
     private var chats: [CommandemChat] = []
     private var buffers: [OpenBuffers.Buffer] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
+        registryOwnership = ChatRegistryFixtureOwnership(owner: name)
         privateState = try PassiveMarkdownRouteAppTestState()
         ChatTabStore.resetForTesting()
         _ = NSApplication.shared
     }
     override func tearDownWithError() throws {
         closeOwnedWindowsAndChats()
+        registryOwnership?.assertReleased()
+        registryOwnership = nil
         buffers.forEach { OpenBuffers.shared.close($0) }
         ChatTabStore.resetForTesting()
         try privateState?.restore()
@@ -238,6 +242,7 @@ class PassiveMarkdownRouteFixture: XCTestCase {
         state.tab = .chat
         let selected = ChatTabStore.openFile(project: retainedName, path: path, in: paneKey)
         let chat = ChatRegistry.shared.chat(project: visibleName, key: paneKey, agent: state.chatAgent)
+        registryOwnership?.record(chat)
         chats.append(chat)
         buffers.append(.init(project: retainedName, path: path))
         let view = ProjectDetailView(project: visibleProject, model: model, chat: chat,
