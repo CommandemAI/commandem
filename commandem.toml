@@ -27192,6 +27192,13 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Stop the announce history prune burning a core; make the render log trustworthy"
   status = "now"
   issue = 0
+[[mission]]
+  id = "m-70dde325"
+  title = "Minimal journal: bounded facts and acknowledgment projections"
+  status = "now"
+  note = "JN1 private checkpoint: new journal envelope and closed type list, proof always unconfirmed, private and harness guards before journal IO, own bounded fail-closed TryLock and one-write+sync batch append with explicit sync uncertainty. Three SIGKILL cuts retain every acknowledged event and repair precise torn ranges; twenty killed-writer samples lose no acknowledgment while harmful ack-before-write controls expose loss. Two then eight concurrent real writers each append1000 events; split-write/no-lock controls fail. Initial eight-writer run failed on lock starvation and is retained; a25ms cooperative post-unlock handoff passed without raising the five-second lock budget. Existing broad directory/sentinel/segment modes now refuse without chmod after three RED controls and a healthy opposite; guard fixture setup uses nonmigrating inspection. All30 focused methods and scoped vet passed on final JN1 bytes; normal hook result separate. Monthly sealing/readers/projections/CLI/Inbox remain next slices, no full qualification or delivery. Evidence: /tmp/codex-runs-groundwork.SbvyTL/journal-prep."
+  issue = 0
+
 # <<< commandem roadmap <<<
 
 [[mission]]
