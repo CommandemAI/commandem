@@ -43,6 +43,32 @@ type ChatPrivacyIssue struct {
 	Kind        string `json:"kind"`
 	Phase       string `json:"phase"`
 	AuditFailed bool   `json:"audit_failed"`
+	// Additive. OccurrenceID names this refusal for a `privacy_ack` input line;
+	// Ackable says whether an ack is accepted (false for blocks and the owner
+	// rule "block"); Categories are finding kinds, never values.
+	OccurrenceID string   `json:"occurrence_id,omitempty"`
+	Ackable      bool     `json:"ackable,omitempty"`
+	Categories   []string `json:"categories,omitempty"`
+}
+
+// ChatPrivacyAck is the content-free reply to a privacy_ack input line:
+// {"type":"privacy_ack","occurrence_id":"po-..."}. After accepted=true the
+// client resends the message; the acknowledged values are covered for the
+// session. It rides a `notice` event (field privacy_ack).
+type ChatPrivacyAck struct {
+	OccurrenceID string `json:"occurrence_id"`
+	Accepted     bool   `json:"accepted"`
+	Reason       string `json:"reason,omitempty"`
+}
+
+func privacyAckEvent(occurrence string) ChatEvent {
+	ack := &ChatPrivacyAck{OccurrenceID: occurrence, Accepted: true}
+	text := "Privacy acknowledged. Send the message again."
+	if err := privacygate.Acknowledge(occurrence); err != nil {
+		ack.Accepted, ack.Reason = false, err.Error()
+		text = "Privacy acknowledgement was not accepted: " + err.Error()
+	}
+	return ChatEvent{Event: "notice", Ts: nowRFC(), Text: text, PrivacyAck: ack}
 }
 
 // Keep returned errors compatible while marking their provenance for the wire
@@ -226,6 +252,7 @@ func privacyChatEvent(event ChatEvent, err error, phase string) ChatEvent {
 	if errors.As(failure, &refusal) {
 		if refusal.AckRequired {
 			issue.Kind = "review_required"
+			issue.OccurrenceID, issue.Ackable, issue.Categories = refusal.OccurrenceID, refusal.Ackable, refusal.Categories
 			event.Message = "privacy gate requires acknowledgement: review the project's Privacy settings before trying again."
 		} else {
 			issue.Kind = "blocked"

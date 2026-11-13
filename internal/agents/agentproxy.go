@@ -742,10 +742,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				continue
 			}
 			var ctl struct {
-				Interrupt bool   `json:"interrupt"`
-				ConfirmID string `json:"confirm_id"`
-				Type      string `json:"type"`
-				ID        string `json:"id"`
+				Interrupt  bool   `json:"interrupt"`
+				ConfirmID  string `json:"confirm_id"`
+				Type       string `json:"type"`
+				ID         string `json:"id"`
+				Occurrence string `json:"occurrence_id"`
 			}
 			controlOK := json.Unmarshal(line, &ctl) == nil
 			switch {
@@ -753,6 +754,8 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				if cancelTurn != nil {
 					cancelTurn()
 				}
+			case controlOK && ctl.Type == "privacy_ack":
+				emit(privacyAckEvent(ctl.Occurrence))
 			case controlOK && ctl.Type == "sidecar":
 				emit(ChatEvent{Event: "sidecar_error", Ts: nowRFC(), SidecarID: ctl.ID, Message: agent.Name() + ": side questions are not supported by this chat adapter; nothing was sent to the main conversation"})
 			case controlOK && ctl.ConfirmID != "" && interactive:

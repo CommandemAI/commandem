@@ -100,7 +100,7 @@ func TestWebChatStartupPrivacyErrorIsWrittenOnceWithoutRawFallback(t *testing.T)
 				t.Fatal("STARTUP_PRIVACY_NOT_WRITTEN: actual handler must deliver the typed startup event")
 			}
 			var issue map[string]json.RawMessage
-			if json.Unmarshal(events[0]["privacy"], &issue) != nil || len(issue) != 3 ||
+			if json.Unmarshal(events[0]["privacy"], &issue) != nil || len(issue) < 3 || len(issue) > 6 ||
 				webPrivacyErrorString(t, issue, "kind") != tc.kind || webPrivacyErrorString(t, issue, "phase") != "startup" ||
 				string(issue["audit_failed"]) != "false" {
 				t.Error("STARTUP_PRIVACY_NOT_WRITTEN: first actual event must carry the exact typed startup decision")
