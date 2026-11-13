@@ -55,7 +55,7 @@ func TestAppendReceiptBackfillsLinksFromRun(t *testing.T) {
 	}
 	got, _ := RecentReceipts(1)
 	l := got[0].ReceiptLinks
-	if l.MissionID != "m-aaaaaaaa" || l.MissionBasis != "flag" || l.BaseProject != "Ghost" || l.StartCommit != "abc123" {
+	if l.MissionID != "m-aaaaaaaa" || l.MissionBasis != "flag" || l.BaseProject != "Ghost" || got[0].StartCommit != "abc123" {
 		t.Fatalf("receipt must backfill from its run: %+v", l)
 	}
 }
