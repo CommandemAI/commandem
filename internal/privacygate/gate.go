@@ -168,7 +168,7 @@ func Check(req Request) (Result, error) {
 	if result.Decision.Decision == privacy.DecisionRequireAck && !req.Unattended && !AgentProcess() {
 		if req.Acknowledged {
 			ackScope = "process"
-		} else if consumeAck(req) {
+		} else if consumeAck(req, result) {
 			ackScope = "turn"
 		}
 	}
