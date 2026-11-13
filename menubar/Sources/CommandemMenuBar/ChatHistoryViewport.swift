@@ -116,7 +116,7 @@ final class ChatHistoryViewport {
             "nativeY=\(number(converted?.minY))", "nativeH=\(number(converted?.height))",
             "bodyH=\(body?.description ?? "nil")", "reserveH=\(allocated?.description ?? "nil")",
             "allocatedHeightEqual=\(allocatedHeightEqual.map { $0.description } ?? "notAttempted")",
-            "installPhase=\(owner?.sourceProjectionInstallationPhaseForTesting ?? "nil")",
+            "installPhase=\((owner ?? (view?.delegate as? TranscriptDocView.Coordinator))?.sourceProjectionInstallationPhaseForTesting ?? "nil")",
             "lastMatchPhase=\(owner?.sourceProjectionMatchPhaseForTesting ?? "nil")"
         ].joined(separator: " ")
     }
@@ -179,7 +179,16 @@ final class ChatHistoryViewport {
     // this bootstrap path actually supports (the earlier guard already
     // excludes textBlocks/textLists/non-empty tab options).
     static func sealNativeBody(_ actual: NSAttributedString) -> NSAttributedString? {
-        guard actual.length > 0, actual.length <= HistoryReadingWindow.maximumPaintedCost else { return nil }
+        sealNativeBodyReporting(actual).sealed
+    }
+
+    /// Same seal, but a refusal NAMES itself: the attribute key and value type
+    /// that was not supported (this is how a new decoration class added by a
+    /// look silently broke saved-history paging; see the chat-look regression).
+    static func sealNativeBodyReporting(_ actual: NSAttributedString) -> (sealed: NSAttributedString?, rejection: String?) {
+        guard actual.length > 0 else { return (nil, "empty-body") }
+        guard actual.length <= HistoryReadingWindow.maximumPaintedCost else { return (nil, "over-painted-cost") }
+        var rejection: String?
         let sealed = NSMutableAttributedString(string: actual.string)
         var supported = true
         actual.enumerateAttributes(in: NSRange(location: 0, length: actual.length)) { attrs, range, stop in
@@ -189,11 +198,13 @@ final class ChatHistoryViewport {
                 if let paragraph = value as? NSParagraphStyle {
                     guard paragraph.textBlocks.isEmpty, paragraph.textLists.isEmpty,
                           paragraph.tabStops.allSatisfy({ $0.options.isEmpty }) else {
+                        rejection = "unsupported-paragraph-style key=\(key.rawValue)"
                         supported = false; stop.pointee = true; return
                     }
                     let mutable = NSMutableParagraphStyle()
                     mutable.setParagraphStyle(paragraph)
                     guard let immutable = mutable.copy() as? NSParagraphStyle else {
+                        rejection = "paragraph-style-copy key=\(key.rawValue)"
                         supported = false; stop.pointee = true; return
                     }
                     copy = immutable
@@ -207,19 +218,21 @@ final class ChatHistoryViewport {
                     copy = font.copy()
                 } else if let color = value as? NSColor {
                     copy = color.copy()
-                } else if value is BubbleDecoration || value is BlockDecoration {
-                    // These final types have immutable fields and intentionally
+                } else if value is BubbleDecoration || value is BlockDecoration || value is BandDecoration {
+                    // These final types (BandDecoration joined with the chat look) have immutable fields and intentionally
                     // use identity to distinguish adjacent decoration runs.
                     copy = value
                 } else {
+                    rejection = "unsupported-attribute key=\(key.rawValue) type=\(String(describing: type(of: value)))"
                     supported = false; stop.pointee = true; return
                 }
                 detached[key] = copy
             }
             sealed.setAttributes(detached, range: range)
         }
-        guard supported, nativeBodyMatches(sealed, actual) else { return nil }
-        return NSAttributedString(attributedString: sealed)
+        guard supported else { return (nil, rejection ?? "unsupported") }
+        guard nativeBodyMatches(sealed, actual) else { return (nil, "sealed-copy-differs") }
+        return (NSAttributedString(attributedString: sealed), nil)
     }
 
     // Whole-body fidelity check used in place of NSAttributedString.isEqual

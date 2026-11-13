@@ -33,9 +33,18 @@ data class Inbox (
 data class Item (
     val action: String? = null,
     val age: String? = null,
+    val count: Long? = null,
     val created: String? = null,
     val detail: String? = null,
     val episode: String? = null,
+    val failure: Failure? = null,
+
+    @SerialName("failure_signature")
+    val failureSignature: String? = null,
+
+    @SerialName("group_id")
+    val groupID: String? = null,
+
     val kind: String? = null,
     val node: String? = null,
     val notify: Boolean? = null,
@@ -50,12 +59,24 @@ data class Item (
     @SerialName("risk_why")
     val riskWhy: String? = null,
 
+    @SerialName("run_ids")
+    val runIDS: List<String>? = null,
+
     @SerialName("swarm_id")
     val swarmID: String? = null,
 
     val title: String? = null,
     val urgency: Long? = null,
     val url: String? = null
+)
+
+@Serializable
+data class Failure (
+    val action: String? = null,
+    val file: String? = null,
+    val kind: String? = null,
+    val line: Long? = null,
+    val message: String? = null
 )
 
 @Serializable

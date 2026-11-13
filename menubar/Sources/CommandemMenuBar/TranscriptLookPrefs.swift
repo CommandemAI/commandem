@@ -17,6 +17,46 @@ enum TranscriptLookPrefs {
     static let lineSpacingKey = "commandem.chatLineSpacing"
     static let wrapCodeKey = "commandem.chatWrapCode"
     static let densityKey = "commandem.chatTranscriptDensity"
+    // Design review 11: the structural look. Four keys the style presets
+    // (Page, Conversation, Console) set, plus the colour level (review 14).
+    static let userFillKey = "commandem.chatUserFill"
+    static let agentFillKey = "commandem.chatAgentFill"
+    static let measureKey = "commandem.chatMeasure"
+    static let columnKey = "commandem.chatColumn"
+    static let colourKey = "commandem.chatColourLevel"
+
+    /// How the user's turn is filled. `solid` is today's saturated bubble
+    /// (the default, so nothing changes until a preset is applied).
+    enum UserFill: String, CaseIterable, Equatable {
+        case solid, tint, stripe
+        static let `default`: UserFill = .solid
+        /// What a chat with no stored preference uses: the Conversation look.
+        static let chatDefault: UserFill = .tint
+    }
+    /// `none` is the settled document's long-standing agent look (no fill);
+    /// `soft` is a quiet neutral bubble.
+    enum AgentFill: String, CaseIterable, Equatable {
+        case none, soft
+        static let `default`: AgentFill = .none
+        static let chatDefault: AgentFill = .soft
+    }
+    enum Column: String, CaseIterable, Equatable {
+        case leading, centered
+        static let `default`: Column = .leading
+        static let chatDefault: Column = .centered
+    }
+    /// Conversation's text lane, the chat default (0 stays "automatic").
+    static let chatDefaultMeasure: Double = 680
+
+    /// The text-lane width rule, ONE function for both renderers (review 11
+    /// item 6/7): the settled document's TextKit container and the live
+    /// SwiftUI rows call it with the same pane width. `measure` of 0 keeps the
+    /// established rule (78% of the pane, capped at 840, never under 220).
+    static func maximumTextWidth(pane: CGFloat, measure: CGFloat) -> CGFloat {
+        let auto = min(840, max(220, pane * 0.78))
+        let want = measure > 0 ? min(measure, 1200) : auto
+        return max(1, min(pane - 24, want))
+    }
 
     /// Distinct from `ControlDensityPrefs` (compact/regular/large, app-wide
     /// control hit areas). This one only scales transcript message gaps.
@@ -65,11 +105,19 @@ enum TranscriptLookPrefs {
         var lineSpacing: LineSpacing = .default
         var wrapCode: Bool = false
         var density: Density = .default
+        var userFill: UserFill = .default
+        var agentFill: AgentFill = .default
+        /// Text-lane width in points; 0 = the automatic rule.
+        var measure: CGFloat = 0
+        var column: Column = .default
+        /// `off` for every non-chat surface; chat reads the stored level.
+        var colour: ChatColourLevel = .off
 
         /// The pre-U2 look: used by surfaces that are not the chat transcript
         /// (Files viewer markdown, roadmap documents) so they never change.
         static let neutral = Values(family: nil, lineSpacing: .default, wrapCode: false, density: .regular,
                                     neutralSpacing: true)
+        /// True when the chat is read with an explicit look value (not neutral).
         /// True only for `neutral`: no extra line spacing at all.
         fileprivate(set) var neutralSpacing = false
 
@@ -83,18 +131,32 @@ enum TranscriptLookPrefs {
         }
 
         /// Build from raw stored values (what `@AppStorage` hands the pane).
-        init(familyRaw: String, lineSpacingRaw: String, wrapCode: Bool, densityRaw: String) {
+        init(familyRaw: String, lineSpacingRaw: String, wrapCode: Bool, densityRaw: String,
+             userFillRaw: String = "", agentFillRaw: String = "", measure: Double = 0,
+             columnRaw: String = "", colourRaw: String = "") {
             self.init(family: TranscriptLookPrefs.validFamily(familyRaw.isEmpty ? nil : familyRaw),
                       lineSpacing: LineSpacing(rawValue: lineSpacingRaw) ?? .default,
                       wrapCode: wrapCode,
                       density: Density(rawValue: densityRaw) ?? .default)
+            self.userFill = UserFill(rawValue: userFillRaw) ?? .chatDefault
+            self.agentFill = AgentFill(rawValue: agentFillRaw) ?? .chatDefault
+            self.measure = measure.isFinite ? CGFloat(min(max(measure, 0), 1200)) : 0
+            self.column = Column(rawValue: columnRaw) ?? .chatDefault
+            self.colour = ChatColourLevel.parse(colourRaw.isEmpty ? nil : colourRaw)
         }
 
         static func read(from defaults: UserDefaults = TestPrefsOverride.defaults) -> Values {
-            Values(familyRaw: defaults.string(forKey: familyKey) ?? "",
+            // Legacy preset users keep their old structural look (see ChatLookMigration).
+            let legacy = ChatLookMigration.needsLegacyLook(defaults)
+            return Values(familyRaw: defaults.string(forKey: familyKey) ?? "",
                    lineSpacingRaw: defaults.string(forKey: lineSpacingKey) ?? "",
                    wrapCode: defaults.object(forKey: wrapCodeKey) as? Bool ?? false,
-                   densityRaw: defaults.string(forKey: densityKey) ?? "")
+                   densityRaw: defaults.string(forKey: densityKey) ?? "",
+                   userFillRaw: defaults.string(forKey: userFillKey) ?? (legacy ? "solid" : ""),
+                   agentFillRaw: defaults.string(forKey: agentFillKey) ?? (legacy ? "none" : ""),
+                   measure: (defaults.object(forKey: measureKey) as? NSNumber)?.doubleValue ?? (legacy ? 0 : chatDefaultMeasure),
+                   columnRaw: defaults.string(forKey: columnKey) ?? (legacy ? "leading" : ""),
+                   colourRaw: defaults.string(forKey: colourKey) ?? "")
         }
 
         /// Extra points between lines (0 for the neutral look).
@@ -136,14 +198,26 @@ enum TranscriptLookPrefs {
     }
 
     /// Keys removed by "reset to defaults" (Settings classifies these).
-    static let allKeys = [familyKey, lineSpacingKey, wrapCodeKey, densityKey]
+    static let allKeys = [familyKey, lineSpacingKey, wrapCodeKey, densityKey,
+                          userFillKey, agentFillKey, measureKey, columnKey, colourKey]
 }
 
 private struct TranscriptLookKey: EnvironmentKey {
     static let defaultValue: TranscriptLookPrefs.Values = .neutral
 }
 
+private struct TranscriptPaletteKey: EnvironmentKey {
+    static let defaultValue: TranscriptPalette? = nil
+}
+
 extension EnvironmentValues {
+    /// Colour tokens for the live SwiftUI rows, supplied by the chat pane so
+    /// they draw the same colours as the settled document. nil elsewhere.
+    var transcriptPalette: TranscriptPalette? {
+        get { self[TranscriptPaletteKey.self] }
+        set { self[TranscriptPaletteKey.self] = newValue }
+    }
+
     /// Supplied by the chat pane. Everything else sees the neutral (pre-U2) look.
     var transcriptLook: TranscriptLookPrefs.Values {
         get { self[TranscriptLookKey.self] }

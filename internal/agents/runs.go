@@ -690,15 +690,9 @@ func isTerminalPhase(p Phase) bool {
 	return p == Done || p == Failed || p == Killed
 }
 
-// maxTerminalRuns caps how many terminal (done/failed/killed) runs
-// agents.json retains. Before this cap, only the runner's age-based
-// housekeeping (PruneTerminalRunsOlderThan) and a manual `queue --prune`
-// ever dropped terminal runs -- a user who dispatches fleets via
-// conduct/orchestrate/enqueue but never starts the runner grew the runs
-// array (and every mutate's reload+save cost) without bound. Enforced on
-// every successful mutate (capTerminalRunsLocked): the oldest terminal
-// runs beyond the cap are dropped; in-flight / actionable runs are NEVER
-// dropped. Additive + schema-safe (fewer entries, same shape).
+// maxTerminalRuns is the live terminal-record ceiling, regardless of owner
+// acknowledgment. Pending rows remain available from the archive. Keeping every
+// unseen failure in agents.json made each mutation rewrite unbounded history.
 const maxTerminalRuns = 200
 
 // terminalStamp orders terminal runs for the cap: EndedAt when stamped,
@@ -710,11 +704,10 @@ func terminalStamp(r *AgentRun) time.Time {
 	return r.EnqueuedAt
 }
 
-// capTerminalRunsLocked drops the oldest terminal runs beyond
-// maxTerminalRuns. Caller must hold s.mu (mutate calls it inside the
-// same critical section as fn, so the trim is persisted by the same
-// save and serialized by the same cross-process flock).
-func (s *Store) capTerminalRunsLocked() {
+// capTerminalRunsLocked archives the oldest terminal runs beyond the hard
+// live ceiling. Caller holds s.mu. An archival failure refuses the mutation;
+// it never silently saves an overflow or deletes unpreserved records.
+func (s *Store) capTerminalRunsLocked() error {
 	var term []*AgentRun
 	for _, r := range s.runs {
 		if isTerminalPhase(r.Phase) {
@@ -722,37 +715,49 @@ func (s *Store) capTerminalRunsLocked() {
 		}
 	}
 	if len(term) <= maxTerminalRuns {
-		return
+		return nil
 	}
 	sort.Slice(term, func(i, j int) bool {
-		return terminalStamp(term[i]).Before(terminalStamp(term[j]))
+		a, b := terminalStamp(term[i]), terminalStamp(term[j])
+		if a.Equal(b) {
+			return term[i].RunID < term[j].RunID
+		}
+		return a.Before(b)
 	})
 	dropped := term[:len(term)-maxTerminalRuns]
 	// Archive BEFORE deleting: see archive.go for why a receipt alone is
 	// not enough (a killed run never gets one) and why this is the
 	// no-information-loss guarantee, not an optional nicety.
-	archiveRunsLocked(dropped)
+	if err := archiveRunsLocked(dropped); err != nil {
+		return fmt.Errorf("terminal history could not be archived; live store unchanged: %w", err)
+	}
 	for _, r := range dropped {
 		delete(s.runs, r.RunID)
 	}
+	return nil
 }
 
-// PruneTerminalRuns deletes every run in a terminal phase
-// (done/failed/killed) and persists. Returns how many were removed.
+// PruneTerminalRuns moves all terminal live rows into the archive. Pending
+// failed/stopped review evidence remains readable there until acknowledged.
+// Returns how many live records were removed after successful preservation.
 // A no-op (0 removed) does not rewrite the store.
 func (s *Store) PruneTerminalRuns() (int, error) {
 	removed := 0
 	err := s.mutate(func() error {
 		removed = 0 // recount against the freshly-reloaded set
 		var dropped []*AgentRun
-		for id, r := range s.runs {
+		for _, r := range s.runs {
 			if isTerminalPhase(r.Phase) {
 				dropped = append(dropped, r)
-				delete(s.runs, id)
 				removed++
 			}
 		}
-		archiveRunsLocked(dropped)
+		if err := archiveRunsLocked(dropped); err != nil {
+			return err
+		}
+		for _, r := range dropped {
+			delete(s.runs, r.RunID)
+		}
 		return nil
 	})
 	if err != nil {
@@ -773,7 +778,7 @@ func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 	err := s.mutate(func() error {
 		removed = 0
 		var dropped []*AgentRun
-		for id, r := range s.runs {
+		for _, r := range s.runs {
 			if !isTerminalPhase(r.Phase) {
 				continue
 			}
@@ -783,11 +788,15 @@ func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 			}
 			if ended.Before(cutoff) {
 				dropped = append(dropped, r)
-				delete(s.runs, id)
 				removed++
 			}
 		}
-		archiveRunsLocked(dropped)
+		if err := archiveRunsLocked(dropped); err != nil {
+			return err
+		}
+		for _, r := range dropped {
+			delete(s.runs, r.RunID)
+		}
 		return nil
 	})
 	if err != nil {

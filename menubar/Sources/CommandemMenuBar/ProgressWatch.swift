@@ -125,7 +125,7 @@ enum ProgressWatch {
             return "\(r.project) [\(r.phase)]\(tok)"
         }.joined(separator: ", ")
         let more = inFlight.count > 3 ? " +\(inFlight.count - 3) more" : ""
-        return "\(inFlight.count) fleet run(s) in flight: \(head)\(more)"
+        return "\(inFlight.count) run(s) under way: \(head)\(more)"
     }
 
     // decodeRuns tolerates BOTH the current envelope ({"runs":[...]}) and a bare

@@ -52,7 +52,7 @@ enum SyntaxHighlight {
 
     // MARK: - Token categories + colors (dark palette)
 
-    private enum Token {
+    enum Token {
         case keyword, string, comment, number, type
     }
 
@@ -66,10 +66,12 @@ enum SyntaxHighlight {
 
     private static let lightColors: [Token: Color] = [
         .keyword: Color(red: 0.55, green: 0.20, blue: 0.75),  // deep purple
-        .string:  Color(red: 0.15, green: 0.55, blue: 0.15),   // forest green
+        // AA on white (review 14, defect 2): the old string/number/type
+        // values were 4.32 / 4.35 / 4.43:1, and lower on the grey code card.
+        .string:  Color(red: 0.14, green: 0.52, blue: 0.14),   // forest green 4.8:1
         .comment: Color.secondary,
-        .number:  Color(red: 0.70, green: 0.40, blue: 0.10),   // brown-orange
-        .type:    Color(red: 0.10, green: 0.52, blue: 0.52),    // dark teal
+        .number:  Color(red: 0.67, green: 0.38, blue: 0.10),   // brown-orange 4.7:1
+        .type:    Color(red: 0.10, green: 0.50, blue: 0.50),    // dark teal 4.7:1
     ]
 
     private static var colors: [Token: Color] {
@@ -183,14 +185,17 @@ enum SyntaxHighlight {
 
     // MARK: - Highlighter core
 
-    private static func run(code: String, language: String?, isDark: Bool) -> AttributedString {
-        guard let lang = language, let langRules = languages[lang] else {
-            return AttributedString(code)
-        }
-        let palette = isDark ? darkColors : lightColors
+    /// The token runs for `code`, independent of any palette. The chat
+    /// transcript colours these with its own theme-aware tokens
+    /// (TranscriptPalette), so it never bakes this file's fixed palettes.
+    static func tokenRuns(code: String, language: String?) -> [(range: NSRange, token: Token)] {
+        collect(code: code, language: language).map { ($0.key, $0.value) }.sorted { $0.range.location < $1.range.location }
+    }
+
+    private static func collect(code: String, language: String?) -> [NSRange: Token] {
+        guard let lang = language, let langRules = languages[lang] else { return [:] }
         let nsCode = code as NSString
         let fullRange = NSRange(location: 0, length: nsCode.length)
-
         // Collect all matches; earlier rules win (a range claimed by a
         // comment won't be re-colored by a keyword match inside it).
         // Uses a boolean array indexed by character position so the
@@ -218,6 +223,15 @@ enum SyntaxHighlight {
             }
         }
 
+        return colored
+    }
+
+    private static func run(code: String, language: String?, isDark: Bool) -> AttributedString {
+        guard language.flatMap({ languages[$0] }) != nil else {
+            return AttributedString(code)
+        }
+        let palette = isDark ? darkColors : lightColors
+        let colored = collect(code: code, language: language)
         // Build AttributedString with colored runs.
         var attr = AttributedString(code)
         for (nsRange, token) in colored {
