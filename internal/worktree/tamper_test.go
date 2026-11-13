@@ -488,3 +488,46 @@ func TestResumedWorktreeMayMoveItsBranchPastAnEarlierRecordedTip(t *testing.T) {
 		t.Fatalf("a resumed worktree's own commit must not read as tampering: %v", err)
 	}
 }
+
+// S-c: a branch moved between the capture and a Resume (in this process or a
+// later one) must be detected: the recorded tip travels with the run and Resume
+// compares it.
+func TestResumeAtRefusesABranchMovedSinceTheRecordedCapture(t *testing.T) {
+	repo := initRepo(t)
+	w, err := Create(repo, "sc", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(w.Dir, "a.txt"), []byte("a\n"), 0o644)
+	if _, err := w.Commit("capture"); err != nil {
+		t.Fatal(err)
+	}
+	branch := w.Branch
+	tip, ok := RecordedTip(branch)
+	if !ok {
+		t.Fatal("no recorded tip")
+	}
+	_ = w.Remove()
+	t.Cleanup(func() { gitIn(t, repo, "branch", "-D", branch) })
+
+	// Unmoved: resumes, and a later move is caught by the same instance.
+	w2, err := ResumeAt(repo, branch, tip)
+	if err != nil {
+		t.Fatalf("an unmoved branch must resume: %v", err)
+	}
+	t.Cleanup(func() { _ = w2.Remove() })
+	if err := w2.CheckIntegrity(); err != nil {
+		t.Fatalf("fresh resume: %v", err)
+	}
+	gitIn(t, repo, "update-ref", "refs/heads/"+branch, w.Base())
+	w2.integrity = nil
+	if err := w2.CheckIntegrity(); !IsIntegrityError(err) {
+		t.Fatalf("a branch moved after the resume must fail the check, got %v", err)
+	}
+	_ = w2.Remove()
+
+	// Moved while nothing held it open: Resume itself refuses.
+	if _, err := ResumeAt(repo, branch, tip); !IsIntegrityError(err) {
+		t.Fatalf("ResumeAt must refuse a branch that is not at the recorded tip, got %v", err)
+	}
+}
