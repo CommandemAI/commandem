@@ -356,6 +356,7 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 		Project: v.Project, MissionRef: v.MissionRef, RunID: a.ID, Origin: "chat",
 		Subject: verifier.Subject{RepoDir: v.Root, BaseCommit: v.Base, Patch: captured.Patch, Added: added},
 		Check:   check,
+		Bounds:  armBounds(gate),
 	}, verifier.Deps{GateRunner: runner})
 	for _, arm := range rec.Arms {
 		switch arm.Label {
@@ -373,6 +374,34 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 	}
 	a.Status, a.Reason = chatStatus(rec)
 	return a, nil
+}
+
+// defaultChatArmTimeout is how long one arm of a chat check may take unless the
+// contract's own per-check timeouts add up to more. Main had no overall bound,
+// only each check's timeout_seconds; the verifier's 120 s default would read
+// every slower gate as inconclusive (audit V3).
+const defaultChatArmTimeout = 10 * time.Minute
+
+// armBounds sizes one verifier attempt for a contract: each arm gets 10
+// minutes, or the sum of the contract's own check timeouts (30 s for a check
+// that declares none) plus a minute, whichever is larger. The wall budget
+// covers both arms.
+func armBounds(gate gatecontract.GateContract) verifier.Bounds {
+	var sum time.Duration
+	for _, claim := range gate.Claims {
+		for _, check := range claim.Checks {
+			t := time.Duration(check.TimeoutSeconds) * time.Second
+			if t <= 0 {
+				t = 30 * time.Second
+			}
+			sum += t
+		}
+	}
+	arm := defaultChatArmTimeout
+	if need := sum + time.Minute; need > arm {
+		arm = need
+	}
+	return verifier.Bounds{ArmTimeout: arm, Wall: 2*arm + 2*time.Minute}
 }
 
 // Acceptance returns the acceptance recorded for exactly this gate revision,

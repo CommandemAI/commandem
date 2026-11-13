@@ -16,6 +16,10 @@ type prepared struct {
 	Changed bool
 	Files   []verifyguard.File
 	N       int
+	// All is every changed path with its status (A, M, D); Overlaid names the
+	// check files a base arm had laid over it.
+	All      []changedFile
+	Overlaid []string
 }
 
 // prepFn turns a clean checkout of the base into the work subject.
@@ -84,6 +88,14 @@ func patchPrep(patch []byte, added []AddedFile) prepFn {
 			}
 			xy, path := entry[:2], entry[3:]
 			p.N++
+			status := "M"
+			switch {
+			case xy == "??" || strings.Contains(xy, "A"):
+				status = "A"
+			case strings.Contains(xy, "D"):
+				status = "D"
+			}
+			p.All = append(p.All, changedFile{Status: status, Path: path})
 			if filepath.Ext(path) != ".go" {
 				continue
 			}

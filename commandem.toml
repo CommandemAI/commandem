@@ -27245,4 +27245,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: architecture spec 14. Evidence: no stage/done_basis exists; debrief emits outcome 'verified' for a passed outcome gate with no baseline (17 F1). Slices: GP0 vocabulary+types+fixture block, GP1 pure Compute/DoneBasis. Owner decisions: check > owner > judges; verified only with a confirmed check approval; blocked stays a stage; an owner click counts as the owner."
   issue = 0
+
+[[mission]]
+  id = "m-2591a3a7"
+  title = "Verifier: run the check as the work tree defines it (audit V1-V4)"
+  status = "now"
+  note = "Trigger: batch-18 audit V1 (non-Go check scripts pass on base only because absent), V2 (82 of 123 Go commits edit an existing test; blanket tampered rule), V3 (120s chat cap), V4 (machine state manufactures base red), V5 (leaked verify branches). Fix: overlay the work tree's check inputs on the base arm; tampered only for process subversion, checkout moves and protected-input edits; 10 min chat arm; pinned env; stale branch sweep."
+  issue = 0
 # <<< commandem roadmap <<<

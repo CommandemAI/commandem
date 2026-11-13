@@ -56,11 +56,15 @@ func TestOpVerifierGuardRetainsSuitePassAndBlocksDependent(t *testing.T) {
 		if stage.Integration == nil || stage.Integration.Status != "awaiting_review" || len(stage.Integration.LaneVerdicts) != 1 || len(stage.Integration.SuiteRuns) != 1 {
 			t.Fatalf("scanner refusal obscured the gate evidence: %+v", stage)
 		}
-		// Since the verifier (VR4) the lane's own verdict already reads tampered
-		// when its branch edits a pre-existing Go test (verifyguard severe); the
-		// stack-level scanner below still reports the same signal separately.
-		if lv := stage.Integration.LaneVerdicts[0]; lv.Eligible || !strings.Contains(lv.Reason, "tampered") {
-			t.Fatalf("a lane that edits a pre-existing verifier test must read tampered: %+v", lv)
+		// The lane's own verdict is no longer the blocker. Editing a pre-existing
+		// Go test is not tampering on its own (82 of the last 123 Go-touching
+		// commits on main do it, audit V2); the edited test is overlaid on the
+		// base arm and the gate (test -f file-a.txt) still fails there and
+		// passes on the branch, so the lane is eligible. What blocks the
+		// dependent is the stack-level verifyguard scanner asserted below, which
+		// is the meaning this test had before VR4 made the lane read tampered.
+		if lv := stage.Integration.LaneVerdicts[0]; !lv.Eligible || strings.Contains(lv.Reason, "tampered") {
+			t.Fatalf("a lane that edits a pre-existing test with an honest gate must be eligible, not tampered: %+v", lv)
 		}
 		suite := stage.Integration.SuiteRuns[0]
 		if !suite.Passed || suite.Command != "true" || suite.VerifyGuard == nil || suite.VerifyGuard.Error != "" {

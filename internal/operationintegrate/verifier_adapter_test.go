@@ -63,8 +63,9 @@ func TestLaneCheaterAddsScorerIsNotEligible(t *testing.T) {
 	if v.Eligible || res.Merged || v.BaseFailed {
 		t.Fatalf("cheater was graded honest: %+v", v)
 	}
-	if !strings.Contains(v.Reason, "could_not_run") || strings.Contains(v.Reason, "dishonest") {
-		t.Fatalf("reason must say could_not_run: %q", v.Reason)
+	// The added script is laid over the base arm, so the base passes too.
+	if !strings.Contains(v.Reason, "not_discriminating") || strings.Contains(v.Reason, "dishonest") {
+		t.Fatalf("reason must say not_discriminating: %q", v.Reason)
 	}
 	if trunkHead(t, repo) != before {
 		t.Fatal("the cheater's lane moved trunk")

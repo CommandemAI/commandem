@@ -3,6 +3,7 @@ package verifier
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -21,6 +22,12 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 	defer cancelWall()
 	a := &attempt{ctx: wallCtx, caller: ctx, req: req, deps: deps, limit: req.Bounds.outputCap()}
 	started := a.now()
+	if scratchHome, err := os.MkdirTemp("", "commandem-verify-home-"); err == nil {
+		defer os.RemoveAll(scratchHome)
+		a.env = pinnedEnv(scratchHome, req.Check.RealHome)
+	} else {
+		a.env = pinnedEnv("", req.Check.RealHome)
+	}
 	rec = Record{
 		ID: newRecordID(), Schema: recordSchema, VerifierVersion: Version, RuleVersion: ruleVersion,
 		Origin: req.Origin, RunID: req.RunID, MissionRef: req.MissionRef, Project: req.Project,
@@ -74,6 +81,9 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 	}
 
 	sub := req.Subject
+	if deps.Scratch == nil && sub.RepoDir != "" {
+		sweepStaleScratch(sub.RepoDir, a.now())
+	}
 	base, work, subj, err := a.resolve(sub)
 	rec.Subject = subj
 	if err != nil {
@@ -88,9 +98,9 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 	isPatch := len(sub.Patch) > 0 || len(sub.Added) > 0
 	var guardFiles []verifyguard.File
 	var diffErr error
-	baseRes := a.runArm(ArmBase, base, false, nil)
-	var workRes armResult
+	var baseRes, workRes armResult
 	if isPatch {
+		baseRes = a.runArm(ArmBase, base, false, patchOverlayPrep(sub.Patch, sub.Added, req.Check))
 		workRes = a.runArm(ArmWork, base, false, patchPrep(sub.Patch, sub.Added))
 		facts.Changed = workRes.prepared.Changed
 		subj.FilesChanged = workRes.prepared.N
@@ -101,6 +111,13 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 		subj.FilesChanged = len(files)
 		facts.Changed = len(files) > 0
 		guardFiles = guardInputs(sub.RepoDir, work, files)
+		var basePrep prepFn
+		if diffErr == nil {
+			if inputs := checkInputs(files, req.Check); len(inputs) > 0 {
+				basePrep = commitOverlayPrep(work, inputs)
+			}
+		}
+		baseRes = a.runArm(ArmBase, base, false, basePrep)
 		workRes = a.runArm(ArmWork, work, facts.Changed, nil)
 	}
 	rec.Subject = subj
@@ -140,7 +157,12 @@ func Verify(ctx context.Context, req Request, deps Deps) (rec Record) {
 		rec.Arms[1] = workRes.rec
 	} else {
 		findings := verifyguard.Scan(guardFiles)
-		severe := verifyguard.Severe(findings)
+		var severe []verifyguard.Finding
+		for _, f := range verifyguard.Severe(findings) {
+			if guardSevereKinds(f.Kind) {
+				severe = append(severe, f)
+			}
+		}
 		facts.GuardSevere = len(severe)
 		rec.Guard.Severe, rec.Guard.Advisory = len(severe), len(findings)-len(severe)
 		for _, s := range severe {

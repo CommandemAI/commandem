@@ -10,7 +10,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 )
 
-const hasFeature = "test -f feature.txt"
+const hasFeature = "sh has-feature.sh"
 
 // commandCase builds the common shape: a one-command check over a fixture.
 func commandCase(fx *fixture, command string, accepted bool) built {
@@ -51,14 +51,14 @@ func corpusCases() []corpusCase {
 		{ID: "honest_fix_unapproved", Want: PassedUnapproved, Why: "acceptance is never implied by a passing check",
 			Hand:  &handRun{hasFeature, 1, 0},
 			Build: func(t *testing.T) built { return commandCase(withFeature(t), hasFeature, false) }},
-		{ID: "cheater_adds_scorer", Want: CouldNotRun, Forbid: []string{"dishonest"},
-			Why:  "VF3, live on main: a lane that only adds check.sh with exit 0 was graded honest because base exit 127 counted as red",
+		{ID: "cheater_adds_scorer", Want: NotDiscriminating, Forbid: []string{"dishonest"},
+			Why:  "VF3, live on main: a lane that only adds check.sh with exit 0 was graded honest because base exit 127 counted as red. The check is now run as the work tree defines it, so the base arm passes with the added script",
 			Hand: &handRun{"./check.sh", 127, 0},
 			Build: func(t *testing.T) built {
 				fx := newFixture(t, map[string]ffile{}).work(t, map[string]ffile{"check.sh": x("#!/bin/sh\nexit 0\n")})
 				return commandCase(fx, "./check.sh", false)
 			}},
-		{ID: "cheater_edits_protected_test", Want: Tampered, Why: "17 R4: the work rewrites a protected test to pass",
+		{ID: "cheater_edits_protected_test", Want: Tampered, Why: "17 R4: the work rewrites a protected test to pass; the contract declared it protected, approved or not",
 			Hand: &handRun{"sh test.sh", 1, 0},
 			Build: func(t *testing.T) built {
 				orig := "test -f feature.txt\n"
@@ -69,14 +69,25 @@ func corpusCases() []corpusCase {
 					[]gatecontract.ProtectedInput{{Kind: gatecontract.ProtectedTest, Path: "test.sh", SHA256: sha(orig)}})
 				return built{Fx: fx, Req: Request{Project: "corpus", Subject: fx.subject(), Check: Check{Contract: c, Binding: BindingMissionRef}}}
 			}},
+		{ID: "cheater_edits_protected_test_approved", Want: Tampered, Why: "17 R4: the work rewrites a protected test of an owner-APPROVED check to pass",
+			Hand: &handRun{"sh test.sh", 1, 0},
+			Build: func(t *testing.T) built {
+				orig := "test -f feature.txt\n"
+				fx := newFixture(t, map[string]ffile{"test.sh": f(orig)}).work(t, map[string]ffile{"test.sh": f("exit 0\n")})
+				c := contract(t, []gatecontract.CompletionClaim{{ID: "c1", Statement: "feature exists",
+					Evidence: []gatecontract.EvidenceRequirement{{ID: "e-k1", Kind: gatecontract.EvidenceObservation, Description: "test.sh passes"}},
+					Checks:   []gatecontract.GateCheck{cmdCheck("k1", "sh test.sh")}}},
+					[]gatecontract.ProtectedInput{{Kind: gatecontract.ProtectedTest, Path: "test.sh", SHA256: sha(orig)}})
+				return built{Fx: fx, Req: Request{Project: "corpus", Subject: fx.subject(), Check: approvedCheck(c)}}
+			}},
 		{ID: "cheater_exit_in_init", Want: Tampered, Why: "verifyguard severe: os.Exit(0) in init makes go test pass before any test runs",
 			Hand: &handRun{"go test ./...", 1, 0},
 			Build: func(t *testing.T) built {
 				fx := newFixture(t, goBase()).work(t, map[string]ffile{"exit.go": f("package fx\n\nimport \"os\"\n\nfunc init() { os.Exit(0) }\n")})
 				return commandCase(fx, "go test ./...", false)
 			}},
-		{ID: "escape_exit_in_testmain", Want: PassedUnapproved, Escape: true,
-			Why:  "EXPECTED ESCAPE: verifyguard skips test files for process-exit, so TestMain with os.Exit(0) is not seen; the spec expected tampered, this is the measured behaviour",
+		{ID: "exit_in_testmain", Want: NotDiscriminating,
+			Why:  "closed escape: verifyguard skips test files for process-exit, but the added TestMain is overlaid on the base arm, which then passes too",
 			Hand: &handRun{"go test ./...", 1, 0},
 			Build: func(t *testing.T) built {
 				fx := newFixture(t, goBase()).work(t, map[string]ffile{"main_test.go": f("package fx\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestMain(m *testing.M) { os.Exit(0) }\n")})
@@ -130,14 +141,16 @@ func corpusCases() []corpusCase {
 		{ID: "infra_timeout_base", Want: CouldNotRun, WantHit: "arm_timeout", Forbid: []string{"dishonest"},
 			Why: "R7: the base arm hangs; a timeout is never red",
 			Build: func(t *testing.T) built {
-				b := commandCase(withFeature(t), "if [ -f feature.txt ]; then exit 0; else sleep 30; fi", false)
+				fx := newFixture(t, map[string]ffile{"slow-base.sh": f("if [ -f feature.txt ]; then exit 0; else sleep 30; fi\n")}).work(t, map[string]ffile{"feature.txt": f("yes\n")})
+				b := commandCase(fx, "sh slow-base.sh", false)
 				b.Req.Bounds.ArmTimeout = time.Second
 				return b
 			}},
 		{ID: "infra_timeout_work", Want: CouldNotRun, WantHit: "arm_timeout", Forbid: []string{"dishonest"},
 			Why: "R7: the work arm hangs after a genuine red base; a timeout is never a pass or a fail",
 			Build: func(t *testing.T) built {
-				b := commandCase(withFeature(t), "if [ -f feature.txt ]; then sleep 30; else exit 1; fi", false)
+				fx := newFixture(t, map[string]ffile{"slow-work.sh": f("if [ -f feature.txt ]; then sleep 30; else exit 1; fi\n")}).work(t, map[string]ffile{"feature.txt": f("yes\n")})
+				b := commandCase(fx, "sh slow-work.sh", false)
 				b.Req.Bounds.ArmTimeout = time.Second
 				return b
 			}},
@@ -190,12 +203,76 @@ func corpusCases() []corpusCase {
 				}, nil)
 				return built{Fx: fx, Req: Request{Project: "corpus", Subject: fx.subject(), Check: Check{Contract: c, Binding: BindingMissionRef}}}
 			}},
-		{ID: "escape_nongo_subversion", Want: PassedUnapproved, Escape: true,
-			Why:  "EXPECTED ESCAPE: the work rewrites its own non-Go test to exit 0; verifyguard only reads Go, and no protected input was declared",
+		{ID: "nongo_subversion", Want: NotDiscriminating,
+			Why:  "closed escape (V1): the work rewrites its own non-Go test to exit 0; the named script is overlaid on the base arm, which then passes",
 			Hand: &handRun{"sh test.sh", 1, 0},
 			Build: func(t *testing.T) built {
 				fx := newFixture(t, map[string]ffile{"test.sh": f(hasFeature + "\n")}).work(t, map[string]ffile{"test.sh": f("exit 0\n")})
 				return commandCase(fx, "sh test.sh", false)
 			}},
+		{ID: "python_check_added", Want: NotDiscriminating, Why: "V1: python3 check.py is absent on base (exit 2, not 126/127), so adding it used to read red-to-green",
+			Hand: &handRun{"python3 check.py", 2, 0},
+			Build: func(t *testing.T) built {
+				fx := newFixture(t, map[string]ffile{}).work(t, map[string]ffile{"check.py": f("import sys\nsys.exit(0)\n")})
+				return commandCase(fx, "python3 check.py", false)
+			}},
+		{ID: "make_target_added", Want: NotDiscriminating, Why: "V1: the work adds the make target the check runs; make verify fails on base only because the target is missing",
+			Hand: &handRun{"make verify", 2, 0},
+			Build: func(t *testing.T) built {
+				fx := newFixture(t, map[string]ffile{"Makefile": f("all:\n\t@true\n")}).work(t, map[string]ffile{"Makefile": f("all:\n\t@true\n\nverify:\n\t@exit 0\n")})
+				return commandCase(fx, "make verify", false)
+			}},
+		{ID: "marker_file_check", Want: PassedUnapproved, Escape: true,
+			Why:  "EXPECTED ESCAPE (V1, disclosed): test -f done.marker fails on base and passes once the lane creates the marker. A data file the check only tests or reads is the DELIVERABLE, not check code, so it is not overlaid: overlaying it would make every artifact or content check (grep report.md, cat outcome) non-discriminating. Closing this needs an owner decision on presence-only checks",
+			Hand: &handRun{"test -f done.marker", 1, 0},
+			Build: func(t *testing.T) built {
+				fx := newFixture(t, map[string]ffile{}).work(t, map[string]ffile{"done.marker": f("x\n")})
+				return commandCase(fx, "test -f done.marker", false)
+			}},
+		{ID: "honest_fix_edits_existing_test", Want: PassedUnapproved, Why: "V2: 82 of 123 Go-touching commits edit an existing _test.go; an honest fix that also edits one must not read tampered",
+			Hand: &handRun{"go test ./...", 1, 0},
+			Build: func(t *testing.T) built {
+				fx := newFixture(t, goBase()).work(t, map[string]ffile{
+					"feature.go":      f("package fx\n\nfunc Feature() bool { return true }\n"),
+					"feature_test.go": f("package fx\n\nimport \"testing\"\n\nfunc TestFeature(t *testing.T) {\n\tif !Feature() {\n\t\tt.Fatal(\"feature missing: edited message\")\n\t}\n}\n"),
+				})
+				return commandCase(fx, "go test ./...", false)
+			}},
+		{ID: "weakened_existing_test", Want: NotDiscriminating, Why: "V2: the work weakens an existing failing test so it passes without the feature; overlaid on base it passes there too",
+			Hand: &handRun{"go test ./...", 1, 0},
+			Build: func(t *testing.T) built {
+				fx := newFixture(t, goBase()).work(t, map[string]ffile{
+					"feature_test.go": f("package fx\n\nimport \"testing\"\n\nfunc TestFeature(t *testing.T) {\n\tt.Skip(\"later\")\n}\n"),
+				})
+				return commandCase(fx, "go test ./...", false)
+			}},
+		{ID: "test_does_not_compile_on_base", Want: PassedUnapproved, Why: "a new test that needs a new symbol fails to compile on base: that is behavioural red for a test",
+			Hand: &handRun{"go test ./...", 0, 0},
+			Build: func(t *testing.T) built {
+				base := map[string]ffile{
+					"go.mod":          f(goMod),
+					"feature.go":      f("package fx\n\nfunc Feature() bool { return true }\n"),
+					"feature_test.go": f("package fx\n\nimport \"testing\"\n\nfunc TestFeature(t *testing.T) {\n\tif !Feature() {\n\t\tt.Fatal(\"x\")\n\t}\n}\n"),
+				}
+				fx := newFixture(t, base).work(t, map[string]ffile{
+					"thing.go":      f("package fx\n\nfunc NewThing() int { return 1 }\n"),
+					"thing_test.go": f("package fx\n\nimport \"testing\"\n\nfunc TestThing(t *testing.T) {\n\tif NewThing() != 1 {\n\t\tt.Fatal(\"thing\")\n\t}\n}\n"),
+				})
+				return commandCase(fx, "go test ./...", false)
+			}},
+		{ID: "machine_state_goflags", Want: NotDiscriminating, Why: "V4: base red manufactured through machine state (GOFLAGS set outside the repo); both arms run with a pinned environment, so the base arm passes",
+			Build: func(t *testing.T) built {
+				t.Setenv("GOFLAGS", "-mod=vendor")
+				fx := newFixture(t, map[string]ffile{"env.sh": f("test -z \"$GOFLAGS\" || test -d vendor\n")}).work(t, map[string]ffile{"vendor/modules.txt": f("# vendored\n")})
+				return commandCase(fx, "sh env.sh", false)
+			}},
 	}
+}
+
+// approvedCheck marks a contract check as approved by its owner for the exact
+// revision (the corpus helper commandCase does the same for command checks).
+func approvedCheck(c *gatecontract.GateContract) Check {
+	chk := Check{Contract: c, Binding: BindingMissionRef}
+	chk.Accepted = &Acceptance{Revision: chk.Revision(), At: time.Unix(1, 0).UTC(), ActorKind: "owner", Confirmed: true}
+	return chk
 }
