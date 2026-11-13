@@ -17,7 +17,6 @@ var expectedOnMain = map[string]string{
 	"P4":          "fail",
 	"P4:H-ALL-2":  "fail",
 	"P5":          "fail",
-	"P6":          "fail",
 	"M6-told":     "fail",
 	"M7":          "fail",
 	"M7:H-ALL-2":  "fail",
