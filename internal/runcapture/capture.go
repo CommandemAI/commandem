@@ -77,6 +77,10 @@ type Result struct {
 	Skipped []Skipped
 }
 
+// wrapCapture is the confinement step, a variable so a test can run the
+// unconfined control arm (and prove the suite goes red without confinement).
+var wrapCapture = sandbox.WrapCapture
+
 // testHookBeforeCAS lets a test move the branch between the read and the swap.
 var testHookBeforeCAS func()
 
@@ -133,7 +137,15 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 	}
 	defer os.RemoveAll(S)
 
-	claimed, packPath, skipped, err := confinedCapture(ctx, in, S)
+	// O holds what the confined step hands back. It is a SIBLING of S that the
+	// profile cannot write, and the trusted side opens its files itself and
+	// passes them as the child's stdout: it never trusts a path inside S.
+	O, err := os.MkdirTemp(in.ScratchRoot, "o-"+id+"-")
+	if err != nil {
+		return Result{}, err
+	}
+	defer os.RemoveAll(O)
+	claimed, packPath, skipped, err := confinedCapture(ctx, in, S, O)
 	if err != nil {
 		return Result{Skipped: skipped}, err
 	}
@@ -187,7 +199,7 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 
 // confinedCapture runs the capture sequence under the deny-default profile and
 // returns the claimed tree id, the pack path and what was skipped.
-func confinedCapture(ctx context.Context, in Input, S string) (tree, packPath string, skipped []Skipped, err error) {
+func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath string, skipped []Skipped, err error) {
 	bin, err := gitbin.Path()
 	if err != nil {
 		return "", "", nil, err
@@ -217,7 +229,7 @@ func confinedCapture(ctx context.Context, in Input, S string) (tree, packPath st
 	)
 	cg := func(stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
 		full := append([]string{"-C", in.TreeDir}, args...)
-		name, wrapped, ok := sandbox.WrapCapture(bin, full, S)
+		name, wrapped, ok := wrapCapture(bin, full, S)
 		if !ok {
 			return "", ErrCannotConfine
 		}
@@ -309,18 +321,19 @@ func confinedCapture(ctx context.Context, in Input, S string) (tree, packPath st
 		return "", "", skipped, err
 	}
 	commit = strings.TrimSpace(commit)
-	packPath = filepath.Join(S, "out.pack")
-	pf, err := os.Create(packPath)
+	packPath = filepath.Join(O, "out.pack")
+	pf, err := os.OpenFile(packPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // O_EXCL: never an existing path
 	if err != nil {
 		return "", "", skipped, err
 	}
-	_, perr := cg(strings.NewReader(commit+"\n^"+in.Base+"\n"), pf, "pack-objects", "--revs", "--stdout", "-q")
+	capped := &capWriter{w: pf, max: in.MaxPackBytes}
+	_, perr := cg(strings.NewReader(commit+"\n^"+in.Base+"\n"), capped, "pack-objects", "--revs", "--stdout", "-q")
 	_ = pf.Close()
+	if capped.over {
+		return "", "", skipped, fmt.Errorf("%w: the captured pack exceeds %d bytes", ErrInvalidCapture, in.MaxPackBytes)
+	}
 	if perr != nil {
 		return "", "", skipped, perr
-	}
-	if st, e := os.Stat(packPath); e != nil || st.Size() > in.MaxPackBytes {
-		return "", "", skipped, fmt.Errorf("%w: the captured pack exceeds %d bytes", ErrInvalidCapture, in.MaxPackBytes)
 	}
 	sort.Slice(skipped, func(i, j int) bool { return skipped[i].Path < skipped[j].Path })
 	return tree, packPath, skipped, nil
@@ -358,4 +371,22 @@ func gitlinks(ctx context.Context, cg func(io.Reader, io.Writer, ...string) (str
 		}
 	}
 	return m, nil
+}
+
+// capWriter stops a runaway pack at the cap instead of filling the disk.
+type capWriter struct {
+	w    io.Writer
+	max  int64
+	n    int64
+	over bool
+}
+
+func (c *capWriter) Write(b []byte) (int, error) {
+	if c.n+int64(len(b)) > c.max {
+		c.over = true
+		return 0, fmt.Errorf("pack exceeds %d bytes", c.max)
+	}
+	n, err := c.w.Write(b)
+	c.n += int64(n)
+	return n, err
 }

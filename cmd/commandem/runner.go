@@ -1233,6 +1233,10 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			if _, cerr := wt.Commit("commandem runner: " + shorten(run.Task, 50)); cerr != nil {
 				ierr = fmt.Errorf("capture failed: %w", cerr)
 			}
+			if nerr := notCapturedError(wt); ierr == nil && nerr != nil {
+				run.NotCaptured = wt.NotCapturedPaths()
+				ierr = nerr
+			}
 		}
 		if ierr != nil {
 			run.Phase, run.Reason, run.EndedAt = agents.Failed, "worktree-integrity", time.Now().UTC()
@@ -1296,6 +1300,9 @@ func checkpointContextReviewWorktree(wt *worktree.Worktree, message string) (bra
 			return "", "", fmt.Errorf("inspect partial worktree %s: %w", wt.Dir, checkErr)
 		}
 		if !committed {
+			if keepWorktreeForNested(wt) {
+				return "", "", nil
+			}
 			if err := wt.Discard(); err != nil {
 				return "", "", err
 			}
@@ -1304,8 +1311,10 @@ func checkpointContextReviewWorktree(wt *worktree.Worktree, message string) (bra
 	}
 	stat, _ = wt.Stat()
 	branch = wt.Branch
-	if err := wt.Remove(); err != nil {
-		return "", "", fmt.Errorf("remove checkpoint worktree %s: %w", wt.Dir, err)
+	if !keepWorktreeForNested(wt) {
+		if err := wt.Remove(); err != nil {
+			return "", "", fmt.Errorf("remove checkpoint worktree %s: %w", wt.Dir, err)
+		}
 	}
 	return branch, stat, nil
 }

@@ -25,6 +25,9 @@ func Render(d Debrief) string {
 	if d.Posture != nil {
 		w("Ran under: %s", postureLine(d.Posture))
 	}
+	if len(d.NotCaptured) > 0 {
+		w("Not captured: nested repository at %s (its work stays in the kept worktree)", strings.Join(d.NotCaptured, ", "))
+	}
 	w("Result:    %s%s, stopped by %s", d.Result.Phase, parenIf(d.Result.Reason), d.Result.StoppedBy)
 	if d.DurationSecond > 0 {
 		w("Duration:  %ds", d.DurationSecond)

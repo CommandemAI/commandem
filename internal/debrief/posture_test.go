@@ -41,3 +41,21 @@ func TestDebriefNamesTheRealPostureAndFlagsUnverifiedEnforcement(t *testing.T) {
 		t.Error("a run with no recorded posture must not show one")
 	}
 }
+
+// Audit blocker 3: nested repositories a run created are not captured; Debrief
+// says so instead of letting the work vanish silently.
+func TestDebriefListsNestedRepositoriesNotCaptured(t *testing.T) {
+	run := baseRun()
+	run.NotCaptured = []string{"pkg", "scaffold"}
+	d := Build(Inputs{Now: now, Run: run, Receipt: baseReceipt(), Git: fakeGit{}})
+	if len(d.NotCaptured) != 2 {
+		t.Fatalf("debrief lost the not-captured list: %+v", d.NotCaptured)
+	}
+	out := Render(d)
+	if !strings.Contains(out, "Not captured: nested repository at pkg, scaffold") && !strings.Contains(out, "not captured: nested repositor") {
+		t.Fatalf("the rendered debrief must name what was not captured:\n%s", out)
+	}
+	if strings.Contains(Render(Build(Inputs{Now: now, Run: baseRun(), Receipt: baseReceipt(), Git: fakeGit{}})), "Not captured") {
+		t.Error("a run with nothing skipped must not show the line")
+	}
+}

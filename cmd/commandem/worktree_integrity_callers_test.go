@@ -217,3 +217,42 @@ func TestRunnerFailsTheRunWhenTheCaptureFails(t *testing.T) {
 		t.Fatalf("a failed capture must fail the run, got phase=%q reason=%q err=%q", run.Phase, run.Reason, run.Err)
 	}
 }
+
+// Audit blocker 3: an agent's nested repository is not captured; that must not
+// vanish with the worktree and read Done. The run is failed-for-review with the
+// paths on its record and receipt, and the worktree (with the work) is kept.
+func TestRunnerKeepsTheWorktreeAndRecordsNestedRepositoriesNotCaptured(t *testing.T) {
+	approveFixture(t)
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "notcap-runner", Project: "role-fixture", Task: "t", Phase: agents.Planning}
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		return "p", 0, nil
+	}
+	var treeDir string
+	execute := func(_ context.Context, dir, _, _, _, _ string, _ int) (string, string, float64, error) {
+		treeDir = dir
+		_ = os.MkdirAll(filepath.Join(dir, "pkg"), 0o755)
+		for _, a := range [][]string{{"init", "-q"}, {"-c", "user.name=a", "-c", "user.email=a@a", "commit", "-q", "--allow-empty", "-m", "inner"}} {
+			c := exec.Command("git", append([]string{"-C", filepath.Join(dir, "pkg")}, a...)...)
+			if out, err := c.CombinedOutput(); err != nil {
+				t.Errorf("git %v: %v %s", a, err, out)
+			}
+		}
+		_ = os.WriteFile(filepath.Join(dir, "pkg", "work.txt"), []byte("the agent's work\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "ok.txt"), []byte("ok\n"), 0o644)
+		return "o", "s", 0, nil
+	}
+	runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, true, "true", plan, execute)
+	if run.Phase != agents.Failed || !strings.Contains(run.Err, "not captured") {
+		t.Fatalf("content not captured must not read Done: phase=%q reason=%q err=%q", run.Phase, run.Reason, run.Err)
+	}
+	if len(run.NotCaptured) != 1 || run.NotCaptured[0] != "pkg" {
+		t.Fatalf("the run record must list the nested repository, got %v", run.NotCaptured)
+	}
+	if _, err := os.Stat(filepath.Join(treeDir, "pkg", "work.txt")); err != nil {
+		t.Fatalf("the agent's nested work must survive in the kept worktree: %v", err)
+	}
+	if rs, _ := agents.RecentReceipts(3); len(rs) == 0 || len(rs[len(rs)-1].NotCaptured) != 1 {
+		t.Fatalf("the receipt must carry what was not captured: %+v", rs)
+	}
+}

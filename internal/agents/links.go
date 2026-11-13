@@ -43,6 +43,9 @@ type RunLinks struct {
 	// worktree branch. A later Resume compares it, so a branch moved in between
 	// (even across a process restart) is refused.
 	WorktreeTip string `json:"worktree_tip,omitempty"`
+	// NotCaptured lists nested repositories the run created that the capture
+	// deliberately did not import (their content stays in the kept worktree).
+	NotCaptured []string `json:"not_captured,omitempty"`
 }
 
 // RunIDEnv names the variable a child process inherits so a run it creates can
@@ -103,17 +106,18 @@ func stampNewRun(cur, r *AgentRun) {
 // ReceiptLinks is embedded in Receipt (its fields flatten into the same JSON
 // object). Key is receipt_id, not id: the Swift ReceiptJSON has a computed id.
 type ReceiptLinks struct {
-	ReceiptID     string `json:"receipt_id,omitempty"` // "rc-<unix>-<12 hex>", minted in AppendReceipt
-	RunOrphan     bool   `json:"run_orphan,omitempty"` // AppendReceipt had to mint RunID: no run record exists
-	MissionID     string `json:"mission_id,omitempty"`
-	MissionBasis  string `json:"mission_basis,omitempty"` // flag | none | inherited | planned
-	BaseProject   string `json:"base_project,omitempty"`
-	Worktree      string `json:"worktree,omitempty"`
-	ParentRunID   string `json:"parent_run_id,omitempty"`
-	BinaryVersion string `json:"binary_version,omitempty"` // the binary that WROTE the receipt
-	BinaryCommit  string `json:"binary_commit,omitempty"`
-	StartCommit   string `json:"start_commit,omitempty"`
-	Privacy       string `json:"privacy,omitempty"` // copied from the run (or the launch decision for an orphan)
+	ReceiptID     string   `json:"receipt_id,omitempty"` // "rc-<unix>-<12 hex>", minted in AppendReceipt
+	RunOrphan     bool     `json:"run_orphan,omitempty"` // AppendReceipt had to mint RunID: no run record exists
+	MissionID     string   `json:"mission_id,omitempty"`
+	MissionBasis  string   `json:"mission_basis,omitempty"` // flag | none | inherited | planned
+	BaseProject   string   `json:"base_project,omitempty"`
+	Worktree      string   `json:"worktree,omitempty"`
+	ParentRunID   string   `json:"parent_run_id,omitempty"`
+	BinaryVersion string   `json:"binary_version,omitempty"` // the binary that WROTE the receipt
+	BinaryCommit  string   `json:"binary_commit,omitempty"`
+	StartCommit   string   `json:"start_commit,omitempty"`
+	Privacy       string   `json:"privacy,omitempty"` // copied from the run (or the launch decision for an orphan)
+	NotCaptured   []string `json:"not_captured,omitempty"`
 }
 
 // Closed set of privacy values on the wire (contract/vocab.json run_privacy).
@@ -228,6 +232,9 @@ func stampReceipt(r *Receipt) {
 		fill(&r.Worktree, run.Worktree)
 		fill(&r.ParentRunID, run.ParentRunID)
 		fill(&r.StartCommit, run.StartCommit)
+		if len(r.NotCaptured) == 0 {
+			r.NotCaptured = run.NotCaptured
+		}
 		if run.Privacy != "" {
 			fill(&r.Privacy, run.Privacy)
 		} else {
@@ -300,5 +307,8 @@ func mergeStampedLinks(cur, r *AgentRun) {
 	}
 	if len(r.RefChanges) == 0 {
 		r.RefChanges = cur.RefChanges
+	}
+	if len(r.NotCaptured) == 0 {
+		r.NotCaptured = cur.NotCaptured
 	}
 }
