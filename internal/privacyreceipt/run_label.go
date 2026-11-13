@@ -2,6 +2,7 @@ package privacyreceipt
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"sort"
 	"time"
@@ -44,17 +45,32 @@ func kindToken(kind string) bool {
 	return true
 }
 
-func readRunLabels(path string) (lines [][]byte, byRun map[string]map[string]bool) {
+func readRunLabels(path string) (lines [][]byte, byRun map[string]map[string]bool, err error) {
 	byRun = map[string]map[string]bool{}
 	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, byRun, nil
+	}
 	if err != nil {
-		return nil, byRun
+		return nil, byRun, err
 	}
 	lines = store.SplitLines(data)
 	for _, raw := range lines {
+		// Read the envelope independently of v1 fields: a newer record may
+		// remove or change their types. It fences even a no-op write and must
+		// never be trimmed by this version's retention rule.
+		var envelope struct {
+			SchemaVersion int `json:"schema_version"`
+		}
+		if json.Unmarshal(raw, &envelope) != nil {
+			continue // preserve the existing best-effort corrupt-line reader
+		}
+		if envelope.SchemaVersion > 1 {
+			return nil, nil, fmt.Errorf("privacy run label schema %d is newer than supported schema 1", envelope.SchemaVersion)
+		}
 		var l runLabelLine
 		if json.Unmarshal(raw, &l) != nil || l.RunID == "" {
-			continue // an unreadable line is skipped, never rewritten
+			continue
 		}
 		set := byRun[l.RunID]
 		if set == nil {
@@ -67,7 +83,7 @@ func readRunLabels(path string) (lines [][]byte, byRun map[string]map[string]boo
 			}
 		}
 	}
-	return lines, byRun
+	return lines, byRun, nil
 }
 
 // NoteRunLabel records that a run sent text carrying these finding kinds.
@@ -82,7 +98,10 @@ func NoteRunLabel(runID string, kinds []string) error {
 		return err
 	}
 	return store.WithLock(path, func() error {
-		lines, byRun := readRunLabels(path)
+		lines, byRun, err := readRunLabels(path)
+		if err != nil {
+			return err
+		}
 		var fresh []string
 		seen := map[string]bool{}
 		for _, k := range kinds {
@@ -118,7 +137,10 @@ func RunLabelKinds(runID string) []string {
 	if runID == "" {
 		return nil
 	}
-	_, byRun := readRunLabels(runLabelPath())
+	_, byRun, err := readRunLabels(runLabelPath())
+	if err != nil {
+		return nil
+	}
 	set := byRun[runID]
 	if len(set) == 0 {
 		return nil
