@@ -63,7 +63,7 @@ func cmdAssist(cmd *cobra.Command, args []string) int {
 		EnqueuedAt: time.Now().UTC(),
 		// The project's latest chat privacy rides along: an app helper call has
 		// no COMMANDEM_PRIVACY_MODE, and must not turn incognito into standard.
-		RunLinks: agents.RunLinks{Privacy: agents.StricterPrivacy(agents.LaunchPrivacy(), agentStore.SessionPrivacy(cfg.Name))},
+		RunLinks: agents.RunLinks{Privacy: agentStore.InheritedPrivacy(cfg.Name, "")},
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: assist failed: %v\n", err)

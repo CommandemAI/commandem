@@ -112,6 +112,11 @@ type State struct {
 	// COMMANDEM_PRIVACY_MODE) cannot launder an incognito session into
 	// "standard". Absent on state written before this field existed.
 	LastChatPrivacy string `json:"last_chat_privacy,omitempty"`
+	// SessionPrivacies records the privacy of each chat session id this state
+	// has seen (newest last, capped), so a verb that acts on a known session
+	// inherits THAT session's privacy, and one that does not know the session
+	// inherits the strictest of them rather than whichever tab wrote last.
+	SessionPrivacies []SessionPrivacy `json:"session_privacies,omitempty"`
 	// OversizeRedirects maps a PICKED session id that was too large to
 	// replay to the fresh session that continued it. Without it, a pane that
 	// keeps an oversized session pinned started a NEW fresh session on every
@@ -426,6 +431,14 @@ func (s *Store) SetLastChatSession(project, id string) error {
 	})
 }
 
+// SessionPrivacy is one recorded (session id, privacy) pair.
+type SessionPrivacy struct {
+	Session string `json:"session"`
+	Privacy string `json:"privacy"`
+}
+
+const maxSessionPrivacies = 100
+
 // SetLastChatSessionPrivacy is SetLastChatSession plus the privacy the session
 // ran under. An empty id clears both.
 func (s *Store) SetLastChatSessionPrivacy(project, id, privacy string) error {
@@ -441,31 +454,115 @@ func (s *Store) SetLastChatSessionPrivacy(project, id, privacy string) error {
 			privacy = ""
 		}
 		st.LastChatPrivacy = privacy
+		if id != "" && privacy != "" {
+			found := false
+			for i := range st.SessionPrivacies {
+				if st.SessionPrivacies[i].Session == id {
+					// A session never becomes less private by being touched again.
+					st.SessionPrivacies[i].Privacy = StricterPrivacy(st.SessionPrivacies[i].Privacy, privacy)
+					found = true
+				}
+			}
+			if !found {
+				st.SessionPrivacies = append(st.SessionPrivacies, SessionPrivacy{Session: id, Privacy: privacy})
+				if n := len(st.SessionPrivacies); n > maxSessionPrivacies {
+					st.SessionPrivacies = append([]SessionPrivacy(nil), st.SessionPrivacies[n-maxSessionPrivacies:]...)
+				}
+			}
+		}
 		st.UpdatedAt = time.Now().UTC()
 		return nil
 	})
 }
 
-// SessionPrivacy is the privacy recorded for the project's most recently
-// updated chat state (the bare project key and every "project#..." key), or ""
-// when none recorded one.
-func (s *Store) SessionPrivacy(project string) string {
+// ProjectChatPrivacy is the STRICTEST privacy recorded for any chat session of
+// the project (the bare project key and every "project#..." key): for a verb
+// that cannot say which session it descends from. Deliberately
+// over-conservative: one incognito session makes every such descendant
+// incognito, however recent a standard session is. "" when nothing is recorded.
+func (s *Store) ProjectChatPrivacy(project string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := ""
-	var newest time.Time
 	for k, st := range s.data {
-		if st == nil || st.LastChatSession == "" || st.LastChatPrivacy == "" {
+		if st == nil || (k != project && !strings.HasPrefix(k, project+"#")) {
 			continue
 		}
-		if k != project && !strings.HasPrefix(k, project+"#") {
-			continue
+		if st.LastChatPrivacy != "" {
+			out = StricterPrivacy(out, st.LastChatPrivacy)
 		}
-		if out == "" || st.UpdatedAt.After(newest) {
-			out, newest = st.LastChatPrivacy, st.UpdatedAt
+		for _, sp := range st.SessionPrivacies {
+			out = StricterPrivacy(out, sp.Privacy)
 		}
 	}
 	return out
+}
+
+// SessionPrivacyOf is the privacy recorded for one session id of the project,
+// or ("", false) when that session was never recorded.
+func (s *Store) SessionPrivacyOf(project, session string) (string, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out, found := "", false
+	for k, st := range s.data {
+		if st == nil || (k != project && !strings.HasPrefix(k, project+"#")) {
+			continue
+		}
+		for _, sp := range st.SessionPrivacies {
+			if sp.Session == session {
+				out, found = StricterPrivacy(out, sp.Privacy), true
+			}
+		}
+		if st.LastChatSession == session && st.LastChatPrivacy != "" {
+			out, found = StricterPrivacy(out, st.LastChatPrivacy), true
+		}
+	}
+	return out, found
+}
+
+// InheritedPrivacy is what a run descending from a project's chat records: the
+// session's own privacy when the caller knows the session, else the strictest
+// across the project's recorded sessions, never less strict than the launch.
+func (s *Store) InheritedPrivacy(project, session string) string {
+	p := ""
+	if session != "" {
+		if sp, ok := s.SessionPrivacyOf(project, session); ok {
+			p = sp
+		} else {
+			p = s.ProjectChatPrivacy(project)
+		}
+	} else {
+		p = s.ProjectChatPrivacy(project)
+	}
+	return StricterPrivacy(launchPrivacy(), p)
+}
+
+// CopyChatPrivacy carries a project's chat session records (last session and
+// every recorded privacy) to a new name, for a rename.
+func (s *Store) CopyChatPrivacy(oldName, newName string) error {
+	return s.mutate(func() error {
+		for k, st := range s.data {
+			if st == nil || (k != oldName && !strings.HasPrefix(k, oldName+"#")) {
+				continue
+			}
+			nk := newName + strings.TrimPrefix(k, oldName)
+			dst := s.data[nk]
+			if dst == nil {
+				now := time.Now().UTC()
+				dst = &State{Project: newName, CreatedAt: now}
+				s.data[nk] = dst
+			}
+			if dst.LastChatSession == "" {
+				dst.LastChatSession = st.LastChatSession
+			}
+			if st.LastChatPrivacy != "" {
+				dst.LastChatPrivacy = StricterPrivacy(dst.LastChatPrivacy, st.LastChatPrivacy)
+			}
+			dst.SessionPrivacies = append(dst.SessionPrivacies, st.SessionPrivacies...)
+			dst.UpdatedAt = time.Now().UTC()
+		}
+		return nil
+	})
 }
 
 // StricterPrivacy returns the more restrictive of two privacy values
