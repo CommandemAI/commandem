@@ -46,12 +46,17 @@ func runHookInCheckout(t *testing.T, linked bool, extraEnv ...string) (calls, st
 		gitIn(t, primary, "worktree", "add", "-q", "-b", "agent/x", root)
 	}
 	log := filepath.Join(t.TempDir(), "swiftpm.log")
-	env := append([]string{"PATH=/usr/bin:/bin", "FAKE_SWIFT_LOG=" + log}, extraEnv...)
+	bin := installSwiftHookFakeDisplayPolicy(t, root)
+	env := append([]string{"PATH=" + bin + ":/usr/bin:/bin", "FAKE_SWIFT_LOG=" + log}, extraEnv...)
 	out, _, code := runSwiftTestFocused(t, root, env, "menubar/Sources/CommandemMenuBar/RoadmapView.swift")
 	if code != 0 {
 		t.Fatalf("hook exit %d: %s", code, out)
 	}
-	b, _ := os.ReadFile(log)
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertSwiftHookFakeDisplayPolicy(t, out, len(strings.Split(strings.TrimSpace(string(b)), "\n")))
 	return string(b), out
 }
 

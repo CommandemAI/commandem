@@ -50,9 +50,9 @@ cd "$root/menubar" || exit 1
 slot_bin="$(command -v commandem 2>/dev/null || true)"
 [ -z "$slot_bin" ] && [ -x "$HOME/go/bin/commandem" ] && slot_bin="$HOME/go/bin/commandem"
 if [ -n "$slot_bin" ] && "$slot_bin" slot --help >/dev/null 2>&1; then
-    "$slot_bin" slot run --label swift-rerun-failed -- ./swiftpm.sh test --jobs 2 --filter "$filter"
+    "$slot_bin" slot run --label swift-rerun-failed -- python3 "$root/scripts/native-qualification/with-awake-display.py" -- ./swiftpm.sh test --jobs 2 --filter "$filter"
 else
-    ./swiftpm.sh test --jobs 2 --filter "$filter"
+    python3 "$root/scripts/native-qualification/with-awake-display.py" -- ./swiftpm.sh test --jobs 2 --filter "$filter"
 fi
 rc=$?
 echo "swift-rerun-failed: rerun of the failed classes exited $rc. This is NOT the final gate: finish with make swift-test-batch on the final tree." >&2

@@ -155,9 +155,64 @@ class NativeBatchTargetControls(unittest.TestCase):
                 for name in ["SnapshotChildLifetimeTests", "LiveSnapshotTests", "RoadmapSnapshotTests"]:
                     self.assertIsNotNone(re.search(pattern, "Fixture." + name + "/testHealthy"), "Focused relevant helper and similarly named tests stay reachable")
 
+    def testAsleepAndUnknownCohortsRefuseBeforeActualNativeReceiver(self):
+        for target in ["swift-test-full", "snapshot-test", "swift-test-batch"]:
+            for state in ["asleep", "unknown"]:
+                with self.subTest(target=target, state=state):
+                    result, rows = self.invoke(target, display=state)
+                    self.assertNotEqual(result.returncode, 0, "SEMANTIC_RED: unguarded baseline starts native work on invalid display")
+                    self.assertEqual(rows, [], "No actual fake native receiver may execute on invalid display")
+                    self.assertEqual(result.memo_records, [])
+                    self.assertIn("INSTRUMENT_INVALID: display " + state, result.stdout + result.stderr)
 
+    def testTriageRerunRequiresAwakeAndNeverWritesCompleteSuiteMemo(self):
+        for state in ["awake", "asleep", "unknown"]:
+            with self.subTest(state=state):
+                result, rows = self.invoke("rerun", display=state)
+                self.assertEqual(result.memo_records, [])
+                if state == "awake":
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(len(rows), 1)
+                    self.assertEqual(rows[0]["argv"][:1], ["test"])
+                    self.assertIn("RenderStormGuardTests", " ".join(rows[0]["argv"]))
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(rows, [])
+                    self.assertIn("INSTRUMENT_INVALID: display " + state, result.stdout + result.stderr)
 
+    @unittest.skipUnless(sys.platform == "darwin", "The focused hook's existing Xcode availability probe requires macOS")
+    def testFocusedAwakeHealthyAndAsleepUnknownOppositesUseSameRealHook(self):
+        for state in ["awake", "asleep", "unknown"]:
+            with self.subTest(state=state):
+                result, rows = self.invoke("focused", display=state)
+                if "Xcode Swift not available" in result.stdout:
+                    self.fail("INSTRUMENT_INVALID: native hook availability control not delivered")
+                if state == "awake":
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertGreaterEqual(len(rows), 2, "Actual fake package build and focused test must both receive argv")
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(rows, [])
+                    self.assertIn("INSTRUMENT_INVALID: display " + state, result.stdout + result.stderr)
 
+    @unittest.skipUnless(sys.platform == "darwin", "The focused hook's existing Xcode availability probe requires macOS")
+    def testCompileOnlyAndFullOverrideBothRequireAwakeBeforeAnyNativeReceiver(self):
+        for target, mode, expected_tests in [("focused-compile-only", "compile-only", 0),
+                                             ("focused-full-override", "full", 2)]:
+            for state in ["awake", "asleep", "unknown"]:
+                with self.subTest(target=target, state=state):
+                    result, rows = self.invoke(target, display=state)
+                    self.assertIn("swift-test-focused: mode=" + mode, result.stdout)
+                    if state == "awake":
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                        self.assertEqual(sum(row["argv"][:1] == ["build"] for row in rows), 1)
+                        self.assertEqual(sum(row["argv"][:1] == ["test"] for row in rows), expected_tests)
+                        self.assertEqual(result.memo_records, [["record", "swift-full"]] if expected_tests else [])
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(rows, [])
+                        self.assertEqual(result.memo_records, [])
+                        self.assertIn("INSTRUMENT_INVALID: display " + state, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

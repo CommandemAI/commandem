@@ -51,6 +51,56 @@ func writeFixtureFile(t *testing.T, root, rel, content string) {
 	writeF(t, p, content)
 }
 
+// installSwiftHookFakeDisplayPolicy belongs only to fake-native argv controls.
+// It runs the production policy with explicit display readings and receives its
+// caffeinate command without touching power/UI state. Real Swift discrimination
+// deliberately does not call this helper and retains native display admission.
+func installSwiftHookFakeDisplayPolicy(t *testing.T, root string) string {
+	t.Helper()
+	bin := filepath.Join(root, "bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const receiver = `#!/usr/bin/python3
+import importlib.util
+import os
+import sys
+
+if not sys.argv[1:2] or not sys.argv[1].endswith('/with-awake-display.py'):
+    os.execv('/usr/bin/python3', ['/usr/bin/python3', *sys.argv[1:]])
+if sys.argv[2:3] != ['--']:
+    raise SystemExit('INSTRUMENT_INVALID: unexpected owned display-policy argv')
+spec = importlib.util.spec_from_file_location('owned_fake_display_policy', sys.argv[1])
+policy = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = policy
+spec.loader.exec_module(policy)
+command = sys.argv[3:]
+awake = lambda: policy.DisplayState('awake', 'explicit owned fake native display', 1, 1)
+
+def execute(path, argv, search):
+    if path == '/usr/bin/caffeinate':
+        if argv[1:2] != ['-dimsu'] or search or argv[-len(command):] != command:
+            raise SystemExit('INSTRUMENT_INVALID: owned caffeinate receiver argv changed')
+        print('FAKE_CAFFEINATE_RECEIVER flags=-dimsu', flush=True)
+        raise SystemExit(policy.run(command, held=True, read_display=awake, execute=execute))
+    (os.execvp if search else os.execv)(path, argv)
+
+raise SystemExit(policy.run(command, read_display=awake, execute=execute))
+`
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte(receiver), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+func assertSwiftHookFakeDisplayPolicy(t *testing.T, stdout string, nativeCalls int) {
+	t.Helper()
+	received := strings.Count(stdout, "FAKE_CAFFEINATE_RECEIVER flags=-dimsu\n")
+	if nativeCalls < 1 || received != nativeCalls {
+		t.Fatalf("fake native calls bypassed actual awake policy/assertion receiving: received=%d native_calls=%d stdout=%q", received, nativeCalls, stdout)
+	}
+}
+
 // runSwiftTestFocused invokes the real script with COMMANDEM_SWIFT_TEST_
 // FOCUSED_ROOT pinned at the fixture root, so it never touches this repo's
 // own menubar/ package. changed are the pre-commit-style argv (paths

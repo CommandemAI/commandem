@@ -24,6 +24,13 @@ bounded receiving wait and explicit UNKNOWN cleanup outcomes. This covers only
 same-group descendants. Signal errors retain their phase/errno/message; closure
 requires independent child waits and group absence, not successful signal calls.
 
+Native gates hold `/usr/bin/caffeinate -dimsu` through their child commands.
+The shared `with-awake-display.py` records the real display pre-state, then
+requires an actual awake display after acquiring assertions and before native
+execution. Persistent asleep or unknown state fails as `INSTRUMENT_INVALID`;
+assertions alone are not readiness. Fake-tool Go controls inject display
+readings into the real policy and do not manipulate the owner's display.
+
 ## How the app is tested end-to-end (`test/e2e`)
 
 The unit tests cover the internal LOGIC; they do NOT prove the shipped

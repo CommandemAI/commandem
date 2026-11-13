@@ -63,7 +63,11 @@ func inheritanceHook(t *testing.T, root string, fakeBad string, changed ...strin
 	cmd := exec.Command("/bin/bash", args...)
 	cmd.Dir = root
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root,
+	path := os.Getenv("PATH")
+	if fakeBad != "" {
+		path = installSwiftHookFakeDisplayPolicy(t, root) + string(os.PathListSeparator) + path
+	}
+	cmd.Env = []string{"PATH=" + path, "HOME=" + root,
 		"TMPDIR=" + root + string(os.PathSeparator), "COMMANDEM_HOME=" + root,
 		"COMMANDEM_SWIFT_TEST_FOCUSED_ROOT=" + root,
 		"CM_INHERITANCE_RECEIPT=" + filepath.Join(root, "fake-argv")}
@@ -116,6 +120,9 @@ func inheritanceHook(t *testing.T, root string, fakeBad string, changed ...strin
 			t.Fatalf("hook launch failed: %v", err)
 		}
 		code = exit.ExitCode()
+	}
+	if fakeBad != "" {
+		assertSwiftHookFakeDisplayPolicy(t, out.String(), 2)
 	}
 	return out.String(), errb.String(), code
 }

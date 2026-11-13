@@ -75,7 +75,8 @@
 set -uo pipefail
 
 DRYRUN="${COMMANDEM_SWIFT_TEST_FOCUSED_DRYRUN:-}"
-ROOT="${COMMANDEM_SWIFT_TEST_FOCUSED_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+SCRIPT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="${COMMANDEM_SWIFT_TEST_FOCUSED_ROOT:-$SCRIPT_ROOT}"
 cd "$ROOT" || exit 1
 
 # Run a heavy command under one of this machine's build slots
@@ -95,6 +96,13 @@ slot_run() {
     fi
 }
 SLOT_LABEL="swift-test-focused"
+
+# All three real build paths (including workbench compile-only) and focused
+# tests record pre-state, hold caffeinate -dimsu, and require observed awake.
+# Selection dry-run remains display-free. Full mode delegates the complete batch.
+native_run() {
+    slot_run python3 "$SCRIPT_ROOT/scripts/native-qualification/with-awake-display.py" -- "$@"
+}
 
 # Same GIT_* scrub as go-test-all / post-commit / pre-push: git exports an
 # absolute GIT_DIR into hook environments, which overrides -C/cwd repo
@@ -155,7 +163,7 @@ if [ "${COMMANDEM_FULL_SWIFT_TEST:-}" = "1" ]; then
         exit 0
     fi
     echo "swift-test-focused: COMMANDEM_FULL_SWIFT_TEST=1 -- running the mandatory full and snapshot batch (escape hatch)."
-    slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+    native_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
     slot_run "${MAKE:-make}" -C "$ROOT" swift-test-batch
     exit $?
 fi
@@ -164,7 +172,7 @@ if [ "$IS_WORKBENCH" = "1" ] && [ "${COMMANDEM_COMMIT_TESTS:-}" != "1" ]; then
     echo "swift-test-focused: mode=compile-only"
     if [ "$DRYRUN" != "1" ]; then
         echo "swift-test-focused: building (package + test targets)..."
-        slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+        native_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
     fi
     echo "swift-test-focused: tests skipped because this is a workbench; they run in the merge batch (make swift-test-batch). COMMANDEM_COMMIT_TESTS=1 forces them here."
     exit 0
@@ -414,7 +422,7 @@ done < <(printf '%s\n' "${FOCUSED[@]+"${FOCUSED[@]}"}" | LC_ALL=C sort -u)
 
 if [ "$DRYRUN" != "1" ]; then
     echo "swift-test-focused: building (package + test targets)..."
-    slot_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
+    native_run ./swiftpm.sh build --build-tests --jobs 2 || exit 1
 fi
 
 if [ "${#FOCUSED[@]}" -eq 0 ]; then
@@ -446,4 +454,4 @@ if [ "$DRYRUN" = "1" ]; then
 fi
 
 echo "swift-test-focused: SnapshotTests is mandatory once per merge batch (make swift-test-batch)."
-slot_run ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/' --filter "$FILTER"
+native_run ./swiftpm.sh test --jobs 2 --skip '(^|\.)SnapshotTests/' --filter "$FILTER"
