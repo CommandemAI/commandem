@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/wiretime"
 )
 
@@ -690,15 +692,15 @@ func isTerminalPhase(p Phase) bool {
 	return p == Done || p == Failed || p == Killed
 }
 
-// maxTerminalRuns caps how many terminal (done/failed/killed) runs
+// maxTerminalRuns caps how many eligible successful/reviewed terminal runs
 // agents.json retains. Before this cap, only the runner's age-based
 // housekeeping (PruneTerminalRunsOlderThan) and a manual `queue --prune`
 // ever dropped terminal runs -- a user who dispatches fleets via
 // conduct/orchestrate/enqueue but never starts the runner grew the runs
 // array (and every mutate's reload+save cost) without bound. Enforced on
 // every successful mutate (capTerminalRunsLocked): the oldest terminal
-// runs beyond the cap are dropped; in-flight / actionable runs are NEVER
-// dropped. Additive + schema-safe (fewer entries, same shape).
+// eligible runs beyond the cap are archived; pending failures, stops and active runs are NEVER
+// dropped. The store version ceiling prevents older writers from pruning them.
 const maxTerminalRuns = 200
 
 // terminalStamp orders terminal runs for the cap: EndedAt when stamped,
@@ -710,14 +712,15 @@ func terminalStamp(r *AgentRun) time.Time {
 	return r.EnqueuedAt
 }
 
-// capTerminalRunsLocked drops the oldest terminal runs beyond
+// capTerminalRunsLocked archives the oldest eligible terminal runs beyond
 // maxTerminalRuns. Caller must hold s.mu (mutate calls it inside the
 // same critical section as fn, so the trim is persisted by the same
 // save and serialized by the same cross-process flock).
 func (s *Store) capTerminalRunsLocked() {
+	reviews, reviewErr := runreview.Read()
 	var term []*AgentRun
 	for _, r := range s.runs {
-		if isTerminalPhase(r.Phase) {
+		if isTerminalPhase(r.Phase) && !pendingRunReview(r, reviews, reviewErr) {
 			term = append(term, r)
 		}
 	}
@@ -731,28 +734,38 @@ func (s *Store) capTerminalRunsLocked() {
 	// Archive BEFORE deleting: see archive.go for why a receipt alone is
 	// not enough (a killed run never gets one) and why this is the
 	// no-information-loss guarantee, not an optional nicety.
-	archiveRunsLocked(dropped)
+	if err := archiveRunsLocked(dropped); err != nil {
+		log.Warnf("archive unavailable; terminal records retained in the live store: %v", err)
+		return
+	}
 	for _, r := range dropped {
 		delete(s.runs, r.RunID)
 	}
 }
 
-// PruneTerminalRuns deletes every run in a terminal phase
+// PruneTerminalRuns deletes reviewed/successful terminal history only.
+// Pending failed/stopped records remain until the owner acknowledges them.
+// Previously it deleted every run in a terminal phase
 // (done/failed/killed) and persists. Returns how many were removed.
 // A no-op (0 removed) does not rewrite the store.
 func (s *Store) PruneTerminalRuns() (int, error) {
 	removed := 0
 	err := s.mutate(func() error {
+		reviews, reviewErr := runreview.Read()
 		removed = 0 // recount against the freshly-reloaded set
 		var dropped []*AgentRun
-		for id, r := range s.runs {
-			if isTerminalPhase(r.Phase) {
+		for _, r := range s.runs {
+			if isTerminalPhase(r.Phase) && !pendingRunReview(r, reviews, reviewErr) {
 				dropped = append(dropped, r)
-				delete(s.runs, id)
 				removed++
 			}
 		}
-		archiveRunsLocked(dropped)
+		if err := archiveRunsLocked(dropped); err != nil {
+			return err
+		}
+		for _, r := range dropped {
+			delete(s.runs, r.RunID)
+		}
 		return nil
 	})
 	if err != nil {
@@ -771,10 +784,11 @@ func (s *Store) PruneTerminalRuns() (int, error) {
 func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 	removed := 0
 	err := s.mutate(func() error {
+		reviews, reviewErr := runreview.Read()
 		removed = 0
 		var dropped []*AgentRun
-		for id, r := range s.runs {
-			if !isTerminalPhase(r.Phase) {
+		for _, r := range s.runs {
+			if !isTerminalPhase(r.Phase) || pendingRunReview(r, reviews, reviewErr) {
 				continue
 			}
 			ended := r.EndedAt
@@ -783,11 +797,15 @@ func (s *Store) PruneTerminalRunsOlderThan(cutoff time.Time) (int, error) {
 			}
 			if ended.Before(cutoff) {
 				dropped = append(dropped, r)
-				delete(s.runs, id)
 				removed++
 			}
 		}
-		archiveRunsLocked(dropped)
+		if err := archiveRunsLocked(dropped); err != nil {
+			return err
+		}
+		for _, r := range dropped {
+			delete(s.runs, r.RunID)
+		}
 		return nil
 	})
 	if err != nil {
@@ -808,4 +826,11 @@ func (s *Store) RunsByPhase(p Phase) []*AgentRun {
 		}
 	}
 	return out
+}
+
+// Review state errors preserve terminal data instead of silently losing a
+// backlog. This read is lock-free; owner updates take only the separate review
+// lock, so agent-store -> review-lock inversion is impossible.
+func pendingRunReview(r *AgentRun, reviews runreview.Snapshot, err error) bool {
+	return r != nil && (r.Phase == Failed || r.Phase == Killed) && (err != nil || !reviews.Reviewed(r.RunID))
 }

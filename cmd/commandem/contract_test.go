@@ -16,6 +16,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/rules"
+	"github.com/Scarcrux/commandem/internal/runreview"
 	"github.com/Scarcrux/commandem/internal/stream"
 	"github.com/Scarcrux/commandem/internal/swarm"
 )
@@ -28,6 +29,7 @@ import (
 // strings are compared as literals across independently-built binaries,
 // so silent drift mis-buckets projects, hides Approve buttons, etc.
 type wireVocab struct {
+	RunFailureKinds     []string `json:"run_failure_kinds"`
 	ReceiptBranchStates []string `json:"receipt_branch_states"`
 	BridgeFixStates     []string `json:"bridge_fix_states"`
 	Buckets             []string `json:"buckets"`
@@ -80,6 +82,7 @@ func assertSetEqual(t *testing.T, name string, got, want []string) {
 
 func TestGoVocabMatchesContract(t *testing.T) {
 	v := loadVocab(t)
+	assertSetEqual(t, "run_failure_kinds", runreview.FailureKinds(), v.RunFailureKinds)
 	assertSetEqual(t, "receipt_branch_states", agents.ReceiptBranchStates(), v.ReceiptBranchStates)
 	assertSetEqual(t, "bridge_fix_states", observeFixStates(), v.BridgeFixStates)
 

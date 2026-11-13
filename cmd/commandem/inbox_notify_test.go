@@ -37,12 +37,9 @@ func TestInboxKilledRunsAreNeverNotifyWorthy(t *testing.T) {
 	}
 }
 
-// TestInboxOldKilledRunsAgeOutLikeFailed pins the parity fix: the Killed
-// case had NO age cutoff while the Failed case right below it did (an
-// asymmetry -- the root cause of killed runs piling up in the inbox
-// indefinitely). A killed run older than the cutoff must be excluded, the
-// same as an old failed run already was.
-func TestInboxOldKilledRunsAgeOutLikeFailed(t *testing.T) {
+// Owner decision 2026-11-12 supersedes the old 48-hour parity rule.
+// An unseen stop stays visible, quietly, until an admitted owner acknowledgment.
+func TestInboxOldKilledRunsStayUntilReviewed(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	store, err := agents.LoadStore()
 	if err != nil {
@@ -57,8 +54,8 @@ func TestInboxOldKilledRunsAgeOutLikeFailed(t *testing.T) {
 	}
 
 	items := inboxRuns(time.Now().Add(-48 * time.Hour))
-	if len(items) != 0 {
-		t.Fatalf("inboxRuns() = %d items, want 0 (the killed run is older than the cutoff)", len(items))
+	if len(items) != 1 || items[0].Notify {
+		t.Fatalf("old unseen stop must remain visible without a notification: %+v", items)
 	}
 }
 

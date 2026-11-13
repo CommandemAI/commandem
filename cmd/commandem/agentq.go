@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/codexprice"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -985,7 +986,11 @@ func queueOnce(jsonOut, prune bool, swarmIDs ...string) int {
 			fmt.Fprintf(os.Stderr, "commandem: prune failed: %v\n", perr)
 			return 1
 		}
-		fmt.Printf("commandem: pruned %d terminal run(s) (done/failed/killed).\n", n)
+		writer := io.Writer(os.Stdout)
+		if jsonOut {
+			writer = os.Stderr
+		}
+		fmt.Fprintf(writer, "commandem: pruned %d reviewed/successful terminal run(s); unseen failed/stopped records are retained.\n", n)
 		// fall through to list what remains
 	}
 	// Iterate the ExecutionSurface set (internal/execsurface) instead of

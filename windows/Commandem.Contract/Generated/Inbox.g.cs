@@ -37,6 +37,21 @@ public sealed record InboxResponse
 
 public sealed record InboxItem
 {
+    [JsonPropertyName("group_id")]
+    public string? GroupId { get; init; }
+
+    [JsonPropertyName("failure")]
+    public Failure? Failure { get; init; }
+
+    [JsonPropertyName("failure_signature")]
+    public string? FailureSignature { get; init; }
+
+    [JsonPropertyName("count")]
+    public int? Count { get; init; }
+
+    [JsonPropertyName("run_ids")]
+    public List<string>? RunIds { get; init; }
+
     [JsonPropertyName("swarm_id")]
     public string? SwarmId { get; init; }
 
@@ -87,4 +102,22 @@ public sealed record InboxItem
 
     [JsonPropertyName("risk_why")]
     public string? RiskWhy { get; init; }
+}
+
+public sealed record Failure
+{
+    [JsonPropertyName("kind")]
+    public string Kind { get; init; } = "";
+
+    [JsonPropertyName("message")]
+    public string Message { get; init; } = "";
+
+    [JsonPropertyName("file")]
+    public string? File { get; init; }
+
+    [JsonPropertyName("line")]
+    public int? Line { get; init; }
+
+    [JsonPropertyName("action")]
+    public string? Action { get; init; }
 }

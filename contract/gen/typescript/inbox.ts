@@ -12,9 +12,20 @@ export interface CommandemApiInboxV1 {
     | {
         action: string;
         age?: string;
+        count?: number;
         created?: string;
         detail?: string;
         episode?: string;
+        failure?: {
+          action?: string;
+          file?: string;
+          kind: string;
+          line?: number;
+          message: string;
+          [k: string]: unknown;
+        };
+        failure_signature?: string;
+        group_id?: string;
         kind: string;
         node?: string;
         notify: boolean;
@@ -40,6 +51,7 @@ export interface CommandemApiInboxV1 {
         ref: string;
         risk?: number;
         risk_why?: string;
+        run_ids?: string[];
         swarm_id?: string;
         title: string;
         urgency: number;

@@ -159,7 +159,8 @@ type storeFile struct {
 // v2 (phase 15b) adds State.RunID + the `runs` array (see runs.go).
 // Purely additive: load ignores SchemaVersion and unknown fields, so
 // a v1 file loads as v2 and an old binary tolerates a v2 file.
-const storeSchemaVersion = 2
+// v3 protects pending failed/stopped reviews from older automatic pruners.
+const storeSchemaVersion = 3
 
 // StorePath is the canonical on-disk location.
 func StorePath() string { return support.Path("agents.json") }
