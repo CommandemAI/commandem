@@ -52,32 +52,43 @@ final class PlanTableDocProbeTests: XCTestCase {
         return (total / Double(steps) * 1e6, scroll.contentView.bounds.origin.y)
     }
 
+    /// Like for like: both arms draw the SAME N rows, at N = 200 (the document's
+    /// shipped cap) and at N = 1,005 (the cap lifted for the probe, so the
+    /// document paints every row too). The document arm hosts the real
+    /// `PlanMissionsDocView` over `PlanTableDoc.build` with `limit = N`.
     func testMatchedScrollDocumentVersusComposedRows() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the Table matched-scroll probe")
-        let all = cards(1_005)
         let distance: CGFloat = 2_400
-        var docs: [Double] = [], rows: [Double] = []
-        for _ in 0..<5 {  // interleaved, never batched
-            let d = try run(RoadmapBoardView(model: CommandemModel(), previewCards: all, previewPlanMode: "Table"),
-                            distance: distance)
-            XCTAssertEqual(d.achieved, distance, accuracy: 1, "knob: the document arm scrolled the matched distance")
-            docs.append(d.us)
-            let actions = PlanRowActions()
-            let r = try run(ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(all) { c in
-                        PlanTableLine(card: c, selected: false, operationSelected: false, commentCount: nil,
-                                      actions: actions, showSteps: false).equatable()
+        for n in [200, 1_005] {
+            let all = cards(n)
+            var inputs = PlanTableDoc.Inputs(groups: [.init(label: nil, cards: all)], showProject: true, showSteps: false)
+            inputs.limit = n
+            let built = PlanTableDoc.build(inputs)
+            XCTAssertEqual(built.ids.count, n, "the document paints all \(n) rows")
+            var docs: [Double] = [], rows: [Double] = []
+            for _ in 0..<5 {  // interleaved, never batched
+                let d = try run(PlanMissionsDocView(built: built, selectedID: nil, onSelect: { _ in },
+                                                    onOpen: { _ in }, onMove: { _ in }, menuItems: { _ in [] }),
+                                distance: distance)
+                XCTAssertEqual(d.achieved, distance, accuracy: 1, "knob: document arm scrolled the matched distance (n=\(n))")
+                docs.append(d.us)
+                let actions = PlanRowActions()
+                let r = try run(ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(all) { c in
+                            PlanTableLine(card: c, selected: false, operationSelected: false, commentCount: nil,
+                                          actions: actions, showSteps: false).equatable()
+                        }
                     }
-                }
-            }, distance: distance)
-            XCTAssertEqual(r.achieved, distance, accuracy: 1, "knob: the rows arm scrolled the matched distance")
-            rows.append(r.us)
+                }, distance: distance)
+                XCTAssertEqual(r.achieved, distance, accuracy: 1, "knob: rows arm scrolled the matched distance (n=\(n))")
+                rows.append(r.us)
+            }
+            let md = docs.sorted()[docs.count / 2], mr = rows.sorted()[rows.count / 2]
+            print("plan-table-probe n=\(n): document=\(Int(md))us/step rows=\(Int(mr))us/step "
+                  + "ratio=\(String(format: "%.1f", mr / max(md, 1)))x docs=\(docs.map { Int($0) }) rows=\(rows.map { Int($0) })")
+            XCTAssertGreaterThan(md, 0)
         }
-        let md = docs.sorted()[docs.count / 2], mr = rows.sorted()[rows.count / 2]
-        print("plan-table-probe: document=\(Int(md))us/step rows=\(Int(mr))us/step ratio=\(String(format: "%.1f", mr / max(md, 1)))x "
-              + "docs=\(docs.map { Int($0) }) rows=\(rows.map { Int($0) })")
-        XCTAssertGreaterThan(md, 0)
     }
 }
