@@ -133,3 +133,18 @@ func TestAcrossProjectsWorkerTamperedWorktreeIsFailedNotDone(t *testing.T) {
 		t.Fatalf("no cross-project worker was recorded failed with the integrity reason")
 	}
 }
+
+// S-b: `ask --worktree` in a write mode is the seventh caller; it printed the
+// commit error, set the phase Executed and exited 0.
+func TestAskWorktreeWriteModeFailsOnAnIntegrityFailure(t *testing.T) {
+	approveFixture(t)
+	tamperingClaude(t)
+	code, out := execVerb(t, "ask", "--mode", "acceptEdits", "--worktree", "--force", "role-fixture", "do it")
+	if code == 0 || !strings.Contains(out, "nothing was merged") {
+		t.Fatalf("a tampered ask --worktree run must fail loudly, code=%d out=%s", code, out)
+	}
+	store, _ := agents.LoadStore()
+	if st := store.Get("role-fixture"); st == nil || st.Phase != agents.Failed {
+		t.Fatalf("the task must be recorded Failed, got %+v", st)
+	}
+}
