@@ -131,3 +131,13 @@ func TestReasoningContentIsSurfacedAsThinking(t *testing.T) {
 		t.Fatalf("err=%v thinking=%q", err, thinking)
 	}
 }
+
+// A server that repeats the function name AND the same id on every chunk of one
+// call must yield one call, not a phantom second one, even when the arguments
+// are already complete in an earlier chunk.
+func TestRepeatedNameWithSameIDIsOneCall(t *testing.T) {
+	calls, _, _, _ := runShape(t, tc(0, "c1", "read_file", `"{\"path\":\"a\"}"`), tc(0, "c1", "read_file", ""), tc(0, "c1", "read_file", `""`))
+	if len(calls) != 1 || calls[0].Name != "read_file" || calls[0].Arguments != `{"path":"a"}` {
+		t.Fatalf("calls = %+v", calls)
+	}
+}
