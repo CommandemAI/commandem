@@ -11,7 +11,7 @@
 # classes relevant to what changed, plus a small always-run smoke set.
 # The full, unfiltered suite moves to the MERGE BATCH: the integration
 # lane runs it once before landing (`make swift-test-full`; see
-# CLAUDE.md's commit-conventions / pre-commit section).
+# docs/dev-workflow.md's commit-conventions / pre-commit section).
 #
 # Selection rules (documented here so a future reader can audit them
 # without reverse-engineering the regex below):
@@ -30,8 +30,8 @@
 #      guard breakage a localized diff would not otherwise surface: the
 #      Go<->Swift wire-vocabulary contract (WireVocabTests), the stream
 #      decode contract (StreamArgumentsTests), the hot-read render-
-#      discipline regression gate documented in CLAUDE.md's
-#      render-performance doctrine (RenderStormGuardTests), and two
+#      discipline regression gate documented in
+#      docs/render-performance.md's render-performance doctrine (RenderStormGuardTests), and two
 #      REPO-WIDE scanners that any file can break regardless of its own
 #      stem/test coverage -- AgentCopyGuardTests (no hardcoded
 #      selected-agent copy anywhere under Sources/) and
