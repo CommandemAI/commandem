@@ -27,7 +27,7 @@ func TestMutantAnchors(t *testing.T) {
 }
 
 // TestMutants builds each broken binary and requires its named checks to turn
-// red (C5). Gated: 13 builds are too heavy for the default run.
+// red (C5). Gated: 14 builds are too heavy for the default run.
 func TestMutants(t *testing.T) {
 	if os.Getenv("COMMANDEM_HARNESS_MUTANTS") != "1" {
 		t.Skip("set COMMANDEM_HARNESS_MUTANTS=1 (run through `commandem slot run --label harness-mutants`)")
@@ -53,7 +53,7 @@ func TestMutants(t *testing.T) {
 				tr := RunScenario(Find(id), Config{Bin: bin, Seed: 20261113})
 				for _, r := range Evaluate(tr) {
 					t.Logf("%s %s %s", r.ID, r.Verdict, r.Evidence)
-					if r.Verdict == Fail || r.Verdict == Infra {
+					if countsAsRed(r.Verdict) {
 						red[r.ID] = true
 					}
 				}
@@ -64,5 +64,13 @@ func TestMutants(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A mutant that merely breaks the run (INFRA) must not "convict" its check: only
+// a FAIL verdict is red.
+func TestOnlyFailCountsAsRed(t *testing.T) {
+	if !countsAsRed(Fail) || countsAsRed(Infra) || countsAsRed(Pass) || countsAsRed(NotExercised) {
+		t.Fatal("countsAsRed must be true for Fail only")
 	}
 }

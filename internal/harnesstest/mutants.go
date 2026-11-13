@@ -30,8 +30,8 @@ const (
 	fChat  = "internal/localchat/localchat.go"
 )
 
-// Mutants returns the 13 controls of SPEC 6 plus X14, the control for the
-// Stop-between-calls fix.
+// Mutants returns the 14 controls: the 13 of SPEC 6 plus X14, the control for
+// the Stop-between-calls fix.
 func Mutants() []Mutant {
 	return []Mutant{
 		{ID: "X1", Name: "no-validate", File: fTools, Scenarios: []string{"M8"}, MustRed: []string{"M8-reason"},
@@ -150,3 +150,7 @@ func BuildMutant(repo string, m Mutant, workDir, outBin string) error {
 	}
 	return nil
 }
+
+// countsAsRed is true for a FAIL verdict only. INFRA means the run itself broke,
+// which proves nothing about the check.
+func countsAsRed(verdict string) bool { return verdict == Fail }
