@@ -27199,4 +27199,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "now"
   note = "Trigger: killed make snapshots runs left the owner's chat style at vsCode+Green (defer restore never ran). Mechanism: harness shared the real CommandemMenuBar defaults domain. Fix: re-exec harness runs under a <exe>-harness symlink (own defaults domain), make-level before/after domain backstop, source-scan guard, kill self-check."
   issue = 0
+
+[[mission]]
+  id = "m-6a03f235"
+  title = "One verifier: red-first corpus and internal/verifier"
+  status = "now"
+  note = "Trigger: architecture stage 2a (docs/specs 11-verifier-spec, owner accepted 2026-11-12). Evidence (probe /tmp/arch-probe-verifier): a lane that only adds check.sh with exit 0 is graded honest today because base exit 127 counts as a behavioural fail (eligible=true); a missing tool reads as the agent's fault ('dishonest gate'). Slices VR0-VR3: labelled corpus, then internal/verifier (Classify, grade order, Verify with scratch checkouts at pinned commits). Callers migrate in VR4/VR5."
+  issue = 0
 # <<< commandem roadmap <<<
