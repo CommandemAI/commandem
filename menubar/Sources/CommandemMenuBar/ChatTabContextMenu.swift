@@ -8,6 +8,7 @@ enum ChatTabContextMenu {
         case close
         case copyName
         case renameName
+        case renameCaption
 
         var menuIdentifier: String { "chat.tab.context." + rawValue }
     }
@@ -18,6 +19,7 @@ enum ChatTabContextMenu {
                         moveToOtherPane: (() -> Void)?, close: (() -> Void)? = nil,
                         copyName: (() -> Void)? = nil,
                         renameName: (() -> Void)? = nil,
+                        renameCaption: (() -> Void)? = nil,
                         disabledReasons: [Action: String] = [:]) -> [ContextMenuAction<Action>] {
         let choices: [(Action, String, (() -> Void)?)] = [
             (.moveLeft, "Move Left", moveLeft),
@@ -25,7 +27,8 @@ enum ChatTabContextMenu {
             (.moveToOtherPane, "Move to Other Pane", moveToOtherPane),
             (.close, "Close", close),
             (.copyName, "Copy @name", copyName),
-            (.renameName, "Rename @name…", renameName)
+            (.renameName, "Rename @name…", renameName),
+            (.renameCaption, "Rename Tab…", renameCaption)
         ]
         return choices.compactMap { id, title, callback in
             guard let callback else { return nil }

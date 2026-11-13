@@ -3863,9 +3863,22 @@ standard `brief` was held to):
   PARITY (interactive chat, `autopilot --agent`, and the runner, approve,
   orchestrate, conduct, swarm and op seams through `newEngineTurn`).
   codex: default `-s workspace-write`
-  (a real macOS seatbelt sandbox -- confines writes to the workspace +
-  BLOCKS NETWORK, verified via `codex sandbox curl`; arguably STRONGER
-  than claude's deny-by-name), `plan` => read-only. gemini: watched ACP runs
+  (a real macOS seatbelt sandbox -- BLOCKS NETWORK, verified via `codex
+  sandbox curl`; writes are confined to the workspace, the narrow git
+  grant below and any operator extra roots, ONLY because Commandem passes
+  `sandbox_workspace_write.exclude_slash_tmp=true` and
+  `exclude_tmpdir_env_var=true`: codex 0.167.0's DEFAULTS leave /tmp and
+  $TMPDIR writable, which a real run proved (engine canary R3,
+  2026-11-12; docs/data-real-engine-canary.md) and which let one run write
+  other runs' worktrees under $TMPDIR. For a linked worktree the git grant
+  is exactly its own gitdir + the shared objects dir + refs/heads + its
+  reflog -- NOT the whole common .git, so the primary's config/hooks and
+  other worktrees' gitdirs are read-only. STILL OPEN: refs/heads and the
+  object store stay writable (a commit needs them), so a codex run can
+  repoint another branch; see docs/known-limitations.md. The app-server
+  watched transport sets the same two exclusions in its workspaceWrite
+  policy. Verified with `codex sandbox` only, never a real model turn
+  after this change), `plan` => read-only. gemini: watched ACP runs
   inside Commandem's seatbelt (workspace/Gemini-state writes only, Google API
   egress only) and routes mutating tools through the shared grant store;
   unwatched headless keeps native `-s`; `plan` => `--approval-mode plan`.
@@ -3910,7 +3923,20 @@ standard `brief` was held to):
   the app shows them in the tab notice and tab tooltip; Swift never predicts
   them. Evidence: 18 real turns, `docs/data-persona-live-checks.md` (criteria
   written first), spike `docs/design-persona-engines-spike.md`. Per path:
-  - **Claude**: `--append-system-prompt` + `--tools`. An unresolved slug REFUSES
+  - **Claude**: `--append-system-prompt` + `--tools`. Live check 2026-11-12 (7
+    real turns): Claude IGNORES a changed `--append-system-prompt` on `--resume`
+    (the session kept the first persona's text), while `--tools` and the MCP strip
+    DO apply on resume. So a persona set at session creation keeps its grade, but a
+    swap on an existing session also prepends a framed Commandem block to the next
+    user turn ONCE (new instructions, 32KB cap; delivery recorded per session in
+    `personarecord.go` with a `swapped` marker, `personadelivery_claude.go`) and
+    grades `partial`: "Tool limits enforced. New instructions were added to the
+    conversation; the earlier persona's instructions remain in history." The app
+    offers "Start a new chat" (fresh session, history not carried; one-shot env
+    `COMMANDEM_CHAT_PERSONA_NEW_CONVERSATION`) beside "Keep this chat". Live re-check
+    with the block (3 turns, haiku): the reply followed the new persona and the block
+    was not repeated on the next turn (`docs/data-persona-live-checks.md`); n=1, so
+    obedience is shown, not guaranteed. An unresolved slug REFUSES
     the chat start (it used to run with no persona). A `Bash(cmd:*)` grant is
     dropped, never widened to bare Bash. A declared but empty allow-list is
     `--tools ""` (no tools), never "no limit". `--tools` does not restrict MCP,

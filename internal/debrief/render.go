@@ -167,5 +167,9 @@ func postureLine(p *agents.EnginePosture) string {
 	if p.CostReported != "yes" {
 		cost = "cost not reported"
 	}
-	return fmt.Sprintf("%s in %s mode, limits by %s, %s, capped by %s", p.Engine, p.ModeUsed, enforce, cost, p.OperativeCap)
+	capText := "capped by " + p.OperativeCap
+	if p.OperativeCap == "none" {
+		capText = "no Commandem turn, time or dollar cap"
+	}
+	return fmt.Sprintf("%s in %s mode, limits by %s, %s, %s", p.Engine, p.ModeUsed, enforce, cost, capText)
 }
