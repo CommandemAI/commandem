@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"io"
 	"net/url"
 	"os"
@@ -1444,6 +1445,9 @@ func setupEgressSandbox(ctx context.Context, name string, args []string, working
 	if !sandbox.Available() {
 		return name, args, nil, func() {}, fmt.Errorf(
 			"sandbox requested but OS isolation is unavailable here (needs macOS sandbox-exec); refusing to run unconfined")
+	}
+	if len(workingDir) > 0 {
+		worktree.MarkConfined(workingDir[0]) // claude --sandbox, runner plan turn: capture git runs confined too
 	}
 	if protectedRequested && len(protected) == 0 {
 		return name, args, nil, func() {}, errors.New("protected files were requested but no canonical paths were supplied; refusing false protection")

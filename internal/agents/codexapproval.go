@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/safegit"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"io"
 	"os"
 	"strings"
@@ -270,6 +271,8 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	approvalPolicy, threadSandbox, turnSandbox := "on-request", "workspace-write", map[string]any{"type": "workspaceWrite", "writableRoots": []string{opts.WorkingDir}, "networkAccess": false, "excludeSlashTmp": true, "excludeTmpdirEnvVar": true}
 	if codexFullAuto(opts) {
 		approvalPolicy, threadSandbox, turnSandbox = "untrusted", "danger-full-access", map[string]any{"type": "dangerFullAccess"}
+	} else {
+		confineCodexThread(opts)
 	}
 	// Tab Persona (personadelivery_codex.go). Persona turns use the stricter
 	// "untrusted" policy: under on-request a write inside the sandbox ran with
@@ -1044,3 +1047,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		}
 	}
 }
+
+// confineCodexThread marks the tree of a codex app-server turn that runs under
+// workspaceWrite, so the capture git is confined too.
+func confineCodexThread(opts ChatOpts) { worktree.MarkConfined(opts.WorkingDir) }

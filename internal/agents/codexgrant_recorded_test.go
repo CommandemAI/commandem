@@ -89,3 +89,46 @@ func TestSandboxedCodexTurnMarksTheTreeConfined(t *testing.T) {
 		t.Fatal("a workspace-write codex turn must mark its tree confined")
 	}
 }
+
+// S-a: every engine that runs under a kernel sandbox marks its tree confined
+// at its spawn seam, so the capture git is confined for all of them.
+func TestEverySandboxedSpawnSeamMarksTheTreeConfined(t *testing.T) {
+	repo, err := os.MkdirTemp("/var/tmp", "mark-seams-")
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(repo) })
+	repo, _ = filepath.EvalSymlinks(repo)
+	for _, a := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "base"}} {
+		c := exec.Command("git", append([]string{"-C", repo}, a...)...)
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	spawn := map[string]func(dir string){
+		"gemini -s exec": func(dir string) { _ = (geminiAgent{}).Command(t.Context(), dir, "", "x", "", "acceptEdits", "") },
+		"antigravity --sandbox": func(dir string) {
+			_ = (&antigravityAgent{}).Command(t.Context(), dir, "", "x", "", "acceptEdits", "")
+		},
+		"codex app-server workspaceWrite": func(dir string) { confineCodexThread(ChatOpts{WorkingDir: dir}) },
+		"claude --sandbox / runner plan turn": func(dir string) {
+			_, _, _, _, _ = setupEgressSandbox(WithWriteConfinement(t.Context()), "claude", nil, dir)
+		},
+	}
+	for name, run := range spawn {
+		w, err := worktree.Create(repo, "seam", name[:3])
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = w.Discard() })
+		if worktree.IsConfined(w.Dir) {
+			t.Fatalf("%s: confined before the spawn", name)
+		}
+		run(w.Dir)
+		if !worktree.IsConfined(w.Dir) {
+			t.Errorf("%s: the spawn seam did not mark the tree confined", name)
+		}
+	}
+}

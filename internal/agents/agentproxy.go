@@ -1630,6 +1630,7 @@ func (geminiAgent) Command(ctx context.Context, workingDir, resumeID, prompt, mo
 		args = append(args, "--yolo")
 	default:
 		args = append(args, "-s", "--approval-mode", "yolo")
+		worktree.MarkConfined(workingDir) // gemini -s sandbox: capture git runs confined too
 	}
 	if model != "" && model != "default" {
 		args = append(args, "-m", model)
