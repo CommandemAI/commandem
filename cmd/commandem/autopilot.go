@@ -466,6 +466,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: --sandbox-writable: the run may ALSO write under %s (toolchain caches; egress wall unchanged).\n", extra)
 		}
 		os.Setenv("COMMANDEM_SANDBOX_WRITABLE", writable)
+		worktree.MarkConfined(runDir) // capture git runs in the same kind of profile
 		fmt.Printf("commandem: --sandbox ACTIVE: writes confined to %s; egress loopback-only via the model-API proxy.\n", runDir)
 	}
 

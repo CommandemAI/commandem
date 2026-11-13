@@ -59,3 +59,33 @@ func TestCodexGrantUsesRecordedGitDirsNotRewrittenFiles(t *testing.T) {
 		t.Fatalf("the grant must be derived from recorded values and not change:\nbefore %s\nafter  %s", before, after)
 	}
 }
+
+// A sandboxed codex turn marks its tree so the capture git runs confined too.
+func TestSandboxedCodexTurnMarksTheTreeConfined(t *testing.T) {
+	repo, err := os.MkdirTemp("/var/tmp", "grant-confined-")
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(repo) })
+	repo, _ = filepath.EvalSymlinks(repo)
+	for _, a := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "base"}} {
+		c := exec.Command("git", append([]string{"-C", repo}, a...)...)
+		c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	w, err := worktree.Create(repo, "conf", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.Discard() })
+	if worktree.IsConfined(w.Dir) {
+		t.Fatal("not confined before a sandboxed turn")
+	}
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	_ = (codexAgent{}).Command(t.Context(), w.Dir, "", "x", "", "acceptEdits", "")
+	if !worktree.IsConfined(w.Dir) {
+		t.Fatal("a workspace-write codex turn must mark its tree confined")
+	}
+}
