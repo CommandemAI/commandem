@@ -217,6 +217,24 @@ const maxCallsPerMessage = 16
 // not exist is still refused.
 var generatedSessionID = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{8}$`)
 
+// issuedPath is the marker written when Commandem issues a session id. It
+// exists from the id's issue until the first turn is persisted.
+func issuedPath(workingDir, id string) string {
+	return strings.TrimSuffix(sessionPath(workingDir, id), ".jsonl") + ".issued"
+}
+
+func markIssued(workingDir, id string) {
+	p := issuedPath(workingDir, id)
+	if os.MkdirAll(filepath.Dir(p), 0o755) == nil {
+		_ = os.WriteFile(p, []byte(id+"\n"), 0o600)
+	}
+}
+
+func wasIssued(workingDir, id string) bool {
+	_, err := os.Stat(issuedPath(workingDir, id))
+	return err == nil
+}
+
 func NewSessionID() string {
 	b := make([]byte, 4)
 	_, _ = rand.Read(b)
@@ -590,17 +608,24 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		id = ""
 	} else if id == "" {
 		id = NewSessionID()
+		if !opts.NoPersist {
+			markIssued(opts.WorkingDir, id)
+		}
 	} else if opts.Prior == nil {
 		h, err := ReadHistory(opts.WorkingDir, id)
 		switch {
 		case err == nil:
 			prior = h.Messages
-		case errors.Is(err, fs.ErrNotExist) && generatedSessionID.MatchString(id):
-			// An id Commandem generated for a first turn that failed before
-			// anything was persisted (a transport error, the step cap, a server
-			// refusal): the chat adopted the id, but no file exists yet. That
-			// is a session with no completed turn, not a lost one.
+		case errors.Is(err, fs.ErrNotExist) && generatedSessionID.MatchString(id) && wasIssued(opts.WorkingDir, id):
+			// An id Commandem issued for a first turn that failed before anything
+			// was persisted (a transport error, the step cap, a server refusal):
+			// the chat adopted the id, but no file exists yet. The issue marker
+			// tells that apart from a session that HAD turns and lost its file
+			// (a renamed folder, a deleted history), which is refused, not
+			// silently started over.
 			prior = nil
+		case errors.Is(err, fs.ErrNotExist):
+			return fmt.Errorf("cannot resume local session %s: its history file is missing (the project folder may have been renamed or the history deleted); it will not be silently replaced by an empty chat: %w", id, err)
 		default:
 			return fmt.Errorf("cannot resume local session %s: %w", id, err)
 		}
@@ -938,6 +963,7 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		if err := appendMessage(opts.WorkingDir, id, Msg{Role: "assistant", Text: answer, TS: nowRFC(), Details: activity.Details, EarlierSteps: activity.EarlierSteps, ActivityTruncated: activity.Truncated}); err != nil {
 			return err
 		}
+		_ = os.Remove(issuedPath(opts.WorkingDir, id)) // the session now has a file of its own
 	}
 	emit(Event{Event: "message", Role: "assistant", Text: answer})
 	result := Event{Event: "result", PromptTokens: inputTokens, OutputTokens: outputTokens}
