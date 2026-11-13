@@ -1,0 +1,80 @@
+{
+  "arms": [
+    {
+      "commit": "<sha>",
+      "duration_ms": 0,
+      "exit_code": 1,
+      "expected": "rejected",
+      "finished_at": "2026-11-12T12:00:00Z",
+      "label": "base",
+      "observed": "rejected",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "ran": true,
+      "started_at": "2026-11-12T12:00:00Z"
+    },
+    {
+      "commit": "<sha>",
+      "duration_ms": 0,
+      "exit_code": 0,
+      "expected": "passed",
+      "finished_at": "2026-11-12T12:00:00Z",
+      "label": "work",
+      "observed": "passed",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "ran": true,
+      "started_at": "2026-11-12T12:00:00Z"
+    }
+  ],
+  "bounds": {
+    "arm_timeout_s": 120,
+    "hit": "none",
+    "wall_s": 0
+  },
+  "check": {
+    "accepted": {
+      "actor_kind": "owner",
+      "at": "1970-01-01T00:00:01Z",
+      "confirmed": true
+    },
+    "binding": "ad_hoc",
+    "kind": "command",
+    "label": "test -f feature.txt",
+    "revision": "37b2767454cd742d30684f312909edeec1f5594cfa906e3b70f7d55fd56b6676"
+  },
+  "duration_ms": 0,
+  "environment": {
+    "arch": "<arch>",
+    "go": "<go>",
+    "isolation": "none",
+    "os": "<os>",
+    "runner": "commandem_clean_checkout"
+  },
+  "evidence": {
+    "kept": false
+  },
+  "finished_at": "2026-11-12T12:00:00Z",
+  "guard": {
+    "advisory": 0,
+    "languages": [
+      "go"
+    ],
+    "scanner": "verifyguard",
+    "severe": 0
+  },
+  "id": "<id>",
+  "origin": "operation",
+  "outcome": "verified",
+  "project": "corpus",
+  "reason": "verified by check",
+  "rule_version": 1,
+  "run_id": "run-1",
+  "schema": 1,
+  "started_at": "2026-11-12T12:00:00Z",
+  "subject": {
+    "base_commit": "<sha>",
+    "files_changed": 1,
+    "trunk_at_start": "<sha>",
+    "work_commit": "<sha>"
+  },
+  "verifier_version": "dev"
+}
