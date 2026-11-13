@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/Scarcrux/commandem/internal/gitbin"
 	"github.com/Scarcrux/commandem/internal/sandbox"
@@ -79,7 +80,9 @@ type Result struct {
 
 // wrapCapture is the confinement step, a variable so a test can run the
 // unconfined control arm (and prove the suite goes red without confinement).
-var wrapCapture = sandbox.WrapCapture
+var wrapCapture = func(name string, args []string, scratch string) (string, []string, bool) {
+	return sandbox.WrapCaptureDenying(name, args, scratch, credentialPaths()...)
+}
 
 // testHookBeforeCAS lets a test move the branch between the read and the swap.
 var testHookBeforeCAS func()
@@ -217,16 +220,8 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 	_ = os.WriteFile(filepath.Join(gitdir, "config"), []byte("[core]\n\trepositoryformatversion = 0\n\tbare = false\n"), 0o600)
 	_ = os.WriteFile(filepath.Join(gitdir, "objects", "info", "alternates"), []byte(filepath.Join(in.Primary.CommonDir, "objects")+"\n"), 0o600)
 
-	env := append(scrubbedEnv(),
-		"GIT_DIR="+gitdir, "GIT_WORK_TREE="+in.TreeDir, "GIT_INDEX_FILE="+filepath.Join(S, "index"),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0", "TMPDIR="+filepath.Join(S, "tmp"),
-		"GIT_AUTHOR_NAME=capture", "GIT_AUTHOR_EMAIL=capture@localhost",
-		"GIT_COMMITTER_NAME=capture", "GIT_COMMITTER_EMAIL=capture@localhost",
-		"GIT_CONFIG_COUNT=3",
-		"GIT_CONFIG_KEY_0=core.fsmonitor", "GIT_CONFIG_VALUE_0=false",
-		"GIT_CONFIG_KEY_1=core.hooksPath", "GIT_CONFIG_VALUE_1=/dev/null",
-		"GIT_CONFIG_KEY_2=protocol.file.allow", "GIT_CONFIG_VALUE_2=never",
-	)
+	env := confinedEnv(S, in.TreeDir, gitdir)
+	ownerLFSConfig(ctx, in, filepath.Join(S, "home"))
 	cg := func(stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
 		full := append([]string{"-C", in.TreeDir}, args...)
 		name, wrapped, ok := wrapCapture(bin, full, S)
@@ -236,6 +231,7 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 		cmd := exec.CommandContext(ctx, name, wrapped...)
 		cmd.Env = env
 		cmd.Stdin = stdin
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 		var out, errb bytes.Buffer
 		if stdout != nil {
 			cmd.Stdout = stdout
@@ -243,7 +239,14 @@ func confinedCapture(ctx context.Context, in Input, S, O string) (tree, packPath
 			cmd.Stdout = &out
 		}
 		cmd.Stderr = &errb
-		err := cmd.Run()
+		err := cmd.Start()
+		if err == nil {
+			pgid := cmd.Process.Pid
+			err = cmd.Wait()
+			// Nothing the run planted may outlive the step: a background process
+			// could otherwise write to the index between `add` and `write-tree`.
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		}
 		if err != nil {
 			return errb.String(), fmt.Errorf("git %s: %v", strings.Join(args, " "), err)
 		}
@@ -347,17 +350,6 @@ func isNestedDirError(l string) bool {
 	return strings.Contains(l, "unable to index file") && quotedDir.MatchString(l)
 }
 
-func scrubbedEnv() []string {
-	var env []string
-	for _, e := range os.Environ() {
-		if strings.HasPrefix(e, "GIT_") || strings.HasPrefix(e, "COMMANDEM_") {
-			continue
-		}
-		env = append(env, e)
-	}
-	return env
-}
-
 func gitlinks(ctx context.Context, cg func(io.Reader, io.Writer, ...string) (string, error), rev string) (map[string]string, error) {
 	out, err := cg(nil, nil, "ls-tree", "-r", rev)
 	if err != nil {
@@ -389,4 +381,85 @@ func (c *capWriter) Write(b []byte) (int, error) {
 	n, err := c.w.Write(b)
 	c.n += int64(n)
 	return n, err
+}
+
+// confinedEnv is the MINIMAL environment of the confined step: PATH (git-lfs
+// lives next to git), a HOME inside the scratch dir (so no ~/.gitconfig or
+// ~/.netrc of the owner is read; the trusted side authors the one LFS filter
+// config the capture needs), LANG, TMPDIR and the few GIT_ variables Commandem
+// sets. Never the parent's environment: an API key in it must not reach code the
+// run planted.
+func confinedEnv(S, treeDir, gitdir string) []string {
+	return []string{
+		"PATH=" + os.Getenv("PATH"), "LANG=C", "LC_ALL=C",
+		"HOME=" + filepath.Join(S, "home"),
+		"TMPDIR=" + filepath.Join(S, "tmp"),
+		"GIT_DIR=" + gitdir, "GIT_WORK_TREE=" + treeDir, "GIT_INDEX_FILE=" + filepath.Join(S, "index"),
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
+		"GIT_AUTHOR_NAME=capture", "GIT_AUTHOR_EMAIL=capture@localhost",
+		"GIT_COMMITTER_NAME=capture", "GIT_COMMITTER_EMAIL=capture@localhost",
+		"GIT_CONFIG_COUNT=3",
+		"GIT_CONFIG_KEY_0=core.fsmonitor", "GIT_CONFIG_VALUE_0=false",
+		"GIT_CONFIG_KEY_1=core.hooksPath", "GIT_CONFIG_VALUE_1=/dev/null",
+		"GIT_CONFIG_KEY_2=protocol.file.allow", "GIT_CONFIG_VALUE_2=never",
+	}
+}
+
+// ownerLFSConfig writes S/home/.gitconfig with ONLY the owner's filter.lfs.*
+// settings (how git-lfs reaches git), read by the trusted side from the owner's
+// global config. Nothing else of the owner's config enters the confined step.
+func ownerLFSConfig(ctx context.Context, in Input, home string) {
+	_ = os.MkdirAll(home, 0o700)
+	bin, err := gitbin.Path()
+	if err != nil {
+		return
+	}
+	cmd := exec.CommandContext(ctx, bin, "config", "--global", "--get-regexp", `^filter\.lfs\.`)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + os.Getenv("HOME"), "GIT_CONFIG_NOSYSTEM=1"}
+	out, err := cmd.Output()
+	if err != nil {
+		return
+	}
+	var b strings.Builder
+	b.WriteString("[filter \"lfs\"]\n")
+	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		k, v, ok := strings.Cut(l, " ")
+		if !ok || !strings.HasPrefix(k, "filter.lfs.") {
+			continue
+		}
+		fmt.Fprintf(&b, "\t%s = %q\n", strings.TrimPrefix(k, "filter.lfs."), v)
+	}
+	_ = os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(b.String()), 0o600)
+}
+
+// credentialPaths are locations the confined step must not read. The step can
+// still read everything else the owner can (a hostile run can place such files
+// in its branch through a filter's output): that residual is documented in
+// docs/known-limitations.md and is why a run branch is reviewed before pushing.
+func credentialPaths() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	p := []string{
+		".ssh", ".aws", ".config/anthropic", ".config/gh", ".config/gcloud", ".codex", ".claude", ".gnupg",
+		"Library/Keychains", ".netrc", ".docker/config.json", ".kube/config", ".npmrc", ".pypirc",
+	}
+	var out []string
+	for _, r := range p {
+		out = append(out, filepath.Join(home, r))
+	}
+	sup := support.Dir()
+	for _, r := range []string{".env", "codex-accounts", "agent-accounts", "codex_accounts.json", "devices.json", "nodes.json"} {
+		out = append(out, filepath.Join(sup, r))
+	}
+	if ents, err := os.ReadDir(sup); err == nil {
+		for _, e := range ents {
+			n := strings.ToLower(e.Name())
+			if strings.Contains(n, "token") || strings.HasSuffix(n, ".tok") || strings.Contains(n, "secret") || strings.Contains(n, "vapid") {
+				out = append(out, filepath.Join(sup, e.Name()))
+			}
+		}
+	}
+	return out
 }

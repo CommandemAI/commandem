@@ -1,7 +1,12 @@
 package sandbox
 
-import "strings"
-import "testing"
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestLoopbackProfileDeniesEgressAllowsLoopback(t *testing.T) {
 	p := LoopbackOnlyProfile
@@ -29,5 +34,37 @@ func TestWrapStructure(t *testing.T) {
 	}
 	if args[len(args)-1] != "task" {
 		t.Errorf("original args must follow: %v", args)
+	}
+}
+
+// Audit item 4: the capture profile can deny reads of credential locations.
+func TestCaptureProfileDenyingBlocksReadsOfNamedPaths(t *testing.T) {
+	if !Available() {
+		t.Skip("seatbelt is macOS-only")
+	}
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	scratch := filepath.Join(dir, "scratch")
+	secrets := filepath.Join(dir, "home", ".ssh")
+	_ = os.MkdirAll(scratch, 0o755)
+	_ = os.MkdirAll(secrets, 0o755)
+	key := filepath.Join(secrets, "id_ed25519")
+	_ = os.WriteFile(key, []byte("PRIVATE KEY\n"), 0o600)
+	other := filepath.Join(dir, "home", "ordinary.txt")
+	_ = os.WriteFile(other, []byte("fine\n"), 0o644)
+	run := func(deny []string, path string) error {
+		n, a, ok := WrapCaptureDenying("/bin/cat", []string{path}, scratch, deny...)
+		if !ok {
+			t.Fatal("unavailable")
+		}
+		return exec.Command(n, a...).Run()
+	}
+	if err := run(nil, key); err != nil {
+		t.Fatalf("control: without denies the key is readable: %v", err)
+	}
+	if err := run([]string{secrets}, key); err == nil {
+		t.Error("a denied credential path was readable under the capture profile")
+	}
+	if err := run([]string{secrets}, other); err != nil {
+		t.Errorf("reads of other paths must still work: %v", err)
 	}
 }
