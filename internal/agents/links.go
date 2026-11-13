@@ -10,11 +10,75 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
+
+// RunLinks is embedded in AgentRun (flattens into the same JSON object).
+type RunLinks struct {
+	MissionID     string `json:"mission_id,omitempty"`     // bare "m-xxxxxxxx"; with BaseProject, the Mission join key
+	MissionBasis  string `json:"mission_basis,omitempty"`  // flag | none | inherited | planned ; "" = not asked
+	BaseProject   string `json:"base_project,omitempty"`   // registered project that owns the Missions
+	Worktree      string `json:"worktree,omitempty"`       // registered workbench project name when Project is a lane; "" on the base
+	BaseBasis     string `json:"base_basis,omitempty"`     // git | name | self | unregistered
+	ParentRunID   string `json:"parent_run_id,omitempty"`  // COMMANDEM_RUN_ID seen by the process that created this run
+	BinaryVersion string `json:"binary_version,omitempty"` // resolveVersion() of the creating binary
+	BinaryCommit  string `json:"binary_commit,omitempty"`  // full vcs.revision of the creating binary, "" if not embedded
+	StartCommit   string `json:"start_commit,omitempty"`   // the commit the run's tree started from (worktree base when isolated)
+}
+
+// RunIDEnv names the variable a child process inherits so a run it creates can
+// record parent_run_id. It is attribution, not authority: an agent can unset it.
+const RunIDEnv = "COMMANDEM_RUN_ID"
+
+// missionIDFromRef extracts the bare Mission id from "<project>@m-xxxxxxxx".
+func missionIDFromRef(ref string) string {
+	if _, id, ok := strings.Cut(strings.TrimSpace(ref), "@"); ok && strings.HasPrefix(id, "m-") {
+		return id
+	}
+	return ""
+}
+
+// prepareRunLinks fills what needs git or the registry, before the store lock:
+// the base project, the lane, and the starting commit. Skipped for terminal
+// phases so `kill` never waits on git, and for fleet-node runs.
+func prepareRunLinks(r *AgentRun) {
+	if r.MissionID == "" {
+		r.MissionID = missionIDFromRef(r.MissionRef)
+	}
+	if r.BaseProject != "" || r.Node != "" || isTerminalPhase(r.Phase) {
+		return
+	}
+	b := workbench.ResolveBase(r.Project)
+	r.BaseProject, r.Worktree, r.BaseBasis = b.Project, b.Worktree, b.Basis
+	if r.StartCommit == "" {
+		r.StartCommit = b.HeadCommit
+	}
+}
+
+// stampNewRun runs inside the store lock and touches only memory: the binary
+// stamp and the parent run id, once, when the run is first stored.
+func stampNewRun(cur, r *AgentRun) {
+	if cur != nil {
+		// An older binary's write may have dropped link fields; keep what we have.
+		return
+	}
+	v, c := BuildStamp()
+	if r.BinaryVersion == "" {
+		r.BinaryVersion = v
+	}
+	if r.BinaryCommit == "" {
+		r.BinaryCommit = c
+	}
+	if p := strings.TrimSpace(os.Getenv(RunIDEnv)); p != "" && p != r.RunID && r.ParentRunID == "" {
+		r.ParentRunID = p
+	}
+}
 
 // ReceiptLinks is embedded in Receipt (its fields flatten into the same JSON
 // object). Key is receipt_id, not id: the Swift ReceiptJSON has a computed id.
@@ -80,5 +144,36 @@ func stampReceipt(r *Receipt) {
 	if r.RunID == "" {
 		r.RunID, r.RunOrphan = NewRunID(), true
 		log.Warnf("receipt %s for %s has no run record; minted run id %s and marked it orphan", r.ReceiptID, r.Project, r.RunID)
+	} else if run := loadRunForReceipt(r.RunID); run != nil {
+		// Fill any EMPTY link field from the run; never overwrite a caller value.
+		fill := func(dst *string, src string) {
+			if *dst == "" {
+				*dst = src
+			}
+		}
+		fill(&r.MissionID, run.MissionID)
+		fill(&r.MissionBasis, run.MissionBasis)
+		fill(&r.BaseProject, run.BaseProject)
+		fill(&r.Worktree, run.Worktree)
+		fill(&r.ParentRunID, run.ParentRunID)
+		fill(&r.StartCommit, run.StartCommit)
 	}
+	if r.MissionID == "" {
+		r.MissionID = missionIDFromRef(r.MissionRef)
+	}
+	if r.BaseProject == "" && r.Project != "" {
+		b := workbench.ResolveBase(r.Project)
+		r.BaseProject = b.Project
+		if r.Worktree == "" {
+			r.Worktree = b.Worktree
+		}
+	}
+}
+
+func loadRunForReceipt(runID string) *AgentRun {
+	st, err := LoadStoreReadOnly()
+	if err != nil || st == nil {
+		return nil
+	}
+	return st.GetRun(runID)
 }

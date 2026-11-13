@@ -265,6 +265,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			return fmt.Errorf("execute failed: %s", r.Err)
 		}
 		wt, runDir = w, w.Dir
+		r.StartCommit = w.Base() // actual worktree base at run start
 		fmt.Printf("commandem: run %s: executing in isolated worktree %s (branch %s)\n", r.RunID, w.Dir, w.Branch)
 	}
 	// finishWorktree commits whatever the agent changed onto the branch and

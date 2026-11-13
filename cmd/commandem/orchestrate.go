@@ -475,6 +475,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			finishFleetRun(runStore, rec, res)
 			return res
 		}
+		rec.StartCommit = w.Base() // the commit the worktree was cut from, not the HEAD at enqueue time
 		var snap readonlyrun.Snapshot
 		if readOnly {
 			snap, err = readonlyrun.CaptureClean(w.Dir)
@@ -1398,6 +1399,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			wtMu.Lock()
 			w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
 			wtMu.Unlock()
+			if werr == nil && rec != nil {
+				rec.StartCommit = w.Base() // actual worktree base at run start
+			}
 			if werr != nil {
 				return orchestrate.SubResult{Reason: "error", Err: werr.Error()}
 			}
