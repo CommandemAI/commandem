@@ -76,7 +76,7 @@ Finishing work
 - Paid or real-provider runs need the owner's approval, written criteria
   first, and a small sample before any full run.
 - Tests must never write the real support directory or the real app
-  preferences. Use a temp `HOME` / `COMMANDEM_SUPPORT_DIR` / a throwaway
+  preferences. Use a temp `HOME` / `COMMANDEM_HOME` (the Go core's support-dir override; `COMMANDEM_SUPPORT_DIR` is only the Swift app's narrower knob) / a throwaway
   defaults suite.
 
 Asking the owner
