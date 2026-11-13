@@ -68,6 +68,8 @@ struct RoadmapBoardView: View {
     var previewCards: [CommandemRoadmapBoard.Mission]? = nil
     var previewCampaigns: [CommandemRoadmapBoard.Campaign]? = nil
     var previewSearchText: String? = nil
+    /// Snapshot fixture: start with no Mission selected (details panel closed).
+    var previewNoSelection = false
     var previewSourceErrors: [String: String]? = nil
     var previewPlanMode: String? = nil
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
@@ -458,29 +460,80 @@ struct RoadmapBoardView: View {
                 }
             }
         } else {
-            HStack {
-                    if !inPane {
-                        Image(systemName: "rectangle.3.group")
-                        Text("Plan").font(embedded ? .headline : .title2).bold()
-                    }
-                    if working { ProgressView().controlSize(.small) }
+            // The title never wraps (fixed size, one line). When the controls do
+            // not fit beside it, they drop to their own row(s): smallest wins.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.sm) {
+                    planTitleBlock
                     Spacer()
-                planSearchField
-                scenarioMenu
-                queueMenu
-                planSortMenu
-                planModePicker
-                planRefreshButton
-                    if embedded {
-                        if let onExpand {
-                            Button { onExpand() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                                .help("Open the full Plan workspace")
-                        }
-                    } else if !inPane {
-                        Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-                            .accessibilityIdentifier("operation.board.close")
+                    planSearchField
+                    scenarioMenu
+                    queueMenu
+                    planSortMenu
+                    planModePicker
+                    planRefreshButton
+                    planTrailingButtons
+                }
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(spacing: Space.sm) {
+                        planTitleBlock
+                        Spacer(minLength: 0)
+                        planRefreshButton
+                        planTrailingButtons
                     }
+                    HStack(spacing: Space.sm) {
+                        planSearchField
+                        scenarioMenu
+                        queueMenu
+                        planSortMenu
+                        Spacer(minLength: 0)
+                        planModePicker
+                    }
+                }
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(spacing: Space.sm) {
+                        planTitleBlock
+                        Spacer(minLength: 0)
+                        planRefreshButton
+                        planTrailingButtons
+                    }
+                    planModePicker
+                    HStack(spacing: Space.sm) {
+                        planSearchField
+                        scenarioMenu
+                        queueMenu
+                        planSortMenu
+                        Spacer(minLength: 0)
+                    }
+                }
             }
+        }
+    }
+
+    /// The heading and the working spinner. Fixed size: the title is never
+    /// squeezed into a column of one letter per line.
+    private var planTitleBlock: some View {
+        HStack(spacing: Space.sm) {
+            if !inPane {
+                Image(systemName: "rectangle.3.group")
+                Text("Plan").font(embedded ? .headline : .title2).bold()
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    .accessibilityIdentifier("plan.header.title")
+            }
+            if working { ProgressView().controlSize(.small) }
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder private var planTrailingButtons: some View {
+        if embedded {
+            if let onExpand {
+                Button { onExpand() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                    .help("Open the full Plan workspace")
+            }
+        } else if !inPane {
+            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("operation.board.close")
         }
     }
 
@@ -496,7 +549,9 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
-            if !inProject {
+            if !inProject, LiveSnapshotOperationCatalog.witnessEnabled() {
+                // A live-snapshot witness only. It is not product copy: the
+                // product's empty state is the "No roadmap items yet" panel.
                 Text(operationCatalogState.label)
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("operation.catalog-state")
@@ -688,7 +743,7 @@ struct RoadmapBoardView: View {
                     projectSort = RoadmapSortPrefs.get(projectScope ?? "")
                 }
                 selectedCardID = inProject ? externalSelectID
-                    : (previewSearchText == nil ? previewCards.first?.id : nil)
+                    : (previewSearchText == nil && !previewNoSelection ? previewCards.first?.id : nil)
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
@@ -1276,6 +1331,10 @@ struct RoadmapBoardView: View {
     /// The Table as ONE document (PlanTableDoc; the affordance ledger is there and
     /// in the roadmap Mission note). `tableLimit` is the "Show more" step.
     private var tableView: some View {
+        GeometryReader { geo in tableContent(width: geo.size.width) }
+    }
+
+    private func tableContent(width: CGFloat) -> some View {
         let groups: [PlanTableDoc.Group] = groupByTheater
             ? theaterGroupedCards.map { PlanTableDoc.Group(label: $0.label, cards: $0.cards) }
             : [PlanTableDoc.Group(label: nil, cards: scopedCards)]
@@ -1286,6 +1345,8 @@ struct RoadmapBoardView: View {
                                          commentCounts: counts, showProject: !inProject,
                                          showSteps: showStepColumn)
         inputs.limit = tableLimit
+        // Quantized so a drag does not rebuild the document on every point.
+        inputs.width = (width / 8).rounded(.down) * 8
         let built = PlanTableMemo.built(key: PlanTableDoc.key(inputs)) { PlanTableDoc.build(inputs) }
         let total = groups.reduce(0) { $0 + $1.cards.count }
         return VStack(alignment: .leading, spacing: 0) {
