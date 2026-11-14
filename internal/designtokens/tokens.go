@@ -70,16 +70,17 @@ type TextRole struct {
 
 // TokenSet is the full contract/tokens.json document.
 type TokenSet struct {
-	Notes   map[string]string   `json:"_notes"`
-	Version int                 `json:"version"`
-	Status  StatusTokens        `json:"status"`
-	Bucket  map[string]string   `json:"bucket"`
-	Neutral ColorPair           `json:"neutral"`
-	Accent  map[string]string   `json:"accent"`
-	Text    map[string]TextRole `json:"text"`
+	Notes    map[string]string    `json:"_notes"`
+	Version  int                  `json:"version"`
+	Status   StatusTokens         `json:"status"`
+	Bucket   map[string]string    `json:"bucket"`
+	Neutral  ColorPair            `json:"neutral"`
+	Provider map[string]ColorPair `json:"provider"`
+	Accent   map[string]string    `json:"accent"`
+	Text     map[string]TextRole  `json:"text"`
 }
 
-// AccentOrder, BucketOrder, and TextOrder fix the iteration order for the
+// AccentOrder, BucketOrder, ProviderOrder, and TextOrder fix the iteration order for the
 // map-typed sections above. Go map order is randomized, so generation would
 // be non-deterministic (and the sync test would flap) without an explicit,
 // hand-maintained order here. Load validates every declared key is present
@@ -91,8 +92,9 @@ var (
 		"green", "teal", "graphite",
 		"cbBlue", "cbSky", "cbGreen", "cbVermilion", "cbPurple",
 	}
-	BucketOrder = []string{"attention", "active", "idle"}
-	TextOrder   = []string{"primary", "secondary", "tertiary", "disabled"}
+	BucketOrder   = []string{"attention", "active", "idle"}
+	ProviderOrder = []string{"claude", "codex", "gemini", "other"}
+	TextOrder     = []string{"primary", "secondary", "tertiary", "disabled"}
 )
 
 // Load reads and validates contract/tokens.json (or an equivalent fixture
@@ -113,6 +115,17 @@ func Load(path string) (*TokenSet, error) {
 }
 
 func (ts *TokenSet) validate() error {
+	if err := checkKeysMatch("provider", ts.Provider, ProviderOrder); err != nil {
+		return err
+	}
+	for _, name := range ProviderOrder {
+		pair := ts.Provider[name]
+		for _, appearance := range []struct{ name, hex string }{{"light", pair.Light}, {"dark", pair.Dark}} {
+			if err := validateHex(appearance.hex); err != nil {
+				return fmt.Errorf("provider %q %s: %w", name, appearance.name, err)
+			}
+		}
+	}
 	if err := checkKeysMatch("accent", ts.Accent, AccentOrder); err != nil {
 		return err
 	}
@@ -139,7 +152,7 @@ func (ts *TokenSet) validate() error {
 	return nil
 }
 
-func checkKeysMatch(section string, m map[string]string, order []string) error {
+func checkKeysMatch[T any](section string, m map[string]T, order []string) error {
 	want := append([]string(nil), order...)
 	sort.Strings(want)
 	got := make([]string, 0, len(m))

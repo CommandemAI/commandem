@@ -1,0 +1,557 @@
+#if DEBUG
+import AppKit
+import DesignTokens
+import CryptoKit
+import SwiftUI
+
+/// Explicit synthetic component sample, never an assembled-window capture.
+extension Snapshot {
+    static func renderProviderHueSamples(into dir: String) {
+        if let request = ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_MATRIX"] {
+            guard request == "1", ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_SAMPLE"] != "b" else {
+                FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: selected candidate A and exact matrix selector required\n".utf8))
+                return
+            }
+            renderProviderHueFinalMatrix(into: dir)
+            return
+        }
+        guard let candidate = ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_SAMPLE"],
+              candidate == "a" || candidate == "b" else { return }
+        let suite = "provider-hue-sample-" + UUID().uuidString
+        guard let defaults = ScratchDefaults(suiteName: suite) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suite)
+        }
+        // Private fixture setup only, before measurement or any View body.
+        ChatStylePreset.conversation.apply(to: defaults)
+        defaults.set(ChatColourLevel.vivid.rawValue, forKey: TranscriptLookPrefs.colourKey)
+        defaults.set(StatusPaletteStyle.standard.rawValue, forKey: StatusPalette.styleKey)
+        let seeds: [String: [String: String]] = [
+            "claude": ["light": DesignTokens.Provider.Claude.lightHex, "dark": DesignTokens.Provider.Claude.darkHex],
+            "codex": ["light": DesignTokens.Provider.Codex.lightHex, "dark": DesignTokens.Provider.Codex.darkHex],
+            "gemini": ["light": DesignTokens.Provider.Gemini.lightHex, "dark": DesignTokens.Provider.Gemini.darkHex],
+            "other": ["light": DesignTokens.Provider.Other.lightHex, "dark": DesignTokens.Provider.Other.darkHex],
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: seeds, options: [.sortedKeys]) {
+            try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("provider-hue-sample-" + candidate + "-compiled-seeds.json"))
+        }
+        let previous = ThemeStore.verificationOverride
+        ThemeStore.verificationOverride = nil
+        defer { ThemeStore.verificationOverride = previous }
+        for dark in [false, true] {
+            let measurementURL = URL(fileURLWithPath: dir).appendingPathComponent("provider-hue-sample-" + candidate + (dark ? "-dark" : "-light") + "-measurements.json")
+            do {
+                let record = try ProviderHueMeasurement.measure(dark: dark)
+                let data = try JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])
+                try data.write(to: measurementURL, options: .withoutOverwriting)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: measurementURL.path)
+            } catch {
+                let record: [String: Any] = ["result": "instrument_invalid", "reason": String(describing: error)]
+                if let data = try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]) { try? data.write(to: measurementURL, options: .withoutOverwriting) }
+                FileHandle.standardError.write(Data("PROVIDER_HUE_MEASUREMENT_FAILED candidate=\(candidate) dark=\(dark) reason=\(error)\n".utf8))
+                return // Do not let an unadmitted measurement look like a qualified pair of samples.
+            }
+            shot("provider-hues-\(candidate)-\(dark ? "dark" : "light")", into: dir,
+                 size: CGSize(width: 1120, height: 1160)) {
+                ProviderHueComponentSheet(candidate: candidate, dark: dark)
+                    .defaultAppStorage(defaults)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+}
+
+private struct ProviderHueComponentSheet: View {
+    let candidate: String
+    let dark: Bool
+    private var palette: TranscriptPalette {
+        .init(.init(dark: dark, accent: .systemPurple, status: .standard, theme: nil))
+    }
+    private let days = ProviderHueSampleFixture.days
+    private let messages = ProviderHueSampleFixture.messages
+    var body: some View {
+        let agents = ["claude", "codex", "gemini", "other"]
+        let look = ProviderHueSampleFixture.look
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Provider identity sample \(candidate.uppercased()) · Vivid · \(dark ? "dark" : "light")")
+                .font(.title2.bold())
+            Text("Synthetic component fixtures. No provider usage or assembled-window claim.")
+                .font(.caption).foregroundStyle(.secondary)
+            Text("Actual native chips, selected and unselected").font(.headline)
+            ForEach(0..<4, id: \.self) { selected in
+                ProviderHueNativeStrip(selected: selected, dark: dark).frame(height: 36)
+            }
+            HStack(spacing: 20) {
+                Text(ChatAgentPrefs.label("claude") + " identity").foregroundStyle(Color(nsColor: palette.color(.agentClaude)))
+                Text("Approve").foregroundStyle(Color(nsColor: palette.color(.warn)))
+                Text("Failed").foregroundStyle(Color(nsColor: palette.color(.bad)))
+                Text("Gemini identity").foregroundStyle(Color(nsColor: palette.color(.agentGemini)))
+                Text("Passed (fixture label)").foregroundStyle(Color(nsColor: palette.color(.good)))
+            }.font(.body.bold())
+            Text("Actual document and note projection").font(.headline)
+            TranscriptDocView(messages: messages, fontSizeName: "100", fontDesignName: "System", newMarker: nil)
+                .environment(\.chatAgentName, ChatAgentPrefs.label("claude"))
+                .environment(\.transcriptLook, look)
+                .frame(height: 270)
+            Text("Actual Usage chart, legend and readout · fictional numbers").font(.headline)
+            UsageLegend(agents: agents)
+            HStack(alignment: .top, spacing: 24) {
+                UsageBarChart(days: days, agents: agents).frame(height: 180)
+                UsageReadout(day: days[1], agents: agents)
+            }
+            Text("Actual Session Graph source badges").font(.headline)
+            HStack(spacing: 16) {
+                ForEach(agents, id: \.self) { agent in
+                    SessionGraphSourceBadge(source: agent, account: agent == "claude" ? "fixture" : "default")
+                }
+            }
+            Text("Rejected control only: identity equal to warning or disabled ink").font(.headline)
+            HStack(spacing: 24) {
+                Text(ChatAgentPrefs.label("claude") + " = Approve").foregroundStyle(Color(nsColor: palette.color(.warn)))
+                Text("Codex = disabled reference").foregroundStyle(Color(nsColor: ProviderHueMeasurement.disabledReference(on: palette.background)))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        .frame(width: 1120, height: 1160, alignment: .topLeading)
+        .background(Color(nsColor: palette.background))
+    }
+}
+
+private struct ProviderHueNativeStrip: NSViewRepresentable {
+    let selected: Int
+    let dark: Bool
+    func makeNSView(context: Context) -> ChatTabBarContainerView { ChatTabBarContainerView() }
+    func updateNSView(_ view: ChatTabBarContainerView, context: Context) {
+        ProviderHueSampleFixture.apply(view, selected: selected, dark: dark)
+    }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 1072, height: 36)
+    }
+}
+/// One immutable fixture per process: identical source IDs/timestamps in every
+/// appearance/candidate, and one actual native apply path for sheets/measurement.
+@MainActor
+private enum ProviderHueSampleFixture {
+    static let days: [UsageChartDay] = (1...3).map { day in
+        UsageChartDay(key: "2026-11-0\(day)", label: "Nov \(day)",
+            perAgent: ["claude": Int64(day * 1400), "codex": Int64((4 - day) * 1200),
+                       "gemini": 2100, "other": 600], cacheRead: 0)
+    }
+    static let messages: [CommandemChat.ChatMessage] = {
+        var assistant = CommandemChat.ChatMessage(role: "assistant", text:
+            "## Fictional colour review\nThe sender label uses the same provider identity as the chart.\n\n```swift\nlet fixture = true\n```")
+        assistant.id = UUID(uuidString: "0A60477F-0000-4000-8000-000000000001")!
+        assistant.timestamp = Date(timeIntervalSince1970: 1793520000)
+        var note = CommandemChat.ChatMessage(role: "user", text:
+            ChatAutomaticReason.operatorNote.wirePrefix + "[operator from @hue-build] Fixture: review these identity colours. No provider was run.\n\n(To reply to @hue-build only: commandem announce --to @hue-build --yes -- Commandem \"<your reply>\"; its current lane address is codex@8a60477f-1111-2222-3333-444455556666)")
+        note.automaticReason = .operatorNote
+        note.id = UUID(uuidString: "0A60477F-0000-4000-8000-000000000002")!
+        note.timestamp = assistant.timestamp.addingTimeInterval(60)
+        return [assistant, note]
+    }()
+    static var look: TranscriptLookPrefs.Values {
+        let values = ChatStylePreset.conversation.values
+        return .init(familyRaw: "", lineSpacingRaw: values.lineSpacing,
+            wrapCode: false, densityRaw: values.density, userFillRaw: values.userFill,
+            agentFillRaw: values.agentFill, measure: values.measure, columnRaw: values.column,
+            colourRaw: ChatColourLevel.vivid.rawValue)
+    }
+    static func apply(_ view: ChatTabBarContainerView, selected: Int, dark: Bool) {
+        let items: [ChatTabStrip.Item] = [
+            .init(id: 0, title: ChatAgentPrefs.label("claude"), agent: "claude", busy: true, needsYou: true),
+            .init(id: 1, title: "Codex", agent: "codex", busy: true),
+            .init(id: 2, title: "Gemini CLI", agent: "gemini", busy: false),
+            .init(id: 3, title: "Custom", agent: "acp:fixture", busy: false),
+        ]
+        view.apply(items: items, selected: selected, paneKey: "provider-hue-fixture-\(selected)",
+            accent: .systemPurple, style: .glass, dark: dark, canStartDrag: false,
+            onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
+            onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil },
+            iconsOnly: false, colourLevel: .vivid, statusStyle: .standard)
+    }
+}
+
+/// DEBUG-only bounded receiving instrument. Native measurements read actual
+/// owned view/layer state and its own cacheDisplay raster; no screen capture.
+@MainActor
+enum ProviderHueMeasurement {
+    enum Invalid: Error { case inputs, nativeAdmission, image, sample, document }
+    static let identities = ["claude", "codex", "gemini", "other"]
+    private static let references = ["warning", "failure", "success", "disabled"]
+    private final class Window: NSWindow {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+        override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
+    }
+    private static func channels(_ c: NSColor) -> [Double] {
+        let rgb = TranscriptContrast.rgb(c)
+        return [Double(rgb.r), Double(rgb.g), Double(rgb.b), Double(c.alphaComponent)]
+    }
+    private static func bytes(_ c: NSColor) -> [Int] {
+        channels(c).prefix(3).map { Int((min(1, max(0, $0)) * 255).rounded()) }
+    }
+    /// Finite equality assay, not perceptual distance or accessibility certification.
+    /// Caller-supplied controls take the same path as the actual candidate inks.
+    static func finiteCollisions(inks: [String: NSColor], references: [String: NSColor]) throws -> [String] {
+        guard Set(inks.keys) == Set(identities), Set(references.keys) == Set(self.references) else { throw Invalid.inputs }
+        var hits: [String] = []
+        for id in identities { for reference in self.references {
+            if bytes(inks[id]!) == bytes(references[reference]!) { hits.append(id + "=" + reference) }
+        } }
+        return hits
+    }
+    static func disabledReference(on ground: NSColor) -> NSColor {
+        let disabled = NSColor.disabledControlTextColor.usingColorSpace(.sRGB) ?? .disabledControlTextColor
+        return TranscriptContrast.blend(disabled, over: ground, alpha: disabled.alphaComponent)
+    }
+    private static func sample(_ image: NSBitmapImageRep, point: NSPoint, in root: NSView) throws -> NSColor {
+        let sx = CGFloat(image.pixelsWide) / root.bounds.width
+        let sy = CGFloat(image.pixelsHigh) / root.bounds.height
+        let x = Int(((point.x - root.bounds.minX) * sx).rounded(.down))
+        let localY = root.isFlipped ? point.y - root.bounds.minY : root.bounds.maxY - point.y
+        let y = Int((localY * sy).rounded(.down))
+        guard x > 1, x < image.pixelsWide - 2, y > 1, y < image.pixelsHigh - 2 else { throw Invalid.sample }
+        var colours: [NSColor] = []
+        for dy in -1...1 { for dx in -1...1 {
+            guard let c = image.colorAt(x: x + dx, y: y + dy)?.usingColorSpace(.sRGB), c.alphaComponent > 0.995 else { throw Invalid.sample }
+            colours.append(c)
+        } }
+        let centre = colours[4]
+        // A varying glyph/edge is not an admitted blank-ground sample.
+        for c in colours {
+            let delta = zip(channels(c), channels(centre)).prefix(3).map { abs($0 - $1) }.max() ?? 1
+            guard delta < 0.04 else { throw Invalid.sample }
+        }
+        return centre
+    }
+    private static func native(dark: Bool, ground: NSColor) throws -> [[String: Any]] {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 1072, height: 72))
+        root.wantsLayer = true; root.layer?.backgroundColor = ground.cgColor
+        let container = ChatTabBarContainerView()
+        root.addSubview(container)
+        NSLayoutConstraint.activate([
+            container.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            container.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            container.centerYAnchor.constraint(equalTo: root.centerYAnchor),
+            container.heightAnchor.constraint(equalToConstant: 36),
+        ])
+        let window = Window(contentRect: NSRect(x: -30000, y: -30000, width: 1072, height: 72),
+            styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false; window.animationBehavior = .none
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = root; window.setIsVisible(true)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        var rows: [[String: Any]] = []
+        for selected in 0..<4 {
+            ProviderHueSampleFixture.apply(container, selected: selected, dark: dark)
+            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+            var admitted = false
+            repeat {
+                root.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+                if (0..<4).allSatisfy({ container.bar.chipView(for: $0).map { $0.bounds.width > 10 && $0.bounds.height > 10 } ?? false }) {
+                    admitted = true; break
+                }
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01))
+            } while ContinuousClock.now < deadline
+            guard admitted, !window.isKeyWindow, !window.isMainWindow,
+                  let track = container.bar.subviews.compactMap({ $0 as? ToolbarGlassTrackView }).first,
+                  let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2144, pixelsHigh: 144,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { throw Invalid.nativeAdmission }
+            image.size = root.bounds.size
+            root.cacheDisplay(in: root.bounds, to: image)
+            let workspace = NSWorkspace.shared
+            let solver = ChromePalette.resolve(theme: ThemeStore.current, dark: dark,
+                accessibility: .init(reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
+                                     increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast))
+            for id in 0..<4 {
+                guard let chip = container.bar.chipView(for: id),
+                      let identity = chip.subviews.compactMap({ $0 as? NSImageView }).first(where: { $0.image === chip.identityImageForTesting }),
+                      !identity.isHidden, let tint = identity.contentTintColor,
+                      let fillCG = chip.layer?.backgroundColor, let fill = NSColor(cgColor: fillCG) else { throw Invalid.nativeAdmission }
+                let point = chip.convert(NSPoint(x: identity.frame.midX, y: 2.5), to: root)
+                let actualGround = try sample(image, point: point, in: root)
+                let painted = TranscriptContrast.blend(tint, over: actualGround, alpha: tint.alphaComponent * identity.alphaValue)
+                let solverGround = TranscriptContrast.blend(fill, over: solver.ground, alpha: fill.alphaComponent)
+                let solverInk = TranscriptContrast.blend(tint, over: solverGround, alpha: tint.alphaComponent * identity.alphaValue)
+                let badge = chip.subviews.compactMap { $0 as? NativeIconStatusBadge }.first
+                let badgeFill = badge?.fillColorForTesting.flatMap { NSColor(cgColor: $0) }
+                let trackLayer = track.layer?.backgroundColor.flatMap { NSColor(cgColor: $0) }
+                rows.append([
+                    "identity": identities[id], "provider_input": chip.item.agent, "selected_identity": identities[selected], "selected": selected == id,
+                    "actual_identity_tint_rgba": channels(tint), "actual_identity_alpha": Double(identity.alphaValue),
+                    "actual_chip_layer_fill_rgba": channels(fill),
+                    "actual_track_root_layer_rgba": trackLayer.map(channels) as Any? ?? NSNull(),
+                    "solver_track_ground_rgba": channels(solver.ground), "solver_is_opaque": solver.opaque,
+                    "solver_chip_ground_rgba": channels(solverGround),
+                    "owned_cache_display_ground_rgba": channels(actualGround),
+                    "owned_ground_sample_point": [Double(point.x), Double(point.y)],
+                    "owned_ground_sample_basis": "3x3 blank chip interior below the actual identity frame; no screen pixels",
+                    "glyph_contrast_on_owned_sample": Double(TranscriptContrast.ratio(painted, actualGround)),
+                    "glyph_contrast_on_solver_ground": Double(TranscriptContrast.ratio(solverInk, solverGround)),
+                    "actual_badge_visible": chip.workingIndicatorVisibleForTesting,
+                    "actual_badge_fill_rgba": badgeFill.map(channels) as Any? ?? NSNull(),
+                    "badge_policy": "Vivid badges use shared status signal colours under the standard status palette; actual fill recorded",
+                    "chip_frame": NSStringFromRect(chip.frame), "identity_frame": NSStringFromRect(identity.frame),
+                ])
+            }
+        }
+        guard rows.count == 16 else { throw Invalid.nativeAdmission }
+        return rows
+    }
+    static func measure(dark: Bool) throws -> [String: Any] {
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
+        var result: Result<[String: Any], Error>!
+        appearance.performAsCurrentDrawingAppearance { result = Result { try measureCurrentAppearance(dark: dark) } }
+        return try result.get()
+    }
+    private static func measureCurrentAppearance(dark: Bool) throws -> [String: Any] {
+        // A nil verification override alone does not disable a loaded theme.
+        // Refuse caller contamination instead of measuring an invented ground.
+        if case .some = ThemeStore.current { throw Invalid.inputs }
+        guard StatusPalette.style == .standard else { throw Invalid.inputs }
+        var rows: [[String: Any]] = [], inks: [String: NSColor] = [:], references: [String: NSColor] = [:]
+        var commonGround: NSColor?
+        for (index, id) in identities.enumerated() {
+            let label = id == "other" ? "Custom" : ChatAgentPrefs.label(id)
+            var style = TranscriptDoc.Style.chat(fontSizeName: "100", designName: "System", bubbleName: "Blue",
+                agentName: label, look: ProviderHueSampleFixture.look, dark: dark, accentName: "system", foldSteps: true)
+            style.showSender = true; style.showStamp = false
+            var message = CommandemChat.ChatMessage(role: "assistant", text: "WARNING FAILED PASSED")
+            message.id = UUID(uuidString: "0A60477F-0000-4000-8000-00000000001\(index)")!
+            message.timestamp = ProviderHueSampleFixture.messages[0].timestamp
+            let document = TranscriptDoc.build([message], style: style, newMarker: nil)
+            let text = document.string as NSString
+            let header = text.range(of: label)
+            guard header.location != NSNotFound,
+                  let ink = document.attribute(.foregroundColor, at: header.location, effectiveRange: nil) as? NSColor else { throw Invalid.document }
+            let pane = style.palette.background; commonGround = pane; inks[id] = ink
+            var statusRows: [[String: Any]] = []
+            for (word, name) in [("WARNING", "warning"), ("FAILED", "failure"), ("PASSED", "success")] {
+                let range = text.range(of: word)
+                guard range.location != NSNotFound,
+                      let colour = document.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor,
+                      let decoration = document.attribute(TranscriptDoc.bubbleAttr, at: range.location, effectiveRange: nil) as? BubbleDecoration else { throw Invalid.document }
+                let bodyGround: NSColor
+                if decoration.treatment == .soft {
+                    bodyGround = TranscriptContrast.blend(decoration.fill, over: pane, alpha: TranscriptRowLook.softAgentAlpha)
+                } else if decoration.fill.alphaComponent == 0 { bodyGround = pane }
+                else { throw Invalid.document } // Never guess another decoration's paint model.
+                references[name] = colour
+                statusRows.append(["word": word, "actual_builder_ink_rgba": channels(colour),
+                    "body_ground_from_actual_decoration_rgba": channels(bodyGround),
+                    "ground_basis": "actual builder BubbleDecoration + the production softAgentAlpha draw constant",
+                    "contrast_on_body_ground": Double(TranscriptContrast.ratio(colour, bodyGround)),
+                    "contrast_on_pane_ground": Double(TranscriptContrast.ratio(colour, pane))])
+            }
+            rows.append(["identity": id, "actual_header_ink_rgba": channels(ink), "pane_ground_rgba": channels(pane),
+                "header_contrast": Double(TranscriptContrast.ratio(ink, pane)), "actual_builder_status_words": statusRows])
+        }
+        guard let ground = commonGround, rows.count == 4 else { throw Invalid.document }
+        references["disabled"] = disabledReference(on: ground)
+        let actual = try finiteCollisions(inks: inks, references: references)
+        // Independently supplied equality controls. The production palette and
+        // the actual candidate map are never changed by this counterexample.
+        var control = inks
+        let controlPairs = [("claude", "warning"), ("codex", "disabled")]
+        for (identity, reference) in controlPairs { control[identity] = references[reference]! }
+        let rejected = try finiteCollisions(inks: control, references: references)
+        guard controlPairs.allSatisfy({ rejected.contains($0.0 + "=" + $0.1) }) else { throw Invalid.inputs }
+        return ["schema_version": 1, "result": "measured", "appearance": dark ? "dark" : "light",
+            "claim": "actual owned native tint/layer/raster samples and actual document builder attributes; no assembled window",
+            "actual_native_rows": try native(dark: dark, ground: ground), "actual_document_rows": rows,
+            "candidate_collisions": actual, "independent_control_collisions": rejected,
+            "comparison_policy": "finite provider/reference pairs; equality of rounded8-bit sRGB channels only, not perceptual certification",
+            "reference_rgba": references.mapValues(channels),
+            "native_badge_policy": "shared IconStatusBadgeSignal and NativeIconStatusColours; standard status palette; actual fill recorded",
+            "native_badge_status_hues_qualified": false]
+    }
+}
+
+
+/// Pure finite output registration. No actor annotation: source/inventory
+/// tests can read names without calling the MainActor renderer.
+enum ProviderHueFinalMatrixCatalog {
+    struct Entry { let name: String; let width: Int; let height: Int }
+    static var entries: [Entry] {
+        var result: [Entry] = []
+        for level in ChatColourLevel.allCases {
+            for theme in ["light", "dark"] {
+                for look in ["conversation", "page", "console"] {
+                    result.append(Entry(name: "provider-final-doc-\(look)-\(level.rawValue)-\(theme).png", width: 980, height: 760))
+                }
+                result.append(Entry(name: "provider-final-usage-\(level.rawValue)-\(theme).png", width: 1120, height: 520))
+            }
+        }
+        return result
+    }
+    static var names: [String] { entries.map(\.name) }
+}
+
+extension Snapshot {
+    /// Opt-in DEBUG components, never a generic live screen/window route.
+    static func renderProviderHueFinalMatrix(into dir: String) {
+        let priorTheme = ThemeStore.verificationOverride
+        let priorDefaults = TestPrefsOverride.active
+        ThemeStore.verificationOverride = nil
+        defer { ThemeStore.verificationOverride = priorTheme; TestPrefsOverride.active = priorDefaults }
+        let seeds: [String: [String: String]] = [
+            "claude": ["light": DesignTokens.Provider.Claude.lightHex, "dark": DesignTokens.Provider.Claude.darkHex],
+            "codex": ["light": DesignTokens.Provider.Codex.lightHex, "dark": DesignTokens.Provider.Codex.darkHex],
+            "gemini": ["light": DesignTokens.Provider.Gemini.lightHex, "dark": DesignTokens.Provider.Gemini.darkHex],
+            "other": ["light": DesignTokens.Provider.Other.lightHex, "dark": DesignTokens.Provider.Other.darkHex],
+        ]
+        // Independent receiving contract, not another production hue table.
+        guard seeds == ["claude": ["light": "9F5034", "dark": "D89573"],
+                        "codex": ["light": "4B4B4B", "dark": "BFBFBF"],
+                        "gemini": ["light": "1BAF7A", "dark": "199E70"],
+                        "other": ["light": "A6A49E", "dark": "6B6963"]] else {
+            FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: compiled seeds do not match selected A plus pending measured Other pair\n".utf8))
+            return
+        }
+        for level in ChatColourLevel.allCases {
+            for preset in [ChatStylePreset.conversation, .page, .console] {
+                let suite = "provider-hue-final-doc-" + UUID().uuidString
+                guard let defaults = ScratchDefaults(suiteName: suite) else { return }
+                defer { defaults.removePersistentDomain(forName: suite) }
+                // All writes are outside body/native update, in a private suite.
+                preset.apply(to: defaults)
+                defaults.set(level.rawValue, forKey: TranscriptLookPrefs.colourKey)
+                defaults.set("standard", forKey: StatusPalette.styleKey)
+                defaults.set("purple", forKey: ThemePrefs.accentKey)
+                TestPrefsOverride.active = defaults
+                for dark in [false, true] {
+                    shot("provider-final-doc-\(preset.rawValue)-\(level.rawValue)-\(dark ? "dark" : "light")",
+                         into: dir, size: CGSize(width: 980, height: 760)) {
+                        ProviderHueFinalDocumentSheet(preset: preset, level: level, dark: dark)
+                            .defaultAppStorage(defaults)
+                            .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
+                TestPrefsOverride.active = priorDefaults
+            }
+            let suite = "provider-hue-final-usage-" + UUID().uuidString
+            guard let defaults = ScratchDefaults(suiteName: suite) else { return }
+            defer { defaults.removePersistentDomain(forName: suite) }
+            ChatStylePreset.conversation.apply(to: defaults)
+            defaults.set(level.rawValue, forKey: TranscriptLookPrefs.colourKey)
+            defaults.set("standard", forKey: StatusPalette.styleKey)
+            TestPrefsOverride.active = defaults
+            for dark in [false, true] {
+                shot("provider-final-usage-\(level.rawValue)-\(dark ? "dark" : "light")",
+                     into: dir, size: CGSize(width: 1120, height: 520)) {
+                    ProviderHueFinalUsageSheet(level: level, dark: dark)
+                        .defaultAppStorage(defaults)
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+            TestPrefsOverride.active = priorDefaults
+        }
+        let fixture: [[String: Any]] = ProviderHueSampleFixture.messages.map {
+            ["id": $0.id.uuidString, "role": $0.role, "timestamp": $0.timestamp.timeIntervalSince1970,
+             "text_sha256": SHA256.hash(data: Data($0.text.utf8)).map { String(format: "%02x", $0) }.joined()]
+        }
+        let deliveredDocumentLevels: [[String: String]] = ChatColourLevel.allCases.flatMap { level in
+            [ChatStylePreset.conversation, .page, .console].map { preset in
+                ["preset": preset.rawValue, "requested_level": level.rawValue,
+                 "delivered_level": ProviderHueFinalDocumentFixture.look(preset: preset, level: level).colour.rawValue]
+            }
+        }
+        let data: [String: Any] = [
+            "schema_version": 1, "result": "registered_inputs_only_not_a_render_verdict", "candidate": "a",
+            "compiled_provider_seeds": seeds, "fixture_messages": fixture,
+            "document_level_delivery": deliveredDocumentLevels,
+            "off_document_policy": "Legacy typed renderer input only; selectable chat levels are Calm, Balanced and Vivid. Stored Off still normalizes to the chat default.",
+            "fixture_ids_are_synthetic_not_history_source_proof": true,
+            "images": ProviderHueFinalMatrixCatalog.entries.map { ["name": $0.name, "logical_width": $0.width, "logical_height": $0.height] },
+            "reuse": "56 badge-sidebar/badge-tabs component images from the SAME source/binary, captured separately",
+            "native_status_prerequisite": "shared standard status rule and actual native receiving cohort green; old purple dots are not accepted",
+            "usage_graph_policy": "Core provider colours are invariant at all selected levels, including Off. No optional neutral ladder is claimed.",
+            "claim": "Actual synthetic component renderers; not an assembled window, provider verification or visual acceptance",
+        ]
+        do {
+            let encoded = try JSONSerialization.data(withJSONObject: data, options: [.sortedKeys])
+            let file = URL(fileURLWithPath: dir).appendingPathComponent("provider-final-matrix-inputs.json")
+            try encoded.write(to: file, options: .withoutOverwriting)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        } catch {
+            FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_RECEIPT_FAILED: \(error)\n".utf8))
+        }
+    }
+}
+
+/// Pure DEBUG fixture input. Stored chat preferences still use ChatColourLevel.parse.
+enum ProviderHueFinalDocumentFixture {
+    static func look(preset: ChatStylePreset, level: ChatColourLevel) -> TranscriptLookPrefs.Values {
+        let values = preset.values
+        var look = TranscriptLookPrefs.Values(familyRaw: "", lineSpacingRaw: values.lineSpacing, wrapCode: false, densityRaw: values.density,
+            userFillRaw: values.userFill, agentFillRaw: values.agentFill, measure: values.measure,
+            columnRaw: values.column, colourRaw: level.rawValue)
+        // Off is a legacy typed renderer input, not a selectable stored chat level.
+        look.colour = level
+        return look
+    }
+}
+
+private struct ProviderHueFinalDocumentSheet: View {
+    let preset: ChatStylePreset
+    let level: ChatColourLevel
+    let dark: Bool
+    private var look: TranscriptLookPrefs.Values {
+        ProviderHueFinalDocumentFixture.look(preset: preset, level: level)
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Actual \(preset.name) document · delivered \(look.colour.label) · \(dark ? "dark" : "light")").font(.headline)
+            Text("\(ChatAgentPrefs.label("claude")) sender and \(ChatAgentPrefs.label("codex")) fixture note. Fixed synthetic IDs and text; no provider usage or assembled-window claim.")
+                .font(.caption).foregroundStyle(.secondary)
+            if level == .off {
+                Text("Off: legacy typed renderer input, not a selectable chat level.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            TranscriptDocView(messages: ProviderHueSampleFixture.messages,
+                fontSizeName: preset.values.size, fontDesignName: preset.values.design, newMarker: nil,
+                bubbleColorName: preset.values.color)
+                .environment(\.chatAgentName, ChatAgentPrefs.label("claude"))
+                .environment(\.transcriptLook, look)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(24).frame(width: 980, height: 760, alignment: .topLeading)
+        .background(Color(nsColor: TranscriptPalette(.init(dark: dark, accent: .systemPurple, status: .standard, theme: nil)).background))
+    }
+}
+
+private struct ProviderHueFinalUsageSheet: View {
+    let level: ChatColourLevel
+    let dark: Bool
+    private let agents = ["claude", "codex", "gemini", "other"]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Actual Usage and Session Graph · selected level \(level.rawValue.capitalized) · \(dark ? "dark" : "light")").font(.headline)
+            Text("Core behavior is invariant at every selected colour level, including Off. No neutral chart/graph ladder is included.")
+                .font(.caption).foregroundStyle(.secondary)
+            UsageLegend(agents: agents)
+            HStack(alignment: .top, spacing: 24) {
+                UsageBarChart(days: ProviderHueSampleFixture.days, agents: agents).frame(height: 230)
+                UsageReadout(day: ProviderHueSampleFixture.days[1], agents: agents)
+            }
+            Text("Actual source badges · fictional accounts").font(.subheadline)
+            HStack(spacing: 16) {
+                ForEach(agents, id: \.self) { id in
+                    SessionGraphSourceBadge(source: id, account: id == "claude" ? "fixture" : "default")
+                }
+            }
+            Text("Fictional numbers and component fixtures. No provider usage or assembled-window claim.")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(24).frame(width: 1120, height: 520, alignment: .topLeading)
+        .background(Color(nsColor: TranscriptPalette(.init(dark: dark, accent: .systemPurple, status: .standard, theme: nil)).background))
+    }
+}
+
+#endif

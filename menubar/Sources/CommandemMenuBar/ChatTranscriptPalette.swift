@@ -158,11 +158,12 @@ struct TranscriptPalette {
 
     /// The tint for a sender: a fixed hue per ENGINE (review 14 section 1).
     func agent(named name: String) -> Token {
-        let n = name.lowercased()
-        if n.contains("claude") { return .agentClaude }
-        if n.contains("codex") || n.contains("gpt") || n.contains("openai") { return .agentCodex }
-        if n.contains("gemini") { return .agentGemini }
-        return .agentOther
+        switch ProviderIdentityPalette.identity(named: name) {
+        case .claude: return .agentClaude
+        case .codex: return .agentCodex
+        case .gemini: return .agentGemini
+        case .other: return .agentOther
+        }
     }
 
     // MARK: Construction
@@ -201,10 +202,10 @@ struct TranscriptPalette {
         t[.meta] = fit(TranscriptContrast.blend(ink, over: bg, alpha: isDarkBg ? 0.55 : 0.62))
         t[.you] = fit(inputs.accent)
         t[.link] = t[.you]
-        t[.agentClaude] = fit(pick("3987E5", "2A78D6"))
-        t[.agentCodex] = fit(pick("D95926", "EB6834"))
-        t[.agentGemini] = fit(pick("199E70", "1BAF7A"))
-        t[.agentOther] = fit(pick("898781", "898781"))
+        t[.agentClaude] = fit(pick(DesignTokens.Provider.Claude.darkHex, DesignTokens.Provider.Claude.lightHex))
+        t[.agentCodex] = fit(pick(DesignTokens.Provider.Codex.darkHex, DesignTokens.Provider.Codex.lightHex))
+        t[.agentGemini] = fit(pick(DesignTokens.Provider.Gemini.darkHex, DesignTokens.Provider.Gemini.lightHex))
+        t[.agentOther] = fit(pick(DesignTokens.Provider.Other.darkHex, DesignTokens.Provider.Other.lightHex))
         t[.heading] = t[.you]
         t[.codeInk] = fit(TranscriptContrast.blend(inputs.accent, over: ink, alpha: 0.35))
 
