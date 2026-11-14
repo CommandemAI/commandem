@@ -14,12 +14,14 @@ import Foundation
 // (NoteFileRefs.open), so a later gate on what may be opened applies to every route at once.
 // EFFECT: a URL link is always consumed here. Nothing reaches NSTextView's default open.
 //
-// MERGE NOTE (agent/claude-4): that lane replaces the routing with `LinkOpen.routeClick`. `activate` is the
-// one place to change: keep the local-file step, then return `LinkOpen.routeClick(url, flash: flash)` in
-// place of the web / refuse decision below. Both hosts and the file-reference opener follow automatically.
-// The document's own actions (notes, tables, copy, options) are dispatched in `clicked` BEFORE `activate`,
-// which is the ordering that merge needs.
+// Open With integration: document actions remain owned here, local files retain the pane's
+// FileLinkOpen policy, and all other targets use LinkOpen's one click/menu decision.
+@MainActor
 enum TranscriptLinkRouter {
+    #if DEBUG
+    /// Content-free click witness; owned-action tests assert that activation is not reached.
+    static var activationCountForTesting = 0
+    #endif
     /// What a host can do. Every member is optional: a host without a composer simply has no option sink.
     struct Sinks {
         /// The host is being torn down: a run toggle must not write state.
@@ -43,69 +45,33 @@ enum TranscriptLinkRouter {
         var flash: ((String) -> Void)?
     }
 
-    /// What `activate` decided for a link that is not a document action.
-    enum Decision: Equatable {
-        case file(String)
-        case external(URL)
-        case refused(String)
-    }
-
-    /// Schemes handed to the system: the web, mail, and Commandem's own deep links.
-    static let externalSchemes: Set<String> = ["http", "https", "mailto", "commandem"]
-
-    /// Opens an external URL. Replaced in tests; under XCTest the default never opens anything.
-    nonisolated(unsafe) static var openExternal: (URL) -> Void = { url in
-        guard NSClassFromString("XCTestCase") == nil else { return }
-        NSWorkspace.shared.open(url)
-    }
-
-    #if DEBUG
-    /// Every decision `activate` made, newest last (tests read it; capped).
-    nonisolated(unsafe) static var decisionsForTesting: [Decision] = []
-    #endif
-
-    static func decide(_ url: URL) -> Decision {
-        if let path = FileLinkOpen.localPath(fromMarkdownURL: url) { return .file(path) }
-        // An in-app scheme no renderer claimed: consumed without a message (it is not the reader's error).
-        if url.scheme?.lowercased().hasPrefix("commandem-") == true { return .refused("") }
-        guard let scheme = url.scheme?.lowercased() else {
-            return .refused("That link has no address Commandem can open.")
-        }
-        if scheme == "http" || scheme == "https" {
-            return (url.host?.isEmpty == false) ? .external(url) : .refused("That web link has no host.")
-        }
-        if externalSchemes.contains(scheme) { return .external(url) }
-        if scheme == "file" { return .refused("Commandem only opens files on this Mac.") }
-        return .refused("Commandem does not open \(scheme) links from a chat.")
-    }
-
-    /// The ONE function for a link that is not a document action: a Markdown link in a message or a note,
-    /// and a note's file reference once it is resolved. Always true: the click is taken here whether it
-    /// opens or is refused, so the caller never hands the link to AppKit.
+    /// The ONE function for a link that is not a document action. A confined note file reference
+    /// enters here only AFTER NoteFileRefs.open resolves its fresh in-project target. Ordinary message
+    /// file links retain the pane's file-opening policy; Open With chooses an application after that
+    /// policy, never replaces the note's confinement check. Every outcome consumes the click.
     @discardableResult
     static func activate(_ url: URL, openPath: ((String) -> Void)?, flash: ((String) -> Void)? = nil) -> Bool {
-        let decision = decide(url)
         #if DEBUG
-        decisionsForTesting.append(decision)
-        if decisionsForTesting.count > 64 { decisionsForTesting.removeFirst(decisionsForTesting.count - 64) }
+        activationCountForTesting += 1
         #endif
-        switch decision {
-        case .file(let path):
-            if let openPath { openPath(path) } else { flash?("This view cannot open files.") }
-        case .external(let target):
-            openExternal(target)
-        case .refused(let reason):
-            if !reason.isEmpty { flash?(reason) }
+        if let path = FileLinkOpen.localPath(fromMarkdownURL: url) {
+            if let openPath { openPath(path) }
+            else { (flash ?? LinkOpen.system.notice)("This view cannot open files.") }
+            return true
         }
+        if LinkOpen.routeClick(url, flash: flash) { return true }
+        // The remaining block-control namespace is internal even when its payload has gone stale.
+        if url.scheme?.lowercased() == "commandem-chat" { return true }
+        // A relative reference or unclaimed internal action must never fall through to AppKit.
+        (flash ?? LinkOpen.system.notice)(LinkOpen.discardReason(url))
         return true
     }
 
     /// A click on a link in a transcript text view (the settled document or a live-tail fragment).
     /// True means "taken": for a URL that is always the answer.
     static func clicked(_ link: Any, sinks: Sinks) -> Bool {
-        let resolved: URL? = (link as? URL) ?? (link as? String).flatMap { URL(string: $0) }
-        // A link value that is not a URL at all has nothing to open and nothing to leak.
-        guard let url = resolved else { return true }
+        // Normalize the two AppKit link representations once; invalid values are consumed.
+        guard let url = LinkOpen.clickedURL(link) else { return true }
 
         // A roadmap reference in prose ("mission 4"): the pane shows the Roadmap tab.
         if let ref = TranscriptDoc.parseRoadmapRef(url) {
@@ -135,9 +101,14 @@ enum TranscriptLinkRouter {
                 sinks.openFile?(hit.id)
             default:
                 if OperatorNoteCard.actionNames.contains(hit.action) {
-                    _ = sinks.noteAction?(hit.action, hit.id)
-                } else if hit.action.hasPrefix("table-"), let ordinal = Int(hit.action.dropFirst(6)) {
-                    sinks.openTable?(hit.id, ordinal)
+                    guard sinks.noteAction?(hit.action, hit.id) == true else {
+                        return activate(url, openPath: sinks.openPath, flash: sinks.flash)
+                    }
+                } else if hit.action.hasPrefix("table-"), let ordinal = Int(hit.action.dropFirst(6)),
+                          let openTable = sinks.openTable {
+                    openTable(hit.id, ordinal)
+                } else {
+                    return activate(url, openPath: sinks.openPath, flash: sinks.flash)
                 }
             }
             return true // a document link is this app's business or nobody's

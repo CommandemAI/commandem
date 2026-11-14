@@ -447,6 +447,7 @@ struct FilePaneView: View {
             ScrollView {
                 MarkdownText(text: editBuffer,
                              baseURL: URL(fileURLWithPath: fullPath).deletingLastPathComponent())
+                    .linkOpenRouted()
                     .padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if !editBuffer.isEmpty || oversize {

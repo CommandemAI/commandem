@@ -757,6 +757,7 @@ struct FilesPaneView: View {
                                 }
                                 MarkdownText(text: slice.shown,
                                              baseURL: URL(fileURLWithPath: "\(workingDir)/\(node.relativePath)").deletingLastPathComponent())
+                                    .linkOpenRouted(flash: { model.flash($0) })
                                     .padding(Space.md)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1139,6 +1140,29 @@ struct FilesPaneView: View {
 
     // Tree and filtered rows share the same captured node/owner operations.
     private func fileContextMenu(_ node: FileNode) -> some View {
+        Group {
+            fileContextMenuItems(node)
+            if !node.isDirectory {
+                Divider()
+                LinkOpenFileMenu(path: "\(workingDir)/\(node.relativePath)", route: filesLinkRoute,
+                                 omitsRevealAndCopyPath: true)
+            }
+        }
+    }
+
+    /// Open With for a file row. Opening follows the same per-extension and
+    /// global preferences as a chat file link; the Files pane's own row click
+    /// (a preview in this pane) is unchanged.
+    private var filesLinkRoute: LinkOpen.Route {
+        LinkOpen.Route(
+            openFile: { path, choice in
+                FileLinkOpen.open(absPath: path, project: project, model: model, choice: choice, modifiers: [])
+            },
+            projectRoots: { LinkOpen.projectRoots(model: model, first: project) },
+            flash: { model.flash($0) })
+    }
+
+    private func fileContextMenuItems(_ node: FileNode) -> some View {
         ContextMenuItems(entries: FileContextMenu.entries(for: .files) { action in
             switch action {
             case .openInVSCode:

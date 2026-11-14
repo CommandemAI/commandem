@@ -264,9 +264,9 @@ struct ReceiptsView: View {
         }
         .environment(\.openURL, OpenURLAction { url in
             guard url.scheme == "commandem",
-                  let runID = url.pathComponents.dropFirst().first else { return .systemAction }
+                  let runID = url.pathComponents.dropFirst().first else { return LinkOpen.openURLResult(url) }
             if url.host == "debrief" { debriefRunID = runID; return .handled }
-            guard url.host == "replay" else { return .systemAction }
+            guard url.host == "replay" else { return LinkOpen.openURLResult(url) }
             // In a pane, Replay replaces this pane; the sheet is the fallback
             // for a host-less (snapshot) mount.
             if let paneHost { paneHost.handoff(.replayFrom(runID: runID, back: .receipts(filter: filter, period: period))) } else { replayRunID = runID }

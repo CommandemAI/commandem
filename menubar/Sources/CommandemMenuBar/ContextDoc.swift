@@ -170,7 +170,7 @@ struct ContextInspectorView: View {
                     Text(document).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding()
                         .environment(\.openURL, OpenURLAction { url in
-                            guard url.scheme == "commandem", url.host == "context-entry" else { return .systemAction }
+                            guard url.scheme == "commandem", url.host == "context-entry" else { return LinkOpen.openURLResult(url) }
                             let encoded = url.pathComponents.dropFirst().joined(separator: "/")
                             selectedEntryID = encoded.removingPercentEncoding ?? encoded
                             return .handled

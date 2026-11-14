@@ -7,17 +7,18 @@ import XCTest
 /// Each test was seen red against the pre-fix behaviour (see the commit body for the output).
 @MainActor
 final class TranscriptLinkRoutingTests: XCTestCase {
-    private var savedOpen: ((URL) -> Void)!
+    private var savedSystem: LinkOpen.System!
     private var external: [URL] = []
     private var scratch: URL!
 
     override func setUp() {
         super.setUp()
         HarnessLookSwitch.note = .shipped; HarnessLookSwitch.think = .shipped
-        savedOpen = TranscriptLinkRouter.openExternal
+        savedSystem = LinkOpen.system
         external = []
-        TranscriptLinkRouter.openExternal = { [weak self] in self?.external.append($0) }
-        TranscriptLinkRouter.decisionsForTesting = []
+        TranscriptLinkRouter.activationCountForTesting = 0
+        LinkOpen.system = LinkOpen.System(open: { [weak self] url, _, _, _ in self?.external.append(url) },
+            handler: { _ in nil }, ask: { _ in .cancel }, notice: { _ in })
         NoteFileRefs.resetForTesting()
         scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("commandem-linkroute-\(UUID().uuidString)", isDirectory: true)
@@ -25,8 +26,8 @@ final class TranscriptLinkRoutingTests: XCTestCase {
     }
 
     override func tearDown() {
-        TranscriptLinkRouter.openExternal = savedOpen
-        TranscriptLinkRouter.decisionsForTesting = []
+        LinkOpen.system = savedSystem
+        TranscriptLinkRouter.activationCountForTesting = 0
         NoteFileRefs.resetForTesting()
         try? FileManager.default.removeItem(at: scratch)
         super.tearDown()
@@ -79,7 +80,8 @@ final class TranscriptLinkRoutingTests: XCTestCase {
         XCTAssertTrue(paths.isEmpty, "no outside-file click exists in the built note")
         XCTAssertEqual(external.map(\.absoluteString), ["https://example.com/page"])
         XCTAssertTrue(flashes.isEmpty)
-        XCTAssertEqual(TranscriptLinkRouter.decisionsForTesting, [.external(target)])
+        XCTAssertEqual(external.count, 1, "the shared Open With effect is delivered exactly once")
+        XCTAssertEqual(TranscriptLinkRouter.activationCountForTesting, 1)
     }
 
     /// Ordinary message links retain their existing open-anywhere routing.
@@ -120,7 +122,7 @@ final class TranscriptLinkRoutingTests: XCTestCase {
         XCTAssertTrue(coordinator.textView(view, clickedOnLink: URL(string: "commandem-chat://some-future-kind/1")!, at: 0))
         XCTAssertEqual(notes, ["notereply"]); XCTAssertEqual(tables, [2])
         XCTAssertEqual(refs, ["docs/testing.md:4"]); XCTAssertEqual(composer, ["Add tests now"])
-        XCTAssertTrue(TranscriptLinkRouter.decisionsForTesting.isEmpty, "no document action reaches activate")
+        XCTAssertEqual(TranscriptLinkRouter.activationCountForTesting, 0, "no document action reaches activate")
         XCTAssertTrue(external.isEmpty)
     }
 
@@ -140,6 +142,99 @@ final class TranscriptLinkRoutingTests: XCTestCase {
         XCTAssertEqual(TranscriptDoc.runClickTarget(TranscriptDoc.windowKey(id), messages: [m]), id)
         XCTAssertEqual(TranscriptDoc.runClickTarget(id, messages: [m]), id)
         XCTAssertNil(TranscriptDoc.legacyWindowRows(id, messages: [m], newMarker: nil), "a plain click opens no reader")
+    }
+
+
+    /// Both real delegates consume stale product actions and invalid AppKit values without an OS open.
+    func testBothHostsConsumeStaleInternalAndInvalidLinksThroughTheSharedRouter() {
+        let document = TranscriptDocView.Coordinator()
+        let tail = TranscriptFragmentHost.Coordinator()
+        let view = NSTextView()
+        let clicks: [(Any) -> Bool] = [
+            { document.textView(view, clickedOnLink: $0, at: 0) },
+            { tail.textView(view, clickedOnLink: $0, at: 0) }]
+        for click in clicks {
+            XCTAssertTrue(click("commandem-chat://no-longer-present/99999999"))
+            XCTAssertTrue(click(TranscriptDoc.linkURL(action: "stale-action", message: UUID())))
+            XCTAssertTrue(click("")); XCTAssertTrue(click(42))
+        }
+        XCTAssertTrue(external.isEmpty, "nothing internal or invalid reaches the effect seam")
+    }
+
+    /// The two real shared delegates explain unclaimed message actions, without
+    /// letting AppKit or any Open With side effect handle the stale URL.
+    func testBothSharedHostsExplainUnknownAndRejectedActionsWithoutExternalHandoff() throws {
+        var effects: [String] = [], explanations: [String] = []
+        let prior = LinkOpen.system
+        LinkOpen.system = LinkOpen.System(
+            open: { _, _, _, _ in effects.append("open") },
+            handler: { _ in effects.append("handler"); return nil },
+            ask: { _ in effects.append("ask"); return .cancel },
+            notice: { explanations.append($0) },
+            openFile: { _ in effects.append("openFile"); return false },
+            openWith: { _, _, _ in effects.append("openWith") },
+            openInEditor: { _, _ in effects.append("openInEditor") },
+            confirmLaunch: { _ in effects.append("confirmLaunch"); return false },
+            pickApplication: { effects.append("pickApplication"); return nil },
+            reveal: { _ in effects.append("reveal") },
+            copy: { _ in effects.append("copy"); return false })
+        defer { LinkOpen.system = prior }
+        let document = TranscriptDocView.Coordinator()
+        let tail = TranscriptFragmentHost.Coordinator()
+        let view = NSTextView(), id = UUID()
+        let clicks: [(String, (Any) -> Bool)] = [
+            ("document", { document.textView(view, clickedOnLink: $0, at: 0) }),
+            ("tail", { tail.textView(view, clickedOnLink: $0, at: 0) })]
+        let reason = "Commandem has no action for this link (commandem-msg)."
+        let unknown = try XCTUnwrap(URL(string: "commandem-msg://unknown-"
+            + String(repeating: "x", count: 512) + "/" + id.uuidString))
+        XCTAssertNotNil(TranscriptDoc.parseLink(unknown), "the real parsed-action branch must be reached")
+        TranscriptLinkRouter.activationCountForTesting = 0
+        for (host, click) in clicks {
+            let values: [Any] = [unknown, unknown.absoluteString]
+            for value in values {
+                let before = explanations.count
+                XCTAssertTrue(click(value), host)
+                XCTAssertEqual(Array(explanations.dropFirst(before)), [reason], host)
+            }
+        }
+        XCTAssertEqual(TranscriptLinkRouter.activationCountForTesting, 4, "one actual fallback per unclaimed click")
+
+        var acceptNote = false, noteCalls: [String] = []
+        document.onNoteAction = { action, _ in noteCalls.append("document:" + action); return acceptNote }
+        tail.onNoteAction = { action, _ in noteCalls.append("tail:" + action); return acceptNote }
+        let note = TranscriptDoc.linkURL(action: "notereply", message: id)
+        let table = TranscriptDoc.linkURL(action: "table-2", message: id)
+        XCTAssertEqual(TranscriptDoc.parseLink(note)?.action, "notereply")
+        XCTAssertEqual(TranscriptDoc.parseLink(table)?.action, "table-2")
+        for (host, click) in clicks {
+            for url in [note, table] {
+                let before = explanations.count
+                XCTAssertTrue(click(url), host)
+                XCTAssertEqual(Array(explanations.dropFirst(before)), [reason], host)
+            }
+        }
+        XCTAssertEqual(noteCalls, ["document:notereply", "tail:notereply"], "the refusing owner was really called")
+        XCTAssertEqual(TranscriptLinkRouter.activationCountForTesting, 8)
+        XCTAssertTrue(explanations.allSatisfy { $0.count < 220 }, "the authored 512-character action is never echoed")
+        XCTAssertTrue(effects.isEmpty, "no system handoff, chooser, clipboard or launch")
+
+        // Healthy owned actions remain ahead of activate: the new refusal must
+        // not route accepted note/table actions through the external policy.
+        acceptNote = true
+        var tables: [String] = []
+        document.onOpenTable = { _, n in tables.append("document:\(n)") }
+        tail.onOpenTable = { _, n in tables.append("tail:\(n)") }
+        let before = explanations.count
+        TranscriptLinkRouter.activationCountForTesting = 0
+        for (_, click) in clicks {
+            XCTAssertTrue(click(note)); XCTAssertTrue(click(table))
+        }
+        XCTAssertEqual(tables, ["document:2", "tail:2"])
+        XCTAssertEqual(noteCalls.count, 4)
+        XCTAssertEqual(explanations.count, before, "accepted actions have no refusal")
+        XCTAssertEqual(TranscriptLinkRouter.activationCountForTesting, 0, "owned actions still never reach activate")
+        XCTAssertTrue(effects.isEmpty)
     }
 
     // MARK: A2, file references stay inside the project

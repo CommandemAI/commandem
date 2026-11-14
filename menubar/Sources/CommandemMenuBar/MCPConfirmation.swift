@@ -339,7 +339,12 @@ struct MCPConfirmationCard: View {
                             .font(.caption).foregroundStyle(.secondary)
                         if let url = request.browserURL {
                             Text(verbatim: url.absoluteString).font(.caption).textSelection(.enabled)
-                            Link("Open in browser", destination: url)
+                            // The address comes from the MCP server: untrusted. It
+                            // goes through LinkOpen's decision (refusals, the
+                            // custom-scheme and credentials prompts), not straight
+                            // to the system as SwiftUI Link would send it.
+                            LinkOpenWebLink(url: url) { Text("Open in browser") }
+                                .buttonStyle(.link)
                         }
                     } else {
                         ForEach(Array(request.fields.enumerated()), id: \.offset) { _, field in

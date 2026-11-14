@@ -752,7 +752,7 @@ struct MonitorView: View {
         case .replay(let runID):
             paneHost?.handoff(.replayFrom(runID: runID, back: .monitor))
         case .externalURL(let raw):
-            if let url = URL(string: raw) { NSWorkspace.shared.open(url) }
+            if let url = URL(string: raw) { LinkOpen.open(url) }
         case .approvals:
             paneHost?.handoff(.approvals)
         case .runs:
