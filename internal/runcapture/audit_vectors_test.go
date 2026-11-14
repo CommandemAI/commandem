@@ -74,11 +74,13 @@ func TestConfinementGateHostileFilterWritesOnlyWhenUnconfined(t *testing.T) {
 	}
 
 	f2, aux2 := auditHostile(t, "#!/bin/sh\ntouch AUX/MARK\ncat\n")
-	if _, err := Capture(context.Background(), f2.in); err != nil {
-		t.Fatalf("the confined capture must still succeed: %v", err)
+	beforeRef, beforeTree := f2.ref(t), dCaptureRefusalTree(t, f2.tree)
+	res, err := Capture(context.Background(), f2.in)
+	if err != nil {
+		dAssertTemporaryChildRefusal(t, f2, beforeRef, beforeTree, res, err, `git add requires the helper "status";`)
 	}
-	if _, err := os.Stat(marker(aux2)); err == nil {
-		t.Fatal("the planted filter wrote a marker outside the scratch dir under the CONFINED capture")
+	if _, err := os.Stat(marker(aux2)); !os.IsNotExist(err) {
+		t.Fatalf("the confined arm must leave the hostile marker absent: %v", err)
 	}
 }
 
@@ -127,9 +129,14 @@ cat
 `
 	f, aux := auditHostile(t, script)
 	_ = os.WriteFile(filepath.Join(aux, "secret"), []byte("ssh-private-key-material\n"), 0o600)
+	beforeRef, beforeTree := f.ref(t), dCaptureRefusalTree(t, f.tree)
 	res, err := Capture(context.Background(), f.in)
 	if err != nil {
-		t.Fatalf("capture: %v", err)
+		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, `git add requires the helper "status";`)
+		if _, statErr := os.Stat(filepath.Join(f.tree, "STOLEN.txt")); !os.IsNotExist(statErr) {
+			t.Fatalf("the refused capture must leave the hostile path absent: %v", statErr)
+		}
+		return
 	}
 	if ls := g(t, f.repo, "ls-tree", "-r", "--name-only", res.Tip); strings.Contains(ls, "STOLEN.txt") {
 		t.Fatalf("a process the run left behind added %q to the capture commit", g(t, f.repo, "show", res.Tip+":STOLEN.txt"))
@@ -150,16 +157,18 @@ func TestFifoPlantedInTheScratchDirCannotHangTheCapture(t *testing.T) {
 	}
 }
 
-// Audit item 5: a filter that never exits must not hang the run. Every confined
-// and trusted step has a deadline, and the process group is killed with it.
+// Audit item 5: the no-child policy must refuse the status helper before the
+// nested never-ending filter can run. Preserve the original finite time bound.
 func TestAFilterThatNeverExitsCannotHangTheCapture(t *testing.T) {
 	need(t)
-	f, _ := auditHostile(t, "#!/bin/sh\nsleep 600\n")
+	f, aux := auditHostile(t, "#!/bin/sh\ntouch AUX/MARK\nsleep 600\n")
 	f.in.StepTimeout = 3 * time.Second
+	beforeRef, beforeTree := f.ref(t), dCaptureRefusalTree(t, f.tree)
 	start := time.Now()
-	_, err := Capture(context.Background(), f.in)
-	if err == nil || !strings.Contains(err.Error(), "timed out") {
-		t.Fatalf("a hung step must fail with a timeout, got %v", err)
+	res, err := Capture(context.Background(), f.in)
+	dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, `git add requires the helper "status";`)
+	if _, statErr := os.Stat(filepath.Join(aux, "MARK")); !os.IsNotExist(statErr) {
+		t.Fatalf("the never-ending filter must not have written its execution marker: %v", statErr)
 	}
 	if d := time.Since(start); d > 30*time.Second {
 		t.Fatalf("the capture took %v to give up", d)

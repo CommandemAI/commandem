@@ -229,6 +229,29 @@ func TestRunnerKeepsTheWorktreeAndRecordsNestedRepositoriesNotCaptured(t *testin
 		return "o", "s", 0, nil
 	}
 	runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, true, "true", plan, execute)
+	// The temporary no-child capture policy refuses nested Git status before
+	// it can produce a NotCaptured projection. This is a failed capture, never
+	// Done or an invented list of successfully inspected nested paths.
+	if run.Phase == agents.Failed && run.Reason == "worktree-integrity" &&
+		strings.Contains(run.Err, `git diff-files while inspecting submodules requires the helper "status"`) {
+		if !strings.Contains(run.Err, "worktree kept") || !strings.Contains(run.Err, "by hand") {
+			t.Fatalf("capture refusal must explain retention and manual recovery: %q", run.Err)
+		}
+		for path, want := range map[string]string{"pkg/work.txt": "the agent's work\n", "ok.txt": "ok\n"} {
+			got, err := os.ReadFile(filepath.Join(treeDir, path))
+			if err != nil || string(got) != want {
+				t.Fatalf("refused capture must preserve %s: %q, %v", path, got, err)
+			}
+		}
+		if len(run.NotCaptured) != 0 {
+			t.Fatalf("refused capture must not invent inspected paths: %v", run.NotCaptured)
+		}
+		rs, err := agents.RecentReceipts(3)
+		if err != nil || len(rs) == 0 || rs[len(rs)-1].Reason != "worktree-integrity" || len(rs[len(rs)-1].NotCaptured) != 0 {
+			t.Fatalf("receipt must retain the actual capture refusal: %+v, %v", rs, err)
+		}
+		return
+	}
 	if run.Phase != agents.Failed || !strings.Contains(run.Err, "not captured") {
 		t.Fatalf("content not captured must not read Done: phase=%q reason=%q err=%q", run.Phase, run.Reason, run.Err)
 	}
