@@ -473,6 +473,18 @@ enum AppUpdateWatch {
     var inProgress = false
     var waitingChats = 0
 
+    /// The footer menu's update row. It states how many chats are mid-turn and
+    /// nothing about their fate: a relaunch waits up to relaunchWaitSeconds for
+    /// each, detaches the ones that can reattach and stops the rest.
+    nonisolated static func menuTitle(midTurn: Int) -> String {
+        guard midTurn > 0 else { return "Update installed. Relaunch" }
+        return "Update installed. Relaunch (\(midTurn) chat\(midTurn == 1 ? "" : "s") mid-turn)"
+    }
+    nonisolated static func menuSpoken(midTurn: Int) -> String {
+        guard midTurn > 0 else { return "Update installed. Relaunch." }
+        return "Update installed. Relaunch. \(midTurn) chat\(midTurn == 1 ? " is" : "s are") mid-turn."
+    }
+
     /// Pure label, so the copy is testable without rendering.
     static func buttonTitle(inProgress: Bool, waiting: Int) -> String {
         guard inProgress else { return "Relaunch to Update" }

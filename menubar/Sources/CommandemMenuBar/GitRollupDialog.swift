@@ -31,7 +31,7 @@ struct GitRollupView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 if !inPane {
-                    Label("Git Across Projects", systemImage: "point.3.connected.trianglepath.dotted")
+                    Label(ProductPaneName.gitAcrossProjects, systemImage: "point.3.connected.trianglepath.dotted")
                         .font(.title2).bold()
                 }
                 Spacer()
