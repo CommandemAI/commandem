@@ -76,3 +76,31 @@ func TestRepositoryFloorDenyOverridesExistingSharedGrant(t *testing.T) {
 		})
 	}
 }
+
+// The original raw helper returned a configured grant despite the repository
+// restriction already being delivered by Effective.Test. Both Ask and Deny
+// failed before the helper fix; the owner-only grant is the healthy opposite.
+func TestRepositoryRestrictionsConstrainConfiguredAllow(t *testing.T) {
+	for _, tc := range []struct {
+		name, repository, policyVerdict string
+		wantConfigured                  bool
+	}{
+		{"broader_repository_ask", `ask = ["make publish"]`, "ask", false},
+		{"broader_repository_deny", `deny = ["make publish"]`, "deny", false},
+		{"owner_only_allow", "", "allow", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := repositoryPolicyAuthorityFixture(t, `allow = ["make publish staging"]`, tc.repository)
+			effective := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+			if tc.repository != "" {
+				if verdict, rule := effective.Test("make publish staging"); verdict != tc.policyVerdict || rule.Source != "project" {
+					t.Fatalf("foundation did not deliver repository restriction: %s/%s", verdict, rule.Source)
+				}
+			}
+			_, configured := policyAllowMatch(effective, "Bash", "make publish staging")
+			if configured != tc.wantConfigured {
+				t.Fatalf("policyAllowMatch = %v, want %v; configured owner authority must intersect repository restriction", configured, tc.wantConfigured)
+			}
+		})
+	}
+}
