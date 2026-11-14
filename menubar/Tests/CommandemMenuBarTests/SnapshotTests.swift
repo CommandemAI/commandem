@@ -287,6 +287,7 @@ final class SnapshotTests: XCTestCase {
         // The chat look's cases: thinking timeline (streaming, settled), saved steps (collapsed, expanded,
         // failures), the exchange hairline per look, and the agent-start row, each dark and light.
         expected += ChatLookCohort.names
+        expected += BadgeIconSnapshotCatalog.names
 #if DEBUG
         expected.append("03g-created-project-default-destination.png")
         // Sidebar footer per look, state and scheme, plus the menu model as a list.

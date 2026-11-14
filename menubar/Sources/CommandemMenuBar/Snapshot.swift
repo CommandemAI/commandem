@@ -2278,6 +2278,7 @@ enum Snapshot {
     }
 
     static func renderAll(into dir: String) {
+        renderBadgeIconSamples(into: dir)
 #if DEBUG
         renderGuidedCreatedDestination(into: dir)
 #endif
