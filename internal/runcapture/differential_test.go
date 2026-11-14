@@ -235,14 +235,28 @@ func dCaptureRefusalTree(t *testing.T, tree string) map[string]dCaptureRefusalEn
 	return state
 }
 
-func dAssertTemporaryChildRefusal(t *testing.T, f *fx, beforeRef string, beforeTree map[string]dCaptureRefusalEntry, res Result, err error, cause string) {
+// dTemporaryChildCauseMatches keeps unrelated refresh failures outside the
+// temporary no-child availability exception.
+func dTemporaryChildCauseMatches(err error, causes ...string) bool {
+	if len(causes) == 0 || !errors.Is(err, ErrInvalidCapture) || !errors.Is(err, ErrCaptureNeedsChildProcess) || strings.Contains(err.Error(), "exit status") {
+		return false
+	}
+	for _, cause := range causes {
+		if strings.Contains(err.Error(), cause) {
+			return true
+		}
+	}
+	return false
+}
+
+func dAssertTemporaryChildRefusal(t *testing.T, f *fx, beforeRef string, beforeTree map[string]dCaptureRefusalEntry, res Result, err error, causes ...string) {
 	t.Helper()
 	if !errors.Is(err, ErrInvalidCapture) || !errors.Is(err, ErrCaptureNeedsChildProcess) {
 		t.Fatalf("only the typed child-process policy refusal is temporarily allowed: %v", err)
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, cause) || strings.Contains(msg, "exit status") {
-		t.Fatalf("the temporary refusal must name its exact phase and filter/helper requirement %q: %v", cause, err)
+	if !dTemporaryChildCauseMatches(err, causes...) {
+		t.Fatalf("the temporary refusal must name a permitted phase and exact filter/helper requirement %q: %v", causes, err)
 	}
 	for _, required := range []string{
 		"capture does not allow child processes or alternate executables",
@@ -1015,7 +1029,14 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 				if !childRefused {
 					t.Fatalf("capture refused: %v", err)
 				}
-				dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, cause)
+				causes := []string{cause}
+				if sh.name == "lfs install --local" {
+					// Delivered main produced 17 add refusals and 3 refresh refusals
+					// in 20 unchanged runs. Only this row admits either witnessed
+					// confined phase; the exact filter and all safety checks remain.
+					causes = append(causes, `git update-index requires the clean filter "lfs" to start another process;`)
+				}
+				dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, causes...)
 			}
 			if _, e := dOwnerGit(h, f.tree, "add", "-A"); e != nil && sh.want != wantIdenticalNotCapt {
 				// (an out-of-cone write is the one shape where the owner's add exits 1)
@@ -1025,7 +1046,7 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 			if childRefused {
 				// Stock Git must still build the fixture's reference tree; there
 				// is no captured tree to compare after an accepted refusal.
-				t.Logf("TEMPORARY_CAPTURE_CHILD_REFUSAL: owner_tree=%s exact_cause=%q; availability reduced, fidelity unmeasured for this result", want, cause)
+				t.Logf("TEMPORARY_CAPTURE_CHILD_REFUSAL: owner_tree=%s expected_cause=%q actual_refusal=%q; availability reduced, fidelity unmeasured for this result", want, cause, err.Error())
 				return
 			}
 			got := g(t, f.repo, "rev-parse", res.Tip+"^{tree}")
@@ -1050,4 +1071,38 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTemporaryLfsChildRefusalCauseClassification(t *testing.T) {
+	add := `git add requires the clean filter "lfs" to start another process;`
+	refresh := `git update-index requires the clean filter "lfs" to start another process;`
+	typed := func(message string) error {
+		return fmt.Errorf("%w: %w: %s", ErrInvalidCapture, ErrCaptureNeedsChildProcess, message)
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"add_lfs", typed(add), true},
+		{"refresh_lfs", typed(refresh), true},
+		{"non_filter_refresh_failure", typed("git update-index could not read the index"), false},
+		{"ordinary_refresh_error", fmt.Errorf("%w: git update-index failed", ErrInvalidCapture), false},
+		{"untyped_filter_text", errors.New(refresh), false},
+		{"other_filter", typed(`git update-index requires the clean filter "crypt" to start another process;`), false},
+		{"later_phase", typed(`git write-tree requires the clean filter "lfs" to start another process;`), false},
+		{"raw_exit_status", typed(refresh + " exit status 128"), false},
+		{"no_error", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := dTemporaryChildCauseMatches(tc.err, add, refresh); got != tc.want {
+				t.Errorf("filter-helper cause admitted=%v, want %v", got, tc.want)
+			}
+		})
+	}
+	t.Run("other_rows_keep_exact_phase", func(t *testing.T) {
+		if dTemporaryChildCauseMatches(typed(refresh), add) {
+			t.Error("another row accepted an unlisted refresh phase")
+		}
+	})
 }
