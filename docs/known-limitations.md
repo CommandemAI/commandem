@@ -159,6 +159,8 @@ miss.
 
 ## Guardrails and sandboxing
 
+- **Some narrow owner exceptions remain native-walled.** (2026-11-14) When no supported owner exception routes the same broader Deny to a live gate, a narrower owner Allow outside the canonical ASCII prefix subset remains blocked by that native wall; `policy test` may report Allow, and the blocked path does not yet explain which two rules conflict. A follow-up will provide a named repair Ask instead of silently blocking that exception.
+
 - **Some standing approval saves are temporarily unavailable.** (2026-11-14)
   The Claude permission gate refuses Project/All projects saves for restricted
   floor commands and legacy requests with no bound project root, with a named
