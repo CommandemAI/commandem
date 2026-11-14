@@ -38,9 +38,15 @@ final class ChatTabIconBaselineTests: XCTestCase {
                .init(id: 12, title: "note.md", agent: "", busy: false, filePath: "note.md")], to: bar)
         let busy = try XCTUnwrap(bar.chipView(for: 7))
         let file = try XCTUnwrap(bar.chipView(for: 12))
-        XCTAssertTrue(busy.subviews.compactMap { $0 as? NSImageView }.contains {
-            $0.image != nil && $0.contentTintColor == .systemPurple
-        }, "Adding an agent mark must preserve the existing accent working indicator")
+        let badge = try XCTUnwrap(busy.subviews.compactMap { $0 as? NativeIconStatusBadge }.first)
+        XCTAssertFalse(badge.isHidden, "The independent working badge must remain visible")
+        let fill = try XCTUnwrap(badge.fillColorForTesting)
+        let actual = try XCTUnwrap(NSColor(cgColor: fill)?.usingColorSpace(.sRGB))
+        let expected = try XCTUnwrap(NSColor.systemPurple.usingColorSpace(.sRGB))
+        XCTAssertEqual(actual.redComponent, expected.redComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.greenComponent, expected.greenComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.blueComponent, expected.blueComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.alphaComponent, expected.alphaComponent, accuracy: 0.0001)
         XCTAssertEqual(file.subviews.compactMap { $0 as? NSImageView }.filter { $0.image != nil }.count, 1)
         XCTAssertEqual(file.item.filePath, "note.md")
         XCTAssertTrue(busy.item.helpText.contains("Working"))
