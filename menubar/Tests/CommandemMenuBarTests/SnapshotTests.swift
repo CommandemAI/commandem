@@ -256,6 +256,8 @@ final class SnapshotTests: XCTestCase {
         expected += ChatLookCohort.names
 #if DEBUG
         expected.append("03g-created-project-default-destination.png")
+        // Sidebar footer per look, state and scheme, plus the menu model as a list.
+        expected += ProfileFooterSnapshotCatalog.names()
 #endif
         for name in expected {
             let path = (dir as NSString).appendingPathComponent(name)

@@ -1053,7 +1053,7 @@ struct SettingsWindowView: View {
 				LimitSettingsSection(commandemPath: model.commandemPath)
 			}
 			}
-            if showsTab("security") { Section("Standing directives") {
+            if showsTab("security") { Section(ProductPaneName.standingDirectives) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Agent rules (fleet-wide)")

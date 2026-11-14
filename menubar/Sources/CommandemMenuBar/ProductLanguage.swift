@@ -1,5 +1,15 @@
 import Foundation
 
+/// One name per pane, used by its menu item, its pane title and its row in the
+/// shortcut list. Three spellings of each had drifted apart ("Git rollup",
+/// "Git Rollup…", "Git across projects"; "Directives", "Standing Directives");
+/// ProductPaneNameTests fails when a site stops reading from here. Internal
+/// ids (gitRollup, brief) and commands are unchanged.
+enum ProductPaneName {
+    static let gitAcrossProjects = "Git across projects"
+    static let standingDirectives = "Standing Directives"
+}
+
 /// Canonical names and first-use explanations for Commandem's distinctive
 /// workspaces. Routes and stored identifiers deliberately live elsewhere:
 /// product language may evolve without orphaning a shortcut or preference.
@@ -20,7 +30,7 @@ enum ProductWorkspace: String, CaseIterable {
         switch self {
         case .commandCenter: "Command Center"
         case .matrix: "Matrix"
-        case .monitor: "Monitor"
+        case .monitor: "All signals"
         case .replay: "Replay"
         case .experiments: "Experiments"
         case .automations: "Automations"

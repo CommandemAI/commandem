@@ -70,6 +70,11 @@ enum ChatProcessLedger {
         // actual dial attempt (ChatTransportAdoption) does that.
         var transportDir: String? = nil
         var transportGeneration: UInt64? = nil
+        // The provider account this proxy was started on, so `usage --fleet`
+        // can say which chats sit on an account at its limit (the 2026-10-30
+        // silent lane). Observational and additive: a row written before the
+        // field existed has none, and the Go reader treats that as unknown.
+        var account: String? = nil
 
         // Match exactly the immutable receipt fields that existed before lane
         // metadata. State/session/preview changes cannot change cleanup authority.
@@ -82,7 +87,7 @@ enum ChatProcessLedger {
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case pid, lstart, project, agent, ownerPid, ownerLstart, preferenceKey
-            case address, state, preview
+            case address, state, preview, account
             case sessionID = "session_id"
             case lastTurnEnd = "last_turn_end"
             case transportDir = "transport_dir"
@@ -203,7 +208,8 @@ enum ChatProcessLedger {
         entries.removeAll { $0.pid == newPID }
         entries.append(Entry(pid: newPID, lstart: start, project: old.project, agent: old.agent,
                              ownerPid: me, ownerLstart: realLstart(me), preferenceKey: old.preferenceKey,
-                             transportDir: transportDir, transportGeneration: generation))
+                             transportDir: transportDir, transportGeneration: generation,
+                             account: old.account))
         save(entries)
         lock.unlock()
     }
@@ -241,10 +247,11 @@ enum ChatProcessLedger {
     /// each transaction against synchronous fixtures and cleanup write-back.
     static func bind(pid: Int32, project: String, agent: String,
                      preferenceKey: String? = nil, address: String,
+                     account: String? = nil,
                      initialMetadata: Metadata = Metadata(),
                      stillCurrent: @escaping () -> Bool) -> Binding {
         Binding(pid: pid, project: project, agent: agent, preferenceKey: preferenceKey,
-                address: address, initialMetadata: initialMetadata, ownerPID: getpid(),
+                address: address, account: account, initialMetadata: initialMetadata, ownerPID: getpid(),
                 queue: writerQueue, birthLookup: realLstart,
                 read: { loadWriterEntries(at: path) }, write: saveWriterEntries,
                 stillCurrent: stillCurrent)
@@ -289,6 +296,7 @@ enum ChatProcessLedger {
         private let agent: String
         private let preferenceKey: String?
         private let address: String
+        private let account: String?
         private let ownerPID: Int32
         private let queue: DispatchQueue
         private let birthLookup: (Int32) -> String
@@ -310,7 +318,7 @@ enum ChatProcessLedger {
         /// The injected serial queue and callbacks let tests own every byte
         /// and deterministically hold queued work without real ps or signals.
         init(pid: Int32, project: String, agent: String,
-             preferenceKey: String? = nil, address: String,
+             preferenceKey: String? = nil, address: String, account: String? = nil,
              initialMetadata: Metadata = Metadata(), ownerPID: Int32,
              queue: DispatchQueue, birthLookup: @escaping (Int32) -> String,
              read: @escaping () -> [Entry]?, write: @escaping ([Entry]) -> Bool,
@@ -320,6 +328,7 @@ enum ChatProcessLedger {
             self.agent = agent
             self.preferenceKey = preferenceKey
             self.address = address
+            self.account = account
             self.ownerPID = ownerPID
             self.queue = queue
             self.birthLookup = birthLookup
@@ -387,6 +396,7 @@ enum ChatProcessLedger {
                         receipt = Entry(pid: pid, lstart: birth, project: project, agent: agent,
                                         ownerPid: ownerPID, ownerLstart: ownerBirth,
                                         preferenceKey: preferenceKey, address: address)
+                        receipt?.account = account
                     }
                 }
             }

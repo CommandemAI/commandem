@@ -4,6 +4,12 @@ import SwiftUI
 struct FleetUsageEnvelope: Decodable, Equatable {
     let schema_version: Int
     let rows: [FleetUsageRow]
+    // Additive (usage --fleet): present on the cache-only read.
+    var cache: FleetUsageCache? = nil
+    var lanes_at_limit: [FleetLanesAtLimit]? = nil
+    var lanes_at_limit_status: String? = nil
+    // Additive JOIN qualification; absent on older binaries means unknown.
+    var lanes_at_limit_coverage: String? = nil
 }
 struct FleetUsageRow: Decodable, Equatable {
     let provider: String
@@ -18,6 +24,9 @@ struct FleetUsageRow: Decodable, Equatable {
     var freshness: Int? = nil
     let source: String
     var console_url: String? = nil
+    // Additive wire fields; read them through limitState / cacheState.
+    var limit_state: String? = nil
+    var cache_state: String? = nil
 }
 
 enum UsageWidgetDocument {
@@ -69,7 +78,7 @@ struct UsageWidget: View {
                 Button(action: onOpenReports) { Label("Reports", systemImage: "receipt") }
                     .buttonStyle(.plain)
                     .font(.caption)
-                    .accessibilityHint("Open receipt-backed Profile and run reporting")
+                    .accessibilityHint("Open receipt-backed account and run reporting")
             }
             // One document: no per-provider view identities or lazy row layout.
             Text(rows.map { UsageWidgetDocument.render($0) }

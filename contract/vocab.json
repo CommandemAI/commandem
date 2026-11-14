@@ -335,5 +335,8 @@
   "done_overrides": ["check_tampered", "check_failed_after_done", "check_not_discriminating", "could_not_check", "judges_found_issues", "flaky_check"],
   "check_states": ["none", "default_only", "draft", "proven_red", "accepted", "accepted_unconfirmed", "edited_since_accept", "preflight_old"],
   "plan_primary_actions": ["write_spec", "draft_check", "review_check", "hand_to_agent", "open_in_bridge", "review", "recheck", "accept", "open_blocker", "reopen"],
-  "verification_outcomes": ["tampered", "could_not_run", "no_check", "failed", "not_discriminating", "needs_person", "passed_unapproved", "verified"]
+  "verification_outcomes": ["tampered", "could_not_run", "no_check", "failed", "not_discriminating", "needs_person", "passed_unapproved", "verified"],
+  "usage_limit_states": ["ok", "near", "at", "unknown"],
+  "usage_cache_states": ["fresh", "stale", "empty"],
+  "usage_lane_coverage_states": ["available", "missing", "invalid", "partial", "stale"]
 }
