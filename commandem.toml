@@ -27800,4 +27800,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Live helper follow-up: actual controls delivered repository Ask/Deny through Effective.Test, then exposed policyAllowMatch returning configured Allow anyway. Both were RED with the owner-only opposite passing. The two matcher conditions now honor every matching project restriction independent of length while preserving global-only specificity and the unchanged floor skip. Matching adjacent agent cohort passes 26 methods and 19 subcases without skips; full build and scoped vet pass. Only policyAllowMatch and its documentation changed in agents production source; timeout, gate wait and transport are untouched. Downstream walls, proposal display and pending-decision persistence remain separate open work."
     at = "2026-11-14T09:33:24Z"
+
+  [[mission.comment]]
+    text = "Wall follow-up met the coordinator condition exactly: 6 repository restriction cases failed while 9 healthy opposites passed. Only policyChatWall/policyTierWall now limit floor exceptions to floor provenance; tier dedup occurs only after emitting a wall entry. Unchanged sample passes all 15 cases. Adjacent cohort passes 35 methods and 65 subcases without skips, full build and scoped vet pass, and a different helper independently reviewed source/evidence. No timeout, gate wait, transport or local executor edits. Owner-global duplicate-floor provenance is a separate upstream gap; proposal display and pending owner-decision/persistence remain open."
+    at = "2026-11-14T09:44:07Z"
 # <<< commandem roadmap <<<

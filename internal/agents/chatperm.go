@@ -1052,7 +1052,7 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 	}
 	var out []string
 	for _, r := range eff.Deny {
-		if allowElevated && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+		if r.Source == "floor" && allowElevated && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
 			continue // liftable floor remainder: gate prompts it instead
 		}
 		// A configured `allow` of a LIFTABLE floor command (git push / gh /
@@ -1065,7 +1065,7 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 		// `policy ls/test`), not a shipped-default loosening -- an empty allow
 		// list walls the liftable floor exactly as before. The HARD floor is
 		// never lifted here (that still needs unsafe_allow + floor_mode).
-		if gatePresent && allowSet[r.Entry] && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+		if r.Source == "floor" && gatePresent && allowSet[r.Entry] && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
 			continue
 		}
 		// ONE-TIME OVERRIDES (owner decision 2026-07-26): with overrides armed
@@ -1075,7 +1075,7 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 		// "override". USER-AUTHORED deny entries are deliberately NOT dropped:
 		// the user wrote "never" in policy; a standing rule outranks the
 		// in-the-moment hatch (delete the rule to change your mind).
-		if allowOverride && floorSet[r.Entry] {
+		if r.Source == "floor" && allowOverride && floorSet[r.Entry] {
 			continue
 		}
 		out = append(out, r.Entry)
@@ -1108,9 +1108,9 @@ func policyTierWall(eff policy.Effective, tier AutonomyTier, gatePresent bool) [
 	}
 	// User-authored deny entries (non-floor) + any floor entries the tier
 	// doesn't wall but the policy still denies... under Full the tier walls
-	// nothing, so EVERY policy deny lands here; under Guarded the non-hard
-	// floor remainder reaches the gate by design, so only non-floor user
-	// entries remain in denySet.
+	// nothing, so EVERY policy deny lands here. Under Guarded only the true
+	// default-floor remainder reaches the gate; an explicit restriction must
+	// remain, even when its entry is also a floor name.
 	floorSet := map[string]bool{}
 	for _, e := range policy.DefaultFloor() {
 		floorSet[e] = true
@@ -1119,10 +1119,11 @@ func policyTierWall(eff policy.Effective, tier AutonomyTier, gatePresent bool) [
 		if !denySet[r.Entry] {
 			continue
 		}
-		if tier != AutonomyFull && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
+		if r.Source == "floor" && tier != AutonomyFull && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
 			continue // Guarded: liftable floor prompts at the gate
 		}
 		out = append(out, r.Entry)
+		delete(denySet, r.Entry) // one wall entry even if owner/project rules overlap
 	}
 	if !gatePresent {
 		for _, r := range eff.Ask {
