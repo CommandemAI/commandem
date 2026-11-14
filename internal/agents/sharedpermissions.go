@@ -173,7 +173,7 @@ func (g *permGate) rememberPending(o *pendingOffer, scope string) (ChatEvent, er
 	legacy := o.root == "" || scopedAllowRoute(o.rawPattern, scope) == "alwaysAllow"
 	if legacy {
 		if scope != "session" {
-			return ChatEvent{}, fmt.Errorf("persistent approval temporarily unavailable for this request; choose This session or Allow once")
+			return ChatEvent{}, fmt.Errorf("persistent approval temporarily unavailable for this request; choose Allow for this session or Allow once")
 		}
 		_, hard := MatchFloorTool("Bash", o.rawPattern)
 		g.mu.Lock()
