@@ -481,7 +481,9 @@ final class HomeAllProjectsTests: XCTestCase {
         XCTAssertTrue(reminders.contains("HomeFailureLine"))
         let feed = try source("HomeCommandCenter.swift")
         XCTAssertTrue(feed.contains("markFailed(\"queue\", nr == nil)"))
-        XCTAssertTrue(feed.contains("markFailed(\"usage\", next == nil)"))
+        // Usage now retains prior rows in the shared store; nil is no longer
+        // the read-failure signal. Unsupported/unknown quota is valid data.
+        XCTAssertTrue(feed.contains("markFailed(\"usage\", store.lastError != nil)"))
     }
 
     // MARK: - Standing snapshot cases, rendered from a test run
