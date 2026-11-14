@@ -949,6 +949,11 @@ struct CommandemWindowView: View {
         return .secondary
     }
 
+    private func statusBadgeState(_ p: CommandemProject) -> IconStatusBadgeState {
+        IconStatusBadgeState.project(attention: model.attentionNames.contains(p.name),
+            waiting: p.hasWaitingChat, active: model.activeNames.contains(p.name))
+    }
+
     private func statusBadgeVisible(_ p: CommandemProject) -> Bool {
         model.attentionNames.contains(p.name) || p.hasWaitingChat || model.activeNames.contains(p.name)
     }
@@ -4789,7 +4794,7 @@ struct CommandemWindowView: View {
                             detail: rowDetail(p),
                             dotColor: statusColor(p),
                             statusText: statusText(p),
-                            statusBadgeVisible: statusBadgeVisible(p),
+                            statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
                             terminalLive: TerminalRegistry.shared.isLive(p.name),
                             boardUnread: p.boardUnread ?? 0,
                             avatar: ProjectAvatar(p, size: 28),
@@ -4914,7 +4919,7 @@ struct CommandemWindowView: View {
             SelectableProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
                 statusText: statusText(p),
-                statusBadgeVisible: statusBadgeVisible(p),
+                statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 avatar: ProjectAvatar(p),
@@ -4927,7 +4932,7 @@ struct CommandemWindowView: View {
             ProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
                 statusText: statusText(p),
-                statusBadgeVisible: statusBadgeVisible(p),
+                statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 boardUnread: p.boardUnread ?? 0,
@@ -5643,6 +5648,7 @@ struct CompactProjectRow: View, Equatable {
     let dotColor: Color
     let statusText: String
     var statusBadgeVisible: Bool? = nil
+    var statusBadgeState: IconStatusBadgeState? = nil
     let terminalLive: Bool
     let boardUnread: Int
     let avatar: ProjectAvatar
@@ -5662,7 +5668,7 @@ struct CompactProjectRow: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
-            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.terminalLive == b.terminalLive
+            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.statusBadgeState == b.statusBadgeState && a.terminalLive == b.terminalLive
             && a.boardUnread == b.boardUnread && a.avatar == b.avatar
             && a.accessibilityExtra == b.accessibilityExtra
     }
@@ -5683,7 +5689,8 @@ struct CompactProjectRow: View, Equatable {
             avatar
             if statusBadgeVisible ?? (statusText != "idle") {
                 IconStatusBadge(colour: dotColor,
-                    ground: Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor), iconSide: avatar.size)
+                    ground: Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor), iconSide: avatar.size,
+                    state: statusBadgeState ?? .projectLabel(statusText))
             }
         }
         .overlay(alignment: .topTrailing) {
@@ -5749,6 +5756,7 @@ struct SelectableProjectRow: View, Equatable {
     let dotColor: Color
     let statusText: String?
     var statusBadgeVisible: Bool? = nil
+    var statusBadgeState: IconStatusBadgeState? = nil
     let group: String?
     let terminalLive: Bool
     let avatar: ProjectAvatar?
@@ -5757,7 +5765,7 @@ struct SelectableProjectRow: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
-            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.group == b.group
+            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.statusBadgeState == b.statusBadgeState && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.on == b.on
     }
@@ -5768,7 +5776,7 @@ struct SelectableProjectRow: View, Equatable {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(on ? Color.accentColor : .secondary)
                 ProjectRow(name: name, detail: detail, dotColor: dotColor,
-                           statusText: statusText, statusBadgeVisible: statusBadgeVisible, group: group,
+                           statusText: statusText, statusBadgeVisible: statusBadgeVisible, statusBadgeState: statusBadgeState, group: group,
                            terminalLive: terminalLive, avatar: avatar)
                 Spacer(minLength: 0)
             }
@@ -5867,7 +5875,7 @@ struct ProjectRow: View, Equatable {
     // row's own body never needs to react to selection -- only to its data.
     static func == (a: ProjectRow, b: ProjectRow) -> Bool {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
-            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.group == b.group
+            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.statusBadgeState == b.statusBadgeState && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.boardUnread == b.boardUnread && a.workbenchCount == b.workbenchCount
             && a.workbenchesExpanded == b.workbenchesExpanded
@@ -5882,6 +5890,7 @@ struct ProjectRow: View, Equatable {
     // bucket-derived text so it's correct under color-blind-safe.
     var statusText: String? = nil
     var statusBadgeVisible: Bool? = nil
+    var statusBadgeState: IconStatusBadgeState? = nil
     // Group membership. Surfaced via the project card (or native help on
     // reused rows without a card) and the accessibility label, NOT a visible
     // chip on the row's top line anymore
@@ -6008,7 +6017,8 @@ struct ProjectRow: View, Equatable {
                 .overlay(alignment: .bottomTrailing) {
                     if statusBadgeVisible ?? (statusLabel != "idle") {
                         IconStatusBadge(colour: dotColor,
-                            ground: Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor), iconSide: displayedAvatar.size)
+                            ground: Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor), iconSide: displayedAvatar.size,
+                            state: statusBadgeState ?? .projectLabel(statusLabel))
                     }
                 }
             VStack(alignment: .leading, spacing: 1) {
@@ -6740,7 +6750,13 @@ struct ProjectDetailView: View {
         }, personaDetail: chatTabPersonaDetail,
         label: { id, _ in ChatAgentPrefs.label(agentFor(id)) },
         name: { id in ChatTabCaptionPrefs.name(for: chatNamespace(id)) },
-        roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) })
+        roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) },
+        needsYou: chatTabNeedsYou)
+    }
+
+    private func chatTabNeedsYou(_ id: Int) -> Bool {
+        guard let chat = chatRegistry?.existingChat(project: project.name, key: chatNamespace(id)) else { return false }
+        return chat.pendingConfirm != nil || chat.pendingPlan != nil
     }
 
     /// Tab chip tooltip lines for the tab's Persona: the picked persona and the
