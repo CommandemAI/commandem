@@ -26,7 +26,6 @@ final class ScreenNameGuardTests: XCTestCase {
     static let allowed: [(file: String, literal: String, reason: String)] = [
         ("ProjectTabBar.swift", "Monitor", "historical: retiredTitles saved-order migration keys; stays until the migration is rewritten in B5"),
         ("ProjectNavStrip.swift", "Monitor", "pending: project bar section title, becomes Bridge in B5"),
-        ("ProductLanguage.swift", "Monitor", "pending: workspace title, becomes All signals in B3"),
         ("ProjectOverviewModel.swift", "Monitor", "pending: overview link destination label, becomes Bridge in B5"),
         ("MonitorDialog.swift", "Runs", "pending: Monitor scope button, becomes Run signals in B3"),
         ("UsageTokens.swift", "Runs", "pending: Usage tile label, gains its window in B3"),
@@ -50,8 +49,6 @@ final class ScreenNameGuardTests: XCTestCase {
         ("openWorkPane(.agents)", "palette 'Agent runs' vs toolbar 'Agents': both become Bridge in B3"),
         ("openWorkPane(.runner)", "palette 'Runner control' vs toolbar 'Runner': Runner settings sheet in B3/X1"),
         ("openWorkPane(.branchReview)", "palette 'Review & merge agent branches' vs toolbar 'Review & merge': both become Review in B4"),
-        ("openWorkPane(.brief)", "palette 'Standing directives (brief)' vs toolbar 'Directives': outside the Bridge/Review rename set, owner naming call"),
-        ("openWorkPane(.gitRollup)", "palette 'Git across projects' vs toolbar 'Git rollup': outside the Bridge/Review rename set, owner naming call"),
         ("openMonitor(.projects)", "palette 'Engineering health (Monitor)' vs toolbar 'Health': Project hygiene in B3"),
     ]
 

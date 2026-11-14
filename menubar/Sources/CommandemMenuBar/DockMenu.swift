@@ -61,7 +61,7 @@ extension SnapshotDelegate {
         notifications.image = NSImage(systemSymbolName: "bell", accessibilityDescription: nil)
         menu.addItem(notifications)
 
-        let profiles = NSMenuItem(title: "Profiles", action: nil, keyEquivalent: "")
+        let profiles = NSMenuItem(title: "Accounts", action: nil, keyEquivalent: "")
         profiles.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
         profiles.submenu = profileMenu()
         menu.addItem(profiles)
@@ -112,7 +112,7 @@ extension SnapshotDelegate {
             menu.addItem(providerItem)
         }
         menu.addItem(.separator())
-        let manage = NSMenuItem(title: "Manage Profiles…",
+        let manage = NSMenuItem(title: "Manage accounts…",
                                 action: #selector(manageProfilesFromDock), keyEquivalent: "")
         manage.target = self
         menu.addItem(manage)
@@ -181,8 +181,8 @@ extension SnapshotDelegate {
         guard let values = item.representedObject as? [String], values.count == 2 else { return }
         let provider = values[0]
         let account = values[1]
-        AgentAccountPrefs.setGlobal(account, agent: provider)
-        Self.dockModel?.flash("\(ChatAgentPrefs.label(provider)) now uses \(account)")
+        guard let model = Self.dockModel else { return }
+        ProfileDefaultAccountSwitch.select(provider: provider, account: account, model: model)
     }
 
     @objc private func selectLoadoutFromDock(_ item: NSMenuItem) {

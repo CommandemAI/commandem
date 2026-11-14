@@ -16,6 +16,9 @@ final class WireVocabTests: XCTestCase {
         let chat_modes: [String]
         let chat_privacy_phases: [String]
         let chat_lane_states: [String]
+        let usage_limit_states: [String]
+        let usage_cache_states: [String]
+        let usage_lane_coverage_states: [String]
         let autonomy_tiers: [String]
         let floor_modes: [String]
         let policy_tiers: [String]
@@ -100,6 +103,13 @@ final class WireVocabTests: XCTestCase {
         assertSet("privacy_rule_sources", PrivacyRuleSource.allCases.map(\.rawValue), v.privacy_rule_sources)
         assertSet("privacy_rule_ids", PrivacyRuleID.allCases.map(\.rawValue), v.privacy_rule_ids)
         assertSet("privacy_decision_causes", ChatPrivacyRefusalCause.allCases.map(\.rawValue), v.privacy_decision_causes)
+    }
+
+    func testUsageStateVocabMatchesContract() throws {
+        let v = try loadFixture()
+        assertSet("usage_limit_states", UsageLimitStateVocab.allCases.map(\.rawValue), v.usage_limit_states)
+        assertSet("usage_cache_states", UsageCacheStateVocab.allCases.map(\.rawValue), v.usage_cache_states)
+        assertSet("usage_lane_coverage_states", UsageLaneCoverageVocab.allCases.map(\.rawValue), v.usage_lane_coverage_states)
     }
 
     func testChatPrivacyPhaseVocabMatchesContract() throws {

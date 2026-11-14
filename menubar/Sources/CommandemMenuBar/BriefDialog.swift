@@ -31,7 +31,7 @@ struct BriefEditorView: View {
         VStack(alignment: .leading, spacing: 0) {
             if !inPane {
                 HStack {
-                    Text("Standing Directives").font(.title2).bold()
+                    Text(ProductPaneName.standingDirectives).font(.title2).bold()
                     Spacer()
                     Button("Close") { dismiss() }
                         .keyboardShortcut(.cancelAction)
@@ -169,7 +169,7 @@ struct BriefEditorView: View {
             commandemPath: model.commandemPath, ["brief", "--apply"])
         dryRunOutput = r.combined
         if r.ok {
-            model.flash("Directives applied to all projects")
+            model.flash("\(ProductPaneName.standingDirectives) applied to all projects")
         } else {
             lastError = "brief --apply exited \(r.exitCode)"
         }

@@ -73,7 +73,7 @@ struct DirectivesEditorSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("Standing directives", systemImage: "doc.text.magnifyingglass").font(.headline)
+                Label(ProductPaneName.standingDirectives, systemImage: "doc.text.magnifyingglass").font(.headline)
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }

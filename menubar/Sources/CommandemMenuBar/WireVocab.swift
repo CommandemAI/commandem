@@ -91,6 +91,22 @@ enum ChatLaneStateVocab: String, CaseIterable {
     case awaitingApproval = "awaiting-approval"
 }
 
+/// `usage --fleet` row limit_state. The thresholds live in Go.
+enum UsageLimitStateVocab: String, CaseIterable {
+    case ok, near, at, unknown
+}
+
+/// `usage --fleet --cached` cache_state, per row and for the report.
+enum UsageCacheStateVocab: String, CaseIterable {
+    case fresh, stale, empty
+}
+
+/// Passive account/lane JOIN coverage (`lanes_at_limit_coverage`). Cache age
+/// is a separate domain. Missing/newer raw values map to nil, never available.
+enum UsageLaneCoverageVocab: String, CaseIterable {
+    case available, missing, invalid, partial, stale
+}
+
 enum AutonomyTierVocab: String, CaseIterable {
     case standard, guarded
     case guardedWeb = "guarded-web"

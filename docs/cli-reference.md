@@ -556,6 +556,7 @@ Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report g
 | `--account` | Named Claude or Codex Profile (empty = inherited/default identity). |
 | `--agent` | Usage provider: claude or codex (read-only live account quota). |
 | `--analysis` | Show the weekly claude activity breakdown (from stats-cache.json). |
+| `--cached` | With --fleet: answer from cached account usage only. Starts no provider process and writes nothing; empty and stale caches are labelled. |
 | `--fleet` | Read local subscription windows and observed spend across providers (no probes). |
 | `--json` | Emit machine-readable JSON. |
 | `--refresh` | Harvest exact Claude usage now. Normally spends one minimal headless Haiku turn; older Claude builds may require a second PTY turn. |

@@ -1552,6 +1552,10 @@ final class CommandemChat {
     /// Provider session ids may change during fallback or resume; this id does not.
     var contextOwnerID: String { approvalConversationID }
     private var lastStartArgs: StartArgs? { didSet { updateRelaunchGuardInventory() } }
+    /// The provider and account this chat was last started on; nil before a start.
+    var startedAccount: (agent: String, account: String)? {
+        lastStartArgs.map { ($0.agent, $0.account.isEmpty ? "default" : $0.account) }
+    }
     /// The provider of the last start (nil before any). Read by the registry's persona queue.
     var lastStartedAgent: String? { lastStartArgs?.agent }
     /// From the last hello: the persona slug the process started with, its
@@ -1642,7 +1646,7 @@ final class CommandemChat {
         // checks this child before registration; it is not a liveness claim.
         attachLaneLedger(ChatProcessLedger.bind(
             pid: p.processIdentifier, project: project, agent: agent, preferenceKey: preferenceKey,
-            address: address, initialMetadata: initial,
+            address: address, account: startedAccount?.account, initialMetadata: initial,
             stillCurrent: { [p] in p.isRunning }), ephemeral: ephemeral)
         // ChatLaneLifecycle's OWN tracked transportDir/generation start nil
         // regardless of what `initial` above already wrote -- without this,

@@ -104,7 +104,7 @@ var controlReadFlags = map[string]map[string]bool{
 	"sessions": {"--view": false, "--page": false, "--before": true, "--agent": true, "--account": true, "--all-accounts": false, "--ledger": false, "--session": true, "--limit": true, "-n": true, "--json": false, "--graph": false, "--all": false, "--cached": false, "--dot": false, "--model": true, "--label-queue": false, "--cross-provider": false, "--learning-status": false, "--capture-status": false},
 	"config":   {"--json": false, "--show": true},
 	"stats":    {"--json": false},
-	"usage":    {"--fleet": false, "--refresh-estimate": false, "--agent": true, "--account": true, "--json": false, "--analysis": false},
+	"usage":    {"--fleet": false, "--refresh-estimate": false, "--cached": false, "--agent": true, "--account": true, "--json": false, "--analysis": false},
 	"queue":    {"--json": false, "--swarm": true, "--watch": false, "--receipts": false, "--md": false, "--timeline": false, "--run": true, "--group-by": true, "--period": true},
 	"history":  {"--limit": true, "-n": true, "--json": false},
 	"version":  {"--json": false, "--check": false},

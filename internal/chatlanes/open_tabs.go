@@ -31,6 +31,9 @@ type OpenTab struct {
 	OwnerLstart   string   `json:"owner_lstart"`
 	ObservedAt    string   `json:"observed_at"`
 	Names         []string `json:"names,omitempty"`
+	// Account is the provider account the tab would start on, when the app
+	// reported one. Absent means unknown, not the default account.
+	Account string `json:"account,omitempty"`
 }
 
 type OpenTabsSnapshot struct {
@@ -49,6 +52,7 @@ type openPublisher struct {
 		PreferenceKey string `json:"preference_key"`
 		Agent         string `json:"agent"`
 		ChatStarted   *bool  `json:"chat_started"`
+		Account       string `json:"account"`
 	} `json:"tabs"`
 }
 
@@ -130,6 +134,13 @@ func ReadOpenTabs(directory string, now time.Time) OpenTabsSnapshot {
 			}
 			key := tab.PreferenceKey // The validated key contains its exact project prefix.
 			current := OpenTab{Project: tab.Project, PreferenceKey: tab.PreferenceKey, Agent: tab.Agent, State: OpenTabStateNotStarted, OwnerPID: publisher.OwnerPID, OwnerLstart: publisher.OwnerLstart, ObservedAt: publisher.ObservedAt.UTC().Format(time.RFC3339Nano)}
+			if tab.Account != "" {
+				if openText(tab.Account, 128, false) {
+					current.Account = tab.Account
+				} else {
+					result.Warnings = append(result.Warnings, "invalid_presence_account")
+				}
+			}
 			if _, exists := byIdentity[key]; exists {
 				ambiguous[key] = true
 				result.Warnings = append(result.Warnings, "ambiguous_presence_tab")

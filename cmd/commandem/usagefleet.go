@@ -16,6 +16,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/chatlanes"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -35,6 +36,61 @@ type fleetUsageRow struct {
 	Freshness  *int64   `json:"freshness"`
 	Source     string   `json:"source"`
 	ConsoleURL string   `json:"console_url,omitempty"`
+	// LimitState is the one place the near/at thresholds live, so no shell
+	// re-derives them. A row with no percentage is unknown, never ok.
+	LimitState string `json:"limit_state"`
+	// CacheState is set only by the no-probe read (`--cached`): whether this
+	// account's cached evidence is fresh, stale or absent.
+	CacheState string `json:"cache_state,omitempty"`
+}
+
+// Wire vocabulary pinned in contract/vocab.json (usage_limit_states,
+// usage_cache_states) and asserted on both sides.
+const (
+	fleetLimitOK      = "ok"
+	fleetLimitNear    = "near"
+	fleetLimitAt      = "at"
+	fleetLimitUnknown = "unknown"
+
+	fleetCacheFresh = "fresh"
+	fleetCacheStale = "stale"
+	fleetCacheEmpty = "empty"
+
+	// Passive account/lane JOIN coverage is distinct from quota cache age.
+	// Pinned to usage_lane_coverage_states in contract/vocab.json.
+	fleetLaneCoverageAvailable = chatlanes.SourceAvailable
+	fleetLaneCoverageMissing   = chatlanes.SourceMissing
+	fleetLaneCoverageInvalid   = chatlanes.SourceInvalid
+	fleetLaneCoveragePartial   = "partial"
+	fleetLaneCoverageStale     = "stale"
+
+	fleetLimitNearPct = 90.0
+	fleetLimitAtPct   = 95.0
+	// fleetCacheStaleAfter is when cached account evidence stops being shown as
+	// current. Claude evidence is captured per turn, so an idle account goes
+	// stale; the number is kept and labelled, never dropped.
+	fleetCacheStaleAfter = 15 * time.Minute
+)
+
+func fleetLimitState(r fleetUsageRow) string {
+	switch {
+	case r.UsedPct == nil:
+		return fleetLimitUnknown
+	case *r.UsedPct >= fleetLimitAtPct:
+		return fleetLimitAt
+	case *r.UsedPct >= fleetLimitNearPct:
+		return fleetLimitNear
+	}
+	return fleetLimitOK
+}
+
+// fleetUsageCacheInfo labels a no-probe report as a whole, so an empty or stale
+// cache can never be read as "nothing is in use".
+type fleetUsageCacheInfo struct {
+	State             string `json:"state"`
+	AsOf              string `json:"as_of,omitempty"`
+	StaleAfterSeconds int64  `json:"stale_after_seconds"`
+	Detail            string `json:"detail"`
 }
 
 const (
@@ -70,7 +126,177 @@ type fleetUsageReport struct {
 	ByRole         []roleSpend     `json:"by_role,omitempty"`
 	SchemaVersion  int             `json:"schema_version"`
 	Rows           []fleetUsageRow `json:"rows"`
+	// Cache is present only on the no-probe read (`usage --fleet --cached`).
+	Cache *fleetUsageCacheInfo `json:"cache,omitempty"`
+	// LanesAtLimit is set by the usage verb only: which accounts at their limit
+	// have chats on them. A pointer so "none" is an empty list, not an absent key.
+	LanesAtLimit       *[]fleetLanesAtLimit `json:"lanes_at_limit,omitempty"`
+	LanesAtLimitStatus string               `json:"lanes_at_limit_status,omitempty"`
+	// Source readability above keeps its frozen meaning. Coverage separately
+	// qualifies the freshness/completeness of the passive account/quota JOIN.
+	LanesAtLimitCoverage string `json:"lanes_at_limit_coverage,omitempty"`
 }
+
+// fleetLanesAtLimit answers "which chats sit on an account that cannot act"
+// (the 2026-10-30 silent lane). Tabs counts running chats from the lane ledger
+// plus open tabs that have not started, each once.
+type fleetLanesAtLimit struct {
+	Provider string `json:"provider"`
+	Account  string `json:"account"`
+	Tabs     int    `json:"tabs"`
+}
+
+type fleetChatOnAccount struct{ Provider, Account, Key string }
+
+// foldLanesAtLimit joins chats to the accounts whose rows are at their limit.
+// A chat with no recorded account is unknown and is not counted.
+func foldLanesAtLimit(rows []fleetUsageRow, chats []fleetChatOnAccount) []fleetLanesAtLimit {
+	limited := map[string]bool{}
+	for _, r := range rows {
+		if r.Kind == "subscription" && r.Account != "" && r.LimitState == fleetLimitAt {
+			limited[r.Provider+"\x00"+r.Account] = true
+		}
+	}
+	seen := map[string]map[string]bool{}
+	for _, c := range chats {
+		id := c.Provider + "\x00" + c.Account
+		if c.Account == "" || c.Key == "" || !limited[id] {
+			continue
+		}
+		if seen[id] == nil {
+			seen[id] = map[string]bool{}
+		}
+		seen[id][c.Key] = true
+	}
+	out := []fleetLanesAtLimit{}
+	for id, keys := range seen {
+		provider, account, _ := strings.Cut(id, "\x00")
+		out = append(out, fleetLanesAtLimit{Provider: provider, Account: account, Tabs: len(keys)})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
+		return out[i].Account < out[j].Account
+	})
+	return out
+}
+
+// readFleetChatsOnAccounts reads the two passive chat reports. Neither proves a
+// chat is alive; the count is what the app last recorded.
+func readFleetChatsOnAccounts(now time.Time) ([]fleetChatOnAccount, string) {
+	chats, sourceStatus, _ := readFleetChatsOnAccountsWithCoverage(now)
+	return chats, sourceStatus
+}
+
+// Return source readability separately from JOIN qualification. A readable old
+// ledger remains available even when accounts, mounts, or quota are incomplete.
+func readFleetChatsOnAccountsWithCoverage(now time.Time) ([]fleetChatOnAccount, string, string) {
+	chats := []fleetChatOnAccount{}
+	ledgerPath := support.InspectionPath("chat_processes.json")
+	snapshot, err := chatlanes.Read(ledgerPath)
+	status := snapshot.SourceStatus
+	if err != nil {
+		status = fleetLaneCoverageInvalid
+	}
+	sourceStatus := status
+	if status == fleetLaneCoverageAvailable && len(snapshot.Warnings) > 0 {
+		status = fleetLaneCoveragePartial
+	}
+	if info, e := os.Lstat(ledgerPath); e != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) < 0 || now.Sub(info.ModTime()) > chatlanes.OpenPresenceMaxAge {
+		if status == fleetLaneCoverageAvailable {
+			status = fleetLaneCoverageStale
+		}
+	}
+	for _, lane := range snapshot.Lanes {
+		if lane.Agent == nil || lane.Account == nil || *lane.Agent == "" || *lane.Account == "" {
+			if status == fleetLaneCoverageAvailable {
+				status = fleetLaneCoveragePartial
+			}
+			continue
+		}
+		key := ""
+		switch {
+		case lane.PreferenceKey != nil && *lane.PreferenceKey != "":
+			key = *lane.PreferenceKey
+		case lane.PID != nil:
+			key = fmt.Sprintf("pid:%d", *lane.PID)
+		}
+		if key == "" {
+			if status == fleetLaneCoverageAvailable {
+				status = fleetLaneCoveragePartial
+			}
+			continue
+		}
+		chats = append(chats, fleetChatOnAccount{Provider: *lane.Agent, Account: *lane.Account, Key: key})
+	}
+	openPath := support.InspectionPath("chat_open_tabs")
+	open := chatlanes.ReadOpenTabs(openPath, now)
+	if open.SourceStatus != fleetLaneCoverageAvailable || len(open.Warnings) > 0 {
+		if status == fleetLaneCoverageAvailable {
+			status = fleetLaneCoveragePartial
+		}
+	}
+	if info, e := os.Lstat(openPath); e != nil || !info.IsDir() || now.Sub(info.ModTime()) < 0 || now.Sub(info.ModTime()) > chatlanes.OpenPresenceMaxAge {
+		if status == fleetLaneCoverageAvailable {
+			status = fleetLaneCoverageStale
+		}
+	}
+	for _, tab := range open.Tabs {
+		if tab.Account == "" {
+			if status == fleetLaneCoverageAvailable {
+				status = fleetLaneCoveragePartial
+			}
+			continue
+		}
+		chats = append(chats, fleetChatOnAccount{Provider: tab.Agent, Account: tab.Account, Key: tab.PreferenceKey})
+	}
+	return chats, sourceStatus, status
+}
+
+// Coverage qualifies the JOIN, not the quota threshold. Retain positive records
+// even when another account/source is unknown; no incomplete report proves zero.
+func fleetLanesAtLimitCoverage(rows []fleetUsageRow, chats []fleetChatOnAccount, sourceStatus string, now time.Time) string {
+	if sourceStatus != fleetLaneCoverageAvailable {
+		return sourceStatus
+	}
+	byAccount := map[string][]fleetUsageRow{}
+	for _, r := range rows {
+		if r.Kind == "subscription" {
+			byAccount[r.Provider+"\x00"+r.Account] = append(byAccount[r.Provider+"\x00"+r.Account], r)
+		}
+	}
+	for _, c := range chats {
+		if c.Account == "" || c.Provider == "" || c.Key == "" {
+			return fleetLaneCoveragePartial
+		}
+		quota := byAccount[c.Provider+"\x00"+c.Account]
+		if len(quota) == 0 {
+			return fleetLaneCoveragePartial
+		}
+		for _, r := range quota {
+			if r.UsedPct == nil || r.LimitState == fleetLimitUnknown || r.CacheState == fleetCacheEmpty || r.CacheState == fleetCacheStale {
+				return fleetLaneCoveragePartial
+			}
+			known := false
+			if r.Freshness != nil && *r.Freshness >= 0 && *r.Freshness <= int64(fleetCacheStaleAfter/time.Second) {
+				known = true
+			}
+			if r.AsOf != "" {
+				at, e := time.Parse(time.RFC3339, r.AsOf)
+				if e != nil || now.Sub(at) < 0 || now.Sub(at) > fleetCacheStaleAfter {
+					return fleetLaneCoveragePartial
+				}
+				known = true
+			}
+			if !known {
+				return fleetLaneCoveragePartial
+			}
+		}
+	}
+	return fleetLaneCoverageAvailable
+}
+
 type fleetUsageInputs struct {
 	Now             time.Time
 	ClaudeAccounts  []fleetClaudeAccount
@@ -170,6 +396,14 @@ func foldCodexAccountUsage(account fleetCodexAccount, now time.Time) []fleetUsag
 }
 
 func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
+	rows := foldFleetUsageRows(in)
+	for i := range rows {
+		rows[i].LimitState = fleetLimitState(rows[i])
+	}
+	return rows
+}
+
+func foldFleetUsageRows(in fleetUsageInputs) []fleetUsageRow {
 	rows := []fleetUsageRow{}
 	claudeAccounts := in.ClaudeAccounts
 	if len(claudeAccounts) == 0 {
@@ -431,7 +665,21 @@ func readFleetUsageCached(now time.Time) fleetUsageReport {
 	return readFleetUsageMode(context.Background(), now, true)
 }
 
+// readFleetUsageNoProbe answers from caches alone: the per-account Claude usage
+// cache, the last Codex quota snapshot a probing run saved, and the estimate
+// cache. It starts no provider process, runs no setup inventory and writes
+// nothing, so the app can call it on a timer (measured 18.9 s for the probing
+// read under load, 2026-11-04). Every account row says whether its evidence is
+// fresh, stale or absent.
+func readFleetUsageNoProbe(now time.Time) fleetUsageReport {
+	return readFleetUsageWith(context.Background(), now, true, true)
+}
+
 func readFleetUsageMode(ctx context.Context, now time.Time, cacheOnly bool) fleetUsageReport {
+	return readFleetUsageWith(ctx, now, cacheOnly, false)
+}
+
+func readFleetUsageWith(ctx context.Context, now time.Time, cacheOnly, noProbe bool) fleetUsageReport {
 	receipts, err := agents.RecentReceiptsStrict(0)
 	claudeProfiles := fleetProfiles("claude")
 	claudeAccounts := make([]fleetClaudeAccount, 0, len(claudeProfiles))
@@ -442,13 +690,23 @@ func readFleetUsageMode(ctx context.Context, now time.Time, cacheOnly bool) flee
 			Shape: agents.LoadWindowShape(profile.Name, now),
 		})
 	}
-	codexAccounts := readCodexFleetAccounts(ctx, fleetProfiles("codex"))
+	var codexAccounts []fleetCodexAccount
+	if noProbe {
+		codexAccounts = loadFleetCodexSnapshot(fleetProfiles("codex"))
+	} else {
+		codexAccounts = readCodexFleetAccounts(ctx, fleetProfiles("codex"))
+		saveFleetCodexSnapshot(codexAccounts, now)
+	}
 	geminiProfiles := fleetProfiles("gemini")
 	geminiAccounts := make([]fleetGeminiAccount, 0, len(geminiProfiles))
 	for _, profile := range geminiProfiles {
 		source := "profile configured; authentication not validated"
 		if profile.Name == agentaccount.DefaultName {
-			if canary := cliCanary("gemini"); canary != "" {
+			// The canary runs the setup inventory, which can start a process;
+			// the no-probe read keeps to the recorded observations.
+			if noProbe {
+				source = "credentials not checked on a cached read"
+			} else if canary := cliCanary("gemini"); canary != "" {
 				source = canary
 			} else {
 				source = "credentials configured (not validated)"
@@ -463,7 +721,150 @@ func readFleetUsageMode(ctx context.Context, now time.Time, cacheOnly bool) flee
 	in.OpenAIAPIKey = os.Getenv("OPENAI_API_KEY") != ""
 	demotions, escalations := agents.RoleRoutingCounts(now, "")
 	delegatedEdits := agents.DelegatedEdits(now)
-	return fleetUsageReport{Demotions: demotions, Escalations: escalations, SchemaVersion: 1, Rows: foldFleetUsage(in), ByRole: foldRoleSpend(receipts, now), DelegatedEdits: &delegatedEdits}
+	report := fleetUsageReport{Demotions: demotions, Escalations: escalations, SchemaVersion: 1, Rows: foldFleetUsage(in), ByRole: foldRoleSpend(receipts, now), DelegatedEdits: &delegatedEdits}
+	if noProbe {
+		report.Cache = labelFleetCache(report.Rows, claudeAccounts, codexAccounts, now)
+	}
+	return report
+}
+
+// labelFleetCache stamps each Claude and Codex subscription row with the state
+// of the evidence behind it and returns the label for the report as a whole:
+// empty when no account has cached evidence, stale when the newest evidence is
+// older than fleetCacheStaleAfter, fresh otherwise.
+func labelFleetCache(rows []fleetUsageRow, claude []fleetClaudeAccount, codex []fleetCodexAccount, now time.Time) *fleetUsageCacheInfo {
+	observed := map[string]time.Time{}
+	present := map[string]bool{}
+	for _, a := range claude {
+		if a.Usage != nil {
+			present["claude/"+a.Name], observed["claude/"+a.Name] = true, a.Written
+		}
+	}
+	for _, a := range codex {
+		if a.Report != nil {
+			present["codex/"+a.Name], observed["codex/"+a.Name] = true, a.Report.CheckedAt
+		}
+	}
+	state := func(at time.Time) string {
+		if at.IsZero() || now.Sub(at) > fleetCacheStaleAfter {
+			return fleetCacheStale
+		}
+		return fleetCacheFresh
+	}
+	for i := range rows {
+		r := &rows[i]
+		if r.Kind != "subscription" || (r.Provider != "claude" && r.Provider != "codex") || r.Evidence == fleetEvidenceNotApplicable {
+			continue
+		}
+		key := r.Provider + "/" + r.Account
+		if !present[key] {
+			r.CacheState = fleetCacheEmpty
+			continue
+		}
+		r.CacheState = state(observed[key])
+		r.Source += "; cached read, no new probe"
+	}
+	info := &fleetUsageCacheInfo{State: fleetCacheEmpty, StaleAfterSeconds: int64(fleetCacheStaleAfter / time.Second),
+		Detail: "no account usage is cached yet; a chat turn or `commandem usage --fleet` fills it"}
+	var newest time.Time
+	for _, at := range observed {
+		if at.After(newest) {
+			newest = at
+		}
+	}
+	if len(present) > 0 {
+		info.State, info.AsOf = state(newest), fleetStamp(newest)
+		info.Detail = "cached account usage; no provider was probed"
+		if info.State == fleetCacheStale {
+			info.Detail = "cached account usage is older than 15 minutes; a chat turn or `commandem usage --fleet` refreshes it"
+		}
+	}
+	return info
+}
+
+// The Codex quota is a live RPC with no cache of its own, so a probing fleet
+// read saves what it saw and the no-probe read serves that back with its
+// original check time. A failed probe keeps the account's last good report:
+// the row then reads as stale by age instead of losing its number.
+const fleetCodexSnapshotVersion = 1
+
+type fleetCodexSnapshot struct {
+	SchemaVersion int                         `json:"schema_version"`
+	WrittenAt     time.Time                   `json:"written_at"`
+	Accounts      []fleetCodexSnapshotAccount `json:"accounts"`
+}
+
+type fleetCodexSnapshotAccount struct {
+	Name   string                   `json:"name"`
+	Report *agents.CodexQuotaReport `json:"report,omitempty"`
+}
+
+func fleetCodexSnapshotPath() string { return support.Path("usage_fleet_codex.json") }
+
+// readFleetCodexSnapshot returns ok=false when the file must not be rewritten:
+// it is stamped by a newer schema than this binary knows.
+func readFleetCodexSnapshot() (snapshot fleetCodexSnapshot, ok bool) {
+	b, err := os.ReadFile(fleetCodexSnapshotPath())
+	if err != nil {
+		return fleetCodexSnapshot{}, true
+	}
+	if json.Unmarshal(b, &snapshot) != nil {
+		// A cache this verb fully regenerates: keep the bytes aside, read empty.
+		_, _ = store.QuarantineCorrupt(fleetCodexSnapshotPath())
+		return fleetCodexSnapshot{}, true
+	}
+	if snapshot.SchemaVersion > fleetCodexSnapshotVersion {
+		return fleetCodexSnapshot{}, false
+	}
+	return snapshot, true
+}
+
+func saveFleetCodexSnapshot(accounts []fleetCodexAccount, now time.Time) {
+	previous, writable := readFleetCodexSnapshot()
+	if !writable {
+		return
+	}
+	last := map[string]*agents.CodexQuotaReport{}
+	for _, a := range previous.Accounts {
+		last[a.Name] = a.Report
+	}
+	next := fleetCodexSnapshot{SchemaVersion: fleetCodexSnapshotVersion, WrittenAt: now.UTC(), Accounts: []fleetCodexSnapshotAccount{}}
+	for _, a := range accounts {
+		report := a.Report
+		if report == nil {
+			report = last[a.Name]
+		}
+		if report != nil {
+			next.Accounts = append(next.Accounts, fleetCodexSnapshotAccount{Name: a.Name, Report: report})
+		}
+	}
+	if len(next.Accounts) == 0 && len(previous.Accounts) == 0 {
+		return
+	}
+	if b, err := json.Marshal(next); err == nil {
+		_ = store.WriteAtomic(fleetCodexSnapshotPath(), b, 0o600)
+	}
+}
+
+func loadFleetCodexSnapshot(profiles []agentaccount.Profile) []fleetCodexAccount {
+	// The no-probe read never writes, so a corrupt file is only read as empty
+	// here; the next probing run quarantines it.
+	var snapshot fleetCodexSnapshot
+	if b, err := os.ReadFile(fleetCodexSnapshotPath()); err == nil {
+		if json.Unmarshal(b, &snapshot) != nil {
+			snapshot = fleetCodexSnapshot{}
+		}
+	}
+	saved := map[string]*agents.CodexQuotaReport{}
+	for _, a := range snapshot.Accounts {
+		saved[a.Name] = a.Report
+	}
+	rows := make([]fleetCodexAccount, len(profiles))
+	for i, profile := range profiles {
+		rows[i] = fleetCodexAccount{Name: profile.Name, Report: saved[profile.Name],
+			Source: "no cached Codex quota; `commandem usage --fleet` refreshes it"}
+	}
+	return rows
 }
 
 // fleetTokenEstimate is the 7-day list-price estimate from every project's
@@ -535,6 +936,9 @@ func fleetTokenEstimateMode(now time.Time, cacheOnly bool) (*float64, time.Time,
 	return &v, now, ""
 }
 func printFleetUsage(rep fleetUsageReport, now time.Time) {
+	if rep.Cache != nil {
+		fmt.Printf("cache %s: %s\n", rep.Cache.State, rep.Cache.Detail)
+	}
 	for _, r := range rep.ByRole {
 		fmt.Printf("role=%s 7d $%.2f (reported receipts)\n", r.Role, r.CostUSD)
 	}

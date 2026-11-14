@@ -57,6 +57,10 @@ type Entry struct {
 	State         string  `json:"state"`
 	LastTurnEnd   *string `json:"last_turn_end"`
 	Preview       *string `json:"preview"`
+	// Account is the provider account the chat was started on, as the app
+	// recorded it. A ledger written before the field existed leaves it null:
+	// unknown is never read as the default account.
+	Account *string `json:"account"`
 	// Names is projected by the CLI from its separate trusted name registry.
 	// Read never accepts an input ledger's names field as authority.
 	Names []string `json:"names,omitempty"`
@@ -187,6 +191,11 @@ func Read(path string) (Snapshot, error) {
 				result.warn(index, "preview", "truncated")
 			}
 			entry.Preview = &value
+		}
+		entry.Account = result.text(fields, index, "account")
+		if entry.Account != nil && !openText(*entry.Account, 128, false) {
+			result.warn(index, "account", "invalid_value")
+			entry.Account = nil
 		}
 		result.Lanes = append(result.Lanes, entry)
 	}

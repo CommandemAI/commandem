@@ -27575,6 +27575,29 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   issue = 0
 
 [[mission]]
+  id = "m-ab7edf12"
+  title = "Profile menu: sidebar footer with accounts and usage"
+  status = "now"
+  note = "Trigger: owner decision 2026-11-13 (sidebar footer, native menu). Evidence: design-review 21: the footer avatar is a one-action button; no account switcher shows usage; lane JSON has no account; usage --fleet measured 18.9 s so no menu may call it. Change: G1 cached usage verb with limit_state, G2 account on lanes plus lanes_at_limit, S1 shared usage store, S2 footer row and native menu, S3 update and posture rows, S4 at-limit row, S5 vocabulary, S6 editor accessibility."
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-11-13 claude-5: all slices committed on agent/claude-5, not landed. G1 691409bc0, G2 e76813a75 plus writers ad055eb40, S1 d9db0a865, S2 e4168dc37, S3 3970aedda, S4 ad4efd78f, S6 6c34d227b, S5 next commit. Known by: Go unit and e2e tests (cached verb 12 ms e2e, 0.02 to 0.04 s on real data), 333 focused Swift tests green on the final tree. Owed before calling it done: make soak (new 60 s usage read), make live-snapshots of the window, opening the menu in a running app, the full swift-test-batch at merge."
+    at = "2026-11-13T14:15:12Z"
+
+  [[mission.comment]]
+    text = "Private NO-GO corrections: all three default-account actions now preserve started, unstarted and restored tabs through one authority, with quiet disclosure and Undo. Reproduced fresh-private persistence and heartbeat account-loss before fixing them; memory-only pin incarnation is separate from unchanged strict startup authority. Stale/incomplete usage retains positive evidence but never presents an exact limit count; failures retain percentages with age, and the join coverage has a canonical additive Go/Swift domain. Provider sign-in preserves its provider. The More row crowding predates this branch (d1a530e75, August 25, already on main); two-row layout now captures complete More/heading/Done in both themes. Final 86 native methods passed with no failures/skips; both actual 380x361 captures inspected, stable pre/post geometry inside the original 1.5-second deadline. Scoped Go and e2e passed 15 methods/31 subcases; vet and internal/contract passed. Prior fixture/compiler/geometry negatives retained. No assembled menu, install, App relaunch or push; full merge qualification remains separate."
+    at = "2026-11-13T21:29:36Z"
+
+  [[mission.comment]]
+    text = "Compatibility follow-up before integration: the first private checkpoint reused lanes_at_limit_status for join qualification, changing its frozen ledger-readability meaning; the original available assertion also exposed this. New Go and Swift controls reproduced that mismatch. Restore legacy status unchanged and add optional lanes_at_limit_coverage; Swift reads only the new coverage, treating old/future/missing values conservatively and retaining positive limits. Final follow-up matching passed 88 native methods and 17 Go/e2e methods with 37 subcases, no failures or skips; vet passed. Fresh editor captures are byte-identical to the inspected light/dark pair. Different independent reviewer GO covers this narrow repair; full assembled-source qualification remains coordinator-owned. Earlier negative results and superseded GO are retained."
+    at = "2026-11-13T22:04:11Z"
+
+  [[mission.comment]]
+    text = "Batch 23 receiving merge preserves all privacy and usage wire fields and the frozen lanes-at-limit source status, with separate additive coverage. CLI build, three scoped Go packages and focused CLI/e2e checks passed. The first package caller named nonexistent internal/usage and stopped; the corrected caller passed. Combined native receiving run saw 364 methods with one hardcoded Claude copy guard failure in ProfileUsageText; routing its labels through ChatAgentPrefs.label made the unchanged 364-method cohort pass with no skips. Privacy owner cache fix, authorship send paths and relaunch inventory remain intact. Full native, mandatory snapshot, Release and assembled-window qualification remain pending; no install, push or media adoption."
+    at = "2026-11-14T02:57:14Z"
+
+[[mission]]
   id = "m-143dba97"
   title = "Beta: build from a curated export on a second Mac"
   status = "next"

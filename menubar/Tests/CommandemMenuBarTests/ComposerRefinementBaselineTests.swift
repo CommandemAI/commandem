@@ -119,7 +119,7 @@ final class ComposerRefinementBaselineTests: XCTestCase {
             XCTAssertTrue(rows.contains { $0.title == "fixture-profile" && $0.state == .on },
                 "positive control: the seeded nondefault Profile must actually reach the native menu")
             XCTAssertEqual(buttons.filter {
-                $0.accessibilityLabel()?.hasPrefix("Agent Profile ") == true
+                $0.accessibilityLabel()?.hasPrefix("Agent account ") == true
             }.count, 0, "the same Profile must not need a second visible selector")
         }
     }
