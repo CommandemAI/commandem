@@ -27291,6 +27291,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-11-13: a capture fidelity test used an unscoped pkill marker and could signal another lane. Replaced it with a per-test random token without changing product, assertions or timing; prior 20+20 overlay runs passed but do not refute the race. New barrier-held, hidden-reopen and index-only ABA controls each reproduced survivor-only paths entering the tip, with a healthy pass and natural owned-helper closure. Those intentionally red instruments remain private; known-limitations now names the open batch-20 race. Owner chose no detectors or availability change: push the rg leak fix now, then implement a protected producer result after mechanism review."
     at = "2026-11-13T22:58:34Z"
 
+
 [[mission]]
   id = "m-70dde325"
   title = "Minimal journal: bounded facts and acknowledgment projections"
@@ -27627,3 +27628,17 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Batch 22 safe-capture preparation found LiveSnapshot.captureGroupMenu at lines 1615-1626 uses a global screen rectangle (optionOnScreenOnly, kCGNullWindowID), reached by the generic route near 2781; it can include another app. The generic launcher was never run and is rejected. Future fix: capture only verified owned window IDs; exact observational CLI argv admission; require the exact nonempty compositor PNG inventory and dimensions; verify actual launch preference typing. Operation-only route was not launched: the current 294858992-byte debug app exceeds the unchanged 268435456-byte admission cap. Do not relax image checks or permissions. Live snapshots and assembled chat/Plan verification are NOT complete for batch 22; coordinator will inspect after relaunch through the app own-window capture. This Mission records a harness defect, not a product fix or successful capture."
   issue = 0
 # <<< commandem roadmap <<<
+
+[[mission]]
+  id = "m-a451eed8"
+  title = "Protected Git capture producer: restore external filters without mutable-result trust"
+  status = "next"
+  note = "Owner decision 2026-11-14: after the immediate no-child capture denial, build a pinned upstream Git with a small reviewed producer patch. Result descriptor becomes CLOEXEC before helpers; only the primary producer publishes the final in-memory index into the owner channel. Later phases consume phase-private data with exact imported-tree validation. Missing, mismatched or failed producer self-check retains denial behavior, never the vulnerable fallback. Before wiring, coordinator reviews the patch; one real-path sample plus early-CLOEXEC harmful control precedes full three-barrier and unchanged 80-row differential gates, with filter rows restored. Ship corresponding modified source/notices and reproducible pinned recipe; no runtime fetch. Dependency cost/mechanism reports retained. Not implemented or qualified yet."
+  issue = 0
+
+[[mission]]
+  id = "m-f9b71b9b"
+  title = "Run capture trust hardening: deny helpers and narrow reads"
+  status = "now"
+  note = "Owner decision 2026-11-14: immediately deny child creation in every confined capture phase, with named external-filter and nested-Git refusal, retained work and no fallback. Trigger: a planted clean filter could leave a scratch-index writer. Evidence: native fork/vfork/spawn/spawnp/alternate-exec controls and actual required-filter execution seen RED; no-child policy GREEN with initial/same-PID trusted executable and ordinary capture healthy. Survivor regression passed 40/40. Initial unchanged differential retained as FAIL71 original outcomes plus9 named helper refusals; exact nine-shape temporary policy ledger now passes all80 with original success assertions. Capture42 plus100 subcases, sandbox12 plus8, worktree37 and9 real caller controls pass; executable-admission bypass RED6 unsafe forms then restored GREEN. Full build and vet passed. Normal commit and land remain pending. Next unit narrows reads; the protected producer has separate Mission m-a451eed8 and stays unbuilt/unwired pending admission/isolation requirements."
+  issue = 0

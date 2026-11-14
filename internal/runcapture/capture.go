@@ -4,9 +4,11 @@
 // owner's repository as checked DATA by a trusted step that never opens the
 // run's directory.
 //
-// Whatever executes while the tree is read (a nested repository's clean filter
-// or fsmonitor, the tree's attributes) executes inside the deny-default
-// profile and can only shape the bytes it emits. The trusted side runs git
+// Every confined Git phase denies child creation and permits exec only into
+// its canonical trusted Git binary. This admits sandbox-exec's initial handoff
+// and same-PID re-exec into that same binary, not arbitrary helpers. A required
+// clean filter or nested helper that needs another process refuses capture;
+// there is no unconfined retry or unfiltered-data fallback. The trusted side runs git
 // only in the anchored primary common dir, with an absolute git binary and
 // hooks off, imports with index-pack --strict into a quarantine, validates the
 // claimed tree, creates the capture commit ITSELF and moves the run branch with
@@ -30,7 +32,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/gitbin"
 	"github.com/Scarcrux/commandem/internal/sandbox"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -42,6 +43,9 @@ var (
 	ErrRefMoved = errors.New("the run branch moved or is not a plain ref")
 	// ErrInvalidCapture: the claimed data failed validation. Nothing was imported.
 	ErrInvalidCapture = errors.New("the captured data failed validation")
+	// ErrCaptureNeedsChildProcess names an evidenced child/executable request
+	// under the no-children capture policy. Its refusals also wrap ErrInvalidCapture.
+	ErrCaptureNeedsChildProcess = errors.New("capture requires a child process or another executable")
 )
 
 // Input describes one capture. Everything but TreeDir comes from the run record.
@@ -100,7 +104,7 @@ type Result struct {
 // wrapCapture is the confinement step, a variable so a test can run the
 // unconfined control arm (and prove the suite goes red without confinement).
 var wrapCapture = func(name string, args []string, scratch string, deny []string) (string, []string, bool) {
-	return sandbox.WrapCaptureDenying(name, args, scratch, deny...)
+	return sandbox.WrapCaptureNoChildrenDenying(name, args, scratch, deny...)
 }
 
 // WrapFunc is the shape of the confinement step.
@@ -155,6 +159,12 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 		return Result{}, err
 	}
 	tg, err := newTrusted(in.Primary)
+	if err != nil {
+		return Result{}, err
+	}
+	// Qualify once before any capture Git runs. Both trusted operations and
+	// every confined phase use this same canonical native executable.
+	tg.bin, err = captureExecutable(tg.bin, in)
 	if err != nil {
 		return Result{}, err
 	}
@@ -264,8 +274,9 @@ func Capture(ctx context.Context, in Input) (Result, error) {
 }
 
 // confinedResult is what the confined sequence hands back. snap is the index
-// the trusted side copied out the moment the add step exited (see
-// verifySnapshot): nothing a surviving process does later can change it.
+// the trusted side copied after add exited (see verifySnapshot). It establishes
+// consistency with that protected copy, not atomic provenance at add-exit; an
+// independently granted same-scratch writer remains outside the no-child rule.
 type confinedResult struct {
 	tree, pack, snap string
 	oc               *ownerConfig
@@ -277,10 +288,7 @@ type confinedResult struct {
 
 // confinedCapture runs the capture sequence under the deny-default profile.
 func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (res confinedResult, err error) {
-	bin, err := gitbin.Path()
-	if err != nil {
-		return res, err
-	}
+	bin := tg.bin // canonical native executable already qualified by Capture
 	// The trusted side authors the capture gitdir: no agent config in it, only
 	// what it reads from the OWNER's repository and global config.
 	gitdir := filepath.Join(S, "git")
@@ -342,17 +350,25 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		if err == nil {
 			pgid := cmd.Process.Pid
 			err = cmd.Wait()
-			// Kills what stayed in the step's process group. A process that
-			// started its own session (setsid) is NOT reached; that is why the
-			// result is verified against an index snapshot taken at add-exit
-			// instead of trusting that nothing survives.
+			// Retain group cleanup as a backstop. Child creation is denied
+			// by the profile; group signalling alone would not close a
+			// detached child or an independently granted scratch writer.
 			_ = syscall.Kill(-pgid, syscall.SIGKILL)
 		}
 		lastStderr = errb.String()
 		if stepCtx.Err() == context.DeadlineExceeded {
 			return errb.String(), fmt.Errorf("%w: git %s timed out after %v", ErrInvalidCapture, args[0], in.StepTimeout)
 		}
+		// Inspect even successful stderr: an optional helper may otherwise
+		// hide its failed child request behind an in-process fallback. Such
+		// availability exceptions require separate proof, not a silent retry.
+		if refusal := captureProcessRefusal(args[0], lastStderr, err != nil); refusal != nil {
+			return errb.String(), refusal
+		}
 		if err != nil {
+			if cmd.Process == nil || strings.HasPrefix(strings.TrimSpace(lastStderr), "sandbox-exec:") {
+				return errb.String(), fmt.Errorf("%w: selected Git executable %q could not start confined git %s; capture refused and worktree kept (%s)", ErrInvalidCapture, bin, args[0], shortMsg(err.Error(), 120))
+			}
 			msg := strings.TrimSpace(errb.String())
 			if len(msg) > 400 {
 				msg = msg[:400]
@@ -393,7 +409,7 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	// --unmerged: stages 1-3 make a plain refresh exit 1; that is not a read failure.
 	if _, rerr := cg(nil, nil, "update-index", "-q", "--unmerged", "--refresh"); rerr != nil {
 		if errors.Is(rerr, ErrInvalidCapture) {
-			return res, rerr // a timeout
+			return res, rerr // timeout or named no-child/filter refusal
 		}
 		return res, fmt.Errorf("%w: git cannot read the run worktree's index (%s), so the capture is refused and the worktree kept; your own git add -A would fail there too", ErrInvalidCapture, shortMsg(rerr.Error(), 240))
 	}
@@ -402,9 +418,10 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	if aerr != nil && errors.Is(aerr, ErrInvalidCapture) {
 		return res, aerr
 	}
-	// The index as add left it, copied by the trusted side. Everything the tip
-	// becomes is checked against THIS file, not against what a process that
-	// outlived the step may have done to the live index afterwards.
+	// Copy the index after add. The claimed tree is checked against this
+	// protected copy, not against later changes to the live scratch index.
+	// This consistency check cannot prove absence of an independently granted
+	// writer before the copy; denying Git children closes that narrower cause.
 	snap, snapGit, err := snapshotAll(ctx, S, O)
 	if err != nil {
 		return res, err
@@ -580,10 +597,9 @@ func (c *capWriter) Write(b []byte) (int, error) {
 	return n, err
 }
 
-// confinedEnv is the MINIMAL environment of the confined step: PATH (git-lfs
-// lives next to git), a HOME inside the scratch dir (so no ~/.gitconfig or
-// ~/.netrc of the owner is read; the trusted side authors the one LFS filter
-// config the capture needs), LANG, TMPDIR and the few GIT_ variables Commandem
+// confinedEnv is the MINIMAL environment of the confined step: PATH, a HOME
+// inside scratch (so no ~/.gitconfig or ~/.netrc of the owner is read), LANG,
+// TMPDIR and the few GIT_ variables Commandem
 // sets. Never the parent's environment: an API key in it must not reach code the
 // run planted.
 func confinedEnv(S, treeDir, gitdir string) []string {
@@ -623,10 +639,9 @@ func cleanPATH() string {
 }
 
 // credentialPaths are locations the confined step must not read. This is a
-// DENY LIST: the opposite of an allowlist, so anything not named here (a path
-// the list's author did not think of) stays readable, and a hostile run can
-// place such a file's content into its branch through a filter's output. It is
-// why a run branch is reviewed before pushing (docs/known-limitations.md).
+// DENY LIST, not a read allowlist: any path not named here stays readable to
+// the confined Git process. Denying child creation does not close that separate
+// read-authority scope. Run branches still require review before pushing.
 func credentialPaths() []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
