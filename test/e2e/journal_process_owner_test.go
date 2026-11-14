@@ -283,7 +283,7 @@ func journalOwnedFakeMain() int {
 		if !filepath.IsAbs(ready) {
 			return 125
 		}
-		if err := os.WriteFile(ready, []byte(strconv.Itoa(os.Getpid())), 0600); err != nil {
+		if err := journalProcessJSON(ready, os.Getpid()); err != nil {
 			return 125
 		}
 		select {} // only the bounded owner or this helper's own timer can end it
@@ -355,7 +355,8 @@ func TestJournalE2ESupervisorReapsBlockedChildAfterOuterParentDeath(t *testing.T
 			}
 		}
 	}
-	readyPID, readyErr := strconv.Atoi(string(waitFile(ready))) // proves actual blocked-child delivery
+	var readyPID int
+	readyErr := json.Unmarshal(waitFile(ready), &readyPID) // proves actual blocked-child delivery
 	if readyErr != nil || readyPID <= 0 {
 		t.Fatalf("owned blocked child did not identify itself: pid=%d err=%v", readyPID, readyErr)
 	}
