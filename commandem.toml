@@ -27609,6 +27609,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Batch 23 receiving merge preserves all privacy and usage wire fields and the frozen lanes-at-limit source status, with separate additive coverage. CLI build, three scoped Go packages and focused CLI/e2e checks passed. The first package caller named nonexistent internal/usage and stopped; the corrected caller passed. Combined native receiving run saw 364 methods with one hardcoded Claude copy guard failure in ProfileUsageText; routing its labels through ChatAgentPrefs.label made the unchanged 364-method cohort pass with no skips. Privacy owner cache fix, authorship send paths and relaunch inventory remain intact. Full native, mandatory snapshot, Release and assembled-window qualification remain pending; no install, push or media adoption."
     at = "2026-11-14T02:57:14Z"
 
+  [[mission.comment]]
+    text = "Batch 23 full gate found the Home failed-read source guard still required the former direct-fetch nil spelling. Shared AccountUsageStore now preserves cached rows and uses lastError for actual transport/decode failures; unsupported or unreported quota remains successful typed data. The exact new producer expression is pinned, with one actual fetch/decode/classification opposite and existing retained-row failure tests. The combined recovery/profile/source-guard cohort passed all 103 methods, no skips. This test-only correction does not alter cached Home percentage presentation; the separately reported stale-value qualification concern still needs its own mounted receiving control."
+    at = "2026-11-14T06:14:59Z"
+
 [[mission]]
   id = "m-143dba97"
   title = "Beta: build from a curated export on a second Mac"
@@ -27756,4 +27760,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Denial commit d07dfc26f passed normal hooks and fast-forwarded main with verified normal CLI delivery; no App relaunch. The ordinary full-Go pre-push refused with exactly two additional legacy ask/approve tests still requiring old not-captured wording. Both actual paths correctly returned code one, Failed state, named diff-files/status refusal and retained work; original failed hook and unpushed origin are preserved. Test-only follow-up accepts only the exact no-child refusal or original inspected failure, verifies kept nested/top-level bytes and no merge, and preserves Failed/no-false-no-changes assertions. No product behavior, permission or hook was changed. Matching checks and a fresh-tree normal push are required before completion."
     at = "2026-11-14T03:14:39Z"
+
+[[mission]]
+  id = "m-bd04e4a5"
+  title = "Qualify stale quota labeling in Home after retained-cache read failures"
+  status = "next"
+  note = "Trigger: batch 23 attribution found HomeQuotaState reports retained finite quota percentages without reading cache_state or the current error once rows exist. Shared store correctly marks failures and ages retained rows; this is a possible presentation qualifier gap, not a failed producer or a reason to mark valid unknown quota as an error. First reproduce in a mounted Home fixture with prior positive data then a read/warm failure, plus a successful unreported/not-applicable opposite. Grade any global failure line before choosing a UI fix. No product fix or runtime reproduction is claimed; queued follow-up, does not join batch 23."
+  issue = 0
 # <<< commandem roadmap <<<
