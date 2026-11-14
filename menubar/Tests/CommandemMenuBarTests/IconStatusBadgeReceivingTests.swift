@@ -73,7 +73,7 @@ final class IconStatusBadgeReceivingTests: XCTestCase {
                 XCTAssertEqual(layer.ringWidthForTesting / icon.width, 1.5 / 28, accuracy: 0.001)
                 if let fill = layer.fillColorForTesting,
                    let actualColour = NSColor(cgColor: fill)?.usingColorSpace(.sRGB),
-                   let expectedColour = NSColor.systemBlue.usingColorSpace(.sRGB) {
+                   let expectedColour = NativeIconStatusColours.resolve(style: .standard, theme: ThemeStore.current, dark: false).ink(.working).usingColorSpace(.sRGB) {
                     XCTAssertEqual(actualColour.redComponent, expectedColour.redComponent, accuracy: 0.0001)
                     XCTAssertEqual(actualColour.greenComponent, expectedColour.greenComponent, accuracy: 0.0001)
                     XCTAssertEqual(actualColour.blueComponent, expectedColour.blueComponent, accuracy: 0.0001)

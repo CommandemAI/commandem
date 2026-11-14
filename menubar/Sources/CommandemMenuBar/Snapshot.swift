@@ -2280,6 +2280,9 @@ enum Snapshot {
     static func renderAll(into dir: String) {
         renderBadgeIconSamples(into: dir)
 #if DEBUG
+        renderNativeStatusSamples(into: dir)
+#endif
+#if DEBUG
         renderGuidedCreatedDestination(into: dir)
 #endif
         renderComposerRedesignSamples(into: dir)
