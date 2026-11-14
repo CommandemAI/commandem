@@ -81,6 +81,7 @@ private struct BadgeProjectRowsSnapshot: View {
         Input(name: "Build", attention: false, waiting: false, active: true, unread: 0),
         Input(name: "Approve", attention: true, waiting: false, active: true, unread: 0),
         Input(name: "Fix check", attention: true, waiting: false, active: false, unread: 0),
+        Input(name: "Waiting", attention: false, waiting: true, active: false, unread: 0),
         Input(name: "Read note", attention: false, waiting: false, active: false, unread: 3),
         Input(name: "Resting", attention: false, waiting: false, active: false, unread: 0),
     ]
@@ -89,8 +90,9 @@ private struct BadgeProjectRowsSnapshot: View {
             ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
                 // Deliberately no colour-level branch in this fixture. The
                 // actual leaf must consume its private stored Off preference.
-                let token: TranscriptPalette.Token = sample.state == .needsYou ? .warn : sample.state == .working ? .info : .meta
-                let ink = Color(nsColor: legible(palette.color(token), on: palette.background, min: 3))
+                let ink = IconStatusBadgeAppearance.statusColour(
+                    signal: .project(attention: sample.attention, waiting: sample.waiting, active: sample.active),
+                    style: .standard, theme: nil)
                 if width == 58 {
                     CompactProjectRow(name: sample.name, detail: "Fixture state", dotColor: ink,
                         statusText: sample.status, statusBadgeState: sample.state,
@@ -158,7 +160,7 @@ private struct BadgeNativeStripSnapshot: NSViewRepresentable {
             accent: .systemPurple, style: style, dark: dark, canStartDrag: false,
             onSelect: { _ in }, onClose: { _ in }, onAdd: {}, closable: { _ in true },
             onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil },
-            iconsOnly: iconsOnly, colourLevel: level)
+            iconsOnly: iconsOnly, colourLevel: level, statusStyle: .standard)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 1424, height: 36)

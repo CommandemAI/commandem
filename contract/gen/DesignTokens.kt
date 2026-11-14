@@ -39,6 +39,17 @@ object DesignTokens {
         const val idle = "neutral"
     }
 
+    object Provider {
+        val claudeLight = Color(0xFF9F5034)
+        val claudeDark = Color(0xFFD89573)
+        val codexLight = Color(0xFF4B4B4B)
+        val codexDark = Color(0xFFBFBFBF)
+        val geminiLight = Color(0xFF1BAF7A)
+        val geminiDark = Color(0xFF199E70)
+        val otherLight = Color(0xFFA6A49E)
+        val otherDark = Color(0xFF6B6963)
+    }
+
     object Neutral {
         val light = Color(0xFF8E8E93)
         val dark = Color(0xFF8E8E93)

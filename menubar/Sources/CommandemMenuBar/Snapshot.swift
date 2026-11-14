@@ -2283,6 +2283,7 @@ enum Snapshot {
         renderNativeStatusSamples(into: dir)
 #endif
 #if DEBUG
+        renderProviderHueSamples(into: dir)
         renderGuidedCreatedDestination(into: dir)
 #endif
         renderComposerRedesignSamples(into: dir)
