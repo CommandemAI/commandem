@@ -619,7 +619,7 @@ struct NotificationCenterView: View {
                 Task { await clearBoardMessages() }
             }
             .disabled(clearingBoardMessages || !hasUnreadBoardMessages)
-            Button("Clear All Notifications") { clearAllNotifications() }
+            Button("Clear Notifications") { clearAllNotifications() }
                 .disabled(clearableItems.isEmpty)
             Divider()
             Button("Notification Settings…") {
@@ -651,7 +651,7 @@ struct NotificationCenterView: View {
             Button("Clear Board") { Task { await clearBoardMessages() } }
                 .disabled(clearingBoardMessages || !hasUnreadBoardMessages)
                 .help("Mark every unread workspace board message read")
-            Button("Clear All") { clearAllNotifications() }
+            Button("Clear Notifications") { clearAllNotifications() }
                 .disabled(clearableItems.isEmpty)
                 .help("Clear notifications, acknowledge project attention, and mark messages read")
             Button {
