@@ -398,6 +398,29 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		writeDecision(conn, permDecision{Decision: "deny", Reason: sourceErr.Error()})
 		return
 	}
+	// This diagnostic is narrower than ordinary policy Ask: native-prefix
+	// equivalence of the winning owner exception has not been qualified.
+	// It must precede all saved/session reuse, including store last-use touch.
+	repairReason := ""
+	for _, action := range append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery}) {
+		if action.Kind != "command" {
+			continue
+		}
+		for _, candidate := range codexDenyCandidates(action.Resource) {
+			if reason := currentPolicy.NarrowExceptionReason(candidate); reason != "" {
+				repairReason = reason
+				break
+			}
+		}
+		if repairReason != "" {
+			break
+		}
+	}
+	if repairReason != "" && (os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		writeDecision(conn, permDecision{Decision: "deny", Reason: repairReason})
+		return
+	}
 	if g.workingDir != "" && sourceErr == nil {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
@@ -407,16 +430,18 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// Liftable / hard-floor commands match CONVERSATION grants only:
 		// their standing allowances belong to the disclosed policy paths
 		// (see scopedAllowRoute + GrantsAllow's conversationOnly doc).
-		allowed, err := policy.GrantsAllow(g.project, g.conversation, actions,
-			grantsRestricted(actions))
-		if err != nil {
-			writeDecision(conn, permDecision{Decision: "deny", Reason: "Shared permission store unreadable"})
-			return
-		}
-		if allowed {
-			recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
-			writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
-			return
+		if repairReason == "" {
+			allowed, err := policy.GrantsAllow(g.project, g.conversation, actions,
+				grantsRestricted(actions))
+			if err != nil {
+				writeDecision(conn, permDecision{Decision: "deny", Reason: "Shared permission store unreadable"})
+				return
+			}
+			if allowed {
+				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
+				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
+				return
+			}
 		}
 	}
 	// FLEET-POLICY ASK TIER first: a command the user marked "ask me first"
@@ -436,7 +461,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	_, isElevatedPre := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	_, isFloorPre := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Lock()
-	sessAllowed := sourceErr == nil && !isFloorPre && !isElevatedPre &&
+	sessAllowed := sourceErr == nil && repairReason == "" && !isFloorPre && !isElevatedPre &&
 		sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Unlock()
 	if sessAllowed {
@@ -449,6 +474,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	askNote, isPolicyAsk := policyAskMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	if repairReason != "" {
+		askNote, isPolicyAsk = repairReason, true
+	}
 	if sourceErr != nil {
 		// This hook exists only after interactive approval is admitted. Ask
 		// for an explicit one-off choice; never infer an Allow from the error.
@@ -537,7 +565,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// disclosed word outranks the re-prompt. Audited as an override so the
 		// lift is never silent.
 		g.mu.Lock()
-		floorSessAllowed := sourceErr == nil && sessionAllowMatch(g.sessionFloorAllows, p.ToolName,
+		floorSessAllowed := sourceErr == nil && repairReason == "" && sessionAllowMatch(g.sessionFloorAllows, p.ToolName,
 			bashCommand(p.ToolName, p.ToolInput))
 		g.mu.Unlock()
 		if floorSessAllowed {
@@ -1306,9 +1334,10 @@ func boundDiff(lines []string) string {
 var policyEffectiveFor = policy.EffectiveFor
 
 // policyOwnerDenyRoutesToGate keeps a more-specific explicit owner Allow
-// reachable without teaching the native wall an exception syntax. Only simple
-// canonical Bash prefixes qualify; unknown patterns conservatively stay walled.
-// The live gate still evaluates the full explicit policy before any auto-Allow.
+// reachable without teaching the native wall an exception syntax. The broad
+// owner Deny must be a qualified canonical Bash prefix. Unsupported winning
+// children reach only repair Ask; the denied complement still fails closed.
+// The live gate evaluates the full explicit policy before any auto-Allow.
 func policyOwnerDenyRoutesToGate(eff policy.Effective, rule policy.Rule, gatePresent bool) bool {
 	if !gatePresent || rule.Source != "global" || rule.Tier != "deny" {
 		return false
@@ -1338,9 +1367,17 @@ func policyOwnerDenyRoutesToGate(eff policy.Effective, rule policy.Rule, gatePre
 		if allowed.Source != "global" || allowed.Tier != "allow" {
 			continue
 		}
-		command, ok := literalBashPrefix(allowed.Entry)
-		if ok && strings.HasPrefix(command, denied+" ") {
-			return true // strictly more specific, with a whole-token boundary
+		if !strings.HasPrefix(allowed.Entry, "Bash(") || !strings.HasSuffix(allowed.Entry, ":*)") {
+			continue
+		}
+		command := policy.FriendlyName(allowed.Entry)
+		if !strings.HasPrefix(strings.ToLower(command), denied+" ") {
+			continue
+		}
+		if _, qualified := literalBashPrefix(allowed.Entry); qualified || eff.NarrowExceptionReason(command) != "" {
+			// A qualified exception may Allow. An unsupported winning child
+			// reaches the same gate only to receive its named repair Ask.
+			return true
 		}
 	}
 	return false
@@ -1475,19 +1512,38 @@ func explicitPolicyView(eff policy.Effective) policy.Effective {
 	return eff
 }
 
-// policyAskMatch reports a resolved explicit Ask for a command or WebFetch.
-// An explicit owner Allow retains its usual more-specific precedence; matching
-// repository restrictions still intersect it in Effective.Test.
+// policyAskMatch reports a resolved explicit Ask for the same recognized
+// command candidates as the Deny path, or for the WebFetch tool name. Existing
+// owner specificity and repository intersection resolve each candidate; this
+// adds no shell parser and does not change ordinary saved-grant reuse order.
 func policyAskMatch(eff policy.Effective, toolName, command string) (string, bool) {
 	if toolName == "WebFetch" {
 		command = "WebFetch"
 	} else if toolName != "Bash" || strings.TrimSpace(command) == "" {
 		return "", false
 	}
-	if verdict, rule := explicitPolicyView(eff).Test(command); verdict == "ask" {
-		return policy.FriendlyName(rule.Entry), true
+	explicit := explicitPolicyView(eff)
+	askNote, repairNote := "", ""
+	for _, candidate := range codexDenyCandidates(command) {
+		verdict, rule := explicit.Test(candidate)
+		if verdict == "deny" {
+			return "", false // the caller's Deny path owns the refusal
+		}
+		if verdict != "ask" {
+			continue
+		}
+		if reason := eff.NarrowExceptionReason(candidate); reason != "" {
+			if repairNote == "" {
+				repairNote = reason
+			}
+		} else if askNote == "" {
+			askNote = policy.FriendlyName(rule.Entry)
+		}
 	}
-	return "", false
+	if repairNote != "" {
+		return repairNote, true
+	}
+	return askNote, askNote != ""
 }
 
 // policyAllowMatch keeps configured automatic allowance Bash-only. A match
