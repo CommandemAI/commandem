@@ -423,25 +423,26 @@ func effective(global, project Policy) Effective {
 			if hard[e] && !(disclosedMode && src == "global") {
 				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: src})
 				eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: "floor"})
-				seen[e] = true
+				seen["floor\x00deny\x00"+e] = true
 				continue
 			}
 			eff.Lifts = append(eff.Lifts, Rule{Entry: e, Tier: "lift", Source: src})
 			continue
 		}
 		eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: "floor"})
-		seen[e] = true
+		seen["floor\x00deny\x00"+e] = true
 	}
 	// User deny additions (an unsafe_allow does NOT lift a user deny -- to
 	// un-deny a rule you remove the rule; lifts only reach the shipped floor).
 	addDeny := func(list []string, src string) {
 		for _, s := range list {
 			e := NormalizeEntry(s)
-			if e == "" || seen[e] {
+			key := src + "\x00deny\x00" + e
+			if e == "" || seen[key] {
 				continue
 			}
 			eff.Deny = append(eff.Deny, Rule{Entry: e, Tier: "deny", Source: src})
-			seen[e] = true
+			seen[key] = true
 		}
 	}
 	addDeny(global.Deny, "global")
@@ -455,8 +456,8 @@ func effective(global, project Policy) Effective {
 		}
 	}
 
-	// Owner Ask tier (an owner Allow for the SAME entry beats owner Ask).
-	// Repository Ask remains a separate restriction below.
+	// Owner Ask retains its tier even when another source/tier has the same
+	// entry. Repository Ask remains a separate restriction below.
 	allowSet := map[string]string{}
 	for _, s := range global.Allow {
 		if e := NormalizeEntry(s); e != "" {
@@ -471,14 +472,12 @@ func effective(global, project Policy) Effective {
 	addAsk := func(list []string, src string) {
 		for _, s := range list {
 			e := NormalizeEntry(s)
-			if e == "" || seen[e] || askSeen[e] {
+			key := src + "\x00ask\x00" + e
+			if e == "" || askSeen[key] {
 				continue
 			}
-			if _, ok := allowSet[e]; ok {
-				continue // explicitly allowed: not ask-gated
-			}
 			eff.Ask = append(eff.Ask, Rule{Entry: e, Tier: "ask", Source: src})
-			askSeen[e] = true
+			askSeen[key] = true
 		}
 	}
 	addAsk(global.Ask, "global")
@@ -552,7 +551,8 @@ func (e Effective) DisclosureLines() []string {
 // Matching mirrors claude's --disallowedTools prefix semantics: the entry's
 // inner command is a token-prefix of the evaluated command; "WebFetch" matches
 // the WebFetch tool name. The most specific (longest) match wins; on a tie the
-// stricter tier wins (deny > ask > allow). Repository Ask/Deny are then
+// stricter tier wins (deny > ask > allow); equal Deny retains explicit owner
+// provenance over the shipped floor. Repository Ask/Deny are then
 // intersected with that owner baseline, independently of prefix specificity.
 func (e Effective) Test(command string) (string, Rule) {
 	// A failed source cannot remove its own restrictions by looking empty.
@@ -584,7 +584,12 @@ func (e Effective) Test(command string) (string, Rule) {
 		if !tokenPrefix(cmd, pat) {
 			return
 		}
-		if len(pat) > bestLen || (len(pat) == bestLen && rank[tier] > rank[verdict]) {
+		// Equal Deny verdicts retain the explicit owner's authority instead
+		// of reporting only the earlier shipped floor. Longer owner matches
+		// still win before this tie rule; no specificity behavior changes.
+		explicitDenyTie := len(pat) == bestLen && tier == "deny" && verdict == "deny" &&
+			r.Source == "global" && best.Source == "floor"
+		if len(pat) > bestLen || (len(pat) == bestLen && rank[tier] > rank[verdict]) || explicitDenyTie {
 			best, bestLen, verdict = r, len(pat), tier
 		}
 	}
