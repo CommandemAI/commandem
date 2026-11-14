@@ -317,7 +317,8 @@ final class SettingsTextAutosaveBaselineTests: XCTestCase {
 
     func testProfileDiscreteEmojiIsImmediateAndColorIsPreserved() throws {
         try withProfile { fixture, defaults in
-            let started = try self.press("🚀", in: fixture)
+            XCTAssertEqual(UserProfilePrefs.quickEmoji.first(where: { $0.emoji == "🚀" })?.name, "Rocket")
+            let started = try self.press("Rocket avatar", in: fixture)
             guard fixture.wait(0.2, until: { defaults.string(forKey: UserProfilePrefs.emojiKey) == "🚀" }) else {
                 throw FixtureError.invalid("INVALID_FIXTURE: native discrete emoji action not delivered")
             }
