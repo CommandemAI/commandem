@@ -2805,12 +2805,11 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		var d decisionLine
 		if json.Unmarshal([]byte(line), &d) == nil && d.ConfirmID != "" {
 			if gate != nil {
-				if d.Decision == "allow" && d.Scope != "" && d.Pattern != "" {
-					if !gate.rememberPending(d.ConfirmID, d.Pattern, d.Scope) {
-						d.Decision = "deny"
-					}
+				answer := gate.decidePending(d.ConfirmID, pendingAnswer{decision: d.Decision,
+					reason: d.Reason, source: d.Source, scope: d.Scope, pattern: d.Pattern})
+				if answer.Decision == "deny" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: answer.Reason})
 				}
-				gate.resolve(d.ConfirmID, d.Decision, d.Reason, d.Source, d.Scope)
 			}
 			continue
 		}

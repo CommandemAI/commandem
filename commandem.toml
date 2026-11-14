@@ -27794,6 +27794,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Mechanism: LoadDotenv applies weak support-dir values before preferences, so a planted canonical local URL can outrank the saved URL; a legacy twin can survive for later aliasing. The same weak source could set traffic/egress/display-mask controls. Actual RED observed all seven source spellings and both saved-URL outcomes, with all fifteen stronger-source/ordinary-data positives healthy. Adding the four canonical refusals reuses existing generated aliases and source restoration, preserving owner/cwd values and suppressing the new weak-source authority. Diagnostic identifies key/source without its value or a nonexistent settings field. This finite source gate is independent of the still-unimplemented comprehensive consumer inventory."
     at = "2026-11-14T05:25:11Z"
+
 [[mission]]
   id = "m-9f3f5527"
   title = "Repository policy cannot grant itself execution authority"
@@ -27808,4 +27809,8 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Wall follow-up met the coordinator condition exactly: 6 repository restriction cases failed while 9 healthy opposites passed. Only policyChatWall/policyTierWall now limit floor exceptions to floor provenance; tier dedup occurs only after emitting a wall entry. Unchanged sample passes all 15 cases. Adjacent cohort passes 35 methods and 65 subcases without skips, full build and scoped vet pass, and a different helper independently reviewed source/evidence. No timeout, gate wait, transport or local executor edits. Owner-global duplicate-floor provenance is a separate upstream gap; proposal display and pending owner-decision/persistence remain open."
     at = "2026-11-14T09:44:07Z"
+
+  [[mission.comment]]
+    text = "Pending authority subunit: real same-user Unix-socket controls showed unknown ID/missing nonce widening a session floor allowance and duplicate valid decisions writing two grants; stdin, replay, expiry, cross-gate, cancellation and shutdown controls also failed as recorded. The common frozen-offer claim now precedes all authority mutation; one synchronous finalizer owns persistence and result, including claim-wins cancellation and shutdown joins. Four exact policy/lease dependencies only; no unrelated private ancestry. Final focused race cohort passes 73 methods and 36 subcases without skips, with five narrow harmful variants each producing its expected semantic failure. Policy 26/16 and transport 48/35 pass. Original failures, one obsolete nonce-retention receiver failure and the draft disclosure-format regression are retained; receiver now proves nonce publication plus retirement and session-floor system-message shape is preserved. Ordinary healthy grant bytes remain compatible. Persistent floor and legacy rootless standing saves are explicitly refused with a session alternative, not silently saved; an awaited owner-authoritative exact standing writer is immediate next design unit. AddGrant blocking-lock and ordinary filesystem I/O have no new hard deadline. Full Go suite, provider, App, land and push not run for this private unit; broader repository-policy proposal/admission work remains open."
+    at = "2026-11-14T12:23:26Z"
 # <<< commandem roadmap <<<

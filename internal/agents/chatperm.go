@@ -86,6 +86,41 @@ type permDecision struct {
 	scope    string
 }
 
+// A gate never reuses a published confirmation ID: trusted stdin has no nonce.
+// Refuse at a fixed lifetime ceiling rather than evicting IDs into reauthorization.
+const maxPermGateOffers = 4096
+const maxPermGateOfferIDBytes = 256
+
+type pendingOfferPhase uint8
+
+const (
+	pendingOffered pendingOfferPhase = iota
+	pendingClaimed
+	pendingCompleted
+	pendingRetired
+)
+
+type pendingOffer struct {
+	gate                        *permGate
+	id                          string
+	ctx                         context.Context
+	ch                          chan permDecision
+	done                        chan struct{}
+	phase                       pendingOfferPhase
+	result                      permDecision
+	finished                    bool
+	deadline                    time.Time // zero until emit(confirm) returns, as in the legacy wait
+	nonce, pattern, rawPattern  string
+	root, project, conversation string
+	actions                     []policy.GrantAction
+}
+
+// socket is set by the internal entry point, never by a wire Source label.
+type pendingAnswer struct {
+	decision, reason, source, scope, pattern, nonce string
+	socket                                          bool
+}
+
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
 	workingDir    string
@@ -145,9 +180,11 @@ type permGate struct {
 	// call ALWAYS prompt (even in bypass tiers that would auto-approve it).
 	policy policy.Effective
 
-	mu      sync.Mutex
-	pending map[string]chan permDecision // keyed by confirm id
-	closed  bool
+	mu           sync.Mutex
+	pending      map[string]chan permDecision // compatibility view; not authority by itself
+	offers       map[string]*pendingOffer
+	seenOfferIDs map[string]struct{}
+	closed       bool
 }
 
 // newPermGate creates the owner-only socket the hook will dial. project
@@ -296,29 +333,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// (a full peer-pgid *gate* is the cap socket's own job, not this one).
 		log.Infof("chatperm: socket decision id=%s decision=%s peer_pid=%d",
 			dec.ID, dec.Decision, socketPeerPID(conn))
-		// Authenticate (audit H1): the nonce is published only in the 0600
-		// approvals entry, so a decision must come from a surface that
-		// could read it. An unauthenticated allow is refused; a DENY is
-		// always honored (failing closed is never an escalation).
-		g.mu.Lock()
-		want := g.nonces[dec.ID]
-		g.mu.Unlock()
-		if dec.Decision == "allow" && want != "" && dec.Nonce != want {
-			writeDecision(conn, permDecision{Decision: "deny",
-				Reason: "commandem: unauthenticated approval refused (missing/invalid nonce)"})
-			return
-		}
-		// Standing always-allow from the inbox: same disclosed, scoped grant
-		// the chat card's stdin path records (session in-memory; project/global
-		// through policy, hard floor enabling disclosed floor mode). Nonce is
-		// already validated above, so this is authenticated.
-		if dec.Decision == "allow" && dec.Scope != "" && dec.Pattern != "" {
-			if !g.rememberPending(dec.ID, dec.Pattern, dec.Scope) {
-				dec.Decision = "deny"
-			}
-		}
-		g.resolve(dec.ID, dec.Decision, dec.Reason, dec.Source, dec.Scope)
-		writeDecision(conn, permDecision{Decision: "ok"}) // ack to the caller
+		answer := g.decidePending(dec.ID, pendingAnswer{decision: dec.Decision,
+			reason: dec.Reason, source: dec.Source, scope: dec.Scope,
+			pattern: dec.Pattern, nonce: dec.Nonce, socket: true})
+		writeDecision(conn, answer)
 		return
 	}
 
@@ -456,24 +474,6 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		}
 	}
 
-	ch := make(chan permDecision, 1)
-	g.mu.Lock()
-	if g.closed {
-		g.mu.Unlock()
-		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "commandem: chat is shutting down"})
-		return
-	}
-	g.pending[id] = ch
-	g.mu.Unlock()
-	defer func() {
-		g.mu.Lock()
-		delete(g.pending, id)
-		delete(g.sharedPending, id)
-		g.mu.Unlock()
-		approvals.Remove(id) // leave the cross-project registry on any exit
-	}()
-
 	preview := previewToolInput(p.ToolName, p.ToolInput)
 	diff := diffForTool(p.ToolName, p.ToolInput)
 	// A gated call for a normally-DENIED (liftable) tool: it only reaches here
@@ -552,20 +552,24 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// always-allow pattern this gate would write, instead of deriving
 	// its own. Best-effort: a registry write failure must not block the
 	// in-pane approval path.
-	nonce := randomNonce()
-	g.mu.Lock()
-	if g.nonces == nil {
-		g.nonces = map[string]string{}
-	}
+	rawPattern := allowPattern
 	if g.workingDir != "" {
-		if g.sharedPending == nil {
-			g.sharedPending = map[string][]policy.GrantAction{}
-		}
-		g.sharedPending[id] = actions
 		allowPattern = sharedPattern(actions)
+		// The rooted card displays exact server actions, not the legacy
+		// suggested command prefix. Route a command lift from those same
+		// bytes; file actions must never be interpreted as shell commands.
+		rawPattern = ""
+		if len(actions) == 1 && actions[0].Kind == "command" {
+			rawPattern = actions[0].Resource
+		}
 	}
-	g.nonces[id] = nonce
-	g.mu.Unlock()
+	nonce := randomNonce()
+	offer, err := g.registerPendingOffer(ctx, id, nonce, allowPattern, rawPattern, actions)
+	if err != nil {
+		writeDecision(conn, permDecision{Decision: "deny", Reason: err.Error()})
+		return
+	}
+	defer g.cleanupPendingOffer(offer)
 	entry := approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
 		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
@@ -596,8 +600,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		Pattern:       allowPattern,
 	})
 	recordApproval(evidence, "presented", "", "provider", "", "chat")
-	select {
-	case d := <-ch:
+	resolved := func(d permDecision) {
 		recordApproval(evidence, "resolved", d.Decision, d.source, d.scope, "shared_registry")
 		// Retire the card EVERYWHERE a decision can come from. The in-chat
 		// card clears itself on click, but this same channel also receives
@@ -625,7 +628,24 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				Text: fmt.Sprintf("elevated tool approved: %s (normally blocked for unattended agents)", elevNote)})
 		}
 		writeDecision(conn, d)
+	}
+	// Start the existing wait only after publication returns. A valid claim
+	// during emit owns completion; it must not acquire an earlier expiry clock.
+	g.mu.Lock()
+	deadline := time.Now().Add(timeout)
+	offer.deadline = deadline
+	timer := time.NewTimer(time.Until(deadline))
+	g.mu.Unlock()
+	defer timer.Stop()
+	select {
+	case <-offer.done:
+		resolved(offer.result)
 	case <-ctx.Done():
+		if g.retireUnlessClaimed(offer) {
+			<-offer.done
+			resolved(offer.result)
+			return
+		}
 		managed, attached := chattransport.LeaseStatus(ctx)
 		// A managed session with no current app lease cannot use the late legacy
 		// bypass. Ordinary stdio remains unmanaged and retains its policy.
@@ -645,7 +665,12 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "chat ended"})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: chat ended before you decided"})
-	case <-time.After(timeout):
+	case <-timer.C:
+		if g.retireUnlessClaimed(offer) {
+			<-offer.done
+			resolved(offer.result)
+			return
+		}
 		managed, attached := chattransport.LeaseStatus(ctx)
 		// Observe the current winning lease at expiry, not the one present when
 		// the prompt started. This is a disposition guard, never approval authority.
@@ -838,44 +863,226 @@ func (g *permGate) alwaysAllow(pattern, scope, project string, emit func(ChatEve
 		Ts: time.Now().UTC().Format(time.RFC3339), Text: note})
 }
 
-func (g *permGate) resolve(id, decision, reason, source, scope string) {
-	if decision != "allow" {
-		decision = "deny" // fail-closed: anything not an explicit allow
-	}
+func pendingRefusal(reason string) permDecision {
+	return permDecision{Decision: "deny", Reason: "commandem: " + reason}
+}
+
+func (g *permGate) registerPendingOffer(ctx context.Context, id, nonce, pattern, rawPattern string, actions []policy.GrantAction) (*pendingOffer, error) {
 	g.mu.Lock()
-	ch := g.pending[id]
-	g.mu.Unlock()
-	if ch == nil {
-		return
+	defer g.mu.Unlock()
+	if g.closed || ctx == nil || ctx.Err() != nil {
+		return nil, errors.New("commandem: approval request ended before publication")
 	}
-	select {
-	case ch <- permDecision{Decision: decision, Reason: reason, source: source, scope: scope}:
-	default:
+	if len(id) == 0 || len(id) > maxPermGateOfferIDBytes || nonce == "" {
+		return nil, errors.New("commandem: approval identifier or nonce unavailable")
+	}
+	if g.seenOfferIDs == nil {
+		g.seenOfferIDs = map[string]struct{}{}
+	}
+	if _, seen := g.seenOfferIDs[id]; seen {
+		return nil, errors.New("commandem: approval identifier was already used in this chat")
+	}
+	if len(g.seenOfferIDs) >= maxPermGateOffers {
+		return nil, errors.New("commandem: approval identifier capacity reached; start a new chat")
+	}
+	if g.offers == nil {
+		g.offers = map[string]*pendingOffer{}
+	}
+	if g.pending == nil {
+		g.pending = map[string]chan permDecision{}
+	}
+	if g.nonces == nil {
+		g.nonces = map[string]string{}
+	}
+	if g.sharedPending == nil {
+		g.sharedPending = map[string][]policy.GrantAction{}
+	}
+	o := &pendingOffer{gate: g, id: id, ctx: ctx, ch: make(chan permDecision, 1),
+		done: make(chan struct{}), phase: pendingOffered, nonce: nonce, pattern: pattern,
+		rawPattern: rawPattern, root: g.workingDir, project: g.project, conversation: g.conversation,
+		actions: append([]policy.GrantAction(nil), actions...)}
+	g.seenOfferIDs[id] = struct{}{}
+	g.offers[id], g.pending[id], g.nonces[id] = o, o.ch, o.nonce
+	g.sharedPending[id] = append([]policy.GrantAction(nil), o.actions...)
+	return o, nil
+}
+
+// These maps remain readable by existing receivers but cannot authenticate a
+// response. Their authority is removed together at claim/retirement.
+func (g *permGate) dropPendingViewsLocked(o *pendingOffer) {
+	if g.pending[o.id] == o.ch {
+		delete(g.pending, o.id)
+		delete(g.sharedPending, o.id)
+		delete(g.nonces, o.id)
 	}
 }
 
-// close stops accepting, denies any in-flight prompts, and unlinks the
-// socket. Idempotent.
-func (g *permGate) close() {
+func (g *permGate) claimPendingOffer(id string, a pendingAnswer) (*pendingOffer, permDecision) {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	if g.closed {
-		g.mu.Unlock()
+		return nil, pendingRefusal("approval gate is closed")
+	}
+	o := g.offers[id]
+	if o == nil {
+		if _, seen := g.seenOfferIDs[id]; seen {
+			return nil, pendingRefusal("approval already resolved")
+		}
+		return nil, pendingRefusal("unknown approval request")
+	}
+	if o.gate != g || o.phase != pendingOffered {
+		return nil, pendingRefusal("approval already claimed or resolved")
+	}
+	if o.ctx == nil || o.ctx.Err() != nil {
+		o.phase = pendingRetired
+		g.dropPendingViewsLocked(o)
+		return nil, pendingRefusal("approval request has ended")
+	}
+	if !o.deadline.IsZero() && !time.Now().Before(o.deadline) {
+		o.phase = pendingRetired
+		g.dropPendingViewsLocked(o)
+		return nil, pendingRefusal("approval request expired")
+	}
+	if o.root != g.workingDir || o.project != g.project || o.conversation != g.conversation {
+		return nil, pendingRefusal("approval request belongs to another chat")
+	}
+	if a.decision != "allow" && a.decision != "deny" {
+		return nil, pendingRefusal("invalid approval decision")
+	}
+	if a.decision == "allow" {
+		if a.socket && (o.nonce == "" || a.nonce == "" || a.nonce != o.nonce) {
+			return nil, pendingRefusal("unauthenticated approval refused (missing/invalid nonce)")
+		}
+		if (a.scope == "") != (a.pattern == "") {
+			return nil, pendingRefusal("approval scope and pattern must be selected together")
+		}
+		if a.scope != "" {
+			if a.scope != "session" && a.scope != "project" && a.scope != "global" {
+				return nil, pendingRefusal("unsupported approval scope")
+			}
+			if o.pattern == "" || a.pattern != o.pattern {
+				return nil, pendingRefusal("approval pattern does not match the offered request")
+			}
+		}
+	}
+	// Linearization point: this fully validated offer is consumed before any
+	// permission write. Close/cancel after this point cannot start a rival result.
+	o.phase = pendingClaimed
+	g.dropPendingViewsLocked(o)
+	return o, permDecision{}
+}
+
+func (g *permGate) finishPendingOffer(o *pendingOffer, result permDecision) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if o.phase != pendingClaimed || o.finished {
 		return
 	}
-	g.closed = true
-	pend := g.pending
-	g.pending = map[string]chan permDecision{}
-	g.mu.Unlock()
-
-	for id, ch := range pend {
-		select {
-		case ch <- permDecision{Decision: "deny", Reason: "commandem: chat ended"}:
-		default:
-		}
-		approvals.Remove(id) // drop any still-pending entries from the inbox
+	o.result, o.phase, o.finished = result, pendingCompleted, true
+	g.dropPendingViewsLocked(o)
+	select {
+	case o.ch <- result:
+	default:
 	}
-	g.ln.Close()
-	os.RemoveAll(g.dir)
+	close(o.done)
+}
+
+func (g *permGate) decidePending(id string, a pendingAnswer) permDecision {
+	o, refusal := g.claimPendingOffer(id, a)
+	if o == nil {
+		return refusal
+	}
+	result := permDecision{Decision: a.decision, Reason: a.reason, source: a.source, scope: a.scope}
+	notice := ChatEvent{}
+	if a.decision == "allow" && a.scope != "" {
+		var err error
+		notice, err = g.rememberPending(o, a.scope)
+		if err != nil {
+			result = pendingRefusal(err.Error())
+		}
+	}
+	// Completion precedes notice emission: emit may reenter close, which joins
+	// claimed writers outside the gate mutex. No writer outlives this signal.
+	g.finishPendingOffer(o, result)
+	if notice.Event != "" {
+		notice.Ts = nowRFC()
+		g.emit(notice)
+	}
+	if result.Decision == "deny" && a.decision == "allow" {
+		return result
+	}
+	return permDecision{Decision: "ok"}
+}
+
+// A true result means an accepted claim owns completion; the handler must await
+// its result instead of applying a second timeout/close disposition.
+func (g *permGate) retireUnlessClaimed(o *pendingOffer) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if o.phase == pendingClaimed || o.phase == pendingCompleted || (o.phase == pendingRetired && o.finished) {
+		return true
+	}
+	if o.phase == pendingOffered {
+		o.phase = pendingRetired
+		g.dropPendingViewsLocked(o)
+	}
+	return false
+}
+
+func (g *permGate) cleanupPendingOffer(o *pendingOffer) {
+	g.mu.Lock()
+	if g.offers[o.id] == o {
+		g.dropPendingViewsLocked(o)
+		delete(g.offers, o.id)
+	}
+	g.mu.Unlock()
+	approvals.Remove(o.id)
+}
+
+// resolve is the trusted legacy one-call receiver. Bare compatibility-map
+// entries grant nothing; scoped stdin decisions use decidePending with Pattern.
+func (g *permGate) resolve(id, decision, reason, source, scope string) {
+	if decision != "allow" {
+		decision = "deny"
+	}
+	g.decidePending(id, pendingAnswer{decision: decision, reason: reason, source: source, scope: scope})
+}
+
+// close retires unclaimed offers and joins every accepted permission writer.
+// AddGrant's existing file lock can block; there is no detached timed-out write.
+func (g *permGate) close() {
+	g.mu.Lock()
+	first := !g.closed
+	g.closed = true
+	var wait []chan struct{}
+	var remove []string
+	for _, o := range g.offers {
+		if o.phase == pendingClaimed {
+			wait = append(wait, o.done)
+			continue
+		}
+		if o.phase == pendingOffered {
+			o.phase, o.finished, o.result = pendingRetired, true, pendingRefusal("chat ended")
+			g.dropPendingViewsLocked(o)
+			select {
+			case o.ch <- o.result:
+			default:
+			}
+			close(o.done)
+			remove = append(remove, o.id)
+		}
+	}
+	g.mu.Unlock()
+	if first {
+		for _, id := range remove {
+			approvals.Remove(id)
+		}
+		g.ln.Close()
+		os.RemoveAll(g.dir)
+	}
+	for _, done := range wait {
+		<-done
+	}
 }
 
 func writeDecision(conn net.Conn, d permDecision) {

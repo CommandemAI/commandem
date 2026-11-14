@@ -218,6 +218,15 @@ func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 		t.Fatalf("registry entry missing/wrong: %+v", list)
 	}
 
+	// Authenticate the actual published offer before resolving it. The nonce
+	// is live request authority and must be retired with that offer.
+	g.mu.Lock()
+	publishedNonce := g.nonces["tuX"]
+	g.mu.Unlock()
+	if list[0].Nonce == "" || publishedNonce != list[0].Nonce {
+		t.Fatal("gate published no matching nonce for the pending approval")
+	}
+
 	// Deliver the decision over the socket (the inbox / approve-tool path).
 	dc, derr := net.Dial("unix", g.sock)
 	if derr != nil {
@@ -226,7 +235,7 @@ func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 	defer dc.Close()
 	// The nonce comes from the 0600 registry entry -- the legitimate path
 	// every approval surface takes (audit H1: an allow without it is
-	// refused, which is what makes the gate un-self-approvable).
+	// refused; this is a same-user nonce check, not physical-owner proof).
 	msg := fmt.Sprintf(`{"type":"decision","id":"tuX","decision":"allow","nonce":%q}`+"\n", list[0].Nonce)
 	if _, err := dc.Write([]byte(msg)); err != nil {
 		t.Fatalf("write decision: %v", err)
@@ -256,10 +265,13 @@ func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 		t.Error("no confirm_resolved for the externally-answered card")
 	}
 
-	// Audit H1 regression pin: an ALLOW with no/!wrong nonce is refused
-	// (a rogue process on the box cannot answer the human's gate).
-	if g.nonces["tuX"] == "" {
-		t.Error("gate published no nonce for the pending approval")
+	// Resolved authority is removed together; separate opposed receivers
+	// exercise missing and wrong nonces against an actual live offer.
+	g.mu.Lock()
+	_, nonceRemains := g.nonces["tuX"]
+	g.mu.Unlock()
+	if nonceRemains {
+		t.Error("gate retained nonce authority after resolution")
 	}
 
 	// And the registry entry is reconciled away once resolved.

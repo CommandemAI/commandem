@@ -163,28 +163,41 @@ func scopedAllowRoute(pattern, scope string) string {
 	return "grant"
 }
 
-func (g *permGate) rememberPending(id, pattern, scope string) bool {
-	if g.workingDir == "" || scopedAllowRoute(pattern, scope) == "alwaysAllow" {
-		g.alwaysAllow(pattern, scope, g.project, g.emit)
-		return true
+// rememberPending receives only an already claimed immutable server offer.
+// It performs one synchronous write and returns notices for emission AFTER the
+// finalizer releases close waiters. It never calls the detached policy CLI path.
+func (g *permGate) rememberPending(o *pendingOffer, scope string) (ChatEvent, error) {
+	if o.root != "" && sharedDenied(o.root, o.actions) {
+		return ChatEvent{}, fmt.Errorf("explicit project/global deny rule prevents saving this permission")
 	}
-	g.mu.Lock()
-	actions, ok := g.sharedPending[id]
-	ch := g.pending[id]
-	g.mu.Unlock()
-	if !ok || ch == nil {
-		return false
+	legacy := o.root == "" || scopedAllowRoute(o.rawPattern, scope) == "alwaysAllow"
+	if legacy {
+		if scope != "session" {
+			return ChatEvent{}, fmt.Errorf("persistent approval temporarily unavailable for this request; choose This session or Allow once")
+		}
+		_, hard := MatchFloorTool("Bash", o.rawPattern)
+		g.mu.Lock()
+		if hard {
+			g.sessionFloorAllows = append(g.sessionFloorAllows, o.rawPattern)
+		} else {
+			g.sessionAllows = append(g.sessionAllows, o.rawPattern)
+		}
+		g.mu.Unlock()
+		note := fmt.Sprintf("always allowing %q for this session", o.rawPattern)
+		if hard {
+			note = fmt.Sprintf("always allowing %q for this session (lifts a HARD guardrail; disclosed, session-only)", o.rawPattern)
+		}
+		return ChatEvent{Event: "message", Role: "system", Text: note}, nil
 	}
-	if sharedDenied(g.workingDir, actions) {
-		return false
+	if len(o.actions) == 0 {
+		return ChatEvent{}, fmt.Errorf("permission cannot be saved without a server action; retry with Allow once")
 	}
-	actions = generalizeCommandActions(actions, pattern)
-	if err := policy.AddGrant(g.project, g.conversation, "claude", scope, actions); err != nil {
-		g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: fmt.Sprintf("Permission was not saved: %v. Request denied; retry with Allow once.", err)})
-		return false
+	// The displayed shared pattern describes these exact actions. Do not
+	// reinterpret its kind prefix as a shell command or silently shorten it.
+	if err := policy.AddGrant(o.project, o.conversation, "claude", scope, o.actions); err != nil {
+		return ChatEvent{}, fmt.Errorf("permission was not saved: %w; request denied, retry with Allow once", err)
 	}
-	g.emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission saved (" + scope + "): " + sharedPattern(actions)})
-	return true
+	return ChatEvent{Event: "notice", Text: "Permission saved (" + scope + "): " + sharedPattern(o.actions)}, nil
 }
 
 // Existing user-authored project/global command rules remain useful across
