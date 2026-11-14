@@ -82,6 +82,29 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
         var observedPIDs = Set<Int32>()
     }
     @MainActor
+    private final class LifecycleTrace {
+        let model: ObjectIdentifier
+        var phase = "mount"
+        var width: CGFloat = 400
+        private var count = 0
+        init(model: CommandemModel) { self.model = ObjectIdentifier(model) }
+        func receive(_ event: WorkspacePopoverLifecycleProbe.Event) {
+            guard event.model == model else { return }
+            guard count < 128 else {
+                if count == 128 { print("WORKSPACE_LIFECYCLE overflow=true limit=128") }
+                count += 1
+                return
+            }
+            count += 1
+            print("WORKSPACE_LIFECYCLE n=\(count) phase=\(phase) width=\(width) kind=\(event.kind) owner=\(event.owner) model=\(event.model) path=\(event.path ?? "nil") loaded_path=\(event.loadedPath ?? "nil") listing=\(event.listing?.uuidString ?? "nil") selection=\(event.selection?.uuidString ?? "nil") cancelled=\(event.taskCancelled) show=\(event.showing) creating=\(event.creating)")
+        }
+        func mark(_ phase: String, width: CGFloat) {
+            self.phase = phase
+            self.width = width
+            print("WORKSPACE_LIFECYCLE_BOUNDARY phase=\(phase) width=\(width)")
+        }
+    }
+    @MainActor
     private final class OffscreenWindow: NSWindow {
         override var canBecomeKey: Bool { false }
         override var canBecomeMain: Bool { false }
@@ -100,6 +123,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
         let root: URL
         let ledger: LedgerState
         let useGate: WorkspaceSelectionUseGate?
+        let lifecycleTrace: LifecycleTrace?
     }
     private enum InvalidObserver: Error { case admission, deadline, cleanup }
     private enum ReadyPhase: String {
@@ -466,7 +490,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
         }
         try press(value)
     }
-    private func withFixture(initialPath: Bool, initialEmpty: Bool = false, useExit: Int, holdUse: Bool = false,
+    private func withFixture(initialPath: Bool, initialEmpty: Bool = false, useExit: Int, holdUse: Bool = false, sidebarHeader: Bool = false,
         _ body: @MainActor (Fixture) throws -> Void) throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("workspace-selection-\(UUID().uuidString)", isDirectory: true)
@@ -548,20 +572,29 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
         let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: PrivateDemoMemoryPreferences()),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
         model.commandemPath = initialPath ? (initialEmpty ? emptyExecutable.path : executable.path) : nil
-        let host = NSHostingView<AnyView>(rootView: AnyView(WorkspacePopoverButton(model: model).defaultAppStorage(defaults)
-            .environment(\.accessibilityEnabled, true).frame(width: 300, height: 44)))
-        host.frame = NSRect(x: 0, y: 0, width: 300, height: 44)
-        let window = OffscreenWindow(contentRect: NSRect(x: -10000, y: -10000, width: 320, height: 80),
+        let lifecycleTrace = sidebarHeader ? LifecycleTrace(model: model) : nil
+        let priorLifecycleSink = WorkspacePopoverLifecycleProbe.sink
+        if let lifecycleTrace { WorkspacePopoverLifecycleProbe.sink = { lifecycleTrace.receive($0) } }
+        defer { WorkspacePopoverLifecycleProbe.sink = priorLifecycleSink }
+        let fixtureRoot: AnyView = sidebarHeader
+            ? AnyView(HeaderRoot(model: model))
+            : AnyView(WorkspacePopoverButton(model: model).frame(width: 300, height: 44))
+        let host = NSHostingView<AnyView>(rootView: AnyView(fixtureRoot.defaultAppStorage(defaults)
+            .environment(\.accessibilityEnabled, true)))
+        host.frame = NSRect(x: 0, y: 0, width: sidebarHeader ? 400 : 300, height: 44)
+        let window = OffscreenWindow(contentRect: NSRect(x: -10000, y: -10000, width: sidebarHeader ? 400 : 320, height: 80),
             styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false; window.animationBehavior = .none; window.contentView = host
         window.orderFront(nil); host.layoutSubtreeIfNeeded()
         let fixture = Fixture(model: model, host: host, window: window, executable: executable,
-            emptyExecutable: emptyExecutable, log: log, root: root, ledger: LedgerState(), useGate: useGate)
+            emptyExecutable: emptyExecutable, log: log, root: root, ledger: LedgerState(), useGate: useGate,
+            lifecycleTrace: lifecycleTrace)
         var windowsClosed = false
         @MainActor func closeWindows(until end: TimeInterval) {
             // Unmount only this fixture's typed host before closing its owned
             // windows. Let cancellation/layout run inside the original cleanup
             // budget; observed child absence below receives only its remainder.
+            lifecycleTrace?.mark("cleanup_unmount", width: host.bounds.width)
             host.rootView = AnyView(EmptyView())
             host.layoutSubtreeIfNeeded()
             let remaining = end - ProcessInfo.processInfo.systemUptime
@@ -614,7 +647,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
         try requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
             seconds: startupBound, installedState: {
                 guard let value = try? self.trigger(f) else { return false }
-                return self.help(value) == "Workspace: Tide — click to switch"
+                return self.help(value) == "Workspace: Tide. Click to switch."
             })
         let content = try open(f)
         try ready(f, phase: .rows, capturedContent: content) {
@@ -672,13 +705,128 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
         }
     }
 
+    /// Production header + actual popover. The fixture changes only the proposal width;
+    /// neither the root nor the button is reconstructed by the test.
+    private struct HeaderRoot: View {
+        let model: CommandemModel
+        @State private var selection = 0
+        var body: some View {
+            SidebarFilterHeader(selection: $selection, options: [
+                SidebarFilterOption(value: 0, label: "All", id: "fixture.all"),
+                SidebarFilterOption(value: 1, label: "Needs you", id: "fixture.attention"),
+                SidebarFilterOption(value: 2, label: "Active (128)", id: "fixture.active", shortLabel: "Active 128"),
+            ]) {
+                WorkspacePopoverButton(model: model).sidebarIconHit()
+                Menu { Button("Browse files") {} } label: { Image(systemName: "slider.horizontal.3") }
+                    .menuStyle(.borderlessButton).fixedSize().sidebarIconHit()
+            }
+            .buttonStyle(.borderless).font(.body)
+        }
+    }
+
+    private func resizeHeader(_ f: Fixture, to width: CGFloat) {
+        f.lifecycleTrace?.mark("resize_begin", width: width)
+        f.window.setContentSize(NSSize(width: width, height: 80))
+        f.host.setFrameSize(NSSize(width: width, height: 80))
+        f.host.layoutSubtreeIfNeeded()
+        // Deliver the real host's pending layout/state callbacks before observing it.
+        // This is a fixed fixture settle inside the original two-second action bound.
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        f.host.layoutSubtreeIfNeeded()
+        f.lifecycleTrace?.mark("resize_settled", width: f.host.bounds.width)
+    }
+
+    func testSidebarResizeKeepsActualWorkspacePopoverAndCreateForm() throws {
+        try withFixture(initialPath: true, useExit: 0, sidebarHeader: true) { f in
+            let content = try admitTideRows(f)
+            let originalWindow = try XCTUnwrap(content.window)
+            f.lifecycleTrace?.mark("create_form", width: f.host.bounds.width)
+            try press(exactRow(f, named: "New workspace…"))
+            try ready(f, phase: .rows) {
+                guard let current = try self.popover(f) else { return false }
+                return try self.nodes(current).contains { self.isButton($0) && self.label($0) == "Create & activate" }
+            }
+            let listingStarts = try events(f).filter { $0.contains("|ls|--json|mode=populated|") && $0.hasSuffix("|started") }.count
+            XCTAssertEqual(listingStarts, 1, "one actual mounted listing before resize")
+            for width in [CGFloat(258), 280, 320, 400] {
+                resizeHeader(f, to: width)
+                let current = try XCTUnwrap(popover(f), "an already-open actual popover must survive fitting-tier changes at \(width) pt")
+                XCTAssertTrue(current.window === originalWindow, "same native popover owner at \(width) pt")
+                XCTAssertTrue(try nodes(current).contains { self.isButton($0) && self.label($0) == "Create & activate" },
+                    "inline create state survives at \(width) pt")
+                XCTAssertFalse(try nodes(current).contains { self.isButton($0) && self.label($0) == "New workspace…" })
+            }
+            XCTAssertEqual(try events(f).filter { $0.contains("|ls|--json|mode=populated|") && $0.hasSuffix("|started") }.count,
+                           listingStarts, "fitting tiers must not remount/reload the workspace owner")
+        }
+    }
+
+    func testSidebarResizeKeepsActualPendingWorkspaceSelection() throws {
+        try withFixture(initialPath: true, useExit: 0, holdUse: true, sidebarHeader: true) { f in
+            let content = try admitTideRows(f)
+            try XCTUnwrap(f.useGate).arm(seconds: startupBound)
+            try selectAtlas(f, from: content)
+            try awaitHeldUse(f)
+            resizeHeader(f, to: 258)
+            // A lost popover is the product assertion. Do not throw before the
+            // owned fake receives its valid release and reports its real exit.
+            var pendingEnabled: Bool?
+            var observerError: Error?
+            do {
+                if let current = try popover(f) {
+                    let rows = try nodes(current).filter { isButton($0) && label($0) == "Atlas  (2)" }
+                    XCTAssertEqual(rows.count, 1, "the actual pending Atlas row stays unique across tier change")
+                    if rows.count == 1, let row = rows.first {
+                        pendingEnabled = try requiredEnabled(f, object: row)
+                    }
+                } else {
+                    XCTFail("the actual pending workspace popover was lost across the 400-to-258 fitting tier")
+                }
+            } catch { observerError = error }
+            let outcomeDeadline = ProcessInfo.processInfo.systemUptime + actionBound
+            try releaseHeldUse(f)
+            var payloadCompleted = false
+            var publicationObserved = false
+            // Preserve the original two-second payload/publication phase, but
+            // distinguish a healthy producer from a missing product publication.
+            // A semantic publication failure must not abort the producer proof.
+            _ = try observedWithin(f, seconds: max(0, outcomeDeadline - ProcessInfo.processInfo.systemUptime)) {
+                let completed = try hasPayloadStatus(f, operation: "use", identity: "Atlas", mode: "populated", code: 0)
+                if ProcessInfo.processInfo.systemUptime <= outcomeDeadline {
+                    payloadCompleted = payloadCompleted || completed
+                    publicationObserved = publicationObserved || f.model.toast == "Workspace: Atlas"
+                }
+                return payloadCompleted && publicationObserved
+            }
+            guard payloadCompleted, !(try pids(f)).isEmpty else {
+                throw invalidLedger("actual released use did not complete with code zero inside the original action bound")
+            }
+            // Same separately bounded PID-absence phase as the original helper.
+            try ready(f, phase: .knownPIDAbsence) { try allObservedChildrenAbsent(f) }
+            if let observerError { throw observerError }
+            if let pendingEnabled {
+                XCTAssertFalse(pendingEnabled, "real pending selection stays disabled across tier change")
+            }
+            XCTAssertTrue(publicationObserved, "the original request publishes within the original action bound after resize")
+            XCTAssertEqual(f.model.toast, "Workspace: Atlas", "the original request publishes once after resize")
+            XCTAssertEqual(try useStarts(f), 1)
+            let triggers = try nodes(f.host).filter {
+                isButton($0) && (help($0).hasPrefix("Workspaces (") || help($0).hasPrefix("Workspace: "))
+            }
+            XCTAssertEqual(triggers.count, 1, "the actual workspace trigger remains uniquely mounted after resize")
+            if triggers.count == 1, let trigger = triggers.first {
+                XCTAssertEqual(help(trigger), "Workspace: Atlas. Click to switch.")
+            }
+        }
+    }
+
     func testPendingSelectionDisablesActualRowsAndDeliversOnlyOneUse() throws {
         try withFixture(initialPath: true, useExit: 0, holdUse: true) { f in
             let content = try admitTideRows(f)
             try XCTUnwrap(f.useGate).arm(seconds: startupBound)
             try selectAtlas(f, from: content)
             try awaitHeldUse(f)
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide. Click to switch.")
             let row = try exactRow(f, named: "Atlas  (2)")
             let enabled = try requiredEnabled(f, object: row)
             XCTAssertFalse(enabled, "pending row must expose actual disabled state")
@@ -699,7 +847,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                 installedState: { f.model.toast == "Workspace: Atlas" })
             XCTAssertEqual(f.model.toast, "Workspace: Atlas")
             XCTAssertEqual(try useStarts(f), 1, "disabled duplicate action must not deliver a second real use")
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Atlas — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Atlas. Click to switch.")
         }
     }
     func testPendingOldPathUseCannotPublishIntoInstalledSuccessorListing() throws {
@@ -712,7 +860,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try ready(f, phase: .successorPayload) {
                 guard try self.hasPayloadStatus(f, operation: "ls", identity: "--json", mode: "empty", code: 0),
                       let value = try? self.trigger(f) else { return false }
-                return self.help(value) == "Workspace: Empty scope — click to switch"
+                return self.help(value) == "Workspace: Empty scope. Click to switch."
             }
             let successorPIDs = try operationPIDs(f, operation: "ls", identity: "--json", mode: "empty")
             guard !successorPIDs.isEmpty else { throw invalidLedger("no exact successor PID witness") }
@@ -739,7 +887,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             guard delivered, absent else { throw invalidLedger("released old-path payload did not finish and join inside its original outcome window") }
             XCTAssertFalse(staleSuccess, "canceled old-path capture may finish but cannot publish success within the original outcome window")
             XCTAssertFalse(staleActive, "canceled old-path capture cannot temporarily claim active Atlas")
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Empty scope — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Empty scope. Click to switch.")
             let current = try XCTUnwrap(popover(f))
             XCTAssertTrue(try nodes(current).contains { self.label($0) == "Empty scope  (0)" })
             XCTAssertFalse(try nodes(current).contains { self.label($0) == "Atlas  (2)" })
@@ -754,7 +902,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                 installedState: { f.model.toast == "Couldn't switch workspace. Try again." })
             XCTAssertEqual(f.model.toast, "Couldn't switch workspace. Try again.",
                 "nonzero actual payload must show fixed feedback, without raw stderr")
-            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide — click to switch")
+            XCTAssertEqual(try help(trigger(f)), "Workspace: Tide. Click to switch.")
         }
     }
     func testConfiguredBeforeMountLoadsRowsAndSuccessfulSelectionIsDelivered() throws {
@@ -762,7 +910,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             print("WORKSPACE_INITIAL_STATE active=Tide exact_trigger_help_observed=true")
             let content = try open(f)
@@ -834,7 +982,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             print("WORKSPACE_INITIAL_STATE active=Tide exact_trigger_help_observed=true")
             let content = try open(f)
@@ -858,7 +1006,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try self.requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: self.startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             let content = try self.open(f)
             let matches = try self.nodes(content).filter {
@@ -899,7 +1047,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
             try self.requirePayloadStatusAndAbsence(f, operation: "ls", identity: "--json", mode: "populated", code: 0,
                 seconds: self.startupBound, installedState: {
                     guard let value = try? self.trigger(f) else { return false }
-                    return self.help(value) == "Workspace: Tide — click to switch"
+                    return self.help(value) == "Workspace: Tide. Click to switch."
                 })
             let content = try self.open(f)
             let matches = try self.nodes(content).filter {
@@ -916,7 +1064,7 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                 seconds: max(0, actionDeadline - ProcessInfo.processInfo.systemUptime), observe: {
                     guard let value = try? self.trigger(f) else { return }
                     let matches = f.model.toast == "Couldn't switch workspace. Try again."
-                        && self.help(value) == "Workspace: Tide — click to switch"
+                        && self.help(value) == "Workspace: Tide. Click to switch."
                     if matches, ProcessInfo.processInfo.systemUptime <= actionDeadline { outcomeObserved = true }
                 })
             // PID bookkeeping is not a MainActor feedback witness. Observe only
@@ -926,12 +1074,12 @@ final class WorkspaceSelectionBaselineTests: XCTestCase {
                     seconds: max(0, actionDeadline - ProcessInfo.processInfo.systemUptime)) {
                         let currentHelp = try self.help(self.trigger(f))
                         return f.model.toast == "Couldn't switch workspace. Try again."
-                            && currentHelp == "Workspace: Tide — click to switch"
+                            && currentHelp == "Workspace: Tide. Click to switch."
                             && ProcessInfo.processInfo.systemUptime <= actionDeadline
                     }
             }
             XCTAssertTrue(outcomeObserved, "WORKSPACE_CLEAR_FAILURE: exact failed clear did not report failure and retain Tide within the original action bound")
-            XCTAssertEqual(try self.help(self.trigger(f)), "Workspace: Tide — click to switch")
+            XCTAssertEqual(try self.help(self.trigger(f)), "Workspace: Tide. Click to switch.")
         }
     }
 }

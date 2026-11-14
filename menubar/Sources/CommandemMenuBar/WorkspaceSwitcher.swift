@@ -94,8 +94,29 @@ struct WorkspaceMenuContent: View {
 // form is INLINE (no nested sheet). This is the same lesson the roadmap/perf
 // campaign kept learning -- window-level SwiftUI is trustworthy, NSMenu-hosted
 // SwiftUI is not.
+#if DEBUG
+/// Passive lifecycle receipt. A nil sink does no I/O; fixtures scope receipts to
+/// their exact model and supply width/phase outside the production view.
+enum WorkspacePopoverLifecycleProbe {
+    struct Event {
+        let kind: String
+        let owner: UUID
+        let model: ObjectIdentifier
+        let path: String?
+        let loadedPath: String?
+        let listing: UUID?
+        let selection: UUID?
+        let taskCancelled: Bool
+        let showing: Bool
+        let creating: Bool
+    }
+    nonisolated(unsafe) static var sink: ((Event) -> Void)?
+}
+#endif
+
 struct WorkspacePopoverButton: View {
     let model: CommandemModel
+    @Environment(\.sidebarFilterHeaderVisible) private var headerVisible
     @State private var show = false
     @State private var items: [WorkspaceInfo] = []
     @State private var active = ""
@@ -108,6 +129,17 @@ struct WorkspacePopoverButton: View {
     @State private var loadFailed = false
     @State private var pendingSelection: UUID?
     @State private var selectionTask: Task<Void, Never>?
+    #if DEBUG
+    @State private var lifecycleOwner = UUID()
+
+    private func traceLifecycle(_ kind: String) {
+        guard let sink = WorkspacePopoverLifecycleProbe.sink else { return }
+        sink(.init(kind: kind, owner: lifecycleOwner, model: ObjectIdentifier(model),
+                   path: model.commandemPath, loadedPath: loadedPath, listing: loadID,
+                   selection: pendingSelection, taskCancelled: Task.isCancelled,
+                   showing: show, creating: creating))
+    }
+    #endif
 
     private var hasCurrentListing: Bool {
         loadedPath != nil && loadedPath == model.commandemPath && !loading
@@ -119,9 +151,22 @@ struct WorkspacePopoverButton: View {
             Image(systemName: currentActive.isEmpty ? "rectangle.3.group" : "rectangle.3.group.fill")
         }
         .help(currentActive.isEmpty ? "Workspaces (scope the sidebar to a project set)"
-                                    : "Workspace: \(currentActive) — click to switch")
-        .task(id: model.commandemPath) { await reload() }
+                                    : "Workspace: \(currentActive). Click to switch.")
+        .accessibilityLabel("Workspaces")
+        .onChange(of: headerVisible) { visible in
+            if !visible { show = false }
+        }
+        .task(id: model.commandemPath) {
+            #if DEBUG
+            traceLifecycle("task_begin")
+            defer { traceLifecycle("task_end") }
+            #endif
+            await reload()
+        }
         .onDisappear {
+            #if DEBUG
+            traceLifecycle("disappear")
+            #endif
             loadID = nil
             cancelSelection()
         }
@@ -210,6 +255,9 @@ struct WorkspacePopoverButton: View {
     }
 
     private func cancelSelection() {
+        #if DEBUG
+        traceLifecycle("selection_cancel")
+        #endif
         pendingSelection = nil
         selectionTask?.cancel()
         selectionTask = nil
@@ -244,6 +292,10 @@ struct WorkspacePopoverButton: View {
     }
 
     @MainActor private func reload() async {
+        #if DEBUG
+        traceLifecycle("reload_begin")
+        defer { traceLifecycle("reload_end") }
+        #endif
         let path = model.commandemPath
         let request = UUID()
         loadID = request
