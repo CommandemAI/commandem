@@ -435,9 +435,12 @@ struct HomeCommandBar: View {
         let chat = ChatRegistry.shared.chat(for: proj)
         ChatRegistry.shared.viewState(for: proj).tab = .chat
         if chat.isRunning {
-            chat.send(msg)
+            // Typed by the owner here, but this field is restored from scene
+            // storage and is not the chat composer: the weaker owner claim.
+            chat.send(msg, authorship: .ownerRelayed)
         } else {
             chat.pendingResend = msg
+            chat.pendingResendAuthorship = .ownerRelayed
         }
         text = ""
         onSelect(proj)
@@ -2212,11 +2215,13 @@ struct LiveChatFlow: View {
         if chat.isRunning {
             // Mid-turn is safe: claude queues a second stdin message as the
             // next turn. The sent message appears in the flow immediately.
-            chat.send(msg)
+            // Typed by the owner in the Home flow field, not the chat composer.
+            chat.send(msg, authorship: .ownerRelayed)
         } else {
             // A cold thread needs the pane's start assembly once: park the
             // message (pendingResend survives start) and open the chat.
             chat.pendingResend = msg
+            chat.pendingResendAuthorship = .ownerRelayed
             onOpen(t)
         }
     }

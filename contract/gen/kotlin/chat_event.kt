@@ -119,6 +119,12 @@ data class ChatEvent (
 
     val privacy: Privacy? = null,
 
+    @SerialName("privacy_ack")
+    val privacyACK: PrivacyACK? = null,
+
+    @SerialName("privacy_label")
+    val privacyLabel: PrivacyLabel? = null,
+
     @SerialName("privacy_override")
     val privacyOverride: PrivacyOverride? = null,
 
@@ -377,11 +383,55 @@ data class Image (
 
 @Serializable
 data class Privacy (
+    val ackable: Boolean? = null,
+
     @SerialName("audit_failed")
     val auditFailed: Boolean? = null,
 
+    val authorship: String? = null,
+    val categories: List<String>? = null,
+    val cause: String? = null,
     val kind: String? = null,
-    val phase: String? = null
+
+    @SerialName("occurrence_id")
+    val occurrenceID: String? = null,
+
+    val phase: String? = null,
+
+    @SerialName("rule_id")
+    val ruleID: String? = null,
+
+    @SerialName("rule_source")
+    val ruleSource: String? = null
+)
+
+@Serializable
+data class PrivacyACK (
+    val accepted: Boolean? = null,
+
+    @SerialName("occurrence_id")
+    val occurrenceID: String? = null,
+
+    val reason: String? = null
+)
+
+@Serializable
+data class PrivacyLabel (
+    val authorship: String? = null,
+    val categories: List<String>? = null,
+    val covered: Boolean? = null,
+
+    @SerialName("inserted_content")
+    val insertedContent: Boolean? = null,
+
+    @SerialName("message_id")
+    val messageID: String? = null,
+
+    @SerialName("rule_id")
+    val ruleID: String? = null,
+
+    @SerialName("rule_source")
+    val ruleSource: String? = null
 )
 
 @Serializable

@@ -128,11 +128,12 @@ final class ChatPrivacyOwnerProvenanceTests: XCTestCase {
             .split(separator: "\n").map(String.init)
     }
 
-    private func withChat(authorize: Bool, _ body: (CommandemChat) async throws -> Void) async throws {
+    private func withChat(authorize: Bool, privacyMode: PrivacyMode = .strict,
+                          _ body: (CommandemChat) async throws -> Void) async throws {
         let chat = CommandemChat()
         chats.append(chat)
         do {
-            try await start(chat, authorize: authorize)
+            try await start(chat, authorize: authorize, privacyMode: privacyMode)
             try await body(chat)
         }
         catch { try await stopAndJoin(chat); throw error }
@@ -144,9 +145,115 @@ final class ChatPrivacyOwnerProvenanceTests: XCTestCase {
             chat.sendOwnerMessage("synthetic legacy text")
             try await self.waitFor { ((try? self.received().count) ?? 0) == 1 }
             let frame = try XCTUnwrap(self.received().first)
-            XCTAssertEqual(Set(frame.keys), ["text"], "nil opt-in keeps exact legacy object fields")
+            // Every turn now states its authorship and names its bubble; the
+            // override-only origin marker stays absent without the opt-in.
+            XCTAssertEqual(Set(frame.keys), ["text", "authorship", "privacy_message_id"])
+            XCTAssertNil(frame["privacy_origin"], "no opt-in: no override origin marker")
             XCTAssertEqual(frame["text"] as? String, "synthetic legacy text")
         }
+    }
+
+    // MARK: authorship on every turn line (privacy redesign S1)
+
+    private func authorship(ofFrame index: Int) throws -> String? {
+        try received()[index]["authorship"] as? String
+    }
+
+    /// One fresh chat per send, so each case is an idle turn of its own.
+    private func sentAuthorship(privacyMode: PrivacyMode = .strict,
+                                _ body: (CommandemChat) -> Void) async throws -> [String: Any] {
+        var frame: [String: Any] = [:]
+        let before = try received().count
+        try await withChat(authorize: false, privacyMode: privacyMode) { chat in
+            body(chat)
+            try await self.waitFor { ((try? self.received().count) ?? 0) == before + 1 }
+            frame = try XCTUnwrap(self.received().last)
+            let bubble = try XCTUnwrap(chat.messages.last(where: { $0.role == "user" }))
+            XCTAssertEqual(frame["privacy_message_id"] as? String, bubble.id.uuidString,
+                           "every turn names its bubble so a label can find it")
+            XCTAssertEqual(bubble.authorship.rawValue, frame["authorship"] as? String)
+        }
+        return frame
+    }
+
+    func testASendThatStatesNoAuthorshipIsUnknownNeverOwner() async throws {
+        let frame = try await sentAuthorship { $0.send("synthetic unclassified site") }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.unknown.rawValue)
+    }
+
+    func testComposerSendCarriesTheComposerVerdict() async throws {
+        var frame = try await sentAuthorship { $0.sendOwnerMessage("synthetic typed", authorship: .ownerComposed) }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.ownerComposed.rawValue)
+        frame = try await sentAuthorship { $0.sendOwnerMessage("synthetic teed", authorship: .ownerRelayed) }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.ownerRelayed.rawValue)
+        frame = try await sentAuthorship { $0.sendOwnerMessage("synthetic default helper") }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.ownerRelayed.rawValue,
+                       "the helper's default is the weaker owner claim")
+        frame = try await sentAuthorship {
+            $0.sendOwnerMessage("@Commander synthetic", wire: "synthetic delegation prompt", authorship: .ownerComposed)
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.ownerRelayed.rawValue,
+                       "a rewritten wire is not the text the owner typed")
+    }
+
+    func testAutomaticAndRelayedTurnsCannotCarryAnOwnerClaim() async throws {
+        var frame = try await sentAuthorship {
+            $0.send("synthetic continuation", auto: true, authorship: .ownerComposed, automaticReason: .idleContinue)
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.automatic.rawValue)
+        frame = try await sentAuthorship {
+            $0.send("synthetic resume", tierRouted: true, authorship: .ownerComposed, automaticReason: .quotaResume)
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.automatic.rawValue)
+        frame = try await sentAuthorship {
+            $0.send("synthetic live note", tierRouted: true, authorship: .ownerComposed, automaticReason: .operatorNote)
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.relayed.rawValue)
+        // A named note is never accepted into an ephemeral chat: standard mode.
+        frame = try await sentAuthorship(privacyMode: .standard) { $0.sendNamedAnnounce("synthetic named note") { _ in } }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.relayed.rawValue)
+        frame = try await sentAuthorship(privacyMode: .standard) {
+            $0.sendNamedAnnounce("synthetic mounted note", authorship: .automatic) { _ in }
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.automatic.rawValue,
+                       "a mounted note the app sends unprompted is automatic")
+        frame = try await sentAuthorship { $0.send("synthetic agent claim", tierRouted: true, authorship: .agent) }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.unknown.rawValue,
+                       "the app never claims agent")
+    }
+
+    func testOwnerClickOnAppTextIsRelayed() async throws {
+        var frame = try await sentAuthorship { $0.continueFromInterruption() }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.ownerRelayed.rawValue)
+        frame = try await sentAuthorship {
+            $0.restoredUnsent = [.init(text: "synthetic restored", images: [], wire: nil, roadmapRef: nil)]
+            $0.sendRestoredUnsent()
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.ownerRelayed.rawValue)
+    }
+
+    func testHeldSendKeepsItsClaimAndAnUnstatedOneStaysUnknown() async throws {
+        var frame = try await sentAuthorship {
+            $0.testSetHeldSends([CommandemChat.HeldSend(id: UUID(), text: "synthetic held typed", images: [],
+                                                        wire: nil, roadmapRef: nil, authorship: .ownerComposed)])
+            $0.releaseQuotaHold(dispatch: true)
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.ownerComposed.rawValue)
+        frame = try await sentAuthorship {
+            $0.testSetHeldSends([CommandemChat.HeldSend(id: UUID(), text: "synthetic held unstated", images: [],
+                                                        wire: nil, roadmapRef: nil)])
+            $0.releaseQuotaHold(dispatch: true)
+        }
+        XCTAssertEqual(frame["authorship"] as? String, ChatPrivacyAuthorship.unknown.rawValue)
+    }
+
+    func testParkedResendForgetsAnEarlierOwnerClaim() {
+        let chat = CommandemChat()
+        chat.pendingResend = "synthetic typed"
+        chat.pendingResendAuthorship = .ownerComposed
+        chat.pendingResend = "synthetic text parked by an unclassified site"
+        XCTAssertEqual(chat.pendingResendAuthorship, .unknown,
+                       "assigning the text resets the claim; a site must state it again")
     }
 
     func testOwnerAndGenericSteeringUseExactBubbleIdentityAndClosedOrigins() async throws {
@@ -201,7 +308,11 @@ final class ChatPrivacyOwnerProvenanceTests: XCTestCase {
             chat.sendOwnerMessage("synthetic after profile change")
             try await self.waitFor { ((try? self.received().count) ?? 0) == 1 }
             XCTAssertNil(try self.received().first?["privacy_origin"])
-            XCTAssertNil(try self.received().first?["privacy_message_id"])
+            // Every turn names its bubble now (so a label can find it); that is
+            // an identifier, not an owner claim. The claim is the weaker helper
+            // default, never owner_composed.
+            XCTAssertNotNil(try self.received().first?["privacy_message_id"])
+            XCTAssertEqual(try self.received().first?["authorship"] as? String, ChatPrivacyAuthorship.ownerRelayed.rawValue)
         }
     }
 

@@ -333,11 +333,13 @@ Inspect project privacy policy, run a bounded local sensitivity scan, or preview
 |---|---|
 | `--account` | With evaluate: named Profile (default: inherited default Profile). |
 | `--agent` | With evaluate: provider (defaults to project preference, then claude). |
+| `--authorship` | With evaluate --text-file: who composed it (owner_composed, owner_relayed, automatic, relayed, agent, unknown). Default unknown. |
 | `--json` | Emit a content-free machine-readable result. |
 | `--max-files` | Maximum regular text files to inspect. |
 | `--max-mb` | Maximum total MiB to inspect. |
 | `--mode` | With evaluate: privacy mode to preview (standard|incognito|strict). |
 | `--path` | Project-relative file or directory to scan (repeatable; default: bounded workspace scan). |
+| `--text-file` | With evaluate: preview THIS text (a file path, or - for stdin) so the preview agrees with the send. Without it the preview scans an empty prompt and says nothing about a message. |
 
 ### `commandem projects`
 
@@ -681,7 +683,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 | `--mode` | Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). |
 | `--model` | Claude model (empty = default). |
 | `--no-seed` | Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal. |
-| `--privacy-ack` | Acknowledge a reviewable Privacy gate finding for this interactive chat (never honored by unattended runs). |
+| `--privacy-ack` | Acknowledge one reviewable Privacy gate finding when this chat runs at a terminal (one refused request; never honored for the app, a pipe, a web request or an unattended run). |
 | `--privacy-override-client` | Checked per-use Privacy disclosure contract; requires --authorize-project-privacy and chat-v1. |
 | `--resume` | Resume a session ID owned by the selected agent. |
 | `--transport` | Chat I/O: stdio or unix-v1 (opt-in local transport; desktop adoption is not enabled). |

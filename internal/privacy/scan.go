@@ -3,6 +3,10 @@ package privacy
 import (
 	"bufio"
 	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"io/fs"
 	"os"
@@ -26,6 +30,43 @@ type Finding struct {
 	Severity string `json:"severity"`
 	Path     string `json:"path,omitempty"`
 	Line     int    `json:"line,omitempty"`
+	// MatchDigest identifies the matched VALUE (not its place) for the
+	// acknowledgement memory: a salted, process-local digest, never serialized,
+	// never persisted, never emitted. Empty for kinds that must never be
+	// coverable (credentials, configured patterns).
+	MatchDigest string `json:"-"`
+}
+
+// matchSalt is random per process, so a MatchDigest is meaningless outside the
+// process that computed it and cannot be joined across machines or restarts.
+var matchSalt = func() []byte {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		panic("privacy: no entropy for match digest salt")
+	}
+	return b
+}()
+
+func matchDigest(kind, normalized string) string {
+	mac := hmac.New(sha256.New, matchSalt)
+	_, _ = mac.Write([]byte(kind + "\x00" + normalized))
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// matchDigests keeps one finding per kind and line (the existing contract) while
+// remembering every distinct value on that line: a sorted, comma-joined list.
+func matchDigests(kind string, values []string) string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		d := matchDigest(kind, v)
+		if !seen[d] {
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	sort.Strings(out)
+	return strings.Join(out, ",")
 }
 
 type ScanResult struct {
@@ -352,28 +393,38 @@ func scanText(result *ScanResult, text, path string, patterns []*regexp.Regexp) 
 		value := scanner.Text()
 		// An exempt first candidate must not hide a later finding. Keep the
 		// existing one-finding-per-kind/line contract when several match.
-		for _, candidate := range emailPattern.FindAllString(value, -1) {
-			if !nonPersonalEmail(candidate) {
-				addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line})
-				break
+		var emails []string
+		for _, loc := range emailPattern.FindAllStringIndex(value, -1) {
+			candidate := value[loc[0]:loc[1]]
+			if !nonPersonalEmail(candidate) && !transportOrAssetIdentity(value, loc[0], loc[1]) {
+				emails = append(emails, strings.ToLower(candidate))
 			}
 		}
-		if ssnPattern.MatchString(value) {
-			addFinding(result, Finding{Category: "personal_data", Kind: "us_ssn", Severity: "high", Path: path, Line: line})
+		if len(emails) > 0 {
+			addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line,
+				MatchDigest: matchDigests("email_address", emails)})
+		}
+		if ms := ssnPattern.FindAllString(value, -1); len(ms) > 0 {
+			addFinding(result, Finding{Category: "personal_data", Kind: "us_ssn", Severity: "high", Path: path, Line: line,
+				MatchDigest: matchDigests("us_ssn", ms)})
 		}
 		cardCandidates := cardPattern.FindAllStringIndex(value, -1)
 		var urlIdentifiers []urlIdentifierRange
 		if len(cardCandidates) > 0 {
 			urlIdentifiers = opaqueURLIdentifierRanges(value)
 		}
+		var cards []string
 		for _, candidate := range cardCandidates {
 			if inOpaqueURLIdentifier(candidate[0], candidate[1], urlIdentifiers) {
 				continue
 			}
-			if validLuhn(value[candidate[0]:candidate[1]]) {
-				addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line})
-				break
+			if validLuhn(value[candidate[0]:candidate[1]]) && !identifierNotCard(value, candidate[0], candidate[1]) {
+				cards = append(cards, digitsOnly(value[candidate[0]:candidate[1]]))
 			}
+		}
+		if len(cards) > 0 {
+			addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line,
+				MatchDigest: matchDigests("payment_card", cards)})
 		}
 		for _, pattern := range patterns {
 			if pattern.MatchString(value) {
@@ -455,4 +506,158 @@ func compactStrings(values []string) []string {
 		}
 	}
 	return out
+}
+
+func digitsOnly(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// The email and card exemptions below each name ONE convicted false-positive
+// class and nothing wider. They run for every caller of scanText (owner chat,
+// unattended runs and workspace scans alike), so an exemption that is broader
+// than its class is a missed finding everywhere. Recall is claimed only on
+// testdata/owner_context_corpus.json, which carries positive rows at each
+// exemption boundary.
+
+// nonPublicSuffixes are host suffixes that are not delegated public TLDs.
+// They are NOT evidence on their own: mail domains under .corp, .local,
+// .internal, .home and .lan are common (Exchange, Active Directory), so a
+// mailbox there is detected. The suffix exempts only an ssh-style target, that
+// is a token that follows a transport command on the same line.
+var nonPublicSuffixes = map[string]bool{
+	"local": true, "internal": true, "lan": true, "home": true, "corp": true,
+	"localdomain": true, "intranet": true, "private": true, "arpa": true,
+}
+
+// scaledAssetSuffixes are the extensions a scale- or version-suffixed asset
+// name ends in (icon@2x.png, data@1.json). They exempt nothing by themselves:
+// jane.doe@gmail.com.json is a file named after a real address and is detected.
+var scaledAssetSuffixes = map[string]bool{
+	"png": true, "jpg": true, "jpeg": true, "gif": true, "svg": true, "webp": true,
+	"ico": true, "bmp": true, "tiff": true, "heic": true, "avif": true, "css": true,
+	"scss": true, "json": true, "pdf": true,
+}
+
+var (
+	scaleLabel  = regexp.MustCompile(`^\d+x?$`)
+	digestLabel = regexp.MustCompile(`^sha\d+$`)
+	hexLabel    = regexp.MustCompile(`^[0-9a-f]+$`)
+	// transportCommand is a remote-shell or transfer command used as a command
+	// word; the email-shaped token after it is a login@host target.
+	transportCommand = regexp.MustCompile("(?i)(?:^|[\\s;&|(`$])(?:ssh|scp|sftp|rsync|mosh|git)\\s")
+	// remotePath is what follows the colon of user@host:path. A date
+	// (2026/11/13), a port with text (8080/health) and a URL are not paths.
+	remotePath = regexp.MustCompile(`^(?:[/~]|\.{1,2}/|[A-Za-z_][\w.\-]*/)`)
+)
+
+// transportOrAssetIdentity reports whether the email-shaped match at
+// value[start:end] is one of three named non-mailbox forms. It is applied only
+// to the email detector; secret detection is untouched.
+//
+//  1. A remote target user@host:path, where path is filesystem-shaped and
+//     either the login is "git" (git@host:org/repo.git) or a transport command
+//     (ssh, scp, sftp, rsync, mosh, git) precedes it on the line.
+//  2. A login@host on a non-public suffix that follows a transport command
+//     (ssh deploy@db01.internal). Without the command it is a mailbox.
+//  3. An asset or image-digest name whose "domain" is exactly a scale or
+//     version label plus an asset extension (icon@2x.png, data@1.json) or a
+//     digest algorithm plus hex (image@sha256.abc).
+func transportOrAssetIdentity(value string, start, end int) bool {
+	local, domain, ok := strings.Cut(strings.ToLower(value[start:end]), "@")
+	if !ok {
+		return false
+	}
+	labels := strings.Split(domain, ".")
+	if len(labels) == 2 {
+		if scaleLabel.MatchString(labels[0]) && scaledAssetSuffixes[labels[1]] {
+			return true
+		}
+		if digestLabel.MatchString(labels[0]) && hexLabel.MatchString(labels[1]) {
+			return true
+		}
+	}
+	afterCommand := transportCommand.MatchString(value[:start])
+	if nonPublicSuffixes[labels[len(labels)-1]] && afterCommand {
+		return true
+	}
+	if end < len(value) && value[end] == ':' {
+		rest := value[end+1:]
+		if sp := strings.IndexAny(rest, " \t"); sp >= 0 {
+			rest = rest[:sp]
+		}
+		if !strings.Contains(rest, "://") && remotePath.MatchString(rest) && (local == "git" || afterCommand) {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	// identifierKey is a key whose value is an identifier or a timestamp:
+	// id, user_id, request-id, ts, event_ts, timestamp, created_at, started_at_ns.
+	identifierKey = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])((?:[a-z0-9]+[_\-])*(?:id|ids|ts|timestamp|time|at|ns|ms|us|epoch|nanos|millis|micros))["']?\s*[:=]\s*["']?$`)
+	// paymentKey names a key that holds a card even though it ends in "id".
+	paymentKey = regexp.MustCompile(`(?i)card|pan|pay|credit|debit|acct|account`)
+	hexToken   = regexp.MustCompile(`^[0-9a-fA-F\-]+$`)
+)
+
+// identifierNotCard reports whether the Luhn-valid digit run value[start:end]
+// belongs to the one convicted false-positive class for the card detector:
+// timestamps and identifiers. About one in ten random 13 to 19 digit numbers
+// passes Luhn, so a checksum alone convicted epoch milliseconds and ids. No
+// issuer prefix or context word is required for a finding: issuer lists go
+// stale (Elo, Hipercard, RuPay, Troy, UATP, Uzcard and Humo were all missed).
+// Payment vocabulary on the line disables every exemption here.
+func identifierNotCard(value string, start, end int) bool {
+	if hasPaymentContext(value) {
+		return false
+	}
+	candidate := value[start:end]
+	contiguous := !strings.ContainsAny(candidate, " -")
+	// Inside a URL the URL rules decide (opaqueURLIdentifierRanges); a URL
+	// they declined, such as a malformed one, keeps ordinary scanning.
+	if ws := strings.LastIndexAny(value[:start], " \t"); strings.Contains(value[ws+1:start], "://") {
+		return false
+	}
+	// 13 contiguous digits in the epoch-millisecond range 2001 to 2039. No
+	// card range is lost: 13-digit cards are Visa and start with 4.
+	if contiguous && len(candidate) == 13 && candidate >= "1000000000000" && candidate < "2200000000000" {
+		return true
+	}
+	// The value of an id or timestamp key.
+	if contiguous {
+		if m := identifierKey.FindStringSubmatch(value[:start]); m != nil && !paymentKey.MatchString(m[1]) {
+			return true
+		}
+	}
+	// A digit group inside a dash-joined hex token (digest, trace or blob id).
+	lo, hi := start, end
+	for lo > 0 && !strings.ContainsRune(" \t\"'=:,()<>[]{}", rune(value[lo-1])) {
+		lo--
+	}
+	for hi < len(value) && !strings.ContainsRune(" \t\"'=:,()<>[]{}", rune(value[hi])) {
+		hi++
+	}
+	token := value[lo:hi]
+	return len(token) > len(candidate) && hexToken.MatchString(token) && strings.ContainsAny(token, "abcdefABCDEF")
+}
+
+var paymentWords = []string{"card", "visa", "mastercard", "amex", "payment", "cvv", "cvc", "credit", "debit", " pan "}
+
+// hasPaymentContext reports payment vocabulary on the same line. It is never
+// required for a finding; it only switches off the identifier exemptions.
+func hasPaymentContext(line string) bool {
+	l := " " + strings.ToLower(line) + " "
+	for _, w := range paymentWords {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return false
 }

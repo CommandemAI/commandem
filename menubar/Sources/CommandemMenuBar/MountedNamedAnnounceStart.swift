@@ -141,7 +141,8 @@ final class MountedNamedAnnounceStart: Equatable {
                     await acknowledge(false); return
                 }
                 chat.controlKey = current.controlKey(checkScopeID: chat.checkScopeID)
-                chat.sendNamedAnnounce(NamedAnnounceWatch.composed(record)) { [weak self] delivered in
+                // The app sends a mounted note unprompted: automatic, never the owner's.
+                chat.sendNamedAnnounce(NamedAnnounceWatch.composed(record), authorship: .automatic) { [weak self] delivered in
                     Task { @MainActor in
                         if !delivered { self?.refusedAfterClaim("the send was not confirmed") }
                         await acknowledge(delivered)
