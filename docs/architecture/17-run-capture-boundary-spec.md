@@ -16,7 +16,7 @@ Copying after add establishes consistency with a protected copy, not atomic add-
 result outside that writer's authority has not been implemented.
 
 The owner accepts a temporary availability reduction. Every confined command uses the same production
-`runcapture.wrapCapture` -> `sandbox.WrapCaptureNoChildrenDenying` path: initial `update-index --refresh`,
+`captureReadScope.wrapCommand` -> `sandbox.WrapCaptureScopedNoChildren` path: initial `update-index --refresh`,
 `add`, both `listSnapshot` listings, base/current gitlink reads, populated-submodule `diff-files`, index
 adjustments, `write-tree`, confined `commit-tree` and `pack-objects`. The profile denies process-fork and
 allows process-exec only for the exact canonical selected native Git executable. That allowance is needed
@@ -105,8 +105,17 @@ UNTRUSTED SIDE (confined, every engine, every run tree):
   This answers proposal (3): the run needs NO ref grant and NO object grant. C3 (deleting shared objects) and
   H1/S1 (moving owner refs from inside the sandbox) stop being reachable for sandboxed engines.
 - Capture step. Each confined Git phase uses the no-child DENY-DEFAULT seatbelt profile described in the
-  current amendment: read anywhere, write only the per-run scratch `S`, no network (loopback included),
-  no mach services. It never uses the agent's gitdir for the
+  current amendment: reads only the canonical run tree, parent-created `S` and protected output `O`,
+  the anchored primary object store, and exact reviewed native/runtime files. Exact ancestor and logical
+  loader-path metadata plus literal bootstrap/cache-directory reads do not grant descendant contents.
+  Mutable repository/config/alternates bytes never add read roots. Callers canonicalize the trusted temp
+  parent before creating and recording a new run; admission never promotes a replaced run-root symlink.
+  Writes remain confined to `S`, with no network (loopback included), no mach services and no child
+  creation. System-wide attributes are suppressed only after selected trusted Git reports an observed
+  absent or empty frame; nonempty, unsafe or unsupported input refuses by name. Diagnosed optional
+  attributes/exclude permission warnings refuse even if Git exits zero. This is not a completeness claim
+  for every dynamic resource or protection against an independently authorized owner writer.
+  It never uses the agent's gitdir for the
   capture: `GIT_DIR=S/git` (authored by the trusted side, alternates to the primary), `GIT_WORK_TREE=R/tree`,
   `GIT_INDEX_FILE=S/index`, `TMPDIR=S/tmp`, `GIT_OPTIONAL_LOCKS=0`. Sequence:
     copy of the run worktree's own index (and any sharedindex.<hex>) -> S/index; update-index -q --unmerged
