@@ -34,7 +34,13 @@ func Render(d Debrief) string {
 	if len(d.PersonalDataSent) > 0 {
 		w("Personal data sent: %s (logged on a privacy receipt, not blocked)", strings.Join(capList(d.PersonalDataSent, 5), ", "))
 	}
-	w("Result:    %s%s, stopped by %s", d.Result.Phase, parenIf(d.Result.Reason), d.Result.StoppedBy)
+	w("Result:    %s%s, stopped by %s", d.Result.Phase, parenIf(reasonWords(d.Result.Reason)), d.Result.StoppedBy)
+	if d.Trust != nil {
+		// The word for the work comes from the one rule, never from the stop
+		// reason above.
+		w("Trust:     %s", d.Trust.TrustLabel)
+		w("How known: %s", d.Trust.KnownBy)
+	}
 	if d.DurationSecond > 0 {
 		w("Duration:  %ds", d.DurationSecond)
 	}
@@ -145,6 +151,18 @@ func quoteIf(s string) string {
 	}
 	return fmt.Sprintf("%q", s)
 }
+
+// reasonWords renders a stop reason for people. The frozen value "verified"
+// means the in-loop verify command passed, which is not what the word
+// verified means anywhere else, so the text says what happened instead.
+// --json keeps the machine value.
+func reasonWords(reason string) string {
+	if reason == "verified" {
+		return "verify command passed"
+	}
+	return reason
+}
+
 func parenIf(s string) string {
 	if s == "" {
 		return ""

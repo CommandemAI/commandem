@@ -3530,7 +3530,7 @@ enum PlanBoardSteps {
     /// never a fabricated step 0).
     static func label(_ step: MissionStepJSON?) -> String {
         guard let step else { return "\u{2014}" }
-        let (shape, _) = TrustGlyph.forTrust(step.trust)
+        let (shape, _) = TrustGlyph.forState(step.trust_state, trust: step.trust, approved: step.check_approved ?? false)
         return RoadmapView.missionStepTrackString(step.step_index) + " " + TrustGlyph.character(for: shape)
     }
     /// False only when there ARE cards and none carries a step.
@@ -3539,7 +3539,8 @@ enum PlanBoardSteps {
     }
     static func help(_ step: MissionStepJSON?) -> String {
         guard let step else { return "No step evidence computed for this Mission" }
-        return step.why.isEmpty ? "Step: \(step.step)" : step.why
+        let text = TrustGlyph.hoverText(label: step.trust_label, knownBy: step.known_by, fallback: step.why)
+        return text.isEmpty ? "Step: \(step.step)" : text
     }
 }
 

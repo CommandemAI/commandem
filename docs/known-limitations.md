@@ -549,6 +549,71 @@ miss.
   see the verdicts; (6) the original-window-disappearing handback case and
   some wording that assumes 5 hours are unchanged.
 
+## What "verified" means, and what remains (2026-11-13)
+
+"Verified" has one definition: the check was seen to fail on the unchanged
+base and pass on the work. Approval of the check is an optional stronger
+mark (owner decision 2026-11-13, their selected option verbatim: "Verified =
+fails on base, passes on work; approval optional";
+`docs/architecture/DECISIONS.md` decision 5; the rule is
+`internal/missiongrade`). Every surface that shows the word asks that rule.
+What remains:
+
+- **Only operation lanes and chat checks can read "verified" today.** They
+  are the only runs with a base arm on record. Autopilot, runner and queued
+  runs do not run the verifier yet (spec 11 slice VR8, which needs the
+  reserved files), so the most their receipts can show is "Check passed, not
+  shown to discriminate".
+- **No run can carry the approved mark yet** (`check_approved`, "Verified by
+  an approved check"): nothing writes a check approval (check authoring,
+  spec 14 slice GP3, is not built). When approval ships, its proof does not
+  (spec 15), so "how it is known" will add "approval not confirmed" until
+  that lands.
+- **The card reads the verifier's outcome from an operation lane verdict's
+  reason text**, not from a verifier record. The text sits in Commandem's own
+  support directory; a process that can write there can write the word.
+- **"How it is known" names a branch for the work arm, not a commit.** The
+  base commit is read from the integrator's "baseline commit" line; a lane
+  verdict stores no work commit id.
+- **A problem newer than a verified result overrides it; an undated one
+  does too if it is an integrity problem.** A lane verdict takes its time
+  from the stage integration (`stacked_at`). A stage with no time gives
+  undated findings: an undated tampered or untrusted record then wins over
+  verified, and an undated failure does not.
+- **The Done label rule is not aligned yet.** `missiongrade.DoneBasis` (no
+  production caller until slice GP6) still grades only an approved check.
+- **Frozen machine values keep their old spelling in `--json`.** The receipt
+  verdict's `outcome: "verified"` (a gate passed on the work, no base run),
+  the receipt stop reason `verified` (the in-loop verify command passed),
+  the weekly review status `verified` (a done commitment has a linked run)
+  and the chat check status (`unverified` for a pass on an unapproved check)
+  are unchanged, so a script that reads them still sees the old word. The
+  trust fields beside each one (`trust`, `trust_state`, `trust_label`,
+  `known_by`, and `check_approved` where it applies) carry the rule's
+  answer, and no human output renders the frozen value as the word. New
+  code must not map any of them to "verified".
+- **`queue --receipts` text output still prints the raw stop reason
+  column**, so a row can show the bare word `verified` (the in-loop verify
+  command passed). It is the one human output left that prints a frozen
+  value. The print lives in `cmd/commandem/agentq.go`, a reserved file; the
+  fix is to print the row's `verdict.trust_label` there.
+- **Debrief's gate line reads a passed gate more strictly than the rule**
+  (it wants every claim passed), so for a malformed gate result the "Gate:"
+  line and the "Trust:" line can differ.
+- **An older CLI sends no trust fields.** The app then says "Trust not
+  reported" (receipts, Week) or counts the job as Unverified (Overview). It
+  does not guess from the gate or grade.
+- **In the macOS app the Roadmap list rows show no trust glyph** (that list
+  was redesigned before this work; the glyph and words are on the Mission
+  panel, the Plan board and the done document). On receipt rows, Week rows
+  and Overview chips "how it is known" is a hover, so it is not reachable by
+  keyboard alone.
+- **The seal symbol is not exclusive app-wide.** For agent work it means
+  verified by a check and nothing else. It is also still used as a plain
+  "ok" icon in four unrelated places: all health checks passing in the
+  window header, the live usage line, project creation finished, and the
+  Reviews pane icon.
+
 ## Spotlight and Finder indexing can slow builds and the app
 
 Observed 2026-11-12. After a day of heavy file churn (about 100 GB of

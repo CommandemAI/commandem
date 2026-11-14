@@ -64,7 +64,8 @@ func TestDeriveFixturesYieldDistinctTriples(t *testing.T) {
 			want: triple{StepBuild, TrustUngated, SourceNone},
 		},
 		{
-			// (c) a passed outcome gate: the strict Verify path.
+			// (c) a passed outcome gate on a receipt: reaches Verify, but it
+			// ran on the work only (no base arm), so it is not verified.
 			name: "c_passed_gate",
 			in: Input{Project: proj, Mission: fixtureMission("m-0000000c", "now"),
 				Receipts: []agents.Receipt{{
@@ -72,7 +73,7 @@ func TestDeriveFixturesYieldDistinctTriples(t *testing.T) {
 					Gate: &gatecontract.GateResult{Status: gatecontract.ResultPassed},
 				}},
 			},
-			want: triple{StepVerify, TrustVerified, SourceGate},
+			want: triple{StepVerify, TrustUnverified, SourceGate},
 		},
 		{
 			// (d) declared done by hand, with NO run and no Land evidence,
@@ -98,7 +99,7 @@ func TestDeriveFixturesYieldDistinctTriples(t *testing.T) {
 					Graded: "pass",
 				}},
 			},
-			want: triple{StepVerify, TrustVerified, SourceProjectTests},
+			want: triple{StepVerify, TrustUnverified, SourceProjectTests},
 		},
 		{
 			// (f) a VACUOUS project test (the --verify gate accepted an empty

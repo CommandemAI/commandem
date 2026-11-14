@@ -132,3 +132,56 @@ func TestChatCheckUnchangedCandidateIsUnverified(t *testing.T) {
 		t.Fatalf("read %q (%s) %v", a.Status, a.Reason, err)
 	}
 }
+
+// Owner decision 2026-11-13: a chat check that failed on the unchanged base
+// and passed on the candidate is "Verified by check" with or without an
+// approval. The frozen status keeps its value; the trust fields carry the
+// word, from the same rule as the Mission card (missiongrade.Trust).
+func TestChatCheckDiscriminatingPassCarriesVerifiedTrust(t *testing.T) {
+	write := func(ws string) {
+		if err := os.WriteFile(filepath.Join(ws, "outcome"), []byte("good"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history, v := boundChatStore(t, `test "$(cat outcome 2>/dev/null)" = good`, write)
+	a, err := history.Check(context.Background(), v.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Status != "unverified" {
+		t.Fatalf("frozen status changed: %q", a.Status)
+	}
+	if a.TrustState != "verified" || a.TrustLabel != "Verified by check" || a.CheckApproved {
+		t.Fatalf("trust = %q/%q approved=%v, want verified/Verified by check/false", a.TrustState, a.TrustLabel, a.CheckApproved)
+	}
+	for _, want := range []string{"failed on base", "passed on work", "check "} {
+		if !strings.Contains(a.KnownBy, want) {
+			t.Errorf("known_by %q lacks %q", a.KnownBy, want)
+		}
+	}
+
+	// Approved: same state, plus the mark.
+	history, v = boundChatStore(t, `test "$(cat outcome 2>/dev/null)" = good`, write)
+	acceptChatChecks(t)
+	a, err = history.Check(context.Background(), v.ID, nil)
+	if err != nil || a.TrustState != "verified" || !a.CheckApproved || a.TrustLabel != "Verified by an approved check" {
+		t.Fatalf("approved: %q/%q approved=%v err=%v", a.TrustState, a.TrustLabel, a.CheckApproved, err)
+	}
+}
+
+// A check that could not run is not verified and not failed in the trust
+// fields either.
+func TestChatCheckMissingToolTrustIsCouldNotRun(t *testing.T) {
+	history, v := boundChatStore(t, "definitely-not-a-tool --x", func(ws string) {
+		if err := os.WriteFile(filepath.Join(ws, "outcome"), []byte("good"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	a, err := history.Check(context.Background(), v.ID, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.TrustState != "could_not_run" || a.TrustLabel != "Check could not run" {
+		t.Fatalf("trust = %q/%q, want could_not_run", a.TrustState, a.TrustLabel)
+	}
+}
