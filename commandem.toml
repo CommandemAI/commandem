@@ -19213,6 +19213,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Batch 23 full Swift caught the exact message-source census change from 33 to 35 fields. Authorship is intentionally ephemeral and restores unknown; nonnil privacyLabel was silently accepted and dropped by an inactive recovery codec. Four new controls ran red with six exact missing-refusal assertions, then passed after a single explicit unsupported(message.privacy_label) capture guard. The exact 35-field inventory is reviewed, with only authorship and unsupported label excluded; old 31-key/default-count bytes, strict decoder, identity/date and supported states remain unchanged. Combined schema/privacy and failed-integration controls passed all 103 methods without skips. Label retention remains open before transport activation; this codec has no production capture caller in the assembled tree, and rollout stays off. No installed data-loss or survival claim."
     at = "2026-11-14T06:12:44Z"
 
+  [[mission.comment]]
+    text = "Lease-context prerequisite 2026-11-14: tests-first baseline produced two actual callback ownership failures and one detached-timeout explanation failure; ordinary approval denial was already correct, so no unsafe-execution regression is claimed. The private session context observes the current authenticated winning lease under the session mutex; timeout and cancellation dispositions cannot use the legacy late bypass when managed and detached. Exact policy units 250fa47c6, 2b5ca282c and 96e396c35 precede this five-file change. Kernel 3 and gate 5 receivers, adjacent kernel 7 and permission-gate 16 pass without skips; independent source review GO. Rollout remains off; named detached lifetime, host session isolation and real-app relaunch survival remain open."
+    at = "2026-11-14T10:16:46Z"
+
 [[mission]]
   id = "m-ad8c4e8e"
   title = "Refuse a chat resume whose session belongs to a different project"

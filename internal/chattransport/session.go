@@ -183,7 +183,7 @@ func (s *session) attach(ctx context.Context, owner Owner, id, expected, offset 
 				return
 			}
 			writer := &eventWriter{session: s}
-			err := s.fn(s.ctx, s.input, writer)
+			err := s.fn(s.leaseContext(s.ctx), s.input, writer)
 			if err == nil {
 				err = writer.finalize()
 			}
