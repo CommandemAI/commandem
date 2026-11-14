@@ -159,6 +159,20 @@ miss.
 
 ## Guardrails and sandboxing
 
+- **Some standing approval saves are temporarily unavailable.** (2026-11-14)
+  The Claude permission gate refuses Project/All projects saves for restricted
+  floor commands and legacy requests with no bound project root, with a named
+  explanation. Choose Allow for this session or Allow once instead; an armed
+  floor override remains disclosed and limited to that live session. Ordinary
+  project-bound grants and supported session permissions remain available.
+  Persistent floor approvals await a separate owner-authoritative transaction;
+  this gate never starts a detached policy writer or changes global floor mode
+  to make a save succeed. An accepted ordinary grant save is joined before the
+  gate closes, but its existing file-lock wait and filesystem I/O have no hard
+  deadline. Socket decisions still use the existing same-user, nonce-bearing
+  trust model; the nonce does not prove that a human owner approved the action.
+
+
 - **The RiskyToolDenylist floor is best-effort deny-by-name, not an
   airtight sandbox.** claude's `--disallowedTools` matches the command
   prefix; a determined agent in bypass mode can still wrap a denied command
