@@ -17,7 +17,7 @@ final class ChatTabAgentIconIntegrationProposalTests: XCTestCase {
         chip.subviews.compactMap { $0 as? NSImageView }.filter { $0.image != nil && !$0.isHidden }
     }
 
-    func testWorkingChatKeepsAgentMarkAndSeparateAccentStatus() throws {
+    func testWorkingChatKeepsAgentMarkAndSeparateStatus() throws {
         let mark = AgentIconImages.image(for: .codex)
         let bar = ChatTabBarView()
         apply([.init(id: 7, title: "Review", agent: "codex", busy: true)], to: bar)
@@ -30,7 +30,7 @@ final class ChatTabAgentIconIntegrationProposalTests: XCTestCase {
         XCTAssertTrue(chip.workingIndicatorVisibleForTesting)
         let fill = try XCTUnwrap(status.fillColorForTesting)
         let actualColour = try XCTUnwrap(NSColor(cgColor: fill)?.usingColorSpace(.sRGB))
-        let expectedColour = try XCTUnwrap(NSColor.systemPurple.usingColorSpace(.sRGB))
+        let expectedColour = try XCTUnwrap(NativeIconStatusColours.resolve(style: .standard, theme: ThemeStore.current, dark: true).ink(.working).usingColorSpace(.sRGB))
         XCTAssertEqual(actualColour.redComponent, expectedColour.redComponent, accuracy: 0.0001)
         XCTAssertEqual(actualColour.greenComponent, expectedColour.greenComponent, accuracy: 0.0001)
         XCTAssertEqual(actualColour.blueComponent, expectedColour.blueComponent, accuracy: 0.0001)
