@@ -2860,7 +2860,7 @@ struct ConfirmCard: View {
             }
             if !permissionScope.isEmpty, !pc.pattern.isEmpty {
                 Text(pc.pattern).font(.caption2.monospaced()).lineLimit(2)
-                    .help("Exact operation remembered across agents. Sandbox restrictions and explicit deny rules still apply.")
+                    .help("Remember this permission at the selected scope. Sandbox restrictions and explicit deny rules still apply.")
             }
             // ViewThatFits over two candidates, not one HStack (owner report
             // 2026-08-22: "tool approval is going beyond the pane width...
