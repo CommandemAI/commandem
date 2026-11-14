@@ -13,7 +13,7 @@ func TestAuditRefusedEgressLiftNamesAuthorizationCause(t *testing.T) {
 	defer UnpinGlobal()
 	result := EffectiveMerge(Policy{}, Policy{UnsafeAllow: []string{"git push"}})
 	text := strings.Join(result.DisclosureLines(), "\n")
-	if !strings.Contains(text, "unattended") || strings.Contains(text, "hard floor, never liftable") {
+	if !strings.Contains(text, "explicit owner decision") || strings.Contains(text, "hard floor, never liftable") {
 		t.Fatalf("egress refusal mislabeled: %s", text)
 	}
 }
