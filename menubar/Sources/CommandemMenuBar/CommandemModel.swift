@@ -84,10 +84,16 @@ final class CommandemModel {
     /// "Needs you" filter and group). Falls back to the attention bucket
     /// until the list is known.
     var needsYouProjects: [CommandemProject] {
-        let s = needsYou
-        guard s.isKnown else { return attentionProjects }
-        let byName = Dictionary(projects.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
-        return s.projectNames.compactMap { byName[$0] }
+        needsYouProjectProjection(visibleProjects: projects).projects
+    }
+
+    /// Window scope is explicit; no preference reads or writes in the projection.
+    func needsYouProjectProjection(visibleProjects: [CommandemProject],
+                                   cachedWorkbenchParents: [String: String] = [:]) -> NeedsYouProjectProjection {
+        let summary = needsYou
+        return NeedsYouProjectProjection.build(summary: summary, registered: projects,
+            visibleNames: Set(visibleProjects.map(\.name)), fallback: summary.isKnown ? [] : attentionProjects,
+            cachedWorkbenchParents: cachedWorkbenchParents)
     }
 
     func refreshNotificationCount() {
