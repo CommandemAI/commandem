@@ -76,15 +76,43 @@ tool execution. Native argv walls were built at process start and are not
 rewritten during a request.
 
 For supported literal Bash prefixes, a live gate can enforce a narrow
-owner-Allow exception to a broader owner Deny. The newly qualified subset is
-canonical Bash prefixes containing only ASCII letters/digits, single spaces,
-and `_`, `-`, `.`, `/`. The native wall routes that
-owner rule to the gate; the gate still denies the complement and token-boundary
-near matches. A repository Deny, a missing gate, and an unarmed hard floor do
-not acquire that exception. Patterns whose native-prefix equivalence has not
-been established retain the native wall, so an otherwise more-specific owner
-Allow can remain blocked there. No arbitrary native-pattern equivalence is
-claimed.
+owner-Allow exception to a broader owner Deny. The qualified broad prefix
+contains only ASCII letters/digits, single spaces, and `_`, `-`, `.`, `/`.
+For example, owner Deny `make` with owner Allow `make release` permits the
+literal request `make release target`; `make other` remains denied.
+
+An unsupported winning child is a different result. With owner Deny `make`
+and owner Allow `make release*`, the raw request `make release*` requires
+repair/interactive review rather than automatic allowance. Its shared reason
+names both rules: `Owner policy needs repair: owner Allow "make release*"
+narrows owner Deny "make" using syntax not qualified for native enforcement;
+use supported literal Bash prefixes.` Commandem's policy matcher treats that
+asterisk literally; this example does not expand a glob or interpret native
+wildcards. A supported sibling such as Allow `make release` cannot hide the
+longer unsupported winner. `policy test` reports Ask with the reason, and its
+unattended verdict is Deny.
+
+In the watched Claude hook, this repair Ask is checked before consuming saved
+or session grants, so those grants cannot silently bypass it. This safeguard
+is limited to that hook; it is not a promise about every provider's saved-grant
+path. Ordinary owner Ask retains the existing explicit saved/session reuse
+order described above. No grant is revoked merely by this diagnostic.
+
+A qualified broad owner Deny may route these requests to a live gate, which
+still denies the complement and token-boundary near matches. A repository
+Deny, a missing gate, and an unarmed hard floor do not acquire that exception.
+An unsupported broad Deny remains native-walled and is outside this repair
+classification; its ordinary CLI/native interpretation can still differ.
+No arbitrary native-pattern equivalence is claimed.
+
+The watched Claude hook checks explicit Deny, ordinary Ask and this repair
+case over the same existing recognized command candidates: the raw command,
+one supported shell-wrapper layer and the recognized operator-separated
+segments. This reuses the existing matcher; it is not a new shell parser.
+Names and prefixes remain best effort against nested wrappers, `eval`,
+substitutions, scripts and other indirect behavior. The engine's native sandbox
+or the declared `autopilot --sandbox` profile remains the actual execution
+boundary, with its documented limits; the hook does not replace it.
 
 Conversation identity belongs to the Commandem chat instance, so model and
 provider switches retain it. A new/forked conversation gets a new identity,
