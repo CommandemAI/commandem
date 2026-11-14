@@ -5689,6 +5689,12 @@ struct CompactProjectRow: View, Equatable {
         return parts.joined(separator: ", ")
     }
 
+#if DEBUG
+    /// Passive access to the exact existing row metadata when an offscreen
+    /// SwiftUI host does not publish a native accessibility tree.
+    var accessibilityDescriptionForTesting: String { accessibilityDescription }
+#endif
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             avatar
@@ -5700,11 +5706,7 @@ struct CompactProjectRow: View, Equatable {
         }
         .overlay(alignment: .topTrailing) {
             if boardUnread > 0 {
-                Text(cappedBadgeCount(boardUnread))
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 3).padding(.vertical, 1)
-                    .background(Color.accentColor, in: Capsule())
+                ProjectUnreadBadge(count: boardUnread, density: .compact)
                     .offset(x: 7, y: -5)
             }
         }
@@ -6042,12 +6044,7 @@ struct ProjectRow: View, Equatable {
                     // VoiceOver (accessibilityLabel below) and the project
                     // card, or legacy help on a reused row without a card.
                     if boardUnread > 0 {
-                        Text(cappedBadgeCount(boardUnread))
-                            .font(.caption2).fontWeight(.semibold)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5).padding(.vertical, 0.5)
-                            .background(Color.accentColor)
-                            .clipShape(Capsule())
+                        ProjectUnreadBadge(count: boardUnread, density: .expanded)
                             .sidebarProjectTooltip(showsCard: cardModel != nil,
                                 legacyText: "\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
                             .accessibilityLabel("\(boardUnread) unread board messages")
