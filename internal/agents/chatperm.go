@@ -1158,8 +1158,9 @@ func policyAskMatch(eff policy.Effective, toolName, command string) (string, boo
 // (MatchFloorTool), and a liftable floor command only reaches this hook at all
 // when the owner is running elevated/override (otherwise it stays walled via
 // --disallowedTools). What we must NOT override is a USER-authored ask/deny
-// that is at least as specific -- a standing "never"/"ask me" outranks a
-// broader allow -- so those still shadow the match; the floor deny does not.
+// from the owner that is at least as specific. Any matching repository
+// ask/deny restricts the grant regardless of specificity. The default floor
+// deny itself is separate and does not shadow this match.
 func policyAllowMatch(eff policy.Effective, toolName, command string) (string, bool) {
 	if toolName != "Bash" || strings.TrimSpace(command) == "" {
 		return "", false
@@ -1187,10 +1188,10 @@ func policyAllowMatch(eff policy.Effective, toolName, command string) (string, b
 	if bestLen < 0 {
 		return "", false
 	}
-	// A USER-authored ask/deny at least as specific shadows the allow (the
-	// floor deny is deliberately NOT a shadow -- see the doc comment).
+	// Owner-only rules retain specificity. Any matching repository restriction
+	// constrains the grant; the default floor remains a separate mechanism.
 	for _, r := range eff.Ask {
-		if matchLen(r.Entry) >= bestLen {
+		if n := matchLen(r.Entry); n >= 0 && (r.Source == "project" || n >= bestLen) {
 			return "", false
 		}
 	}
@@ -1198,7 +1199,7 @@ func policyAllowMatch(eff policy.Effective, toolName, command string) (string, b
 		if r.Source == "floor" {
 			continue
 		}
-		if matchLen(r.Entry) >= bestLen {
+		if n := matchLen(r.Entry); n >= 0 && (r.Source == "project" || n >= bestLen) {
 			return "", false
 		}
 	}
