@@ -171,14 +171,36 @@ func deliverDecision(sock, id, decision, reason, nonce, scope, pattern, source s
 		return err
 	}
 	var ack struct {
-		OK    *bool  `json:"ok"`
-		Error string `json:"error"`
+		OK       *bool  `json:"ok"`
+		Error    string `json:"error"`
+		Decision string `json:"decision"`
+		Reason   string `json:"reason"`
 	}
-	if json.Unmarshal(line, &ack) == nil && ack.OK != nil && !*ack.OK {
+	if json.Unmarshal(line, &ack) != nil {
+		return errors.New("unreadable acknowledgement from the owning process")
+	}
+	// The Claude gate acknowledges only after its owned decision/save finishes.
+	// Other bridges use ok=true for delivery. A refusal wins over either positive
+	// field; missing or unfamiliar fields cannot be interpreted as success.
+	if ack.Decision == "deny" {
+		if ack.Reason != "" {
+			return errors.New(ack.Reason)
+		}
 		if ack.Error == "" {
 			ack.Error = "decision was refused by the owning process"
 		}
+	}
+	if ack.Error != "" {
 		return errors.New(ack.Error)
 	}
-	return nil
+	if ack.OK != nil && !*ack.OK {
+		return errors.New("decision was refused by the owning process")
+	}
+	if ack.Decision != "" && ack.Decision != "ok" {
+		return errors.New("unrecognized acknowledgement from the owning process")
+	}
+	if ack.Decision == "ok" || (ack.OK != nil && *ack.OK) {
+		return nil
+	}
+	return errors.New("owning process did not acknowledge the decision")
 }
