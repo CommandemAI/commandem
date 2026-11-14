@@ -898,14 +898,21 @@ struct NotificationCenterView: View {
     private func always(_ it: NotifItem, _ scope: String, _ pattern: String) {
         let action = scope == "global" ? "allow_global" : (scope == "project" ? "allow_here" : "allow")
         NotificationEvidence.record(item: it, stage: "acted", action: action)
-        CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
-                                            id: it.ref, scope: scope, pattern: pattern,
-                                            source: "notification")
-        model.pendingApprovals.removeAll { $0.id == it.ref }
         let where_ = scope == "session" ? "this session"
             : (scope == "project" ? it.project : "all projects")
-        model.flash("Always allowing \(it.title) (\(where_))")
-        reindex()
+        model.flash("Requested approval for \(it.title) (\(where_))")
+        Task {
+            let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                CommandemDispatch.approveToolAlwaysArgs(id: it.ref, scope: scope,
+                    pattern: pattern, source: "notification"))
+            if result.ok {
+                model.flash("Approval request accepted")
+            } else {
+                let reason = result.combined.isEmpty ? "commandem exited \(result.exitCode)" : result.combined
+                model.flash("Approval request failed: \(reason)")
+            }
+        }
+        // The stream owns row removal and reindexing after the gate responds.
     }
 
     private func approvePlan(_ it: NotifItem) {
