@@ -44,6 +44,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/chattransport"
 	"github.com/CommandemAI/commandem/internal/policy"
 	"github.com/CommandemAI/commandem/internal/store"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -623,10 +624,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		}
 		writeDecision(conn, d)
 	case <-ctx.Done():
+		managed, attached := chattransport.LeaseStatus(ctx)
+		// A managed session with no current app lease cannot use the late legacy
+		// bypass. Ordinary stdio remains unmanaged and retains its policy.
 		// Same fail-toward-intent as the timeout: a full-auto tier must not
 		// deny a SAFE call because the chat ended before a (never-needed) human
 		// answer. Floor/elevated/ask still fail closed.
-		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
+		if (!managed || attached) && g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
 			recordApproval(evidence, "resolved", "allow", "session_end", "", "provider")
 			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
@@ -640,13 +644,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: chat ended before you decided"})
 	case <-time.After(timeout):
+		managed, attached := chattransport.LeaseStatus(ctx)
+		// Observe the current winning lease at expiry, not the one present when
+		// the prompt started. This is a disposition guard, never approval authority.
 		// In a full-auto (bypass) tier a SAFE call (not floor/elevated/ask)
 		// must not be DENIED just because no live pane answered: a
 		// backgrounded/torn-down chat would otherwise fail safe work closed
 		// ("override issues" on Edit/grep/Write across projects, 2026-08-22).
 		// Fail toward the tier's intent -- allow. Floor/elevated/ask still fail
 		// closed; those need a real human decision by design.
-		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
+		if (!managed || attached) && g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
 			recordApproval(evidence, "expired", "allow", "timeout", "", "provider")
 			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
@@ -659,15 +666,19 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// matching card before reporting the existing timeout denial.
 		g.emit(ChatEvent{Event: "confirm_resolved",
 			Ts: time.Now().UTC().Format(time.RFC3339), ConfirmID: id})
+		explanation := "timed out"
+		if managed && !attached {
+			explanation += " with no attached app"
+		}
 		g.emit(ChatEvent{
 			Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
-			Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName),
+			Text: fmt.Sprintf("permission prompt for %s %s - denied", p.ToolName, explanation),
 		})
 		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
-			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "timed out"})
+			Preview: preview, Kind: auditKind, Decision: "deny", Reason: explanation})
 		writeDecision(conn, permDecision{Decision: "deny",
-			Reason: "commandem: approval timed out"})
+			Reason: "commandem: approval " + explanation})
 	}
 }
 
