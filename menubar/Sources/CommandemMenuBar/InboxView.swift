@@ -412,7 +412,7 @@ struct InboxView: View {
 
     private func openReview(_ it: CommandemInbox.Item) {
         if let s = it.url, let u = URL(string: s) {
-            NSWorkspace.shared.open(u)
+            LinkOpen.open(u)
         } else {
             openProject(it.project)
         }

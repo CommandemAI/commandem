@@ -305,7 +305,7 @@ struct ReplayView: View {
                     Text(document).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding()
                         .environment(\.openURL, OpenURLAction { url in
-                            guard url.scheme == "commandem", url.host == "replay-event" else { return .systemAction }
+                            guard url.scheme == "commandem", url.host == "replay-event" else { return LinkOpen.openURLResult(url) }
                             let encoded = url.pathComponents.dropFirst().joined(separator: "/")
                             selectedEventID = encoded.removingPercentEncoding ?? encoded
                             return .handled

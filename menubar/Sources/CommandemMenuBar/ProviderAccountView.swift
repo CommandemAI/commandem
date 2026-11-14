@@ -456,12 +456,13 @@ struct ProviderAccountView: View {
                     Spacer()
                     if let evidence = effectiveDataUse.evidence.first,
                        let url = URL(string: evidence.sourceURL) {
-                        Link("Provider evidence · \(evidence.sourceRevision)", destination: url)
+                        LinkOpenWebLink(url: url) { Text("Provider evidence · \(evidence.sourceRevision)") }
+                            .buttonStyle(.link)
                             .font(.caption)
                     }
                     if !effectiveDataUse.settingsURL.isEmpty,
                        let url = URL(string: effectiveDataUse.settingsURL) {
-                        Link("Open provider setting", destination: url).font(.caption)
+                        LinkOpenWebLink(url: url) { Text("Open provider setting") }.buttonStyle(.link).font(.caption)
                     }
                 }
                 if !effectiveDataUse.validUntil.isEmpty {

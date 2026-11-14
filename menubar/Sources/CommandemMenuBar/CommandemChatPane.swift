@@ -1803,6 +1803,7 @@ struct ChatPaneView: View {
                         // report); plans are agent-authored markdown. Layout
                         // bounded: plans are KB-scale and the card scrolls.
                         MarkdownText(text: plan)
+                            .linkOpenRouted(flash: { model.flash($0) })
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }

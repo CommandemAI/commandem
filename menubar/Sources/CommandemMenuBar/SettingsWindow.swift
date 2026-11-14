@@ -883,6 +883,7 @@ struct SettingsWindowView: View {
                 }
                 Text("Choose Commandem's text preview, Pathem preview or reveal, the macOS default, VS Code, or one specific application. Unsupported Commandem previews explain the fallback before opening the default application.")
                     .font(.caption).foregroundStyle(.secondary)
+                LinkOpenDefaultsSettings()
 
                 // SIMPLE LAYOUT (phase 169): the flattened detail area. Named
                 // for what it DOES, with its stability purpose stated plainly
@@ -1213,6 +1214,9 @@ struct SettingsWindowView: View {
         "commandem.chatAutonomy", "commandem.fullAutoRestartMode",
         "commandem.sidebarSingleClick", "commandem.sidebarDoubleClick",
         FileLinkOpen.prefKey, FileLinkOpen.applicationPathKey,
+        // Per-link "Always open with" defaults (LinkOpen): view/behavior
+        // preferences set only from a link's context menu; reset clears them.
+        LinkOpen.extensionDefaultsKey, LinkOpen.webApplicationKey, LinkOpen.alwaysSchemesKey,
         "commandem.trayIconSize", "commandem.shellMode",
         "commandem.newProjectParentDir", ChatAgentPrefs.defaultKey,
         "commandem.rowTemplate", "commandem.homeHidden", "commandem.homeOrder", "commandem.homeWidgets",

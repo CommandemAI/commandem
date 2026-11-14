@@ -93,7 +93,7 @@ struct AgentInstallRow: View, Equatable {
     @ViewBuilder private var installControl: some View {
         if row.installMethod == "manual" {
             if let s = row.docsURL, let url = URL(string: s) {
-                Link("Install guide", destination: url)
+                LinkOpenWebLink(url: url) { Text("Install guide") }.buttonStyle(.link)
             }
         } else {
             Button("Install...", action: install).disabled(busy)

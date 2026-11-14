@@ -591,4 +591,118 @@ final class RenderStormGuardTests: XCTestCase {
             }
         }
     }
+
+    // The Open With menu queries LaunchServices (NSWorkspace) for application
+    // lists. That is allowed only when a menu OPENS, through LinkOpen's cached
+    // lister: never from a view body, a document builder or a render path.
+    //
+    // The first version of this guard exempted LinkOpen.swift as a whole and
+    // did not match `urlForApplication(toOpen`, so it could not see the web
+    // link row in that same file building its menu, and querying the default
+    // browser, inside a `.contextMenu { }` closure on every body pass (audit
+    // 2026-11-13). The exemption is now by NAME: the raw queries live only in
+    // the lister class, and the menu model is built only by the listed
+    // on-demand functions and menu-content views.
+    static let applicationQueryPatterns = [
+        "urlsForApplications(toOpen", "urlForApplication(toOpen", "urlsForApplications(withBundleIdentifier",
+    ]
+    static let menuModelBuilders = ["menuEnvironment(", "LinkOpen.entries(", "entries(for:"]
+    /// Declarations in LinkOpen.swift that may build the menu model, with why
+    /// each is not a render path.
+    static let allowedMenuModelOwners: [String: String] = [
+        "func menuEnvironment": "the builder itself",
+        "func entries": "the pure builder",
+        "func menuItems": "NSTextView menu(for:) and the menu key: runs when a menu opens",
+        "struct LinkOpenFileMenu": "context-menu content view: body runs when the menu is built",
+        "func visibleEntries": "called only from LinkOpenFileMenu.body",
+        "struct LinkOpenWebMenu": "context-menu content view: body runs when the menu is built",
+    ]
+
+    /// The nearest enclosing `func` or type declaration above line `i`.
+    private func owner(of i: Int, in lines: [String]) -> String {
+        var j = i
+        while j >= 0 {
+            let line = lines[j]
+            if isCode(line) {
+                for keyword in ["func ", "struct ", "final class ", "class ", "enum "] {
+                    guard let r = line.range(of: keyword) else { continue }
+                    let name = line[r.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+                    let kind = keyword == "func " ? "func" : (keyword.contains("class") ? "class" : keyword.trimmingCharacters(in: .whitespaces))
+                    return "\(kind) \(name)"
+                }
+            }
+            j -= 1
+        }
+        return "file scope"
+    }
+
+    /// The top-level declaration (column 0) that contains line `i`.
+    private func topLevelOwner(of i: Int, in lines: [String]) -> String {
+        var j = i
+        while j >= 0 {
+            if let first = lines[j].first, first != " ", first != "}", first != "/" { return owner(of: j, in: lines) }
+            j -= 1
+        }
+        return "file scope"
+    }
+
+    func testApplicationListQueriesStayInsideLinkOpen() throws {
+        for (name, lines) in try sourceFiles() {
+            for (i, line) in lines.enumerated() where isCode(line) {
+                let rawQuery = Self.applicationQueryPatterns.contains { line.contains($0) }
+                if name != "LinkOpen.swift" {
+                    XCTAssertFalse(rawQuery || line.contains("WorkspaceApplicationLister"),
+                                   "\(name):\(i + 1): application-list queries belong to LinkOpen's on-demand menu path: \(line)")
+                    XCTAssertFalse(line.contains("LinkOpen.menuEnvironment(") || line.contains("LinkOpen.entries("),
+                                   "\(name):\(i + 1): build the Open With model through LinkOpen.menuItems or a LinkOpen menu view: \(line)")
+                    continue
+                }
+                if rawQuery {
+                    XCTAssertEqual(topLevelOwner(of: i, in: lines), "class WorkspaceApplicationLister",
+                                   "LinkOpen.swift:\(i + 1): a raw LaunchServices query outside the caching lister: \(line)")
+                }
+                if Self.menuModelBuilders.contains(where: { line.contains($0) }) {
+                    let who = owner(of: i, in: lines)
+                    XCTAssertNotNil(Self.allowedMenuModelOwners[who],
+                                    "LinkOpen.swift:\(i + 1): \(who) builds the Open With model; only the named on-demand owners may: \(line)")
+                }
+            }
+        }
+        let link = try sourceFiles().first { $0.name == "LinkOpen.swift" }!.lines.joined(separator: "\n")
+        XCTAssertTrue(link.contains("private var fileApps"), "the per-extension cache must exist")
+        XCTAssertTrue(link.contains("private var webDefault"), "the default-browser cache must exist")
+    }
+
+    // A `.contextMenu { }` closure is NOT lazy: SwiftUI's `contextMenu(menuItems:)`
+    // takes a non-escaping builder and runs it on every body pass of the view
+    // that owns it. So the closure may only construct a menu-content view; it
+    // must not build the Open With model (which reads application lists).
+    func testContextMenuClosuresDoNotBuildTheOpenWithModel() throws {
+        for (name, lines) in try sourceFiles() {
+            var i = 0
+            while i < lines.count {
+                defer { i += 1 }
+                guard isCode(lines[i]), let start = lines[i].range(of: ".contextMenu {") else { continue }
+                var depth = 0
+                var j = i
+                var text = String(lines[i][start.lowerBound...])
+                scan: while j < lines.count {
+                    for ch in text {
+                        if ch == "{" { depth += 1 }
+                        if ch == "}" { depth -= 1; if depth == 0 { break scan } }
+                    }
+                    if isCode(text) {
+                        // LinkOpen's model only: other menus build pure entry
+                        // lists (FileContextMenu.entries) that query nothing.
+                        XCTAssertFalse(text.contains("menuEnvironment(") || text.contains("LinkOpen.entries(")
+                                       || text.contains("applicationLister")
+                                       || Self.applicationQueryPatterns.contains { text.contains($0) },
+                                       "\(name):\(j + 1): a .contextMenu closure runs on every body pass; move this into a menu-content View: \(text)")
+                    }
+                    j += 1
+                    if j < lines.count { text = lines[j] }
+                }
+            }
+        }
+    }
 }

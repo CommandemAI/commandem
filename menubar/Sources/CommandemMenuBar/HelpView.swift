@@ -75,6 +75,7 @@ private struct HelpTopicCard: View {
             Label(topic.title, systemImage: topic.icon)
                 .font(.headline)
             MarkdownText(text: topic.body)
+                .linkOpenRouted()
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)

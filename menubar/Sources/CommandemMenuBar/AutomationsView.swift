@@ -301,7 +301,7 @@ struct AutomationsView: View {
                         .font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
                 let actionButtons = HStack {
-                    Button("Edit Contract") { NSWorkspace.shared.open(URL(fileURLWithPath: index.config_path)) }
+                    Button("Edit Contract") { LinkOpen.open(URL(fileURLWithPath: index.config_path), flash: { model.flash($0) }) }
                     Button("Preview Run") { Task { await run(automation, apply: false) } }
                     Button("Run Now…") { pendingApply = automation }
                 }.fixedSize()

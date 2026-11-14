@@ -60,6 +60,7 @@ func traceLinkEvent(_ message: @autoclosure () -> String) {
 struct AppKitTranscriptView: NSViewRepresentable {
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
+    @Environment(\.linkOpenRoute) private var linkOpenRoute
     let messages: [CommandemChat.ChatMessage]
     var presentationIdentity: ChatTranscriptPresentationIdentity? = nil
     let fontSizeName: String
@@ -657,11 +658,22 @@ struct AppKitTranscriptView: NSViewRepresentable {
             return HoverBarSpec(id: id, items: items, stamp: stamp)
         }
 
+
+        /// Link help names the modifier clicks and the Open With menu. Appended
+        /// at display time so the document build carries no extra attributes.
+        func textView(_ textView: NSTextView, willDisplayToolTip tooltip: String,
+                      forCharacterAt characterIndex: Int) -> String? {
+            guard let tv = textView as? TranscriptTextView,
+                  let help = LinkOpen.tooltip(forLinkAt: characterIndex, in: tv, resolve: tv.linkTargetResolver)
+            else { return tooltip }
+            return tooltip.isEmpty ? help : tooltip + "\n" + help
+        }
+
         func textView(_ textView: NSTextView, clickedOnLink link: Any,
                       at charIndex: Int) -> Bool {
-            guard let url = link as? URL else {
+            guard let url = LinkOpen.clickedURL(link) else {
                 traceLinkEvent("clickedOnLink entry: link is not a URL (\(type(of: link)))")
-                return false
+                return true
             }
             traceLinkEvent("clickedOnLink entry: url=\(url.absoluteString) charIndex=\(charIndex) "
                 + "actionsIsNil=\(actions == nil)")
@@ -767,9 +779,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
             // Local Markdown links belong to the pane's file-opening policy.
             // Returning false for a scheme-less /path sends it to macOS and
             // produces "The application can't be opened" instead of a preview.
-            if let hit = TranscriptDoc.parseLink(url) { return dispatch(hit.action, id: hit.id) }
-            // Every other link: the transcript's one choke point (never AppKit's default open).
-            return TranscriptLinkRouter.activate(url, openPath: actions?.openFile, flash: actions?.flash)
+            if let hit = TranscriptDoc.parseLink(url), dispatch(hit.action, id: hit.id) {
+                return true
+            }
+            // Unhandled parsed actions need the same bounded refusal as any other unknown link.
+            // The shared policy always consumes them, so AppKit never attempts an external open.
+            return TranscriptLinkRouter.activate(url, openPath: actions?.openFile,
+                flash: actions?.flash ?? (textView as? TranscriptTextView)?.linkOpenRoute?.flash)
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -983,6 +999,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
         // Navigation changes do not require a document rebuild.
         (tv as? TranscriptTextView)?.onOpenChatAppearanceSettings = openChatAppearanceSettings
         (tv as? TranscriptTextView)?.chatHistoryContextMenuRoutes = chatHistoryContextMenuRoutes
+        (tv as? TranscriptTextView)?.linkOpenRoute = linkOpenRoute
+        (tv as? TranscriptTextView)?.linkTargetResolver = { [weak c] url in
+            guard let c, let route = linkOpenRoute else { return nil }
+            return LinkOpen.toolRowTarget(url, messages: c.messages, route: route)
+        }
         let navigationChanged = c.presentationIdentity != presentationIdentity
         if navigationChanged {
             c.presentationIdentity = presentationIdentity

@@ -97,7 +97,8 @@ enum FileLinkOpen {
     /// typed destination. Every external failure uses the visible flash channel.
     @MainActor
     static func open(absPath: String, project: String, model: CommandemModel,
-                     paneKey: String? = nil) {
+                     paneKey: String? = nil, choice: LinkOpen.Choice? = nil,
+                     modifiers: NSEvent.ModifierFlags = LinkOpen.currentClickModifiers()) {
         // Claude frequently reports RELATIVE paths in tool calls (Read/Edit/
         // Write with cwd-relative inputs). The resolver assumed absolute, so
         // a relative path failed every containment check and fell through to
@@ -110,7 +111,17 @@ enum FileLinkOpen {
                 .appendingPathComponent(absPath)
         }
         absPath = URL(fileURLWithPath: absPath).standardizedFileURL.path
-        let destination = destination()
+        // Resolution order (LinkOpen.resolveFileChoice): an explicit "Open With"
+        // choice, Command (reveal), Option (system default), the per-extension
+        // default, then the global "Open file links in" preference -- so a user
+        // who never touches the menu or a modifier gets exactly the old path.
+        let resolved = LinkOpen.resolveFileChoice(path: absPath, explicit: choice, modifiers: modifiers)
+        let destination: Destination
+        switch resolved {
+        case .destination(let d): destination = d
+        case .application: destination = .application
+        case .reveal: destination = .system
+        }
         defer {
             let kind = (absPath as NSString).pathExtension.lowercased()
             NSLog("commandem-filelink: kind=%@ destination=%@", kind, destination.rawValue)
@@ -120,6 +131,14 @@ enum FileLinkOpen {
             return
         }
 
+        if case .reveal = resolved {
+            LinkOpen.system.reveal(URL(fileURLWithPath: absPath))
+            return
+        }
+        if case .application(let appURL) = resolved {
+            openInApplication(absPath, appURL: appURL, model: model)
+            return
+        }
         switch destination {
         case .pathemPreview:
             openInPathem(.preview, absPath: absPath, model: model)
@@ -134,7 +153,7 @@ enum FileLinkOpen {
             openInSelectedApplication(absPath, model: model)
             return
         case .vscode:
-            openFileInVSCode(absPath, onError: { model.flash($0) })
+            LinkOpen.system.openInEditor(absPath) { model.flash($0) }
             return
         case .pane, .chatTab:
             break
@@ -181,6 +200,7 @@ enum FileLinkOpen {
     @MainActor
     private static func openInPathem(_ verb: PathemAvailability.HandoffVerb,
                                      absPath: String, model: CommandemModel) {
+        guard LinkOpen.allowsExternalOpen(path: absPath) else { return }
         guard let applicationURL = PathemAvailability.applicationURL else {
             model.flash("Pathem isn’t installed, so Commandem couldn’t complete the file handoff.")
             return
@@ -190,20 +210,15 @@ enum FileLinkOpen {
             model.flash("Commandem couldn’t create the Pathem \(verb.rawValue) request.")
             return
         }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.open([request.url], withApplicationAt: request.applicationURL,
-                                configuration: configuration) { _, error in
-            guard let error else { return }
-            DispatchQueue.main.async {
-                model.flash("Pathem couldn’t open the file: \(error.localizedDescription)")
-            }
+        LinkOpen.system.openWith([request.url], request.applicationURL) { reason in
+            model.flash("Pathem couldn’t open the file: \(reason)")
         }
     }
 
     @MainActor
     private static func openInSystem(_ absPath: String, model: CommandemModel) {
-        guard NSWorkspace.shared.open(URL(fileURLWithPath: absPath)) else {
+        guard LinkOpen.allowsExternalOpen(path: absPath) else { return }
+        guard LinkOpen.system.openFile(URL(fileURLWithPath: absPath)) else {
             model.flash("No application could open \((absPath as NSString).lastPathComponent).")
             return
         }
@@ -223,16 +238,18 @@ enum FileLinkOpen {
             model.flash("The chosen application is no longer available. Choose it again in Settings.")
             return
         }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.open([URL(fileURLWithPath: absPath)],
-                                withApplicationAt: appURL,
-                                configuration: configuration) { _, error in
-            guard let error else { return }
-            DispatchQueue.main.async {
-                let name = selectedApplicationName(path: appPath) ?? "The chosen application"
-                model.flash("\(name) couldn’t open the file: \(error.localizedDescription)")
-            }
+        openInApplication(absPath, appURL: appURL, model: model, namedAs: selectedApplicationName(path: appPath))
+    }
+
+    /// Hand a file to one specific application (the Settings-chosen one, or one
+    /// picked from the Open With menu). Launchable files ask first.
+    @MainActor
+    private static func openInApplication(_ absPath: String, appURL: URL, model: CommandemModel,
+                                          namedAs: String? = nil) {
+        guard LinkOpen.allowsExternalOpen(path: absPath) else { return }
+        LinkOpen.system.openWith([URL(fileURLWithPath: absPath)], appURL) { reason in
+            let name = namedAs ?? appURL.deletingPathExtension().lastPathComponent
+            model.flash("\(name) couldn’t open the file: \(reason)")
         }
     }
 

@@ -9,6 +9,9 @@ struct PaneTextDocument: NSViewRepresentable {
     // File tabs pass Cmd+F through the responder chain. Opted-in documents
     // handle that selector locally, without NSTextFinder's shared pasteboard.
     var onFind: (() -> Void)? = nil
+    /// Opt-in "Open With" menu for links in this document: maps one of its link
+    /// URLs to a target (web or file). nil = no link menu (the default).
+    var linkMenuTarget: ((URL) -> LinkOpen.Target?)? = nil
     /// Opt-in immutable document target carrier. The caller prepares identity
     /// at render time; the provider only adapts already-rendered metadata.
     struct ContextMenuConfiguration {
@@ -20,6 +23,27 @@ struct PaneTextDocument: NSViewRepresentable {
     var onLink: (URL) -> Void = { _ in }
     final class DocumentTextView: NSTextView {
         var localFind: (() -> Void)?
+        var linkMenuTarget: ((URL) -> LinkOpen.Target?)?
+        override func menu(for event: NSEvent) -> NSMenu? {
+            let menu = super.menu(for: event)
+            guard let menu, let resolve = linkMenuTarget,
+                  let hit = LinkOpen.linkURL(at: convert(event.locationInWindow, from: nil), in: self),
+                  let items = LinkOpen.menuItems(for: hit.url, route: nil, resolve: resolve) else { return menu }
+            for item in menu.items where LinkOpen.isNativeLinkItem(item) { menu.removeItem(item) }
+            for (offset, item) in items.enumerated() { menu.insertItem(item, at: offset) }
+            return menu
+        }
+        override func keyDown(with event: NSEvent) {
+            if LinkOpen.isMenuKey(event), let resolve = linkMenuTarget, let link = LinkOpen.keyboardLink(in: self),
+               let items = LinkOpen.menuItems(for: link.url, route: nil, resolve: resolve) {
+                let menu = NSMenu()
+                for item in items { menu.addItem(item) }
+                if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
+                menu.popUp(positioning: nil, at: NSPoint(x: link.rect.minX, y: link.rect.maxY), in: self)
+                return
+            }
+            super.keyDown(with: event)
+        }
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
             guard let localFind, event.type == .keyDown,
                   FindShortcutController.isCommandF(event) else {
@@ -139,7 +163,7 @@ struct PaneTextDocument: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            guard let url = link as? URL else { return false }
+            guard let url = LinkOpen.clickedURL(link) else { return true }
             onLink(url); return true
         }
     }
@@ -176,6 +200,7 @@ struct PaneTextDocument: NSViewRepresentable {
         context.coordinator.selection = selection
         if let documentView = view as? DocumentTextView {
             documentView.localFind = onFind
+            documentView.linkMenuTarget = linkMenuTarget
         }
         if onFind != nil {
             view.isAutomaticLinkDetectionEnabled = false

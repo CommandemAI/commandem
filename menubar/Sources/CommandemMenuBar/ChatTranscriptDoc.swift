@@ -4651,6 +4651,7 @@ struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
+    @Environment(\.linkOpenRoute) private var linkOpenRoute
     @Environment(\.transcriptLook) private var look
     @Environment(\.colorScheme) private var colorScheme
     /// The pane's row actions (note buttons, file references). nil in fixtures: those links are consumed.
@@ -5101,6 +5102,16 @@ struct TranscriptDocView: NSViewRepresentable {
         /// OS as an unopenable `commandem-roadmap://` URL from this renderer.
         var onOpenRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
 
+        /// Link help names the modifier clicks and the Open With menu. Appended
+        /// at display time so the document build carries no extra attributes.
+        func textView(_ textView: NSTextView, willDisplayToolTip tooltip: String,
+                      forCharacterAt characterIndex: Int) -> String? {
+            guard let tv = textView as? TranscriptTextView,
+                  let help = LinkOpen.tooltip(forLinkAt: characterIndex, in: tv, resolve: tv.linkTargetResolver)
+            else { return tooltip }
+            return tooltip.isEmpty ? help : tooltip + "\n" + help
+        }
+
         /// The sinks this document offers the shared link dispatch (TranscriptLinkRouter.clicked).
         var linkSinks: TranscriptLinkRouter.Sinks {
             .init(dismantled: dismantled, toggleRun: onToggleRun, toggleFold: onToggleFold,
@@ -5287,6 +5298,8 @@ struct TranscriptDocView: NSViewRepresentable {
         let openCB = onOpenFile
         context.coordinator.onOpenPath = openCB
         (tv as? TranscriptTextView)?.onOpenImage = onOpenImage
+        (tv as? TranscriptTextView)?.linkOpenRoute = linkOpenRoute
+        (tv as? TranscriptTextView)?.linkTargetResolver = LinkOpen.toolRowResolver(messages: msgs, route: linkOpenRoute)
         context.coordinator.onOpenFile = { id in
             guard let m = msgs.first(where: { $0.id == id }), !m.filePath.isEmpty else { return }
             openCB?(m.filePath)

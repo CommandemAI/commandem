@@ -236,9 +236,10 @@ final class NoteCardMarkdownTests: XCTestCase {
         XCTAssertTrue(coordinator.textView(view, clickedOnLink: URL(string: "commandem-chat://fileref/\(payload)")!, at: 0))
         XCTAssertEqual(refs, ["AppUpdateWatch.swift:140"])
         var opened: [URL] = []
-        let saved = TranscriptLinkRouter.openExternal
-        TranscriptLinkRouter.openExternal = { opened.append($0) }
-        defer { TranscriptLinkRouter.openExternal = saved }
+        let saved = LinkOpen.system
+        LinkOpen.system = LinkOpen.System(open: { url, _, _, _ in opened.append(url) },
+            handler: { _ in nil }, ask: { _ in .cancel }, notice: { _ in })
+        defer { LinkOpen.system = saved }
         XCTAssertTrue(coordinator.textView(view, clickedOnLink: URL(string: "https://example.com")!, at: 0),
                       "a web link is opened by the router, never by the text view's default handler")
         XCTAssertEqual(opened.map(\.absoluteString), ["https://example.com"])

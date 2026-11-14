@@ -27703,4 +27703,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Batch 23 receiving merge preserves both PersonalDataSent privacy disclosure and current Trust, plus all privacy, usage and Mission trust wire vocabularies and both roadmap histories. CLI build, scoped vet and 174 top-level Go methods passed with zero skips; the handoff named a fourth contract method that does not exist, so only three real contract methods are counted. Native receiving cohort passed 86 methods; both required mounted cases then passed separately in fresh private runtime/output roots, each with five actual fake CLI deliveries and observed closure. Initial mounted attempts skipped because the caller omitted their fixture opt-in; those results are retained, not counted as receiving passes. Full combined native, snapshot, Release and assembled-window checks remain pending. No provider, install, push or media adoption."
     at = "2026-11-14T03:17:25Z"
+
+[[mission]]
+  id = "m-17d5c7ea"
+  title = "Open With menu for links"
+  status = "now"
+  note = "Trigger: owner request 2026-11-13, one global file-link preference and no choice for web links. Per-link Open With menu (file, web, other), per-kind defaults written only on explicit click, modifier clicks, menu key. The first version (28afaf861, e3e91dd80, 3ec78dc58) was committed compile-only and an audit refused it: menu model built on the render path, Log and Reviews links restyled, pinned non-web links sent to the browser, blocked links opened on click, launchable gate by link name only. Fixed in 4ba70a832, b59f03ced, 6f234c8e8, 4173fa8f6, c738fd45e. What was run: focused Swift tests and the snapshot cohort pass on the fixed tree (111, then 514 with the coverage commit); each new test was seen failing with its defect put back in the working tree. Not run: the assembled window, the prompts in the running app, render cost in the live app."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Private routing correction: actual baseline controls reproduced String-link fallthrough, missing design/automation/update routing, and unknown/stale internal actions escaping consumption. Shared typed normalization, refusal handling and inert system effects now cover those routes while preserving mediaRoot. Matching native cohort passed 82 methods; expanded adjacent media/routing cohort passed 127 with zero failures or skips. Prior empty-URL fixture force-unwrap crash retained as invalid instrument; representable URL inputs and mandatory empty String controls remain checked. Full assembled App and merge qualification remain coordinator-owned; no install, relaunch or push."
+    at = "2026-11-13T20:33:36Z"
+
+  [[mission.comment]]
+    text = "Batch 23 selective integration adopts exactly the ten approved Open With commits and no media/archive/Go feature chain. Strong seven-method receiving controls failed first with 23 assertions on the old shared opener. The shared router and newest native host now use the one LinkOpen policy, preserve note-file confinement and privacy settings actions, and consume unsupported/stale targets. Broader run found two missing AppKit explanations; a narrow fallback repair passed 178 methods. Independent review then found the same gap on shared hosts; a new actual-delegate control failed ten assertions before the default-only correction. Final 179-method cohort passed with zero failures/skips, including guards, native note/banner effects, tail copy/selection and late privacy labels. Independent source review GO. Raw defaults fixture and absent-media source expectations were ported to the real harness/root contract, not exempted. Full batch, Settings snapshot, Release and assembled UI/system prompts remain pending. No provider, media adoption, install or publication."
+    at = "2026-11-14T04:00:16Z"
 # <<< commandem roadmap <<<

@@ -518,7 +518,6 @@ private struct ProjectNewsCard: View {
 private struct ProjectNewsRecordedDetail: View {
     let row: ProjectNewsRow
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text("Recorded update").font(.headline)
@@ -531,7 +530,7 @@ private struct ProjectNewsRecordedDetail: View {
             Text("Display text is bounded. Event labels are not run or receipt identifiers.")
                 .font(.caption2).foregroundStyle(.secondary)
             if let url = ProjectNewsText.sourceURL(row.event.url) {
-                Button("Open recorded source") { openURL(url) }
+                Button("Open recorded source") { LinkOpen.open(url) }
             } else {
                 Text("No precise source link was recorded for this update.")
                     .font(.caption).foregroundStyle(.secondary)

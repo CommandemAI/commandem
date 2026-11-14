@@ -46,7 +46,8 @@ struct PinnedLinksPaneView: View {
                         .foregroundStyle(.secondary).padding()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    PaneTextDocument(text: page.text, identifier: "links.find.document", onLink: activate)
+                    PaneTextDocument(text: page.text, identifier: "links.find.document",
+                                     linkMenuTarget: { linkTarget($0) }, onLink: activate)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 if page.count > 1 {
@@ -78,10 +79,31 @@ struct PinnedLinksPaneView: View {
         .onChange(of: findQuery) { findPage = 0 }
     }
 
+    /// The pinned-link action URLs are internal; the menu works on the URL they
+    /// stand for. Remove links get no Open With menu.
+    private func linkTarget(_ action: URL) -> LinkOpen.Target? {
+        guard case .open(let original)? = PinnedLinksFind.resolve(action, in: links),
+              let url = URL(string: original) else { return nil }
+        return LinkOpen.classify(url)
+    }
+
+    /// A pinned link is whatever the owner pinned: usually a web page, but a
+    /// mailto:, a file or an application scheme pins just as well. It goes
+    /// through LinkOpen's one decision, which classifies first, so only a web
+    /// link uses the web default (the first Open With version sent every
+    /// pinned URL to the chosen browser).
+    @MainActor
+    @discardableResult
+    static func openPinned(_ original: String, flash: @escaping (String) -> Void,
+                           defaults: UserDefaults = TestPrefsOverride.defaults) -> LinkOpen.Outcome {
+        guard let url = URL(string: original) else { return .notHandled }
+        return LinkOpen.open(url, flash: flash, defaults: defaults)
+    }
+
     private func activate(_ action: URL) {
         switch PinnedLinksFind.resolve(action, in: links) {
         case .open(let original):
-            if let url = URL(string: original) { NSWorkspace.shared.open(url) }
+            Self.openPinned(original, flash: { model.flash($0) })
         case .remove(let original):
             if !busy { remove(original) }
         case nil:

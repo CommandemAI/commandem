@@ -2812,6 +2812,7 @@ struct RoadmapView: View {
                 // the DEFAULT second pane that re-renders on each stream tick.
                 if docExpanded {
                     MarkdownText(text: doc.content)
+                        .linkOpenRouted(flash: { model.flash($0) })
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 6)
@@ -2888,7 +2889,7 @@ struct RoadmapView: View {
                     Button { self.suggestion = nil } label: { Image(systemName: "xmark") }
                         .buttonStyle(.borderless).controlSize(.small).help("Dismiss")
                 }
-                MarkdownText(text: suggestion).textSelection(.enabled)
+                MarkdownText(text: suggestion).linkOpenRouted(flash: { model.flash($0) }).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(10)
@@ -3930,7 +3931,7 @@ struct RoadmapView: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
-                guard url.scheme == "commandem" else { return .systemAction }
+                guard url.scheme == "commandem" else { return LinkOpen.openURLResult(url) }
                 if (url.host == "mission" || url.host == "phase"),
                    let i = Int(url.lastPathComponent) {
                     selectedOpen = (selectedOpen == i) ? nil : i
@@ -3946,7 +3947,7 @@ struct RoadmapView: View {
                     Task { await cycleTask(pi, ti) }
                     return .handled
                 }
-                return .systemAction
+                return LinkOpen.openURLResult(url)
             })
     }
 
@@ -4012,9 +4013,13 @@ struct RoadmapView: View {
                 }
             }, open: {
                 if path.hasPrefix("https://") || path.hasPrefix("http://") {
-                    if let url = URL(string: path) { NSWorkspace.shared.open(url) }
+                    if let url = URL(string: path) { LinkOpen.open(url) }
                 } else {
-                    openFileInVSCode(path) { model.flash($0) }
+                    // The design file still opens in VS Code (explicit choice),
+                    // through the file opener: it names a missing file and
+                    // honours the LinkOpen system seam.
+                    FileLinkOpen.open(absPath: path, project: project, model: model,
+                                      choice: .destination(.vscode))
                 }
             }, details: {
                 detailMission = MissionRef(index: idx, stableID: missions[idx].stableID)

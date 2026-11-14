@@ -99,6 +99,9 @@ struct ChatRowActions {
     var prefixComposer: ((String) -> Void)? = nil
     /// Says something to the owner (a refused link). nil in fixtures.
     var flash: ((String) -> Void)? = nil
+    /// The "Open With" route for links in the transcript (project, pane key and
+    /// model live with the pane). nil in fixtures.
+    var linkRoute: LinkOpen.Route? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -2458,11 +2461,16 @@ struct ChatTranscriptView: View, Equatable {
         // TextKit document above. Override local Markdown links here so both
         // render paths open `/absolute/file.md` through the same in-app file
         // pane. External and commandem:// links retain their normal handlers.
+        .environment(\.linkOpenRoute, actions.linkRoute)
         .environment(\.openURL, OpenURLAction { url in
             if FileLinkOpen.routeMarkdownURL(url, open: actions.openFile) {
                 return .handled
             }
-            return .systemAction
+            // LinkOpen's one decision: web default and modifiers, a prompt
+            // for a custom scheme, a refusal with its reason.
+            // A link that is not one LinkOpen opens (an internal action or a
+            // relative reference) is dropped, never handed to the system.
+            return LinkOpen.openURLResult(url, flash: actions.linkRoute?.flash)
         })
     }
 
@@ -2542,7 +2550,14 @@ extension ChatPaneView {
                 draft = ComposerPrefill.prefixed(prefix, draft: draft)
                 composerFocusNonce += 1
             },
-            flash: { model.flash($0) })
+            flash: { model.flash($0) },
+            linkRoute: LinkOpen.Route(
+                openFile: { path, choice in
+                    FileLinkOpen.open(absPath: path, project: project, model: model,
+                                      paneKey: chatNamespace, choice: choice, modifiers: [])
+                },
+                projectRoots: { LinkOpen.projectRoots(model: model, first: project) },
+                flash: { model.flash($0) }))
     }
 
     /// Select the sender's tab (the card header link). Same pane or another

@@ -336,8 +336,13 @@ struct DecoratedDocView: NSViewRepresentable {
         var key: Int = 0
         var onLink: ((URL) -> Bool)?
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            guard let url = link as? URL else { return false }
-            return onLink?(url) ?? false
+            // A String-typed link is converted, and one that is no URL at all is
+            // taken (true) so AppKit never opens it.
+            guard let url = LinkOpen.clickedURL(link) else { return true }
+            if onLink?(url) == true { return true }
+            // Not one of this document's own actions: LinkOpen's one decision,
+            // never AppKit's default open. A link it does not open says why.
+            return LinkOpen.routeClickOrExplain(url)
         }
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -469,8 +474,13 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-            guard let url = link as? URL else { return false }
-            return onLink?(url) ?? false
+            // A String-typed link is converted, and one that is no URL at all is
+            // taken (true) so AppKit never opens it.
+            guard let url = LinkOpen.clickedURL(link) else { return true }
+            if onLink?(url) == true { return true }
+            // Not one of this document's own actions: LinkOpen's one decision,
+            // never AppKit's default open. A link it does not open says why.
+            return LinkOpen.routeClickOrExplain(url)
         }
 
         func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {

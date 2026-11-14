@@ -624,7 +624,7 @@ struct NeedsYouPanel: View {
             state.tab = .chat
             model.navigate(to: p)
         case .url(let u):
-            if let url = URL(string: u) { NSWorkspace.shared.open(url) }
+            if let url = URL(string: u) { LinkOpen.open(url) }
         }
     }
 

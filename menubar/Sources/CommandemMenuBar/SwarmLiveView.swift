@@ -149,7 +149,7 @@ struct SwarmLiveView: View {
     // MARK: per-worker link routing
 
     private func handleLink(_ url: URL) -> OpenURLAction.Result {
-        guard let hit = SwarmLiveDoc.parseWorkerAction(url) else { return .systemAction }
+        guard let hit = SwarmLiveDoc.parseWorkerAction(url) else { return LinkOpen.openURLResult(url) }
         switch hit.action {
         case .openRun:
             if let rid = runID(for: hit.worker) { openRunID = rid }

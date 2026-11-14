@@ -73,7 +73,7 @@ struct UpdateBanner: View {
                     .lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button("Open Log") {
-                    NSWorkspace.shared.open(URL(fileURLWithPath: f.log))
+                    LinkOpen.open(URL(fileURLWithPath: f.log), flash: { model.flash($0) })
                 }
                 .controlSize(bannerControlSize).fixedSize()
                 .disabled(f.log.isEmpty)

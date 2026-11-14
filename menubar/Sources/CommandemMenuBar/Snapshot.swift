@@ -3035,6 +3035,8 @@ enum Snapshot {
         let priorSettingsTab = UserDefaults.standard.string(forKey: "commandem.settingsTab")
         let priorFileDestination = UserDefaults.standard.string(forKey: FileLinkOpen.prefKey)
         let priorFileApplication = UserDefaults.standard.string(forKey: FileLinkOpen.applicationPathKey)
+        let priorLinkFileDefaults = UserDefaults.standard.string(forKey: LinkOpen.extensionDefaultsKey)
+        let priorLinkWebDefault = UserDefaults.standard.string(forKey: LinkOpen.webApplicationKey)
         // Every Settings mount has an explicit private manager, including tabs
         // that currently hide Input. No snapshot resolves the live owned file.
         var gestureFixtureRoot: URL?
@@ -3125,6 +3127,16 @@ enum Snapshot {
         trace("26a-settings-layout-file-app")
         shot("26a-settings-layout-file-app", into: dir,
              size: CGSize(width: 640, height: 900)) {
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+        }
+        // Per-link "Always open with" defaults, listed and resettable beside the
+        // global Open file links in control (LinkOpen). Seeded so the rows show.
+        HarnessPrefs.store.set(FileLinkOpen.Destination.pane.rawValue, forKey: FileLinkOpen.prefKey)
+        HarnessPrefs.store.set(#"{"csv":"app:/Applications/Numbers.app","md":"vscode"}"#,
+                               forKey: LinkOpen.extensionDefaultsKey)
+        HarnessPrefs.store.set("/Applications/Safari.app", forKey: LinkOpen.webApplicationKey)
+        trace("26a-settings-layout-link-defaults")
+        shot("26a-settings-layout-link-defaults", into: dir, size: CGSize(width: 640, height: 900)) {
             SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         // Audio owns both sides of the spoken interaction loop: physical input
@@ -3225,6 +3237,16 @@ enum Snapshot {
             HarnessPrefs.store.set(priorFileDestination, forKey: FileLinkOpen.prefKey)
         } else {
             HarnessPrefs.store.removeObject(forKey: FileLinkOpen.prefKey)
+        }
+        if let priorLinkFileDefaults {
+            HarnessPrefs.store.set(priorLinkFileDefaults, forKey: LinkOpen.extensionDefaultsKey)
+        } else {
+            HarnessPrefs.store.removeObject(forKey: LinkOpen.extensionDefaultsKey)
+        }
+        if let priorLinkWebDefault {
+            HarnessPrefs.store.set(priorLinkWebDefault, forKey: LinkOpen.webApplicationKey)
+        } else {
+            HarnessPrefs.store.removeObject(forKey: LinkOpen.webApplicationKey)
         }
         if let priorFileApplication {
             HarnessPrefs.store.set(priorFileApplication,
@@ -4824,6 +4846,23 @@ enum Snapshot {
                 .init(id: "deploy:claimer:5", kind: "deploy", project: "claimer",
                       ts: "2026-08-19T12:00:00Z", title: "deployed v0.3.1",
                       detail: nil, ok: true, url: nil, comments: nil),
+            ])
+            .padding()
+        }
+
+        // The Log's "View commit" link (LinkOpenWebLink): plain style in the
+        // kind accent, the look the SwiftUI Link it replaced had. The Reviews
+        // "GitHub" link is in 24-peer-review (bordered, as its row sets).
+        trace("36c-feed-commit-link")
+        shot("36c-feed-commit-link", into: dir, size: CGSize(width: 620, height: 200)) {
+            ActivityFeedView(model: m, fixture: [
+                .init(id: "commit:commandem:9", kind: "commit", project: "Commandem",
+                      ts: "2026-08-19T16:40:00Z", title: "close release gates H2 and M1",
+                      detail: "cbe5a49", ok: nil, url: "https://github.com/x/commandem/commit/cbe5a49",
+                      comments: nil),
+                .init(id: "run:leakcheck:9", kind: "run", project: "leakcheck",
+                      ts: "2026-08-19T15:10:00Z", title: "autopilot done",
+                      detail: "fix the flaky etl test", ok: true, url: nil, comments: nil),
             ])
             .padding()
         }

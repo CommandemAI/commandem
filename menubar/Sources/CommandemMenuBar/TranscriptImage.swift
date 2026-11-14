@@ -162,12 +162,30 @@ class TranscriptTextView: NSTextView {
         }
     }
 
+    /// "Open With" for links. The route reaches the pane that owns file opening
+    /// (project, pane key, model); the resolver maps this document's own action
+    /// links (a tool row's filename) to a file target. Both nil = web/other
+    /// links only. Neither is consulted until a menu actually opens.
+    var linkOpenRoute: LinkOpen.Route?
+    var linkTargetResolver: ((URL) -> LinkOpen.Target?)?
+
     override func menu(for event: NSEvent) -> NSMenu? {
         // Start with AppKit's selected-text/link menu, including native Copy,
         // Services and validation. Compose without changing its policy.
         let menu = super.menu(for: event) ?? NSMenu()
         for item in menu.items where item.representedObject is TranscriptMenuOwnership {
             menu.removeItem(item)
+        }
+        // A right-click ON a link leads with the Open With menu; AppKit's own
+        // Open Link / Copy Link rows are dropped because ours replace them.
+        let point = convert(event.locationInWindow, from: nil)
+        if let hit = LinkOpen.linkURL(at: point, in: self),
+           let linkItems = LinkOpen.menuItems(for: hit.url, route: linkOpenRoute, resolve: linkTargetResolver) {
+            for item in menu.items where LinkOpen.isNativeLinkItem(item) { menu.removeItem(item) }
+            for (offset, item) in linkItems.enumerated() {
+                item.representedObject = TranscriptMenuOwnership(retaining: item.representedObject)
+                menu.insertItem(item, at: offset)
+            }
         }
         if !menu.items.isEmpty, menu.items.last?.isSeparatorItem != true {
             let separator = NSMenuItem.separator()
@@ -209,6 +227,19 @@ class TranscriptTextView: NSTextView {
             menu.addItem(item)
         }
         return menu
+    }
+
+    /// Menu key / Shift-F10 on a link the selection sits in opens the same menu.
+    override func keyDown(with event: NSEvent) {
+        if LinkOpen.isMenuKey(event), let link = LinkOpen.keyboardLink(in: self),
+           let items = LinkOpen.menuItems(for: link.url, route: linkOpenRoute, resolve: linkTargetResolver) {
+            let menu = NSMenu()
+            for item in items { menu.addItem(item) }
+            if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
+            menu.popUp(positioning: nil, at: NSPoint(x: link.rect.minX, y: link.rect.maxY), in: self)
+            return
+        }
+        super.keyDown(with: event)
     }
 
     override func mouseDown(with event: NSEvent) {

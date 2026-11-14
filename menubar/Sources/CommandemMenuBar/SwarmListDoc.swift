@@ -26,7 +26,7 @@ enum SwarmListDoc {
 
     /// Parses a `commandem://swarm/<id>` link back into the swarm id, the
     /// inverse of `linkURL`. Returns nil for any other scheme/host so a
-    /// host view's openURL handler can fall through to `.systemAction`.
+    /// host view's openURL handler can fall through to `LinkOpen.openURLResult`.
     static func swarmID(from url: URL) -> String? {
         guard url.scheme == "commandem", url.host == "swarm" else { return nil }
         let encoded = url.pathComponents.dropFirst().joined(separator: "/")
@@ -413,7 +413,7 @@ struct SwarmListDocView: View {
                 .padding(Space.md)
         }
         .environment(\.openURL, OpenURLAction { url in
-            guard let id = SwarmListDoc.swarmID(from: url) else { return .systemAction }
+            guard let id = SwarmListDoc.swarmID(from: url) else { return LinkOpen.openURLResult(url) }
             onSelect(id)
             return .handled
         })

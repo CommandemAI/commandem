@@ -634,7 +634,7 @@ struct DiscoverView: View {
                 Text(s.description).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let d = s.docsURL, let u = URL(string: d) {
-                    Link("docs", destination: u).font(.caption2)
+                    LinkOpenWebLink(url: u) { Text("docs") }.buttonStyle(.link).font(.caption2)
                 }
             }
             Spacer(minLength: 8)
