@@ -142,7 +142,11 @@ func supportPath(home string, parts ...string) string {
 func baseEnv(home string) []string {
 	// COMMANDEM_NO_WEEK_BG: `week` would otherwise leave a detached background
 	// refresh that can write after the test's temp HOME is cleaned up.
+	// GH_TELEMETRY: gh can detach a sender that recreates device state after
+	// its waited parent exits. Disable that writer without shadowing each
+	// test's explicit gh fake or changing the product's telemetry choice.
 	env := []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "COMMANDEM_NO_WEEK_BG=1",
+		"GH_TELEMETRY=0",
 		// Fixtures live under the temp HOME; scratch registrations are otherwise
 		// (correctly) excluded from attention, which these cases are not about.
 		"COMMANDEM_TEMP_ATTENTION=1"}
