@@ -144,6 +144,7 @@ func runChatWithTransport(ctx context.Context, cmd *cobra.Command, identity chat
 	if err != nil {
 		return err
 	}
+	declareChatInputSeam(options.Mode, chatStdinIsTerminal())
 	if options.Mode == "stdio" {
 		return run(ctx, os.Stdin, os.Stdout)
 	}
@@ -469,7 +470,10 @@ func serveChatTransport(ctx context.Context, options chatTransportOptions, scope
 			if sessionCtx.Err() != nil {
 				return sessionCtx.Err()
 			}
-			return run(sessionCtx, input, output)
+			// Not local stdio: no attached client may declare owner text.
+			filtered := nonStdioAuthorship(input)
+			defer filtered.Close()
+			return run(sessionCtx, filtered, output)
 		}})
 	if err != nil {
 		return err

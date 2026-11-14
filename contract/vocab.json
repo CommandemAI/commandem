@@ -54,6 +54,12 @@
     "awaiting-approval"
   ],
   "chat_privacy_phases": ["startup", "turn", "steer", "continuation"],
+  "chat_privacy_authorship": ["owner_composed", "owner_relayed", "automatic", "relayed", "agent", "unknown"],
+  "privacy_owner_messages_rules": ["label", "ask", "block"],
+  "privacy_rule_sources": ["default", "global_setting", "project_setting", "project_classification"],
+  "privacy_rule_ids": ["owner_label", "owner_ask", "owner_block", "covered_value", "log_only_default", "other_ask", "other_block", "posture_satisfied_label"],
+  "privacy_decision_causes": ["satisfied", "credential", "minimum_posture", "classification_posture", "restricted_context", "provider_posture", "sensitive_categories", "sensitive_findings", "strict_mode"],
+  "privacy_trigger_kinds": ["provider_launch", "incognito_end", "chat_turn", "chat_startup", "chat_steer", "chat_continuation", "run_launch", "llm_query"],
   "run_privacy": ["standard", "incognito", "strict", "unknown"],
   "continuity_reasons": [
     "none",

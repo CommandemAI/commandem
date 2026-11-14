@@ -1418,7 +1418,9 @@ struct ChatPaneView: View {
                 onDismiss: { guard canAct() else { return }; chat.dismissPrivacyIssue(id: issue.id) },
                 onStartOwnerSession: { guard canAct() else { return }; chat.startProjectPrivacyOwnerSession() },
                 canStartOwnerSession: chat.canStartProjectPrivacyOwnerSession,
-                ownerSessionUnavailableReason: chat.projectPrivacyOwnerSessionUnavailableReason)
+                ownerSessionUnavailableReason: chat.projectPrivacyOwnerSessionUnavailableReason,
+                onSendAnyway: { guard canAct() else { return }; chat.acknowledgePrivacyIssue(id: issue.id) },
+                onEdit: { guard canAct() else { return }; chat.editPrivacyRefusedMessage(id: issue.id) })
                 .equatable()
         }
 
@@ -1821,6 +1823,8 @@ struct ChatPaneView: View {
                             // race, no manual Return.
                             chat.pendingPlan = nil
                             chat.pendingResend = "Approved. Proceed with implementing this plan:\n\n" + plan
+                            // The owner approved; the plan text is the agent's.
+                            chat.pendingResendAuthorship = .ownerRelayed
                             chat.pendingResendRoadmapRef = nil
                             mode = "acceptEdits"
                         }
@@ -2435,6 +2439,10 @@ struct ChatPaneView: View {
 
     private var missionChecksPresentation: some View {
         EmptyView()
+        // A click on a message's privacy chip (document link or live row).
+        .onReceive(NotificationCenter.default.publisher(for: ChatPrivacyLabel.openSettingsNotification)) { _ in
+            model.openSettings(.security)
+        }
         .onChange(of: pick) { old, new in
             if old != new, chat.checkScopeID != nil {
                 chat.checkScopeID = nil

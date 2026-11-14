@@ -1210,7 +1210,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("allow-override", false, "With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated.")
 				fs.Bool("authorize-project-privacy", false, "Explicit owner session start: freeze the exact project's configured Privacy overrides (local stdio only; never unattended or remote).")
 				fs.String("privacy-override-client", "", "Checked per-use Privacy disclosure contract; requires --authorize-project-privacy and chat-v1.")
-				fs.Bool("privacy-ack", false, "Acknowledge a reviewable Privacy gate finding for this interactive chat (never honored by unattended runs).")
+				fs.Bool("privacy-ack", false, "Acknowledge one reviewable Privacy gate finding when this chat runs at a terminal (one refused request; never honored for the app, a pipe, a web request or an unattended run).")
 				fs.Bool("incognito", false, "Start a fresh no-retention chat and purge Commandem-owned conversational artifacts on exit (supported providers only).")
 				fs.String("autonomy", "", "Full-auto (bypassPermissions) contract: guarded (reversible auto, outward prompts) | guarded-web (+ web reads auto) | full (true full auto, nothing walled). Empty = standard floor.")
 				fs.Bool("no-seed", false, "Send only what you type: suppress the invisible carried-context seeds (compaction re-seed + oversize continuation). Use with --resume '' to bisect a Usage-Policy refusal.")
@@ -1745,6 +1745,8 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "With evaluate: provider (defaults to project preference, then claude).")
 				fs.String("account", "", "With evaluate: named Profile (default: inherited default Profile).")
 				fs.String("mode", "standard", "With evaluate: privacy mode to preview (standard|incognito|strict).")
+				fs.String("text-file", "", "With evaluate: preview THIS text (a file path, or - for stdin) so the preview agrees with the send. Without it the preview scans an empty prompt and says nothing about a message.")
+				fs.String("authorship", "", "With evaluate --text-file: who composed it (owner_composed, owner_relayed, automatic, relayed, agent, unknown). Default unknown.")
 			}, cmdPrivacy)),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",

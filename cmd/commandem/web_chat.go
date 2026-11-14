@@ -1468,15 +1468,17 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	opts := agents.ChatOpts{
-		Project:             p.Name,
-		WorkingDir:          p.WorkingDir,
-		Mode:                req.Mode,
-		ResumeID:            req.Resume,
-		Model:               req.Model,
-		Effort:              req.Effort,
-		PrivacyAcknowledged: req.PrivacyAck,
-		Incognito:           req.Incognito || req.PrivacyMode == "incognito" || req.PrivacyMode == "strict",
-		PrivacyMode:         req.PrivacyMode,
+		Project:    p.Name,
+		WorkingDir: p.WorkingDir,
+		Mode:       req.Mode,
+		ResumeID:   req.Resume,
+		Model:      req.Model,
+		Effort:     req.Effort,
+		// req.PrivacyAck is accepted on the wire and not honoured: a web or
+		// phone request is not the owner's app on the chat's own stdio, so it
+		// cannot acknowledge a privacy review (privacygate seam.go).
+		Incognito:   req.Incognito || req.PrivacyMode == "incognito" || req.PrivacyMode == "strict",
+		PrivacyMode: req.PrivacyMode,
 	}
 	// Both agents.Chat and ChatViaAgent consume the desktop proxy's structured
 	// user-turn envelope. A plain line is deliberately ignored by classifyInput;

@@ -61,6 +61,8 @@ type ChatEvent struct {
 	PrivacyRecovery     *PrivacyRecoveryEpisode `json:"privacy_recovery,omitempty"`
 	PrivacyRecoveryItem *privacyrecovery.Item   `json:"privacy_recovery_item,omitempty"`
 	PrivacyOverride     *ChatPrivacyOverride    `json:"privacy_override,omitempty"`
+	PrivacyLabel        *ChatPrivacyLabel       `json:"privacy_label,omitempty"`
+	PrivacyAck          *ChatPrivacyAck         `json:"privacy_ack,omitempty"`
 	ConfirmID           string                  `json:"confirm_id,omitempty"`
 	ToolInput           string                  `json:"tool_input,omitempty"`
 	Elicitation         *mcpelicitation.Request `json:"elicitation,omitempty"`
@@ -147,9 +149,23 @@ type ChatEvent struct {
 // startup/turn/steer. No prompt, path or raw error details belong here.
 // AuditFailed does not authorize a request and is present even when false.
 type ChatPrivacyIssue struct {
-	Kind        string `json:"kind"`
-	Phase       string `json:"phase"`
-	AuditFailed bool   `json:"audit_failed"`
+	Kind         string   `json:"kind"`
+	Phase        string   `json:"phase"`
+	AuditFailed  bool     `json:"audit_failed"`
+	OccurrenceID string   `json:"occurrence_id,omitempty"`
+	Ackable      bool     `json:"ackable,omitempty"`
+	Categories   []string `json:"categories,omitempty"`
+	RuleID       string   `json:"rule_id,omitempty"`
+	RuleSource   string   `json:"rule_source,omitempty"`
+	Authorship   string   `json:"authorship,omitempty"`
+	Cause        string   `json:"cause,omitempty"`
+}
+
+// ChatPrivacyAck mirrors agents.ChatPrivacyAck, the reply to a privacy_ack input line.
+type ChatPrivacyAck struct {
+	OccurrenceID string `json:"occurrence_id"`
+	Accepted     bool   `json:"accepted"`
+	Reason       string `json:"reason,omitempty"`
 }
 
 // PrivacyRecoveryDescriptor and PrivacyRecoveryEpisode use the canonical pure
@@ -165,6 +181,19 @@ type ChatImageReference struct {
 	Path      string `json:"path"`
 	MediaType string `json:"media_type"`
 	SizeBytes int    `json:"size_bytes"`
+}
+
+// ChatPrivacyLabel mirrors agents.ChatPrivacyLabel: the content-free label on
+// a notice for an owner-written turn admitted with personal data. Categories
+// are finding kinds (email_address), never values, lines or paths.
+type ChatPrivacyLabel struct {
+	MessageID       string   `json:"message_id,omitempty"`
+	Categories      []string `json:"categories"`
+	InsertedContent bool     `json:"inserted_content,omitempty"`
+	RuleID          string   `json:"rule_id"`
+	RuleSource      string   `json:"rule_source"`
+	Authorship      string   `json:"authorship"`
+	Covered         bool     `json:"covered,omitempty"`
 }
 
 // ChatPrivacyOverride mirrors the closed agents per-attempt disclosure. It does

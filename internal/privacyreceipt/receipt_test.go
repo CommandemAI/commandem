@@ -545,3 +545,51 @@ func decisionIDs(rs []Receipt) []string {
 func itoa(n int) string {
 	return string(rune('0' + n))
 }
+
+// Evidence 2026-11-13: 500 rows spanned ~15 h, so allow-row traffic evicted
+// every refusal. Retention is capped per class so a refusal outlives the noise.
+func TestRefusalsSurviveAllowRowTraffic(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	for i := 0; i < 3; i++ {
+		if err := Append(Receipt{DecisionID: "refusal", Provider: "claude", Account: "default",
+			Classification: "internal", Posture: "unknown", Decision: "require_ack", Rule: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < maxRecords*2; i++ {
+		if err := Append(Receipt{DecisionID: "allow", Provider: "claude", Account: "default",
+			Classification: "internal", Posture: "unknown", Decision: "allow", Rule: "test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Recent(10 * maxRecords)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusals, allows := 0, 0
+	for _, r := range got {
+		if r.Decision == "allow" {
+			allows++
+		} else {
+			refusals++
+		}
+	}
+	if refusals != 3 || allows != maxRecords {
+		t.Fatalf("refusals=%d allows=%d, want 3 and %d", refusals, allows, maxRecords)
+	}
+}
+
+func TestReceiptCarriesAuthorshipAdditively(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := Append(Receipt{Provider: "claude", Decision: "allow", Rule: "r", TriggerKind: "chat_turn",
+		Authorship: "owner_composed", Labelled: true, RuleSource: "default"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := Recent(1)
+	if len(got) != 1 || got[0].TriggerKind != "chat_turn" || got[0].Authorship != "owner_composed" || !got[0].Labelled {
+		t.Fatalf("receipt lost the new fields: %+v", got)
+	}
+	if got[0].SchemaVersion != 1 {
+		t.Fatalf("schema must stay 1, got %d", got[0].SchemaVersion)
+	}
+}

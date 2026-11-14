@@ -166,6 +166,89 @@ The existing `internal/secrets` checks are reusable primitives, not the gate:
 today they redact display output and scan commits, but do not mediate every
 outbound request.
 
+### Addendum 2026-11-13: personal data is logged, not refused
+
+Owner decision, 2026-11-13: "Log-only everywhere for personal data; refuse only
+credentials and projects I marked restricted". It followed the owner's remark
+"i thought we changed the privacy settings to just log concerns without making
+them critical", and supersedes the parts of the guardrail redesign (design
+review 19, rows 4, 12 and 14) that refused or asked about personal data.
+
+What is logged and sent. A personal-data finding (email address, US SSN
+shape, payment card number) in the text of a request is admitted for every
+authorship (the owner's typing, inserted text, relayed notes, automatic turns,
+agents, unknown clients), in a watched chat or an unattended run, in standard
+and incognito mode. Each such send writes a privacy receipt carrying the
+resolved authorship, the rule id, the finding kinds and the unattended flag,
+and a watched chat shows a quiet label on the message. No value, line or path
+is recorded. If the receipt cannot be written the request is refused, because
+the receipt is the only record.
+
+What is still refused, whatever the settings say:
+
+- any credential finding;
+- a confidential or restricted project, an explicit minimum posture, or
+  restricted paths, when the provider posture does not satisfy them;
+- strict mode with a provider that is neither local nor no-training;
+- the owner's own configured sensitive patterns and declared data categories
+  (acknowledge in the Mac app in a watched chat; refused in an unattended
+  run).
+
+In one sentence each (follow-up of 2026-11-13, after the re-audit):
+
+- Logged and sent: personal data (email address, SSN shape, card number) in
+  any text Commandem sends, from anyone, watched or unattended. Every such
+  send has a receipt naming the finding kinds, and a label where there is a
+  chat to show it.
+- Refused: credentials always; a confidential or restricted project when the
+  provider does not meet its requirement; strict mode without a local or
+  no-training provider; your configured patterns and declared categories
+  until you acknowledge them.
+- A confidential or restricted project whose provider DOES meet its
+  requirement is not a refusal case. The request is sent, and personal data
+  in it is labelled and receipted (rule `posture_satisfied_label`, source
+  `project_classification`). The two message settings below do not apply in
+  such a project, and `privacy show` says so. Earlier text here and in the
+  prefs help read as if such projects were always refused; they were not, and
+  personal data went out with finding counts but no label.
+
+Records, and how long they last. `privacy_receipts.jsonl` keeps the last 2000
+labelled sends, 500 other allow decisions and 500 refusals or review
+decisions, each class separately. An unattended run that sent personal data
+also has its finding kinds in `privacy_run_labels.jsonl` (last 2000 lines), so
+its Debrief can say so from any later process; the run receipt carries the
+same kinds as `personal_data_sent`. The kinds are not a field on the run
+record itself.
+
+Who can answer under `ask`. A refusal is answered from the Mac app (or a
+terminal) on the chat process's own standard input, for that exact text. A
+client attached to a shared session, the web client and the phone cannot: an
+acknowledgement line from them is dropped, the gate refuses it, and the
+refusal they are shown offers no answer. A value allowed this way is covered
+for that chat only (project, provider and account, in memory, 12 hours), is
+consulted only when the rule is `ask`, and so never overrides `block` and
+never crosses into another project. The legacy `--privacy-ack` flag needs a
+terminal and covers one refused request. Over the shared-session transport
+every declared authorship reads as unknown, whatever spelling of the key a
+client sends.
+
+Opt-in stricter rules, each `label` (default), `ask` or `block`, global with a
+per-project override in the owner's settings (never the committed manifest):
+
+- `commandem prefs privacy_owner_messages <value> [<project>]` for the owner's
+  own messages in a watched chat;
+- `commandem prefs privacy_other_messages <value> [<project>]` for text the
+  owner did not write and for every unattended run. Under `ask` a watched chat
+  can acknowledge the exact refused message once; an unattended run is
+  refused, because no one is there to answer.
+
+`commandem privacy show <project> --json` states the rule and its source for
+each authorship under `effective.authorship`, and lists what is always refused.
+
+This gate sees the text Commandem sends. It does not see files a provider
+client reads after launch or where an agent sends them; `autopilot --sandbox`
+and the egress allow-list bound that.
+
 ### The opaque-client boundary
 
 For API-shaped integrations, Commandem can evaluate and optionally redact the

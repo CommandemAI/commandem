@@ -40,6 +40,9 @@ func TestKnownPrefsCoversEveryScalarField(t *testing.T) {
 		// handled by the per-role loop just below rather than a single
 		// knownPrefs entry.
 		"roles_by_theater": true,
+		// per-project map, set with `prefs privacy_owner_messages <value> <project>`
+		"privacy_owner_messages_projects": true,
+		"privacy_other_messages_projects": true,
 	}
 
 	rt := reflect.TypeOf(support.Preferences{})

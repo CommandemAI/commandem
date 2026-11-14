@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"github.com/Scarcrux/commandem/internal/codexprice"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -180,18 +181,21 @@ type Debrief struct {
 	// ReviewCaveats: paths marked assume-unchanged or skip-worktree by the run
 	// that the owner's index did not have; the captured tree may differ from the
 	// files on disk there.
-	ReviewCaveats  []string `json:"review_caveats,omitempty"`
-	StartedAt      string   `json:"started_at"`
-	EndedAt        string   `json:"ended_at"`
-	DurationSecond int64    `json:"duration_seconds"`
-	Result         Result   `json:"result"`
-	Gate           Gate     `json:"gate"`
-	Changes        Changes  `json:"changes"`
-	Cost           Cost     `json:"cost"`
-	Mission        Mission  `json:"mission"`
-	Evidence       Evidence `json:"evidence"`
-	FailureSummary []string `json:"failure_summary"`
-	Next           []Next   `json:"next"`
+	ReviewCaveats []string `json:"review_caveats,omitempty"`
+	// PersonalDataSent: finding kinds the privacy gate labelled on text this
+	// run sent (logged, not refused). Kinds only, never values.
+	PersonalDataSent []string `json:"personal_data_sent,omitempty"`
+	StartedAt        string   `json:"started_at"`
+	EndedAt          string   `json:"ended_at"`
+	DurationSecond   int64    `json:"duration_seconds"`
+	Result           Result   `json:"result"`
+	Gate             Gate     `json:"gate"`
+	Changes          Changes  `json:"changes"`
+	Cost             Cost     `json:"cost"`
+	Mission          Mission  `json:"mission"`
+	Evidence         Evidence `json:"evidence"`
+	FailureSummary   []string `json:"failure_summary"`
+	Next             []Next   `json:"next"`
 
 	branchConfirmed bool
 }
@@ -247,6 +251,10 @@ type Inputs struct {
 	// MissionProject is the project named in the run's MissionRef, which can
 	// differ from the run's own project. Used to build argv.
 	MissionProject string
+	// PersonalDataSent is the run's durable privacy label (finding kinds only):
+	// agents.PrivacyRunLabel(run id). It covers a run whose receipt was written
+	// by a process that did not run the gate, or that has no receipt yet.
+	PersonalDataSent []string
 }
 
 const (
@@ -280,6 +288,8 @@ func Build(in Inputs) Debrief {
 		return t.UTC().Format(time.RFC3339)
 	}
 
+	// The durable label record first, then the receipt's copy; merged below.
+	d.PersonalDataSent = append([]string(nil), in.PersonalDataSent...)
 	// Identity and request.
 	if run != nil {
 		d.RunID, d.Project, d.Kind, d.MissionRef = run.RunID, run.Project, run.Kind, run.MissionRef
@@ -293,6 +303,7 @@ func Build(in Inputs) Debrief {
 		if d.Posture == nil {
 			d.Posture = rc.Posture
 		}
+		d.PersonalDataSent = append(d.PersonalDataSent, rc.PersonalDataSent...)
 		if d.RunID == "" {
 			d.RunID = rc.RunID
 		}
@@ -404,6 +415,7 @@ func Build(in Inputs) Debrief {
 	}
 	d.Evidence.Missing = missing
 	d.Next = buildNext(in, d)
+	d.PersonalDataSent = sortedUnique(d.PersonalDataSent)
 	return d
 }
 
@@ -1215,4 +1227,18 @@ func (c recordedChk) describe() string {
 		d += " (" + c.label + ")"
 	}
 	return d
+}
+
+// sortedUnique returns the distinct non-empty values in order, or nil.
+func sortedUnique(values []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, v := range values {
+		if v != "" && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	sort.Strings(out)
+	return out
 }

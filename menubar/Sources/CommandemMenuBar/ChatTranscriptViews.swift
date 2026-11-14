@@ -970,6 +970,20 @@ struct ChatMessageRow: View, Equatable {
                 Text(Self.chatTimestamp(message.timestamp))
                     .font(.caption2).foregroundStyle(metaColor)
             }
+            // The same quiet chip the settled document shows, in this row's
+            // existing caption line. Hover says why; a click opens the setting.
+            if isUser, let label = message.privacyLabel {
+                Text(label.chipText)
+                    .font(.caption2).foregroundStyle(metaColor)
+                    .underline(pattern: .dot, color: .secondary.opacity(0.6))
+                    .help(label.explanation)
+                    .accessibilityLabel(label.chipText)
+                    .accessibilityHint("Opens \(ChatPrivacyLabel.settingsPath)")
+                    .accessibilityIdentifier("chat.privacy.label")
+                    .onTapGesture {
+                        NotificationCenter.default.post(name: ChatPrivacyLabel.openSettingsNotification, object: nil)
+                    }
+            }
         }
         .padding(.horizontal, Space.xs)
     }
@@ -2477,8 +2491,9 @@ extension ChatPaneView {
             },
             copyToComposer: { traceLinkEvent("copyToComposer closure invoked with \"\($0)\" "
                 + "(draft was \"\(draft)\")"); draft = $0; composerFocusNonce += 1 },
-            resend: { chat.send($0) },
-            retry: { if let last = lastUserText() { chat.send(last) } },
+            // The owner's click resends text already in the transcript.
+            resend: { chat.send($0, authorship: .ownerRelayed) },
+            retry: { if let last = lastUserText() { chat.send(last, authorship: .ownerRelayed) } },
             toggleTool: { id in
                 if expandedTools.contains(id) { expandedTools.remove(id) }
                 else { expandedTools.insert(id) }

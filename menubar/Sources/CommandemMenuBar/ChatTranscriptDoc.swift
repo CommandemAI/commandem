@@ -397,7 +397,8 @@ enum TranscriptDoc {
             ? ":rel=" + OperatorNoteCard.relativeStamp(m.timestamp, now: Date()) + ":who=" + operatorSenderToken(m)
                 + ":root=" + (style.fileRoot ?? "-") + ":fe=\(style.fileRefEpoch)" : ""
         let base = noteStamp + "\(m.automaticReason?.rawValue ?? ""):\(m.historical):\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.familyName ?? "-"):\(style.lineSpacing):\(style.densityScale):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped):rule=\(rule):look=\(style.userFill.rawValue)/\(style.agentFill.rawValue)/\(style.measure)/\(style.column.rawValue)/\(style.colour.rawValue):pal=\(paletteCacheKey([m], style: style)):nl=\(style.noteLook.rawValue)/\(style.thinkLook.rawValue)"
-        let source = ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
+        // A privacy label repaints only its own message.
+        let source = (m.privacyLabel.map { ":pl=" + $0.cacheToken } ?? "") + ":source=\(m.sourceID):revision=\(m.recordRevision):bodyLimited=\(m.messageBodyTruncated):partial=\(m.historyPartial):kind=\(m.historyActivityKind):reportedError=\(m.historyReportedError)"
         let sourceBase = base + source + ":steps=\(m.stepCount):earlier=\(m.earlierSteps)"
         // Fold the copy-confirmation state into the key ONLY for messages that
         // contain a fence -- so a copy busts just those fragments and leaves
@@ -815,6 +816,14 @@ enum TranscriptDoc {
                     ]))
             } else if m.queued, header.length > 0 {
                 header.append(chrome("  queued", style: style))
+            }
+            // One quiet chip when the gate labelled this message: a run in
+            // the header line, never a row of its own. Hover says why; a
+            // click opens the setting. Shown even on a grouped turn, which
+            // otherwise has no header.
+            if isUser, let label = m.privacyLabel {
+                header.append(Self.privacyChip(label, message: m.id, style: style,
+                                               paragraph: headerPara, leading: header.length > 0))
             }
             if header.length > 0 {
                 // An exchange separator (Balanced+): a hairline above a USER
@@ -2199,6 +2208,31 @@ enum TranscriptDoc {
         return lines.joined(separator: "\n")
     }
 
+    /// The link action a privacy chip carries (see privacyChip).
+    static let privacyLabelAction = "privacylabel"
+
+    /// The label chip as an attributed run. Meta-sized and meta-coloured so it
+    /// reads as chrome beside the timestamp; the tooltip carries the reason.
+    static func privacyChip(_ label: ChatPrivacyLabel, message id: UUID, style: Style,
+                            paragraph: NSParagraphStyle, leading: Bool) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        if leading {
+            out.append(NSAttributedString(string: "  ", attributes: [
+                .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)), .paragraphStyle: paragraph,
+            ]))
+        }
+        out.append(NSAttributedString(string: label.chipText, attributes: [
+            .font: NSFont.systemFont(ofSize: max(style.bodySize - 3, 9)),
+            .foregroundColor: style.colour == .off ? NSColor.secondaryLabelColor : style.palette.color(.meta),
+            .underlineStyle: NSUnderlineStyle.patternDot.union(.single).rawValue,
+            .underlineColor: NSColor.tertiaryLabelColor,
+            .toolTip: label.explanation,
+            .link: linkURL(action: privacyLabelAction, message: id),
+            .paragraphStyle: paragraph,
+        ]))
+        return out
+    }
+
     static func linkURL(action: String, message id: UUID) -> URL {
         URL(string: "commandem-msg://\(action)/\(id.uuidString)")!
     }
@@ -3327,6 +3361,7 @@ enum TranscriptDoc {
             h.combine(m.toolImages)
             h.combine(m.queued); h.combine(m.steering)
             h.combine(m.sidecarAnswer?.count ?? -1)
+            h.combine(m.privacyLabel?.cacheToken)
         }
         h.combine(style)
         h.combine(paletteCacheKey(messages, style: style))

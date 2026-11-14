@@ -115,6 +115,7 @@ func privacyMessageIdentity(id string) bool {
 // same-UID software. Never accept owner_start from a turn, infer owner from a
 // session grant, or use the steering ID to change ordinary turn semantics.
 func privacyTurnOpts(opts ChatOpts, turn userTurn, phase string) ChatOpts {
+	opts.privacyAuthorship = turn.Authorship
 	opts.PrivacyOverrideOrigin = ""
 	opts.privacyOverridePhase = phase
 	opts.privacyOverrideMessageIDs = nil
@@ -130,7 +131,15 @@ func privacyTurnOpts(opts ChatOpts, turn userTurn, phase string) ChatOpts {
 	}
 	return opts
 }
+
+// privacyAuthorshipOpts carries one turn's declared authorship to the gate on
+// the ordinary (non-override) chat path.
+func privacyAuthorshipOpts(opts ChatOpts, turn userTurn) ChatOpts {
+	opts.privacyAuthorship = turn.Authorship
+	return opts
+}
 func privacyAutomaticOpts(opts ChatOpts, phase string) ChatOpts {
+	opts.privacyAuthorship = string(privacygate.AuthorAutomatic)
 	opts.PrivacyOverrideOrigin = "automatic"
 	opts.privacyOverridePhase = phase
 	opts.privacyOverrideMessageIDs = nil
@@ -143,6 +152,7 @@ func privacyAutomaticOpts(opts ChatOpts, phase string) ChatOpts {
 type privacyQueuedOrigin struct {
 	Origin     string `json:"origin"`
 	MessageID  string `json:"message_id"`
+	Authorship string `json:"authorship,omitempty"`
 	Text       string `json:"text,omitempty"`
 	RoadmapRef string `json:"roadmap_ref,omitempty"`
 	Sequence   int    `json:"sequence,omitempty"`
@@ -156,6 +166,7 @@ type privacyQueuedClaudeInput struct {
 
 func privacyBatchOpts(opts ChatOpts, origins []privacyQueuedOrigin) ChatOpts {
 	opts = privacyAutomaticOpts(opts, "turn")
+	opts.privacyAuthorship = batchAuthorship(origins)
 	allOwner := len(origins) > 0
 	for _, o := range origins {
 		if privacyMessageIdentity(o.MessageID) {
@@ -172,6 +183,44 @@ func privacyBatchOpts(opts ChatOpts, origins []privacyQueuedOrigin) ChatOpts {
 		opts.privacyOverridePhase = "steer"
 	}
 	return opts
+}
+
+// batchAuthorship combines queued turns: one value only when every turn
+// declares the same; owner_composed mixed with owner_relayed is owner_relayed
+// (the weaker claim); any other mix, or an empty batch, is unknown.
+func batchAuthorship(origins []privacyQueuedOrigin) string {
+	if len(origins) == 0 {
+		return string(privacygate.AuthorUnknown)
+	}
+	relayed, composed := false, 0
+	first := origins[0].Authorship
+	same := true
+	for _, o := range origins {
+		same = same && o.Authorship == first
+		switch privacygate.Authorship(o.Authorship) {
+		case privacygate.AuthorOwnerComposed:
+			composed++
+		case privacygate.AuthorOwnerRelayed:
+			relayed = true
+		}
+	}
+	if same {
+		return first
+	}
+	if composed+countRelayed(origins) == len(origins) && relayed {
+		return string(privacygate.AuthorOwnerRelayed)
+	}
+	return string(privacygate.AuthorUnknown)
+}
+
+func countRelayed(origins []privacyQueuedOrigin) int {
+	n := 0
+	for _, o := range origins {
+		if privacygate.Authorship(o.Authorship) == privacygate.AuthorOwnerRelayed {
+			n++
+		}
+	}
+	return n
 }
 
 // Reuses existing holders/recorders. This is not a second queue, recovery store
@@ -193,6 +242,12 @@ func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []by
 	// Capture the same immutable batch identity before every possible failure,
 	// including an unsupported writer or a failed channel deadline.
 	dispatch := privacyBatchOpts(opts, origins)
+	if opts.privacyOverrideOutput != nil {
+		dispatch.privacyLabel = func(l ChatPrivacyLabel) {
+			e := privacyLabelEvent(l, "")
+			_ = json.NewEncoder(opts.privacyOverrideOutput).Encode(e)
+		}
+	}
 	scope := privacyRecoveryBatchScope(origins)
 	bounded, ok := stdin.(interface{ SetWriteDeadline(time.Time) error })
 	if !ok {
@@ -232,7 +287,9 @@ func privacyClaudeWrite(opts ChatOpts, origins []privacyQueuedOrigin, input []by
 				return err
 			}
 		}
-		if err := privacyPreflight(dispatch, "claude", extractUserText(wire), true, scope); err != nil {
+		checked := dispatch
+		checked.privacyCarried = seed
+		if err := privacyPreflight(checked, "claude", extractUserText(input), true, scope); err != nil {
 			return err
 		}
 		wire = append(wire, '\n')

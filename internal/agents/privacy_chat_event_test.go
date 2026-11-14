@@ -114,8 +114,21 @@ func privacyChatIssue(t *testing.T, event map[string]json.RawMessage, kind, phas
 		t.Error("privacy payload must be an object")
 		return
 	}
-	if len(issue) != 3 {
-		t.Error("privacy payload must contain only kind, phase and audit_failed")
+	// kind, phase and audit_failed are the frozen core. Everything else is
+	// additive and content-free: closed vocabulary values, never text.
+	for k := range issue {
+		switch k {
+		case "kind", "phase", "audit_failed":
+		case "occurrence_id", "ackable", "categories":
+		case "rule_id", "rule_source", "authorship", "cause":
+		default:
+			t.Errorf("privacy payload carries an unlisted key %q", k)
+		}
+	}
+	for _, core := range []string{"kind", "phase", "audit_failed"} {
+		if _, ok := issue[core]; !ok {
+			t.Errorf("privacy payload lost its core key %q", core)
+		}
 	}
 	if privacyChatString(t, issue, "kind") != kind || privacyChatString(t, issue, "phase") != phase {
 		t.Error("privacy payload must retain the exact categorical decision and phase")

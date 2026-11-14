@@ -511,8 +511,86 @@ final class CommandemChat {
         didSet { if oldValue != privacyReadySuppressionGeneration { updateRelaunchGuardInventory() } }
     }
 
+    /// What was written for a turn, kept briefly so a refusal the owner
+    /// answers with "Send anyway" can send exactly the same message with the
+    /// same authorship. In memory only; bounded.
+    struct SentTurn: Equatable {
+        let text: String
+        let images: [String]
+        let wire: String?
+        let roadmapRef: String?
+        let auto: Bool
+        let authorship: ChatPrivacyAuthorship
+        let automaticReason: ChatAutomaticReason?
+    }
+    @ObservationIgnored private var sentTurns: [UUID: SentTurn] = [:]
+    @ObservationIgnored private var sentTurnOrder: [UUID] = []
+    /// The refused message a "Send anyway" would resend, tied to one issue.
+    @ObservationIgnored private var privacyRefusedTurn: (issue: UUID, message: UUID, turn: SentTurn)?
+
+    private func rememberSentTurn(_ id: UUID, _ turn: SentTurn) {
+        sentTurns[id] = turn
+        sentTurnOrder.append(id)
+        while sentTurnOrder.count > 16 { sentTurns.removeValue(forKey: sentTurnOrder.removeFirst()) }
+    }
+
+    /// One chip per message: a repeat for the same message merges into it.
+    private func applyPrivacyLabel(_ value: ChatPrivacyLabelPayload.Value) {
+        commitLive()
+        guard let index = messages.lastIndex(where: { $0.id == value.messageID && $0.role == "user" }) else { return }
+        let merged = messages[index].privacyLabel?.merging(value.label) ?? value.label
+        if messages[index].privacyLabel != merged { messages[index].privacyLabel = merged }
+    }
+
+    /// The owner pressed "Send anyway" on this exact issue. This is the ONLY
+    /// writer of an acknowledgement line; no automatic path calls it.
+    func acknowledgePrivacyIssue(id: UUID) {
+        guard var issue = privacyIssue, issue.id == id, issue.offersSendAnyway, issue.ackState != .waiting,
+              let occurrence = issue.occurrenceID, privacyRefusedTurn?.issue == id,
+              let fh = stdin, process?.isRunning == true,
+              var line = try? JSONSerialization.data(withJSONObject: ["type": "privacy_ack", "occurrence_id": occurrence]) else { return }
+        line.append(0x0A)
+        issue.ackState = .waiting
+        privacyIssue = issue
+        stdinQueue.async { try? fh.write(contentsOf: line) }
+    }
+
+    /// The proxy's reply. Accepted: send the same message again, unchanged,
+    /// with the authorship it had. Refused: say so on the card.
+    private func receivePrivacyAck(_ ack: ChatPrivacyAckPayload.Value) {
+        guard var issue = privacyIssue, issue.ackState == .waiting, issue.occurrenceID == ack.occurrenceID,
+              let refused = privacyRefusedTurn, refused.issue == issue.id else { return }
+        guard ack.accepted else {
+            issue.ackState = .refused
+            privacyIssue = issue
+            return
+        }
+        privacyIssue = nil
+        privacyRefusedTurn = nil
+        commitLive()
+        // The refused bubble was never delivered; the resend shows it once.
+        if let index = messages.lastIndex(where: { $0.id == refused.message }) { messages.remove(at: index) }
+        let turn = refused.turn
+        beginTurnEvidence(auto: turn.auto, automaticReason: turn.automaticReason)
+        send(turn.text, images: turn.images, auto: turn.auto, wire: turn.wire, roadmapRef: turn.roadmapRef,
+             force: true, tierRouted: true, authorship: turn.authorship, automaticReason: turn.automaticReason)
+    }
+
+    /// "Edit": hand the refused text back to the composer and close the card.
+    func editPrivacyRefusedMessage(id: UUID) {
+        guard privacyIssue?.id == id else { return }
+        if let refused = privacyRefusedTurn, refused.issue == id {
+            let original = messages.last(where: { $0.id == refused.message })?.originalPlainText ?? refused.turn.text
+            if !original.isEmpty { pendingDraft = ChatDraftPrefs.appendingDraft(original, to: pendingDraft ?? "") }
+            privacyRefusedTurn = nil
+        }
+        privacyIssue = nil
+    }
+
     func dismissPrivacyIssue(id: UUID) {
         guard privacyIssue?.id == id else { return }
+        // Dismissing a card that still holds the message must not lose it.
+        if privacyRefusedTurn?.issue == id { editPrivacyRefusedMessage(id: id); return }
         privacyIssue = nil
     }
     // Non-fatal, expected transient state (e.g. binary path not
@@ -881,9 +959,14 @@ final class CommandemChat {
     var pendingResend: String? = nil {
         didSet {
             pendingResendAutomaticReason = nil
+            pendingResendAuthorship = .unknown
             if oldValue != pendingResend { updateRelaunchGuardInventory() }
         }
     }
+    /// Who composed `pendingResend`. Reset to unknown whenever the text is
+    /// assigned, so a site that parks text without stating its authorship
+    /// cannot inherit an owner claim from an earlier one. Set it AFTER the text.
+    var pendingResendAuthorship: ChatPrivacyAuthorship = .unknown
     var pendingResendAutomaticReason: ChatAutomaticReason? = nil
     var pendingResendRoadmapRef: String? = nil
     private var pendingTierResend = false
@@ -904,6 +987,7 @@ final class CommandemChat {
         let text: String; let images: [String]; let wire: String?
         let roadmapRef: String?; let force: Bool
         var privacyOwnerGeneration: Int? = nil
+        var authorship: ChatPrivacyAuthorship = .unknown
         var automaticReason: ChatAutomaticReason? = nil
     }
     private var tierSuperSession = false
@@ -961,6 +1045,7 @@ final class CommandemChat {
         let path: String
         let gen: Int
         var privacyOwnerGeneration: Int? = nil
+        var authorship: ChatPrivacyAuthorship = .unknown
         var automaticReason: ChatAutomaticReason? = nil
     }
 
@@ -1074,6 +1159,10 @@ final class CommandemChat {
         let wire: String?
         let roadmapRef: String?
         var automaticReason: ChatAutomaticReason? = nil
+        /// Who composed it, kept in memory so a later release sends the same
+        /// claim. Not persisted: a held message restored after a relaunch has
+        /// no claim (unknown).
+        var authorship: ChatPrivacyAuthorship = .unknown
     }
     struct HeldBurstMerge: Equatable {
         let ids: [UUID]
@@ -2126,6 +2215,12 @@ final class CommandemChat {
         var originalPlainText: String? = nil
         var hadImages = false
         var automaticReason: ChatAutomaticReason? = nil
+        /// The authorship this turn was sent with. In memory only; a replayed
+        /// or restored message has no claim.
+        var authorship: ChatPrivacyAuthorship = .unknown
+        /// Set when the gate reports this message carried personal data and was
+        /// sent. One per message; drives one quiet chip, nothing else.
+        var privacyLabel: ChatPrivacyLabel? = nil
 
         // Neutral-vs-alarm tool-failure styling (CLAUDE.md's 2026-10-13
         // evidence note): of ~120 failed shell tool calls observed in one
@@ -2554,6 +2649,7 @@ final class CommandemChat {
         everStarted = true
         relaunchSnapshotStopping = false
         privacyIssue = nil
+        privacyRefusedTurn = nil // a new process cannot answer the old one's occurrence
         // Owner spec (notice consolidation): "the session is no longer
         // resumable" clears the interrupted-session banner too. By this
         // point the `process == nil` guard above has already confirmed no
@@ -3674,17 +3770,21 @@ final class CommandemChat {
     // asynchronous results are generation-checked so a stopped/replaced chat
     // cannot be restarted by a stale estimate.
     private func routeTierTurn(_ text: String, images: [String], wire: String?,
-                               roadmapRef: String?, force: Bool, privacyOwnerGeneration: Int?, automaticReason: ChatAutomaticReason?) {
+                               roadmapRef: String?, force: Bool, privacyOwnerGeneration: Int?,
+                               authorship: ChatPrivacyAuthorship, automaticReason: ChatAutomaticReason?) {
+        // The "Summon super" chip is rewritten below into a question the agent
+        // wrote; the owner's tap sends it, the owner did not type it.
+        let authorship = text == "Summon super" ? authorship.resent : authorship
         guard let args = lastStartArgs, let path = args.commandemPath else {
             // No routing context: deliver on the current provider rather
             // than discarding the message (was a bare `return`).
             send(text, images: images, wire: wire, roadmapRef: roadmapRef,
-                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
             return
         }
         guard !tierRoutingPending else {
             tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
-                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason))
+                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason))
             return
         }
         // An "ask"-mode decision is outstanding (the countdown banner is
@@ -3697,7 +3797,7 @@ final class CommandemChat {
         // confirm/keep-super/cancel all drain this queue once they resolve.
         guard pendingDemotionContext == nil else {
             tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
-                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason))
+                                                 roadmapRef: roadmapRef, force: force, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason))
             return
         }
         // A private session cannot hop to another provider/session behind the
@@ -3705,7 +3805,7 @@ final class CommandemChat {
         // Incognito stays in the one verified adapter it started with.
         guard !args.privacyMode.usesEphemeralRetention else {
             send(text, images: images, wire: wire, roadmapRef: roadmapRef,
-                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                 force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
             return
         }
         tierRoutingPending = true
@@ -3715,7 +3815,7 @@ final class CommandemChat {
             defer { self.finishTierRouting() }
             let settings = await CommandemExec.capture(commandemPath: path, ["roles", "--json", args.project])
             guard self.generation == gen else {
-                self.carryAcrossRestart(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
+                self.carryAcrossRestart(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force, authorship: authorship, automaticReason: automaticReason)
                 return
             }
             guard settings.ok, let data = settings.output.data(using: .utf8),
@@ -3723,7 +3823,7 @@ final class CommandemChat {
                   let superRow = roles.roles.first(where: { $0.role == "super" }),
                   let worker = roles.roles.first(where: { $0.role == "worker" }) else {
                 self.send(text, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
                 return
             }
             let isSuper = args.agent == superRow.agent && (ChatTierRouting.sameModel(args.model, superRow.model) || ChatTierRouting.sameModel(self.sessionModel, superRow.model))
@@ -3742,7 +3842,7 @@ final class CommandemChat {
             } else if self.tierSuperSession && floor != "off" {
                 let estimate = await CommandemExec.capture(commandemPath: path, ["complexity", "--json", "--", draft])
                 guard self.generation == gen else {
-                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
+                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, authorship: authorship, automaticReason: automaticReason)
                     return
                 }
                 if estimate.ok, let bytes = estimate.output.data(using: .utf8),
@@ -3757,7 +3857,7 @@ final class CommandemChat {
                     commandemPath: path, ["complexity", "--json", "--", priorUser])
                 guard self.generation == gen else {
                     self.carryAcrossRestart(draft, images: images, wire: wire,
-                                            roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
+                                            roadmapRef: roadmapRef, force: force, authorship: authorship, automaticReason: automaticReason)
                     return
                 }
                 if prior.ok, let bytes = prior.output.data(using: .utf8),
@@ -3775,7 +3875,7 @@ final class CommandemChat {
             let targetRole = ChatTierRouting.decide(model: self.tierSuperSession ? "super" : "current", tier: tier, floor: floor, draft: draft)
             guard !self.busy, targetRole == "super" || targetRole == "worker" else {
                 self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
                 return
             }
             // roles.demotion_mode handling: only relevant when the floor
@@ -3790,7 +3890,7 @@ final class CommandemChat {
                     await self.finishTierDecision(role: "super", draft: draft, images: images, wire: wire,
                                                    roadmapRef: roadmapRef, force: force, tier: tier,
                                                    superRow: superRow, worker: worker, args: args,
-                                                   path: path, gen: gen, recordEscalateOnSuper: false, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                                                   path: path, gen: gen, recordEscalateOnSuper: false, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
                     return
                 case "ask":
                     let seconds = min(30, max(3, roles.demotion_countdown_seconds ?? 8))
@@ -3801,7 +3901,7 @@ final class CommandemChat {
                         countdownSeconds: seconds)
                     self.pendingDemotionContext = DemotionContext(
                         draft: draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force,
-                        tier: tier, superRow: superRow, worker: worker, args: args, path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                        tier: tier, superRow: superRow, worker: worker, args: args, path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
                     return
                 default:
                     break  // "auto" (default): immediate demoted send, unchanged below.
@@ -3811,7 +3911,7 @@ final class CommandemChat {
             await self.finishTierDecision(role: targetRole, draft: draft, images: images, wire: wire,
                                            roadmapRef: roadmapRef, force: force, tier: tier,
                                            superRow: superRow, worker: worker, args: args, path: path,
-                                           gen: gen, recordEscalateOnSuper: recordEscalate, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                                           gen: gen, recordEscalateOnSuper: recordEscalate, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
         }
     }
 
@@ -3829,11 +3929,12 @@ final class CommandemChat {
                                      worker: RolesSettingsPayload.RoleBinding,
                                      args: StartArgs, path: String, gen: Int,
                                      recordEscalateOnSuper: Bool, privacyOwnerGeneration: Int? = nil,
+                                     authorship: ChatPrivacyAuthorship = .unknown,
                                      automaticReason: ChatAutomaticReason? = nil) async {
         if recordEscalateOnSuper, role == "super" {
             _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "escalate", args.project])
             guard self.generation == gen else {
-                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, authorship: authorship, automaticReason: automaticReason)
                 return
             }
         }
@@ -3841,7 +3942,7 @@ final class CommandemChat {
         if role == "worker" {
             _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "demote", args.project])
             guard self.generation == gen else {
-                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, authorship: authorship, automaticReason: automaticReason)
                 return
             }
             self.tierDemotionText = "Answered by \(ChatTierRouting.modelLabel(agent: worker.agent, model: worker.model)). Re-ask on \(ChatTierRouting.modelLabel(agent: superRow.agent, model: superRow.model))."
@@ -3849,7 +3950,7 @@ final class CommandemChat {
             self.tierReaskContext = DemotionContext(draft: draft, images: images, wire: wire,
                                                      roadmapRef: roadmapRef, force: force, tier: tier,
                                                      superRow: superRow, worker: worker, args: args,
-                                                     path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                                                     path: path, gen: gen, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
         } else {
             self.tierDemotionText = nil
             self.tierDemotionDraft = nil
@@ -3861,7 +3962,7 @@ final class CommandemChat {
             targetEffort: target.effort, liveModelSwitch: self.supportsLiveModelSwitch)
         if plan == .none {
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
             return
         }
         // Audit writes above suspend the main actor. Recheck immediately
@@ -3871,7 +3972,7 @@ final class CommandemChat {
             self.tierDemotionDraft = nil
             self.tierReaskContext = nil
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
             return
         }
         let fromLabel = "\(args.agent)/\(args.model.isEmpty ? "default" : args.model)@\(args.effort.isEmpty ? "default" : args.effort)"
@@ -3883,19 +3984,19 @@ final class CommandemChat {
         if case .liveModel(let liveModel) = plan {
             let switched = await self.liveSwitchModel(liveModel)
             guard self.generation == gen else {
-                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, automaticReason: automaticReason)
+                self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force, authorship: authorship, automaticReason: automaticReason)
                 return
             }
             ChatTrace.note("TIER-LIVE-SWITCH \(self.traceProject) role=\(role) from=\(fromLabel) to=\(toLabel) ok=\(switched)")
             if switched {
                 self.applyLiveModelSwitch(liveModel)
                 self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
                 return
             }
             guard !self.busy else {
                 self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                          force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
                 return
             }
         }
@@ -3921,10 +4022,11 @@ final class CommandemChat {
             self.tierDemotionDraft = nil
             self.tierReaskContext = nil
             self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
-                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                      force: force, tierRouted: true, privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
             return
         }
         self.pendingResend = draft
+        self.pendingResendAuthorship = authorship
         self.pendingResendAutomaticReason = automaticReason
         self.pendingResendRoadmapRef = roadmapRef
         self.pendingTierResend = true
@@ -3967,7 +4069,7 @@ final class CommandemChat {
             await self.finishTierDecision(role: "worker", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
                                            roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
                                            superRow: ctx.superRow, worker: ctx.worker, args: ctx.args,
-                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: false, privacyOwnerGeneration: ctx.privacyOwnerGeneration, automaticReason: ctx.automaticReason)
+                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: false, privacyOwnerGeneration: ctx.privacyOwnerGeneration, authorship: ctx.authorship, automaticReason: ctx.automaticReason)
         }
     }
 
@@ -3983,7 +4085,7 @@ final class CommandemChat {
             await self.finishTierDecision(role: "super", draft: ctx.draft, images: ctx.images, wire: ctx.wire,
                                            roadmapRef: ctx.roadmapRef, force: ctx.force, tier: ctx.tier,
                                            superRow: ctx.superRow, worker: ctx.worker, args: ctx.args,
-                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: true, privacyOwnerGeneration: ctx.privacyOwnerGeneration, automaticReason: ctx.automaticReason)
+                                           path: ctx.path, gen: ctx.gen, recordEscalateOnSuper: true, privacyOwnerGeneration: ctx.privacyOwnerGeneration, authorship: ctx.authorship, automaticReason: ctx.automaticReason)
         }
     }
 
@@ -4080,7 +4182,7 @@ final class CommandemChat {
         while !tierRoutingPending, !tierRouteQueue.isEmpty {
             let next = tierRouteQueue.removeFirst()
             send(next.text, images: next.images, wire: next.wire, roadmapRef: next.roadmapRef, force: next.force,
-                 privacyOwnerGeneration: next.privacyOwnerGeneration, automaticReason: next.automaticReason)
+                 privacyOwnerGeneration: next.privacyOwnerGeneration, authorship: next.authorship, automaticReason: next.automaticReason)
         }
     }
 
@@ -4089,14 +4191,18 @@ final class CommandemChat {
     /// new session's `ready` drain -- the same slot a model switch uses --
     /// instead of discarding it (the old `guard ... else { return }`).
     private func carryAcrossRestart(_ text: String, images: [String], wire: String?,
-                                    roadmapRef: String?, force: Bool, automaticReason: ChatAutomaticReason? = nil) {
+                                    roadmapRef: String?, force: Bool,
+                                    authorship: ChatPrivacyAuthorship = .unknown,
+                                    automaticReason: ChatAutomaticReason? = nil) {
         ChatTrace.note("TIER-ROUTE-CARRIED \(traceProject) (restart during routing; delivered on ready)")
         guard pendingResend == nil else {
             tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
-                                                 roadmapRef: roadmapRef, force: force, automaticReason: automaticReason))
+                                                 roadmapRef: roadmapRef, force: force,
+                                                 authorship: authorship, automaticReason: automaticReason))
             return
         }
         pendingResend = text
+        pendingResendAuthorship = authorship
         pendingResendAutomaticReason = automaticReason
         pendingResendRoadmapRef = roadmapRef
         pendingTierResend = true
@@ -4106,10 +4212,17 @@ final class CommandemChat {
 
     // The composer submit is the only caller allowed to name a human message.
     // Generic sends include announces, held restores and generated continuations.
+    // `authorship` is the composer's own verdict on the draft
+    // (ComposerDraftProvenance): owner_composed only for text the owner typed.
+    // The default is the weaker owner claim, and a non-owner value is not
+    // promoted here.
     func sendOwnerMessage(_ text: String, images: [String] = [], wire: String? = nil,
-                          roadmapRef: String? = nil) {
+                          roadmapRef: String? = nil,
+                          authorship: ChatPrivacyAuthorship = .ownerRelayed) {
         send(text, images: images, wire: wire, roadmapRef: roadmapRef,
-             privacyOwnerGeneration: privacyOwnerClientGeneration == generation ? generation : nil)
+             privacyOwnerGeneration: privacyOwnerClientGeneration == generation ? generation : nil,
+             // A rewritten wire (a summon) is not the text the owner typed.
+             authorship: wire == nil ? authorship : authorship.resent)
     }
 
     // A named mailbox addresses this exact running lane, rather than a new
@@ -4174,6 +4287,7 @@ final class CommandemChat {
     }
 
     func sendNamedAnnounce(_ text: String, automaticReason: ChatAutomaticReason = .operatorNote,
+                           authorship: ChatPrivacyAuthorship = .relayed,
                            completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         guard canAcceptNamedAnnounce else { completion(false); return }
         beginTurnEvidence(auto: false, automaticReason: automaticReason)
@@ -4184,7 +4298,7 @@ final class CommandemChat {
         // reached the model while the receipt said delivered. A busy
         // steering-capable lane now takes it as a steer, and the receipt
         // (completion) fires only when the provider confirms.
-        send(text, tierRouted: true, automaticReason: automaticReason, transportReceipt: completion)
+        send(text, tierRouted: true, authorship: authorship, automaticReason: automaticReason, transportReceipt: completion)
     }
 
     /// Retire our exited proxy before an explicit queued request starts another.
@@ -4209,7 +4323,12 @@ final class CommandemChat {
 
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false,
-              privacyOwnerGeneration: Int? = nil, automaticReason: ChatAutomaticReason? = nil,
+              privacyOwnerGeneration: Int? = nil,
+              // Who composed this text. The default is NO claim: a call site
+              // that does not state its authorship is sent as unknown, never as
+              // the owner's. ChatPrivacyAuthorship.forTurn can only weaken it.
+              authorship: ChatPrivacyAuthorship = .unknown,
+              automaticReason: ChatAutomaticReason? = nil,
               transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil) {
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
@@ -4229,7 +4348,7 @@ final class CommandemChat {
         }
         if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
             routeTierTurn(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force,
-                          privacyOwnerGeneration: privacyOwnerGeneration, automaticReason: automaticReason)
+                          privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
             return
         }
         commitLive()  // ordering: buffered live rows land before this path reads/mutates messages
@@ -4244,6 +4363,8 @@ final class CommandemChat {
             if autoContinue { autoContinueRemaining = autoContinueCap }
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wireAuthorship = ChatPrivacyAuthorship.forTurn(declared: authorship, auto: auto,
+                                                           automaticReason: automaticReason)
         let privacyOwner = !auto && privacyOwnerClientGeneration == generation && privacyOwnerGeneration == generation
         let originalPlainText = !auto && automaticReason == nil && (privacyOwnerClientGeneration != generation || privacyOwner) ? trimmed : nil
         // The bytes to claude: `wire` when a summon rewrote the prompt, else the
@@ -4269,7 +4390,8 @@ final class CommandemChat {
                                       originalPlainText: originalPlainText,
                                       hadImages: !auto && !images.isEmpty, automaticReason: automaticReason)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
-                                      roadmapRef: roadmapRef, automaticReason: automaticReason))
+                                      roadmapRef: roadmapRef, automaticReason: automaticReason,
+                                      authorship: authorship))
             messages.append(message)
             adoptTurnEvidence(message.id)
             noteHeld(message.id)
@@ -4293,7 +4415,8 @@ final class CommandemChat {
                                       : "\(trimmed)  🖼 \(images.count)", reason: automaticReason), queued: true,
                                       originalPlainText: originalPlainText, hadImages: !images.isEmpty, automaticReason: automaticReason)
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
-                                      roadmapRef: roadmapRef, automaticReason: automaticReason))
+                                      roadmapRef: roadmapRef, automaticReason: automaticReason,
+                                      authorship: authorship))
             messages.append(message)
             noteTurnQueued(adoptTurnEvidence(message.id), outcome: "respawn")
             ChatTrace.note("RESPAWN-ON-SEND \(traceProject) held=\(heldSends.count)")
@@ -4350,7 +4473,8 @@ final class CommandemChat {
         let wasBusy = busy
         let bubble = ChatMessage(role: "user", text: ChatAutomaticReason.envelope(label, reason: automaticReason), queued: wasBusy,
                                  originalPlainText: originalPlainText,
-                                 hadImages: !auto && !images.isEmpty, automaticReason: automaticReason)
+                                 hadImages: !auto && !images.isEmpty, automaticReason: automaticReason,
+                                 authorship: wireAuthorship)
         let requestText = auto ? wireText : beginMatrixBridgeWrite(wireText, turnID: bubble.id)
         let providerRequestText = ChatAutomaticReason.envelope(requestText, reason: automaticReason)
         let writeGeneration = generation
@@ -4362,9 +4486,12 @@ final class CommandemChat {
         clearSmartReplies() // a new turn supersedes the last turn's tap-replies
         thinkingBuf = ""; flushRender()
         var payload: [String: Any] = ["text": providerRequestText]
+        // Every turn line states its authorship and names its bubble, so the
+        // gate can pick the rule and a label can find its message.
+        payload["authorship"] = wireAuthorship.rawValue
+        payload["privacy_message_id"] = bubble.id.uuidString
         if privacyOwnerClientGeneration == generation {
             payload["privacy_origin"] = privacyOwner ? "owner" : "automatic"
-            payload["privacy_message_id"] = bubble.id.uuidString
         }
         if requestText == trimmed,
            let control = codexSteeringControl(busy: wasBusy, auto: auto, text: trimmed,
@@ -4384,6 +4511,8 @@ final class CommandemChat {
             return
         }
         data.append(0x0A)  // newline-delimited
+        rememberSentTurn(bubble.id, SentTurn(text: text, images: images, wire: wire, roadmapRef: roadmapRef,
+                                             auto: auto, authorship: authorship, automaticReason: automaticReason))
         markSubmitted(bubble.id, active: !wasBusy)
         // Off the main actor (see stdinQueue): the write can block on a
         // multi-MB turn or a stalled proxy, which must never freeze the UI.
@@ -4426,7 +4555,8 @@ final class CommandemChat {
     /// One mention is one adapter turn. The main proxy and selected provider
     /// remain intact. Each provider's mention lane resumes only its own session.
     @discardableResult
-    func sendMention(_ text: String, task: String, agent: String) -> Bool {
+    func sendMention(_ text: String, task: String, agent: String,
+                     authorship: ChatPrivacyAuthorship = .ownerRelayed) -> Bool {
         guard MentionRoute.agents.contains(agent), !task.isEmpty,
               let args = lastStartArgs, args.commandemPath != nil else {
             notice = "Chat is not ready; your mentioned turn is kept in the composer."
@@ -4440,7 +4570,8 @@ final class CommandemChat {
         if agent == args.agent {
             guard connected, process?.isRunning == true else { return false }
             messages.append(ChatMessage(role: "system", text: "\(ChatAgentPrefs.label(agent)) · mentioned turn"))
-            send(text, wire: task)
+            // The wire is the task with the mention peeled off, not the draft.
+            send(text, wire: task, authorship: authorship.resent)
             return true
         }
         guard mentionTurns[agent] == nil else {
@@ -4448,6 +4579,7 @@ final class CommandemChat {
             return false
         }
         let child = makeMentionTurn(text, task: task, agent: agent)
+        child.pendingResendAuthorship = authorship.resent
         let pref = registryPreferenceKey.isEmpty ? args.project : registryPreferenceKey
         child.start(commandemPath: args.commandemPath, project: args.project,
                     mode: args.mode, resume: mentionResumeIDs[agent]
@@ -5011,8 +5143,10 @@ final class CommandemChat {
         let items = restoredUnsent
         restoredUnsent = []
         for item in items {
+            // The owner's click sends text the app restored from disk.
             send(item.text, images: item.images, wire: item.wire,
-                 roadmapRef: item.roadmapRef, force: true, automaticReason: item.automaticReason)
+                 roadmapRef: item.roadmapRef, force: true,
+                 authorship: .ownerRelayed, automaticReason: item.automaticReason)
         }
     }
 
@@ -5046,7 +5180,8 @@ final class CommandemChat {
     /// reconnecting must never spend a turn on its own.
     func continueFromInterruption() {
         interruptedNotice = false
-        send("Continue your previous response -- it may have been cut off.")
+        // The owner's click on the banner; the app wrote the words.
+        send("Continue your previous response -- it may have been cut off.", authorship: .ownerRelayed)
     }
 
     /// The banner's Dismiss action: clears the affordance without sending
@@ -5411,6 +5546,7 @@ final class CommandemChat {
               !message.text.isEmpty else { return false }
         lastError = nil
         pendingResend = ChatAutomaticReason.payloadBody(message.text, known: message.automaticReason)
+        pendingResendAuthorship = message.authorship.resent // the app resends it, on the owner's Retry
         pendingResendAutomaticReason = message.automaticReason
         pendingResendRoadmapRef = nil
         return true
@@ -5423,7 +5559,8 @@ final class CommandemChat {
         for q in queued { noteHeld(q.id) }
         heldSends = queued.map { HeldSend(id: $0.id,
             text: ChatAutomaticReason.payloadBody($0.text, known: $0.automaticReason),
-            images: [], wire: nil, roadmapRef: nil, automaticReason: $0.automaticReason) } + heldSends
+            images: [], wire: nil, roadmapRef: nil, automaticReason: $0.automaticReason,
+            authorship: $0.authorship) } + heldSends
         // Tear the proxy down so its stdin queue dies with it; the session
         // itself persists on disk and resumes by id at release.
         if process != nil {
@@ -5591,7 +5728,7 @@ final class CommandemChat {
         for h in batch {
             carryTurnEvidenceForRetry(from: h.id)
             send(h.text, images: h.images, wire: h.wire, roadmapRef: h.roadmapRef, force: true,
-                 automaticReason: automaticReason ?? h.automaticReason)
+                 authorship: h.authorship, automaticReason: automaticReason ?? h.automaticReason)
         }
     }
 
@@ -5692,12 +5829,27 @@ final class CommandemChat {
         // parsed to invent original text or recover attachment bytes.
         let source = privacyDraftSource(phase: value.phase, messageID: messageID)
         let original = source?.originalPlainText
-        if let original, !original.isEmpty {
+        // An answerable refusal of a message this chat still holds keeps the
+        // message where it is: "Send anyway" resends it, "Edit" hands it back.
+        // Every other refusal returns the text to the composer as before.
+        let held = value.ackable && value.occurrenceID != nil && value.phase == .turn
+            ? source.flatMap { message in sentTurns[message.id].map { (message.id, $0) } } : nil
+        if held == nil, let original, !original.isEmpty {
             pendingDraft = ChatDraftPrefs.appendingDraft(original, to: pendingDraft ?? "")
         }
-        privacyIssue = ChatPrivacyIssueOccurrence(
+        var issue = ChatPrivacyIssueOccurrence(
             kind: value.kind, phase: value.phase, auditFailed: value.auditFailed,
-            imagesNotReattached: original != nil && source?.hadImages == true)
+            imagesNotReattached: held == nil && original != nil && source?.hadImages == true)
+        issue.occurrenceID = value.occurrenceID
+        issue.ackable = value.ackable
+        issue.kinds = value.kinds
+        issue.ruleID = value.ruleID
+        issue.ruleSource = value.ruleSource
+        issue.authorship = value.authorship
+        issue.cause = value.cause
+        issue.canResend = held != nil
+        privacyRefusedTurn = held.map { (issue: issue.id, message: $0.0, turn: $0.1) }
+        privacyIssue = issue
         privacyReadySuppressionGeneration = generation
         lastError = nil
         if value.phase == .steer || preserveRunningTurn {
@@ -5827,6 +5979,20 @@ final class CommandemChat {
             // Presence includes explicit null, which optional Decodable alone
             // cannot distinguish from absent legacy metadata. Never raw-fallback.
             presentPrivacyOverrideNotice(ev)
+            return
+        }
+        if ev.event == "notice",
+           let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           object.keys.contains("privacy_label") || object.keys.contains("privacy_ack") {
+            // Presence, including an explicit null, decides: optional
+            // Decodable alone cannot tell null from absent.
+            // A label or an acknowledgement reply is never a banner, a notice
+            // or a notification. A label becomes one chip on its message; an
+            // ack reply only moves a card the owner already answered. Anything
+            // that does not decode or match is dropped without a fallback, so
+            // the proxy's plain-text copy of it never reaches the notice slot.
+            if let label = ev.privacyLabel?.value { applyPrivacyLabel(label) }
+            if let ack = ev.privacyAck?.value { receivePrivacyAck(ack) }
             return
         }
         if let privacy = ev.privacy?.value,
@@ -6119,6 +6285,7 @@ final class CommandemChat {
             if limitResumeSpec == nil, privacyReadySuppressionGeneration != generation,
                let resend = pendingResend, !resend.isEmpty {
                 let automaticReason = pendingResendAutomaticReason
+                let resendAuthorship = pendingResendAuthorship
                 pendingResend = nil
                 let roadmapRef = pendingResendRoadmapRef
                 pendingResendRoadmapRef = nil
@@ -6129,7 +6296,7 @@ final class CommandemChat {
                 let routedWire = pendingTierWire
                 pendingTierWire = nil
                 send(resend, images: imgs, wire: routedWire, roadmapRef: roadmapRef,
-                     tierRouted: routed, automaticReason: automaticReason)
+                     tierRouted: routed, authorship: resendAuthorship, automaticReason: automaticReason)
             }
             if limitResumeSpec == nil, privacyReadySuppressionGeneration != generation, pendingHeldDispatch {
                 let automaticReason = pendingHeldDispatchAutomaticReason
@@ -7292,6 +7459,8 @@ struct ChatEvent: Decodable {
     let message: String?
     let privacy: ChatPrivacyIssuePayload?
     let privacyOverride: ChatPrivacyOverridePayload?
+    let privacyLabel: ChatPrivacyLabelPayload?
+    let privacyAck: ChatPrivacyAckPayload?
     let privacyRecovery: PrivacyRecoveryPayload<PrivacyRecoveryEpisode>?
     let privacyRecoveryItem: PrivacyRecoveryPayload<CommandemInbox.Item>?
     let costUSD: Double?
@@ -7374,6 +7543,8 @@ struct ChatEvent: Decodable {
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, privacy, mode, project, resumed
         case privacyOverride = "privacy_override"
+        case privacyLabel = "privacy_label"
+        case privacyAck = "privacy_ack"
         case privacyRecovery = "privacy_recovery"
         case privacyRecoveryItem = "privacy_recovery_item"
         case skippedResume = "skipped_resume"

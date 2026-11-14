@@ -213,6 +213,146 @@ extension Snapshot {
     }
 }
 
+// Privacy redesign (Mission m-b09be8d3): the label chip in every look, the
+// refusal card in each state, and the Settings control. Part of renderAll, so
+// `make snapshots` and SnapshotTests cover them. No CLI, no real preference.
+extension Snapshot {
+    static let privacyChipLooks: [(slug: String, preset: ChatStylePreset?)] = [
+        ("bubbles", nil), ("page", .page), ("conversation", .conversation), ("console", .console),
+    ]
+
+    /// Nine messages: the first three settle into the TextKit document, the
+    /// last six are live rows, and a labelled message appears in both.
+    @MainActor static func privacyChipFixture() -> [CommandemChat.ChatMessage] {
+        let t0 = Date().addingTimeInterval(-2 * 3600)
+        var minute = 0.0
+        func msg(_ role: String, _ text: String, _ label: ChatPrivacyLabel? = nil) -> CommandemChat.ChatMessage {
+            var m = CommandemChat.ChatMessage(role: role, text: text)
+            minute += 4 // far enough apart that every turn keeps its header
+            m.timestamp = t0.addingTimeInterval(minute * 60)
+            m.privacyLabel = label
+            return m
+        }
+        let email = ChatPrivacyLabel(kinds: ["email_address"], insertedContent: false,
+                                     ruleID: .ownerLabel, ruleSource: .default, authorship: .ownerComposed)
+        let inserted = ChatPrivacyLabel(kinds: ["email_address", "payment_card"], insertedContent: true,
+                                        ruleID: .ownerLabel, ruleSource: .globalSetting, authorship: .ownerRelayed)
+        let relayed = ChatPrivacyLabel(kinds: ["us_ssn"], insertedContent: false,
+                                       ruleID: .logOnlyDefault, ruleSource: .default, authorship: .relayed)
+        return [
+            msg("user", "Please send the summary to dana@example.org once the build is green.", email),
+            msg("assistant", "I will send it as soon as the build finishes."),
+            msg("user", "Here is the billing note I pasted from the terminal, card ending and contact included.", inserted),
+            msg("assistant", "Got it. I have what I need for the invoice."),
+            msg("user", "Also copy the same address on the follow-up.", email),
+            msg("assistant", "Done. Both messages are queued for the green build."),
+            msg("user", "No personal data in this one, just checking the plan."),
+            msg("assistant", "The plan is unchanged."),
+            msg("user", "Forwarded note from the release lane with an applicant record.", relayed),
+        ]
+    }
+
+    @MainActor static func renderPrivacyRedesignSamples(into dir: String) {
+        let suiteName = "snapshot-privacy-redesign-" + UUID().uuidString
+        guard let defaults = ScratchDefaults(suiteName: suiteName) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        TestPrefsOverride.active = defaults
+        defer {
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let messages = privacyChipFixture()
+        for (slug, preset) in privacyChipLooks {
+            (preset ?? .bubbles).apply(to: defaults)
+            let values = (preset ?? .bubbles).values
+            let look = chatLook(for: preset, colour: .off)
+            for (scheme, dark) in [("light", false), ("dark", true)] {
+                shot("37-privacy-chip-\(slug)-\(scheme)", into: dir, size: CGSize(width: 900, height: 900)) {
+                    ChatLookFixtureView(messages: messages, values: values, look: look, dark: dark,
+                                        defaults: defaults, actions: noop)
+                }
+            }
+        }
+        ChatStylePreset.bubbles.apply(to: defaults)
+
+        func issue(_ configure: (inout ChatPrivacyIssueOccurrence) -> Void) -> ChatPrivacyIssueOccurrence {
+            var value = ChatPrivacyIssueOccurrence(kind: .reviewRequired, phase: .turn, auditFailed: false)
+            configure(&value)
+            return value
+        }
+        let cards: [(String, ChatPrivacyIssueOccurrence)] = [
+            ("ackable", issue {
+                $0.occurrenceID = "po-0123456789abcdef01234567"; $0.ackable = true; $0.canResend = true
+                $0.kinds = ["email_address"]; $0.ruleID = .ownerAsk; $0.ruleSource = .globalSetting
+                $0.authorship = .ownerComposed; $0.cause = .sensitiveFindings
+            }),
+            ("ackable-refused", issue {
+                $0.occurrenceID = "po-0123456789abcdef01234567"; $0.ackable = true; $0.canResend = true
+                $0.kinds = ["email_address", "payment_card"]; $0.ruleID = .otherAsk; $0.ruleSource = .projectSetting
+                $0.authorship = .relayed; $0.cause = .sensitiveFindings; $0.ackState = .refused
+            }),
+            ("blocked-rule", issue {
+                $0.kinds = ["email_address"]; $0.ruleID = .ownerBlock; $0.ruleSource = .globalSetting
+                $0.authorship = .ownerComposed; $0.cause = .sensitiveFindings
+            }),
+            ("blocked-credential", {
+                var value = ChatPrivacyIssueOccurrence(kind: .blocked, phase: .turn, auditFailed: false)
+                value.cause = .credential
+                return value
+            }()),
+        ]
+        for (slug, value) in cards {
+            for (scheme, dark) in [("light", false), ("dark", true)] {
+                shot("37-privacy-card-\(slug)-\(scheme)", into: dir, size: CGSize(width: 860, height: 120)) {
+                    ChatPrivacyIssueBanner(issue: value, onSettings: {}, onDismiss: {},
+                                           onSendAnyway: {}, onEdit: {})
+                        .padding(Space.sm)
+                        .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+
+        var state = PrivacyMessagesSettingsModel.State()
+        state.global = [.owner: .label, .other: .ask]
+        state.projects = [.owner: ["harbor-api": .block]]
+        state.effective = [.owner: .init(rule: .block, source: .projectSetting),
+                           .other: .init(rule: .ask, source: .globalSetting)]
+        let variants: [(String, PrivacyMessagesSettingsModel)] = [
+            ("default", PrivacyMessagesSettingsModel(preloaded: .init())),
+            ("project", PrivacyMessagesSettingsModel(preloaded: state, project: "harbor-api")),
+        ]
+        for (slug, model) in variants {
+            for (scheme, dark) in [("light", false), ("dark", true)] {
+                shot("37-privacy-settings-\(slug)-\(scheme)", into: dir, size: CGSize(width: 620, height: 520)) {
+                    Form {
+                        Section("Privacy") {
+                            PrivacyMessagesSettingsControl(model: model, projects: ["harbor-api", "tide-web"])
+                        }
+                    }
+                    .formStyle(.grouped)
+                    .preferredColorScheme(dark ? .dark : .light)
+                }
+            }
+        }
+    }
+
+    /// Every PNG renderPrivacyRedesignSamples writes (SnapshotTests expects each).
+    nonisolated static var privacyRedesignSnapshotNames: [String] {
+        var names: [String] = []
+        for scheme in ["light", "dark"] {
+            names += ["bubbles", "page", "conversation", "console"].map { "37-privacy-chip-\($0)-\(scheme).png" }
+            names += ["ackable", "ackable-refused", "blocked-rule", "blocked-credential"]
+                .map { "37-privacy-card-\($0)-\(scheme).png" }
+            names += ["default", "project"].map { "37-privacy-settings-\($0)-\(scheme).png" }
+        }
+        return names
+    }
+}
+
 /// Hosts the real transcript (document + live rows) with the same environment
 /// the chat pane supplies, and a private defaults store for @AppStorage.
 private struct ChatLookFixtureView: View {

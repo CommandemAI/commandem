@@ -1,7 +1,6 @@
 package privacy
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -9,8 +8,10 @@ func TestPrivacyAllCandidateQualification(t *testing.T) {
 	// Reserved synthetic email domain and constructed, unissued-data fixtures.
 	syntheticEmail := "fixture-recipient" + "@" + "candidate.example"
 	exemptEmail := "noreply" + "@" + "candidate.example"
-	syntheticCard := strings.Repeat("9", 15) + "5"
-	invalidCard := strings.Repeat("9", 15) + "6"
+	// A Luhn-valid digit run in a card length is a finding with no issuer or
+	// context requirement; only timestamps and ids are exempt (scan.go).
+	syntheticCard := "4000000000000002"
+	invalidCard := "4000000000000003"
 	cases := []struct {
 		name, text, kind string
 		want             int

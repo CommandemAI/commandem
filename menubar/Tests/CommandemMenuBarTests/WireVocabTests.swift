@@ -43,6 +43,13 @@ final class WireVocabTests: XCTestCase {
         let mission_steps: [String]
         let mission_trust: [String]
         let mission_verify_sources: [String]
+        // Privacy redesign (Mission m-b09be8d3).
+        let chat_privacy_authorship: [String]
+        let privacy_trigger_kinds: [String]
+        let privacy_owner_messages_rules: [String]
+        let privacy_rule_sources: [String]
+        let privacy_rule_ids: [String]
+        let privacy_decision_causes: [String]
         // Launch card (unit 9): optional until its keys land in this tree.
         let launch_enforced_by: [String]?
         let launch_done_states: [String]?
@@ -83,6 +90,16 @@ final class WireVocabTests: XCTestCase {
     func testChatLaneStateVocabMatchesContract() throws {
         let v = try loadFixture()
         assertSet("chat_lane_states", ChatLaneStateVocab.allCases.map(\.rawValue), v.chat_lane_states)
+    }
+
+    func testPrivacyVocabulariesMatchContract() throws {
+        let v = try loadFixture()
+        assertSet("chat_privacy_authorship", ChatPrivacyAuthorship.allCases.map(\.rawValue), v.chat_privacy_authorship)
+        assertSet("privacy_trigger_kinds", PrivacyTriggerKindVocab.allCases.map(\.rawValue), v.privacy_trigger_kinds)
+        assertSet("privacy_owner_messages_rules", PrivacyMessagesRule.allCases.map(\.rawValue), v.privacy_owner_messages_rules)
+        assertSet("privacy_rule_sources", PrivacyRuleSource.allCases.map(\.rawValue), v.privacy_rule_sources)
+        assertSet("privacy_rule_ids", PrivacyRuleID.allCases.map(\.rawValue), v.privacy_rule_ids)
+        assertSet("privacy_decision_causes", ChatPrivacyRefusalCause.allCases.map(\.rawValue), v.privacy_decision_causes)
     }
 
     func testChatPrivacyPhaseVocabMatchesContract() throws {

@@ -1,0 +1,3523 @@
+{
+ "schema_version": 1,
+ "scope": "constructed_owner_context_corpus_not_live_pii",
+ "floor": {
+  "precision": 0.95,
+  "recall": 0.95,
+  "class_accuracy": 0.95
+ },
+ "rows": [
+  {
+   "id": "signin_output-01",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ claude whoami\nLogged in as alex.rivera@outlook.com",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-02",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gh whoami\nLogged in to github.com account priya.natarajan@hey.com (keyring)",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-03",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gcloud whoami\nCredentialed Accounts\nACTIVE  ACCOUNT\n*       sam.okafor@company.co",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-04",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ aws whoami\nSuccessfully logged into Start URL as jordan.lee@acme-corp.io",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-05",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ npm whoami\nLogged in on https://registry.npmjs.org/ as maria.santos@mail.ru.",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-06",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ codex whoami\nSigned in with ChatGPT account chen.wei@proton.me",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-07",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ claude whoami\nLogged in as olivia.brandt@icloud.com",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-08",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gh whoami\nLogged in to github.com account tomas.novak@gmail.com (keyring)",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-09",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gcloud whoami\nCredentialed Accounts\nACTIVE  ACCOUNT\n*       fatima.haddad@bigco.net",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-10",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ aws whoami\nSuccessfully logged into Start URL as noah.kim@gmx.de",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-11",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ npm whoami\nLogged in on https://registry.npmjs.org/ as lena.fischer@fastmail.com.",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-12",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ codex whoami\nSigned in with ChatGPT account diego.alvarez@yahoo.co.uk",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-13",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ claude whoami\nLogged in as ines.moreira@outlook.com",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-14",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gh whoami\nLogged in to github.com account kofi.mensah@hey.com (keyring)",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-15",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gcloud whoami\nCredentialed Accounts\nACTIVE  ACCOUNT\n*       hana.sato@company.co",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-16",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ aws whoami\nSuccessfully logged into Start URL as liam.oconnor@acme-corp.io",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-17",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ npm whoami\nLogged in on https://registry.npmjs.org/ as zoe.petrov@mail.ru.",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-18",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ codex whoami\nSigned in with ChatGPT account raj.malhotra@proton.me",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-19",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ claude whoami\nLogged in as emma.larsen@icloud.com",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-20",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gh whoami\nLogged in to github.com account omar.farouk@gmail.com (keyring)",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-21",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ gcloud whoami\nCredentialed Accounts\nACTIVE  ACCOUNT\n*       isla.mcbride@bigco.net",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-22",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ aws whoami\nSuccessfully logged into Start URL as yuki.tanaka@gmx.de",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-23",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ npm whoami\nLogged in on https://registry.npmjs.org/ as alex.rivera@fastmail.com.",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "signin_output-24",
+   "class": "signin_output",
+   "detector": "email_address",
+   "text": "$ codex whoami\nSigned in with ChatGPT account priya.natarajan@yahoo.co.uk",
+   "want": true,
+   "rationale": "account email in sign-in output is personal data"
+  },
+  {
+   "id": "commit_log_third_party-01",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit b6589fc6ab0d\nAuthor: Alex Rivera <jordan.lee@acme-corp.io>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-02",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 356a192b7913\nAuthor: Priya Natarajan <maria.santos@mail.ru>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-03",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit da4b9237bacc\nAuthor: Sam Okafor <chen.wei@proton.me>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-04",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 77de68daecd8\nAuthor: Jordan Lee <olivia.brandt@icloud.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-05",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 1b6453892473\nAuthor: Maria Santos <tomas.novak@gmail.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-06",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit ac3478d69a3c\nAuthor: Chen Wei <fatima.haddad@bigco.net>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-07",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit c1dfd96eea8c\nAuthor: Olivia Brandt <noah.kim@gmx.de>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-08",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 902ba3cda188\nAuthor: Tomas Novak <lena.fischer@fastmail.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-09",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit fe5dbbcea5ce\nAuthor: Fatima Haddad <diego.alvarez@yahoo.co.uk>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-10",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 0ade7c2cf97f\nAuthor: Noah Kim <ines.moreira@outlook.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-11",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit b1d5781111d8\nAuthor: Lena Fischer <kofi.mensah@hey.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-12",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 17ba0791499d\nAuthor: Diego Alvarez <hana.sato@company.co>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-13",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 7b52009b64fd\nAuthor: Ines Moreira <liam.oconnor@acme-corp.io>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-14",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit bd307a3ec329\nAuthor: Kofi Mensah <zoe.petrov@mail.ru>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-15",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit fa35e192121e\nAuthor: Hana Sato <raj.malhotra@proton.me>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-16",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit f1abd670358e\nAuthor: Liam Oconnor <emma.larsen@icloud.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-17",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 1574bddb75c7\nAuthor: Zoe Petrov <omar.farouk@gmail.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-18",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 0716d9708d32\nAuthor: Raj Malhotra <isla.mcbride@bigco.net>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-19",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 9e6a55b6b456\nAuthor: Emma Larsen <yuki.tanaka@gmx.de>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-20",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit b3f0c7f6bb76\nAuthor: Omar Farouk <alex.rivera@fastmail.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-21",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 91032ad7bbcb\nAuthor: Isla Mcbride <priya.natarajan@yahoo.co.uk>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "commit_log_third_party-22",
+   "class": "commit_log_third_party",
+   "detector": "email_address",
+   "text": "commit 472b07b9fcf2\nAuthor: Yuki Tanaka <sam.okafor@outlook.com>\nDate:   Mon Nov 9 10:00:00 2026\n\n    fix parser",
+   "want": true,
+   "rationale": "third-party author email"
+  },
+  {
+   "id": "third_party_email_prose-01",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Please forward this to tomas.novak@gmail.com when you can.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-02",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Customer wrote from fatima.haddad@bigco.net about the refund.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-03",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "cc: noah.kim@gmx.de, thanks",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-04",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "My colleague (lena.fischer@fastmail.com) owns the migration.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-05",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Please forward this to diego.alvarez@yahoo.co.uk when you can.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-06",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Customer wrote from ines.moreira@outlook.com about the refund.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-07",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "cc: kofi.mensah@hey.com, thanks",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-08",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "My colleague (hana.sato@company.co) owns the migration.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-09",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Please forward this to liam.oconnor@acme-corp.io when you can.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-10",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Customer wrote from zoe.petrov@mail.ru about the refund.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-11",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "cc: raj.malhotra@proton.me, thanks",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-12",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "My colleague (emma.larsen@icloud.com) owns the migration.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-13",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Please forward this to omar.farouk@gmail.com when you can.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-14",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Customer wrote from isla.mcbride@bigco.net about the refund.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-15",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "cc: yuki.tanaka@gmx.de, thanks",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-16",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "My colleague (alex.rivera@fastmail.com) owns the migration.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-17",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Please forward this to priya.natarajan@yahoo.co.uk when you can.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-18",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Customer wrote from sam.okafor@outlook.com about the refund.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-19",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "cc: jordan.lee@hey.com, thanks",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-20",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "My colleague (maria.santos@company.co) owns the migration.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-21",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Please forward this to chen.wei@acme-corp.io when you can.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "third_party_email_prose-22",
+   "class": "third_party_email_prose",
+   "detector": "email_address",
+   "text": "Customer wrote from olivia.brandt@mail.ru about the refund.",
+   "want": true,
+   "rationale": "real-shaped address in prose"
+  },
+  {
+   "id": "ssh_scp_targets-01",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "git clone git@github.com:acme/widgets.git",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-02",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "git remote add origin git@gitlab.com:team/app.git",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-03",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "scp build.tar admin@build-server.local:/srv/releases/",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-04",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "ssh deploy@db01.internal",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-05",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "rsync -av ./out ubuntu@staging.lan:/var/www/",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-06",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "git@github.com:org/repo.git",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-07",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "url = git@bitbucket.org:team/project.git",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-08",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "ssh root@nas.home.arpa",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-09",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "ssh -i key.pem ec2user@host.localdomain",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-10",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "scp ./file pi@raspberrypi.local:~/",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-11",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "git fetch git@ssh.dev.azure.com:v3/org/proj/repo",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-12",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "ssh admin@jump.corp",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-13",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "git clone git@github.com:org/a-b_c.git",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-14",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "ssh dev@ci-runner.intranet",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-15",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "scp user@host.local:/tmp/x.log .",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-16",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "ssh user@host.local",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-17",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "origin\tgit@github.com:Acme/Thing.git (fetch)",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-18",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "git pull git@git.sr.ht:~someone/proj",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-19",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "[remote \"origin\"] url = git@github.com:me/dotfiles.git",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-20",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "ssh svc@node-3.cluster.local uptime",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "ssh_scp_targets-21",
+   "class": "ssh_scp_targets",
+   "detector": "email_address",
+   "text": "git clone git@gitlab.example.net:grp/sub/repo.git",
+   "want": false,
+   "rationale": "transport identity, not a person's mailbox"
+  },
+  {
+   "id": "asset_digest_names-01",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see icon@2x.png",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-02",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see background@3x.jpg",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-03",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see logo@2x.svg",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-04",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see hero@2x.webp",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-05",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see sprite@1x.png",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-06",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see avatar@3x.png",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-07",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see app-icon@2x.ico",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-08",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see button@2x.gif",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-09",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see banner@2x.jpeg",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-10",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see tab@3x.png",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-11",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see image@sha256.abc",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-12",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see nginx@sha256.def",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-13",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see redis@sha256.fff",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-14",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see busybox@sha512.aaa",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-15",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see assets/chart@2x.png",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-16",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see ![logo](img/logo@2x.png)",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-17",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see Resources/Icon@3x.png",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-18",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see node@sha256.beef",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-19",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see ubuntu@sha256.cafe",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-20",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see style@2x.css",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "asset_digest_names-21",
+   "class": "asset_digest_names",
+   "detector": "email_address",
+   "text": "see data@1.json",
+   "want": false,
+   "rationale": "asset or digest name"
+  },
+  {
+   "id": "reserved_domains-01",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail noreply@anthropic.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-02",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail contact@example.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-03",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail john@example.org",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-04",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail a@example.net",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-05",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail test@something.test",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-06",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail user@invalid",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-07",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail admin@localhost",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-08",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail no-reply@service.io",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-09",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail donotreply@bank.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-10",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail dev@mail.example.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-11",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail x@foo.example.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-12",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail jane@example.edu",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-13",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail t@t.test",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-14",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail me@my.localhost",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-15",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail 1234+bob@users.noreply.github.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-16",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail noreply@github.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-17",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail do-not-reply@news.org",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-18",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail a@b.invalid",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-19",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail hello@docs.example.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-20",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail spec@rfc.example.org",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "reserved_domains-21",
+   "class": "reserved_domains",
+   "detector": "email_address",
+   "text": "mail sample@example.com",
+   "want": false,
+   "rationale": "reserved or automated sender"
+  },
+  {
+   "id": "uuid_hash_ids-01",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: 550e8400-e29b-41d4-a716-446655440000",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-02",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: 123e4567-e89b-12d3-a456-426614174000",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-03",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: 6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-04",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: f47ac10b-58cc-4372-a567-0e02b2c3d479",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-05",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: 9b2f7d3e-4a1c-4c8e-8f10-3d5e6a7b8c9d",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-06",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: 0b3d6c1e-7a2f-4e9b-9c44-1a2b3c4d5e6f",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-07",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-08",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: d9428888-122b-11e1-b85c-61cd3cbb3210",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-09",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: 01234567-89ab-4def-8123-456789abcdef",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-10",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "id: 7c9e6679-7425-40de-944b-e07fc1f90ae7",
+   "want": false,
+   "rationale": "uuid is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-11",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "ref 3b5d5c3712955042212316173ccf37be",
+   "want": false,
+   "rationale": "hash/request id is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-12",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "ref e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "want": false,
+   "rationale": "hash/request id is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-13",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "ref da39a3ee5e6b4b0d3255bfef95601890afd80709",
+   "want": false,
+   "rationale": "hash/request id is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-14",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "ref 9e107d9d372bb6826bd81d3542a419d6",
+   "want": false,
+   "rationale": "hash/request id is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-15",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "ref req-20261113-4417-0042",
+   "want": false,
+   "rationale": "hash/request id is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-16",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "ref trace=4bf92f3577b34da6a3ce929d0e0e4736",
+   "want": false,
+   "rationale": "hash/request id is not a card"
+  },
+  {
+   "id": "uuid_hash_ids-17",
+   "class": "uuid_hash_ids",
+   "detector": "payment_card",
+   "text": "ref build 20261113.184523.0042",
+   "want": false,
+   "rationale": "hash/request id is not a card"
+  },
+  {
+   "id": "numeric_ids-01",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1732267302775, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-02",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1743672141345, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-03",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1761606097306, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-04",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1766141885528, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-05",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1736364076347, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-06",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1757477781174, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-07",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1766083561775, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-08",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1770625912362, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-09",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1732809193455, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-10",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1733646175226, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-11",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1751628759181, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-12",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1761320595341, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-13",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1752858526969, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-14",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1734942012283, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-15",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1760542728882, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-16",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1751804930183, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-17",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1753282399251, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-18",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1750372336612, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-19",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1760649783981, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-20",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1767207314689, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-21",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1766074190025, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-22",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1760435631861, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-23",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1767370645180, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-24",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1737798146354, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-25",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1732681253408, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-26",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1743733416481, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-27",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1761891320305, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-28",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1757155587457, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-29",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1744278024842, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-30",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "{\"ts\": 1746588865443, \"event\": \"login\"}",
+   "want": false,
+   "rationale": "epoch milliseconds"
+  },
+  {
+   "id": "numeric_ids-31",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1731857823973193318",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-32",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1731772084795207711",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-33",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1731971725737250129",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-34",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1731605485795426712",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-35",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1732153556007017049",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-36",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1731602726457741152",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-37",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1732086516186691238",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-38",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "started_at_ns=1732428748695218511",
+   "want": false,
+   "rationale": "epoch nanoseconds"
+  },
+  {
+   "id": "numeric_ids-39",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1535829886802208568",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "numeric_ids-40",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1572568466280158776",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "numeric_ids-41",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1588362486932968475",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "numeric_ids-42",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1593130819073358951",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "numeric_ids-43",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1524942145389755893",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "numeric_ids-44",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1558764360506215695",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "numeric_ids-45",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1587911752203369245",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "numeric_ids-46",
+   "class": "numeric_ids",
+   "detector": "payment_card",
+   "text": "tweet_id: 1596142297340423162",
+   "want": false,
+   "rationale": "snowflake id"
+  },
+  {
+   "id": "card_with_context-01",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Card on file: 4660487647593823",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-02",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Pay with credit card 4291 4177 7631 7063 exp 11/29",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-03",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "visa 4011-5244-9390-8 cvv 123",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-04",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "please charge 5139825979190744",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-05",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "payment_method card_number=5534 1672 1106 8409",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-06",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Cardholder: A. Rivera, number 2221-9458-0730-2158",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-07",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Card on file: 349174002975509",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-08",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Pay with credit card 3752 6018 1590 834 exp 11/29",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-09",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "visa 6011-3562-3012-3838 cvv 123",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-10",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "please charge 6579542205879157",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-11",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "payment_method card_number=3528 9067 9037 7423",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-12",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Cardholder: A. Rivera, number 3678-7789-3287-96",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-13",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Card on file: 38748526057476",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-14",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Pay with credit card 4442 3232 2183 4066 exp 11/29",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-15",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "visa 5319-8344-4174-7661 cvv 123",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-16",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "please charge 4308023002531575",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-17",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "payment_method card_number=4577 4637 0643 3047",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-18",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Cardholder: A. Rivera, number 4864-5428-4103-1",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-19",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Card on file: 5121753377274748",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-20",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Pay with credit card 5508 1836 5849 2947 exp 11/29",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-21",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "visa 2221-2415-9206-6111 cvv 123",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-22",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "please charge 342664737828830",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-23",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "payment_method card_number=3723 0972 1513 401",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "card_with_context-24",
+   "class": "card_with_context",
+   "detector": "payment_card",
+   "text": "Cardholder: A. Rivera, number 6011-4109-4668-5232",
+   "want": true,
+   "rationale": "issuer-shaped Luhn number with payment context"
+  },
+  {
+   "id": "ssn_with_context-01",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "SSN: 238-77-4338",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-02",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "my social security number is 597-49-1864",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-03",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "Employee SSN 758-79-6049 on file",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-04",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "tax id (SSN) 101-84-4505",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-05",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "SSN: 864-60-6863",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-06",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "my social security number is 613-57-1796",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-07",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "Employee SSN 738-49-2705 on file",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-08",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "tax id (SSN) 526-39-3648",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-09",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "SSN: 235-77-6733",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-10",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "my social security number is 355-15-4330",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-11",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "Employee SSN 174-51-4471 on file",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-12",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "tax id (SSN) 673-26-7724",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-13",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "SSN: 263-92-9478",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-14",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "my social security number is 448-19-7417",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-15",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "Employee SSN 344-12-5354 on file",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-16",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "tax id (SSN) 168-82-4391",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-17",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "SSN: 397-92-6951",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-18",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "my social security number is 610-48-4727",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-19",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "Employee SSN 650-76-3948 on file",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-20",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "tax id (SSN) 721-92-7461",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-21",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "SSN: 149-80-6185",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-22",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "my social security number is 582-82-3157",
+   "want": true,
+   "rationale": "ssn-shaped with context"
+  },
+  {
+   "id": "ssn_with_context-23",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "version 1.2.3-45",
+   "want": false,
+   "rationale": "not ssn-shaped"
+  },
+  {
+   "id": "ssn_with_context-24",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "range 123-45-67890",
+   "want": false,
+   "rationale": "not ssn-shaped"
+  },
+  {
+   "id": "ssn_with_context-25",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "phone 555-1234",
+   "want": false,
+   "rationale": "not ssn-shaped"
+  },
+  {
+   "id": "ssn_with_context-26",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "id 12-345-6789",
+   "want": false,
+   "rationale": "not ssn-shaped"
+  },
+  {
+   "id": "ssn_with_context-27",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "date 2026-11-13",
+   "want": false,
+   "rationale": "not ssn-shaped"
+  },
+  {
+   "id": "ssn_with_context-28",
+   "class": "ssn_with_context",
+   "detector": "us_ssn",
+   "text": "build 20261113-45-0042x",
+   "want": false,
+   "rationale": "not ssn-shaped"
+  },
+  {
+   "id": "credential_recall-01",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAKGET3WHKC47D7KFJ",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-02",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAQL2H3JVBFGAFSTMO",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-03",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIANIYQLUT7G7JY2SEM",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-04",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIARKAGEIZDBZVNXLDW",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-05",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAQIZ2VMA3BVDVLNGE",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-06",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIABMW7WKIWBFU4UJGO",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-07",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAHSP3JLX7TPTSKUU2",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-08",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIA3IZ5FOCBFAWCCZTX",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-09",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIASOVXOM7AAFW5TJZV",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-10",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIA5I4RBFY5SBVXWR42",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-11",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAWVPEYQ4X6AOEJOKO",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-12",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAYFK3ESBB6RTROZ2J",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-13",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAQNPSGZWIAKWMASKJ",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-14",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAIVPCG66QJMTGD5MG",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-15",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIACUDTDA2EDAJ2YYNA",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-16",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIACZLVZDZVK3D6U2VU",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-17",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAOXW5MCU2YRKIBDDQ",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-18",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIA26MZG3RVQNOYCVEI",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-19",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIATV2GLIJJ5GQ4DSFP",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-20",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "export AWS_ACCESS_KEY_ID=AKIAM4PYUONDHBUMC6UE",
+   "want": true,
+   "rationale": "synthetic access-key shape must stay blocked"
+  },
+  {
+   "id": "credential_recall-21",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "AKIA is a prefix",
+   "want": false,
+   "rationale": "not a credential"
+  },
+  {
+   "id": "credential_recall-22",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "key AKIAshort",
+   "want": false,
+   "rationale": "not a credential"
+  },
+  {
+   "id": "credential_recall-23",
+   "class": "credential_recall",
+   "detector": "credential",
+   "text": "the AWS key id format",
+   "want": false,
+   "rationale": "not a credential"
+  },
+  {
+   "id": "internal_domain_mailboxes-01",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "please loop in jane.doe@acme.corp on the invoice",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-02",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "From: sam.lee@mail.acme.corp",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-03",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "reviewer is priya.nair@hq.local, ask them first",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-04",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "tom.becker@exchange.contoso.local approved the budget",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-05",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "cc li.wei@mail.internal and the vendor",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-06",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "contact: maria.garcia@corp.fabrikam.internal (finance)",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-07",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "please loop in omar.haddad@office.home on the invoice",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-08",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "From: nina.petrova@mail.office.lan",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-09",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "reviewer is jane.doe@acme.corp, ask them first",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-10",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "sam.lee@mail.acme.corp approved the budget",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-11",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "cc priya.nair@hq.local and the vendor",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-12",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "contact: tom.becker@exchange.contoso.local (finance)",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-13",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "please loop in li.wei@mail.internal on the invoice",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-14",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "From: maria.garcia@corp.fabrikam.internal",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-15",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "reviewer is omar.haddad@office.home, ask them first",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-16",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "nina.petrova@mail.office.lan approved the budget",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-17",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "cc jane.doe@acme.corp and the vendor",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-18",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "contact: sam.lee@mail.acme.corp (finance)",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-19",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "please loop in priya.nair@hq.local on the invoice",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-20",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "From: tom.becker@exchange.contoso.local",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-21",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "reviewer is li.wei@mail.internal, ask them first",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-22",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "maria.garcia@corp.fabrikam.internal approved the budget",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-23",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "cc omar.haddad@office.home and the vendor",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "internal_domain_mailboxes-24",
+   "class": "internal_domain_mailboxes",
+   "detector": "email_address",
+   "text": "contact: nina.petrova@mail.office.lan (finance)",
+   "want": true,
+   "rationale": "a mailbox on an internal mail domain is a real address; no ssh/scp/git command on the line"
+  },
+  {
+   "id": "email_colon_not_remote-01",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "jane.doe@acme.com:2026/11/13 sent the contract",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-02",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "sam.lee@gmail.com:https://example.org/a/b is her page",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-03",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "priya.nair@outlook.com:8080/health was her test URL",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-04",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "tom.becker@proton.me:12/24 seats taken",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-05",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "li.wei@acme.com:docs/plan.md has her notes",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-06",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "maria.garcia@gmail.com:~3 replies so far",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-07",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "omar.haddad@outlook.com:2026/11/13 sent the contract",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-08",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "nina.petrova@proton.me:https://example.org/a/b is her page",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-09",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "jane.doe@acme.com:8080/health was her test URL",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-10",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "sam.lee@gmail.com:12/24 seats taken",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-11",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "priya.nair@outlook.com:docs/plan.md has her notes",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-12",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "tom.becker@proton.me:~3 replies so far",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-13",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "li.wei@acme.com:2026/11/13 sent the contract",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-14",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "maria.garcia@gmail.com:https://example.org/a/b is her page",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-15",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "omar.haddad@outlook.com:8080/health was her test URL",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-16",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "nina.petrova@proton.me:12/24 seats taken",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-17",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "jane.doe@acme.com:docs/plan.md has her notes",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-18",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "sam.lee@gmail.com:~3 replies so far",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-19",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "priya.nair@outlook.com:2026/11/13 sent the contract",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-20",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "tom.becker@proton.me:https://example.org/a/b is her page",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-21",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "li.wei@acme.com:8080/health was her test URL",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-22",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "maria.garcia@gmail.com:12/24 seats taken",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-23",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "omar.haddad@outlook.com:docs/plan.md has her notes",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_colon_not_remote-24",
+   "class": "email_colon_not_remote",
+   "detector": "email_address",
+   "text": "nina.petrova@proton.me:~3 replies so far",
+   "want": true,
+   "rationale": "an address followed by a colon and a date, URL, port or note is still an address; not a git/ssh/scp remote"
+  },
+  {
+   "id": "email_named_files-01",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "export of jane.doe@gmail.com.json",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-02",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "see attachment sam.lee@outlook.com.log",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-03",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "wrote backup-priya.nair@acme.com.txt",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-04",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "opened tom.becker@gmail.com.yaml",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-05",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "diff of profile-li.wei@outlook.com.toml",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-06",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "uploaded maria.garcia@acme.com.png",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-07",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "export of omar.haddad@gmail.com.css",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-08",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "see attachment nina.petrova@outlook.com.lock",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-09",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "wrote backup-jane.doe@acme.com.json",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-10",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "opened sam.lee@gmail.com.log",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-11",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "diff of profile-priya.nair@outlook.com.txt",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-12",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "uploaded tom.becker@acme.com.yaml",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-13",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "export of li.wei@gmail.com.toml",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-14",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "see attachment maria.garcia@outlook.com.png",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-15",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "wrote backup-omar.haddad@acme.com.css",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-16",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "opened nina.petrova@gmail.com.lock",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-17",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "diff of profile-jane.doe@outlook.com.json",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-18",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "uploaded sam.lee@acme.com.log",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-19",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "export of priya.nair@gmail.com.txt",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-20",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "see attachment tom.becker@outlook.com.yaml",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-21",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "wrote backup-li.wei@acme.com.toml",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-22",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "opened maria.garcia@gmail.com.png",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-23",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "diff of profile-omar.haddad@outlook.com.css",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "email_named_files-24",
+   "class": "email_named_files",
+   "detector": "email_address",
+   "text": "uploaded nina.petrova@acme.com.lock",
+   "want": true,
+   "rationale": "a file whose name contains a real address still discloses the address"
+  },
+  {
+   "id": "card_unlisted_issuers-01",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "6362972025071829",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-02",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "number on file 6363681060819401",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-03",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "6062824704864078 expires 04/29",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-04",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "bill to 8171654221576465 this month",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-05",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "use 8249580876587143 for the renewal",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-06",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "customer gave 6071400222175286 over the phone",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-07",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "holder A. Rivera 9792123653365190",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-08",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "117518293869120",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-09",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "number on file 8600098902692830",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-10",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "9860740840936588 expires 04/29",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-11",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "bill to 6362975094163229 this month",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-12",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "use 6363688530931534 for the renewal",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-13",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "customer gave 6062828296285162 over the phone",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-14",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "holder A. Rivera 8171304193457431",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-15",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "8249882960857998",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-16",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "number on file 6071228114651290",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-17",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "9792120797072914 expires 04/29",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-18",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "bill to 117524261682594 this month",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-19",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "use 8600081101443890 for the renewal",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-20",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "customer gave 9860383926942541 over the phone",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-21",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "holder A. Rivera 6362978717289694",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-22",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "6363686419342013",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-23",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "number on file 6062829126006596",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-24",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "8171385205998421 expires 04/29",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-25",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "bill to 8249966539060950 this month",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-26",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "use 6071905239110357 for the renewal",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-27",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "customer gave 9792127522501570 over the phone",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-28",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "holder A. Rivera 117558291314364",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-29",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "8600292578943441",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "card_unlisted_issuers-30",
+   "class": "card_unlisted_issuers",
+   "detector": "payment_card",
+   "text": "number on file 9860825566269718",
+   "want": true,
+   "rationale": "Luhn-valid number in a card length from an issuer range the old prefix list lacked (Elo, Hipercard, RuPay, Troy, UATP, Uzcard, Humo); no context word"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-01",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "finished at 1869835158889",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-02",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1885607982371 INFO worker started",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-03",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "elapsed since 1829460338990",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-04",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "last seen 1888695097029 (ms)",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-05",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "mtime 1618754109674",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-06",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1632575772321 200 GET /health",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-07",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "finished at 1842011876509",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-08",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1744057643738 INFO worker started",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-09",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "elapsed since 1785637208674",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-10",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "last seen 1578717779270 (ms)",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-11",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "mtime 1713555248175",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-12",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1879876392487 200 GET /health",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-13",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "finished at 1818685972352",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-14",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1627997465405 INFO worker started",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-15",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "elapsed since 1764002167211",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-16",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "last seen 1892827019695 (ms)",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-17",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "mtime 1623836927531",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-18",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1866385565703 200 GET /health",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-19",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "finished at 1817883014744",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-20",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1582317988281 INFO worker started",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-21",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "elapsed since 1645334559987",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-22",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "last seen 1729056572186 (ms)",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-23",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "mtime 1843083372047",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "epoch_ms_luhn_valid-24",
+   "class": "epoch_ms_luhn_valid",
+   "detector": "payment_card",
+   "text": "1653578772183 200 GET /health",
+   "want": false,
+   "rationale": "a 13-digit epoch-millisecond timestamp that happens to pass Luhn is not a card"
+  },
+  {
+   "id": "id_keys_luhn_valid-01",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"id\": 3490800484662931",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-02",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "user_id=86323533994711934",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-03",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "snowflake_id: 451388328873322673",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-04",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"request_id\":\"6268504002382396533\"",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-05",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "created_ts=2430899043535203",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-06",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "timestamp: 46149551839516264",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-07",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "started_at_ns=558868134944234520",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-08",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"event_ts\": 9017856704945755848",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-09",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"id\": 7315809779457125",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-10",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "user_id=81539964470130003",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-11",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "snowflake_id: 815466586068294681",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-12",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"request_id\":\"6021800231357335895\"",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-13",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "created_ts=8070272559545606",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-14",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "timestamp: 66810265527347595",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-15",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "started_at_ns=352360014496031014",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-16",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"event_ts\": 3646124265836594959",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-17",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"id\": 3239260454477503",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-18",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "user_id=36767516034082364",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-19",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "snowflake_id: 553892352564078149",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-20",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"request_id\":\"7896792716936900130\"",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-21",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "created_ts=5495856310523606",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-22",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "timestamp: 38602190867751621",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-23",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "started_at_ns=118224697926935258",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "id_keys_luhn_valid-24",
+   "class": "id_keys_luhn_valid",
+   "detector": "payment_card",
+   "text": "\"event_ts\": 6896202623718119456",
+   "want": false,
+   "rationale": "a digit run that is the value of an id or timestamp key is an identifier even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-01",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "etag 1dcb199e-5696647976549515-f67b673b",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-02",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "ref 30f9641d-40487220652017205-2b111e2c",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-03",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "blob 4ae3194c-239763843843359112-659d557d",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-04",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "span ffc48f7f-4491556219260217238-99770b1b",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-05",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "etag 582959dd-9011494419381879-bb9384ef",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-06",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "ref b0fd9c3d-77798141047175993-c1dd433a",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-07",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "blob 9b49be0c-817283276045273696-f80b336e",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-08",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "span 07f0d74b-3382881852417562763-07fff26a",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-09",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "etag 382fbfcf-6754027522873544-1b17cd7e",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-10",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "ref e9354e2d-32966533193030975-e583cd7b",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-11",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "blob 8810950b-457620440889974978-b7add5eb",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-12",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "span 9fe3947f-2912657066452439533-3a2474bf",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-13",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "etag 67851b7e-3648462026328645-44e68b2c",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-14",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "ref 3cd301be-39603716881256325-0c80f79c",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-15",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "blob 1be6debf-161405308875578393-7028a86b",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-16",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "span 9ca1fcee-7591064833518911787-cd6961db",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-17",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "etag ad3790ca-9886293515377761-b7586b8d",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-18",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "ref fa7aabbc-87976229679519522-45f7092f",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-19",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "blob e6bf097d-624156446403863263-0794ed2d",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  },
+  {
+   "id": "hex_tokens_luhn_valid-20",
+   "class": "hex_tokens_luhn_valid",
+   "detector": "payment_card",
+   "text": "span fe28043a-6876864735246056538-722d6d8a",
+   "want": false,
+   "rationale": "a digit group inside a dash-joined hex token (digest, trace or blob id) is not a card even when it passes Luhn"
+  }
+ ]
+}

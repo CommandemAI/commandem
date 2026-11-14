@@ -391,6 +391,9 @@ extension ChatPaneView {
                               get: { draft },
                               set: { value in
                                   if !value.utf8.elementsEqual(draft.utf8) { cancelHistoryRecallFetch() }
+                                  // The text view is the only writer through
+                                  // this setter: this is the owner typing.
+                                  ComposerDraftProvenance.typed(key: chatNamespace, text: value, previous: draft)
                                   draft = value
                               }), placeholder: "What's next for \(project)?",
                           isEnabled: chat.pendingConfirm == nil,
@@ -1149,6 +1152,10 @@ extension ChatPaneView {
         // branches below this guard still count as "a send happened"); that
         // is fine for a diagnostic context field that gates nothing.
         RenderWatch.noteSend()
+        // Owner-typed, or something else put text in the composer (a teed
+        // draft, a restore, a snippet, a quote, voice): decided from the draft
+        // as it stands, before any branch below clears it.
+        let authorship = ComposerDraftProvenance.authorship(key: chatNamespace, draft: draft)
         if let preview = heldBurstPreview {
             guard chat.consumeHeldBurst(preview) else {
                 heldBurstPreview = nil
@@ -1171,7 +1178,8 @@ extension ChatPaneView {
                 chat.notice = "Send attachments in a regular agent turn; your draft is kept."
                 return
             }
-            guard chat.sendMention(text, task: route.remainder, agent: agent) else { return }
+            guard chat.sendMention(text, task: route.remainder, agent: agent, authorship: authorship) else { return }
+            ComposerDraftProvenance.cleared(key: chatNamespace)
             leaveSavedHistoryForOwnSend()
             draft = ""
             exitHistory(restoreDraft: false)
@@ -1205,7 +1213,7 @@ extension ChatPaneView {
         // able, and it silently diverted real follow-ups away from the task).
         if let n = rewindBeforeIndex {
             rewindBeforeIndex = nil
-            editAndRewind(text: text, beforeUserIndex: n, roadmapRef: roadmapRef)
+            editAndRewind(text: text, beforeUserIndex: n, roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         } else if chat.pendingModelSwitch && !chat.busy {
             // A deferred model/effort switch is pending: restart the proxy on
@@ -1213,6 +1221,7 @@ extension ChatPaneView {
             // once ready. pendingImages ride along -- the ready-drain attaches
             // them to the resend -- so they are NOT cleared here.
             chat.pendingResend = text
+            chat.pendingResendAuthorship = authorship
             chat.pendingResendRoadmapRef = roadmapRef
             restartOnCurrentSettings()
         } else if chatAgent == "claude", let task = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name) {
@@ -1221,13 +1230,14 @@ extension ChatPaneView {
             // the orchestrator subagent (claude's documented delegation).
             chat.sendOwnerMessage(text, images: chat.pendingImages,
                       wire: CommanderSummon.delegationPrompt(task: task, agentName: AgentIdentityPrefs.name),
-                      roadmapRef: roadmapRef)
+                      roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         } else {
-            chat.sendOwnerMessage(text, images: chat.pendingImages, roadmapRef: roadmapRef)
+            chat.sendOwnerMessage(text, images: chat.pendingImages, roadmapRef: roadmapRef, authorship: authorship)
             chat.pendingImages.removeAll()
         }
         draft = ""
+        ComposerDraftProvenance.cleared(key: chatNamespace)
         // Clear the persisted draft synchronously: a crash/quit right
         // after sending must not resurrect the just-sent text.
         draftSaveTask?.cancel()

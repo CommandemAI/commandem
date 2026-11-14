@@ -19,13 +19,32 @@ import (
 )
 
 type Request struct {
-	Project      string
-	WorkingDir   string
-	Provider     string
-	Account      string
-	Prompt       string
-	Unattended   bool
+	Project    string
+	WorkingDir string
+	Provider   string
+	Account    string
+	Prompt     string
+	Unattended bool
+	// Acknowledged is a one-shot owner verb acknowledging exactly this
+	// request (`commandem transition --acknowledge-privacy`, whose process
+	// makes its own named preflights and exits). Never set it from a
+	// long-lived session: that is ProcessAck.
 	Acknowledged bool
+	// ProcessAck is the chat verb's legacy session-wide ack (--privacy-ack,
+	// COMMANDEM_CHAT_PRIVACY_ACK). It is honoured only when the chat's own
+	// stdin is a terminal, and for one refused request: see processAck.
+	ProcessAck bool
+	// TriggerKind names why the gate ran (TriggerKinds); empty defaults to
+	// run_launch when Unattended, else provider_launch. Authorship is the
+	// caller's declaration; ResolveAuthorship forces agent for unattended and
+	// agent-process callers and unknown for anything unrecognised.
+	TriggerKind string
+	Authorship  string
+	// CarriedContext is text the client did not compose (resume ledger,
+	// continuation, compaction seed). It is scanned as its own segment with
+	// path "context", so a clean owner turn is not charged for it and carried
+	// findings can never be labelled away as the owner's.
+	CarriedContext string
 	// PrivacyMode is standard, incognito, or strict. Incognito changes local
 	// retention at the adapter; strict additionally strengthens provider data
 	// use to an attested/verified no-training or local posture here.
@@ -49,12 +68,15 @@ type Result struct {
 	Posture  privacy.Posture `json:"posture"`
 	// Scope names what the decision was computed over. A prompt-scope decision
 	// is not a claim about the workspace, and says so rather than implying one.
-	Scope    Scope               `json:"scope"`
-	Scan     privacy.ScanResult  `json:"scan"`
-	Decision privacy.Decision    `json:"decision"`
-	Override *OverrideDisclosure `json:"-"`
-	policy   privacy.ProjectPolicy
-	root     string
+	Scope    Scope              `json:"scope"`
+	Scan     privacy.ScanResult `json:"scan"`
+	Decision privacy.Decision   `json:"decision"`
+	// Categories are the finding kinds of a labelled owner message
+	// (for example email_address); never values or locations.
+	Categories []string            `json:"categories,omitempty"`
+	Override   *OverrideDisclosure `json:"-"`
+	policy     privacy.ProjectPolicy
+	root       string
 }
 
 // Refusal is safe to display: it names policy and posture, never prompt text
@@ -63,6 +85,12 @@ type Result struct {
 type Refusal struct {
 	Result      Result
 	AckRequired bool
+	// OccurrenceID names this refused decision for a protocol acknowledgement
+	// (privacy_ack); Ackable is false for a block or an owner rule of "block".
+	// Categories are finding kinds, never values.
+	OccurrenceID string
+	Ackable      bool
+	Categories   []string
 }
 
 func (e *Refusal) Error() string {
@@ -144,7 +172,15 @@ func Check(req Request) (Result, error) {
 	// Determine admission before audit work can fail, but still require that
 	// audit to complete. A recording failure must not erase a known refusal or
 	// authorize an otherwise allowed request.
-	refusal := decisionRefusal(req, result)
+	ackScope := ""
+	if result.Decision.Decision == privacy.DecisionRequireAck && !req.Unattended && !AgentProcess() {
+		if req.Acknowledged || processAck(req, result) {
+			ackScope = "process"
+		} else if consumeAck(req, result) {
+			ackScope = "turn"
+		}
+	}
+	refusal := decisionRefusal(req, result, ackScope != "")
 	digests, err := privacyreceipt.DigestFindings(result.Scan.Findings)
 	if err != nil {
 		return result, &auditFailure{refusal: refusal, stage: auditDigest, cause: err}
@@ -163,8 +199,17 @@ func Check(req Request) (Result, error) {
 	if err != nil {
 		return result, fmt.Errorf("privacy gate: %w", err)
 	}
+	trigger := req.TriggerKind
+	if trigger == "" {
+		trigger = TriggerProviderLaunch
+		if req.Unattended {
+			trigger = TriggerRunLaunch
+		}
+	}
 	if err := privacyreceipt.Append(privacyreceipt.Receipt{
 		DecisionID:       privacyreceipt.NewID(),
+		TriggerKind:      trigger,
+		Authorship:       string(ResolveAuthorship(req.Authorship, req.Unattended)),
 		Project:          result.Project,
 		Classification:   string(decision.Classification),
 		Provider:         req.Provider,
@@ -178,9 +223,14 @@ func Check(req Request) (Result, error) {
 		FindingCounts:    result.Scan.Counts,
 		FindingDigests:   digests,
 		Restricted:       result.Scan.RestrictedContext,
-		Acknowledged:     req.Acknowledged && !req.Unattended,
+		Acknowledged:     ackScope != "",
+		AckScope:         ackScope,
 		Unattended:       req.Unattended,
 		Unknowns:         unknowns,
+		RuleID:           decision.RuleID,
+		RuleSource:       decision.RuleSource,
+		Labelled:         decision.Labelled,
+		Categories:       result.Categories,
 	}); err != nil {
 		return result, &auditFailure{refusal: refusal, stage: auditReceipt, cause: err}
 	}
@@ -189,17 +239,28 @@ func Check(req Request) (Result, error) {
 
 // Return an error interface explicitly so an admitted request cannot become a
 // nonnil interface containing a nil *Refusal.
-func decisionRefusal(req Request, result Result) error {
+func decisionRefusal(req Request, result Result, acknowledged bool) error {
 	switch result.Decision.Decision {
 	case privacy.DecisionAllow:
 		return nil
 	case privacy.DecisionRequireAck:
 		// A background run can never manufacture human consent. An explicit
 		// acknowledgement is honored only on an interactive launch.
-		if !req.Unattended && req.Acknowledged {
+		// A process inside an agent run or plugin is not a human either: its
+		// --privacy-ack flag or env is ignored (it used to be honored).
+		if !req.Unattended && !AgentProcess() && acknowledged {
 			return nil
 		}
-		return &Refusal{Result: result, AckRequired: !req.Unattended}
+		r := &Refusal{Result: result, AckRequired: !req.Unattended}
+		if !req.Unattended && !AgentProcess() {
+			r.Categories = findingKinds(result.Scan.Findings)
+			r.Ackable = ackable(req, result)
+			r.OccurrenceID = registerOccurrence(req, result, r.Ackable)
+			if r.OccurrenceID == "" {
+				r.Ackable = false
+			}
+		}
+		return r
 	default:
 		return &Refusal{Result: result}
 	}
@@ -207,7 +268,10 @@ func decisionRefusal(req Request, result Result) error {
 
 // Decide is the ONE decision function. `commandem privacy evaluate` and the
 // mandatory launch seam both call it, so a preview and the launch it previews
-// consume identical inputs and produce identical output. Decide performs no
+// consume identical inputs and produce identical output WHEN the preview is
+// given the same text and authorship (`privacy evaluate --text-file`); a
+// preview without text scans an empty prompt and says nothing about a message.
+// Decide performs no
 // network access and writes no receipt; Check adds the receipt and the refusal.
 func Decide(req Request) (Result, error) {
 	mode, err := privacy.ParseMode(req.PrivacyMode)
@@ -229,6 +293,16 @@ func Decide(req Request) (Result, error) {
 	scan, err := privacy.ScanText(req.Prompt, policy)
 	if err != nil {
 		return Result{}, fmt.Errorf("privacy gate: scan context: %w", err)
+	}
+	if req.CarriedContext != "" {
+		carried, cErr := privacy.ScanText(req.CarriedContext, policy)
+		if cErr != nil {
+			return Result{}, fmt.Errorf("privacy gate: scan carried context: %w", cErr)
+		}
+		for i := range carried.Findings {
+			carried.Findings[i].Path = "context"
+		}
+		scan = mergeScans(scan, carried)
 	}
 	scope := ScopeFor(policy)
 	if scope == ScopeWorkspace && dir != "" {
@@ -254,7 +328,8 @@ func Decide(req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("privacy gate: %w", err)
 	}
-	return Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision, policy: policy, root: dir}, nil
+	result := Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision, policy: policy, root: dir}
+	return applyOwnerContent(req, mode, result), nil
 }
 
 func mergeScans(prompt, workspace privacy.ScanResult) privacy.ScanResult {

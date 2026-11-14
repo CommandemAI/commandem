@@ -655,3 +655,77 @@ not comprehensively mediated. Whether agy reloads a changed hook file during a
 turn or subagent launch remains unverified; there was no new live-provider turn.
 The native response to hook-executable failure or malformed stdout also remains
 unverified. These checks reduce known admission gaps, not prove confinement.
+
+## Privacy gate: what is logged and what is refused
+
+- **Personal data is logged, not refused.** (2026-11-13, owner decision:
+  "Log-only everywhere for personal data; refuse only credentials and projects
+  I marked restricted") An email address, SSN-shaped value or card number in
+  the text of a request is sent, with a content-free privacy receipt and, in
+  a watched chat, a quiet label. This holds for unattended runs too. It is
+  refused only if you opt in (`commandem prefs privacy_owner_messages` or
+  `privacy_other_messages` set to `ask` or `block`). Still refused: every
+  credential; a confidential or restricted project whose provider does not
+  meet its requirement; strict mode with a provider that is neither local nor
+  no-training; your configured sensitive patterns and declared data
+  categories. Detail: `docs/design-545-privacy-suite.md`, the 2026-11-13
+  addendum.
+- **In a confidential or restricted project the two message settings do not
+  apply.** (2026-11-13) There the provider posture decides alone. If it does
+  not satisfy the project, everything is refused. If it does, the request is
+  sent, and personal data in the text is labelled and receipted like anywhere
+  else (rule `posture_satisfied_label`); `ask` and `block` do nothing in such
+  a project. `commandem privacy show <project>` reports `label` from
+  `project_classification` for it. Before 2026-11-13 such a send carried
+  finding counts on its receipt but no label and no kinds.
+- **The chip on a message is lost after a relaunch or a resumed chat.**
+  (2026-11-13) The label is a live event. Go replays no label when history is
+  reloaded, so a message that showed "Personal data: email" shows no chip
+  after the app restarts, the chat is resumed, or (web) the transcript is
+  reloaded. The privacy receipt is unaffected and remains the record.
+- **Privacy receipts are bounded per class, not kept forever.** (2026-11-13)
+  `privacy_receipts.jsonl` keeps the last 2000 labelled sends, the last 500
+  other allow decisions and the last 500 refusals or review decisions. Older
+  rows of a class are dropped when a newer one is written. The run label
+  record (`privacy_run_labels.jsonl`, finding kinds per unattended run) keeps
+  its last 2000 lines; a Debrief of an older run then shows the label only if
+  the run receipt carries it.
+- **A value you allowed is remembered for one chat, in memory, for 12 hours.**
+  (2026-11-13, opt-in `ask` only) "Send anyway" covers that matched value for
+  the same project, provider and account in the same chat process. It is
+  forgotten when the chat process ends, is not shared with another project or
+  account, never applies to an unattended run or an agent process, and never
+  overrides `block`. In the same chat, text you did not write that carries
+  the same value is then also sent under `ask`.
+- **Only the Mac app (or a terminal) on the chat's own input can answer a
+  privacy question.** (2026-11-13) An acknowledgement is accepted only from
+  the chat process's own standard input. A client attached to a shared
+  session (the opt-in `unix-v1` transport), the web client and the phone are
+  shown the refusal with no "Send anyway"; over the shared-session transport
+  every message also counts as not owner-written. With that transport enabled
+  in the Mac app, the app itself is such a client. The web request field
+  `privacy_ack` is accepted and ignored. The CLI flag `--privacy-ack` works
+  only when the chat's input is a terminal, and covers one refused request,
+  not the whole session. Not narrowed: `commandem transition
+  --acknowledge-privacy` still acknowledges the privacy preflights of its own
+  one invocation, from any caller that is not an agent run or plugin. This is
+  a rule for cooperating clients, not authentication: any local process can
+  start `commandem chat` on a pipe.
+- **The detectors are scored on a constructed corpus only.** (2026-11-13)
+  Precision and recall are measured on
+  `internal/privacy/testdata/owner_context_corpus.json`, which is author-built.
+  It measures neither live prevalence nor live recall. A missed detection is a
+  missed log line; a false positive is noise in a label.
+- **An address after `ssh` or `git` on the same line is read as a login
+  target when its host suffix is not public.** (2026-11-13) For example
+  "ssh access for jane@acme.corp" is not labelled. Without the command word,
+  `jane@acme.corp` is detected. Under log-only this costs a missed label, not
+  a wrong send.
+- **The gate sees outgoing text, not what an agent reads later.** Files a
+  provider client opens after launch, and where it sends them, are outside
+  this gate. `autopilot --sandbox` and the egress allow-list are the boundary.
+- **Authorship is a client's declaration, not authentication.** A process
+  with the owner's user id that can post events, or an agent inside a watched
+  chat that pipes into `commandem chat`, can declare `owner_composed`. That
+  changes which opt-in rule applies and nothing else: it never lifts a
+  credential, posture, strict or configured-pattern refusal.

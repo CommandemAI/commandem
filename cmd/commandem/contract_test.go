@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -31,21 +33,27 @@ import (
 // strings are compared as literals across independently-built binaries,
 // so silent drift mis-buckets projects, hides Approve buttons, etc.
 type wireVocab struct {
-	RunFailureKinds     []string `json:"run_failure_kinds"`
-	ReceiptBranchStates []string `json:"receipt_branch_states"`
-	BridgeFixStates     []string `json:"bridge_fix_states"`
-	Buckets             []string `json:"buckets"`
-	AgentPhases         []string `json:"agent_phases"`
-	CheckStatuses       []string `json:"check_statuses"`
-	MonitorStatuses     []string `json:"monitor_statuses"`
-	StreamEvents        []string `json:"stream_events"`
-	ChatLaneStates      []string `json:"chat_lane_states"`
-	ChatPrivacyPhases   []string `json:"chat_privacy_phases"`
-	RunPrivacy          []string `json:"run_privacy"`
-	LaunchEnforcedBy    []string `json:"launch_enforced_by"`
-	LaunchDoneStates    []string `json:"launch_done_states"`
-	LaunchHistory       []string `json:"launch_history_states"`
-	OutcomeCheck        []string `json:"agentdef_outcome_check_states"`
+	RunFailureKinds       []string `json:"run_failure_kinds"`
+	ReceiptBranchStates   []string `json:"receipt_branch_states"`
+	BridgeFixStates       []string `json:"bridge_fix_states"`
+	Buckets               []string `json:"buckets"`
+	AgentPhases           []string `json:"agent_phases"`
+	CheckStatuses         []string `json:"check_statuses"`
+	MonitorStatuses       []string `json:"monitor_statuses"`
+	StreamEvents          []string `json:"stream_events"`
+	ChatLaneStates        []string `json:"chat_lane_states"`
+	ChatPrivacyPhases     []string `json:"chat_privacy_phases"`
+	ChatPrivacyAuthorship []string `json:"chat_privacy_authorship"`
+	PrivacyTriggerKinds   []string `json:"privacy_trigger_kinds"`
+	PrivacyOwnerRules     []string `json:"privacy_owner_messages_rules"`
+	PrivacyRuleSources    []string `json:"privacy_rule_sources"`
+	PrivacyRuleIDs        []string `json:"privacy_rule_ids"`
+	PrivacyCauses         []string `json:"privacy_decision_causes"`
+	RunPrivacy            []string `json:"run_privacy"`
+	LaunchEnforcedBy      []string `json:"launch_enforced_by"`
+	LaunchDoneStates      []string `json:"launch_done_states"`
+	LaunchHistory         []string `json:"launch_history_states"`
+	OutcomeCheck          []string `json:"agentdef_outcome_check_states"`
 }
 
 func loadVocab(t *testing.T) wireVocab {
@@ -120,6 +128,21 @@ func TestGoVocabMatchesContract(t *testing.T) {
 		string(agents.ChatPrivacyPhaseSteer), string(agents.ChatPrivacyPhaseContinuation),
 	}, v.ChatPrivacyPhases)
 
+	authorship := make([]string, 0, len(privacygate.AuthorshipValues))
+	for _, a := range privacygate.AuthorshipValues {
+		authorship = append(authorship, string(a))
+	}
+	assertSetEqual(t, "chat_privacy_authorship", authorship, v.ChatPrivacyAuthorship)
+	assertSetEqual(t, "privacy_trigger_kinds", privacygate.TriggerKinds, v.PrivacyTriggerKinds)
+	assertSetEqual(t, "privacy_owner_messages_rules", []string{privacygate.RuleLabel, privacygate.RuleAsk, privacygate.RuleBlock}, v.PrivacyOwnerRules)
+	assertSetEqual(t, "privacy_rule_sources", []string{privacygate.SourceDefault, privacygate.SourceGlobal, privacygate.SourceProject, privacygate.SourceClassification}, v.PrivacyRuleSources)
+	assertSetEqual(t, "privacy_rule_ids", []string{privacygate.RowOwnerLabel, privacygate.RowOwnerAsk, privacygate.RowOwnerBlock, privacygate.RowCoveredValue, privacygate.RowLogOnly, privacygate.RowOtherAsk, privacygate.RowOtherBlock, privacygate.RowPostureLabel}, v.PrivacyRuleIDs)
+	assertSetEqual(t, "privacy_decision_causes", []string{
+		string(privacydata.CauseSatisfied), string(privacydata.CauseCredential), string(privacydata.CauseMinimumPosture),
+		string(privacydata.CauseClassificationPosture), string(privacydata.CauseRestrictedContext),
+		string(privacydata.CauseProviderPosture), string(privacydata.CauseSensitiveCategories),
+		string(privacydata.CauseSensitiveFindings), string(privacydata.CauseStrictMode),
+	}, v.PrivacyCauses)
 	assertSetEqual(t, "run_privacy", []string{
 		agents.PrivacyStandard, agents.PrivacyIncognito, agents.PrivacyStrict, agents.PrivacyUnknown,
 	}, v.RunPrivacy)

@@ -535,6 +535,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 return true
             }
             switch action {
+            case TranscriptDoc.privacyLabelAction:
+                NotificationCenter.default.post(name: ChatPrivacyLabel.openSettingsNotification, object: nil)
+                return true
             case "fold":
                 if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
                 rebuild?()

@@ -4,6 +4,7 @@ import { parseOptionsBlock, stripOptionsBlock } from "../format/options";
 import { groupChatActivity } from "../format/chatActivity";
 import { Markdown } from "./Markdown";
 import { OptionChips } from "./OptionChips";
+import { privacyKindLabel } from "../state/chatReducer";
 
 /** Per-message content fold (design doc section 3.6, porting the Mac
  * client's `contentFoldThreshold`): a giant tool dump or pasted file folds
@@ -21,6 +22,8 @@ export function ChatMessageBubble(props: {
   const { message, onSendOption, optionsDisabled } = props;
   const [expanded, setExpanded] = React.useState(false);
   const isUser = message.role === "user";
+  // Client-only: set by applyPrivacyLabel on a live send (never on the wire).
+  const personalData = (message as { personalData?: string[] }).personalData ?? [];
   const text = message.text ?? "";
   const parsedOptions = !isUser ? parseOptionsBlock(text) : null;
   const displayText = parsedOptions ? stripOptionsBlock(text, parsedOptions) : text;
@@ -35,6 +38,11 @@ export function ChatMessageBubble(props: {
         <button type="button" className="btn btn-secondary chat-show-full" onClick={() => setExpanded(true)}>
           Show full message
         </button>
+      )}
+      {personalData.length > 0 && (
+        <div className="chat-privacy-chip" title="Sent, not blocked. Commandem recorded that this message holds personal data, never the value.">
+          Personal data sent: {personalData.map(privacyKindLabel).join(", ")}
+        </div>
       )}
       {(message.earlierSteps ?? 0) > 0 && (
         <div className="chat-detail chat-earlier-steps">{message.earlierSteps} earlier steps not shown</div>
