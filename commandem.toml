@@ -27615,4 +27615,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Observed twice only in a full native process: SidebarGitReadHonestyTests.testFailedGitReadDoesNotRenderClean timed out without the mounted warning. Exact 20 isolated runs on the batch and 20 on main all passed (80 methods, zero skips). Observer timings in the full failure were normal. Next instrument receives the actual mounted StateObject task lifecycle, producer error/loading/rows, native appearance and last bitmap, while preserving the real Git read and original deadline/assertions. Earlier shared-state writer is unknown; no product defect or fix is inferred. Coordinator permits only a named known in-suite intermittent if the next failure produces no usable cause receipt."
   issue = 0
+
+  [[mission.comment]]
+    text = "R3 full process receipt: actual mounted corrupt-index task entered and exited uncanceled in about 81 ms, fileListLoading false, error present, zero rows. Ten normal-speed native captures/OCR observations still missed the warning. The model delivered its honesty state; paint or observer interference remains unknown. All 40 isolated class runs (20 batch, 20 main) passed, 80 methods and zero skips. Coordinator explicitly records this named in-suite intermittent as nonblocking for batch 22 without changing the test or claiming a product fix. Raw R3 remains failed: /tmp/batch22-codex-lmpqfu8y/swift-final-batch-r3.log."
+    at = "2026-11-14T00:02:02Z"
+
+[[mission]]
+  id = "m-9c10470b"
+  title = "Confine live snapshot pixels and launch authority to owned fixtures"
+  status = "next"
+  note = "Batch 22 safe-capture preparation found LiveSnapshot.captureGroupMenu at lines 1615-1626 uses a global screen rectangle (optionOnScreenOnly, kCGNullWindowID), reached by the generic route near 2781; it can include another app. The generic launcher was never run and is rejected. Future fix: capture only verified owned window IDs; exact observational CLI argv admission; require the exact nonempty compositor PNG inventory and dimensions; verify actual launch preference typing. Operation-only route was not launched: the current 294858992-byte debug app exceeds the unchanged 268435456-byte admission cap. Do not relax image checks or permissions. Live snapshots and assembled chat/Plan verification are NOT complete for batch 22; coordinator will inspect after relaunch through the app own-window capture. This Mission records a harness defect, not a product fix or successful capture."
+  issue = 0
 # <<< commandem roadmap <<<
