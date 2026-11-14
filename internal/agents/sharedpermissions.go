@@ -80,6 +80,11 @@ func sharedPattern(actions []policy.GrantAction) string {
 // claude --disallowedTools floor.
 func sharedDenied(root string, actions []policy.GrantAction) bool {
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+	// Availability precedes the action loop, including file-only approvals.
+	// An unreadable source is never authority to reuse a saved permission.
+	if eff.ReadError() != nil {
+		return true
+	}
 	for _, a := range actions {
 		if a.Kind != "command" {
 			continue
@@ -167,6 +172,11 @@ func scopedAllowRoute(pattern, scope string) string {
 // It performs one synchronous write and returns notices for emission AFTER the
 // finalizer releases close waiters. It never calls the detached policy CLI path.
 func (g *permGate) rememberPending(o *pendingOffer, scope string) (ChatEvent, error) {
+	// Recheck after the live offer is claimed and before any owned write or
+	// session mutation. The source may have failed since its card was shown.
+	if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(o.root)).ReadError(); err != nil {
+		return ChatEvent{}, err
+	}
 	if o.root != "" && sharedDenied(o.root, o.actions) {
 		return ChatEvent{}, fmt.Errorf("explicit project/global deny rule prevents saving this permission")
 	}

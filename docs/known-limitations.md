@@ -172,6 +172,21 @@ miss.
   deadline. Socket decisions still use the existing same-user, nonce-bearing
   trust model; the nonce does not prove that a human owner approved the action.
 
+- **Unavailable policy sources stop automatic approval.** (2026-11-14)
+  An unreadable or malformed owner `policy.toml` or project `commandem.toml`
+  remains in place. The scalar evaluator denies, preserving already loaded
+  Deny rules and the guardrail floor. The gate blocks automatic grant reuse,
+  grant touches and scoped saves. An armed Claude hook presents a named repair-needed
+  Ask that still permits an explicit Allow once; unattended and plugin requests
+  deny. Missing files keep the existing defaults. Repair the named source before
+  retrying; deliberately moving aside the owner policy restores shipped defaults.
+  A project-source fault affects only that project. The common `sharedDenied` path
+  conservatively blocks other consumers, but a named repair prompt and matching
+  behavior are not claimed for every provider. Late disposition checks re-read
+  source errors without changing timeout or lease policy; they are not an atomic
+  transaction with the source files. Missing files are optional configuration,
+  so moving a broken file aside is an explicit repair decision, never automatic
+  quarantine. A dedicated policy-readable doctor/health check is still pending.
 
 - **The RiskyToolDenylist floor is best-effort deny-by-name, not an
   airtight sandbox.** claude's `--disallowedTools` matches the command

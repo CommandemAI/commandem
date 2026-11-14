@@ -27830,6 +27830,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Successor push-fixture unit: ordinary full hook failed only the options-fence test TempDir cleanup, leaving .local/state/gh/device-id. A bounded no-network pinned gh sample observed the detached sender recreate that file after parent wait; its GH_TELEMETRY=0 opposite had no sender/state. The actual stalled-path env-delivery instrument was RED with unset telemetry, then GREEN with fixture-only explicit opt-out. Plain complete e2e package passes 716 methods and 1488 subcases, with 20 explicit environment skips and zero failures. A shared default-gh stub was rejected after two provider-fixture regressions and a masked-tripwire risk; failed run and patch retained. No product telemetry change, cleanup retry or ignored error. Product decision and raw-fixture isolation follow-ups are next Missions m-82fb0871 and m-2f39892a. Ordinary new-tree push remains separate; the previous failed hook remains failed."
     at = "2026-11-14T14:21:45Z"
 
+  [[mission.comment]]
+    text = "Unavailable-source authority follow-up: existing API controls reproduced both owner and project malformed-file Allow fallthrough, automatic ordinary command/file grant reuse and LastUsedAt touches, scoped saving and stale safe disposition after publication. A repository manifest is less trusted input; breaking it must not erase its own Ask/Deny restrictions. Scalar Test now fails closed for unavailable non-Deny results; the live armed Claude gate gives a named repair Ask, preserving cached and freshly loaded Deny/floor and explicit Allow once while blocking grant reuse/touch/save. Unattended/plugin refuse. Project error is scoped to that project. Corrected controls pass 18 methods and 41 subcases, plus the owned observation/repair method; scoped race passes 18 methods and 44 subcases, no skips. Baseline RED and two fixture mistakes (repair text matched its temporary path; Full tier has no live gate) are retained and corrected without weakening assertions or timings. Status/doctor still emit structured output; moving only the owned bad owner file aside restores defaults with backup retained. No timeout/lease predicate change or atomic source/grant transaction claim; provider-wide named repair UX is not claimed. Dedicated readability follow-up m-3926f58e is next. Full Go and affected native proxy batch remain pending before land/push."
+    at = "2026-11-14T15:13:41Z"
+
 [[mission]]
   id = "m-82fb0871"
   title = "GitHub snapshots: decide whether to suppress detached telemetry"
@@ -27842,5 +27846,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "E2E GitHub isolation: replace ambient gh in custom subprocess fixtures"
   status = "next"
   note = "baseEnv constructs a fresh environment and strips ambient GH_TOKEN, GITHUB_TOKEN and GH_CONFIG_DIR, but inherits PATH; raw child environments that build their own PATH bypass its telemetry suppression and may reach installed gh. Source candidates include planning_mission_poll_lifecycle_test.go control, swarm_smoke_test.go, workbench_test.go, measure_checkpoint_test.go, chat_transport_test.go, markdown_integrity_test.go, privacy_owner_label_test.go, privacy_owner_ask_test.go, collaboration_git_delivery_test.go and collaboration_write_test.go. This is a reachability inventory, not proof each invokes gh. Dedicated authenticated GitHub cases already supply fakes. A shared prepend-stub attempt regressed two explicit parent-PATH provider fixtures and could mask a third tripwire; retained at /tmp/batch22-audit/pending-security-native-matching-r22/REJECTED_SHARED_GH_STUB.patch. Add a deliberate fixture-override seam before making the default gh fully hermetic; do not shadow existing fake providers. Test-only GH_TELEMETRY=0 is the finite push-blocker fix."
+  issue = 0
+
+[[mission]]
+  id = "m-3926f58e"
+  title = "Policy readability: diagnose unavailable owner and project rules"
+  status = "next"
+  note = "The unavailable-source authority controls reproduced ordinary default Allow, saved-grant reuse/touch and scoped saving after owner/project parse failure. This security unit fences those decisions but does not add a doctor/health check. Source review found no dedicated owner policy readability check; malformed project TOML is reported only indirectly by health research_reproducibility, while presence-only manifest and roadmap checks can miss the policy-specific cause. Add a dedicated source/path/repair finding for policy.toml and project commandem.toml, scoped to affected projects and preserving missing-file first-run defaults. Owner-approved next follow-up; no new check implemented here."
   issue = 0
 # <<< commandem roadmap <<<

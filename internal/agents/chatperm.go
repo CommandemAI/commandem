@@ -357,7 +357,34 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
 	actions := sharedActions(g.workingDir, p)
-	if g.workingDir != "" {
+	// A source can become unreadable after this chat starts. Check before
+	// consuming any grant, including file actions and session permissions.
+	currentPolicy := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
+	sourceErr := currentPolicy.ReadError()
+	if sourceErr != nil {
+		// Keep restrictions loaded before the source failed as well as those
+		// loaded from the other, still healthy source. Error never adds power.
+		for _, loadedPolicy := range []policy.Effective{g.policy, currentPolicy} {
+			for _, action := range append(actions, policy.GrantAction{Kind: "command", Resource: bashCommand(p.ToolName, p.ToolInput)}) {
+				if action.Kind != "command" {
+					continue
+				}
+				for _, candidate := range codexDenyCandidates(action.Resource) {
+					if verdict, rule := loadedPolicy.Test(candidate); verdict == "deny" && rule.Source != "floor" && rule.Source != "unavailable" {
+						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+						writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule; " + sourceErr.Error()})
+						return
+					}
+				}
+			}
+		}
+		if os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+			writeDecision(conn, permDecision{Decision: "deny", Reason: sourceErr.Error()})
+			return
+		}
+	}
+	if g.workingDir != "" && sourceErr == nil {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: bashCommand(p.ToolName, p.ToolInput)})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
@@ -395,7 +422,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	_, isElevatedPre := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	_, isFloorPre := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Lock()
-	sessAllowed := !isFloorPre && !isElevatedPre &&
+	sessAllowed := sourceErr == nil && !isFloorPre && !isElevatedPre &&
 		sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Unlock()
 	if sessAllowed {
@@ -408,6 +435,11 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	askNote, isPolicyAsk := policyAskMatch(g.policy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	if sourceErr != nil {
+		// This hook exists only after interactive approval is admitted. Ask
+		// for an explicit one-off choice; never infer an Allow from the error.
+		askNote, isPolicyAsk = sourceErr.Error(), true
+	}
 
 	// Explicit policy ALLOW wins over the tier's conservative outward-prompt: a
 	// call the owner set to `allow` auto-approves even if a bypass tier would
@@ -491,7 +523,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// disclosed word outranks the re-prompt. Audited as an override so the
 		// lift is never silent.
 		g.mu.Lock()
-		floorSessAllowed := sessionAllowMatch(g.sessionFloorAllows, p.ToolName,
+		floorSessAllowed := sourceErr == nil && sessionAllowMatch(g.sessionFloorAllows, p.ToolName,
 			bashCommand(p.ToolName, p.ToolInput))
 		g.mu.Unlock()
 		if floorSessAllowed {
@@ -511,8 +543,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// armed" bug (phase 338): the owner's disclosed posture already authorizes
 		// the lift, and a human is at the gate to approve each call. A NON-disclosed
 		// hard-floor tool still denies outright -- the floor holds.
-		if !g.allowOverride && !floorDisclosedLift(g.policy, p.ToolName,
-			bashCommand(p.ToolName, p.ToolInput)) {
+		if !g.allowOverride && (sourceErr != nil || !floorDisclosedLift(g.policy, p.ToolName,
+			bashCommand(p.ToolName, p.ToolInput))) {
 			// NAME WHICH PRECONDITION FAILED, and AUDIT the refusal.
 			//
 			// Both halves are diagnostics, learned the hard way on 2026-09-06.
@@ -526,6 +558,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			// cost a full session. An allow is audited (above); a deny is the
 			// half you actually need when something is mysteriously blocked.
 			reason := floorDenyReason(g.policy)
+			if sourceErr != nil {
+				reason = sourceErr.Error() + "; " + reason
+			}
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 				Project: g.project, Tool: p.ToolName,
@@ -646,6 +681,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			resolved(offer.result)
 			return
 		}
+		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ReadError(); err != nil {
+			resolved(permDecision{Decision: "deny", Reason: err.Error(), source: "policy"})
+			return
+		}
 		managed, attached := chattransport.LeaseStatus(ctx)
 		// A managed session with no current app lease cannot use the late legacy
 		// bypass. Ordinary stdio remains unmanaged and retains its policy.
@@ -669,6 +708,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		if g.retireUnlessClaimed(offer) {
 			<-offer.done
 			resolved(offer.result)
+			return
+		}
+		if err := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(offer.root)).ReadError(); err != nil {
+			resolved(permDecision{Decision: "deny", Reason: err.Error(), source: "policy"})
 			return
 		}
 		managed, attached := chattransport.LeaseStatus(ctx)

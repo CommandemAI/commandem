@@ -229,7 +229,7 @@ func (e Effective) ReadError() error {
 	if len(e.ReadErrors) == 0 {
 		return nil
 	}
-	return fmt.Errorf("policy unavailable: %s", strings.Join(e.ReadErrors, "; "))
+	return fmt.Errorf("policy unavailable: %s; repair the named file, or move it aside before retrying. Moving the owner policy file aside restores shipped defaults", strings.Join(e.ReadErrors, "; "))
 }
 
 // NormalizeEntry maps a user pattern to canonical form:
@@ -555,9 +555,20 @@ func (e Effective) DisclosureLines() []string {
 // stricter tier wins (deny > ask > allow). Repository Ask/Deny are then
 // intersected with that owner baseline, independently of prefix specificity.
 func (e Effective) Test(command string) (string, Rule) {
+	// A failed source cannot remove its own restrictions by looking empty.
+	// Keep an actual loaded Deny's provenance; all other results fail closed.
+	// The armed interactive gate may present a repair-needed Ask separately.
+	checked := func(verdict string, rule Rule) (string, Rule) {
+		if verdict != "deny" {
+			if err := e.ReadError(); err != nil {
+				return "deny", Rule{Entry: err.Error(), Tier: "deny", Source: "unavailable"}
+			}
+		}
+		return verdict, rule
+	}
 	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
 	if cmd == "" {
-		return "allow", Rule{}
+		return checked("allow", Rule{})
 	}
 	best := Rule{}
 	bestLen := -1
@@ -611,12 +622,12 @@ func (e Effective) Test(command string) (string, Rule) {
 		}
 	}
 	if bestLen >= 0 && rank["ask"] > rank[ownerVerdict] {
-		return "ask", best
+		return checked("ask", best)
 	}
 	if ownerLen < 0 {
-		return "allow", Rule{Entry: "", Tier: "allow", Source: "default"}
+		return checked("allow", Rule{Entry: "", Tier: "allow", Source: "default"})
 	}
-	return ownerVerdict, ownerRule
+	return checked(ownerVerdict, ownerRule)
 }
 
 // tokenPrefix reports whether pat is a whole-token prefix of cmd
