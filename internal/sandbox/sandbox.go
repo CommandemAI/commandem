@@ -161,11 +161,32 @@ func CaptureProfile(scratch string) string { return CaptureProfileDenying(scratc
 // directory subtree) becomes unreadable to the confined process. The capture
 // step needs to read the run tree and the owner's objects, never credentials.
 func CaptureProfileDenying(scratch string, deny ...string) string {
+	return captureProfileDenying("", false, scratch, deny...)
+}
+
+// CaptureNoChildrenProfileDenying retains CaptureProfileDenying's file, network
+// and IPC boundary but denies child creation. executable is the canonical,
+// trusted native Git path: sandbox-exec needs an exec allowance for its initial
+// handoff. The same literal also permits same-PID re-exec into that binary;
+// this is not a first-exec-only rule. No alternate executable is allowed.
+func CaptureNoChildrenProfileDenying(executable, scratch string, deny ...string) string {
+	return captureProfileDenying(executable, true, scratch, deny...)
+}
+
+func captureProfileDenying(executable string, noChildren bool, scratch string, deny ...string) string {
 	if rp, err := filepath.EvalSymlinks(scratch); err == nil {
 		scratch = rp
 	}
 	var b strings.Builder
-	b.WriteString(`(version 1)(deny default)(allow process-fork)(allow process-exec)`)
+	b.WriteString(`(version 1)(deny default)`)
+	if noChildren {
+		b.WriteString(`(deny process-fork)`)
+		fmt.Fprintf(&b, `(allow process-exec (literal %q))`, executable)
+	} else {
+		// The original policy remains for read-side consumers and explicit
+		// permissive controls. Production capture uses the no-children wrapper.
+		b.WriteString(`(allow process-fork)(allow process-exec)`)
+	}
 	b.WriteString(`(allow signal (target same-sandbox))(allow sysctl-read)(allow file-read*)`)
 	fmt.Fprintf(&b, `(allow file-write* (subpath %q))`, scratch)
 	b.WriteString(`(allow file-write-data (literal "/dev/null") (literal "/dev/dtracehelper"))`)
@@ -207,4 +228,19 @@ func WrapCaptureDenying(name string, args []string, scratch string, deny ...stri
 		return name, args, false
 	}
 	return sandboxExecPath, append([]string{"-p", CaptureProfileDenying(scratch, deny...), name}, args...), true
+}
+
+// WrapCaptureNoChildrenDenying confines every production capture phase to the
+// same no-child policy. The exact resolved executable is both the initial
+// command and its sole exec allowance. Resolution failure never widens policy.
+func WrapCaptureNoChildrenDenying(name string, args []string, scratch string, deny ...string) (string, []string, bool) {
+	if !Available() || !filepath.IsAbs(name) {
+		return name, args, false
+	}
+	executable, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		return name, args, false
+	}
+	profile := CaptureNoChildrenProfileDenying(executable, scratch, deny...)
+	return sandboxExecPath, append([]string{"-p", profile, executable}, args...), true
 }
