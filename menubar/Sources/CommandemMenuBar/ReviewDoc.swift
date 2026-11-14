@@ -51,6 +51,9 @@ struct ReviewRow: Equatable, Identifiable {
     let project: String
     let headline: String
     var verdict: String = ""
+    /// Go's "how it is known" for the verdict (which check, run, arm).
+    /// Empty when the CLI sent none; then no secondary line is drawn.
+    var knownBy: String = ""
     var branch: String? = nil
     /// "open", "merged", "rejected", "gone" or nil = unknown.
     var branchState: String? = nil
@@ -128,7 +131,8 @@ enum ReviewPlan {
             actions.append(BridgeAction(verb: .retry, targetID: id, label: "Retry"))
         }
         return ReviewRow(id: id, kind: .branch, project: r.project, headline: r.task,
-                         verdict: receiptDisplayLabel(r), branch: r.branch, branchState: r.branch_state,
+                         verdict: receiptDisplayLabel(r), knownBy: receiptKnownBy(r),
+                         branch: r.branch, branchState: r.branch_state,
                          diffStat: r.diff_stat, finishedAt: r.finished_at, forSignal: r.origin_signal,
                          detail: stateWord, actions: actions)
     }
@@ -142,7 +146,8 @@ enum ReviewPlan {
                        BridgeAction(verb: .retryOtherAccount, targetID: id, label: "Retry on another account")]
         }
         return ReviewRow(id: id, kind: .failed, project: r.project, headline: r.task,
-                         verdict: receiptDisplayLabel(r), finishedAt: r.finished_at, forSignal: r.origin_signal,
+                         verdict: receiptDisplayLabel(r), knownBy: receiptKnownBy(r),
+                         finishedAt: r.finished_at, forSignal: r.origin_signal,
                          detail: r.reasonLabel == receiptDisplayLabel(r) ? "" : r.reasonLabel, actions: actions)
     }
 
@@ -202,6 +207,14 @@ enum ReviewDoc {
             meta.font = .caption
             meta.foregroundColor = .secondary
             out += meta
+        }
+        if !row.knownBy.isEmpty {
+            // The verdict word alone does not say why; Go's known_by does.
+            // Clipped: a document line is never unbounded.
+            var k = AttributedString("  How it is known: " + BridgeDoc.clip(row.knownBy, detailCap) + "\n")
+            k.font = .caption
+            k.foregroundColor = .secondary
+            out += k
         }
         if !row.detail.isEmpty {
             var d = AttributedString("  " + BridgeDoc.clip(row.detail, detailCap) + "\n")
