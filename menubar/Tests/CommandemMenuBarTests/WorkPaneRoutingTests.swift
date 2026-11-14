@@ -338,8 +338,10 @@ final class WorkPaneRoutingTests: XCTestCase {
         // At least group C's six; other groups' arms share the same reference.
         XCTAssertGreaterThanOrEqual(w.components(separatedBy: "paneHost: workPaneHost").count - 1, 6)
         XCTAssertTrue(w.contains(#"PaletteCommand(title: "Review & merge agent branches") { openWorkPane(.branchReview) }"#))
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Git across projects") { openWorkPane(.gitRollup) }"#))
-        XCTAssertTrue(w.contains(#"PaletteCommand(title: "Standing directives (brief)") { openWorkPane(.brief) }"#))
+        XCTAssertEqual(ProductPaneName.gitAcrossProjects, "Git across projects")
+        XCTAssertEqual(ProductPaneName.standingDirectives, "Standing Directives")
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: ProductPaneName.gitAcrossProjects) { openWorkPane(.gitRollup) }"#))
+        XCTAssertTrue(w.contains(#"PaletteCommand(title: ProductPaneName.standingDirectives) { openWorkPane(.brief) }"#))
         XCTAssertTrue(w.contains(#"PaletteCommand(title: "Activity chart") { openWorkPane(.insights) }"#))
     }
 
