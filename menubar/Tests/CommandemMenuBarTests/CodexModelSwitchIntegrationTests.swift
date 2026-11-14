@@ -61,6 +61,7 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
         export HOME=\(quote(root.path))
         export COMMANDEM_HOME=\(quote(root.appendingPathComponent("state").path))
         export CODEX_HOME=\(quote(root.appendingPathComponent("codex").path))
+        export CLAUDE_CONFIG_DIR=\(quote(root.appendingPathComponent(".claude").path))
         export COMMANDEM_CODEX_BIN=\(quote(vendor.path))
         exec \(quote(cli)) "$@"
         """.write(to: shim, atomically: true, encoding: .utf8)
