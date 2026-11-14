@@ -317,6 +317,9 @@ struct CommandemWindowView: View {
     /// eye sees, not the unsorted model order -- otherwise "next" jumps
     /// somewhere arbitrary.
     private var sidebarOrder: [String] {
+        if filter == .attention {
+            return arrange(sidebarNeedsYouProjection.projects, dropPinned: false).map(\.name)
+        }
         switch sidebarGroup {
         case "tags":
             return tagGroupedProjects.flatMap { $0.projects }.map { $0.name }
@@ -2423,7 +2426,7 @@ struct CommandemWindowView: View {
             },
             onClose: {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
-            })
+            }, inboxOnlyItems: sidebarNeedsYouProjection.inboxOnlyItems)
         .themedSurface(.surface, fallback: .regularMaterial)
         .overlay(alignment: .leading) {
             Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
@@ -3123,7 +3126,9 @@ struct CommandemWindowView: View {
     @ViewBuilder private var sidebarMenu: some View {
         SidebarFilterHeader(selection: $filter, options: [
             SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
-            SidebarFilterOption(value: SidebarFilter.attention, label: "Needs you", id: "commandcenter.sidebar.filter.attention"),
+            SidebarFilterOption(value: SidebarFilter.attention, label: sidebarNeedsYouProjection.filterLabel,
+                                id: "commandcenter.sidebar.filter.attention",
+                                shortLabel: sidebarNeedsYouProjection.shortFilterLabel),
             SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(visible(model.activeProjects).count))",
                                 id: "commandcenter.sidebar.filter.active",
                                 shortLabel: "Active \(visible(model.activeProjects).count)"),
@@ -3267,15 +3272,37 @@ struct CommandemWindowView: View {
 
     /// One line under the filter naming BOTH numbers (items and projects), read
     /// from the same `model.needsYou` value as Home's card and the badge.
+    private var sidebarNeedsYouProjection: NeedsYouProjectProjection {
+        var parents: [String: String] = [:], ambiguous = Set<String>()
+        for (base, lanes) in workbenchLaneCache.lanes {
+            for lane in lanes {
+                let name = lane.projectName(base: base)
+                if let prior = parents[name], prior != base { ambiguous.insert(name) }
+                else { parents[name] = base }
+            }
+        }
+        for name in ambiguous { parents.removeValue(forKey: name) }
+        return model.needsYouProjectProjection(visibleProjects: visible(model.projects),
+                                               cachedWorkbenchParents: parents)
+    }
+
     @ViewBuilder private var sidebarNeedsYouLine: some View {
-        if let line = model.needsYou.sidebarLine {
-            Text(line)
-                .font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.tail)
-                .padding(.horizontal, Space.md).padding(.bottom, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(NeedsYouSummary.windowNote)
-                .accessibilityIdentifier("commandcenter.sidebar.needsyou-line")
+        let projection = sidebarNeedsYouProjection
+        if let line = projection.sidebarLine {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(NeedsYouSummary.windowNote + "\n" + projection.inboxOnlyText)
+                    .accessibilityIdentifier("commandcenter.sidebar.needsyou-line")
+                if projection.inboxOnlyItemCount > 0 {
+                    Button("Open Inbox") { openNeedsYou(.inbox) }
+                        .buttonStyle(.link).font(.caption)
+                        .accessibilityIdentifier("commandcenter.sidebar.inbox-only")
+                }
+            }
+            .padding(.horizontal, Space.md).padding(.bottom, 4)
         }
     }
 
@@ -3673,7 +3700,14 @@ struct CommandemWindowView: View {
 
     private var projectSidebarPanel: some View {
         List(selection: userProjectSelection) {
-            if sidebarGroup == "tags" {
+            if filter == .attention {
+                // One project list in this filter, including waiting pins once.
+                Section("Needs you") {
+                    ForEach(arrange(sidebarNeedsYouProjection.projects, dropPinned: false)) { p in
+                        projectRow(p)
+                    }
+                }
+            } else if sidebarGroup == "tags" {
                 ForEach(tagGroupedProjects, id: \.tag) { group in
                     Section(group.tag) {
                         ForEach(group.projects) { p in
@@ -3708,7 +3742,7 @@ struct CommandemWindowView: View {
                 }
                 if filter == .all || filter == .attention {
                     section("Needs you",
-                            arrange(visible(model.needsYouProjects), dropPinned: true))
+                            arrange(sidebarNeedsYouProjection.projects, dropPinned: true))
                 }
                 if filter == .all || filter == .active {
                     section("Active",

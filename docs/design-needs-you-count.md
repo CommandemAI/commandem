@@ -79,3 +79,28 @@ Notifications tab still counts notifications.
 
 Confidence: the Go mapping and the Swift single-source are proven by tests;
 the exact live numbers vary per machine and were checked by hand once.
+
+
+## Scoped sidebar projects (2026-11-14)
+
+The title-bar badge and Inbox retain the raw item count. The sidebar line,
+counted Needs filter, navigation order and filtered list share one projection
+of base projects that can be shown in the current window scope. A waiting pin
+appears once in that filter; quiet pins and expanded workbench children do not
+inflate its rows. Items outside the scope keep their original identities and
+contribute to the named Inbox-only item count instead of the project count.
+
+Normalization uses registered workbench metadata and the existing exact cached
+lane-to-base mapping. An unregistered name does not acquire a base from its
+spelling. Unknown or unavailable names remain read-only details in Inbox; these
+details confer no Review identity, dismissal or acknowledgment authority. An
+empty Review list alongside those facts has neutral presentation, not an
+all-clear message. While the raw item list is loading, its attention fallback
+is not printed as a known global item total; existing navigation and badge
+fallbacks remain available.
+
+The bounded fixture proves known-map, unknown-map, hidden and pinned cases.
+The original owner five-item snapshot could not be reconstructed from the
+permitted persisted source, so no actual dropped-name mapping is claimed.
+Authoritative uncached lane metadata remains separate work. Component renders
+and native receivers do not establish assembled-window behavior.
