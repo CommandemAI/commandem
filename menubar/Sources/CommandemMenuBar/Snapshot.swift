@@ -2232,8 +2232,8 @@ enum Snapshot {
                                     SidebarFilterHeader(selection: Binding.constant(1), options: [
                                         SidebarFilterOption(value: 0, label: "All", id: "scope.all"),
                                         SidebarFilterOption(value: 1, label: projection.filterLabel, id: "scope.needs",
-                                                            shortLabel: projection.shortFilterLabel),
-                                        SidebarFilterOption(value: 2, label: "Active (0)", id: "scope.active", shortLabel: "Active 0"),
+                                                            shortLabel: projection.shortFilterLabel, compactLabel: "Needs you \(projection.projectCount)"),
+                                        SidebarFilterOption(value: 2, label: "Active (0)", id: "scope.active", shortLabel: "Active 0", compactLabel: "Active 0"),
                                     ]) {
                                         Button {} label: { Image(systemName: "rectangle.3.group") }.sidebarIconHit()
                                         Menu { Button("Browse files") {} } label: { Image(systemName: "slider.horizontal.3") }

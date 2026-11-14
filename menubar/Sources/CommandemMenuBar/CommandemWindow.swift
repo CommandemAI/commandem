@@ -3124,14 +3124,17 @@ struct CommandemWindowView: View {
     // search lives in the command palette (no filter field here). The leading
     // inset clears the traffic lights; no bottom divider (per request).
     @ViewBuilder private var sidebarMenu: some View {
+        let needsProjection = sidebarNeedsYouProjection
+        let activeCount = visible(model.activeProjects).count
         SidebarFilterHeader(selection: $filter, options: [
             SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
-            SidebarFilterOption(value: SidebarFilter.attention, label: sidebarNeedsYouProjection.filterLabel,
+            SidebarFilterOption(value: SidebarFilter.attention, label: needsProjection.filterLabel,
                                 id: "commandcenter.sidebar.filter.attention",
-                                shortLabel: sidebarNeedsYouProjection.shortFilterLabel),
-            SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(visible(model.activeProjects).count))",
+                                shortLabel: needsProjection.shortFilterLabel,
+                                compactLabel: "Needs you \(needsProjection.projectCount)"),
+            SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(activeCount))",
                                 id: "commandcenter.sidebar.filter.active",
-                                shortLabel: "Active \(visible(model.activeProjects).count)"),
+                                shortLabel: "Active \(activeCount)", compactLabel: "Active \(activeCount)"),
         ]) {
             WorkspacePopoverButton(model: model).sidebarIconHit()
             Menu {

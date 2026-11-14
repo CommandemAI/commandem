@@ -99,6 +99,13 @@ all-clear message. While the raw item list is loading, its attention fallback
 is not printed as a known global item total; existing navigation and badge
 fallbacks remain available.
 
+The summary names the raw total once: all-Inbox items read "5 items need you,
+all in Inbox"; mixed items read "5 items need you: 3 in 2 projects, 2 in Inbox
+only"; fully mapped items read "5 items in 3 projects need you". At 258 pt the
+filter keeps "Needs you" and its count; only a narrower fitting tier abbreviates
+the words. Inbox groups outside rows under "Outside this sidebar scope" and
+"Project not in your list", retaining each original explanation in the tooltip.
+
 The bounded fixture proves known-map, unknown-map, hidden and pinned cases.
 The original owner five-item snapshot could not be reconstructed from the
 permitted persisted source, so no actual dropped-name mapping is claimed.

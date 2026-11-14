@@ -44,7 +44,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             XCTAssertEqual(scope.projects.map(\.name), ["Alpha", "Bravo"])
             XCTAssertEqual(scope.projectCount, scope.projects.count)
             XCTAssertEqual(scope.filterLabel, "Needs you (2)")
-            XCTAssertEqual(scope.sidebarLine, "5 items · 2 projects · 1 item only in Inbox")
+            XCTAssertEqual(scope.sidebarLine, "5 items need you: 4 in 2 projects, 1 in Inbox only")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.project), ["Gone"])
             XCTAssertEqual(scope.rawItemCount, model.needsYouBadgeCount)
             XCTAssertEqual(model.needsYouBadgeCount, 5)
@@ -57,7 +57,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             let scope = model.needsYouProjectProjection(visibleProjects: model.projects.filter { $0.name == "Alpha" })
             XCTAssertEqual(scope.projects.map(\.name), ["Alpha"])
             XCTAssertEqual(scope.filterLabel, "Needs you (1)")
-            XCTAssertEqual(scope.sidebarLine, "5 items · 1 project · 2 items only in Inbox")
+            XCTAssertEqual(scope.sidebarLine, "5 items need you: 3 in 1 project, 2 in Inbox only")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.project), ["Bravo", "Gone"])
             XCTAssertEqual(scope.inboxOnlyText, "Bravo: Bravo decision (Outside the current sidebar scope.)\nGone: Gone decision (Project is not available in the current project list.)")
             XCTAssertEqual(scope.rawItemCount, 5)
@@ -73,9 +73,61 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             let scope = model.needsYouProjectProjection(visibleProjects: model.projects)
             XCTAssertEqual(scope.projects.map(\.name), [])
             XCTAssertEqual(scope.filterLabel, "Needs you (0)")
-            XCTAssertEqual(scope.sidebarLine, "2 items · 0 projects · 2 items only in Inbox")
+            XCTAssertEqual(scope.sidebarLine, "2 items need you, all in Inbox")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.id), model.needsYou.items.map(\.id))
             XCTAssertEqual(model.needsYouBadgeCount, 2)
+        }
+    }
+
+    func testSummaryWordingExplainsAllInboxMixedAndAllMappedItems() async throws {
+        try await withModel { model, _ in
+            let cases: [(names: [String], visible: Set<String>, expected: String, projects: Int, outside: Int)] = [
+                (["Gone", "Gone", "Gone", "Gone", "Gone"], ["Alpha", "Bravo", "QuietPinned"],
+                 "5 items need you, all in Inbox", 0, 5),
+                (["Alpha", "Alpha", "Bravo", "Gone", "Missing"], ["Alpha", "Bravo", "QuietPinned"],
+                 "5 items need you: 3 in 2 projects, 2 in Inbox only", 2, 2),
+                (["Alpha", "Alpha", "Bravo", "QuietPinned", "QuietPinned"], ["Alpha", "Bravo", "QuietPinned"],
+                 "5 items in 3 projects need you", 3, 0),
+            ]
+            for (index, scenario) in cases.enumerated() {
+                let items: [NextItemWire] = scenario.names.enumerated().map { offset, name in
+                    .init(id: "summary:\(index):\(offset)", source: "fixture", kind: "attention",
+                          project: name, reason: "Fixture decision")
+                }
+                model.needsYouStore.source = .next(items, failed: [], muted: 0, otherWorkspaces: 0)
+                let before = model.needsYou
+                let scope = model.needsYouProjectProjection(visibleProjects: model.projects.filter { scenario.visible.contains($0.name) })
+                XCTAssertEqual(scope.projectCount, scenario.projects, "actual project partition must admit this wording case")
+                XCTAssertEqual(scope.inboxOnlyItemCount, scenario.outside)
+                XCTAssertEqual(scope.sidebarLine, scenario.expected)
+                XCTAssertEqual(model.needsYou, before, "wording must not rewrite raw Inbox truth")
+                XCTAssertEqual(model.needsYouBadgeCount, 5)
+            }
+        }
+    }
+
+    func testSummaryWordingUsesSingularItemsAndProjects() async throws {
+        try await withModel { model, _ in
+            let cases: [(names: [String], expected: String, projects: Int, outside: Int)] = [
+                (["Gone"], "1 item needs you, all in Inbox", 0, 1),
+                (["Alpha"], "1 item in 1 project needs you", 1, 0),
+                (["Alpha", "Gone"], "2 items need you: 1 in 1 project, 1 in Inbox only", 1, 1),
+                (["Alpha", "Alpha"], "2 items in 1 project need you", 1, 0),
+            ]
+            for (index, scenario) in cases.enumerated() {
+                let items: [NextItemWire] = scenario.names.enumerated().map { offset, name in
+                    .init(id: "summary-singular:\(index):\(offset)", source: "fixture", kind: "attention",
+                          project: name, reason: "Fixture decision")
+                }
+                model.needsYouStore.source = .next(items, failed: [], muted: 0, otherWorkspaces: 0)
+                let before = model.needsYou
+                let scope = model.needsYouProjectProjection(visibleProjects: model.projects)
+                XCTAssertEqual(scope.projectCount, scenario.projects)
+                XCTAssertEqual(scope.inboxOnlyItemCount, scenario.outside)
+                XCTAssertEqual(scope.sidebarLine, scenario.expected)
+                XCTAssertEqual(model.needsYou, before)
+                XCTAssertEqual(model.needsYouBadgeCount, scenario.names.count)
+            }
         }
     }
 
@@ -146,10 +198,11 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             let field = try XCTUnwrap(fields(host).first {
                 $0.identifier?.rawValue == "inbox.outside-projects.items"
             }, "actual Inbox must paint the raw unmatched row, not merely route an Open Inbox button")
-            XCTAssertEqual(field.stringValue, "Gone: Gone decision (Project is not available in the current project list.)")
+            XCTAssertEqual(field.stringValue, "Project not in your list\nGone: Gone decision")
+            XCTAssertEqual(field.toolTip, "Gone: Gone decision (Project is not available in the current project list.)")
             XCTAssertGreaterThan(field.frame.width, 0); XCTAssertGreaterThan(field.frame.height, 0)
             XCTAssertFalse(field.isHidden); XCTAssertFalse(field.isEditable)
-            XCTAssertEqual(field.maximumNumberOfLines, 4)
+            XCTAssertEqual(field.maximumNumberOfLines, 8)
             XCTAssertEqual(model.needsYouBadgeCount, 5, "read-only disclosure has no dismissal/count authority")
             XCTAssertEqual(scope.rawItemCount, 5)
         }
@@ -165,7 +218,9 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             return String(window[a.lowerBound..<b.lowerBound])
         }
         let menu = try slice("@ViewBuilder private var sidebarMenu", "@ViewBuilder private var sidebarNeedsYouLine")
-        XCTAssertTrue(menu.contains("label: sidebarNeedsYouProjection.filterLabel"))
+        XCTAssertTrue(menu.contains("let needsProjection = sidebarNeedsYouProjection"))
+        XCTAssertTrue(menu.contains("label: needsProjection.filterLabel"))
+        XCTAssertTrue(menu.contains(#"compactLabel: "Needs you \(needsProjection.projectCount)""#))
         XCTAssertTrue(menu.contains("for (base, lanes) in workbenchLaneCache.lanes"))
         XCTAssertTrue(menu.contains("cachedWorkbenchParents: parents"))
         XCTAssertTrue(menu.contains("ambiguous.insert(name)"), "conflicting cached mappings must not guess a parent")
@@ -374,7 +429,10 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
         repeat {
             host.layoutSubtreeIfNeeded(); window.displayIfNeeded()
             let presentation = try actualPresentation()
-            let disclosed = outside.allSatisfy { presentation.text.contains($0.line) }
+            let displayedDocument = NeedsYouInboxOnlyDisclosure(items: outside).document.string
+            // Foundation contains("") is false. A genuinely empty Inbox has
+            // no disclosure to find; all nonempty groups must still be received.
+            let disclosed = outside.isEmpty || presentation.text.contains(displayedDocument)
             if disclosed && (presentation.images.contains("checkmark.circle") || presentation.images.contains("tray")) {
                 return presentation // State/image plus real disclosure; footer words are independently raster-checked.
             }
@@ -393,7 +451,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             }
             let before = model.needsYou
             let presentation = try await self.mountedInboxEmptyPresentation(model: model, outside: projection.inboxOnlyItems)
-            XCTAssertTrue(presentation.text.contains("Gone: Gone decision"), "the actual named read-only disclosure must be present")
+            XCTAssertTrue(presentation.text.contains("Project not in your list\nGone: Gone decision"), "the actual named read-only disclosure must be present under its group")
             XCTAssertTrue(presentation.images.contains("tray"), "pending raw Inbox items need the neutral actual footer image")
             XCTAssertFalse(presentation.images.contains("checkmark.circle"), "no all-clear icon over actual pending raw Inbox rows")
             // These symbols do NOT prove wording. The mandatory paired actual

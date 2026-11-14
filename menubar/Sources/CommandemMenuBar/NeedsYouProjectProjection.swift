@@ -38,8 +38,10 @@ struct NeedsYouProjectProjection {
         guard rawItemCountIsKnown, rawItemCount > 0 else { return nil }
         let items = "\(rawItemCount) \(rawItemCount == 1 ? "item" : "items")"
         let shown = "\(projectCount) \(projectCount == 1 ? "project" : "projects")"
-        guard inboxOnlyItemCount > 0 else { return items + " · " + shown }
-        return items + " · " + shown + " · \(inboxOnlyItemCount) \(inboxOnlyItemCount == 1 ? "item" : "items") only in Inbox"
+        let need = rawItemCount == 1 ? "needs" : "need"
+        guard inboxOnlyItemCount > 0 else { return "\(items) in \(shown) \(need) you" }
+        guard projectCount > 0 else { return "\(items) \(need) you, all in Inbox" }
+        return "\(items) \(need) you: \(rawItemCount - inboxOnlyItemCount) in \(shown), \(inboxOnlyItemCount) in Inbox only"
     }
     var inboxOnlyText: String {
         inboxOnlyItems.map(\.line)
@@ -88,17 +90,51 @@ struct NeedsYouProjectProjection {
 /// A bounded, read-only name/reason disclosure. These raw items do not acquire
 /// Review identities, clearing authority, or another badge/count store.
 struct NeedsYouInboxOnlyDisclosure: View {
-    let items: [NeedsYouInboxOnlyItem]
-    private var text: String {
-        items.map(\.line)
-            .joined(separator: "\n")
+    struct Group: Equatable {
+        let heading: String
+        let text: String
+        let items: [NeedsYouInboxOnlyItem]
     }
+    let items: [NeedsYouInboxOnlyItem]
+
+    /// Read-only presentation consumed by the actual native field below.
+    var groups: [Group] {
+        guard !items.isEmpty else { return [] }
+        let scoped = items.filter { $0.absence == .outsideScope }
+        let unavailable = items.filter { $0.absence != .outsideScope }
+        return [("Outside this sidebar scope", scoped), ("Project not in your list", unavailable)]
+            .filter { !$0.1.isEmpty }
+            .map { heading, rows in
+                Group(heading: heading, text: rows.map {
+                    ($0.project.isEmpty ? "Unassigned project" : $0.project) + ": " + $0.reason
+                }.joined(separator: "\n"), items: rows)
+            }
+    }
+
+    @MainActor var document: NSAttributedString {
+        let text = NSMutableAttributedString(string: "")
+        let rowFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        let row: [NSAttributedString.Key: Any] = [.font: rowFont, .foregroundColor: NSColor.secondaryLabelColor]
+        let heading: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
+            .foregroundColor: NSColor.secondaryLabelColor]
+        for group in groups {
+            if text.length > 0 { text.append(NSAttributedString(string: "\n\n", attributes: row)) }
+            if !group.heading.isEmpty {
+                text.append(NSAttributedString(string: group.heading + "\n", attributes: heading))
+            }
+            text.append(NSAttributedString(string: group.text, attributes: row))
+        }
+        return text
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Outside the visible project list").font(.caption.weight(.semibold))
             Text("Read-only details. Items keep their original workflows.")
                 .font(.caption2).foregroundStyle(.secondary)
-            NeedsYouInboxOnlyText(text: text).frame(height: 58)
+            NeedsYouInboxOnlyText(text: document, toolTip: items.map(\.line).joined(separator: "\n"),
+                                  maximumLines: 8).frame(height: 112)
         }
         .padding(.horizontal).padding(.vertical, Space.sm)
         .accessibilityIdentifier("inbox.outside-projects")
@@ -106,21 +142,25 @@ struct NeedsYouInboxOnlyDisclosure: View {
 }
 
 private struct NeedsYouInboxOnlyText: NSViewRepresentable {
-    let text: String
+    let text: NSAttributedString
+    let toolTip: String
+    let maximumLines: Int
     func makeNSView(context: Context) -> NSTextField {
-        let field = NSTextField(wrappingLabelWithString: text)
+        let field = NSTextField(wrappingLabelWithString: text.string)
         field.identifier = NSUserInterfaceItemIdentifier("inbox.outside-projects.items")
         field.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         field.textColor = .secondaryLabelColor
         field.isSelectable = true
-        field.maximumNumberOfLines = 4
+        field.maximumNumberOfLines = maximumLines
         field.lineBreakMode = .byTruncatingTail
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.toolTip = text
+        field.attributedStringValue = text
+        field.toolTip = toolTip
         return field
     }
     func updateNSView(_ field: NSTextField, context: Context) {
-        guard field.stringValue != text else { return }
-        field.stringValue = text; field.toolTip = text
+        if !field.attributedStringValue.isEqual(to: text) { field.attributedStringValue = text }
+        if field.toolTip != toolTip { field.toolTip = toolTip }
+        if field.maximumNumberOfLines != maximumLines { field.maximumNumberOfLines = maximumLines }
     }
 }
