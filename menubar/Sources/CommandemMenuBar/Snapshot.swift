@@ -3855,6 +3855,19 @@ enum Snapshot {
             .listStyle(.sidebar)
         }
 
+        // Sidebar header: actual one-row control, both themes and one/three-digit counts.
+        for width in [CGFloat(258), 280, 320] {
+            for count in [1, 128] {
+                for (tag, scheme) in [("dark", ColorScheme.dark), ("light", ColorScheme.light)] {
+                    let name = "90-sidebar-filter-\(Int(width))-n\(count)-\(tag)"
+                    trace(name)
+                    shot(name, into: dir, size: CGSize(width: width, height: 44)) {
+                        SidebarFilterHeaderPreview(width: width, activeCount: count).preferredColorScheme(scheme)
+                    }
+                }
+            }
+        }
+
         shot("07b-sidebar-compact", into: dir, size: CGSize(width: 58, height: 700)) {
             // Mission 109 P1: Cmd-B retains an icons-only project rail instead
             // of erasing navigation. Exercise each signal that must survive

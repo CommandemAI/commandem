@@ -27667,6 +27667,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Coordinator deferred this window unit to batch 23. Product code removed from batch 22 by ordinary reverts. Open findings: Workspace popover lifetime across layout tiers; programmatic resize treated as a user move; assembled titlebar seam and auxiliary placement remain unverified. Source and three follow-ups preserved on their branch and backup/batch22-window-followups-8e493202a. No completion claim."
     at = "2026-11-13T22:45:00Z"
 
+  [[mission.comment]]
+    text = "Sidebar-only batch 23 treatment: actual mounted resize controls reproduced popover loss and cancelled pending workspace selection. A passive lifecycle trace convicted the outer ViewThatFits provisional disappearance, even with retained State. The header now keeps trailing owners outside every fitter; only filter spacing changes. Browse files is in the text-only options menu, preserving the 29-symbol budget. Both receiving controls pass, and the adjacent cohort has 30 passes plus one existing explicitly inconclusive skip. All twelve offscreen header renders at 258, 280 and 320 pt, with 1 and 128 active, were inspected in light and dark: segments and controls fit. The first render caller failed on three unexpected synthetic health text outputs; retained as a caller failure, not a visual pass. Titlebar tone and auxiliary placement are excluded and remain open for batch 24; this is component evidence, not assembled-window proof."
+    at = "2026-11-14T05:12:16Z"
+
+  [[mission.comment]]
+    text = "The separate corrected-reader check passed against the retained original render outputs: exact 17 decoded PNGs plus three source-convicted synthetic health text sidecars, twelve byte-identical header exports, opposing missing/altered/corrupt/type controls refused. Original failed render summary remains failed and unchanged; no extra app capture was taken. Component image paths: /tmp/chrome-snaps/sidebar23-retained-verify-fsfw0r5e/images. Root and independent helper inspected every image; no clipping/overlap found. This corrects only reader admission, not the historical renderer result."
+    at = "2026-11-14T05:17:24Z"
+
 [[mission]]
   id = "m-0864b015"
   title = "Trace the in-suite Sidebar Changes honesty warning failure"
