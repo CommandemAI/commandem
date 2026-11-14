@@ -46,9 +46,14 @@ func testLocalFilter(t *testing.T, name string) {
 	}
 	f.write(t, "touched.sec", "new content\n")
 	f.write(t, "plain.txt", "plain\n")
+	beforeRef, beforeTree := f.ref(t), dCaptureRefusalTree(t, f.tree)
 	res, err := Capture(context.Background(), f.in)
 	if err != nil {
-		t.Fatalf("capture: %v", err)
+		// The no-child policy cannot run this owner's required clean driver.
+		// Keep the original fidelity assertions for a successful in-process path.
+		cause := fmt.Sprintf("git update-index requires the clean filter %q to start another process;", name)
+		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, cause)
+		return
 	}
 	if got := g(t, f.repo, "rev-parse", res.Tip+":secret.sec"); got != baseSecret {
 		t.Fatalf("an UNTOUCHED filtered file must keep its base blob; it became %q (plaintext: %q)", got, g(t, f.repo, "show", res.Tip+":secret.sec"))
@@ -174,9 +179,11 @@ func TestFidelityUntouchedSubmodulesAreCarriedSilently(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	f, _ := submoduleFx(t)
 	f.write(t, "ok.txt", "ordinary edit\n")
+	beforeRef, beforeTree := f.ref(t), dCaptureRefusalTree(t, f.tree)
 	res, err := Capture(context.Background(), f.in)
 	if err != nil {
-		t.Fatal(err)
+		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, `git add requires the helper "status";`)
+		return
 	}
 	if len(res.Skipped) != 0 {
 		t.Fatalf("an untouched populated and an unpopulated submodule must not be reported: %+v", res.Skipped)
@@ -192,20 +199,23 @@ func TestFidelityEditInsideASubmoduleIsRecorded(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	f, _ := submoduleFx(t)
 	_ = os.WriteFile(filepath.Join(f.tree, "vend", "l"), []byte("edited inside\n"), 0o644)
+	beforeRef, beforeTree := f.ref(t), dCaptureRefusalTree(t, f.tree)
 	res, err := Capture(context.Background(), f.in)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Skipped) != 1 || res.Skipped[0].Path != "vend" {
+		dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, `git add requires the helper "status";`)
+	} else if len(res.Skipped) != 1 || res.Skipped[0].Path != "vend" {
 		t.Fatalf("an edit inside the submodule must be recorded as not captured: %+v", res.Skipped)
 	}
 	// and a commit inside it (its HEAD moved)
 	f2, _ := submoduleFx(t)
 	_ = os.WriteFile(filepath.Join(f2.tree, "vend", "l"), []byte("committed inside\n"), 0o644)
 	g(t, filepath.Join(f2.tree, "vend"), "commit", "-qam", "inside")
+	beforeRef2, beforeTree2 := f2.ref(t), dCaptureRefusalTree(t, f2.tree)
 	res2, err := Capture(context.Background(), f2.in)
 	if err != nil {
-		t.Fatal(err)
+		dAssertTemporaryChildRefusal(t, f2, beforeRef2, beforeTree2, res2, err,
+			`git diff-files while inspecting submodules requires the helper "status";`)
+		return
 	}
 	if len(res2.Skipped) != 1 || res2.Skipped[0].Path != "vend" {
 		t.Fatalf("a moved submodule HEAD must be recorded: %+v", res2.Skipped)

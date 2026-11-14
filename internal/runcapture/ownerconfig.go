@@ -273,11 +273,11 @@ func snapshotIndex(src, O string) (string, error) {
 	return dst, nil
 }
 
-// verifySnapshot proves the claimed tree is the snapshot's content: every path
-// equal, except a gitlink in the snapshot, which must be absent from the tree or
-// the base's own. A process that outlived the confined step and edited the live
-// index (or the objects) afterwards produces a mismatch here and the capture is
-// refused; it cannot add a file to the tip.
+// verifySnapshot proves the claimed tree is the protected copy's content:
+// every path equal, except a gitlink in the snapshot, which must be absent from
+// the tree or the base's own. A later change that differs from this copy is
+// refused. This is consistency with a post-add copy, not proof of add-exit
+// provenance or exclusion of an independently granted same-scratch writer.
 func verifySnapshot(ctx context.Context, tq *trusted, sOut, tree string, baseLinks map[string]string) error {
 	cOut, err := tq.run(ctx, nil, "ls-tree", "-r", "-t", "-z", tree)
 	if err != nil {
@@ -594,8 +594,11 @@ func copySharedIndexes(ctx context.Context, srcDir, gitdir string) error {
 	return nil
 }
 
-// snapshotAll copies, at ONE moment (the add step just exited), the index and
-// every split-index shared part into O, which the profile cannot write.
+// snapshotAll sequentially copies the post-add index and split-index parts
+// into O, which the profile cannot write. These copies provide a consistency
+// reference, not an atomic add-exit receipt against an independently granted
+// scratch writer. Production capture denies Git descendants that could become
+// such writers; a protected producer is needed before filters return.
 func snapshotAll(ctx context.Context, S, O string) (snap, sg string, err error) {
 	sg = filepath.Join(O, "snapgit")
 	if err := os.MkdirAll(filepath.Join(sg, "objects", "info"), 0o700); err != nil {
@@ -666,10 +669,10 @@ func listSnapshot(ctx context.Context, cg func(io.Reader, io.Writer, ...string) 
 	// repaired), which may write tree objects: they go to a scratch object dir the
 	// profile can write, while the primary's objects and the ones the add step just
 	// wrote are READ-ONLY alternates. Without them git prints "invalid object" or
-	// "Could not read" and exits 0 with entries missing. A process that outlived
-	// the step could alter the scratch alternate, but only toward what it could
-	// already shape through the add step: the listing then fails or disagrees
-	// with the claimed tree.
+	// "Could not read" and exits 0 with entries missing. These alternates are
+	// read-only to this confined phase, not immutable against an independently
+	// granted scratch writer. Verification checks consistency with the protected
+	// index copy and does not establish atomic add-exit provenance.
 	_ = os.MkdirAll(filepath.Join(S, "snapobjs"), 0o700)
 	snapEnv = append(snapEnv, "GIT_OBJECT_DIRECTORY="+filepath.Join(S, "snapobjs"),
 		"GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(in.Primary.CommonDir, "objects")+":"+filepath.Join(S, "git", "objects"))
@@ -772,4 +775,41 @@ func plainImportReason(msg string) string {
 		return "git's strict object check refused the captured data (" + shortMsg(msg, 200) + "); the capture is refused and the worktree kept"
 	}
 	return "the captured data failed validation (" + shortMsg(msg, 200) + "); the capture is refused and the worktree kept"
+}
+
+// These are Git run-command diagnostics with an explicit failed process
+// primitive and permission errno. A bare EPERM can instead be a denied read or
+// write and must never be called a child-process refusal. Keep LC_ALL=C.
+var captureProcessDeniedRE = regexp.MustCompile(`(?m)^(?:error|fatal): cannot (?:fork\(\) for|spawn|exec) ([^\r\n]+): (?:Operation not permitted|Permission denied)\r?$`)
+var captureCleanFilterFailedRE = regexp.MustCompile(`(?m)^(?:error|fatal): [^\r\n]*clean filter '([A-Za-z0-9_.+-]+)' failed\r?$`)
+var captureHelperNameRE = regexp.MustCompile(`^[A-Za-z0-9_./+-]+$`)
+
+// captureProcessRefusal runs at the common confined-command seam, before
+// refresh/add can replace the reason or continue with a partial index. A filter
+// name is used only when Git reports it. All carried drivers stay required;
+// neither failure path disables conversion or retries under the old profile.
+func captureProcessRefusal(phase, stderr string, failed bool) error {
+	denied := captureProcessDeniedRE.FindStringSubmatch(stderr)
+	filter := captureCleanFilterFailedRE.FindStringSubmatch(stderr)
+	if denied == nil {
+		if failed && filter != nil {
+			// This proves the required filter failed, not that a particular
+			// process primitive was denied. Preserve that distinction.
+			return fmt.Errorf("%w: git %s could not apply required clean filter %q under confinement; capture does not allow child processes and will not store unfiltered bytes or retry unconfined. Capture refused and worktree kept. Inspect or commit the worktree changes with your own Git, or bring reviewed changes in by hand", ErrInvalidCapture, phase, filter[1])
+		}
+		return nil
+	}
+	requirement := "another process or executable"
+	if filter != nil {
+		requirement = fmt.Sprintf("the clean filter %q to start another process", filter[1])
+	} else if captureHelperNameRE.MatchString(strings.Trim(denied[1], "'")) {
+		// Do not echo configured shell commands or their arguments: they
+		// may contain secrets. A single program name/path is sufficient.
+		requirement = fmt.Sprintf("the helper %q", filepath.Base(strings.Trim(denied[1], "'")))
+	}
+	context := ""
+	if phase == "diff-files" {
+		context = " while inspecting submodules"
+	}
+	return fmt.Errorf("%w: %w: git %s%s requires %s; capture does not allow child processes or alternate executables. Capture refused and worktree kept. Inspect or commit the worktree changes with your own Git, or bring reviewed changes in by hand", ErrInvalidCapture, ErrCaptureNeedsChildProcess, phase, context, requirement)
 }

@@ -1,11 +1,82 @@
 # 17. Run capture boundary (structural), 2026-11-12
 
-Status: DESIGN, probed. Nothing here is built. Probes: `/tmp/arch17-probes/bin/p01..p10*.sh` (plain git 2.51.0,
+Status: original DESIGN and probes; the 2026-11-13 capture amendment below is implemented with bounded sample evidence and an open qualification gate. The remaining design slices are not claimed built. Original probes: `/tmp/arch17-probes/bin/p01..p10*.sh` (plain git 2.51.0,
 `sandbox-exec`, `codex sandbox` 0.167.0, git-lfs; scratch under `/tmp/arch17-probes/w*`, re-runnable).
 Audited branch: `agent/claude-4`. STALE-STATE NOTE: the task named tip 1bab33e86; the branch moved to 496ae6921
 during this work (S-a..S-g landed 23:10-23:18). Line numbers below are from 1bab33e86 unless marked.
 
 Grades: PROVEN (probe named), SUGGESTIVE (n=1 timing, or read not run), UNKNOWN (not probed).
+
+## Current capture amendment (2026-11-13; qualification gate open)
+
+Trigger and evidence: a Git-started helper under the original fork/exec allowances could survive the add
+step and process-group cleanup, then alter scratch index state before the trusted copy. The barrier-held,
+hidden-reopen and index-only ABA controls also demonstrate a stronger independently granted same-S writer.
+Copying after add establishes consistency with a protected copy, not atomic add-exit provenance. A producer
+result outside that writer's authority has not been implemented.
+
+The owner accepts a temporary availability reduction. Every confined command uses the same production
+`runcapture.wrapCapture` -> `sandbox.WrapCaptureNoChildrenDenying` path: initial `update-index --refresh`,
+`add`, both `listSnapshot` listings, base/current gitlink reads, populated-submodule `diff-files`, index
+adjustments, `write-tree`, confined `commit-tree` and `pack-objects`. The profile denies process-fork and
+allows process-exec only for the exact canonical selected native Git executable. That allowance is needed
+for sandbox-exec's initial handoff and also permits same-PID re-exec into the same Git binary. It is not a
+first-exec-only rule and admits no alternate helper executable. Git selection is qualified as canonical,
+regular, executable, safely owned/mode-checked native Mach-O outside the run/index/scratch/support roots;
+no extra helper or unconfined retry is used to accommodate a shim.
+
+`listSnapshot` changes Git directory/index/object environment values, not the wrapper or executable. Its
+Git processes still deny child creation, read the protected index/shared indexes in sibling O, and write
+only scratch objects. The trusted Go copies of the index and shared indexes are sequential post-add reads,
+not one atomic snapshot. The existing import/quarantine/object validation and ref compare-and-swap remain.
+Separate same-UID or independently granted same-S writers are not revoked by this policy, and the read
+credential deny list is not a read allowlist. The old general capture profile remains for the separate
+`confine.ReadGit` consumer and explicit permissive test controls; the no-child claim here is run-capture
+specific.
+
+Required filters remain required. If a clean/process filter, git-lfs or nested Git inspection requires a
+child, capture refuses by named command/phase and filter/helper when evidenced, leaves the branch unchanged,
+and keeps the worktree and user edits. Explicit permission-denied process diagnostics are handled before
+refresh/add can hide them; a bare file EPERM is not labelled a child denial. A required-filter failure
+without primitive evidence is named as that filter's failure, not claimed as a proven fork denial. Even a
+zero-exit step with an explicit denied-child diagnostic refuses rather than silently accepting an
+unqualified fallback. No filter is disabled, no unfiltered bytes substituted and no old-profile or
+unconfined retry is allowed. Inspect or commit the worktree changes with your own Git, or bring reviewed
+changes in by hand. Existing callers propagate capture failure; no Done/merged result is authorized by a
+refusal.
+
+Measured local sample: the original native-policy control failed exactly its five forbidden-case
+subtests, with initial execution and same-PID self-exec healthy. The changed policy passed all seven:
+actual fork/vfork and posix_spawn/posix_spawnp into the exact allowed executable returned errno=1, alternate
+exec returned errno=1, and initial/self-exec remained healthy. The actual required-filter baseline emitted
+its start marker; the changed policy emitted no marker and a named `denychild` refusal at `git add`.
+An ordinary edit captured successfully. The original 80-row differential run retained every row: 71 met
+original expectations, nine old success expectations failed with named helper refusals and no tree-mismatch
+failure. These were the touched `tr` filter at add, untouched `nd`/`st` filters at write-tree, two LFS cases
+at add, and four populated/new-gitlink cases (three at add, moved HEAD at diff-files). This measures the
+availability change, not a full passing gate. The original fidelity survivor regression also passed.
+
+A separate nested-fsmonitor capture trigger was refuted: its marker stayed absent even under the original
+permissive process profile because top-level `GIT_CONFIG_COUNT` carries `core.fsmonitor=false` into the
+nested Git. Preserve that negative result and the override; do not weaken the override to manufacture a
+trigger. The corrected existing-guard regression and a separately labelled direct-profile hook control
+now pass. The latter witnesses the hook under the old profile and denial under the new profile; it does
+not establish a real-Capture fsmonitor exploit.
+
+Current denial-policy qualification retains all 80 fixtures and the original successful-capture tree
+comparisons. At most nine exact helper-dependent shapes may instead return the specifically named child
+refusal, with no published result, unchanged ref and byte/mode/symlink-preserved worktree. All 80 pass
+under those explicit temporary expectations; the original unchanged-table failure above remains failed.
+The latest run used eight refusals because the untouched nondeterministic filter used its original
+successful path. Survivor repeats pass 40/40. Capture 42 methods plus 100 subcases, sandbox 12 plus 8,
+worktree 37 and nine real-caller controls pass. Executable-admission controls reject six unsafe forms
+after a bypass mutation was observed failing all six; the trusted-native opposite passes. The full Go
+build and vet pass; normal hooks, landing and the ordinary push gate remain pending at this checkpoint.
+
+The historical probe results and proposed design below remain as evidence. In particular, historical LFS
+and submodule success claims describe the earlier process-permissive capture profile and are superseded
+by the temporary helper-required refusal policy above. No complete gate, deployment, or protected producer
+is claimed by this amendment.
 
 ## 1. Why enumeration lost, in one mechanism
 
@@ -33,17 +104,19 @@ UNTRUSTED SIDE (confined, every engine, every run tree):
   sandbox with tmp excluded and `writable_roots=[R/agentgit]`: commit ok; owner objects, refs, config denied).
   This answers proposal (3): the run needs NO ref grant and NO object grant. C3 (deleting shared objects) and
   H1/S1 (moving owner refs from inside the sandbox) stop being reachable for sandboxed engines.
-- Capture step. One process tree under a DENY-DEFAULT seatbelt profile: read anywhere, write only the per-run
-  scratch `S`, no network (loopback included), no mach services. It never uses the agent's gitdir for the
+- Capture step. Each confined Git phase uses the no-child DENY-DEFAULT seatbelt profile described in the
+  current amendment: read anywhere, write only the per-run scratch `S`, no network (loopback included),
+  no mach services. It never uses the agent's gitdir for the
   capture: `GIT_DIR=S/git` (authored by the trusted side, alternates to the primary), `GIT_WORK_TREE=R/tree`,
   `GIT_INDEX_FILE=S/index`, `TMPDIR=S/tmp`, `GIT_OPTIONAL_LOCKS=0`. Sequence:
     copy of the run worktree's own index (and any sharedindex.<hex>) -> S/index; update-index -q --unmerged
     --refresh; add -A --ignore-errors; (drop gitlinks the base lacks, restore
     base gitlinks); write-tree; commit-tree (throwaway, parent base); pack-objects --revs (<c> ^<base>) > <S>.out/out.pack (a sibling the profile can read but not write; the trusted side opens it and hands it to the child as stdout)
   Output is DATA: `out.pack`, a claimed tree id, optionally `hist.pack` + claimed agent head, new LFS objects,
-  and a list of skipped nested repositories. Whatever executes (nested filters, fsmonitor) executes inside the
-  profile and can only shape those bytes. PROVEN P02 arm C, P08 arm 2: every planted mechanism attempted its
-  write and got EPERM; nothing outside S.
+  and a list of skipped nested repositories. Required descendant filter/helper execution now refuses capture.
+  Historical PROVEN P02 arm C, P08 arm 2 used the earlier process-permissive profile: every planted mechanism
+  attempted its write and got EPERM; nothing outside S. Those write-denial results do not establish
+  add-exit provenance or close independently granted same-S writes.
 - `S` and the quarantine `Q` are owned by Commandem and are OUTSIDE `R` and outside `/tmp` and `$TMPDIR`
   (P09 first run, PROVEN: codex workspace-write makes `/tmp` and `$TMPDIR` writable unless excluded; Commandem
   already passes the two excludes at agentproxy.go:1344, but S must not depend on that).
@@ -133,9 +206,11 @@ UNKNOWN (not probed, do not claim)
 
 ## 4. Answers by topic
 
-- Where `add` runs: confined, scratch gitdir. Filters that can run: those the owner's global/system config
-  defines (lfs), selected by the tree's attributes; plus anything a nested repo configures, in child processes.
-  All inside the profile.
+- Where `add` runs: confined, scratch gitdir, under the same no-child policy as every later confined phase.
+  Owner-trusted filter configuration is still carried with required=true, but an external clean/process
+  filter or LFS driver that needs a child now causes a named refusal. Nested Git inspection can also
+  require a refused child. Recovery is owner Git on the retained worktree or bringing reviewed changes in
+  by hand; there is no unconfined or unfiltered-data fallback.
 - Dirty index, agent commits, detached HEAD, reset: NOT irrelevant since batch-20 re-check 2: the tree is the run's index
   plus `git add -A`. Staged and committed state is carried; a file marked assume-unchanged or skip-worktree, or an
   equal-size edit with a restored modification time, is not captured (the owner's own git skips these too). Only the
@@ -149,7 +224,9 @@ UNKNOWN (not probed, do not claim)
 - Run-tree root swapped for a symlink to another directory: record the tree's device+inode at creation, lstat
   before capture, refuse on mismatch. Not probed; cheap; otherwise the capture would copy that directory into
   the branch (data only, size-capped).
-- Capture is not atomic. A detached agent helper can write during it. Consequence: the branch may differ from the
+- Capture is not atomic. The no-child rule prevents Git from starting a detached descendant, but an agent
+  helper with an independent grant can still write during capture, including before the protected copy.
+  The producer result outside that authority is not implemented. Consequence: the branch may differ from the
   tree. Therefore every gate and verifier arm must run on a checkout of the CAPTURED commit, never the live tree.
   `autopilot --verify` runs in the live tree today (gatecmd.go:23): order must become capture, then gate.
 - The gate itself still runs agent code as the owner (audit S5). Out of scope here, unchanged, must stay stated.
@@ -215,8 +292,11 @@ I7  A symlink out of the tree is a 120000 entry whose blob is the target string.
 I8  History kept only if linear, from base, all commits new. Red: P07 case 5 without check (c).
 I9  A fresh process completes capture and import from the run record alone; kill between any two steps and
     re-run. Red today: C6.
-I10 LFS repository: confined capture succeeds, pointers in tree, objects verified. Red today: C4.
-I11 Base submodule untouched by a run that did not touch it. Red: P05 unseeded arm.
+I10 Original LFS compatibility target: confined capture succeeds, pointers in tree, objects verified.
+    Temporarily superseded by the no-child amendment: required external LFS conversion refuses by name,
+    retains the worktree and never stores unfiltered bytes or retries unconfined. Historical red: C4.
+I11 Base submodule untouched by a run that did not touch it, or capture refuses by name when nested Git
+    inspection requires a child under the temporary policy. Historical red: P05 unseeded arm.
 I12 Scratch loose objects <= changed paths + their trees. Red: P06 naive arm (7,972).
 I13 Platform without confinement: Capture returns ErrCannotConfine and starts no git on the tree. Red: C5.
 I14 A tampered durable lane: product reads execute nothing outside. Red today: P10 plain arm.
