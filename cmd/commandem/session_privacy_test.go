@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,8 +67,9 @@ func TestStricterPrivacy(t *testing.T) {
 }
 
 // Re-check item 9: ask --worktree and legacy approve must fail like the other
-// callers when a nested repository was not captured, keep the worktree, and not
-// print "agent made no changes".
+// callers when a nested repository was not captured or the no-child capture
+// policy refuses its status helper, keep the worktree, and not print "agent made
+// no changes".
 func nestedRepoClaude(t *testing.T) {
 	t.Helper()
 	bin := os.Getenv("COMMANDEM_CLAUDE_BIN")
@@ -79,13 +81,34 @@ func nestedRepoClaude(t *testing.T) {
 	}
 }
 
+// The no-child policy stops before NotCaptured is known; accept only that named
+// refusal or the original inspected-nested-repository failure, never any error.
+func requireNestedRepoCaptureFailure(t *testing.T, code int, out string) {
+	t.Helper()
+	refused := strings.Contains(out, `git diff-files while inspecting submodules requires the helper "status"`) &&
+		strings.Contains(out, "capture does not allow child processes or alternate executables") &&
+		strings.Contains(out, "Capture refused and worktree kept")
+	if code != 1 || (!refused && !strings.Contains(out, "not captured")) {
+		t.Fatalf("code=%d out=%s", code, out)
+	}
+	_, kept, ok := strings.Cut(out, "its work was kept in ")
+	treeDir, _, retained := strings.Cut(kept, " for inspection and nothing was merged:")
+	if !ok || !retained || treeDir == "" {
+		t.Fatalf("capture failure must identify the kept worktree and confirm nothing was merged: %s", out)
+	}
+	for path, want := range map[string]string{"pkg/w.txt": "work\n", "ok.txt": "ok\n"} {
+		got, err := os.ReadFile(filepath.Join(treeDir, path))
+		if err != nil || string(got) != want {
+			t.Fatalf("failed capture must preserve %s: got %q, %v", path, got, err)
+		}
+	}
+}
+
 func TestAskWorktreeFailsAndKeepsTheWorktreeWhenANestedRepoIsNotCaptured(t *testing.T) {
 	approveFixture(t)
 	nestedRepoClaude(t)
 	code, out := execVerb(t, "ask", "--mode", "acceptEdits", "--worktree", "--force", "role-fixture", "do it")
-	if code == 0 || !strings.Contains(out, "not captured") {
-		t.Fatalf("code=%d out=%s", code, out)
-	}
+	requireNestedRepoCaptureFailure(t, code, out)
 	if strings.Contains(out, "made no changes") || strings.Contains(out, "discarded worktree") {
 		t.Fatalf("a failed run must not say it made no changes: %s", out)
 	}
@@ -103,10 +126,8 @@ func TestLegacyApproveFailsWhenANestedRepoIsNotCaptured(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := execVerb(t, "approve", "--force", "role-fixture")
-	if code == 0 || !strings.Contains(out, "not captured") {
-		t.Fatalf("code=%d out=%s", code, out)
-	}
-	if strings.Contains(out, "made no changes") {
+	requireNestedRepoCaptureFailure(t, code, out)
+	if strings.Contains(out, "made no changes") || strings.Contains(out, "discarded worktree") {
 		t.Fatalf("a failed run must not say it made no changes: %s", out)
 	}
 	if st := func() *agents.State { s2, _ := agents.LoadStore(); return s2.Get("role-fixture") }(); st == nil || st.Phase != agents.Failed {

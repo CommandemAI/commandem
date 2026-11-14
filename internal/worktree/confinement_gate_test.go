@@ -1,6 +1,7 @@
 package worktree
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -85,8 +86,20 @@ func TestCommitConfinesAHostileNestedRepository(t *testing.T) {
 
 	aux2, _ := filepath.EvalSymlinks(t.TempDir())
 	w2 := hostileWorktree(t, aux2)
-	if _, err := w2.Commit("confined"); err != nil {
-		t.Fatalf("the confined capture must still succeed: %v", err)
+	before := gateGit(t, w2.Repo, "rev-parse", w2.Branch)
+	_, captureErr := w2.Commit("confined")
+	if !errors.Is(captureErr, runcapture.ErrCaptureNeedsChildProcess) ||
+		!strings.Contains(captureErr.Error(), `git add requires the helper "status"`) {
+		t.Fatalf("the no-child policy must refuse the specifically requested nested Git helper: %v", captureErr)
+	}
+	if after := gateGit(t, w2.Repo, "rev-parse", w2.Branch); after != before {
+		t.Fatalf("refused capture moved the branch: %s -> %s", before, after)
+	}
+	for path, want := range map[string]string{"agent.txt": "agent work\n", "vend/f.txt": "y\n"} {
+		got, err := os.ReadFile(filepath.Join(w2.Dir, path))
+		if err != nil || string(got) != want {
+			t.Errorf("refused capture must retain %s: bytes %q, error %v", path, got, err)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(aux2, "MARK")); err == nil {
 		t.Fatal("the planted code wrote outside the scratch directory during worktree.Commit")
