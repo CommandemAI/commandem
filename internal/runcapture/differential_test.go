@@ -5,8 +5,12 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -169,6 +173,103 @@ type shape struct {
 	want   string
 	reason string // for refused: a substring of the reason; for not-captured: the path
 	build  func(t *testing.T, h string) *fx
+}
+
+// Snapshot the actual worktree before a temporarily accepted policy refusal.
+// This checks every path, regular-file byte, symlink target and mode, including
+// nested metadata. It runs before the owner's comparison command can change an
+// index. Reading a refused result must not silently discard or rewrite work.
+type dCaptureRefusalEntry struct {
+	mode   os.FileMode
+	target string
+	digest [sha256.Size]byte
+}
+
+func dCaptureRefusalTree(t *testing.T, tree string) map[string]dCaptureRefusalEntry {
+	t.Helper()
+	state := make(map[string]dCaptureRefusalEntry)
+	err := filepath.WalkDir(tree, func(path string, item fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		info, err := item.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(tree, path)
+		if err != nil {
+			return err
+		}
+		entry := dCaptureRefusalEntry{mode: info.Mode()}
+		switch {
+		case info.IsDir():
+		case info.Mode()&os.ModeSymlink != 0:
+			entry.target, err = os.Readlink(path)
+			if err != nil {
+				return err
+			}
+		case info.Mode().IsRegular():
+			file, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			hash := sha256.New()
+			_, readErr := io.Copy(hash, file)
+			closeErr := file.Close()
+			if readErr != nil {
+				return readErr
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			copy(entry.digest[:], hash.Sum(nil))
+		default:
+			return fmt.Errorf("unsupported fixture path type for %s: %v", rel, info.Mode())
+		}
+		state[rel] = entry
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("INSTRUMENT_INVALID: snapshot retained worktree: %v", err)
+	}
+	return state
+}
+
+func dAssertTemporaryChildRefusal(t *testing.T, f *fx, beforeRef string, beforeTree map[string]dCaptureRefusalEntry, res Result, err error, cause string) {
+	t.Helper()
+	if !errors.Is(err, ErrInvalidCapture) || !errors.Is(err, ErrCaptureNeedsChildProcess) {
+		t.Fatalf("only the typed child-process policy refusal is temporarily allowed: %v", err)
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, cause) || strings.Contains(msg, "exit status") {
+		t.Fatalf("the temporary refusal must name its exact phase and filter/helper requirement %q: %v", cause, err)
+	}
+	for _, required := range []string{
+		"capture does not allow child processes or alternate executables",
+		"Capture refused and worktree kept.",
+		"Inspect or commit the worktree changes with your own Git, or bring reviewed changes in by hand",
+	} {
+		if !strings.Contains(msg, required) {
+			t.Fatalf("the policy refusal must explain retained work and manual recovery (%q): %v", required, err)
+		}
+	}
+	if res.Changed || res.Tip != "" {
+		t.Fatalf("a refused capture cannot claim a published result: %+v", res)
+	}
+	if got := f.ref(t); got != beforeRef {
+		t.Fatalf("a refused capture moved the branch: %s -> %s", beforeRef, got)
+	}
+	afterTree := dCaptureRefusalTree(t, f.tree)
+	for path, before := range beforeTree {
+		if after, ok := afterTree[path]; !ok || after != before {
+			t.Fatalf("a refused capture failed to retain worktree path %q unchanged: before=%+v after=%+v present=%v", path, before, after, ok)
+		}
+	}
+	for path := range afterTree {
+		if _, ok := beforeTree[path]; !ok {
+			t.Fatalf("a refused capture added an unexpected worktree path %q", path)
+		}
+	}
 }
 
 func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
@@ -871,10 +972,33 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 		shapes = append(shapes, big("200 MB incompressible file", 200, wantIdentical, ""), big("300 MB incompressible file (over the 256 MB pack cap)", 300, wantRefused, "exceeds"))
 	}
 
+	// TEMPORARY availability exceptions for the owner-approved no-children
+	// boundary, measured by the unchanged 80-row run on 2026-11-13. Keep every
+	// fixture and its original successful-tree expectation. Only these exact
+	// names may instead return the typed, exact-cause refusal below. A future
+	// protected producer must remove the five filter allowances and restore
+	// their original success requirements; these are not fidelity passes.
+	temporaryChildRefusals := map[string]string{
+		"repo-local tr filter, touched + untouched":                  `git add requires the clean filter "crypt" to start another process;`,
+		"non-deterministic clean filter, untouched file":             `git write-tree requires the clean filter "nd" to start another process;`,
+		"stateful clean filter (key/version change), untouched file": `git write-tree requires the clean filter "st" to start another process;`,
+		"lfs global config + pre-existing object":                    `git add requires the clean filter "lfs" to start another process;`,
+		"lfs install --local":                                        `git add requires the clean filter "lfs" to start another process;`,
+		"submodule untouched (populated and unpopulated)":            `git add requires the helper "status";`,
+		"submodule dirty":                                            `git add requires the helper "status";`,
+		"submodule HEAD moved":                                       `git diff-files while inspecting submodules requires the helper "status";`,
+		"new gitlink the agent added":                                `git add requires the helper "status";`,
+	}
 	for _, sh := range shapes {
 		t.Run(sh.name, func(t *testing.T) {
 			h := dHome(t)
 			f := sh.build(t, h)
+			cause, mayRefuseChild := temporaryChildRefusals[sh.name]
+			var beforeRef string
+			var beforeTree map[string]dCaptureRefusalEntry
+			if mayRefuseChild {
+				beforeRef, beforeTree = f.ref(t), dCaptureRefusalTree(t, f.tree)
+			}
 			res, err := Capture(context.Background(), f.in)
 			switch sh.want {
 			case wantRefused:
@@ -886,14 +1010,24 @@ func TestDifferentialCaptureEqualsOwnersGitAdd(t *testing.T) {
 				}
 				return
 			}
+			childRefused := err != nil && mayRefuseChild
 			if err != nil {
-				t.Fatalf("capture refused: %v", err)
+				if !childRefused {
+					t.Fatalf("capture refused: %v", err)
+				}
+				dAssertTemporaryChildRefusal(t, f, beforeRef, beforeTree, res, err, cause)
 			}
 			if _, e := dOwnerGit(h, f.tree, "add", "-A"); e != nil && sh.want != wantIdenticalNotCapt {
 				// (an out-of-cone write is the one shape where the owner's add exits 1)
 				t.Fatalf("owner's git add failed: %v", e)
 			}
 			want := dMust(t, h, f.tree, "write-tree")
+			if childRefused {
+				// Stock Git must still build the fixture's reference tree; there
+				// is no captured tree to compare after an accepted refusal.
+				t.Logf("TEMPORARY_CAPTURE_CHILD_REFUSAL: owner_tree=%s exact_cause=%q; availability reduced, fidelity unmeasured for this result", want, cause)
+				return
+			}
 			got := g(t, f.repo, "rev-parse", res.Tip+"^{tree}")
 			if sh.want == wantNotCapt {
 				if len(res.Skipped) != 1 || res.Skipped[0].Path != sh.reason {
