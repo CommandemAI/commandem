@@ -313,6 +313,7 @@ extension ChatRecoveryMessage {
     @MainActor
     init(message: CommandemChat.ChatMessage) throws {
         guard message.toolImages.isEmpty else { throw ChatRecoveryValueError.unsupported("message.tool_images") }
+        guard message.privacyLabel == nil else { throw ChatRecoveryValueError.unsupported("message.privacy_label") }
         let privacy = message.privacyOverrideUse.map {
             PrivacyOverride(id: $0.id, route: $0.route, classification: $0.classification,
                             phase: $0.phase, messageIDs: $0.messageIDs)

@@ -63,8 +63,22 @@ final class ChatRecoveryMessageTests: XCTestCase {
         let restoredValue = try decode(bytes)
         let restored = try restoredValue.restoredMessage()
         XCTAssertEqual(keys.count, 31)
-        XCTAssertEqual(Mirror(reflecting: original).children.count, 33,
-                       "Source census changed: review the complete message projection before extending schema")
+        //31 legacy fields +2 count fields; authorship is deliberately ephemeral,
+        // and a nonnil privacyLabel now explicitly refuses capture (separate disposition controls).
+        let fields = Set(Mirror(reflecting: original).children.compactMap(\.label))
+        let reviewedFields: Set<String> = [
+            "id", "role", "text", "privacyOverrideUse", "timestamp", "historical", "sourceID", "recordRevision",
+            "messageBodyTruncated", "historyPartial", "historyActivityKind", "stepCount", "earlierSteps",
+            "historyReportedError", "queued", "toolID", "toolName", "toolInput", "filePath", "toolResult",
+            "toolError", "failureKind", "toolImages", "isOrphanResult", "steering", "sidecarAgent", "sidecarID",
+            "sidecarStarted", "sidecarAnswer", "sidecarError", "originalPlainText", "hadImages", "automaticReason",
+            "authorship", "privacyLabel"
+        ]
+        XCTAssertEqual(fields, reviewedFields,
+                       "Every new stored source field requires an explicit projection disposition")
+        let excluded: Set<String> = ["authorship", "privacyLabel"]
+        XCTAssertEqual(fields.subtracting(excluded).count, 33,
+                       "Only the proven ephemeral/unsupported fields are excluded from this schema")
         XCTAssertEqual(Set(try object(stored).keys), keys)
         XCTAssertEqual(restoredValue, stored)
         XCTAssertEqual(try encoded(restoredValue), bytes)
