@@ -16,6 +16,21 @@ final class ChatTabRenameMenuTests: XCTestCase {
         XCTAssertTrue(ChatTabContextMenu.actions(moveLeft: nil, moveRight: nil, moveToOtherPane: nil).isEmpty)
     }
 
+    // Opening a tab menu may refresh its Persona submenu independently of Rename @name. Admit only
+    // these exact read-only tuples; every other command remains part of the exact mutation assertion.
+    private let catalogReads = [["agents", "Harbor", "--json"], ["agents", "--templates", "--json"]]
+
+    private func recordedCalls(_ url: URL) throws -> [[String]] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        return try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map {
+            try JSONDecoder().decode([String].self, from: Data($0.utf8))
+        }
+    }
+
+    private func mutationCalls(_ calls: [[String]]) -> [[String]] {
+        calls.filter { !catalogReads.contains($0) }
+    }
+
     private func rename(_ names: ChatTabNameLookup, confirm: Bool, old: String? = nil) async throws {
         let isolation = try ChatTabMenuTestIsolation()
         defer { isolation.restore() }
@@ -29,9 +44,14 @@ final class ChatTabRenameMenuTests: XCTestCase {
         import json, sys
         with open(\(String(reflecting: calls.path)), 'a') as out:
             out.write(json.dumps(sys.argv[1:]) + '\\n')
-        if sys.argv[1:4] == ['announce','name','ensure']:
+        args = sys.argv[1:]
+        if args == ['agents','Harbor','--json']:
+            print(json.dumps([{'definitions':[]}]))
+        elif args == ['agents','--templates','--json']:
+            print(json.dumps({'templates':[]}))
+        elif args == ['announce','name','ensure','Harbor','codex','Harbor','--json']:
             print(json.dumps({'schema_version':1,'binding':{'name':'harbor-codex','project':'Harbor','preference_key':'Harbor'}}))
-        elif sys.argv[1:4] == ['announce','name','rename']:
+        elif args == ['announce','name','rename',\(String(reflecting: old ?? "harbor-codex")),'harbor-work']:
             print('renamed')
         else:
             sys.exit(7)
@@ -64,7 +84,10 @@ final class ChatTabRenameMenuTests: XCTestCase {
             XCTAssertEqual(alert.messageText, old.map { "Rename @" + $0 } ?? "Name this tab")
             let field = alert.accessoryView as? NSTextField
             XCTAssertEqual(field?.stringValue, old ?? "")
-            XCTAssertFalse(FileManager.default.fileExists(atPath: calls.path), "opening editor must not mutate names")
+            do {
+                XCTAssertTrue(try self.mutationCalls(self.recordedCalls(calls)).isEmpty,
+                              "opening the editor permits catalog reads but must not mutate names")
+            } catch { XCTFail("Rename fixture journal must decode: \(error)") }
             if old == nil, confirm,
                let directory = ProcessInfo.processInfo.environment["TAB_NAME_RENAME_RENDER_DIR"] {
                 alert.layout()
@@ -94,20 +117,41 @@ final class ChatTabRenameMenuTests: XCTestCase {
         else {
             await fulfillment(of: (confirm ? [shown, completed] : [shown]).compactMap { $0 }, timeout: 8)
         }
+        let actual = try recordedCalls(calls)
+        // Cold catalogs issue this pair; a warm or already in-flight catalog may issue neither.
+        // Neither case may add any other command or duplicate one of these read-only requests.
+        for read in catalogReads {
+            XCTAssertLessThanOrEqual(actual.filter { $0 == read }.count, 1)
+        }
         if confirm && !unavailable {
-            let lines = try String(contentsOf: calls, encoding: .utf8).split(separator: "\n")
-            let actual = try lines.map { try JSONDecoder().decode([String].self, from: Data($0.utf8)) }
             let expected = old == nil
                 ? [["announce", "name", "ensure", "Harbor", "codex", "Harbor", "--json"],
                    ["announce", "name", "rename", "harbor-codex", "harbor-work"]]
                 : [["announce", "name", "rename", old!, "harbor-work"]]
-            XCTAssertEqual(actual, expected)
+            XCTAssertEqual(mutationCalls(actual), expected,
+                           "only the two exact Persona catalog reads may accompany the exact ordered rename argv")
         } else {
-            XCTAssertFalse(FileManager.default.fileExists(atPath: calls.path))
+            XCTAssertEqual(mutationCalls(actual), [], "Cancel or unavailable names never allocate or rename")
         }
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(window.isKeyWindow)
     }
+    func testOnlyTheExactCatalogReadTuplesAreSeparatedFromRenameMutations() {
+        let ensure = ["announce", "name", "ensure", "Harbor", "codex", "Harbor", "--json"]
+        let rename = ["announce", "name", "rename", "harbor-codex", "harbor-work"]
+        let unknown = ["agents", "Harbor", "--json", "--unexpected"]
+        let wrongProject = ["agents", "Elsewhere", "--json"]
+        let warm = [ensure, rename]
+        let cold = [catalogReads[0], ensure, catalogReads[1], rename]
+        XCTAssertEqual(mutationCalls(warm), [ensure, rename])
+        XCTAssertEqual(mutationCalls(cold), [ensure, rename])
+        XCTAssertEqual(mutationCalls([unknown, wrongProject, ensure, rename]),
+                       [unknown, wrongProject, ensure, rename],
+                       "unknown or merely similar argv must remain visible and fail the exact rename contract")
+        XCTAssertEqual(mutationCalls([catalogReads[0], catalogReads[1]]), [],
+                       "a read-only menu refresh cannot be counted as a rename")
+    }
+
     func testUnnamedTabOpensEditorAndSavesChosenName() async throws {
         try await rename(.available([]), confirm: true)
     }
