@@ -79,7 +79,7 @@ final class NeedsYouFilterCountLayoutTests: XCTestCase {
 
     func testAllSegmentsAndIconTargetsFitAt258WithCountedNeedsAndActive() throws {
         _ = NSApplication.shared
-        for count in [1, 12, 128] {
+        for count in [0, 1, 12, 128] {
             let registered = try (0..<count).map { index in
                 let object: [String: String] = ["name": "Count-\(index)", "working_dir": "/fixture/count-\(index)"]
                 return try JSONDecoder().decode(CommandemProject.self,
@@ -95,6 +95,10 @@ final class NeedsYouFilterCountLayoutTests: XCTestCase {
             for scheme in [ColorScheme.light, .dark] {
                 let theme = scheme == .light ? "light" : "dark"
                 var frames: [String: CGRect] = [:]
+                var captions: [(String, String, CGRect)] = []
+                let previousCaptionSink = SidebarFilterProbe.captionSink
+                SidebarFilterProbe.captionSink = { if captions.count < 4096 { captions.append(($0, $1, $2)) } }
+                defer { SidebarFilterProbe.captionSink = previousCaptionSink }
                 let previousSink = SidebarFilterProbe.sink
                 SidebarFilterProbe.sink = { frames[$0] = $1 }
                 defer { SidebarFilterProbe.sink = previousSink }
@@ -103,9 +107,9 @@ final class NeedsYouFilterCountLayoutTests: XCTestCase {
                     SidebarFilterHeader(selection: Binding(get: { selection.value }, set: { selection.value = $0 }), options: [
                         SidebarFilterOption(value: 0, label: "All", id: "count.all"),
                         SidebarFilterOption(value: 1, label: projection.filterLabel, id: "count.needs",
-                                            shortLabel: projection.shortFilterLabel),
+                                            shortLabel: projection.shortFilterLabel, compactLabel: "Needs you \(count)"),
                         SidebarFilterOption(value: 2, label: "Active (\(count))", id: "count.active",
-                                            shortLabel: "Active \(count)"),
+                                            shortLabel: "Active \(count)", compactLabel: "Active \(count)"),
                     ]) {
                         Button {} label: { Image(systemName: "rectangle.3.group") }
                             .sidebarIconHit()
@@ -158,6 +162,17 @@ final class NeedsYouFilterCountLayoutTests: XCTestCase {
                         try press(segment)
                         XCTAssertEqual(selection.value, index, "actual selected native button delivered its own action: \(tag)")
                         host.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+                        if index == 1 {
+                            let selected = try nativeFilter(host).filter { identifier($0) == "count.needs" && role($0) == .button }
+                            guard selected.count == 1, let actual = selected.first else {
+                                XCTFail("INSTRUMENT_INVALID: exactly one selected counted Needs segment required")
+                                throw NativeAdmission.unavailable
+                            }
+                            let caption = try selectedCaption(id: "count.needs", node: actual, window: window, receipts: captions)
+                            XCTAssertTrue([projection.filterLabel, "Needs you \(count)"].contains(caption),
+                                "At258pt retain full Needs you plus count; never accept abbreviated \(caption)")
+                            print("NEEDS_FULL_LABEL width=258 count=\(count) theme=\(theme) actual_caption=\(caption)")
+                        }
                     }
                 }
                 print("NEEDS_FILTER_NATIVE_SEGMENTS count=\(count) theme=\(theme) requested_actions=1,2,0")
@@ -237,4 +252,94 @@ final class NeedsYouFilterCountLayoutTests: XCTestCase {
             }
         }
     }
+    /// A retained fitting candidate is not a publication witness: match ONLY the
+    /// actual native button's window frame, and refuse ambiguous text receipts.
+    private func selectedCaption(id: String, node: AnyObject, window: NSWindow,
+                                 receipts: [(String, String, CGRect)]) throws -> String {
+        let frame = window.convertFromScreen(nativeFrame(node))
+        let matching = receipts.filter { value in
+            value.0 == id && abs(value.2.minX - frame.minX) <= 0.5
+                && abs(value.2.minY - frame.minY) <= 0.5
+                && abs(value.2.width - frame.width) <= 0.5 && abs(value.2.height - frame.height) <= 0.5
+        }
+        let labels = Set(matching.map { $0.1 })
+        guard labels.count == 1, let label = labels.first else {
+            XCTFail("INSTRUMENT_INVALID: selected native caption receipt absent/ambiguous id=\(id) frame=\(frame) labels=\(labels)")
+            throw NativeAdmission.unavailable
+        }
+        return label
+    }
+
+    func testNarrowTierMayAbbreviateNeedsOnlyWhenTheFullWordsDoNotFit() throws {
+        _ = NSApplication.shared
+        let labels = ["All", "Needs you 128", "Active 128"], short = ["All", "Needs 128", "Active 128"]
+        func required(_ texts: [String], padding: CGFloat) -> CGFloat {
+            // Measure the REAL isolated renderer's ideal width, including native
+            // Button/SwiftUI layout; NSFont glyph sums omit that intrinsic cost.
+            let previousFrames = SidebarFilterProbe.sink, previousCaptions = SidebarFilterProbe.captionSink
+            SidebarFilterProbe.sink = nil; SidebarFilterProbe.captionSink = nil
+            defer { SidebarFilterProbe.sink = previousFrames; SidebarFilterProbe.captionSink = previousCaptions }
+            let options = texts.enumerated().map {
+                SidebarFilterOption(value: $0.offset, label: $0.element, id: "measure.\($0.offset)")
+            }
+            let measurement = NSHostingView(rootView:
+                CompactSegmentedFilter(selection: Binding.constant(1), options: options, padding: padding, short: false)
+                    .buttonStyle(.borderless).font(.body).fixedSize())
+            return measurement.fittingSize.width
+        }
+        let full = required(labels, padding: 2), abbreviated = required(short, padding: 4)
+        let chrome = 2 * SidebarFilterMetrics.inset + SidebarFilterMetrics.filterGap
+            + 2 * SidebarFilterMetrics.iconHit + SidebarFilterMetrics.iconGap
+        let width = chrome + (full + abbreviated) / 2
+        guard full > abbreviated + 1, width < 258 else {
+            XCTFail("INSTRUMENT_INVALID: renderer widths do not admit a discriminating narrow full/short interval")
+            throw NativeAdmission.unavailable
+        }
+        for scheme in [ColorScheme.light, .dark] {
+            var captions: [(String, String, CGRect)] = [], frames: [String: CGRect] = [:]
+            let oldCaption = SidebarFilterProbe.captionSink, oldFrames = SidebarFilterProbe.sink
+            SidebarFilterProbe.captionSink = { if captions.count < 4096 { captions.append(($0, $1, $2)) } }
+            SidebarFilterProbe.sink = { frames[$0] = $1 }
+            defer { SidebarFilterProbe.captionSink = oldCaption; SidebarFilterProbe.sink = oldFrames }
+            let selection = Selection(); selection.value = 1
+            let host = NSHostingView(rootView: AnyView(
+                SidebarFilterHeader(selection: Binding(get: { selection.value }, set: { selection.value = $0 }), options: [
+                    SidebarFilterOption(value: 0, label: "All", id: "short.all"),
+                    SidebarFilterOption(value: 1, label: "Needs you (128)", id: "short.needs", shortLabel: "Needs 128", compactLabel: "Needs you 128"),
+                    SidebarFilterOption(value: 2, label: "Active (128)", id: "short.active", shortLabel: "Active 128", compactLabel: "Active 128"),
+                ]) {
+                    Button {} label: { Image(systemName: "rectangle.3.group") }.sidebarIconHit()
+                    Menu { Button("Browse files") {} } label: { Image(systemName: "slider.horizontal.3") }
+                        .menuStyle(.borderlessButton).fixedSize().sidebarIconHit()
+                }
+                .buttonStyle(.borderless).font(.body).frame(width: width)
+                .environment(\.colorScheme, scheme).environment(\.accessibilityEnabled, true)
+                .background(Color(nsColor: .windowBackgroundColor))))
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: width, height: 80), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false; window.animationBehavior = .none
+            window.appearance = NSAppearance(named: scheme == .light ? .aqua : .darkAqua); host.appearance = window.appearance
+            host.frame = NSRect(x: 0, y: 0, width: width, height: 80); window.contentView = host; window.orderFront(nil)
+            defer { host.rootView = AnyView(EmptyView()); window.orderOut(nil); window.contentView = nil; window.close() }
+            host.layoutSubtreeIfNeeded(); window.displayIfNeeded()
+            let nodes = try nativeFilter(host)
+            let selected = nodes.filter { identifier($0) == "short.needs" && role($0) == .button }
+            guard selected.count == 1, let needs = selected.first else {
+                XCTFail("INSTRUMENT_INVALID: narrow opposite must reach an actual segmented Needs button")
+                throw NativeAdmission.unavailable
+            }
+            XCTAssertEqual(try selectedCaption(id: "short.needs", node: needs, window: window, receipts: captions), "Needs 128")
+            let physical = window.convertToScreen(host.convert(host.bounds, to: nil))
+            for id in ["short.all", "short.needs", "short.active"] {
+                let matches = nodes.filter { identifier($0) == id && role($0) == .button }
+                XCTAssertEqual(matches.count, 1)
+                if let node = matches.first { XCTAssertTrue(physical.insetBy(dx: -0.5, dy: -0.5).contains(nativeFrame(node))) }
+            }
+            let trailing = frames["trailing"] ?? .zero
+            XCTAssertEqual(trailing.width, 2 * SidebarFilterMetrics.iconHit + SidebarFilterMetrics.iconGap, accuracy: 0.5)
+            XCTAssertLessThanOrEqual(trailing.maxX, width - SidebarFilterMetrics.inset + 0.5)
+            XCTAssertEqual(selection.value, 1)
+            print("NEEDS_SHORT_LABEL width=\(width) full_required=\(full) short_required=\(abbreviated) actual_caption=Needs128")
+        }
+    }
+
 }
