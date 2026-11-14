@@ -101,8 +101,9 @@ type Result struct {
 	Caveats []string
 }
 
-// wrapCapture is the confinement step, a variable so a test can run the
-// unconfined control arm (and prove the suite goes red without confinement).
+// wrapCapture retains the broad-read/no-child layer for direct kernel controls.
+// Production Capture uses its typed narrow scope, unless SetWrapForTest sets
+// the explicit full replacement below. No function identity comparison is used.
 var wrapCapture = func(name string, args []string, scratch string, deny []string) (string, []string, bool) {
 	return sandbox.WrapCaptureNoChildrenDenying(name, args, scratch, deny...)
 }
@@ -110,14 +111,17 @@ var wrapCapture = func(name string, args []string, scratch string, deny []string
 // WrapFunc is the shape of the confinement step.
 type WrapFunc = func(name string, args []string, scratch string, deny []string) (string, []string, bool)
 
+// Nil in production. Scoped captures snapshot this explicit test override once.
+var captureWrapOverrideForTest WrapFunc
+
 // SetWrapForTest replaces the confinement wrapper and returns the restore
 // function. It exists so a test in another package can run the control arm of a
 // confinement gate (the same hostile tree, unconfined) through the real caller;
 // production code never calls it.
 func SetWrapForTest(f WrapFunc) (restore func()) {
-	old := wrapCapture
-	wrapCapture = f
-	return func() { wrapCapture = old }
+	old, oldOverride := wrapCapture, captureWrapOverrideForTest
+	wrapCapture, captureWrapOverrideForTest = f, f
+	return func() { wrapCapture, captureWrapOverrideForTest = old, oldOverride }
 }
 
 // testHookBeforeCAS lets a test move the branch between the read and the swap.
@@ -321,14 +325,21 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	if err := checkPlacement(in, deny); err != nil {
 		return res, err
 	}
+	// Carry one immutable trusted read tuple through every actual cg launch.
+	// Default scope formatting is narrow; only an explicit test replacement
+	// can remove that kernel boundary.
+	readScope, err := newCaptureReadScope(in, bin, S, O, nil, deny)
+	if err != nil {
+		return res, err
+	}
 
 	var lastStderr string // stderr of the most recent step, also when it succeeded
 	curEnv := env
 	cg := func(stdin io.Reader, stdout io.Writer, args ...string) (string, error) {
 		full := append([]string{"-C", in.TreeDir}, args...)
-		name, wrapped, ok := wrapCapture(bin, full, S, deny)
-		if !ok {
-			return "", ErrCannotConfine
+		name, wrapped, wrapErr := readScope.wrapCommand(full)
+		if wrapErr != nil {
+			return "", wrapErr
 		}
 		stepCtx, cancel := context.WithTimeout(ctx, in.StepTimeout)
 		defer cancel()
@@ -363,6 +374,9 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 		// hide its failed child request behind an in-process fallback. Such
 		// availability exceptions require separate proof, not a silent retry.
 		if refusal := captureProcessRefusal(args[0], lastStderr, err != nil); refusal != nil {
+			return errb.String(), refusal
+		}
+		if refusal := captureReadResourceRefusal(args[0], lastStderr); refusal != nil {
 			return errb.String(), refusal
 		}
 		if err != nil {
@@ -409,9 +423,9 @@ func confinedCapture(ctx context.Context, tg *trusted, in Input, S, O string) (r
 	// --unmerged: stages 1-3 make a plain refresh exit 1; that is not a read failure.
 	if _, rerr := cg(nil, nil, "update-index", "-q", "--unmerged", "--refresh"); rerr != nil {
 		if errors.Is(rerr, ErrInvalidCapture) {
-			return res, rerr // timeout or named no-child/filter refusal
+			return res, rerr // timeout or named confinement refusal
 		}
-		return res, fmt.Errorf("%w: git cannot read the run worktree's index (%s), so the capture is refused and the worktree kept; your own git add -A would fail there too", ErrInvalidCapture, shortMsg(rerr.Error(), 240))
+		return res, fmt.Errorf("%w: git cannot read the run worktree's index (%s), so the capture is refused and the worktree kept", ErrInvalidCapture, shortMsg(rerr.Error(), 240))
 	}
 	_, aerr := cg(nil, nil, "add", "-A", "--ignore-errors")
 	addErr := lastStderr
@@ -608,7 +622,7 @@ func confinedEnv(S, treeDir, gitdir string) []string {
 		"HOME=" + filepath.Join(S, "home"),
 		"TMPDIR=" + filepath.Join(S, "tmp"),
 		"GIT_DIR=" + gitdir, "GIT_WORK_TREE=" + treeDir, "GIT_INDEX_FILE=" + filepath.Join(S, "index"),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0",
 		"GIT_AUTHOR_NAME=capture", "GIT_AUTHOR_EMAIL=capture@localhost",
 		"GIT_COMMITTER_NAME=capture", "GIT_COMMITTER_EMAIL=capture@localhost",
 		"GIT_CONFIG_COUNT=3",
@@ -639,9 +653,9 @@ func cleanPATH() string {
 }
 
 // credentialPaths are locations the confined step must not read. This is a
-// DENY LIST, not a read allowlist: any path not named here stays readable to
-// the confined Git process. Denying child creation does not close that separate
-// read-authority scope. Run branches still require review before pushing.
+// defense deny list within the separate positive capture read scope. Absence
+// from this list never grants read access. Child creation and file reads are
+// separate kernel boundaries. Run branches still require review before pushing.
 func credentialPaths() []string {
 	home, err := os.UserHomeDir()
 	if err != nil {

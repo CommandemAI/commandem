@@ -24,24 +24,29 @@ import (
 // without a watcher, timing decision, extra child write grant or product hook.
 func denyChildrenCaptureMarker(t *testing.T, f *fx, permissive bool) (Result, error, string) {
 	t.Helper()
-	previous := wrapCapture
+	previousObserver := captureReadObserverForTest
 	var marker *os.File
 	var phases []string
-	restore := SetWrapForTest(func(name string, args []string, scratch string, deny []string) (string, []string, bool) {
+	captureReadObserverForTest = func(inputs captureReadInputs, args []string) {
+		if previousObserver != nil {
+			previousObserver(inputs.clone(), append([]string(nil), args...))
+		}
 		phases = append(phases, strings.Join(args, " "))
 		if marker == nil {
 			var err error
-			marker, err = os.OpenFile(filepath.Join(scratch, "deny-child-marker"), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
+			marker, err = os.OpenFile(filepath.Join(inputs.scratch, "deny-child-marker"), os.O_RDWR|os.O_CREATE|os.O_EXCL, 0600)
 			if err != nil {
 				t.Fatalf("INSTRUMENT_INVALID: open marker: %v", err)
 			}
 		}
-		if permissive {
+	}
+	defer func() { captureReadObserverForTest = previousObserver }()
+	if permissive {
+		restore := SetWrapForTest(func(name string, args []string, scratch string, deny []string) (string, []string, bool) {
 			return sandbox.WrapCaptureDenying(name, args, scratch, deny...)
-		}
-		return previous(name, args, scratch, deny)
-	})
-	defer restore()
+		})
+		defer restore()
+	}
 	f.in.StepTimeout, f.in.Timeout = 10*time.Second, 45*time.Second
 	res, err := Capture(context.Background(), f.in)
 	t.Logf("CAPTURE_PHASE_RECEIPT permissive=%v commands=%q", permissive, phases)

@@ -101,14 +101,28 @@ func denyChildrenIsolate(t *testing.T) {
 	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
 }
 
-func denyChildrenNativeFixture(t *testing.T) string {
+func denyChildrenNativeFixture(t *testing.T, alternateTarget ...string) string {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	source, binary := filepath.Join(dir, "process-fixture.c"), filepath.Join(dir, "process-fixture")
-	if err := os.WriteFile(source, []byte(denyChildrenNativeSource), 0600); err != nil {
+	fixtureSource := denyChildrenNativeSource
+	if len(alternateTarget) > 1 {
+		t.Fatal("INSTRUMENT_INVALID: at most one alternate fixture target is allowed")
+	}
+	if len(alternateTarget) == 1 {
+		if !filepath.IsAbs(alternateTarget[0]) {
+			t.Fatal("INSTRUMENT_INVALID: alternate fixture target must be absolute")
+		}
+		// Fixture input only: no sandbox permission or production override.
+		if strings.Count(fixtureSource, `"/usr/bin/printf"`) != 1 {
+			t.Fatal("INSTRUMENT_INVALID: alternate fixture source target is ambiguous")
+		}
+		fixtureSource = strings.Replace(fixtureSource, `"/usr/bin/printf"`, fmt.Sprintf("%q", alternateTarget[0]), 1)
+	}
+	if err := os.WriteFile(source, []byte(fixtureSource), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -116,7 +130,14 @@ func denyChildrenNativeFixture(t *testing.T) string {
 	// A native fixture is necessary: refusing /bin/sh does not demonstrate that
 	// fork or posix_spawn into the exact allowed executable is denied.
 	cmd := exec.CommandContext(ctx, "/usr/bin/clang", "-std=c11", "-Wall", "-Wextra", "-Wno-deprecated-declarations", source, "-o", binary)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = time.Second
+	out, err := cmd.CombinedOutput()
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	if err != nil {
 		t.Fatalf("INSTRUMENT_INVALID: native fixture compilation: %v\n%s", err, out)
 	}
 	return binary

@@ -51,11 +51,10 @@ func auditHostile(t *testing.T, script string) (*fx, string) {
 // withoutConfinement runs fn with the capture profile replaced by a no-op, the
 // control arm that proves a fixture really executes.
 func withoutConfinement(fn func()) {
-	old := wrapCapture
-	wrapCapture = func(name string, args []string, _ string, _ []string) (string, []string, bool) {
+	restore := SetWrapForTest(func(name string, args []string, _ string, _ []string) (string, []string, bool) {
 		return name, args, true
-	}
-	defer func() { wrapCapture = old }()
+	})
+	defer restore()
 	fn()
 }
 
