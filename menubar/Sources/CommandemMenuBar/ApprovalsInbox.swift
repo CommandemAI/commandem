@@ -182,16 +182,22 @@ private struct ApprovalCard: View {
         model.flash("\(action) \(item.tool) in \(item.project)")
     }
 
-    // always records a standing always-allow at the chosen scope and clears
-    // the card (it also allows the pending call). The Go gate discloses a
-    // floor grant as a guardrail lift.
+    // A successful CLI request can acknowledge delivery only. Keep the row
+    // until the authoritative approvals stream reconciles its actual outcome.
     private func always(_ scope: String, _ pattern: String) {
-        CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
-                                            id: item.id, scope: scope, pattern: pattern,
-                                            source: "approval_inbox")
-        model.pendingApprovals.removeAll { $0.id == item.id }
         let where_ = scope == "session" ? "this session" : (scope == "project" ? item.project : "all projects")
-        model.flash("Always allowing \(item.tool) (\(where_))")
+        model.flash("Requested approval for \(item.tool) (\(where_))")
+        Task {
+            let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                CommandemDispatch.approveToolAlwaysArgs(id: item.id, scope: scope,
+                    pattern: pattern, source: "approval_inbox"))
+            if result.ok {
+                model.flash("Approval request accepted")
+            } else {
+                let reason = result.combined.isEmpty ? "commandem exited \(result.exitCode)" : result.combined
+                model.flash("Approval request failed: \(reason)")
+            }
+        }
     }
 }
 
