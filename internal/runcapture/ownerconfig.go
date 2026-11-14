@@ -69,6 +69,9 @@ func readRegular(path string) ([]byte, bool) {
 }
 
 func writeOwnerConfig(ctx context.Context, tg *trusted, in Input, gitdir, runGitDir string) (*ownerConfig, error) {
+	if err := captureCheckSystemAttributes(ctx, tg); err != nil {
+		return nil, err
+	}
 	oc := &ownerConfig{drivers: map[string]bool{}}
 	cfgPath := filepath.Join(gitdir, "config")
 	list, err := tg.run(ctx, nil, "config", "--list", "-z")
@@ -784,6 +787,12 @@ var captureProcessDeniedRE = regexp.MustCompile(`(?m)^(?:error|fatal): cannot (?
 var captureCleanFilterFailedRE = regexp.MustCompile(`(?m)^(?:error|fatal): [^\r\n]*clean filter '([A-Za-z0-9_.+-]+)' failed\r?$`)
 var captureHelperNameRE = regexp.MustCompile(`^[A-Za-z0-9_./+-]+$`)
 
+// The read wall can stop Git's helper lookup before fork is attempted.
+// This paired diagnostic proves a required submodule status helper, not a
+// permission errno or a successful child. Do not classify arbitrary ENOENT.
+var captureStatusLookupFailedRE = regexp.MustCompile(`(?m)^error: cannot run status: No such file or directory\r?$`)
+var captureSubmoduleStatusFailedRE = regexp.MustCompile(`(?m)^fatal: Could not run 'git status --porcelain=2' in submodule .+\r?$`)
+
 // captureProcessRefusal runs at the common confined-command seam, before
 // refresh/add can replace the reason or continue with a partial index. A filter
 // name is used only when Git reports it. All carried drivers stay required;
@@ -791,7 +800,9 @@ var captureHelperNameRE = regexp.MustCompile(`^[A-Za-z0-9_./+-]+$`)
 func captureProcessRefusal(phase, stderr string, failed bool) error {
 	denied := captureProcessDeniedRE.FindStringSubmatch(stderr)
 	filter := captureCleanFilterFailedRE.FindStringSubmatch(stderr)
-	if denied == nil {
+	statusLookup := (phase == "add" || phase == "diff-files") &&
+		captureStatusLookupFailedRE.MatchString(stderr) && captureSubmoduleStatusFailedRE.MatchString(stderr)
+	if denied == nil && !statusLookup {
 		if failed && filter != nil {
 			// This proves the required filter failed, not that a particular
 			// process primitive was denied. Preserve that distinction.
@@ -802,6 +813,8 @@ func captureProcessRefusal(phase, stderr string, failed bool) error {
 	requirement := "another process or executable"
 	if filter != nil {
 		requirement = fmt.Sprintf("the clean filter %q to start another process", filter[1])
+	} else if statusLookup {
+		requirement = `the helper "status"`
 	} else if captureHelperNameRE.MatchString(strings.Trim(denied[1], "'")) {
 		// Do not echo configured shell commands or their arguments: they
 		// may contain secrets. A single program name/path is sufficient.

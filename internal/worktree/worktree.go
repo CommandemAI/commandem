@@ -92,6 +92,21 @@ type pins struct {
 // Base is the immutable commit from which this isolated branch was created.
 func (w *Worktree) Base() string { return w.base }
 
+// newRunDirectory resolves the trusted temporary parent before a new run root
+// exists. The fresh canonical child is passed to Git and recorded before any
+// agent runs; an existing or post-run R is never re-resolved into new authority.
+func newRunDirectory() (string, error) {
+	parent, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return "", fmt.Errorf("resolve worktree temporary parent: %w", err)
+	}
+	parent, err = filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", fmt.Errorf("resolve worktree temporary parent: %w", err)
+	}
+	return os.MkdirTemp(parent, "polaris-wt-")
+}
+
 // Create makes a worktree on a new branch off the repo's current HEAD. repoDir
 // must be inside a git work tree with at least one commit. label seeds the
 // branch name (sanitized); uniq disambiguates concurrent runs.
@@ -109,7 +124,7 @@ func Create(repoDir, label, uniq string) (*Worktree, error) {
 	// fail before doing work. Create runs before the single-flight lock, so it
 	// can't rely on serialization. (Audit L1.)
 	branch := "polaris/" + sanitize(label) + "-" + sanitize(uniq) + "-" + randSuffix() + RunBranchLeaf
-	dir, err := os.MkdirTemp("", "polaris-wt-")
+	dir, err := newRunDirectory()
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +154,7 @@ func CreateAt(repoDir, label, uniq, commit string) (*Worktree, error) {
 	}
 	resolved = strings.TrimSpace(resolved)
 	branch := "polaris/" + sanitize(label) + "-" + sanitize(uniq) + "-" + randSuffix() + RunBranchLeaf
-	dir, err := os.MkdirTemp("", "polaris-wt-")
+	dir, err := newRunDirectory()
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +195,7 @@ func ResumeAt(repoDir, branch, wantTip string, wantAnchor ...runcapture.Anchor) 
 	if err != nil {
 		return nil, fmt.Errorf("worktree branch has no merge base: %w", err)
 	}
-	dir, err := os.MkdirTemp("", "polaris-wt-")
+	dir, err := newRunDirectory()
 	if err != nil {
 		return nil, err
 	}
