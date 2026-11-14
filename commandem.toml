@@ -27790,4 +27790,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Mechanism: LoadDotenv applies weak support-dir values before preferences, so a planted canonical local URL can outrank the saved URL; a legacy twin can survive for later aliasing. The same weak source could set traffic/egress/display-mask controls. Actual RED observed all seven source spellings and both saved-URL outcomes, with all fifteen stronger-source/ordinary-data positives healthy. Adding the four canonical refusals reuses existing generated aliases and source restoration, preserving owner/cwd values and suppressing the new weak-source authority. Diagnostic identifies key/source without its value or a nonexistent settings field. This finite source gate is independent of the still-unimplemented comprehensive consumer inventory."
     at = "2026-11-14T05:25:11Z"
+[[mission]]
+  id = "m-9f3f5527"
+  title = "Repository policy cannot grant itself execution authority"
+  status = "now"
+  note = "Pure-policy foundation qualified privately: unapproved repository Allow and unsafe_allow cannot widen, Ask/Deny intersect the owner baseline, and explicit repository denies retain provenance over the default floor. Actual original controls failed four authority cases and seven intersection cases; separate floor-provenance and real shared-grant controls were RED before matching GREEN. Policy package: 26 methods and 16 subcases pass. Adjacent agents: 25 methods and 16 subcases pass, no skips; the historical floor-shadowing assertion was updated with coordinator approval, preserving its default-floor-only opposite and all corpus/adapter/threshold assertions. Full Go build and scoped vet pass; independent source review GO for foundation only. Live gate raw-Allow shortcut, local fallback, proposal display and owner admission/persistence remain OPEN. No agents production edit, provider, land, push or App action."
+  issue = 0
+
 # <<< commandem roadmap <<<

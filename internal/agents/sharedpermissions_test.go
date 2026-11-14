@@ -116,19 +116,23 @@ func TestExplicitProjectDenyBeatsSharedGrant(t *testing.T) {
 	}
 }
 
-func TestExistingProjectRuleSharedWithoutCompoundExpansion(t *testing.T) {
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte("[policy]\nallow = [\"go test\"]\n"), 0600); err != nil {
+// Configured authority outside the repository remains useful across providers;
+// a repository declaration alone is not evidence of that owner decision.
+func TestExistingOwnerRuleSharedWithoutCompoundExpansion(t *testing.T) {
+	root := repositoryPolicyAuthorityFixture(t, `allow = ["go test"]`, "")
+	a, err := policy.GrantCommand(root, root, "go test ./...")
+	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := policy.GrantCommand(root, root, "go test ./...")
 	if !legacySharedCommandAllowed(root, a) {
-		t.Fatal("existing project allow was lost")
+		t.Fatal("outside-repository owner allow was lost")
 	}
-	a, _ = policy.GrantCommand(root, root, "go test ./...; git push")
+	a, err = policy.GrantCommand(root, root, "go test ./...; git push")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if legacySharedCommandAllowed(root, a) {
-		t.Fatal("legacy rule swallowed a compound command")
+		t.Fatal("owner prefix rule swallowed a compound command")
 	}
 }
 

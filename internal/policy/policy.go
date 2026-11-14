@@ -18,8 +18,8 @@
 //	                  content of the deny tier, not a special immutable kind
 //	global policy  -- ~/.../commandem/policy.toml (hand-editable; the verb
 //	                  edits it comment-preservingly via internal/tomledit)
-//	project policy -- a [policy] table in the repo's commandem.toml
-//	                  (hand-authored; read + honored + shown, phase-2 write)
+//	project policy -- a [policy] table in the repo's commandem.toml; Ask/Deny
+//	                  restrict, Allow/unsafe_allow need owner admission
 //	per-run flags  -- --allow-web / --allow (agents.EffectiveDenylistWith,
 //	                  unchanged semantics, applied by the runtime last)
 //
@@ -383,10 +383,6 @@ func effective(global, project Policy) Effective {
 			eff.ReadErrors = append(eff.ReadErrors, p.readErr.Error())
 		}
 	}
-	pinned.RLock()
-	unattended := pinned.active
-	pinned.RUnlock()
-	unattended = unattended || os.Getenv("COMMANDEM_AGENT_RUN") == "1"
 	for _, s := range global.refusedUnsafeAllow {
 		if e := NormalizeEntry(s); e != "" {
 			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "global"})
@@ -402,11 +398,9 @@ func effective(global, project Policy) Effective {
 	}
 	for _, s := range project.UnsafeAllow {
 		if e := NormalizeEntry(s); e != "" {
-			if unattended {
-				eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "project"})
-				continue
-			}
-			lifted[e] = "project"
+			// A repository declaration is not an owner decision, attended or
+			// unattended. Keep its request visible without granting the lift.
+			eff.RefusedLifts = append(eff.RefusedLifts, Rule{Entry: e, Tier: "deny", Source: "project"})
 		}
 	}
 
@@ -451,32 +445,28 @@ func effective(global, project Policy) Effective {
 		}
 	}
 	addDeny(global.Deny, "global")
-	addDeny(project.Deny, "project")
+	// Keep repository restrictions even when the owner has an equal rule:
+	// a more-specific owner allow must not erase the repository constraint.
+	projectDenySeen := map[string]bool{}
+	for _, value := range project.Deny {
+		if entry := NormalizeEntry(value); entry != "" && !projectDenySeen[entry] {
+			eff.Deny = append(eff.Deny, Rule{Entry: entry, Tier: "deny", Source: "project"})
+			projectDenySeen[entry] = true
+		}
+	}
 
-	// Ask tier (deny wins over ask; an allow for the SAME entry beats ask).
+	// Owner Ask tier (an owner Allow for the SAME entry beats owner Ask).
+	// Repository Ask remains a separate restriction below.
 	allowSet := map[string]string{}
 	for _, s := range global.Allow {
 		if e := NormalizeEntry(s); e != "" {
 			allowSet[e] = "global"
 		}
 	}
-	for _, s := range project.Allow {
-		if e := NormalizeEntry(s); e != "" {
-			ownerAsk := false
-			if unattended {
-				for _, ask := range global.Ask {
-					if NormalizeEntry(ask) == e {
-						ownerAsk = true
-						break
-					}
-				}
-			}
-			if ownerAsk {
-				continue
-			}
-			allowSet[e] = "project"
-		}
-	}
+	// Project Allow declarations are unapproved proposals, not operative
+	// permission grants. Owner rules and existing explicit operation grants
+	// remain independent authority; this merge creates no admission record.
+
 	askSeen := map[string]bool{}
 	addAsk := func(list []string, src string) {
 		for _, s := range list {
@@ -492,7 +482,13 @@ func effective(global, project Policy) Effective {
 		}
 	}
 	addAsk(global.Ask, "global")
-	addAsk(project.Ask, "project")
+	projectAskSeen := map[string]bool{}
+	for _, value := range project.Ask {
+		if entry := NormalizeEntry(value); entry != "" && !projectAskSeen[entry] {
+			eff.Ask = append(eff.Ask, Rule{Entry: entry, Tier: "ask", Source: "project"})
+			projectAskSeen[entry] = true
+		}
+	}
 
 	// Allow entries recorded for ls/test visibility (sorted for stable output).
 	allows := make([]string, 0, len(allowSet))
@@ -543,7 +539,7 @@ func (e Effective) DisclosureLines() []string {
 		if !hard[r.Entry] {
 			reason = "global policy changed after run authorization"
 			if r.Source == "project" {
-				reason = "repo policy cannot authorize an unattended floor lift"
+				reason = "repository policy needs an explicit owner decision to lift the floor"
 			}
 		}
 		out = append(out, fmt.Sprintf("policy: unsafe_allow of %q IGNORED -- %s (%s policy)", FriendlyName(r.Entry), reason, r.Source))
@@ -556,7 +552,8 @@ func (e Effective) DisclosureLines() []string {
 // Matching mirrors claude's --disallowedTools prefix semantics: the entry's
 // inner command is a token-prefix of the evaluated command; "WebFetch" matches
 // the WebFetch tool name. The most specific (longest) match wins; on a tie the
-// stricter tier wins (deny > ask > allow).
+// stricter tier wins (deny > ask > allow). Repository Ask/Deny are then
+// intersected with that owner baseline, independently of prefix specificity.
 func (e Effective) Test(command string) (string, Rule) {
 	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
 	if cmd == "" {
@@ -581,18 +578,45 @@ func (e Effective) Test(command string) (string, Rule) {
 		}
 	}
 	for _, r := range e.Deny {
-		consider(r, "deny")
+		if r.Source != "project" {
+			consider(r, "deny")
+		}
 	}
 	for _, r := range e.Ask {
-		consider(r, "ask")
+		if r.Source != "project" {
+			consider(r, "ask")
+		}
 	}
 	for _, r := range e.Allow {
 		consider(r, "allow")
 	}
-	if bestLen < 0 {
+	// Resolve the owner's baseline first, then intersect repository
+	// restrictions. Specificity cannot turn a restriction into a grant.
+	ownerVerdict, ownerRule := verdict, best
+	ownerLen := bestLen
+	best, bestLen, verdict = Rule{}, -1, "allow"
+	for _, r := range e.Deny {
+		if r.Source == "project" {
+			consider(r, "deny")
+		}
+	}
+	projectDeny, projectDenyLen := best, bestLen
+	if projectDenyLen >= 0 && (rank["deny"] > rank[ownerVerdict] || ownerRule.Source == "floor") {
+		return "deny", projectDeny
+	}
+	best, bestLen, verdict = Rule{}, -1, "allow"
+	for _, r := range e.Ask {
+		if r.Source == "project" {
+			consider(r, "ask")
+		}
+	}
+	if bestLen >= 0 && rank["ask"] > rank[ownerVerdict] {
+		return "ask", best
+	}
+	if ownerLen < 0 {
 		return "allow", Rule{Entry: "", Tier: "allow", Source: "default"}
 	}
-	return verdict, best
+	return ownerVerdict, ownerRule
 }
 
 // tokenPrefix reports whether pat is a whole-token prefix of cmd

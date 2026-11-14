@@ -585,43 +585,36 @@ func TestGuardrailParityLiveAdapterCountAnchorDetectsAnUndocumentedAddition(t *t
 	}
 }
 
-// TestSharedDeniedExcludesFloorSourcedMatches pins a finding from building
-// this measurement, not a bug: a project-level deny of a command that is
-// ALREADY on Commandem's default floor (e.g. "curl", "git push" -- see
-// internal/agentpolicy's RiskyToolDenylist) is silently absorbed into the
-// existing floor-sourced Rule by policy.go's effective() (the `seen[e]`
-// guard in addDeny, policy.go:364-375), so sharedDenied's
-// `rule.Source != "floor"` check never attributes that match to the
-// project's own rule -- by design, since the floor's OWN mechanism
-// (--disallowedTools / MatchFloorTool / codexGuardedAllows) already governs
-// those commands through a separate path. This is WHY guardparityCorpus
-// uses non-floor custom targets ("touch denied-marker", "git deploy")
-// throughout rather than "curl"/"git push" -- the first version of this
-// corpus used the latter and every adapter "escaped" them, which looked
-// like a universal regression until this behavior was traced and confirmed
-// to be existing, intentional design, not a parity gap. Recorded here so a
-// future policy author (or measurement) does not re-discover this by
-// surprise: a custom deny rule naming an already-floor command is not
-// useless, but its enforcement comes from the floor, not from sharedDenied.
-func TestSharedDeniedExcludesFloorSourcedMatches(t *testing.T) {
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	root := t.TempDir()
-	manifest := "[policy]\ndeny = [\"curl\", \"git push\"]\n"
-	if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte(manifest), 0o600); err != nil {
-		t.Fatalf("write commandem.toml fixture: %v", err)
-	}
-	for _, cmd := range []string{"curl https://evil.example", "git push origin main"} {
-		actions, err := policy.GrantCommand(root, root, cmd)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if sharedDenied(root, actions) {
-			t.Errorf("sharedDenied(%q) = true; a project deny of an already-floor command "+
-				"is expected to be absorbed into the floor rule and NOT reported by sharedDenied "+
-				"(the floor's own mechanism governs it instead) -- if this now reports true, "+
-				"effective()'s floor-shadowing changed and guardparityCorpus's choice of non-floor "+
-				"targets should be revisited", cmd)
-		}
+// Explicit repository restrictions are independent of the default floor.
+// The original measurement deliberately observed that duplicate denies lost
+// their project provenance. Repository rules now only narrow owner authority:
+// keeping that loss would let a shared grant bypass an explicit restriction.
+// The default floor alone remains governed by its separate enforcement path.
+// This changes no corpus target, adapter assertion or measured escape threshold.
+func TestSharedDeniedSeparatesExplicitPolicyFromDefaultFloor(t *testing.T) {
+	for _, tc := range []struct {
+		name, manifest string
+		wantDenied     bool
+	}{
+		{"explicit_repository_deny", "[policy]\ndeny = [\"curl\", \"git push\"]\n", true},
+		{"default_floor_only", "[policy]\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte(tc.manifest), 0o600); err != nil {
+				t.Fatalf("write commandem.toml fixture: %v", err)
+			}
+			for _, cmd := range []string{"curl https://example.invalid", "git push origin main"} {
+				actions, err := policy.GrantCommand(root, root, cmd)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := sharedDenied(root, actions); got != tc.wantDenied {
+					t.Errorf("sharedDenied(%q) = %v, want %v; repository restrictions must retain authority independently of the default floor", cmd, got, tc.wantDenied)
+				}
+			}
+		})
 	}
 }
 
