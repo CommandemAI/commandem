@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -8,10 +9,12 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         bar.apply(items: items, selected: selected, paneKey: "synthetic-tab-refinement", accent: accent,
                   style: .glass, dark: true, canStartDrag: false,
                   onSelect: { _ in }, onClose: { _ in }, closable: { _ in true },
-                  onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
+                  onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil },
+                  colourLevel: .calm, statusStyle: .standard)
     }
 
     func testIdleChatHasAgentIconAndBusyUsesSeparateResolvedThemeAccentStatus() throws {
+        let isolation = try ChatTabMenuTestIsolation(); defer { isolation.restore() }
         let bar = ChatTabBarView()
         let items: [ChatTabStrip.Item] = [
             .init(id: 0, title: "Claude", agent: "claude", busy: false, modelLabel: "Opus 5.5", effort: "high"),
@@ -28,14 +31,32 @@ final class ChatTabRefinementPresentationTests: XCTestCase {
         XCTAssertNotNil(try XCTUnwrap(idleImages.first).image)
         let busyImages = busy.subviews.compactMap { $0 as? NSImageView }
             .filter { !$0.isHidden && $0.image != nil }
-        XCTAssertEqual(busyImages.count, 2, "Agent identity and busy status are separate images")
-        let busyImage = try XCTUnwrap(busyImages.first { $0.contentTintColor == .systemPurple })
-        XCTAssertNotNil(busyImage.image)
-        XCTAssertEqual(busyImage.contentTintColor, .systemPurple)
-        let agentImage = try XCTUnwrap(busyImages.first { $0 !== busyImage })
+        XCTAssertEqual(busyImages.count, 1, "Agent identity remains its own visible template image")
+        let statuses = busy.subviews.compactMap { $0 as? NativeIconStatusBadge }.filter { !$0.isHidden }
+        XCTAssertEqual(statuses.count, 1, "The separate attached native status layer must be visible")
+        XCTAssertEqual(busyImages.count + statuses.count, 2, "Identity and status remain two independent visible elements")
+        let status = try XCTUnwrap(statuses.first)
+        XCTAssertFalse(status.isHidden)
+        XCTAssertTrue(busy.workingIndicatorVisibleForTesting)
+        let actual = try XCTUnwrap(NSColor(cgColor: try XCTUnwrap(status.fillColorForTesting))?.usingColorSpace(.sRGB))
+        // The legacy method name is retained for failure attribution. The
+        // approved sidebar rule now uses standard info, not the app accent.
+        let appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        var expected: NSColor?
+        appearance.performAsCurrentDrawingAppearance {
+            expected = NSColor(Color.blue).usingColorSpace(.sRGB)
+        }
+        let target = try XCTUnwrap(expected)
+        XCTAssertEqual(actual.redComponent, target.redComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.greenComponent, target.greenComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.blueComponent, target.blueComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.alphaComponent, target.alphaComponent, accuracy: 0.0001)
+        let agentImage = try XCTUnwrap(busyImages.first)
         XCTAssertNotNil(agentImage.image)
-        XCTAssertNotEqual(agentImage.contentTintColor, .systemPurple, "Busy accent belongs to status, not the agent icon")
+        XCTAssertNotEqual(agentImage.contentTintColor, .systemPurple, "Status must not replace or tint the agent identity")
+        XCTAssertFalse(idle.workingIndicatorVisibleForTesting)
         XCTAssertEqual(file.subviews.compactMap { $0 as? NSImageView }.count, 1)
+        XCTAssertEqual(file.subviews.compactMap { $0 as? NativeIconStatusBadge }.filter { !$0.isHidden }.count, 0)
     }
 
     func testSelectionRepaintsHierarchyAndCloseGlyphWithoutReplacingEitherChip() throws {
