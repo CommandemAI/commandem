@@ -25,15 +25,49 @@ enum ChatCheckPresentation {
         let status: String
         let reason: String
         let subjectKind: String
-        enum CodingKeys: String, CodingKey { case id, status, reason, subjectKind = "subject_kind" }
+        /// Go's trust label and how it is known (additive, 2026-11-13).
+        var trustState: String? = nil
+        var trustLabel: String? = nil
+        var knownBy: String? = nil
+        enum CodingKeys: String, CodingKey {
+            case id, status, reason, subjectKind = "subject_kind"
+            case trustState = "trust_state", trustLabel = "trust_label", knownBy = "known_by"
+        }
+        /// The label to show given whether the check process itself
+        /// succeeded: a verified label from a failed process is not shown.
+        func shownTrustLabel(processOK: Bool) -> String? {
+            if MissionTrustStateVocab.from(trustState) == .verified && !processOK { return nil }
+            return trustLabel
+        }
+    }
+    struct CurrentTrustReading: Decodable {
+        let trustState: String
+        let trustLabel: String
+        let knownBy: String
+        enum CodingKeys: String, CodingKey {
+            case trustState = "trust_state", trustLabel = "trust_label", knownBy = "known_by"
+        }
     }
     struct Debrief: Decodable {
         let status: String
         let scope: Scope
         let checks: Int
         let latest: Attempt?
+        var trust: CurrentTrustReading? = nil
         let limitations: [String]
-        enum CodingKeys: String, CodingKey { case status, scope, checks, limitations, latest = "latest_check" }
+        enum CodingKeys: String, CodingKey { case status, scope, checks, limitations, trust, latest = "latest_check" }
+    }
+    /// The headline for a check: Go's trust label when the CLI sent one
+    /// ("Verified by check" for a pass that failed on the base and passed on
+    /// the candidate, approved or not), else the older status wording.
+    static func headline(status: String, trustLabel: String?) -> String {
+        if let trustLabel, !trustLabel.isEmpty { return trustLabel }
+        return label(status)
+    }
+    /// The message body: the attempt's reason plus how the label is known.
+    static func message(reason: String, knownBy: String?) -> String {
+        guard let knownBy, !knownBy.isEmpty else { return reason }
+        return reason + "\nHow it is known: " + knownBy
     }
     static func label(_ status: String) -> String {
         switch status {
@@ -58,6 +92,7 @@ struct ChatChecksPane: View {
     @State private var scope: ChatCheckPresentation.Scope?
     @State private var message = "Checks run only when you request them. They never send a message or mark a Mission done."
     @State private var status = "unverified"
+    @State private var trustLabel: String?
     @State private var running = false
     @State private var operation: Task<Void, Never>?
     @State private var alive = true
@@ -71,7 +106,7 @@ struct ChatChecksPane: View {
                 LabeledContent("Mission", value: scope.mission)
                 LabeledContent("Conversation", value: scope.provider + " / " + scope.account)
                 Text(scope.workspace).font(.caption).textSelection(.enabled)
-                Text(ChatCheckPresentation.label(status)).font(.headline)
+                Text(ChatCheckPresentation.headline(status: status, trustLabel: trustLabel)).font(.headline)
                 HStack {
                     Button("Run checks") { performCheck(scope.id) }
                         .disabled(running || chat.busy || ephemeral)
@@ -141,16 +176,21 @@ struct ChatChecksPane: View {
             guard let data = r.output.data(using: .utf8),
                   let attempt = try? JSONDecoder().decode(ChatCheckPresentation.Attempt.self, from: data),
                   attempt.subjectKind == "chat" else {
-                status = "inconclusive"; message = "Check evidence unavailable. " + String(r.combined.prefix(600)); return
+                status = "inconclusive"; trustLabel = nil
+                message = "Check evidence unavailable. " + String(r.combined.prefix(600)); return
             }
             // Failed checks intentionally return useful JSON with nonzero exit.
             // A success claim additionally needs the process to have succeeded.
             guard attempt.status != "verified" || r.ok else {
-                status = "inconclusive"
+                status = "inconclusive"; trustLabel = nil
                 message = "The check process failed; verification was not accepted. " + attempt.reason
                 return
             }
-            status = attempt.status; message = attempt.reason
+            // A success label additionally needs the process to have
+            // succeeded, exactly like the status above.
+            status = attempt.status
+            trustLabel = attempt.shownTrustLabel(processOK: r.ok)
+            message = ChatCheckPresentation.message(reason: attempt.reason, knownBy: trustLabel == nil ? nil : attempt.knownBy)
         }
     }
     private func readDebrief(_ id: String) {
@@ -161,10 +201,12 @@ struct ChatChecksPane: View {
             guard alive, !Task.isCancelled else { return }; running = false
             guard r.ok, let data = r.output.data(using: .utf8),
                   let d = try? JSONDecoder().decode(ChatCheckPresentation.Debrief.self, from: data) else {
-                status = "inconclusive"; message = "Debrief unavailable. " + String(r.combined.prefix(600)); return
+                status = "inconclusive"; trustLabel = nil
+                message = "Debrief unavailable. " + String(r.combined.prefix(600)); return
             }
-            scope = d.scope; status = d.status
-            message = "\(d.checks) recorded check attempt(s). " + (d.latest?.reason ?? "No check requested.")
+            scope = d.scope; status = d.status; trustLabel = d.trust?.trustLabel
+            message = "\(d.checks) recorded check attempt(s). "
+                + ChatCheckPresentation.message(reason: d.latest?.reason ?? "No check requested.", knownBy: d.trust?.knownBy)
                 + "\nCost and tokens are not reported here.\n" + d.limitations.joined(separator: "\n")
         }
     }

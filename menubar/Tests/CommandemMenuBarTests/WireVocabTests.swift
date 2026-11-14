@@ -53,6 +53,8 @@ final class WireVocabTests: XCTestCase {
         let privacy_rule_sources: [String]
         let privacy_rule_ids: [String]
         let privacy_decision_causes: [String]
+        // The named state behind the trust word (missiongrade, 2026-11-13).
+        let mission_trust_states: [String]
         // Launch card (unit 9): optional until its keys land in this tree.
         let launch_enforced_by: [String]?
         let launch_done_states: [String]?
@@ -233,6 +235,23 @@ extension WireVocabTests {
         assertSetForExtension("mission_trust", MissionTrustVocab.allCases.map(\.rawValue), v.mission_trust)
         assertSetForExtension("mission_verify_sources",
             MissionVerifySourceVocab.allCases.map(\.rawValue), v.mission_verify_sources)
+    }
+
+    // The named trust states (missiongrade.AllTrustStates, asserted Go-side
+    // by TestMissionStepVocabMatchesContract). Equality, not subset: a state
+    // Go adds without a case here would silently draw the unknown glyph.
+    func testMissionTrustStateVocab() throws {
+        let v = try loadFixtureForExtension()
+        assertSetForExtension("mission_trust_states",
+            MissionTrustStateVocab.allCases.map(\.rawValue), v.mission_trust_states)
+    }
+
+    // A missing or future state reads unknown, never a guessed neighbour.
+    func testMissionTrustStateUnknownFallback() {
+        XCTAssertEqual(MissionTrustStateVocab.from(nil), .unknown)
+        XCTAssertEqual(MissionTrustStateVocab.from(""), .unknown)
+        XCTAssertEqual(MissionTrustStateVocab.from("a_state_added_later"), .unknown)
+        XCTAssertEqual(MissionTrustStateVocab.from("check_passed_unproven"), .checkPassedUnproven)
     }
 
     // Pins the terminal-status set used to decide when a detail poll stops

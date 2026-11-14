@@ -42,6 +42,9 @@ type LaneVerdictEvidence struct {
 	Lane            operation.Lane
 	Verdict         operation.LaneVerdict
 	Ambiguous       bool // more than one verdict names this lane in its stage
+	// At is when the stage's integration recorded its verdicts (StackedAt).
+	// Zero when the record carries no time.
+	At time.Time
 }
 
 // VerdictIndex joins each stage's verdicts to that SAME stage's lanes in
@@ -75,10 +78,14 @@ func VerdictIndex(ops []*operation.Operation) map[string][]LaneVerdictEvidence {
 					continue
 				}
 				seen[verdict.LaneID] = true
-				idx[lane.MissionRef] = append(idx[lane.MissionRef], LaneVerdictEvidence{
+				item := LaneVerdictEvidence{
 					OperationID: op.ID, OperationSchema: op.SchemaVersion, StageIndex: stage.Index,
 					Lane: lane, Verdict: verdict, Ambiguous: verdictCounts[verdict.LaneID] != 1,
-				})
+				}
+				if stage.Integration.StackedAt != nil {
+					item.At = *stage.Integration.StackedAt
+				}
+				idx[lane.MissionRef] = append(idx[lane.MissionRef], item)
 			}
 		}
 	}

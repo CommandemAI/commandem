@@ -2125,10 +2125,22 @@ struct RoadmapView: View {
                     supportsChip(idx)
                 }
             }
-            if missions[idx].step != nil {
-                HStack(spacing: Space.sm) {
-                    Text("Trust").font(.caption).foregroundStyle(.secondary)
-                    trustChip(idx)
+            if let step = missions[idx].step {
+                // The panel is for ONE Mission, so the word and how it is
+                // known are shown, not left to a hover. Both strings are
+                // Go's (trust_label, known_by); the cap bounds the layout.
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: Space.sm) {
+                        Text("Trust").font(.caption).foregroundStyle(.secondary)
+                        trustChip(idx)
+                        Text(TrustGlyph.label(for: step.trust, goLabel: step.trust_label)).font(.caption)
+                    }
+                    if let known = step.known_by, !known.isEmpty {
+                        Text("How it is known: " + String(known.prefix(TrustGlyph.knownByDisplayCap)))
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
                 }
             }
             if let sync = Self.missionSyncLabel(missions[idx]) {
@@ -3122,7 +3134,7 @@ struct RoadmapView: View {
         var out = AttributedString(Self.missionStepTrackString(step.step_index) + " ")
         out.foregroundColor = .secondary
 
-        let (shape, color) = TrustGlyph.forTrust(step.trust)
+        let (shape, color) = TrustGlyph.forState(step.trust_state, trust: step.trust, approved: step.check_approved ?? false)
         var glyphRun = AttributedString(TrustGlyph.character(for: shape) + " ")
         glyphRun.foregroundColor = color
         out += glyphRun
@@ -3156,11 +3168,11 @@ struct RoadmapView: View {
     static func missionProgressRunNS(_ step: MissionStepJSON?) -> NSAttributedString {
         guard let step else { return NSAttributedString() }
         let track = Self.missionStepTrackString(step.step_index)
-        let (shape, color) = TrustGlyph.forTrust(step.trust)
-        var tip = step.why
-        if let reasons = step.reasons, !reasons.isEmpty {
-            tip += "\n" + reasons.joined(separator: "; ")
-        }
+        let (shape, color) = TrustGlyph.forState(step.trust_state, trust: step.trust, approved: step.check_approved ?? false)
+        // Go's label and "how it is known" (which check, run, arm); the
+        // older `why` line when the CLI sent neither.
+        let tip = TrustGlyph.hoverText(label: step.trust_label, knownBy: step.known_by,
+                                       fallback: step.why, reasons: step.reasons)
         // Coordinator review (Mission m-fed79cd3): these were 10/11pt against
         // an ~12-13pt surrounding row (editorDoc's EditorDocStyle.bodySize
         // default is 13, its own "#idx" run is bodySize-1) and read as
@@ -4249,7 +4261,8 @@ struct RoadmapView: View {
     // render-performance doctrine.
     @ViewBuilder private func trustChip(_ idx: Int) -> some View {
         if idx < missions.count, let step = missions[idx].step {
-            TrustGlyphView(trust: step.trust, font: .caption2)
+            TrustGlyphView(trust: step.trust, font: .caption2, state: step.trust_state,
+                           label: step.trust_label, approved: step.check_approved ?? false)
                 .help(trustHoverText(step))
                 .contextMenu {
                     if let sha = step.landed_sha, !sha.isEmpty {
@@ -4275,11 +4288,8 @@ struct RoadmapView: View {
     /// design doc's progressive-disclosure table promises, never rendered
     /// always-visible.
     private func trustHoverText(_ step: MissionStepJSON) -> String {
-        var lines = [step.why]
-        if let reasons = step.reasons, !reasons.isEmpty {
-            lines.append(reasons.joined(separator: "; "))
-        }
-        return lines.joined(separator: "\n")
+        TrustGlyph.hoverText(label: step.trust_label, knownBy: step.known_by,
+                             fallback: step.why, reasons: step.reasons)
     }
 
     // taskList renders the mission's checklist: toggleable checkboxes + an add

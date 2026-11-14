@@ -503,4 +503,146 @@ final class ChatCheckExitContractMountedTests: XCTestCase {
         if !closed { throw Invalid(message: "INSTRUMENT_INVALID: process closure UNKNOWN") }
         if let primaryError { throw primaryError }
     }
+
+    /// Same owned mounted path, with Go's additive current reading opposed to
+    /// retained historical evidence. Each selection requires a fresh caller root.
+    func testMountedDebriefReadsCurrentGoTrustWithoutPromotingTheRecordedAttempt() async throws {
+        // Explicit typed String snapshot; no getenv pointer/generic inference.
+        let environment: [String: String] = ProcessInfo.processInfo.environment
+        let root = try admittedOutput(environment)
+        let suite = "commandem-chat-check-exit-" + UUID().uuidString
+        let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        let priorDefaults = TestPrefsOverride.active
+        let priorJournal = InteractionEventJournal.pathOverride
+        let supportKeys: [String] = ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR"]
+        let priorEnvironment: [(String, String?)] = supportKeys.map { key in (key, environment[key]) }
+        defer {
+            InteractionEventJournal.flushForTesting()
+            InteractionEventJournal.pathOverride = priorJournal
+            InteractionEventJournal.resetForTesting()
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suite)
+            for (key, value) in priorEnvironment {
+                if let value { setenv(key, value, 1) } else { unsetenv(key) }
+            }
+        }
+        let state = root.appendingPathComponent("state", isDirectory: true)
+        try FileManager.default.createDirectory(at: state, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        TestPrefsOverride.active = defaults
+        for key in supportKeys { setenv(key, state.path, 1) }
+        InteractionEventJournal.pathOverride = root.appendingPathComponent("interaction.jsonl")
+        InteractionEventJournal.resetForTesting()
+        let chat = CommandemChat()
+        chat.checkScopeID = "1234567890abcdef12345678" // Explicit synthetic attached-scope boundary.
+        let executable = root.appendingPathComponent("fake-commandem")
+        let phaseFile = root.appendingPathComponent("phase")
+        let calls = root.appendingPathComponent("calls")
+        var issued = 0
+        var ownedWindow: NSWindow?
+        var primaryError: Error?
+        var observations: [[String: Any]] = []
+        do {
+            let scope: [String: Any] = ["id":"1234567890abcdef12345678", "workspace":"/synthetic-isolated-workspace",
+                "mission_ref":"Fixture@m-12345678", "provider":"codex", "account":"default", "session_id":"synthetic-session"]
+            for (phase, state, label, latestState, latestLabel) in [
+                ("bound", "verified", "Verified by check", "verified", "Verified by check"),
+                ("edited", "record_untrusted", "Check record cannot be trusted", "verified", "Verified by check"),
+                ("restored", "verified", "Verified by check", "verified", "Verified by check"),
+                ("newer-problem", "tampered", "Check was tampered with", "tampered", "Check was tampered with")] {
+                let latest: [String: Any] = ["id":"historical-1", "status":latestState == "tampered" ? "failed" : "unverified",
+                    "reason":"A retained synthetic attempt; not a live provider check.", "subject_kind":"chat",
+                    "trust_state":latestState, "trust_label":latestLabel, "known_by":"Synthetic recorded evidence."]
+                let payload: [String: Any] = ["status":phase == "newer-problem" ? "failed" : "unverified", "scope":scope,
+                    "checks":1, "latest_check":latest,
+                    "trust":["trust_state":state, "trust_label":label, "known_by":"Synthetic current binding: " + phase],
+                    "limitations":["CURRENT_TRUST_PHASE_" + phase]]
+                try save(JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+                         to: root.appendingPathComponent("payload-" + phase + ".json"))
+            }
+            func quote(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+            let script = #"""
+            #!/bin/sh
+            set -eu
+            umask 077
+            fixture=__ROOT__
+            id=$$
+            printf '%s\n' started > "$fixture/$id.started"
+            trap 'rc=$?; printf "%s\n" "$rc" > "$fixture/$id.exit"' EXIT
+            [ "$#" -eq 6 ] && [ "$1" = gate ] && [ "$3" = Fixture ] && [ "$4" = --id ] && [ "$5" = 1234567890abcdef12345678 ] && [ "$6" = --json ] || exit 91
+            case "$2" in
+            chat-debrief)
+              IFS= read -r phase < "$fixture/phase"
+              printf '%s\n' "$2:$phase" >> "$fixture/calls"
+              /bin/cat "$fixture/payload-$phase.json" ;;
+            chat-check)
+              printf '%s\n' "$2:unapproved" >> "$fixture/calls"
+              printf '%s\n' '{"id":"unapproved","status":"unverified","reason":"CURRENT_TRUST_UNAPPROVED_CHECK","subject_kind":"chat","trust_state":"verified","trust_label":"Verified by check","known_by":"Synthetic red on base and green on work."}' ;;
+            *) exit 93 ;;
+            esac
+            """#.replacingOccurrences(of: "__ROOT__", with: quote(root.path))
+            try save(Data(script.utf8), to: executable)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+            let scriptHash = digest(Data(script.utf8))
+            try save(Data("bound\n".utf8), to: phaseFile)
+            let (window, _) = try mount(AnyView(ChatChecksPane(commandemPath: executable.path, project: "Fixture",
+                provider: "codex", account: "default", chat: chat, ephemeral: false,
+                adopt: { _ in XCTFail("INSTRUMENT_INVALID: no scope should be created") }).defaultAppStorage(defaults)),
+                width: 600, height: 420, dark: false)
+            ownedWindow = window
+            func delivered() -> [String] {
+                ((try? String(contentsOf: calls, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            }
+            for (phase, expected) in [("bound", "Verified by check"), ("edited", "Check record cannot be trusted"),
+                                       ("restored", "Verified by check"), ("newer-problem", "Check was tampered with")] {
+                guard digest(try Data(contentsOf: executable)) == scriptHash else { throw Invalid(message: "INSTRUMENT_INVALID: executable changed") }
+                try (phase + "\n").write(to: phaseFile, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: phaseFile.path)
+                if phase == "bound" {
+                    try await until("initial Debrief affordance") { try find(window, title: "Read this chat's Debrief") != nil }
+                    try press(XCTUnwrap(find(window, title: "Read this chat's Debrief")))
+                } else {
+                    try press(XCTUnwrap(find(window, identifier: "chat.check.debrief")))
+                }
+                issued += 1
+                var applied: String?
+                try await until("current Go reading " + phase + " delivered") {
+                    let text = try shown(window)
+                    guard let button = try find(window, identifier: "chat.check.debrief"), enabled(button),
+                          delivered().count == issued, text.contains("CURRENT_TRUST_PHASE_" + phase) else { return false }
+                    applied = text
+                    return true
+                }
+                let text = try XCTUnwrap(applied)
+                XCTAssertTrue(text.contains(expected), "CURRENT_GO_READING_NOT_SHOWN: " + phase)
+                if phase == "edited" || phase == "newer-problem" {
+                    XCTAssertFalse(text.contains("Verified by check"), "HISTORICAL_ATTEMPT_PROMOTED: " + phase)
+                }
+                observations.append(["phase":phase, "text":String(text.prefix(8192)), "delivery_count":delivered().count])
+                if phase == "bound" {
+                    try press(XCTUnwrap(find(window, identifier: "chat.check.run")))
+                    issued += 1
+                    try await until("unapproved successful CLI reading delivered") {
+                        let text = try shown(window)
+                        guard let button = try find(window, identifier: "chat.check.run"), enabled(button),
+                              delivered().count == issued, text.contains("CURRENT_TRUST_UNAPPROVED_CHECK") else { return false }
+                        XCTAssertTrue(text.contains("Verified by check"))
+                        return true
+                    }
+                }
+            }
+            XCTAssertEqual(delivered(), ["chat-debrief:bound", "chat-check:unapproved", "chat-debrief:edited",
+                                          "chat-debrief:restored", "chat-debrief:newer-problem"])
+            XCTAssertFalse(chat.isRunning)
+        } catch { primaryError = error }
+        if let window = ownedWindow { close(window) }
+        if chat.isRunning { chat.stop() }
+        let closed = await observeClosure(root, expectedStarts: issued)
+        let report: [String: Any] = ["issued":issued, "closure_observed":closed, "observations":observations,
+                                   "original_error":primaryError.map { String(describing: type(of: $0)) } ?? "none"]
+        try save(JSONSerialization.data(withJSONObject: report, options: [.sortedKeys, .prettyPrinted]),
+                 to: root.appendingPathComponent("CURRENT_TRUST_EVIDENCE.json"))
+        XCTAssertTrue(closed, "INSTRUMENT_INVALID: owned child closure unknown")
+        if !closed { throw Invalid(message: "INSTRUMENT_INVALID: owned child closure unknown") }
+        if let primaryError { throw primaryError }
+    }
 }

@@ -1513,7 +1513,7 @@ func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string)
 			}
 			delivered = strings.ReplaceAll(delivered, "|", "\\|")
 			fmt.Printf("| %s | %s | %s | %s | %d | %ds | %s |\n",
-				r.FinishedAt.Local().Format("01-02 15:04"), r.Project, r.Reason, cost, r.Turns, r.DurationS, delivered)
+				r.FinishedAt.Local().Format("01-02 15:04"), r.Project, debrief.ReceiptVerdict(r, nowUTC()).TrustLabel, cost, r.Turns, r.DurationS, delivered)
 		}
 		return 0
 	}
@@ -1527,7 +1527,7 @@ func printReceipts(jsonOut, md bool, groupBy, period string, swarmIDs ...string)
 		}
 		line := fmt.Sprintf("  %s · %-14s · %-9s · %d turn(s) · %s · %ds",
 			r.FinishedAt.Local().Format("01-02 15:04"), shorten(r.Project, 14),
-			r.Reason, r.Turns, costStr, r.DurationS)
+			debrief.ReceiptVerdict(r, nowUTC()).TrustLabel, r.Turns, costStr, r.DurationS)
 		if r.Role != "" {
 			line += " · role=" + r.Role
 		}

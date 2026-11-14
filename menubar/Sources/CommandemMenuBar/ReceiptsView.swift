@@ -607,17 +607,14 @@ struct ReceiptRow: View, Equatable {
         let trust = receiptTrust(r)
         return VStack(alignment: .leading, spacing: Space.xs) {
             HStack(spacing: Space.sm) {
-                // The trust glyph (derived from the receipt's OWN gate/
-                // graded evidence, mirroring internal/missionstep) is the
-                // real verification signal now -- it replaces the old
+                // The trust glyph shows the state Go computed for this
+                // receipt (verdict.trust_state). It replaced the old
                 // reason-colored dot, which painted a plain `done` and a
-                // gate-verified `verified` the identical green (Mission
-                // m-fed79cd3's design doc convicted this exact collapse).
-                // Quiet by design: the source ("verified by project tests"
-                // vs "verified by outcome gate") is one hover away, never
-                // always-visible prose.
-                TrustGlyphView(trust: trust.trust, font: .caption2)
-                    .help(receiptTrustLabel(trust.trust, trust.source))
+                // checked run the identical green (Mission m-fed79cd3).
+                // How the state is known (which check, run, arm) is one
+                // hover away, never always-visible prose.
+                TrustGlyphView(trust: trust.trust, font: .caption2, state: trust.state, label: trust.label)
+                    .help(receiptTrustHover(trust))
                 Text(r.project).font(Typography.projectName)
                 Text(r.kind).font(.caption2)
                     .padding(.horizontal, 5).padding(.vertical, 1)
@@ -634,6 +631,7 @@ struct ReceiptRow: View, Equatable {
                 Text(receiptDisplayLabel(r))
                     .font(.caption).foregroundStyle(receiptReasonColor(r))
                     .lineLimit(1)
+                    .help(receiptTrustHover(trust))
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.durationLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.timestamp).font(.caption2).foregroundStyle(.secondary)
@@ -691,85 +689,74 @@ struct ReceiptRow: View, Equatable {
     }
 }
 
-// receiptTrust mirrors internal/missionstep's applyReceiptEvidence (Go,
-// Mission m-fed79cd3): the SAME evidence-priority ordering -- a gate
-// result first, then vacuous/tampered-style integrity problems, then a
-// graded project-test result -- applied to one receipt's own fields.
-// This is the fix for the done/verified collapse Mission m-fed79cd3's
-// design doc convicted at the OLD receiptReasonColor(_ reason: String):
-// that function colored purely off the run's STOP reason ("done" vs
-// "verified"), which says nothing about whether anything was ever
-// actually evaluated -- a `reason == "done"` receipt with a later-passed
-// outcome gate and a `reason == "done"` receipt with NO gate at all used
-// to render identically. Trust now comes from the EVIDENCE, not the stop
-// reason.
-func receiptTrust(_ r: ReceiptJSON) -> (trust: String, source: String) {
-    if let status = r.gate?.status {
-        switch status {
-        case "passed":
-            return (MissionTrustVocab.verified.rawValue, MissionVerifySourceVocab.gate.rawValue)
-        case "rejected":
-            return (MissionTrustVocab.failed.rawValue, MissionVerifySourceVocab.none.rawValue)
-        case "vacuous", "tampered", "inconclusive", "infrastructure-error":
-            return (MissionTrustVocab.integrityWarning.rawValue, MissionVerifySourceVocab.none.rawValue)
-        default:
-            break
-        }
-    }
-    if r.vacuous_verify == true || (r.tests_restored ?? 0) > 0 {
-        return (MissionTrustVocab.integrityWarning.rawValue, MissionVerifySourceVocab.none.rawValue)
-    }
-    if r.graded == "pass" {
-        return (MissionTrustVocab.verified.rawValue, MissionVerifySourceVocab.projectTests.rawValue)
-    }
-    if r.graded == "fail" {
-        return (MissionTrustVocab.failed.rawValue, MissionVerifySourceVocab.none.rawValue)
-    }
-    return (MissionTrustVocab.ungated.rawValue, MissionVerifySourceVocab.none.rawValue)
+// ReceiptTrustDisplay is what a receipt row shows about trust. Every field
+// is Go's (the `verdict` object on `queue --receipts --json`, decided by
+// missiongrade through missionstep.ReceiptTrust). The app holds no copy of
+// the rule.
+struct ReceiptTrustDisplay: Equatable {
+    /// The coarse card word (mission_trust).
+    var trust: String
+    /// The named state (mission_trust_states); nil when the CLI sent none.
+    var state: String?
+    /// The state in plain words, shown as the row's outcome label.
+    var label: String
+    /// Which check, run and arm the state rests on, shown on hover.
+    var knownBy: String
 }
 
-/// Plain-language source label for the hover tooltip -- never the raw wire
-/// string, and always names WHICH kind of evidence established it (owner
-/// decision 2, docs/design-mission-phase-trust.md: a passing project test
-/// and a passed outcome gate render the same filled glyph, so the hover
-/// is the only place the distinction lives).
-func receiptTrustLabel(_ trust: String, _ source: String) -> String {
-    switch trust {
-    case MissionTrustVocab.verified.rawValue:
-        return source == MissionVerifySourceVocab.projectTests.rawValue
-            ? "verified by project tests" : "verified by outcome gate"
-    case MissionTrustVocab.integrityWarning.rawValue:
-        return "an evaluation ran but could not establish anything (vacuous, tampered, or inconclusive)"
-    case MissionTrustVocab.failed.rawValue:
-        return "evaluated and found wanting"
-    default:
-        return "no outcome gate or project test evaluated this run"
-    }
+/// Shown when a receipt arrives with no trust state (a CLI older than
+/// 2026-11-13). The app says it does not know; it does not guess from the
+/// gate or grade fields.
+enum ReceiptTrustFallback {
+    static let label = "Trust not reported"
+    static let knownBy = "This receipt came without a trust state. Update the commandem CLI to see how the run was checked."
 }
 
-/// The receipt row's displayed OUTCOME label (coordinator review 2026-10-21,
-/// Mission m-fed79cd3): a raw `reason` of "done" rendered red (gate
-/// rejected), orange (vacuous gate), or green (project tests passed) with
-/// the SAME word "done" in every case -- the label must say what the color
-/// means, short enough to cost no new row height. Only the done/verified
-/// stop reasons are replaced; every other reason (error/quota_exhausted/
-/// verify-failed/max-turns/budget/stopped) keeps `reasonLabel` unchanged,
-/// since those already name a real run-outcome event the trust axis
-/// doesn't speak to.
+// receiptTrust reads the trust state Go computed for one receipt.
+//
+// Trigger (release-readiness audit, 2026-11-13): this function used to
+// re-derive the word in Swift from the receipt's gate or grade, and gave
+// "verified" to a passed gate or project test that ran on the work only,
+// with no base arm. Go's rule calls that "Check passed, not shown to
+// discriminate" (verified needs the check seen red on the unchanged base;
+// a receipt has no base arm, so a receipt row never reads verified).
+// Mechanism: two copies of one rule. Change: no rule here;
+// the row shows `verdict.trust_state`, `trust_label` and `known_by`.
+func receiptTrust(_ r: ReceiptJSON) -> ReceiptTrustDisplay {
+    guard let v = r.verdict, let state = v.trust_state, !state.isEmpty else {
+        return ReceiptTrustDisplay(trust: MissionTrustVocab.unknown.rawValue, state: nil,
+                                   label: ReceiptTrustFallback.label, knownBy: ReceiptTrustFallback.knownBy)
+    }
+    let trust = v.trust ?? MissionTrustVocab.unknown.rawValue
+    return ReceiptTrustDisplay(
+        trust: trust, state: state,
+        label: TrustGlyph.label(for: trust, goLabel: v.trust_label),
+        knownBy: v.known_by ?? "")
+}
+
+/// Hover text for the receipt row's glyph: the label and how it is known.
+func receiptTrustHover(_ t: ReceiptTrustDisplay) -> String {
+    TrustGlyph.hoverText(label: t.label, knownBy: t.knownBy, fallback: t.label)
+}
+
+/// Go's "how it is known" for a receipt whose label is the trust label
+/// (the done/verified stop reasons). Empty when the CLI sent none or the
+/// row shows a run-outcome reason instead.
+func receiptKnownBy(_ r: ReceiptJSON) -> String {
+    guard r.reason == "done" || r.reason == "verified" else { return "" }
+    return r.verdict?.known_by ?? ""
+}
+
+/// The receipt row's displayed OUTCOME label. For the done/verified stop
+/// reasons the bare word says nothing about whether the work was checked,
+/// so the row shows Go's trust label instead. Every other reason (error,
+/// quota_exhausted, verify-failed, max-turns, budget, stopped) keeps
+/// `reasonLabel`: those name a real run-outcome event the trust axis does
+/// not speak to. Note the stop reason "verified" only means the in-loop
+/// verify command passed; it is never shown as the word verified.
 func receiptDisplayLabel(_ r: ReceiptJSON) -> String {
     guard r.reason == "done" || r.reason == "verified" else { return r.reasonLabel }
-    let (trust, source) = receiptTrust(r)
-    switch trust {
-    case MissionTrustVocab.verified.rawValue:
-        return source == MissionVerifySourceVocab.projectTests.rawValue
-            ? "verified - project tests" : "verified - outcome gate"
-    case MissionTrustVocab.integrityWarning.rawValue:
-        return "done - hollow check"
-    case MissionTrustVocab.failed.rawValue:
-        return "done - gate failed"
-    default:
-        return "done - not verified"
-    }
+    return receiptTrust(r).label
 }
 
 // Internal (not file-private) so MissionTrustGlyphTests can pin the exact
@@ -785,7 +772,9 @@ func receiptReasonColor(_ r: ReceiptJSON) -> Color {
     switch r.reason {
     case "error", "quota_exhausted", "verify-failed": return StatusPalette.bad
     case "max-turns", "budget": return StatusPalette.warn
-    default: return TrustGlyph.forTrust(receiptTrust(r).trust).color
+    default:
+        let t = receiptTrust(r)
+        return TrustGlyph.forState(t.state, trust: t.trust).color
     }
 }
 
@@ -859,6 +848,18 @@ struct MissionStepJSON: Codable, Hashable {
     var source: String = "none"
     var why: String = ""
     var reasons: [String]? = nil
+    // The named evidence state behind `trust` (contract/vocab.json
+    // mission_trust_states), its plain-words label and "how it is known"
+    // (which check, run and arm). Go decides all three (missiongrade.Trust);
+    // the app shows them as given and never derives "verified". Optional:
+    // a CLI older than 2026-11-13 omits them and the row falls back to the
+    // coarse `trust` word and `why`.
+    var trust_state: String? = nil
+    var trust_label: String? = nil
+    var known_by: String? = nil
+    // The optional stronger mark on a verified step: the check was also
+    // approved. Go sets it; absent reads false. It never changes the word.
+    var check_approved: Bool? = nil
     var run_ref: String? = nil
     var receipt_ref: String? = nil
     var landed_sha: String? = nil
@@ -870,6 +871,8 @@ struct MissionStepJSON: Codable, Hashable {
 
     init(step: String = "shape", step_index: Int = 0, trust: String = "unknown",
          source: String = "none", why: String = "", reasons: [String]? = nil,
+         trust_state: String? = nil, trust_label: String? = nil, known_by: String? = nil,
+         check_approved: Bool? = nil,
          run_ref: String? = nil, receipt_ref: String? = nil, landed_sha: String? = nil,
          gate_result: GateResultJSON? = nil) {
         self.step = step
@@ -878,6 +881,10 @@ struct MissionStepJSON: Codable, Hashable {
         self.source = source
         self.why = why
         self.reasons = reasons
+        self.trust_state = trust_state
+        self.trust_label = trust_label
+        self.known_by = known_by
+        self.check_approved = check_approved
         self.run_ref = run_ref
         self.receipt_ref = receipt_ref
         self.landed_sha = landed_sha
@@ -888,6 +895,7 @@ struct MissionStepJSON: Codable, Hashable {
 extension MissionStepJSON {
     private enum CodingKeys: String, CodingKey {
         case step, step_index, trust, source, why, reasons
+        case trust_state, trust_label, known_by, check_approved
         case run_ref, receipt_ref, landed_sha, gate_result
     }
 
@@ -905,6 +913,10 @@ extension MissionStepJSON {
         source = try c.decodeIfPresent(String.self, forKey: .source) ?? "none"
         why = try c.decodeIfPresent(String.self, forKey: .why) ?? ""
         reasons = try c.decodeIfPresent([String].self, forKey: .reasons)
+        trust_state = try c.decodeIfPresent(String.self, forKey: .trust_state)
+        trust_label = try c.decodeIfPresent(String.self, forKey: .trust_label)
+        known_by = try c.decodeIfPresent(String.self, forKey: .known_by)
+        check_approved = try c.decodeIfPresent(Bool.self, forKey: .check_approved)
         run_ref = try c.decodeIfPresent(String.self, forKey: .run_ref)
         receipt_ref = try c.decodeIfPresent(String.self, forKey: .receipt_ref)
         landed_sha = try c.decodeIfPresent(String.self, forKey: .landed_sha)
@@ -919,6 +931,10 @@ extension MissionStepJSON {
         try c.encode(source, forKey: .source)
         try c.encode(why, forKey: .why)
         try c.encodeIfPresent(reasons, forKey: .reasons)
+        try c.encodeIfPresent(trust_state, forKey: .trust_state)
+        try c.encodeIfPresent(trust_label, forKey: .trust_label)
+        try c.encodeIfPresent(known_by, forKey: .known_by)
+        try c.encodeIfPresent(check_approved, forKey: .check_approved)
         try c.encodeIfPresent(run_ref, forKey: .run_ref)
         try c.encodeIfPresent(receipt_ref, forKey: .receipt_ref)
         try c.encodeIfPresent(landed_sha, forKey: .landed_sha)
@@ -949,6 +965,22 @@ struct BrowserVerificationReceiptJSON: Decodable, Equatable {
     var errors: Int? = nil
     var passed: Bool? = nil
     var network_scope: String? = nil
+}
+
+// ReceiptVerdictJSON mirrors debrief.Verdict as attached to each row of
+// `queue --receipts --json`. `outcome` is the older, weaker Debrief word
+// (its "verified" means a passed outcome gate with no base run) and is not
+// rendered as a grade here. The trust fields are the strict state from
+// missiongrade. Every field optional (decoders degrade, never blank).
+struct ReceiptVerdictJSON: Decodable, Equatable {
+    var outcome: String? = nil
+    var gate_state: String? = nil
+    var gate_source: String? = nil
+    var note: String? = nil
+    var trust: String? = nil
+    var trust_state: String? = nil
+    var trust_label: String? = nil
+    var known_by: String? = nil
 }
 
 struct ReceiptJSON: Decodable, Identifiable, Equatable {
@@ -995,6 +1027,9 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     /// CLI or unreadable repository, shown as unknown, never guessed.
     var branch_state: String? = nil
     var origin_signal: String? = nil
+    /// Go's reading of this receipt (`verdict` on `queue --receipts --json`),
+    /// including the trust state. Nil on an older CLI.
+    var verdict: ReceiptVerdictJSON? = nil
     let finished_at: String
 
     var id: String { finished_at + project + task }
@@ -1048,7 +1083,8 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     var reasonLabel: String {
         switch reason {
         case "done": return "done"
-        case "verified": return "verified"
+        // The stop reason, not a grade: the in-loop verify command passed.
+        case "verified": return "verify command passed"
         case "error": return "error"
         case "quota_exhausted": return "quota exhausted"
         case "verify-failed": return "verify failed"

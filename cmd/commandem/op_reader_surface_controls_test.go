@@ -188,10 +188,13 @@ func opReaderRequireSurfaces(t *testing.T, id string, want operation.Status, wan
 			continue
 		}
 		if completed {
-			// A check that passed but nobody approved reads unverified from the
-			// gate, never verified and never an integrity warning (owner decision).
+			// A real lane whose check failed on the base and passed on the
+			// branch reads verified from the gate, with no approval on record
+			// and so no approved mark (owner decision 2026-11-13: "Verified =
+			// fails on base, passes on work; approval optional").
 			if card.Step.StepIndex < missionstep.Index(missionstep.StepVerify) ||
-				card.Step.Trust != missionstep.TrustUnverified || card.Step.Source != missionstep.SourceGate ||
+				card.Step.Trust != missionstep.TrustVerified || card.Step.CheckApproved ||
+				card.Step.TrustState != "verified" || card.Step.Source != missionstep.SourceGate ||
 				card.Step.GateResult == nil || card.Step.GateResult.Status != "passed" {
 				t.Error("READER_BOARD_COMPLETION_EVIDENCE_STALE")
 			}

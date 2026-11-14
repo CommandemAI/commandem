@@ -149,7 +149,9 @@ Asking the owner
   No SQLite, socket, or run-event stream before its stage. Decisions are in
   `docs/architecture/DECISIONS.md`.
 - Grades: a passing check outranks the owner's acceptance, which outranks
-  judges. "Verified" means a check passed.
+  judges. "Verified" means the verifier saw the check fail on the unchanged
+  base and pass on the work; approval of the check is an optional stronger
+  mark.
 - Agents may task other agents when the coordination is bounded.
 - Model tiers: design, audits and experiments on the strongest model;
   building on Sonnet or Codex; mechanical checks on the smallest.

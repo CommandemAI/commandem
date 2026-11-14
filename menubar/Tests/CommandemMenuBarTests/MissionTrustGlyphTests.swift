@@ -16,72 +16,228 @@ final class MissionTrustGlyphTests: XCTestCase {
         try! JSONDecoder().decode(ReceiptJSON.self, from: Data(json.utf8))
     }
 
-    // THE literal gate the design doc's Slice 4 names: a `done` receipt with
-    // NO gate must render differently from a `done` receipt a GATE actually
-    // passed. Pre-fix, both were `reason`-colored identically (reason was
-    // "done" either way, since `reason` only encodes why the RUN stopped,
-    // not whether the WORK was evaluated).
-    func testReceiptColorDoneWithoutGateDiffersFromDoneWithPassedGate() {
-        let plain = receipt(#"""
-        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z"}
+    // A receipt as `queue --receipts --json` sends it since 2026-11-13: the
+    // stored fields plus Go's `verdict` carrying the trust state. `extra` is
+    // the receipt's own evidence fields (gate, graded, ...), which the app
+    // must NOT read to decide trust.
+    private func receipt(reason: String = "done", extra: String = "", trust: String,
+                         state: MissionTrustStateVocab, label: String, knownBy: String) -> ReceiptJSON {
+        receipt(#"""
+        {"project":"P","task":"t","kind":"op","reason":"\#(reason)","finished_at":"2026-11-13T00:00:00Z"\#(extra),
+         "verdict":{"outcome":"unverified","gate_state":"passed","gate_source":"outcome_gate",
+                    "trust":"\#(trust)","trust_state":"\#(state.rawValue)",
+                    "trust_label":"\#(label)","known_by":"\#(knownBy)"}}
         """#)
-        let gated = receipt(#"""
-        {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "gate":{"status":"passed"}}
-        """#)
-        XCTAssertNotEqual(receiptReasonColor(plain), receiptReasonColor(gated),
-            "a plain `done` receipt must not render identically to a gate-verified `done` receipt")
-        // And the richer check: the gated one is specifically the VERIFIED
-        // trust color, not merely "some other color".
-        XCTAssertEqual(receiptReasonColor(gated), TrustGlyph.forTrust(MissionTrustVocab.verified.rawValue).color)
-        XCTAssertEqual(receiptReasonColor(plain), TrustGlyph.forTrust(MissionTrustVocab.ungated.rawValue).color)
     }
 
-    // The `reason == "verified"` stop-reason alone (the OLD signal) must not
-    // be trusted either: a receipt whose --verify gate accepted an empty
-    // diff (VacuousVerify) still reads as an integrity problem, never the
-    // confident green, even though its STOP reason says "verified".
-    func testReceiptColorVerifiedReasonButVacuousStaysIntegrityWarning() {
-        let vacuous = receipt(#"""
-        {"project":"P","task":"t","kind":"autopilot","reason":"verified","finished_at":"2026-10-21T00:00:00Z",
-         "vacuous_verify":true}
-        """#)
-        XCTAssertEqual(receiptTrust(vacuous).trust, MissionTrustVocab.integrityWarning.rawValue)
-        XCTAssertEqual(receiptReasonColor(vacuous), StatusPalette.warn)
+    private let unprovenLabel = "Check passed, not shown to discriminate"
+    private let unprovenKnownBy = "outcome gate mission-outcome@sha256:ab12, run r-1: passed on the work arm; no base arm ran, so nothing shows this check can fail"
+
+    // THE audit finding (2026-11-13): a receipt whose gate or project test
+    // passed with no base arm read "verified" because Swift re-derived the
+    // word from the gate and grade fields. The row now shows Go's state.
+    // The fixtures keep the passing gate AND grade on the receipt so the old
+    // derivation, if it came back, would turn these red.
+    func testPassedCheckWithNoBaseArmNeverReadsVerified() {
+        for extra in [#","gate":{"status":"passed"}"#, #","graded":"pass""#] {
+            let r = receipt(extra: extra, trust: MissionTrustVocab.unverified.rawValue,
+                            state: .checkPassedUnproven, label: unprovenLabel, knownBy: unprovenKnownBy)
+            let t = receiptTrust(r)
+            XCTAssertEqual(MissionTrustStateVocab.from(t.state), .checkPassedUnproven)
+            XCTAssertNotEqual(t.trust, MissionTrustVocab.verified.rawValue)
+            XCTAssertEqual(receiptDisplayLabel(r), unprovenLabel)
+            XCTAssertFalse(receiptDisplayLabel(r).lowercased().contains("verified"))
+            XCTAssertNotEqual(receiptReasonColor(r), TrustGlyph.forTrust(MissionTrustVocab.verified.rawValue).color,
+                "an unproven pass must not be painted the verified colour")
+            let hover = receiptTrustHover(t)
+            XCTAssertTrue(hover.contains("How it is known: " + unprovenKnownBy), hover)
+            XCTAssertFalse(hover.contains("\u{2014}"), "no em-dash in user-facing strings")
+        }
     }
 
-    func testReceiptTrustSourceNamesTheEvidenceKind() {
-        let byGate = receipt(#"""
-        {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "gate":{"status":"passed"}}
-        """#)
-        let byTests = receipt(#"""
-        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "graded":"pass"}
-        """#)
-        let gateResult = receiptTrust(byGate)
-        let testsResult = receiptTrust(byTests)
-        XCTAssertEqual(gateResult.trust, MissionTrustVocab.verified.rawValue)
-        XCTAssertEqual(testsResult.trust, MissionTrustVocab.verified.rawValue)
-        XCTAssertEqual(gateResult.source, MissionVerifySourceVocab.gate.rawValue)
-        XCTAssertEqual(testsResult.source, MissionVerifySourceVocab.projectTests.rawValue)
-        // Same glyph (owner decision 2: both render the SAME filled
-        // verified glyph)...
-        XCTAssertEqual(TrustGlyph.forTrust(gateResult.trust).shape, TrustGlyph.forTrust(testsResult.trust).shape)
-        // ...but the hover label always names which.
-        XCTAssertEqual(receiptTrustLabel(gateResult.trust, gateResult.source), "verified by outcome gate")
-        XCTAssertEqual(receiptTrustLabel(testsResult.trust, testsResult.source), "verified by project tests")
-        XCTAssertNotEqual(receiptTrustLabel(gateResult.trust, gateResult.source),
-                          receiptTrustLabel(testsResult.trust, testsResult.source))
+    // The stop reason "verified" only means the in-loop verify command
+    // passed. It is never shown as the word; the trust label is.
+    func testVerifiedStopReasonIsNotShownAsTheWord() {
+        let r = receipt(reason: "verified", trust: MissionTrustVocab.unverified.rawValue,
+                        state: .checkPassedUnproven, label: unprovenLabel, knownBy: unprovenKnownBy)
+        XCTAssertEqual(receiptDisplayLabel(r), unprovenLabel)
     }
 
-    func testReceiptTrustRejectedGateIsFailedNotIntegrityWarning() {
-        let rejected = receipt(#"""
+    // No rule in Swift: a receipt from a CLI that sent no trust state says
+    // so, even when its own gate passed. Guessing from the gate is exactly
+    // the second copy of the rule this change removed.
+    func testReceiptWithoutGoTrustStateIsNotGuessedFromItsGate() {
+        let old = receipt(#"""
         {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "gate":{"status":"rejected"}}
+         "gate":{"status":"passed"},"graded":"pass"}
         """#)
-        XCTAssertEqual(receiptTrust(rejected).trust, MissionTrustVocab.failed.rawValue)
-        XCTAssertEqual(receiptReasonColor(rejected), StatusPalette.bad)
+        let t = receiptTrust(old)
+        XCTAssertNil(t.state)
+        XCTAssertEqual(t.trust, MissionTrustVocab.unknown.rawValue)
+        XCTAssertEqual(receiptDisplayLabel(old), ReceiptTrustFallback.label)
+        XCTAssertFalse(receiptDisplayLabel(old).lowercased().contains("verified"))
+        XCTAssertEqual(TrustGlyph.forState(t.state, trust: t.trust).shape, .questionMark)
+        // A verdict object with no trust fields (a CLI between the two
+        // changes) is the same case.
+        let partial = receipt(#"""
+        {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
+         "gate":{"status":"passed"},"verdict":{"outcome":"verified","gate_state":"passed","gate_source":"outcome_gate"}}
+        """#)
+        XCTAssertEqual(receiptDisplayLabel(partial), ReceiptTrustFallback.label)
+    }
+
+    // The done/verified collapse (Mission m-fed79cd3) stays closed: a run
+    // nothing checked, a run whose check passed unproven, a hollow check and
+    // a failed check all read differently, in label and in colour.
+    func testReceiptStatesStayDistinct() {
+        let claimed = receipt(trust: MissionTrustVocab.ungated.rawValue, state: .claimed,
+                              label: "Claimed, not checked", knownBy: "run r-1: no check evaluated this run")
+        let unproven = receipt(trust: MissionTrustVocab.unverified.rawValue, state: .checkPassedUnproven,
+                               label: unprovenLabel, knownBy: unprovenKnownBy)
+        let hollow = receipt(reason: "verified", trust: MissionTrustVocab.integrityWarning.rawValue,
+                             state: .notDiscriminating, label: "Check cannot tell done from not done",
+                             knownBy: "project tests, run r-1: the check passes without the change too")
+        let failed = receipt(trust: MissionTrustVocab.failed.rawValue, state: .failed,
+                             label: "Check failed", knownBy: "outcome gate, run r-1: rejected on the work arm")
+        let all = [claimed, unproven, hollow, failed]
+        XCTAssertEqual(Set(all.map(receiptDisplayLabel)).count, 4)
+        XCTAssertEqual(receiptReasonColor(hollow), StatusPalette.warn)
+        XCTAssertEqual(receiptReasonColor(failed), StatusPalette.bad)
+        XCTAssertEqual(receiptReasonColor(unproven), StatusPalette.info)
+        XCTAssertNotEqual(receiptReasonColor(claimed), receiptReasonColor(unproven))
+    }
+
+    // The glyph set (owner decision 2026-11-13): verified, verified with
+    // an approved check (the same check and colour plus a small mark), and
+    // the unproven pass, which is neither the hollow ring of declared_done
+    // nor the verified check. Colours are palette tokens.
+    func testVerifiedApprovedAndUnprovenGlyphsAreDistinct() {
+        let unverified = MissionTrustVocab.unverified.rawValue
+        let verifiedWord = MissionTrustVocab.verified.rawValue
+        let declared = TrustGlyph.forState(MissionTrustStateVocab.declaredDone.rawValue, trust: unverified)
+        let unproven = TrustGlyph.forState(MissionTrustStateVocab.checkPassedUnproven.rawValue, trust: unverified)
+        let verified = TrustGlyph.forState(MissionTrustStateVocab.verified.rawValue, trust: verifiedWord)
+        let approved = TrustGlyph.forState(MissionTrustStateVocab.verified.rawValue, trust: verifiedWord, approved: true)
+        XCTAssertEqual(declared.shape, .hollowRing)
+        XCTAssertEqual(verified.shape, .filledCheck)
+        let shapes = [declared.shape, unproven.shape, verified.shape, approved.shape]
+        XCTAssertEqual(Set(shapes).count, 4, "\(shapes)")
+        XCTAssertEqual(Set(shapes.map(TrustGlyph.character(for:))).count, 4)
+        // The seal is the one verified symbol. Approved is the same seal
+        // plus a small extra mark; nothing else may draw the seal.
+        XCTAssertEqual(TrustGlyph.systemImage(for: verified.shape), "checkmark.seal.fill")
+        XCTAssertEqual(TrustGlyph.systemImage(for: approved.shape), TrustGlyph.systemImage(for: verified.shape))
+        XCTAssertNil(TrustGlyph.extraMark(for: verified.shape))
+        XCTAssertNotNil(TrustGlyph.extraMark(for: approved.shape))
+        for state in MissionTrustStateVocab.allCases where state != .verified {
+            for word in MissionTrustVocab.allCases where word != .verified {
+                let g = TrustGlyph.forState(state.rawValue, trust: word.rawValue, approved: true)
+                XCTAssertNotEqual(TrustGlyph.systemImage(for: g.shape), "checkmark.seal.fill",
+                                  "\(state.rawValue)/\(word.rawValue) draws the verified seal")
+                XCTAssertNil(TrustGlyph.extraMark(for: g.shape))
+            }
+        }
+        XCTAssertNotEqual(TrustGlyph.systemImage(for: unproven.shape), TrustGlyph.systemImage(for: verified.shape))
+        XCTAssertNotEqual(TrustGlyph.systemImage(for: unproven.shape), TrustGlyph.systemImage(for: declared.shape))
+        XCTAssertEqual(unproven.color, StatusPalette.info)
+        // Approval is a mark on verified, not another colour family.
+        XCTAssertEqual(approved.color, verified.color)
+        XCTAssertEqual(approved.color, StatusPalette.good)
+        XCTAssertTrue(TrustGlyph.character(for: approved.shape).hasPrefix(TrustGlyph.character(for: verified.shape)))
+        // Neither may collide with any coarse card-word shape.
+        let coarse = Set(MissionTrustVocab.allCases.map { TrustGlyph.forTrust($0.rawValue).shape })
+        XCTAssertFalse(coarse.contains(unproven.shape))
+        XCTAssertFalse(coarse.contains(approved.shape))
+        // The approved mark belongs to verified only: it cannot dress up
+        // another state, whatever flag arrives with it.
+        XCTAssertEqual(TrustGlyph.forState(MissionTrustStateVocab.checkPassedUnproven.rawValue,
+                                           trust: unverified, approved: true).shape, unproven.shape)
+        XCTAssertEqual(TrustGlyph.forState(MissionTrustStateVocab.claimed.rawValue,
+                                           trust: MissionTrustVocab.ungated.rawValue, approved: true).shape, .dash)
+        // An older CLI (no state) keeps the card-word glyph.
+        XCTAssertEqual(TrustGlyph.forState(nil, trust: unverified).shape, .hollowRing)
+        XCTAssertEqual(TrustGlyph.forState(nil, trust: verifiedWord).shape, .filledCheck)
+    }
+
+    // The snapshot legend (21p) and Mission list (21m/21n) cover every trust
+    // state. Audit 2026-11-13: it covered 9 of 13.
+    func testSnapshotLegendCoversEveryTrustState() {
+        let shown = Set(SnapshotTrustStates.missions.compactMap { $0.step?.trust_state })
+        XCTAssertEqual(shown, Set(MissionTrustStateVocab.allCases.map(\.rawValue)))
+        XCTAssertTrue(SnapshotTrustStates.missions.contains { $0.step?.check_approved == true })
+    }
+
+    // The Mission row's document glyph follows the named state and the mark.
+    func testMissionProgressRunUsesTheNamedState() {
+        func run(_ trust: MissionTrustVocab, _ state: MissionTrustStateVocab?, approved: Bool? = nil) -> String {
+            String(RoadmapView.missionProgressRun(MissionStepJSON(
+                step: "verify", step_index: 2, trust: trust.rawValue,
+                trust_state: state?.rawValue, check_approved: approved)).characters)
+        }
+        XCTAssertNotEqual(run(.unverified, nil), run(.unverified, .checkPassedUnproven))
+        XCTAssertEqual(run(.unverified, nil), run(.unverified, .declaredDone))
+        XCTAssertNotEqual(run(.verified, .verified), run(.verified, .verified, approved: true))
+        XCTAssertEqual(run(.verified, .verified), run(.verified, .verified, approved: false))
+    }
+
+    // Decode contract for the three additive step fields: present, they
+    // round-trip; absent (a CLI before 2026-11-13), the step still decodes.
+    func testMissionStepDecodesTrustStateFields() throws {
+        let data = Data(#"""
+        {"step":"verify","step_index":2,"trust":"unverified","source":"project_tests","why":"w",
+         "trust_state":"check_passed_unproven","trust_label":"Check passed, not shown to discriminate",
+         "known_by":"project tests, run r-1: passed on the work arm; no base arm ran, so nothing shows this check can fail"}
+        """#.utf8)
+        let step = try JSONDecoder().decode(MissionStepJSON.self, from: data)
+        XCTAssertEqual(MissionTrustStateVocab.from(step.trust_state), .checkPassedUnproven)
+        XCTAssertEqual(step.trust_label, unprovenLabel)
+        XCTAssertEqual(step.known_by?.hasPrefix("project tests, run r-1"), true)
+        XCTAssertNil(step.check_approved)
+        let approved = try JSONDecoder().decode(MissionStepJSON.self, from: Data(#"""
+        {"step":"verify","step_index":2,"trust":"verified","source":"gate","why":"w",
+         "trust_state":"verified","trust_label":"Verified by an approved check","known_by":"k","check_approved":true}
+        """#.utf8))
+        XCTAssertEqual(approved.check_approved, true)
+        XCTAssertEqual(try JSONDecoder().decode(MissionStepJSON.self, from: JSONEncoder().encode(approved)), approved)
+        let again = try JSONDecoder().decode(MissionStepJSON.self, from: JSONEncoder().encode(step))
+        XCTAssertEqual(again, step)
+
+        let old = try JSONDecoder().decode(MissionStepJSON.self, from: Data(#"""
+        {"step":"land","step_index":3,"trust":"ungated","source":"none","why":"landed, nothing evaluated it"}
+        """#.utf8))
+        XCTAssertNil(old.trust_state)
+        XCTAssertNil(old.trust_label)
+        XCTAssertNil(old.known_by)
+        XCTAssertNil(old.check_approved)
+        XCTAssertEqual(old.trust, "ungated")
+    }
+
+    // "How it is known" text: Go's label and known_by when sent, the older
+    // `why` otherwise. Used by the Mission chip, the document glyph's
+    // tooltip, the Plan board step cell and the receipt row.
+    func testHoverTextPrefersKnownBy() {
+        let withKnown = TrustGlyph.hoverText(label: unprovenLabel, knownBy: "project tests, run r-1: passed",
+                                             fallback: "older why", reasons: ["project tests passed"])
+        XCTAssertEqual(withKnown,
+            unprovenLabel + "\nHow it is known: project tests, run r-1: passed\nproject tests passed")
+        XCTAssertEqual(TrustGlyph.hoverText(label: nil, knownBy: nil, fallback: "older why"), "older why")
+        XCTAssertEqual(PlanBoardSteps.help(MissionStepJSON(step: "verify", step_index: 2, trust: "unverified",
+                                                           why: "older why", trust_label: unprovenLabel,
+                                                           known_by: "project tests, run r-1: passed")),
+            unprovenLabel + "\nHow it is known: project tests, run r-1: passed")
+        XCTAssertEqual(TrustGlyph.label(for: "unverified", goLabel: unprovenLabel), unprovenLabel)
+        XCTAssertEqual(TrustGlyph.label(for: "unverified", goLabel: nil), "Unverified")
+    }
+
+    // Review shows the same label and, as its secondary line, how it is known.
+    func testReviewRowCarriesKnownByLine() {
+        let row = ReviewRow(id: "r-1", kind: .branch, project: "P", headline: "task",
+                            verdict: unprovenLabel, knownBy: unprovenKnownBy)
+        let text = String(ReviewDoc.rowText(row, now: Date()).characters)
+        XCTAssertTrue(text.contains(unprovenLabel), text)
+        XCTAssertTrue(text.contains("How it is known: outcome gate mission-outcome@sha256:ab12"), text)
+        let bare = ReviewRow(id: "r-2", kind: .branch, project: "P", headline: "task", verdict: "Trust not reported")
+        XCTAssertFalse(String(ReviewDoc.rowText(bare, now: Date()).characters).contains("How it is known"))
     }
 
     // Every trust state maps to a DISTINCT shape -- a collapse here would
@@ -200,43 +356,6 @@ final class MissionTrustGlyphTests: XCTestCase {
                                 step: MissionStepJSON(step: "land", step_index: 3, trust: "verified", source: "gate"))
         let s = String(RoadmapView.openDocText([m], order: [0]).characters)
         XCTAssertEqual(s.filter { $0 == "\u{2713}" }.count, 1)
-    }
-
-    // receiptDisplayLabel (coordinator review 2026-10-21): the label text
-    // must itself say what the row's color means -- a bare "done" rendered
-    // red/orange/green with no explanation was the exact confusion this
-    // Mission removes. Each of the 5 receipt-reachable trust states gets
-    // its own short phrase; a non-done/verified stop reason (budget,
-    // killed, ...) is untouched.
-    func testReceiptDisplayLabelNamesWhatTheColorMeans() {
-        let verifiedByGate = receipt(#"""
-        {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "gate":{"status":"passed"}}
-        """#)
-        let verifiedByTests = receipt(#"""
-        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "graded":"pass"}
-        """#)
-        let hollowCheck = receipt(#"""
-        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "vacuous_verify":true}
-        """#)
-        let gateFailed = receipt(#"""
-        {"project":"P","task":"t","kind":"op","reason":"done","finished_at":"2026-10-21T00:00:00Z",
-         "gate":{"status":"rejected"}}
-        """#)
-        let notVerified = receipt(#"""
-        {"project":"P","task":"t","kind":"autopilot","reason":"done","finished_at":"2026-10-21T00:00:00Z"}
-        """#)
-        XCTAssertEqual(receiptDisplayLabel(verifiedByGate), "verified - outcome gate")
-        XCTAssertEqual(receiptDisplayLabel(verifiedByTests), "verified - project tests")
-        XCTAssertEqual(receiptDisplayLabel(hollowCheck), "done - hollow check")
-        XCTAssertEqual(receiptDisplayLabel(gateFailed), "done - gate failed")
-        XCTAssertEqual(receiptDisplayLabel(notVerified), "done - not verified")
-        // Every label distinct -- no two different colors sharing one word.
-        let labels = Set([verifiedByGate, verifiedByTests, hollowCheck, gateFailed, notVerified]
-            .map(receiptDisplayLabel))
-        XCTAssertEqual(labels.count, 5)
     }
 
     func testReceiptDisplayLabelLeavesOtherStopReasonsUntouched() {

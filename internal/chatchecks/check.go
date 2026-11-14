@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/verifier"
@@ -21,27 +22,36 @@ import (
 )
 
 type Attempt struct {
-	RecordUnavailable bool                        `json:"record_unavailable,omitempty"`
-	Sequence          int                         `json:"sequence"`
-	Project           string                      `json:"project"`
-	Provider          string                      `json:"provider"`
-	Account           string                      `json:"account"`
-	ID                string                      `json:"id"`
-	ScopeID           string                      `json:"scope_id"`
-	SubjectKind       string                      `json:"subject_kind"`
-	SessionID         string                      `json:"session_id"`
-	MissionRef        string                      `json:"mission_ref"`
-	Base              string                      `json:"base"`
-	Candidate         string                      `json:"candidate"`
-	GateRevision      string                      `json:"gate_revision"`
-	Status            string                      `json:"status"`
-	Reason            string                      `json:"reason"`
-	Files             []string                    `json:"files"`
-	Preflight         *gatecontract.GatePreflight `json:"preflight,omitempty"`
-	Baseline          *gatecontract.GateResult    `json:"baseline,omitempty"`
-	Result            *gatecontract.GateResult    `json:"result,omitempty"`
-	StartedAt         time.Time                   `json:"started_at"`
-	FinishedAt        time.Time                   `json:"finished_at"`
+	RecordUnavailable bool   `json:"record_unavailable,omitempty"`
+	Sequence          int    `json:"sequence"`
+	Project           string `json:"project"`
+	Provider          string `json:"provider"`
+	Account           string `json:"account"`
+	ID                string `json:"id"`
+	ScopeID           string `json:"scope_id"`
+	SubjectKind       string `json:"subject_kind"`
+	SessionID         string `json:"session_id"`
+	MissionRef        string `json:"mission_ref"`
+	Base              string `json:"base"`
+	Candidate         string `json:"candidate"`
+	GateRevision      string `json:"gate_revision"`
+	Status            string `json:"status"`
+	Reason            string `json:"reason"`
+	// The trust state of this attempt from the one rule (missiongrade.Trust),
+	// additive since 2026-11-13. Status is a frozen value whose "unverified"
+	// still covers a pass on a check nobody approved; under the owner rule
+	// that pass is TrustState verified, TrustLabel "Verified by check". A
+	// client shows TrustLabel and KnownBy as given.
+	TrustState    string                      `json:"trust_state,omitempty"`
+	TrustLabel    string                      `json:"trust_label,omitempty"`
+	KnownBy       string                      `json:"known_by,omitempty"`
+	CheckApproved bool                        `json:"check_approved,omitempty"`
+	Files         []string                    `json:"files"`
+	Preflight     *gatecontract.GatePreflight `json:"preflight,omitempty"`
+	Baseline      *gatecontract.GateResult    `json:"baseline,omitempty"`
+	Result        *gatecontract.GateResult    `json:"result,omitempty"`
+	StartedAt     time.Time                   `json:"started_at"`
+	FinishedAt    time.Time                   `json:"finished_at"`
 }
 type capturedFile struct {
 	Name string
@@ -373,6 +383,8 @@ func (s Store) Check(ctx context.Context, id string, runner gatecontract.Command
 		return a, errors.New("chat or evaluated candidate changed during checking; retained result is not a bound verdict")
 	}
 	a.Status, a.Reason = chatStatus(rec)
+	tr := chatTrust(rec, a)
+	a.TrustState, a.TrustLabel, a.KnownBy, a.CheckApproved = string(tr.State), tr.Label, tr.KnownBy, tr.Approved
 	return a, nil
 }
 
@@ -428,14 +440,83 @@ func chatStatus(rec verifier.Record) (status, reason string) {
 	return "unverified", "No nonvacuous baseline rejection and changed candidate pair was established."
 }
 
+// chatTrust asks the one rule (missiongrade.Trust) what a chat check attempt
+// shows. The verifier ran both arms, so its outcome and the base arm's
+// behavioural rejection are the whole input.
+//
+// Trigger: branch audit 2026-11-13. chatStatus maps a base-red, work-green
+// pass on an unapproved check to "unverified", which contradicted the owner
+// rule ("Verified = fails on base, passes on work; approval optional").
+func chatTrust(rec verifier.Record, a Attempt) missiongrade.TrustResult {
+	f := missiongrade.Finding{
+		Kind: missiongrade.FindingOutcomeGate, Check: a.GateRevision, Run: "chat check " + a.ID,
+		Outcome: rec.Outcome, At: a.StartedAt, WorkRef: "the chat candidate",
+	}
+	if len(a.Base) >= 7 {
+		f.BaseRef = a.Base[:7]
+	}
+	for _, arm := range rec.Arms {
+		if arm.Label == "base" {
+			f.BaseRejected = arm.BehavioralReject && arm.Observed == string(gatecontract.ResultRejected)
+		}
+	}
+	return missiongrade.Trust(missiongrade.TrustInput{Findings: []missiongrade.Finding{f}, Attempted: true, AttemptRef: f.Run})
+}
+
+// CurrentTrustReading is a current binding read, separate from the retained
+// attempt. It never rewrites the check record or its historical trust fields.
+type CurrentTrustReading struct {
+	TrustState    string `json:"trust_state"`
+	TrustLabel    string `json:"trust_label"`
+	KnownBy       string `json:"known_by"`
+	CheckApproved bool   `json:"check_approved,omitempty"`
+}
+
+// untrustedCurrentReading lowers a contradictory record through the same
+// Mission rule; retained attempt fields are never rewritten on a read.
+func untrustedCurrentReading(a Attempt, reason string) *CurrentTrustReading {
+	tr := missiongrade.Trust(missiongrade.TrustInput{Attempted: true,
+		Findings: []missiongrade.Finding{{Kind: missiongrade.FindingOutcomeGate,
+			Check: a.GateRevision, Run: "chat check " + a.ID, Untrusted: reason}}})
+	return &CurrentTrustReading{TrustState: string(tr.State), TrustLabel: tr.Label,
+		KnownBy: tr.KnownBy, CheckApproved: tr.Approved}
+}
+
+func currentReadingForRecordedAttempt(a Attempt) *CurrentTrustReading {
+	if a.TrustState == "" {
+		return nil
+	} // legacy record with no additive reading
+	known := false
+	for _, state := range missiongrade.AllTrustStates() {
+		if state == a.TrustState {
+			known = true
+			break
+		}
+	}
+	state := missiongrade.TrustState(a.TrustState)
+	if !known || a.KnownBy == "" {
+		return untrustedCurrentReading(a, "Stored check trust is unknown or lacks its evidence explanation.")
+	}
+	if (state == missiongrade.TrustStateVerified && a.Status != "verified" && a.Status != "unverified") ||
+		(a.Status == "verified" && state != missiongrade.TrustStateVerified) {
+		return untrustedCurrentReading(a, "Stored check status contradicts its claimed trust; a failed or inconclusive attempt cannot certify the candidate.")
+	}
+	// A display label is not evidence. Regenerate it from the one rule's
+	// current state and optional approval; never promote a raw stored label.
+	approved := state == missiongrade.TrustStateVerified && a.CheckApproved
+	return &CurrentTrustReading{TrustState: string(state), TrustLabel: missiongrade.TrustLabel(state, approved),
+		KnownBy: a.KnownBy, CheckApproved: approved}
+}
+
 type Debrief struct {
-	SubjectKind  string   `json:"subject_kind"`
-	Scope        Scope    `json:"scope"`
-	Status       string   `json:"status"`
-	Latest       *Attempt `json:"latest_check"`
-	Checks       int      `json:"checks"`
-	CostEvidence string   `json:"cost_evidence"`
-	Limitations  []string `json:"limitations"`
+	SubjectKind  string               `json:"subject_kind"`
+	Scope        Scope                `json:"scope"`
+	Status       string               `json:"status"`
+	Latest       *Attempt             `json:"latest_check"`
+	Trust        *CurrentTrustReading `json:"trust,omitempty"`
+	Checks       int                  `json:"checks"`
+	CostEvidence string               `json:"cost_evidence"`
+	Limitations  []string             `json:"limitations"`
 }
 
 func (s Store) Debrief(ctx context.Context, id string) (Debrief, error) {
@@ -455,12 +536,32 @@ func (s Store) Debrief(ctx context.Context, id string) (Debrief, error) {
 		d.Latest = &last
 	}
 	if d.Latest != nil {
-		d.Status = d.Latest.Status
-		if d.Status == "verified" {
-			current, err := captureScope(ctx, v)
-			if err != nil || current.Digest != d.Latest.Candidate {
-				d.Status = "unverified"
-				d.Limitations = append(d.Limitations, "Workspace changed or cannot be read since the retained check; current work is unchecked.")
+		a := d.Latest
+		d.Status = a.Status
+		d.Trust = currentReadingForRecordedAttempt(*a)
+		// The frozen status also includes an unapproved discriminating pass.
+		// Recheck every recorded verification claim, approved or not. A newer
+		// failed/integrity reading remains decisive; no older pass substitutes.
+		integrityRefused := d.Trust != nil && d.Trust.TrustState == string(missiongrade.TrustStateRecordUntrusted)
+		if !integrityRefused && (a.Status == "verified" || a.TrustState == string(missiongrade.TrustStateVerified)) {
+			bound := v.SessionID != "" && v.FirstSuccessfulTurn != nil && a.SessionID == v.SessionID && len(a.Candidate) == 64
+			if bound {
+				_, routeErr := s.Route(ctx, v.ID, v.Project, v.Provider, v.Account, v.SessionID, false)
+				bound = routeErr == nil
+			}
+			if bound {
+				current, captureErr := captureScope(ctx, v)
+				bound = captureErr == nil && current.Digest == a.Candidate
+			}
+			if !bound {
+				// Keep historical latest_check exactly as recorded. Only this
+				// additive reading and the existing current status are lowered.
+				if d.Status == "verified" {
+					d.Status = "unverified"
+				}
+				reason := "Workspace or session binding changed or cannot be read since the retained check; current work is unchecked."
+				d.Limitations = append(d.Limitations, reason)
+				d.Trust = untrustedCurrentReading(*a, reason)
 			}
 		}
 	}

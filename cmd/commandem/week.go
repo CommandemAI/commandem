@@ -22,6 +22,8 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/experiment"
+	"github.com/Scarcrux/commandem/internal/missiongrade"
+	"github.com/Scarcrux/commandem/internal/missionstep"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -33,19 +35,27 @@ import (
 const weekSchemaVersion = 1
 
 type weekReceipt struct {
-	Project     string    `json:"project"`
-	Task        string    `json:"task"`
-	Kind        string    `json:"kind"`
-	Agent       string    `json:"agent,omitempty"`
-	Account     string    `json:"account,omitempty"`
-	Model       string    `json:"model,omitempty"`
-	Reason      string    `json:"reason"`
-	RunID       string    `json:"run_id,omitempty"`
-	SessionID   string    `json:"session_id,omitempty"`
-	Branch      string    `json:"branch,omitempty"`
-	RoadmapRefs []string  `json:"roadmap_refs,omitempty"`
-	Graded      string    `json:"graded,omitempty"`
-	FinishedAt  time.Time `json:"finished_at"`
+	Project     string   `json:"project"`
+	Task        string   `json:"task"`
+	Kind        string   `json:"kind"`
+	Agent       string   `json:"agent,omitempty"`
+	Account     string   `json:"account,omitempty"`
+	Model       string   `json:"model,omitempty"`
+	Reason      string   `json:"reason"`
+	RunID       string   `json:"run_id,omitempty"`
+	SessionID   string   `json:"session_id,omitempty"`
+	Branch      string   `json:"branch,omitempty"`
+	RoadmapRefs []string `json:"roadmap_refs,omitempty"`
+	Graded      string   `json:"graded,omitempty"`
+	// The strict trust state for this receipt (missionstep.ReceiptTrust, the
+	// same rule as the Mission card). Additive, 2026-11-13: a review item's
+	// frozen status "verified" only means a done commitment has a linked
+	// run; these fields say what, if anything, checked that run.
+	Trust      string    `json:"trust,omitempty"`
+	TrustState string    `json:"trust_state,omitempty"`
+	TrustLabel string    `json:"trust_label,omitempty"`
+	KnownBy    string    `json:"known_by,omitempty"`
+	FinishedAt time.Time `json:"finished_at"`
 }
 
 type weekCommitment struct {
@@ -67,6 +77,62 @@ type weekReviewItem struct {
 	Title   string       `json:"title"`
 	Status  string       `json:"status"` // verified | unverified | unfinished | missing | not_checked
 	Receipt *weekReceipt `json:"receipt,omitempty"`
+}
+
+// The review status values (contract/vocab.json week_review_statuses). They
+// are frozen wire values. weekReviewLinked ("verified") only means a done
+// commitment has a linked run; it is not a grade. What checked that run is
+// on the receipt's trust fields.
+const (
+	weekReviewLinked     = "verified"
+	weekReviewNoReceipt  = "unverified"
+	weekReviewUnfinished = "unfinished"
+	weekReviewMissing    = "missing"
+	weekReviewNotChecked = "not_checked"
+)
+
+func allWeekReviewStatuses() []string {
+	return []string{weekReviewLinked, weekReviewNoReceipt, weekReviewUnfinished, weekReviewMissing, weekReviewNotChecked}
+}
+
+// weekFinishedSummary is the count of finished runs for the text summary. It
+// counts as verified only runs the one rule calls verified
+// (missionstep.ReceiptTrust, on each receipt's trust fields) and names what
+// the rest are, in first-seen order.
+//
+// Trigger: branch audit 2026-11-13. The line read "N verified completions"
+// for every finished receipt, whatever checked it.
+func weekFinishedSummary(finished []weekReceipt) string {
+	if len(finished) == 0 {
+		return "0 finished runs"
+	}
+	verified := 0
+	var order []string
+	counts := map[string]int{}
+	for _, r := range finished {
+		if r.TrustState == string(missiongrade.TrustStateVerified) {
+			verified++
+			continue
+		}
+		label := r.TrustLabel
+		if label == "" {
+			label = "trust not recorded"
+		}
+		label = strings.ToLower(label[:1]) + label[1:]
+		if counts[label] == 0 {
+			order = append(order, label)
+		}
+		counts[label]++
+	}
+	parts := []string{fmt.Sprintf("%d verified by check", verified)}
+	for _, label := range order {
+		parts = append(parts, fmt.Sprintf("%d %s", counts[label], label))
+	}
+	noun := "runs"
+	if len(finished) == 1 {
+		noun = "run"
+	}
+	return fmt.Sprintf("%d finished %s (%s)", len(finished), noun, strings.Join(parts, "; "))
 }
 
 type weekState struct {
@@ -238,6 +304,7 @@ func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Ancho
 		} else {
 			refs = refsBySession[sessionKey{receipt.Project, receipt.SessionID}]
 		}
+		tr := missionstep.ReceiptTrust(receipt)
 		out = append(out, weekReceipt{
 			Project: receipt.Project, Task: receipt.Task, Kind: receipt.Kind,
 			Agent: receipt.Agent, Account: receipt.Account,
@@ -245,6 +312,7 @@ func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Ancho
 			SessionID: receipt.SessionID,
 			Branch:    receipt.Branch, RoadmapRefs: append([]string(nil), refs...),
 			Graded: receipt.Graded, FinishedAt: receipt.FinishedAt,
+			Trust: tr.Card, TrustState: string(tr.State), TrustLabel: tr.Label, KnownBy: tr.KnownBy,
 		})
 	}
 	return out
@@ -372,19 +440,20 @@ func buildWeekReviewChecked(committed []weekCommitment, finished []weekReceipt, 
 		review := weekReviewItem{Ref: item.Ref, Project: item.Project, Mission: item.Mission, Title: item.Title}
 		switch {
 		case item.SourceError != "":
-			review.Status = "not_checked"
+			review.Status = weekReviewNotChecked
 		case item.Missing:
-			review.Status = "missing"
+			review.Status = weekReviewMissing
 		case item.Status != "done":
-			review.Status = "unfinished"
+			review.Status = weekReviewUnfinished
 		case !receiptsAvailable:
-			review.Status = "not_checked"
+			review.Status = weekReviewNotChecked
 		case latest[item.Ref].RunID != "":
-			review.Status = "verified"
+			// A linked run, not a grade: see the receipt's trust fields.
+			review.Status = weekReviewLinked
 			receipt := latest[item.Ref]
 			review.Receipt = &receipt
 		default:
-			review.Status = "unverified"
+			review.Status = weekReviewNoReceipt
 		}
 		out = append(out, review)
 	}
@@ -825,8 +894,8 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	if jsonOut {
 		return emitJSON(snapshot)
 	}
-	fmt.Printf("Week %s: %d need you, %d committed, %d roadmap candidates, %d verified completions, %d reminders.\n",
-		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Committed), len(snapshot.Candidates), len(snapshot.Finished), len(snapshot.Reminders))
+	fmt.Printf("Week %s: %d need you, %d committed, %d roadmap candidates, %s, %d reminders.\n",
+		snapshot.Week, len(snapshot.NeedsYou), len(snapshot.Committed), len(snapshot.Candidates), weekFinishedSummary(snapshot.Finished), len(snapshot.Reminders))
 	for _, c := range snapshot.Checkpoints {
 		fmt.Println("  " + weekCheckpointLine(c))
 	}

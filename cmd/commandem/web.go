@@ -1195,7 +1195,9 @@ func missionStepsByID(cards []missionCardStep) map[string]contract.MissionStep {
 		out[c.ID] = contract.MissionStep{
 			Step: c.Step.Step, StepIndex: c.Step.StepIndex, Trust: c.Step.Trust,
 			Source: c.Step.Source, Why: c.Step.Why, Reasons: c.Step.Reasons,
-			RunRef: c.Step.RunRef, ReceiptRef: c.Step.ReceiptRef, LandedSHA: c.Step.LandedSHA,
+			TrustState: c.Step.TrustState, TrustLabel: c.Step.TrustLabel, KnownBy: c.Step.KnownBy,
+			CheckApproved: c.Step.CheckApproved,
+			RunRef:        c.Step.RunRef, ReceiptRef: c.Step.ReceiptRef, LandedSHA: c.Step.LandedSHA,
 		}
 	}
 	return out

@@ -45,15 +45,44 @@ struct OverviewReceipt: Equatable, Decodable, Sendable {
         let gateState: String?
         let gateSource: String?
         let note: String?
+        /// The trust state from Go's one rule (additive since 2026-11-13).
+        var trustState: String? = nil
+        var trustLabel: String? = nil
+        var knownBy: String? = nil
         enum CodingKeys: String, CodingKey {
             case outcome, note, gateState = "gate_state", gateSource = "gate_source"
+            case trustState = "trust_state", trustLabel = "trust_label", knownBy = "known_by"
         }
     }
     enum CodingKeys: String, CodingKey {
         case project, task, reason, agent, model, kind, title, verdict, owner
         case runID = "run_id", finishedAt = "finished_at", diffStat = "diff_stat"
     }
-    var outcome: OverviewOutcome? { OverviewOutcome(verdict?.outcome) }
+    /// The tile bucket for this job. The frozen `verdict.outcome` value
+    /// "verified" means a gate passed on the work with no base run, which is
+    /// not what Verified means (the check failed on the unchanged base and
+    /// passed on the work). So that value counts as Verified only when Go's
+    /// `trust_state` says verified; otherwise the job is Unverified and
+    /// `outcomeNote` carries Go's label for what it really is. The app
+    /// reads the state through the enum and decides nothing else.
+    var outcome: OverviewOutcome? {
+        guard let frozen = OverviewOutcome(verdict?.outcome) else { return nil }
+        guard frozen == .verified else { return frozen }
+        return MissionTrustStateVocab.from(verdict?.trustState) == .verified ? .verified : .unverified
+    }
+
+    /// The hover note for the chip: Go's trust label and how it is known
+    /// when sent, else the verdict's own note.
+    var outcomeNote: String? {
+        if let label = verdict?.trustLabel, !label.isEmpty {
+            return TrustGlyph.hoverText(label: label, knownBy: verdict?.knownBy, fallback: label)
+        }
+        if OverviewOutcome(verdict?.outcome) == .verified {
+            // An older CLI: the frozen word with no trust state behind it.
+            return ReceiptTrustFallback.label
+        }
+        return verdict?.note
+    }
 }
 
 /// Selection consumes ownership measured by the core archive resolver. The
@@ -113,9 +142,10 @@ struct ProjectOverviewInputs: Equatable {
 
 // MARK: Outcome (labels only; the classification lives in Go)
 
-/// Display of a verdict outcome. "Verified" is a passed OUTCOME GATE and nothing
-/// else; a passing plain verify command reads Unverified with the verdict's
-/// note ("Verify command passed (not an outcome gate)").
+/// Display bucket for a job. "Verified" is a check that failed on the unchanged
+/// base and passed on the work (Go's trust_state verified) and nothing else.
+/// A gate or verify command that passed on the work only reads Unverified,
+/// with Go's label on hover ("Check passed, not shown to discriminate").
 enum OverviewOutcome: String, CaseIterable, Equatable, Sendable {
     case verified, unverified, failed
 
@@ -144,8 +174,8 @@ enum OverviewJobCopy {
     static let subtitle = "Queued and unattended jobs only. Chats aren't counted."
     static func help(_ outcome: OverviewOutcome) -> String {
         switch outcome {
-        case .verified: return "An outcome gate passed. A plain verify command does not qualify."
-        case .unverified: return "No passed outcome gate was recorded. A passing verify command alone is Unverified."
+        case .verified: return "The check failed on the unchanged base and passed on the work."
+        case .unverified: return "No check was seen to fail on the base and pass on the work. A gate or verify command that passed on the work only is Unverified."
         case .failed: return "The job failed or stopped before completion, according to its recorded result."
         }
     }
@@ -743,11 +773,11 @@ enum OverviewAgents {
         if let rc = receipt {
             let o = rc.outcome
             return OverviewResult(outcome: o, text: (o?.label ?? "Result not classified") + age(rc.finishedAt, now: now),
-                                  note: rc.verdict?.note)
+                                  note: rc.outcomeNote)
         }
         if let lc = r.lastCompleted {
             // last_completed carries a reason, not a verdict: say so.
-            return OverviewResult(outcome: nil, text: "Finished (\(lc.reason))" + age(lc.finishedAt, now: now), note: nil)
+            return OverviewResult(outcome: nil, text: "Trust not reported" + age(lc.finishedAt, now: now), note: nil)
         }
         return nil
     }
@@ -1001,7 +1031,7 @@ struct ProjectOverviewModel: Equatable {
                     .run(id: r.runID, title: OverviewText.runTitle(r),
                          meta: [r.agent?.capitalized, ProjectDashboardPresentation.age(r.finishedAt, now: now)]
                             .compactMap { $0 }.joined(separator: ", "),
-                         outcome: r.outcome, note: r.verdict?.note)
+                         outcome: r.outcome, note: r.outcomeNote)
                 }
             var news: [OverviewChange] = [], collapsed: [OverviewChange] = []
             if case .ok(let rows) = section(snap?.news) {

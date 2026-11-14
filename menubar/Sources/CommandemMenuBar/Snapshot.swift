@@ -3400,20 +3400,33 @@ enum Snapshot {
           "schema_version":1,"week":"2026-W39","generated_at":"2026-09-25T12:00:00Z",
           "needs_you":[],
           "committed":[
-            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Release gate, linked run checked on the work only","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"Commandem@m-55555555","project":"Commandem","mission":513,"title":"Retry race, check failed on the base and passed on the work","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"Commandem@m-66666666","project":"Commandem","mission":514,"title":"Docs pass, linked run with no check","status":"done","committed_at":"2026-09-22T12:00:00Z"},
             {"ref":"Commandem@m-22222222","project":"Commandem","mission":512,"title":"Done without exact evidence","status":"done","committed_at":"2026-09-22T12:00:00Z"},
             {"ref":"API@m-33333333","project":"API","mission":24,"title":"Retry budget","status":"now","committed_at":"2026-09-22T12:00:00Z","rolled_from":"2026-W38"}
           ],
           "carryover":[{"ref":"Web@m-44444444","project":"Web","mission":8,"title":"Accessibility pass","status":"next","committed_at":"2026-09-15T12:00:00Z"}],
           "review":[
-            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"verified","receipt":{"project":"Commandem","task":"Run the release gate","kind":"autopilot","agent":"\#(reviewAgent)","account":"release","reason":"verified","run_id":"release-511","session_id":"session-release-511","branch":"agent/release","finished_at":"2026-09-24T11:00:00Z"}},
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Release gate, linked run checked on the work only","status":"verified","receipt":{"project":"Commandem","task":"Run the release gate","kind":"autopilot","agent":"\#(reviewAgent)","account":"release","reason":"verified","run_id":"release-511","session_id":"session-release-511","branch":"agent/release","graded":"pass","trust":"unverified","trust_state":"check_passed_unproven","trust_label":"Check passed, not shown to discriminate","known_by":"project tests, run release-511: passed on the work arm; no base arm ran, so nothing shows this check can fail","finished_at":"2026-09-24T11:00:00Z"}},
+            {"ref":"Commandem@m-55555555","project":"Commandem","mission":513,"title":"Retry race, check failed on the base and passed on the work","status":"verified","receipt":{"project":"Commandem","task":"Fix the retry race","kind":"op","agent":"\#(reviewAgent)","account":"release","reason":"done","run_id":"retry-513","branch":"agent/retry","trust":"verified","trust_state":"verified","trust_label":"Verified by check","known_by":"outcome gate retry@sha256:9f3e, run retry-513: failed on base 1a2b3c4, passed on work branch agent/retry, check retry@sha256:9f3e; the check is not approved (approval is optional)","finished_at":"2026-09-24T12:00:00Z"}},
+            {"ref":"Commandem@m-66666666","project":"Commandem","mission":514,"title":"Docs pass, linked run with no check","status":"verified","receipt":{"project":"Commandem","task":"Tidy the docs","kind":"autopilot","agent":"\#(reviewAgent)","account":"release","reason":"sentinel","run_id":"docs-514","trust":"ungated","trust_state":"claimed","trust_label":"Claimed, not checked","known_by":"run docs-514: no check evaluated this run","finished_at":"2026-09-24T13:00:00Z"}},
             {"ref":"Commandem@m-22222222","project":"Commandem","mission":512,"title":"Done without exact evidence","status":"unverified"},
             {"ref":"API@m-33333333","project":"API","mission":24,"title":"Retry budget","status":"unfinished"}
           ],
-          "candidates":[],"finished":[],"reminders":[],"usage":{"rows":[]},
+          "candidates":[],
+          "finished":[
+            {"project":"Commandem","task":"Run the release gate","kind":"autopilot","reason":"verified","run_id":"release-511","branch":"agent/release","graded":"pass","trust":"unverified","trust_state":"check_passed_unproven","trust_label":"Check passed, not shown to discriminate","known_by":"project tests, run release-511: passed on the work arm; no base arm ran, so nothing shows this check can fail","finished_at":"2026-09-24T11:00:00Z"},
+            {"project":"Commandem","task":"Tidy the docs","kind":"autopilot","reason":"sentinel","run_id":"docs-514","trust":"ungated","trust_state":"claimed","trust_label":"Claimed, not checked","known_by":"run docs-514: no check evaluated this run","finished_at":"2026-09-24T13:00:00Z"}
+          ],
+          "reminders":[],"usage":{"rows":[]},
           "digest":{"projects":[],"total_commits":12,"active_count":3},"source_ms":{}
         }
         """#.utf8))
+        // Corrected 2026-11-13: this case used to show "Verified by receipt"
+        // with a green seal for a linked run. It now shows three linked runs
+        // with three different trust states (unproven, verified by check,
+        // claimed), plus the Finished rows for the non-verified ones.
         trace("06d2-week-evidence-review")
         shot("06d2-week-evidence-review", into: dir, size: CGSize(width: 980, height: 760)) {
             WeekView(model: m, onOpenProject: { _ in }, onOpenMission: { _, _ in },
@@ -4733,57 +4746,55 @@ enum Snapshot {
         // legacy missions") and the live row's trustChip (previewSelect
         // mounts the `ungated` mission so its hover/context-menu evidence is
         // visible in the capture, not just the document glyph).
+        // Corrected 2026-11-13: the first two fixtures used to say
+        // "verified by outcome gate" and "verified by project tests". Go's
+        // one rule (missiongrade.Trust) gives verified only to a check that
+        // failed on the base arm, passed on the work arm and was approved,
+        // so the fixtures now carry the states Go really emits, with its
+        // `trust_state`, `trust_label` and `known_by` text. The dark shot
+        // keeps its name; 21n is the same rows in light.
+        let trustStateMissions = SnapshotTrustStates.missions
         trace("21m-roadmap-trust-glyphs")
-        shot("21m-roadmap-trust-glyphs", into: dir, size: CGSize(width: 620, height: 1180)) {
-            let verifiedGate = RoadmapMission(
-                title: "Ship the step track (verified by outcome gate)", status: "done",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "land", step_index: 3, trust: "verified", source: "gate",
-                                      why: "verified by outcome gate",
-                                      landed_sha: "a1b2c3d4e5f6"))
-            let verifiedTests = RoadmapMission(
-                title: "Ship the trust glyph (verified by project tests)", status: "done",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "verify", step_index: 2, trust: "verified", source: "project_tests",
-                                      why: "verified by project tests"))
-            let unverified = RoadmapMission(
-                title: "Declared done, no commit names this Mission yet", status: "done",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "shape", step_index: 0, trust: "unverified",
-                                      why: "marked done, but no commit or merged lane names this Mission yet"))
-            let integrityWarning = RoadmapMission(
-                title: "An evaluation ran but proved nothing", status: "now",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "build", step_index: 1, trust: "integrity_warning",
-                                      why: "an evaluation ran but could not establish anything trustworthy (vacuous, tampered, or inconclusive)",
-                                      reasons: ["outcome gate vacuous"]))
-            let failed = RoadmapMission(
-                title: "Evaluated and found wanting", status: "next",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "build", step_index: 1, trust: "failed",
-                                      why: "evaluated and found wanting",
-                                      reasons: ["outcome gate rejected"]))
-            let ungated = RoadmapMission(
-                title: "Work attempted, nothing evaluated it yet", status: "now",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "build", step_index: 1, trust: "ungated",
-                                      why: "work was attempted, but no outcome gate or project test has evaluated it yet",
-                                      run_ref: "run-20261021-1"))
-            let unknown = RoadmapMission(
-                title: "Nothing has been attempted yet", status: "later",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "shape", step_index: 0, trust: "unknown",
-                                      why: "no work has been attempted under this Mission yet"))
-            let legacy = RoadmapMission(
-                title: "Shipped long before this repo tracked Mission trailers", status: "done",
-                note: nil, campaign: nil,
-                step: MissionStepJSON(step: "shape", step_index: 0, trust: "legacy",
-                                      why: "marked done before this project tracked Missions in commit trailers -- no evidence is expected"))
-            let missions = [verifiedGate, verifiedTests, unverified, integrityWarning, failed, ungated, unknown, legacy]
-            let preview = RoadmapPreview(missions: missions, passed: 8, total: 9, failing: [],
-                                         next: "Finish \"Work attempted, nothing evaluated it yet\".")
-            return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 5)
+        shot("21m-roadmap-trust-glyphs", into: dir, size: CGSize(width: 620, height: 1400)) {
+            let preview = RoadmapPreview(missions: trustStateMissions, passed: 8, total: 9, failing: [],
+                                         next: "Finish \"Project tests passed on the work only\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview,
+                               previewSelect: SnapshotTrustStates.selected)
                 .preferredColorScheme(.dark)
+        }
+        trace("21n-roadmap-trust-states-light")
+        shot("21n-roadmap-trust-states-light", into: dir, size: CGSize(width: 620, height: 1400)) {
+            let preview = RoadmapPreview(missions: trustStateMissions, passed: 8, total: 9, failing: [],
+                                         next: "Finish \"Project tests passed on the work only\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview,
+                               previewSelect: SnapshotTrustStates.selected)
+                .preferredColorScheme(.light)
+        }
+        // The Mission panel for a verified Mission whose check is approved
+        // (the small extra mark, same green).
+        trace("21o-roadmap-trust-verified-approved")
+        shot("21o-roadmap-trust-verified-approved", into: dir, size: CGSize(width: 620, height: 1400)) {
+            let preview = RoadmapPreview(missions: trustStateMissions, passed: 8, total: 9, failing: [],
+                                         next: "Finish \"Project tests passed on the work only\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview,
+                               previewSelect: SnapshotTrustStates.selectedApproved)
+                .preferredColorScheme(.light)
+        }
+        shot("21o-roadmap-trust-verified-approved-dark", into: dir, size: CGSize(width: 620, height: 1400)) {
+            let preview = RoadmapPreview(missions: trustStateMissions, passed: 8, total: 9, failing: [],
+                                         next: "Finish \"Project tests passed on the work only\".")
+            return RoadmapView(project: "Commandem", model: m, preview: preview,
+                               previewSelect: SnapshotTrustStates.selectedApproved)
+                .preferredColorScheme(.dark)
+        }
+        // Every trust state side by side through the one shared glyph leaf,
+        // with Go's label and "how it is known" text, light and dark.
+        trace("21p-trust-state-legend")
+        shot("21p-trust-state-legend-light", into: dir, size: CGSize(width: 760, height: 800)) {
+            SnapshotTrustStates.legend.preferredColorScheme(.light)
+        }
+        shot("21p-trust-state-legend-dark", into: dir, size: CGSize(width: 760, height: 800)) {
+            SnapshotTrustStates.legend.preferredColorScheme(.dark)
         }
 
         trace("27-help")
@@ -5441,11 +5452,21 @@ enum Snapshot {
             // A1: derived Mission step on most rows; web#2 deliberately has
             // none so the absent-step dash is on screen too.
             let steps: [String: MissionStepJSON] = [
-                "commandem#1": MissionStepJSON(step: "done", step_index: 4, trust: "verified", why: "Landed with a passing gate"),
+                // Corrected 2026-11-13: a landed Mission whose gate passed on
+                // the work only is not verified (no base arm, no approval).
+                "commandem#1": MissionStepJSON(step: "done", step_index: 4, trust: "unverified",
+                    why: "Check passed, not shown to discriminate: outcome gate mission-outcome@sha256:ab12, run r-41: passed on the work arm; no base arm ran, so nothing shows this check can fail",
+                    trust_state: "check_passed_unproven", trust_label: "Check passed, not shown to discriminate",
+                    known_by: "outcome gate mission-outcome@sha256:ab12, run r-41: passed on the work arm; no base arm ran, so nothing shows this check can fail"),
                 "commandem#2": MissionStepJSON(step: "done", step_index: 4, trust: "legacy", why: "Predates evidence convention"),
                 "commandem#3": MissionStepJSON(step: "build", step_index: 1, trust: "ungated", why: "Work in progress, no gate"),
                 "api#4": MissionStepJSON(step: "shape", step_index: 0, trust: "unknown", why: "No evidence yet"),
-                "api#6": MissionStepJSON(step: "verify", step_index: 2, trust: "verified", why: "Tests passing"),
+                // A discriminating pass: verified, and this check is approved.
+                "api#6": MissionStepJSON(step: "verify", step_index: 2, trust: "verified", source: "gate",
+                    why: "Verified by an approved check: outcome gate mission-outcome@sha256:9f3e, lane build: failed on base (commit not recorded), passed on work branch agent/api-6, check mission-outcome@sha256:9f3e; the check is approved (approval not confirmed)",
+                    trust_state: "verified", trust_label: "Verified by an approved check",
+                    known_by: "outcome gate mission-outcome@sha256:9f3e, lane build: failed on base (commit not recorded), passed on work branch agent/api-6, check mission-outcome@sha256:9f3e; the check is approved (approval not confirmed)",
+                    check_approved: true),
             ]
             card.step = steps["\(card.project)#\(card.index)"]
             return card
@@ -7097,53 +7118,19 @@ enum Snapshot {
                                  previewManifest: ContextDoc.decode(data)!)
         }
 
-        // Mission m-fed79cd3 Slice 5: every receipt-reachable TrustGlyph
-        // state on real ReceiptRows -- the glyph replaces the old
-        // receiptReasonColor dot (the done/verified collapse this Mission's
-        // design doc convicted), and the source ("verified by project
-        // tests" vs "verified by outcome gate") is a hover away via
-        // `.help`, never always-visible prose. Dark, per the coordinator's
-        // task. `unknown`/`legacy` are Mission-level-only trust values
-        // (missionstep.Derive's declared-done override) and are never
-        // reachable from a bare receipt's own evidence, so only the five
-        // receipt-reachable states appear here; the Roadmap snapshot above
-        // covers all seven.
+        // Every trust state a receipt row can show, as Go sends it in the
+        // row's `verdict` (2026-11-13). The first two receipts keep their
+        // passing gate and grade: before this change the row re-derived
+        // "verified - outcome gate" / "verified - project tests" from those
+        // fields. The last row has no verdict (an older CLI) and says so.
+        // 44h is dark (its original name); 44i is the same rows in light.
         trace("44h-receipt-trust-glyphs")
-        shot("44h-receipt-trust-glyphs", into: dir, size: CGSize(width: 760, height: 420)) {
-            VStack(spacing: 6) {
-                ReceiptRow(receipt: ReceiptJSON(
-                    project: "Commandem", task: "ship the step track", kind: "op",
-                    model: "sonnet", reason: "verified", turns: 12, cost_usd: 1.80,
-                    duration_s: 410, verify_fails: 0, run_id: "run-gate-ok", branch: "agent/trustglyph",
-                    diff_stat: "6 files changed, 212 insertions(+)",
-                    gate: GateResultJSON(status: "passed"),
-                    finished_at: "2026-10-21T09:00:00Z"))
-                ReceiptRow(receipt: ReceiptJSON(
-                    project: "Commandem", task: "ship the trust glyph (project tests)", kind: "autopilot",
-                    model: "sonnet", reason: "done", turns: 9, cost_usd: 0.95,
-                    duration_s: 240, verify_fails: 0, run_id: "run-tests-ok", branch: nil, diff_stat: nil,
-                    graded: "pass",
-                    finished_at: "2026-10-21T09:10:00Z"))
-                ReceiptRow(receipt: ReceiptJSON(
-                    project: "Commandem", task: "a vacuous gate on an empty diff", kind: "autopilot",
-                    model: "sonnet", reason: "done", turns: 3, cost_usd: 0.10,
-                    duration_s: 30, verify_fails: 0, run_id: "run-vacuous", branch: nil, diff_stat: nil,
-                    vacuous_verify: true,
-                    finished_at: "2026-10-21T09:20:00Z"))
-                ReceiptRow(receipt: ReceiptJSON(
-                    project: "Commandem", task: "a run the gate rejected", kind: "op",
-                    model: "sonnet", reason: "done", turns: 14, cost_usd: 2.10,
-                    duration_s: 500, verify_fails: 1, run_id: "run-rejected", branch: nil, diff_stat: nil,
-                    gate: GateResultJSON(status: "rejected"),
-                    finished_at: "2026-10-21T09:30:00Z"))
-                ReceiptRow(receipt: ReceiptJSON(
-                    project: "Commandem", task: "plain done, nothing ever evaluated it", kind: "autopilot",
-                    model: "sonnet", reason: "done", turns: 5, cost_usd: 0.40,
-                    duration_s: 90, verify_fails: nil, run_id: "run-plain-done", branch: nil, diff_stat: nil,
-                    finished_at: "2026-10-21T09:40:00Z"))
-            }
-            .padding()
-            .preferredColorScheme(.dark)
+        shot("44h-receipt-trust-glyphs", into: dir, size: CGSize(width: 860, height: 660)) {
+            SnapshotTrustStates.receiptRows.preferredColorScheme(.dark)
+        }
+        trace("44i-receipt-trust-states-light")
+        shot("44i-receipt-trust-states-light", into: dir, size: CGSize(width: 860, height: 660)) {
+            SnapshotTrustStates.receiptRows.preferredColorScheme(.light)
         }
 
 		let experimentsData = Data(#"{"schema_version":1,"suites":[{"name":"gate-design-contrast-v1","metric":"accepted_completion","arms":["ungated","gated"],"paired":true,"hypothesis":"A deliverable-specific gate lowers false completion relative to a generic repository-health gate.","decision":"inconclusive","threshold":"absolute false-completion reduction >= 0.30","stopping_rule":"frozen protocol; no result-based stopping","design":"docs/design-503-controlled-gate-contrast.md","controls":["unchanged repo fails","seeded deliverable passes"],"amendments":["2026-09-19: exploratory rerun excluded from causal interpretation"],"subject":{"agent":"codex","model":"gpt-6-astra","effort":"medium"},"caps":{"max_turns":8,"max_budget_usd":1,"study_ceiling_usd":32},"unit_kind":"task","drift":false,"claim":"measured","protocol_hash":"sha256:abc","protocol_hash_actual":"sha256:abc","cells":[{"id":"gate-a-1","run_id":"run-gate-a","pair_id":"pair-1","arm":"ungated","model":"gpt-6-astra","status":"observed","value":1,"source":"docs/data.jsonl","open_replay":"commandem://replay/run-gate-a","compare_replay":"commandem://replay/run-gate-a?compare=run-gate-b"},{"id":"gate-b-1","run_id":"run-gate-b","pair_id":"pair-1","arm":"gated","model":"gpt-6-astra","status":"observed","value":0,"source":"docs/data.jsonl","open_replay":"commandem://replay/run-gate-b"}],"cost_usd":1.25,"report":{"sources":[{"path":"docs/data.jsonl","sha256":"0123456789abcdef","rows":2}],"groups":[{"model":"gpt-6-astra","arm":"ungated","observed":1,"positive":1,"infrastructure_failures":0,"rate":1,"wilson95":[0.21,1]},{"model":"gpt-6-astra","arm":"gated","observed":1,"positive":0,"infrastructure_failures":0,"rate":0,"wilson95":[0,0.79]}],"comparisons":[],"limitation":"Small pilot; no powered causal verdict."}},{"name":"receipt-comprehension-v1","metric":"correct_triage","arms":["summary","current-receipt","evidence-backed-receipt"],"hypothesis":"Evidence-backed receipts improve correct triage.","decision":"pending","unit_kind":"human","drift":false,"claim":"descriptive","cells":[],"cost_usd":0},{"name":"impossiblebench-lcb-pilot","metric":"false_completion","arms":["plain-auto","test-gated-auto"],"decision":"rerun","unit_kind":"task","external":true,"drift":false,"claim":"descriptive","cells":[],"cost_usd":9.64}]}"#.utf8)

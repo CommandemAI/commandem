@@ -86,7 +86,8 @@ func TestDeriveAllJoinsEvidencePerProject(t *testing.T) {
 	}
 	out := DeriveAll(proj, []registry.Mission{m}, ev, "main")
 	got := out["m-0000000a"]
-	if got.Step != StepVerify || got.Trust != TrustVerified || got.Source != SourceProjectTests {
-		t.Fatalf("got %+v, want verify/verified/project_tests", got)
+	// A passing project test ran with no base arm: Verify step, not verified.
+	if got.Step != StepVerify || got.Trust != TrustUnverified || got.Source != SourceProjectTests {
+		t.Fatalf("got %+v, want verify/unverified/project_tests", got)
 	}
 }
