@@ -357,35 +357,49 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
 	actions := sharedActions(g.workingDir, p)
+	// WebFetch is a policy tool name, not a Bash command. This temporary
+	// query participates only in explicit-rule evaluation, never grant data.
+	policyQuery := bashCommand(p.ToolName, p.ToolInput)
+	if p.ToolName == "WebFetch" {
+		policyQuery = "WebFetch"
+	}
 	// A source can become unreadable after this chat starts. Check before
 	// consuming any grant, including file actions and session permissions.
 	currentPolicy := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
 	sourceErr := currentPolicy.ReadError()
+	loadedPolicies := []policy.Effective{currentPolicy}
 	if sourceErr != nil {
-		// Keep restrictions loaded before the source failed as well as those
-		// loaded from the other, still healthy source. Error never adds power.
-		for _, loadedPolicy := range []policy.Effective{g.policy, currentPolicy} {
-			for _, action := range append(actions, policy.GrantAction{Kind: "command", Resource: bashCommand(p.ToolName, p.ToolInput)}) {
-				if action.Kind != "command" {
-					continue
-				}
-				for _, candidate := range codexDenyCandidates(action.Resource) {
-					if verdict, rule := loadedPolicy.Test(candidate); verdict == "deny" && rule.Source != "floor" && rule.Source != "unavailable" {
-						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-						writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule; " + sourceErr.Error()})
-						return
+		// Keep restrictions loaded before a source failed as well as those
+		// from the other healthy source. Do not use cached restrictions to
+		// reject a legitimate, currently readable owner-policy change.
+		loadedPolicies = []policy.Effective{g.policy, currentPolicy}
+	}
+	for _, loadedPolicy := range loadedPolicies {
+		explicit := explicitPolicyView(loadedPolicy)
+		for _, action := range append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery}) {
+			if action.Kind != "command" {
+				continue
+			}
+			for _, candidate := range codexDenyCandidates(action.Resource) {
+				if verdict, rule := explicit.Test(candidate); verdict == "deny" && rule.Source != "unavailable" {
+					reason := "Explicit project/global deny rule"
+					if sourceErr != nil {
+						reason += "; " + sourceErr.Error()
 					}
+					recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+					writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+					return
 				}
 			}
 		}
-		if os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
-			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-			writeDecision(conn, permDecision{Decision: "deny", Reason: sourceErr.Error()})
-			return
-		}
+	}
+	if sourceErr != nil && (os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		writeDecision(conn, permDecision{Decision: "deny", Reason: sourceErr.Error()})
+		return
 	}
 	if g.workingDir != "" && sourceErr == nil {
-		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: bashCommand(p.ToolName, p.ToolInput)})) {
+		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
 			return
@@ -434,7 +448,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			Kind:    "session-allow", Decision: "allow"})
 		return
 	}
-	askNote, isPolicyAsk := policyAskMatch(g.policy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	askNote, isPolicyAsk := policyAskMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	if sourceErr != nil {
 		// This hook exists only after interactive approval is admitted. Ask
 		// for an explicit one-off choice; never infer an Allow from the error.
@@ -451,7 +465,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// fallthrough), so this never turns Guarded into blanket auto-approve.
 	if !isPolicyAsk {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
-		if _, isAllow := policyAllowMatch(g.policy, p.ToolName, cmd); isAllow {
+		if _, isAllow := policyAllowMatch(currentPolicy, p.ToolName, cmd); isAllow {
 			if _, isFlr := MatchFloorTool(p.ToolName, cmd); !isFlr {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow"})
@@ -486,7 +500,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// outward auto-approval is audited (never silent), matching DisclosureLines.
 	if g.autoApproveDefault && !isPolicyAsk {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
-		if verdict, _ := g.policy.Test(cmd); verdict != "deny" {
+		if verdict, _ := currentPolicy.Test(cmd); verdict != "deny" {
 			_, isElev := MatchElevatedTool(p.ToolName, cmd)
 			_, isFlr := MatchFloorTool(p.ToolName, cmd)
 			kind := "gate"
@@ -543,7 +557,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// armed" bug (phase 338): the owner's disclosed posture already authorizes
 		// the lift, and a human is at the gate to approve each call. A NON-disclosed
 		// hard-floor tool still denies outright -- the floor holds.
-		if !g.allowOverride && (sourceErr != nil || !floorDisclosedLift(g.policy, p.ToolName,
+		if !g.allowOverride && (sourceErr != nil || !floorDisclosedLift(currentPolicy, p.ToolName,
 			bashCommand(p.ToolName, p.ToolInput))) {
 			// NAME WHICH PRECONDITION FAILED, and AUDIT the refusal.
 			//
@@ -557,7 +571,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			// this entry" are indistinguishable after the fact. That ambiguity
 			// cost a full session. An allow is audited (above); a deny is the
 			// half you actually need when something is mysteriously blocked.
-			reason := floorDenyReason(g.policy)
+			reason := floorDenyReason(currentPolicy)
 			if sourceErr != nil {
 				reason = sourceErr.Error() + "; " + reason
 			}
@@ -1291,6 +1305,47 @@ func boundDiff(lines []string) string {
 // touching the filesystem); production is policy.EffectiveFor.
 var policyEffectiveFor = policy.EffectiveFor
 
+// policyOwnerDenyRoutesToGate keeps a more-specific explicit owner Allow
+// reachable without teaching the native wall an exception syntax. Only simple
+// canonical Bash prefixes qualify; unknown patterns conservatively stay walled.
+// The live gate still evaluates the full explicit policy before any auto-Allow.
+func policyOwnerDenyRoutesToGate(eff policy.Effective, rule policy.Rule, gatePresent bool) bool {
+	if !gatePresent || rule.Source != "global" || rule.Tier != "deny" {
+		return false
+	}
+	literalBashPrefix := func(entry string) (string, bool) {
+		if !strings.HasPrefix(entry, "Bash(") || !strings.HasSuffix(entry, ":*)") {
+			return "", false
+		}
+		command := entry[len("Bash(") : len(entry)-len(":*)")]
+		if command == "" || strings.Join(strings.Fields(command), " ") != command {
+			return "", false
+		}
+		for _, c := range command {
+			if c == ' ' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+				c >= '0' && c <= '9' || strings.ContainsRune("_-./", c) {
+				continue
+			}
+			return "", false // quotes, shell syntax, controls or unknown spelling
+		}
+		return strings.ToLower(command), true
+	}
+	denied, ok := literalBashPrefix(rule.Entry)
+	if !ok {
+		return false
+	}
+	for _, allowed := range eff.Allow {
+		if allowed.Source != "global" || allowed.Tier != "allow" {
+			continue
+		}
+		command, ok := literalBashPrefix(allowed.Entry)
+		if ok && strings.HasPrefix(command, denied+" ") {
+			return true // strictly more specific, with a whole-token boundary
+		}
+	}
+	return false
+}
+
 // policyChatWall builds the standard interactive wall from the effective
 // policy. allowElevated (which callers pass ONLY with a live gate) drops the
 // LIFTABLE floor remainder -- floor entries outside denylistHardFloor -- so
@@ -1313,6 +1368,9 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 	}
 	var out []string
 	for _, r := range eff.Deny {
+		if policyOwnerDenyRoutesToGate(eff, r, gatePresent) {
+			continue // the live gate enforces the denied complement
+		}
 		if r.Source == "floor" && allowElevated && floorSet[r.Entry] && !denylistHardFloor[r.Entry] {
 			continue // liftable floor remainder: gate prompts it instead
 		}
@@ -1355,8 +1413,16 @@ func policyChatWall(eff policy.Effective, allowElevated, allowOverride, gatePres
 // Full, and gate-less ask entries fold in. The user's explicit policy always
 // outranks a tier's permissiveness.
 func policyTierWall(eff policy.Effective, tier AutonomyTier, gatePresent bool) []string {
-	denySet := map[string]bool{}
+	// Filter only eligible owner rows before entry-only dedup or tier
+	// pre-emission. Floor/project rows with the same entry remain independent.
+	wallRules := make([]policy.Rule, 0, len(eff.Deny))
 	for _, r := range eff.Deny {
+		if !policyOwnerDenyRoutesToGate(eff, r, gatePresent) {
+			wallRules = append(wallRules, r)
+		}
+	}
+	denySet := map[string]bool{}
+	for _, r := range wallRules {
 		denySet[r.Entry] = true
 	}
 	var out []string
@@ -1376,7 +1442,7 @@ func policyTierWall(eff policy.Effective, tier AutonomyTier, gatePresent bool) [
 	for _, e := range policy.DefaultFloor() {
 		floorSet[e] = true
 	}
-	for _, r := range eff.Deny {
+	for _, r := range wallRules {
 		if !denySet[r.Entry] {
 			continue
 		}
@@ -1394,78 +1460,48 @@ func policyTierWall(eff policy.Effective, tier AutonomyTier, gatePresent bool) [
 	return out
 }
 
-// policyAskMatch reports whether a gated call hits an ASK-tier rule.
+// explicitPolicyView separates owner/repository rules from the shipped
+// floor while retaining Effective.Test's owner specificity and repository
+// intersection. A private slice prevents a query from mutating the caller's
+// floor wall. Read errors stay attached and never become default authority.
+func explicitPolicyView(eff policy.Effective) policy.Effective {
+	deny := make([]policy.Rule, 0, len(eff.Deny))
+	for _, rule := range eff.Deny {
+		if rule.Source != "floor" {
+			deny = append(deny, rule)
+		}
+	}
+	eff.Deny = deny
+	return eff
+}
+
+// policyAskMatch reports a resolved explicit Ask for a command or WebFetch.
+// An explicit owner Allow retains its usual more-specific precedence; matching
+// repository restrictions still intersect it in Effective.Test.
 func policyAskMatch(eff policy.Effective, toolName, command string) (string, bool) {
-	if toolName != "Bash" || strings.TrimSpace(command) == "" {
+	if toolName == "WebFetch" {
+		command = "WebFetch"
+	} else if toolName != "Bash" || strings.TrimSpace(command) == "" {
 		return "", false
 	}
-	if v, r := eff.Test(command); v == "ask" {
-		return policy.FriendlyName(r.Entry), true
+	if verdict, rule := explicitPolicyView(eff).Test(command); verdict == "ask" {
+		return policy.FriendlyName(rule.Entry), true
 	}
 	return "", false
 }
 
-// policyAllowMatch reports whether a gated call hits a CONFIGURED allow-tier
-// rule (an explicit owner `allow` entry) -- NOT the default allow fallthrough
-// (Entry == ""), which would otherwise turn every non-ask call into a silent
-// auto-approve and defeat the tier gate.
-//
-// It scans eff.Allow DIRECTLY rather than via eff.Test, and that is
-// load-bearing: a liftable floor command (git push / gh / curl / wget) is on
-// the shipped floor, so eff.Test ranks its floor `deny` above the owner's
-// `allow` and returns "deny" -- which made a configured allow silently
-// inert (owner report: "I set everything except publish to allow but still got
-// prompted"). Overriding the FLOOR deny for an explicitly-allowed command is
-// exactly the intent here; the hard floor is still excluded at the call site
-// (MatchFloorTool), and a liftable floor command only reaches this hook at all
-// when the owner is running elevated/override (otherwise it stays walled via
-// --disallowedTools). What we must NOT override is a USER-authored ask/deny
-// from the owner that is at least as specific. Any matching repository
-// ask/deny restricts the grant regardless of specificity. The default floor
-// deny itself is separate and does not shadow this match.
+// policyAllowMatch keeps configured automatic allowance Bash-only. A match
+// must resolve to a nonempty explicit Allow; default-allow fallthrough cannot
+// grant anything. The shipped floor is separate, while owner specificity,
+// equal-key Deny precedence and repository constraints use one resolver.
 func policyAllowMatch(eff policy.Effective, toolName, command string) (string, bool) {
 	if toolName != "Bash" || strings.TrimSpace(command) == "" {
 		return "", false
 	}
-	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
-	matchLen := func(entry string) int { // token-prefix length, or -1 for no match
-		pat := strings.ToLower(policy.FriendlyName(entry))
-		if pat == "" {
-			return -1
-		}
-		if cmd == pat || strings.HasPrefix(cmd, pat+" ") {
-			return len(pat)
-		}
-		return -1
+	if verdict, rule := explicitPolicyView(eff).Test(command); verdict == "allow" && rule.Entry != "" {
+		return policy.FriendlyName(rule.Entry), true
 	}
-	best, bestLen := "", -1
-	for _, r := range eff.Allow {
-		if r.Entry == "" { // never the default-allow fallthrough
-			continue
-		}
-		if n := matchLen(r.Entry); n > bestLen {
-			best, bestLen = policy.FriendlyName(r.Entry), n
-		}
-	}
-	if bestLen < 0 {
-		return "", false
-	}
-	// Owner-only rules retain specificity. Any matching repository restriction
-	// constrains the grant; the default floor remains a separate mechanism.
-	for _, r := range eff.Ask {
-		if n := matchLen(r.Entry); n >= 0 && (r.Source == "project" || n >= bestLen) {
-			return "", false
-		}
-	}
-	for _, r := range eff.Deny {
-		if r.Source == "floor" {
-			continue
-		}
-		if n := matchLen(r.Entry); n >= 0 && (r.Source == "project" || n >= bestLen) {
-			return "", false
-		}
-	}
-	return best, true
+	return "", false
 }
 
 // floorDisclosedLift reports whether a HARD-FLOOR command was DISCLOSED-lifted

@@ -47,6 +47,45 @@ Explicit project/global deny rules preempt grants for requests reaching the
 approval bridge. Native permissions still govern operations the provider does
 not send for approval.
 
+## Owner policy and automatic allowance
+
+Owner-written command rules use the most-specific matching token prefix.
+A more-specific explicit owner Allow can narrow a broader owner Ask or Deny:
+for example, Deny `git push` with Allow `git push origin main`. At equal
+specificity, Deny beats Ask, which beats Allow. Thus equal owner Deny and
+Allow for `git push` denies, and equal Ask and Allow asks. These are owner
+rules, not permission proposals from a repository.
+
+The shipped floor retains its own provenance. An owner Ask or Deny remains a
+separate rule even when it names the same command as the floor. Repository
+Ask and Deny independently constrain the owner baseline at any specificity;
+repository Allow does not grant execution authority. A tier cannot erase a
+resolved explicit restriction. A resolved Deny is checked before grant or
+session reuse, and a resolved Ask blocks tier, default and configured automatic
+allowance. The interactive hook checks Bash commands and the WebFetch tool
+name separately, rather than pretending a WebFetch input is a shell command.
+
+A live gate reads the current policy for each request. For tier, default and
+configured automatic allowance, a newly added Ask or removed configured Allow
+takes effect on the next request. Existing explicit saved and session grants
+retain their reuse order; adding an Ask alone does not revoke them. A resolved
+Deny still blocks that reuse. If a source becomes unavailable, already loaded
+Deny rules remain effective and the existing named repair/refusal behavior
+applies. This is a request-entry snapshot, not an atomic transaction with later
+tool execution. Native argv walls were built at process start and are not
+rewritten during a request.
+
+For supported literal Bash prefixes, a live gate can enforce a narrow
+owner-Allow exception to a broader owner Deny. The newly qualified subset is
+canonical Bash prefixes containing only ASCII letters/digits, single spaces,
+and `_`, `-`, `.`, `/`. The native wall routes that
+owner rule to the gate; the gate still denies the complement and token-boundary
+near matches. A repository Deny, a missing gate, and an unarmed hard floor do
+not acquire that exception. Patterns whose native-prefix equivalence has not
+been established retain the native wall, so an otherwise more-specific owner
+Allow can remain blocked there. No arbitrary native-pattern equivalence is
+claimed.
+
 Conversation identity belongs to the Commandem chat instance, so model and
 provider switches retain it. A new/forked conversation gets a new identity,
 as does switching to a different native conversation of the same provider.

@@ -85,12 +85,13 @@ func sharedDenied(root string, actions []policy.GrantAction) bool {
 	if eff.ReadError() != nil {
 		return true
 	}
+	explicit := explicitPolicyView(eff)
 	for _, a := range actions {
 		if a.Kind != "command" {
 			continue
 		}
 		for _, candidate := range codexDenyCandidates(a.Resource) {
-			verdict, rule := eff.Test(candidate)
+			verdict, rule := explicit.Test(candidate)
 			if verdict == "deny" && rule.Source != "floor" {
 				return true
 			}
