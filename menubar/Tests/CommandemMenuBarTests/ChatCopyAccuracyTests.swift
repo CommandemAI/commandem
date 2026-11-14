@@ -26,4 +26,15 @@ final class ChatCopyAccuracyTests: XCTestCase {
         XCTAssertTrue(tail.contains("TranscriptLaneLayout"),
                       "a saved tool call/output row ran full width beside a centred column")
     }
+
+    func testRememberedPermissionHelpDoesNotClaimCrossAgentScope() throws {
+        let s = try source("CommandemChatPane.swift")
+        let start = try XCTUnwrap(s.range(of: "if !permissionScope.isEmpty, !pc.pattern.isEmpty {"))
+        let end = try XCTUnwrap(s.range(of: "\n            }", range: start.upperBound..<s.endIndex))
+        let rememberedPattern = String(s[start.lowerBound..<end.lowerBound])
+        XCTAssertTrue(rememberedPattern.contains(#".help("Remember this permission at the selected scope. Sandbox restrictions and explicit deny rules still apply.")"#),
+                      "remembered-pattern help must describe the selected scope without a cross-agent promise")
+        XCTAssertFalse(rememberedPattern.contains("across agents"),
+                       "current provider and scope enforcement does not support that general claim")
+    }
 }
