@@ -38,6 +38,23 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
                         onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil }, iconsOnly: iconsOnly)
     }
 
+    /// The physical shape, not its pixel-snapped containing NSView, owns the
+    /// ratio. This ports the former independent six-point status column while
+    /// retaining the floor, title, close-target, callback and accessibility tests.
+    private func assertBadgeOverlay(_ chip: ChatTabChipView, file: StaticString = #filePath, line: UInt = #line) throws {
+        let icon = chip.identityFrameForTesting
+        let actual = try XCTUnwrap(chip.workingIndicatorDrawnPathFrameForTesting, file: file, line: line)
+        let expected = IconStatusBadgeGeometry.frame(on: icon, flipped: chip.isFlipped)
+        XCTAssertEqual(actual.width, icon.width * 9 / 28, accuracy: 0.0001, file: file, line: line)
+        XCTAssertEqual(actual.height, actual.width, accuracy: 0.0001, file: file, line: line)
+        let actualPixels = chip.convertToBacking(actual)
+        let expectedPixels = chip.convertToBacking(expected)
+        XCTAssertEqual(actualPixels.minX, expectedPixels.minX, accuracy: 0.5001, file: file, line: line)
+        XCTAssertEqual(actualPixels.minY, expectedPixels.minY, accuracy: 0.5001, file: file, line: line)
+        XCTAssertTrue(actual.intersects(icon), "State belongs on the identity", file: file, line: line)
+        XCTAssertTrue(chip.bounds.contains(actual), file: file, line: line)
+    }
+
     // Diagnostic only: retain the original physical-width assertions above.
     // AppKit anchors constrain alignment rectangles, not every control's frame.
     private func recordTitleGeometry(_ chip: ChatTabChipView, arm: String) throws {
@@ -91,7 +108,7 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         XCTAssertTrue(chip.titleHiddenForTesting)
         XCTAssertEqual(try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first { $0.frame == chip.titleFrameForTesting }).alignmentRect(forFrame: chip.titleFrameForTesting).width, 0, accuracy: 0.5)
         XCTAssertEqual(chip.identityFrameForTesting.width, 14, accuracy: 0.5)
-        XCTAssertEqual(chip.workingIndicatorFrameForTesting.width, 6, accuracy: 0.5)
+        try assertBadgeOverlay(chip)
         XCTAssertTrue(chip.workingIndicatorVisibleForTesting)
         let close = try XCTUnwrap(chip.closeFrameForTesting)
         let closeAlignment = try XCTUnwrap(chip.closeAlignmentRectForTesting)
@@ -102,7 +119,6 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         XCTAssertTrue(chip.closeHitDeliveredForTesting,
                       "The native close frame must independently receive the center hit")
         XCTAssertTrue(chip.bounds.contains(close))
-        XCTAssertLessThanOrEqual(chip.identityFrameForTesting.maxX, chip.workingIndicatorFrameForTesting.minX)
         XCTAssertLessThanOrEqual(chip.workingIndicatorFrameForTesting.maxX, close.minX)
         XCTAssertEqual(chip.accessibilityLabel(), items[0].accessibilityText)
         XCTAssertTrue(chip.accessibilityLabel()?.contains("Working") == true)
@@ -168,11 +184,9 @@ final class ChatTabAgentIconGeometryProposalTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(chip.subviews.compactMap { $0 as? NSTextField }.first { $0.frame == chip.titleFrameForTesting }).alignmentRect(forFrame: chip.titleFrameForTesting).width, 0, accuracy: 0.5)
         XCTAssertTrue(chip.workingIndicatorVisibleForTesting)
         XCTAssertEqual(chip.identityFrameForTesting.width, 14, accuracy: 0.5)
-        XCTAssertEqual(chip.workingIndicatorFrameForTesting.width, 6, accuracy: 0.5)
+        try assertBadgeOverlay(chip)
         XCTAssertTrue(chip.bounds.contains(chip.identityFrameForTesting))
         XCTAssertTrue(chip.bounds.contains(chip.workingIndicatorFrameForTesting))
-        XCTAssertLessThanOrEqual(chip.identityFrameForTesting.maxX, chip.workingIndicatorFrameForTesting.minX)
-        XCTAssertFalse(chip.identityFrameForTesting.intersects(chip.workingIndicatorFrameForTesting))
         XCTAssertEqual(chip.toolTip, items[0].helpText)
         XCTAssertEqual(chip.accessibilityLabel(), items[0].accessibilityText)
         try recordTitleGeometry(chip, arm: "unclosable-hidden")
