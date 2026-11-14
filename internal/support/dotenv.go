@@ -291,9 +291,9 @@ func validEnvKey(k string) bool {
 }
 
 // escalationVars are environment names the SUPPORT-DIR .env may not set
-// (audit H2): each one changes the guardrail posture of a run, and the file
-// is writable by the agents those guardrails constrain. Provider keys and
-// ordinary config still load normally.
+// (audit H2): these select traffic destinations or change guardrail posture,
+// and the file is writable by the agents those controls constrain. Provider
+// credential payloads and ordinary config still load normally.
 var escalationVars = func() map[string]bool {
 	vars := map[string]bool{
 		"COMMANDEM_POWER_MODE":          true,
@@ -315,6 +315,13 @@ var escalationVars = func() map[string]bool {
 		"COMMANDEM_NO_STASH_GUARD": true,
 		// Choosing a provider executable changes what code an unattended run starts.
 		"COMMANDEM_CLAUDE_BIN": true,
+		// Writable support state cannot choose data destinations, expand the
+		// egress policy, or turn display masking off. Explicit process and
+		// content-trusted cwd inputs keep their existing authority.
+		"COMMANDEM_LOCAL_LLM_URL": true,
+		"ANTHROPIC_BASE_URL":      true,
+		"COMMANDEM_EGRESS_ALLOW":  true,
+		"COMMANDEM_NO_REDACT":     true,
 	}
 	// AliasCommandemEnv runs after dotenv loading. Refuse every legacy twin
 	// alongside its canonical name so aliasing cannot reactivate a refused key.
@@ -341,7 +348,7 @@ func loadDotenvFileFiltered(path string, refuse map[string]bool) {
 		cur, ok := os.LookupEnv(k)
 		was, had := prev[k]
 		if ok && (!had || cur != was) {
-			fmt.Fprintf(os.Stderr, "commandem: ignoring %s from the support-dir .env (guardrail posture belongs to settings.toml; see docs)\n", k)
+			fmt.Fprintf(os.Stderr, "commandem: ignoring %s from the support-dir .env (this source cannot set routing or guardrail authority; use an explicit owner environment or content-trusted cwd .env; see docs)\n", k)
 			if had {
 				_ = os.Setenv(k, was)
 			} else {

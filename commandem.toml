@@ -27779,4 +27779,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: batch 23 attribution found HomeQuotaState reports retained finite quota percentages without reading cache_state or the current error once rows exist. Shared store correctly marks failures and ages retained rows; this is a possible presentation qualifier gap, not a failed producer or a reason to mark valid unknown quota as an error. First reproduce in a mounted Home fixture with prior positive data then a read/warm failure, plus a successful unreported/not-applicable opposite. Grade any global failure line before choosing a UI fix. No product fix or runtime reproduction is claimed; queued follow-up, does not join batch 23."
   issue = 0
+
+[[mission]]
+  id = "m-f84a1e58"
+  title = "Support dotenv: refuse routing and guard overrides"
+  status = "now"
+  note = "Finite ingress correction qualified privately: four canonical support-dir dotenv refusals plus three actual legacy twins. Real startup-order controls were RED with 9 policy failures and 15 healthy cases, then all 24 cases GREEN unchanged. All support tests pass (101 methods and 130 subcases), with one explicit Windows-only skip on macOS. Explicit process, content-trusted cwd, ordinary provider payload/config, saved preference and present-empty semantics remain covered. Independent finite source/receipt GO; no provider or network request. Broader consumer inventory/gate remains OPEN in parallel preparation, with source-classified endpoint/code/root/guard families and explicit unknown/delegation gaps; do not infer exhaustive safe dotenv or writable-settings protection. Normal finite private commit is next; no land/push/install."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Mechanism: LoadDotenv applies weak support-dir values before preferences, so a planted canonical local URL can outrank the saved URL; a legacy twin can survive for later aliasing. The same weak source could set traffic/egress/display-mask controls. Actual RED observed all seven source spellings and both saved-URL outcomes, with all fifteen stronger-source/ordinary-data positives healthy. Adding the four canonical refusals reuses existing generated aliases and source restoration, preserving owner/cwd values and suppressing the new weak-source authority. Diagnostic identifies key/source without its value or a nonexistent settings field. This finite source gate is independent of the still-unimplemented comprehensive consumer inventory."
+    at = "2026-11-14T05:25:11Z"
 # <<< commandem roadmap <<<
