@@ -86,19 +86,19 @@ func TestAskTierFoldsIntoUnattendedDeny(t *testing.T) {
 	}
 }
 
-// Project policy merges over global; deny beats ask; specific allow beats ask.
+// Repository restrictions intersect the owner baseline; only owner grants widen.
 func TestMergePrecedence(t *testing.T) {
-	global := Policy{Ask: []string{"make deploy"}}
+	global := Policy{Ask: []string{"make deploy"}, Allow: []string{"make deploy staging"}}
 	project := Policy{
-		Deny:  []string{"make deploy-prod"},
-		Allow: []string{"make deploy-staging"},
+		Deny:  []string{"make deploy prod"},
+		Allow: []string{"make deploy staging"},
 	}
 	eff := effective(global, project)
-	if v, _ := eff.Test("make deploy-prod"); v != "deny" {
+	if v, _ := eff.Test("make deploy prod"); v != "deny" {
 		t.Fatal("project deny must win")
 	}
-	if v, r := eff.Test("make deploy-staging"); v != "allow" || r.Source != "project" {
-		t.Fatalf("specific allow must beat the broader ask, got %s/%s", v, r.Source)
+	if v, r := eff.Test("make deploy staging"); v != "allow" || r.Source != "global" {
+		t.Fatalf("specific owner allow must beat the broader owner ask, got %s/%s", v, r.Source)
 	}
 	if v, _ := eff.Test("make deploy"); v != "ask" {
 		t.Fatal("the broad ask must still gate the bare command")
