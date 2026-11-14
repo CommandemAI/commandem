@@ -26417,6 +26417,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Post-talk full qualification passes after fixture-only corrections: final native 6253 pass/141 skip/0 fail; browser 30 pass. RENDER-EMPTY instrumentation is included. The original blank transcript has not been reproduced or proven fixed. Soak has NOT passed; it awaits the owner relaunch. No paid provider turn or owner-app restart occurred."
     at = "2026-11-06T00:39:53Z"
 
+  [[mission.comment]]
+    text = "Batch 23 blank-viewport witness: the installed owner symptom remains unconvicted. A low-rate mounted probe now records one content-free paint-unobserved episode after at least 500 ms and its actual native-draw return or withdrawal, using the existing background diagnostics store. Context includes bounded native geometry, body/tail/container/source counts, reading/latest, streaming/queued flags, closed structural look tokens, layout age and three recent transitions. Hidden/offscreen/unmounted panes are admitted before any hot model/census read; draw receipts query at most 256 individual glyphs over 64 lines, and the timer census is bounded. The valid nine-method baseline saw 30 semantic assertions fail; treatment passes all nine. Actual production timer/mount/hide/dismantle plus adjacent guards pass 88 methods with no skips. The 700 pt dark split streaming/queued exploration is INCONCLUSIVE because the real offscreen admission rejected it; it is not a reproduction. Retained earlier outcomes: first compiler attempt used the wrong SDK type, and the first zero-height fixture did not constrain its native text view. Correcting only those admissions preceded valid red. Limits: native glyph delivery is not compositor/pixel proof; old matching receipts and main-thread freezes can remain unseen, and no many-tab cost measurement or owner-bug fix is claimed."
+    at = "2026-11-14T05:38:57Z"
+
 [[mission]]
   id = "m-3d3675d1"
   title = "Use session defaults when secondary pane follows selection"

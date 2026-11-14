@@ -398,6 +398,8 @@ struct TranscriptFragmentHost: NSViewRepresentable {
             let oldLeading = coordinator.leading
             tv.textContainerInset = .zero
             let how = Self.write(ready.text, to: storage)
+            (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintRole = "tail"
+            (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintSourceCount = ready.text.length > 0 ? rows.count : 0
             coordinator.trail = ready.trail
             coordinator.leading = ready.leading
             coordinator.bottomRoom = pad
@@ -439,6 +441,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView, context: Context) -> CGSize? {
+        defer { (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintLayoutAt = ProcessInfo.processInfo.systemUptime }
         guard let w = proposal.width, w > 0, w.isFinite else { return nil }
         let coordinator = context.coordinator
         if let cached = coordinator.heights[w] { return CGSize(width: w, height: cached) }

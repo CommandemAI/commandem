@@ -2008,6 +2008,7 @@ struct ChatTranscriptView: View, Equatable {
         let _ = RenderWatch.tick("ChatTranscript[\(project)]")
         let _ = SwitchProbe.markBody(project)
         let browsing = history?.isBrowsing == true
+        let modelCountHint = chat.messages.count
         let displayed = ChatHistoryTranscriptPolicy.messages(
             saved: browsing ? history?.displayedMessages : nil,
             latest: Self.displayedMessages(messages: chat.messages, showAll: showAllHistory, extra: historyExtra),
@@ -2024,7 +2025,7 @@ struct ChatTranscriptView: View, Equatable {
         // positive, not a blank.
         if !browsing {
             let _ = RenderWatch.noteBlankTranscript(pane: "ChatTranscript[\(project)]",
-                                                    sessionHasMessages: !chat.messages.isEmpty,
+                                                    sessionHasMessages: modelCountHint > 0,
                                                     renderedCount: displayed.count)
         }
         let hiddenCount = browsing ? 0 : Self.hiddenHistoryCount(messages: chat.messages,
@@ -2257,6 +2258,8 @@ struct ChatTranscriptView: View, Equatable {
                 // the persistent inside-scroll content, rather than on the
                 // latest-only sentinel that reading removes from the tree.
                 .background(EnclosingScrollViewReader { scrollHandle.scroll = $0 })
+                .background(TranscriptPaintProbe(chat: chat, renderedCount: displayed.count,
+                    modelCountHint: modelCountHint, reading: browsing, look: look, scroll: { scrollHandle.scroll }))
             }
             .sheet(item: $savedToolDetails) { SavedToolDetailsView(fragment: $0) }
             .alert("Saved details unavailable", isPresented: $savedToolDetailsUnavailable) {

@@ -3541,6 +3541,75 @@ final class BandDecoration: NSObject {
 /// the trade this campaign exists to refuse. Gradient + hairline border reads
 /// as depth at a fraction of the cost.
 final class BubbleLayoutManager: NSLayoutManager {
+    // Content-free passive native paint instrumentation. Sampling never forces layout.
+    var transcriptPaintRole: String?
+    var transcriptPaintSourceCount = 0
+    var transcriptPaintLayoutAt: Double?
+    private(set) var transcriptPaintRevision: UInt64 = 0
+    struct TranscriptPaintGlyphReceipt {
+        let revision: UInt64
+        let at: Double
+        let containerSize: NSSize
+        let origin: NSPoint
+        let rects: [NSRect]
+    }
+    private(set) var transcriptPaintGlyphReceipt: TranscriptPaintGlyphReceipt?
+    #if DEBUG
+    /// Exact native geometry-query ranges, not source text; receiving controls inspect the bound.
+    private(set) var transcriptPaintGeometryRangesForTesting: [NSRange] = []
+    #endif
+
+    override func processEditing(for textStorage: NSTextStorage, edited editMask: NSTextStorageEditActions,
+                                 range newCharRange: NSRange, changeInLength delta: Int,
+                                 invalidatedRange invalidatedCharRange: NSRange) {
+        transcriptPaintRevision &+= 1
+        transcriptPaintGlyphReceipt = nil
+        super.processEditing(for: textStorage, edited: editMask, range: newCharRange,
+                             changeInLength: delta, invalidatedRange: invalidatedCharRange)
+    }
+
+    override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
+        guard transcriptPaintRole != nil, glyphsToShow.length > 0,
+              let graphics = NSGraphicsContext.current?.cgContext else { return }
+        #if DEBUG
+        transcriptPaintGeometryRangesForTesting.removeAll(keepingCapacity: true)
+        #endif
+        let clip = graphics.boundingBoxOfClipPath
+        var rectangles: [NSRect] = [], lines = 0, glyphBudget = 256
+        var containerSize: NSSize?
+        // Native draw already laid out these glyphs. Limit passive inspection to64 lines;
+        // no text/attributes leave the view and no parser or renderer is invoked here.
+        enumerateLineFragments(forGlyphRange: glyphsToShow) { [self] _, _, container, lineGlyphs, stop in
+            lines += 1
+            if lines > 64 { stop.pointee = true; return }
+            let drawn = NSIntersectionRange(lineGlyphs, glyphsToShow)
+            // Classify native glyph properties, not source strings. Zero-width spacers,
+            // null/control glyphs are not a receipt. Total work is<=256 glyphs per draw.
+            let end = min(drawn.location + drawn.length, drawn.location + min(16, glyphBudget))
+            guard drawn.location < end else { stop.pointee = true; return }
+            for index in drawn.location..<end {
+                glyphBudget -= 1
+                let properties = propertyForGlyph(at: index)
+                guard !properties.contains(.null), !properties.contains(.controlCharacter), glyph(at: index) != 0 else { continue }
+                // Inspect one already-drawn glyph, never the whole potentially huge line.
+                let boundedGlyph = NSRange(location: index, length: 1)
+                #if DEBUG
+                transcriptPaintGeometryRangesForTesting.append(boundedGlyph)
+                #endif
+                let rect = boundingRect(forGlyphRange: boundedGlyph, in: container).offsetBy(dx: origin.x, dy: origin.y)
+                let painted = rect.intersection(clip)
+                guard !painted.isNull, !painted.isEmpty else { continue }
+                rectangles.append(painted)
+                containerSize = container.size
+                break
+            }
+        }
+        guard let size = containerSize, !rectangles.isEmpty else { return }
+        transcriptPaintGlyphReceipt = .init(revision: transcriptPaintRevision,
+            at: ProcessInfo.processInfo.systemUptime, containerSize: size, origin: origin, rects: rectangles)
+    }
+
     /// Character range of the message under the cursor. Kept for the hover
     /// BAR's anchoring; it no longer paints anything -- the fill/stroke that
     /// used to appear on hover was an affordance that led nowhere (the menu
@@ -5272,6 +5341,8 @@ struct TranscriptDocView: NSViewRepresentable {
             let built = TranscriptDoc.buildWithRanges(msgs, style: st, newMarker: nm, policy: policy)
             coordinator.discardNativeInstallation()
             tv.textStorage?.setAttributedString(built.text)
+            (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintRole = "body"
+            (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintSourceCount = built.text.length > 0 ? msgs.count : 0
             coordinator.ranges = built.ranges
             coordinator.historyMessageIDs = msgs.map(\.id)
             #if DEBUG
@@ -5411,6 +5482,8 @@ struct TranscriptDocView: NSViewRepresentable {
         let built = TranscriptDoc.buildWithRanges(messages, style: style, newMarker: newMarker, policy: policy)
         coordinator.discardNativeInstallation()
         tv.textStorage?.setAttributedString(built.text)
+        (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintRole = "body"
+        (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintSourceCount = built.text.length > 0 ? messages.count : 0
         coordinator.ranges = built.ranges
         coordinator.historyMessageIDs = messages.map(\.id)
         #if DEBUG
@@ -5457,6 +5530,7 @@ struct TranscriptDocView: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView,
                       context: Context) -> CGSize? {
+        defer { (tv.layoutManager as? BubbleLayoutManager)?.transcriptPaintLayoutAt = ProcessInfo.processInfo.systemUptime }
         RenderWatch.LayoutPassBeacon.tick()
         RenderWatch.SubBeacons.tick(.doc) // wedge-41 sub-region attribution
         defer { RenderWatch.SubBeacons.done(.doc) } // entries>exits = inside a pass
