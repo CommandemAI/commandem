@@ -28,6 +28,12 @@ extension Snapshot {
         ThemeStore.verificationOverride = nil
         defer { ThemeStore.verificationOverride = prior }
         for level in ChatColourLevel.allCases {
+            // One private fixture preference write outside view evaluation.
+            // Actual production badge leaves, not fixture colours, consume it.
+            let suite = "badge-form-snapshot-" + UUID().uuidString
+            guard let defaults = ScratchDefaults(suiteName: suite) else { continue }
+            defaults.set(level.rawValue, forKey: TranscriptLookPrefs.colourKey)
+            defer { defaults.removePersistentDomain(forName: suite) }
             for dark in [false, true] {
                 let theme = dark ? "dark" : "light"
                 let scheme: ColorScheme = dark ? .dark : .light
@@ -35,7 +41,8 @@ extension Snapshot {
                 for width in [58, 258, 320] {
                     shot("badge-sidebar-\(width)-\(level.rawValue)-\(theme)", into: dir,
                          size: CGSize(width: width, height: 304)) {
-                        BadgeProjectRowsSnapshot(width: width, level: level, palette: palette)
+                        BadgeProjectRowsSnapshot(width: width, palette: palette)
+                            .defaultAppStorage(defaults)
                             .preferredColorScheme(scheme)
                     }
                 }
@@ -56,27 +63,44 @@ extension Snapshot {
 
 private struct BadgeProjectRowsSnapshot: View {
     let width: Int
-    let level: ChatColourLevel
     let palette: TranscriptPalette
-    private let samples: [(String, String, TranscriptPalette.Token?)] = [
-        ("Build", "active", .info), ("Approve", "needs attention", .warn),
-        ("Fix check", "failed", .bad), ("Read note", "unread", .info),
-        ("Resting", "idle", nil),
+    private struct Input {
+        let name: String
+        let attention: Bool
+        let waiting: Bool
+        let active: Bool
+        let unread: Int
+        var state: IconStatusBadgeState {
+            .project(attention: attention, waiting: waiting, active: active)
+        }
+        var status: String {
+            attention ? "needs attention" : waiting ? "waiting for input" : active ? "active" : "idle"
+        }
+    }
+    private let samples = [
+        Input(name: "Build", attention: false, waiting: false, active: true, unread: 0),
+        Input(name: "Approve", attention: true, waiting: false, active: true, unread: 0),
+        Input(name: "Fix check", attention: true, waiting: false, active: false, unread: 0),
+        Input(name: "Read note", attention: false, waiting: false, active: false, unread: 3),
+        Input(name: "Resting", attention: false, waiting: false, active: false, unread: 0),
     ]
     var body: some View {
         VStack(spacing: 8) {
             ForEach(Array(samples.enumerated()), id: \.offset) { _, sample in
-                let neutral = level == .calm || level == .off
-                let seed = sample.2.map { neutral ? palette.color(.meta) : palette.color($0) } ?? palette.color(.meta)
-                let ink = Color(nsColor: legible(seed, on: palette.background, min: 3))
+                // Deliberately no colour-level branch in this fixture. The
+                // actual leaf must consume its private stored Off preference.
+                let token: TranscriptPalette.Token = sample.state == .needsYou ? .warn : sample.state == .working ? .info : .meta
+                let ink = Color(nsColor: legible(palette.color(token), on: palette.background, min: 3))
                 if width == 58 {
-                    CompactProjectRow(name: sample.0, detail: "Fixture state", dotColor: ink,
-                        statusText: sample.1, terminalLive: false, boardUnread: 0,
-                        avatar: ProjectAvatar(colorHex: "5278AB", monogram: String(sample.0.prefix(1)), size: 28))
+                    CompactProjectRow(name: sample.name, detail: "Fixture state", dotColor: ink,
+                        statusText: sample.status, statusBadgeState: sample.state,
+                        terminalLive: false, boardUnread: sample.unread,
+                        avatar: ProjectAvatar(colorHex: "5278AB", monogram: String(sample.name.prefix(1)), size: 28))
                 } else {
-                    ProjectRow(name: sample.0, detail: "Fixture state", dotColor: ink,
-                        statusText: sample.1,
-                        avatar: ProjectAvatar(colorHex: "5278AB", monogram: String(sample.0.prefix(1)), size: 18))
+                    ProjectRow(name: sample.name, detail: "Fixture state", dotColor: ink,
+                        statusText: sample.status, statusBadgeState: sample.state,
+                        boardUnread: sample.unread,
+                        avatar: ProjectAvatar(colorHex: "5278AB", monogram: String(sample.name.prefix(1)), size: 18))
                         .padding(.horizontal, 10)
                 }
             }
@@ -93,7 +117,7 @@ private struct BadgeTabMatrixSnapshot: View {
     let iconsOnly: Bool
     private var items: [ChatTabStrip.Item] {
         [
-            .init(id: 0, title: ChatAgentPrefs.label("claude"), agent: "claude", busy: true),
+            .init(id: 0, title: ChatAgentPrefs.label("claude"), agent: "claude", busy: true, needsYou: true),
             .init(id: 1, title: "Codex", agent: "codex", busy: true),
             .init(id: 2, title: ChatAgentPrefs.label("gemini"), agent: "gemini", busy: false),
             .init(id: 3, title: "Antigravity", agent: "antigravity", busy: false),
@@ -102,7 +126,7 @@ private struct BadgeTabMatrixSnapshot: View {
             .init(id: 6, title: "Local (no model)", agent: "local", busy: false),
             .init(id: 7, title: "Custom", agent: "acp:fixture", busy: false),
             .init(id: 8, title: "Unknown", agent: "future", busy: false),
-            .init(id: 9, title: "Developer", agent: "codex", busy: true, roleID: "developer"),
+            .init(id: 9, title: "Developer", agent: "codex", busy: false, roleID: "developer", needsYou: true),
             .init(id: 10, title: "fixture.swift", agent: "", busy: true, filePath: "fixture.swift"),
         ]
     }

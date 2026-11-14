@@ -1,6 +1,48 @@
 import AppKit
 import SwiftUI
 
+/// State inputs are value projections of the existing project/chat policy.
+/// Unread board counts remain a separate existing numeric badge.
+enum IconStatusBadgeState: Equatable {
+    case idle, working, needsYou
+    /// Compatibility for existing row callers; production supplies typed state.
+    static func projectLabel(_ text: String) -> Self {
+        switch text {
+        case "idle": return .idle
+        case "active": return .working
+        default: return .needsYou
+        }
+    }
+    static func project(attention: Bool, waiting: Bool, active: Bool) -> Self {
+        attention || waiting ? .needsYou : active ? .working : .idle
+    }
+    static func chat(busy: Bool, pendingConfirm: Bool, pendingPlan: Bool) -> Self {
+        pendingConfirm || pendingPlan ? .needsYou : busy ? .working : .idle
+    }
+}
+enum IconStatusBadgeForm: Equatable { case solid, ring }
+enum IconStatusBadgeAppearance {
+    private struct InkKey: Hashable { let red: CGFloat; let green: CGFloat; let blue: CGFloat }
+    @MainActor private static var neutralInks: [InkKey: NSColor] = [:]
+
+    /// The explicit, resolved row/chip ground is the complete cache key. A
+    /// neutral seed stays achromatic even for an imported, chromatic theme.
+    @MainActor static func ink(colour: NSColor, ground: NSColor, level: ChatColourLevel) -> NSColor {
+        guard level == .off else { return colour }
+        let rgb = TranscriptContrast.rgb(ground)
+        let key = InkKey(red: rgb.r, green: rgb.g, blue: rgb.b)
+        if let hit = neutralInks[key] { return hit }
+        let ink = legible(NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1), on: ground, min: 3)
+        if neutralInks.count >= 16 { neutralInks.removeAll(keepingCapacity: true) }
+        neutralInks[key] = ink
+        return ink
+    }
+    /// Off communicates existing state without hue; other levels retain the solid mark.
+    static func form(state: IconStatusBadgeState, level: ChatColourLevel) -> IconStatusBadgeForm? {
+        state == .idle ? nil : level == .off && state == .working ? .ring : .solid
+    }
+}
+
 /// Ratios of the owner's existing collapsed28pt-avatar treatment.
 enum IconStatusBadgeGeometry {
     static let referenceSide: CGFloat = 28
@@ -25,27 +67,56 @@ struct IconStatusBadge: View {
     let colour: Color
     let ground: Color
     let iconSide: CGFloat
+    var state: IconStatusBadgeState = .working
+    @AppStorage(TranscriptLookPrefs.colourKey) private var storedColourLevel = ChatColourLevel.chatDefault.rawValue
+    @Environment(\.colorScheme) private var colourScheme
+
+    private var colourLevel: ChatColourLevel {
+        ChatColourLevel(rawValue: storedColourLevel) ?? .chatDefault
+    }
+    private var ink: Color {
+        var value = NSColor(colour)
+        var background = NSColor(ground)
+        NSAppearance(named: colourScheme == .dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            value = value.usingColorSpace(.sRGB) ?? value
+            background = background.usingColorSpace(.sRGB) ?? background
+        }
+        return Color(nsColor: IconStatusBadgeAppearance.ink(colour: value, ground: background, level: colourLevel))
+    }
     var body: some View {
         let m = IconStatusBadgeGeometry.metrics(for: iconSide)
-        Circle().fill(colour)
-            .frame(width: m.diameter, height: m.diameter)
-            .overlay(Circle().stroke(ground, lineWidth: m.ringWidth))
-            .offset(x: m.offset, y: m.offset)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        let form = IconStatusBadgeAppearance.form(state: state, level: colourLevel)
+        ZStack {
+            if form == .solid {
+                Circle().fill(ink)
+                    .overlay(Circle().stroke(ground, lineWidth: m.ringWidth))
+            } else if form == .ring {
+                // Ground cut-out keeps the one existing geometry readable over
+                // any avatar, without filling the hollow centre.
+                Circle().stroke(ground, lineWidth: m.ringWidth)
+                Circle().stroke(ink, lineWidth: m.ringWidth * 0.6)
+            }
+        }
+        .frame(width: m.diameter, height: m.diameter)
+        .offset(x: m.offset, y: m.offset)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
 /// The same centred, ratio-scaled stroke as the actual SwiftUI badge.
 @MainActor
 final class NativeIconStatusBadge: NSView {
+    private let cutout = CAShapeLayer()
     private let disc = CAShapeLayer()
+    private var form: IconStatusBadgeForm? = .solid
     private let iconSide: CGFloat
     init(iconSide: CGFloat) {
         self.iconSide = iconSide
         super.init(frame: .zero)
         wantsLayer = true
         layer?.masksToBounds = false
+        layer?.addSublayer(cutout)
         layer?.addSublayer(disc)
         setAccessibilityElement(false)
     }
@@ -53,6 +124,7 @@ final class NativeIconStatusBadge: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func layout() {
         super.layout()
+        cutout.frame = bounds
         disc.frame = bounds
         let metrics = IconStatusBadgeGeometry.metrics(for: iconSide)
         // Keep the physical circle exact when Auto Layout pixel-snaps its view.
@@ -60,15 +132,29 @@ final class NativeIconStatusBadge: NSView {
                             y: bounds.midY - metrics.diameter / 2,
                             width: metrics.diameter, height: metrics.diameter)
         disc.path = CGPath(ellipseIn: circle, transform: nil)
-        disc.lineWidth = metrics.ringWidth
+        cutout.path = disc.path
+        cutout.lineWidth = metrics.ringWidth
+        disc.lineWidth = metrics.ringWidth * (form == .ring ? 0.6 : 1)
     }
-    func update(colour: NSColor, ground: NSColor) {
-        disc.fillColor = colour.cgColor
-        disc.strokeColor = ground.cgColor
+    func update(colour: NSColor, ground: NSColor, state: IconStatusBadgeState = .working,
+                level: ChatColourLevel = .calm) {
+        form = IconStatusBadgeAppearance.form(state: state, level: level)
+        let ink = IconStatusBadgeAppearance.ink(colour: colour, ground: ground, level: level)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cutout.isHidden = form != .ring
+        cutout.fillColor = NSColor.clear.cgColor
+        cutout.strokeColor = ground.cgColor
+        disc.isHidden = form == nil
+        disc.fillColor = (form == .ring ? NSColor.clear : ink).cgColor
+        disc.strokeColor = (form == .ring ? ink : ground).cgColor
+        disc.lineWidth = IconStatusBadgeGeometry.metrics(for: iconSide).ringWidth * (form == .ring ? 0.6 : 1)
+        CATransaction.commit()
     }
     // Passive reads of the actual layer, for native geometry/legacy-test ports.
     var fillColorForTesting: CGColor? { disc.fillColor }
     var ringWidthForTesting: CGFloat { disc.lineWidth }
+    var strokeColorForTesting: CGColor? { disc.strokeColor }
 #if DEBUG
     /// Actual configured shape-layer path, expressed in this view's coordinates.
     /// This does not recalculate the intended geometry or force a layout pass.
