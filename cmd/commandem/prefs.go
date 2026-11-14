@@ -44,6 +44,28 @@ var knownPrefs = []struct {
 	{Key: "cli_auto_update", Desc: "Opt in to unattended CLI updates (off by default; never sends model prompts)", Valid: []string{"true", "false"}},
 	{Key: "cli_auto_update_agents", Desc: "Exact comma-separated standalone CLI target IDs; empty means all eligible targets only when cli_auto_update is true"},
 	{Key: "auto_resume_after_limit", Desc: "Automatically resume chats after a confirmed limit reset (default true)", Valid: []string{"true", "false"}},
+	{
+		Key: "privacy_owner_messages",
+		Desc: "how the privacy gate treats personal data in YOUR OWN chat messages: label (default; sent with a " +
+			"content-free label and a receipt), ask (acknowledge once per matched value), block (refused). " +
+			"`prefs privacy_owner_messages <value> <project>` sets one project. Credentials are refused whatever " +
+			"it says, and so is strict mode with a provider that is neither local nor no-training. It does not " +
+			"apply in a confidential or restricted project: there the provider posture decides (satisfied: sent " +
+			"with a label and a receipt; not satisfied: refused). " +
+			"`privacy show` states the effective rule.",
+		Valid: []string{"label", "ask", "block"},
+	},
+	{
+		Key: "privacy_other_messages",
+		Desc: "how the privacy gate treats personal data in text you did NOT write (relayed notes, automatic turns, " +
+			"agents, unknown clients) and in every unattended run: label (default; sent, logged on a receipt), " +
+			"ask (refused until you acknowledge it in a watched chat; an unattended run is refused), block (refused). " +
+			"`prefs privacy_other_messages <value> <project>` sets one project. Credentials are refused whatever " +
+			"it says, and so is strict mode with a provider that is neither local nor no-training. It does not " +
+			"apply in a confidential or restricted project: there the provider posture decides (satisfied: sent " +
+			"with a label and a receipt; not satisfied: refused).",
+		Valid: []string{"label", "ask", "block"},
+	},
 	{Key: "agent_format", Desc: "Encoding for new agent definitions (unset defaults to toml)", Valid: []string{"toml", "yaml", "json"}},
 	{Key: "roles.super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
 	{Key: "roles_super_floor", Desc: "Minimum complexity for the super agent", Valid: []string{"hard", "moderate", "off"}},
@@ -322,6 +344,52 @@ func cmdPrefs(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
+	// The privacy message rules are permission-shaped settings: an agent run
+	// or plugin may not change what the gate does with anyone's text.
+	privacyRuleKey := key == "privacy_owner_messages" || key == "privacy_other_messages"
+	if privacyRuleKey && (len(rest) > 1 || clear) &&
+		(os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "") {
+		fmt.Fprintf(os.Stderr, "commandem: `prefs %s` is refused inside an unattended agent run or plugin. Run it yourself.\n", key)
+		return 1
+	}
+	// Per-project form: owner settings only (never the committed manifest,
+	// which an agent in the workspace can write).
+	if privacyRuleKey && ((len(rest) == 3) || (clear && len(rest) == 2)) {
+		pattern := rest[len(rest)-1]
+		cfg, code := resolveProject(pattern)
+		if cfg == nil {
+			return code
+		}
+		if !clear && !support.ValidPrivacyOwnerMessages[rest[1]] {
+			fmt.Fprintf(os.Stderr, "commandem: invalid value %q (want label, ask or block).\n", rest[1])
+			return 2
+		}
+		err := support.MutatePreferences(func(p *support.Preferences) error {
+			projects := &p.PrivacyOwnerMessagesProjects
+			if key == "privacy_other_messages" {
+				projects = &p.PrivacyOtherMessagesProjects
+			}
+			if clear {
+				delete(*projects, cfg.Name)
+				return nil
+			}
+			if *projects == nil {
+				*projects = map[string]string{}
+			}
+			(*projects)[cfg.Name] = rest[1]
+			return nil
+		})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if clear {
+			fmt.Printf("commandem: cleared %s for %s.\n", key, cfg.Name)
+		} else {
+			fmt.Printf("commandem: %s = %s for %s\n", key, rest[1], cfg.Name)
+		}
+		return 0
+	}
 	// Enforcement project overrides share the Roles pane's scope picker.
 	if len(rest) == 3 && (key == "roles.super_floor" || key == "roles.enforce_edits" || key == "roles.read_cap_lines") {
 		cfg, code := resolveProject(rest[2])
@@ -600,6 +668,16 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 		return support.ScreenshotSourcesOrDefault(prefs.ScreenshotSources)
 	case "agent":
 		return prefs.Agent
+	case "privacy_owner_messages":
+		if prefs.PrivacyOwnerMessages == "" {
+			return "label"
+		}
+		return prefs.PrivacyOwnerMessages
+	case "privacy_other_messages":
+		if prefs.PrivacyOtherMessages == "" {
+			return "label"
+		}
+		return prefs.PrivacyOtherMessages
 	case "agent_format":
 		return prefs.AgentFormat
 	case "snooze_duration":
@@ -839,6 +917,10 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 		prefs.RecallScope = value // knownPrefs.Valid already gated it to fleet|project|project+general
 	case "agent":
 		prefs.Agent = value // knownPrefs.Valid already gated it to a real agent
+	case "privacy_owner_messages":
+		prefs.PrivacyOwnerMessages = value // knownPrefs.Valid gated it
+	case "privacy_other_messages":
+		prefs.PrivacyOtherMessages = value // knownPrefs.Valid gated it
 	case "agent_format":
 		prefs.AgentFormat = value // knownPrefs.Valid gates the three canonical encodings
 	case "snooze_duration":
@@ -990,6 +1072,10 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.RecallScope = ""
 	case "agent":
 		prefs.Agent = ""
+	case "privacy_owner_messages":
+		prefs.PrivacyOwnerMessages = ""
+	case "privacy_other_messages":
+		prefs.PrivacyOtherMessages = ""
 	case "agent_format":
 		prefs.AgentFormat = ""
 	case "snooze_duration":

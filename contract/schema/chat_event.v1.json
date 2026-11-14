@@ -418,13 +418,37 @@
     },
     "privacy": {
       "properties": {
+        "ackable": {
+          "type": "boolean"
+        },
         "audit_failed": {
           "type": "boolean"
+        },
+        "authorship": {
+          "type": "string"
+        },
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cause": {
+          "type": "string"
         },
         "kind": {
           "type": "string"
         },
+        "occurrence_id": {
+          "type": "string"
+        },
         "phase": {
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "rule_source": {
           "type": "string"
         }
       },
@@ -432,6 +456,62 @@
         "audit_failed",
         "kind",
         "phase"
+      ],
+      "type": "object"
+    },
+    "privacy_ack": {
+      "properties": {
+        "accepted": {
+          "type": "boolean"
+        },
+        "occurrence_id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "accepted",
+        "occurrence_id"
+      ],
+      "type": "object"
+    },
+    "privacy_label": {
+      "properties": {
+        "authorship": {
+          "type": "string"
+        },
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "covered": {
+          "type": "boolean"
+        },
+        "inserted_content": {
+          "type": "boolean"
+        },
+        "message_id": {
+          "type": "string"
+        },
+        "rule_id": {
+          "type": "string"
+        },
+        "rule_source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorship",
+        "categories",
+        "rule_id",
+        "rule_source"
       ],
       "type": "object"
     },

@@ -85,7 +85,7 @@ func (p guardedProvider) privacyCheck(prompt string) error {
 	_, err := privacygate.Check(privacygate.Request{
 		Project: p.opts.Project, WorkingDir: p.opts.WorkingDir,
 		Provider: p.base.Name(), Account: p.opts.Account, Prompt: prompt,
-		Unattended: true, OpaqueWorkspace: p.base.Name() != "local" && p.base.Name() != "apple",
+		Unattended: true, TriggerKind: privacygate.TriggerLLMQuery, OpaqueWorkspace: p.base.Name() != "local" && p.base.Name() != "apple",
 	})
 	return err
 }

@@ -5,6 +5,7 @@
 package privacyreceipt
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -24,6 +25,13 @@ import (
 )
 
 const maxRecords = 500
+
+// maxLabelled is the retention cap of labelled sends (appendClassCapped);
+// maxRunLabels bounds the run label record (run_label.go).
+const (
+	maxLabelled  = 2000
+	maxRunLabels = 2000
+)
 
 var saltMu sync.Mutex
 
@@ -57,6 +65,18 @@ type Receipt struct {
 	Acknowledged     bool           `json:"acknowledged,omitempty"`
 	Unattended       bool           `json:"unattended,omitempty"`
 	Unknowns         []string       `json:"unknowns,omitempty"`
+	// Additive (schema_version stays 1). Authorship is the resolved
+	// privacygate authorship; RuleID/RuleSource name the decision row and the
+	// setting that produced it; Labelled means an owner-written message was
+	// admitted with a label instead of a refusal; AckScope is how a
+	// require_ack was acknowledged (turn, session, process). Categories only,
+	// never values.
+	Authorship string   `json:"authorship,omitempty"`
+	RuleID     string   `json:"rule_id,omitempty"`
+	RuleSource string   `json:"rule_source,omitempty"`
+	Labelled   bool     `json:"labelled,omitempty"`
+	AckScope   string   `json:"ack_scope,omitempty"`
+	Categories []string `json:"categories,omitempty"`
 }
 
 // DigestFindings creates stable-within-this-installation identifiers from
@@ -141,7 +161,110 @@ func Append(r Receipt) error {
 	if err != nil {
 		return err
 	}
-	return store.AppendLineCapped(path(), b, 0o600, maxRecords)
+	return appendClassCapped(path(), b)
+}
+
+// Retention classes. A stored line belongs to exactly one.
+const (
+	classOther    = iota // refusals, review decisions, and anything unparseable
+	classAllow           // an allow with nothing to say
+	classLabelled        // an allow that sent personal data with a label
+	classCount
+)
+
+// classCaps: how many of the most recent rows of each class are kept.
+var classCaps = [classCount]int{classOther: maxRecords, classAllow: maxRecords, classLabelled: maxLabelled}
+
+// The exact bytes encoding/json writes for the two fields that decide a
+// class. Inside a JSON string a quote is always escaped, so neither sequence
+// can occur in a value (a project name, a rule text); matching them is exact
+// for every line this package wrote.
+var (
+	compactDecision = []byte(`"decision":"`)
+	compactAllow    = []byte(`"decision":"allow"`)
+	compactLabelled = []byte(`"labelled":true`)
+)
+
+// lineClass sorts a stored line into its retention class. A line that is not
+// one whole JSON object (torn, corrupt) counts as "other", so corruption is
+// never evicted as allow noise.
+//
+// Every append classifies every stored line (up to 3000), so a line in the
+// compact form this package writes is classified by a byte search; only a
+// line in some other formatting (hand-edited) is parsed.
+func lineClass(line []byte) int {
+	t := bytes.TrimSpace(line)
+	if len(t) < 2 || t[0] != '{' || t[len(t)-1] != '}' {
+		return classOther
+	}
+	allow, labelled := false, false
+	if bytes.Contains(t, compactDecision) {
+		allow, labelled = bytes.Contains(t, compactAllow), bytes.Contains(t, compactLabelled)
+	} else {
+		var probe struct {
+			Decision string `json:"decision"`
+			Labelled bool   `json:"labelled"`
+		}
+		if json.Unmarshal(t, &probe) != nil {
+			return classOther
+		}
+		allow, labelled = probe.Decision == "allow", probe.Labelled
+	}
+	switch {
+	case !allow:
+		return classOther
+	case labelled:
+		return classLabelled
+	default:
+		return classAllow
+	}
+}
+
+// appendClassCapped keeps the most recent rows of each class separately: the
+// last maxRecords clean allows, the last maxRecords non-allow rows and the
+// last maxLabelled labelled sends (so at most 2*maxRecords+maxLabelled lines).
+//
+// With a single cap, allow traffic evicted every refusal within about 15
+// hours (2026-11-13 evidence: 497 of 500 rows were allow). Labelled sends
+// then shared the allow cap, so the one record of personal data that was sent
+// was evicted by clean traffic within about a day; they are their own class.
+// Additive: the file format, schema and the other two caps are unchanged.
+func appendClassCapped(path string, line []byte) error {
+	return store.WithLock(path, func() error {
+		if err := store.AppendLine(path, line, 0o600); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil // best-effort: the append already landed
+		}
+		lines := store.SplitLines(data)
+		if len(lines) <= maxRecords {
+			return nil
+		}
+		keep := make([]bool, len(lines))
+		var seen [classCount]int
+		for i := len(lines) - 1; i >= 0; i-- {
+			class := lineClass(lines[i])
+			seen[class]++
+			keep[i] = seen[class] <= classCaps[class]
+		}
+		over := false
+		for class, n := range seen {
+			over = over || n > classCaps[class]
+		}
+		if !over {
+			return nil
+		}
+		out := make([]byte, 0, len(data))
+		for i, l := range lines {
+			if keep[i] {
+				out = append(out, l...)
+				out = append(out, '\n')
+			}
+		}
+		return store.WriteAtomic(path, out, 0o600)
+	})
 }
 
 func Recent(n int) ([]Receipt, error) {

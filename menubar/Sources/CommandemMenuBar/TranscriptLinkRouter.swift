@@ -116,6 +116,8 @@ enum TranscriptLinkRouter {
         // The document's own message actions (`commandem-msg://<action>/<id>`).
         if let hit = TranscriptDoc.parseLink(url) {
             switch hit.action {
+            case TranscriptDoc.privacyLabelAction:
+                NotificationCenter.default.post(name: ChatPrivacyLabel.openSettingsNotification, object: nil)
             case "toolrunwindow":
                 // "Show all N in a window": the same route as a run click, under the run's window key.
                 if !sinks.dismantled { sinks.toggleRun?(TranscriptDoc.windowKey(hit.id)) }

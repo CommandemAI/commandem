@@ -203,6 +203,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
             h.combine(m.toolInput.utf8.count); h.combine(m.toolResult?.utf8.count ?? -1)
             h.combine(m.queued); h.combine(m.steering); h.combine(m.timestamp)
             h.combine(m.stepCount); h.combine(m.earlierSteps)
+            h.combine(m.privacyLabel?.cacheToken)
         }
         h.combine(style)
         h.combine(TranscriptDoc.paletteCacheKey(messages.suffix(keyRows), style: style))

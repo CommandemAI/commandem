@@ -1712,6 +1712,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 
 	if err := privacyPreflight(ChatOpts{
 		Project: workingDir, WorkingDir: workingDir, Account: account, Unattended: true,
+		privacyRunID: RunIDFrom(ctx),
 	}, "claude", task, true, privacyRecoveryNonChat); err != nil {
 		return "", "", 0, err
 	}
