@@ -238,7 +238,7 @@ struct ExperimentsView: View {
                                 .queryItems?.first(where: { $0.name == "compare" })?.value
                             return .handled
                         }
-                        return .systemAction
+                        return LinkOpen.openURLResult(url)
                     })
             }
         }

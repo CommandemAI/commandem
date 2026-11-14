@@ -113,7 +113,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
 
     /// Export actual selected content through AppKit, excluding only our tagged display spacer.
     /// All original body newlines, attributes and native supported formats remain selected/exported.
-    private final class HostedTextView: NSTextView {
+    private final class HostedTextView: TranscriptTextView {
         override func writeSelection(to pasteboard: NSPasteboard, types: [NSPasteboard.PasteboardType]) -> Bool {
             writeContentSelection { super.writeSelection(to: pasteboard, types: types) }
         }
@@ -364,6 +364,11 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         coordinator.onToggleRun = onToggleRun
         coordinator.onToggleTool = onToggleTool
         let rows = messages, noteActions = rowActions
+        // The newest rows use the SAME on-demand Open With host as the settled document.
+        // No application list is queried here: the route/resolver are read only on a menu action.
+        (tv as? TranscriptTextView)?.linkOpenRoute = noteActions?.linkRoute
+        (tv as? TranscriptTextView)?.linkTargetResolver = LinkOpen.toolRowResolver(
+            messages: rows, route: noteActions?.linkRoute)
         coordinator.onNoteAction = { action, id in
             guard let noteActions, let m = rows.first(where: { $0.id == id }) else { return false }
             return OperatorNoteCard.perform(action, message: m, actions: noteActions)

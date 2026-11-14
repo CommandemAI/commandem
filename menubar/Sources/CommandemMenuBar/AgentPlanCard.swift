@@ -109,6 +109,7 @@ struct AgentPlanCard: View, Equatable {
                 // the content-probe wedge class NestedScrollGuardTests forbids
                 // (two field freezes, 2026-08-10).
                 MarkdownText(text: Self.display(plan: plan))
+                    .linkOpenRouted()
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
@@ -116,6 +117,7 @@ struct AgentPlanCard: View, Equatable {
                 // Rendered as markdown like the expanded view (raw `#`/`##`
                 // and backticks read as noise); 8 lines is cheap to lay out.
                 MarkdownText(text: Self.preview(plan: plan).text)
+                    .linkOpenRouted()
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

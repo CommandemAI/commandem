@@ -357,7 +357,9 @@ struct GateComposerCard: View {
     private func openContract() {
         guard let path = entry?.path else { return }
         let url = URL(fileURLWithPath: mission.workingDir).appendingPathComponent(path)
-        NSWorkspace.shared.open(url)
+        // A project file named by the gate entry: through LinkOpen, so the
+        // launchable prompt applies before the default application opens it.
+        LinkOpen.open(url)
     }
 
     private func preflight() async {

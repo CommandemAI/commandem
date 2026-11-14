@@ -60,11 +60,17 @@ struct DiffDocScrollView: NSViewRepresentable {
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any,
                       at charIndex: Int) -> Bool {
-            guard let url = link as? URL, let hit = DiffDoc.parseLink(url) else { return false }
+            // A String-typed link is converted, and one that is no URL at all is
+            // taken (true) so AppKit never opens it.
+            guard let url = LinkOpen.clickedURL(link) else { return true }
+            // Anything that is not a Stage/Discard action goes through
+            // LinkOpen's one decision, never AppKit's default open. A link it
+            // does not open says why.
+            guard let hit = DiffDoc.parseLink(url) else { return LinkOpen.routeClickOrExplain(url) }
             switch hit.action {
             case "stage": onStage(hit.index)
             case "discard": onDiscard(hit.index)
-            default: return false
+            default: return LinkOpen.routeClickOrExplain(url)
             }
             return true
         }

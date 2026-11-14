@@ -300,5 +300,7 @@ struct ChangelogMarkdown: View {
                 }
             }
         }
+        // Links in the bundled notes go through LinkOpen's one decision.
+        .linkOpenRouted()
     }
 }

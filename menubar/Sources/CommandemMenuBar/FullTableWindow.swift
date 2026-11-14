@@ -68,5 +68,7 @@ struct FullTableView: View {
             }
         }
         .frame(minWidth: 420, minHeight: 260)
+        // A table cell can hold a link from agent-authored text.
+        .linkOpenRouted()
     }
 }

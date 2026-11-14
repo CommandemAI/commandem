@@ -607,7 +607,7 @@ struct ActivityEventRow: View, Equatable {
                         // opens the browser; kept small + secondary so the row
                         // still reads as a feed line, not a button.
                         if let s = event.url, let url = URL(string: s) {
-                            Link(destination: url) {
+                            LinkOpenWebLink(url: url) {
                                 Label("View commit", systemImage: "arrow.up.forward.square")
                                     .font(.caption2)
                             }

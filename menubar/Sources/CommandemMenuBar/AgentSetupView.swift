@@ -111,7 +111,7 @@ struct AgentSetupView: View {
                 .accessibilityIdentifier("agent.setup.cli-state")
             HStack {
                 if let url = Self.installationURL(provider: identity.provider) {
-                    Link("Official installation guide", destination: url)
+                    LinkOpenWebLink(url: url) { Text("Official installation guide") }.buttonStyle(.link)
                 }
                 Button(checkedDependencies ? "Check CLI again" : "Check CLI") {
                     checkedDependencies = true

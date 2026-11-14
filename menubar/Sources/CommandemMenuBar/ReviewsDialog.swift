@@ -235,7 +235,7 @@ private struct PRRow: View {
                 run(.merge, "Merged")
             } label: { Label("Merge", systemImage: "arrow.triangle.merge") }
             Spacer()
-            Link(destination: URL(string: pr.url) ?? URL(string: "https://github.com")!) {
+            LinkOpenWebLink(url: URL(string: pr.url) ?? URL(string: "https://github.com")!) {
                 Label("GitHub", systemImage: "arrow.up.forward.square")
             }
         }

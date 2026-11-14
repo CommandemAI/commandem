@@ -166,6 +166,7 @@ struct AllSessionsGraphView: View {
         } else if let analysis {
             ScrollView {
                 MarkdownText(text: analysis)
+                    .linkOpenRouted()
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Space.lg)

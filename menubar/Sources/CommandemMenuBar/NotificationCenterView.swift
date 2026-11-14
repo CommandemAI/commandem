@@ -930,7 +930,7 @@ struct NotificationCenterView: View {
     private func openReviewExternally(_ it: NotifItem) {
         NotificationEvidence.record(item: it, stage: "acted", action: "open")
         if let s = it.url, let u = URL(string: s) {
-            NSWorkspace.shared.open(u)
+            LinkOpen.open(u)
         } else {
             openProject(it.project)
         }
