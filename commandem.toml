@@ -27825,4 +27825,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Required native security gate exposed a fixture isolation defect: CodexModelSwitchIntegrationTests replaces HOME but inherited higher-precedence CLAUDE_CONFIG_DIR, so its later synthetic Claude history read was directed outside the fixture. The first 140-method run retained one failed method/two assertions. A sessions-only paired probe on the exact candidate CLI proved [] with the outer key versus [claude-only] with only that key omitted. Explicit same-class native RED under a fresh owned empty decoy then failed those exact assertions; a one-line fixture pin to root/.claude passed the unchanged class with the decoy still set. All timeouts/assertions and reached CODEX_HOME binding are unchanged. Source census found both Gemini real-proxy fixtures already pin their consumed GEMINI_CLI_HOME and other Codex fixtures pin CODEX_HOME; no unused-provider changes. The corrected 140-method caller will omit outer CLAUDE_CONFIG_DIR while preserving private HOME and support state. No real provider, owner preferences, App relaunch, primary mutation or delivery occurred during these controls."
     at = "2026-11-14T13:20:52Z"
+
+  [[mission.comment]]
+    text = "Successor push-fixture unit: ordinary full hook failed only the options-fence test TempDir cleanup, leaving .local/state/gh/device-id. A bounded no-network pinned gh sample observed the detached sender recreate that file after parent wait; its GH_TELEMETRY=0 opposite had no sender/state. The actual stalled-path env-delivery instrument was RED with unset telemetry, then GREEN with fixture-only explicit opt-out. Plain complete e2e package passes 716 methods and 1488 subcases, with 20 explicit environment skips and zero failures. A shared default-gh stub was rejected after two provider-fixture regressions and a masked-tripwire risk; failed run and patch retained. No product telemetry change, cleanup retry or ignored error. Product decision and raw-fixture isolation follow-ups are next Missions m-82fb0871 and m-2f39892a. Ordinary new-tree push remains separate; the previous failed hook remains failed."
+    at = "2026-11-14T14:21:45Z"
+
+[[mission]]
+  id = "m-82fb0871"
+  title = "GitHub snapshots: decide whether to suppress detached telemetry"
+  status = "next"
+  note = "The failed ordinary push left only .local/state/gh/device-id after TestStalledStateOptionsFenceParks cleanup. An owned no-network pinned gh 2.103.3 sample observed its detached send-telemetry child survive the waited api user parent and recreate device-id; GH_TELEMETRY=0 prevented both. CurrentUser inherits the caller environment unchanged, so real snapshot users can get this upstream detached writer. Owner decision needed before setting GH_TELEMETRY=0 for Commandem-owned gh calls; no product behavior changed here. Evidence: /tmp/batch22-audit/stalled-tempdir-writer-investigation-r2/LIFECYCLE-VERDICT.md."
+  issue = 0
+
+[[mission]]
+  id = "m-2f39892a"
+  title = "E2E GitHub isolation: replace ambient gh in custom subprocess fixtures"
+  status = "next"
+  note = "baseEnv constructs a fresh environment and strips ambient GH_TOKEN, GITHUB_TOKEN and GH_CONFIG_DIR, but inherits PATH; raw child environments that build their own PATH bypass its telemetry suppression and may reach installed gh. Source candidates include planning_mission_poll_lifecycle_test.go control, swarm_smoke_test.go, workbench_test.go, measure_checkpoint_test.go, chat_transport_test.go, markdown_integrity_test.go, privacy_owner_label_test.go, privacy_owner_ask_test.go, collaboration_git_delivery_test.go and collaboration_write_test.go. This is a reachability inventory, not proof each invokes gh. Dedicated authenticated GitHub cases already supply fakes. A shared prepend-stub attempt regressed two explicit parent-PATH provider fixtures and could mask a third tripwire; retained at /tmp/batch22-audit/pending-security-native-matching-r22/REJECTED_SHARED_GH_STUB.patch. Add a deliberate fixture-override seam before making the default gh fully hermetic; do not shadow existing fake providers. Test-only GH_TELEMETRY=0 is the finite push-blocker fix."
+  issue = 0
 # <<< commandem roadmap <<<
