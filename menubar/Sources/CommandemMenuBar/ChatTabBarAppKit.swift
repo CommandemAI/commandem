@@ -55,6 +55,12 @@ struct ChatTabBarHost: View {
     // Leaf-only subscription; the root pane never observes this display setting.
     @AppStorage("commandem.chatTabIconsOnly") private var iconsOnly = false
     @AppStorage(TranscriptLookPrefs.colourKey) private var colourLevelRaw = ""
+    @AppStorage(StatusPalette.styleKey) private var statusStyleRaw = ""
+    @AppStorage(StatusPalette.cbSafeKey) private var legacyStatusCVD = false
+    private var statusStyle: StatusPaletteStyle {
+        StatusPalette.resolveStyle(privateRequested: PrivateDemoLaunch.requestedInProcess,
+            readString: { statusStyleRaw }, readBool: { legacyStatusCVD })
+    }
 
     private var accent: NSColor {
         if let theme = ThemeStore.current, let color = NSColor(hex: theme.accent) { return color }
@@ -73,7 +79,7 @@ struct ChatTabBarHost: View {
         ChatTabBarRepresentable(items: items, selected: selected, paneKey: paneKey,
                                  accent: accent, themeGeneration: themeGen, style: ToolbarChromeStyle.current(prefRaw: toolbarStyleRaw),
                                  dark: ToolbarChromeAppearance.isDark(appearanceModeRaw: appearanceMode),
-                                 colourLevel: ChatColourLevel(rawValue: colourLevelRaw) ?? .chatDefault, iconsOnly: iconsOnly,
+                                 colourLevel: ChatColourLevel(rawValue: colourLevelRaw) ?? .chatDefault, statusStyle: statusStyle, iconsOnly: iconsOnly,
                                  onSelect: onSelect, onClose: onClose,
                                  onAdd: onAdd, closable: closable, onMove: onMove,
                                  onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
@@ -97,6 +103,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     let style: ToolbarChromeStyle
     let dark: Bool
     let colourLevel: ChatColourLevel
+    let statusStyle: StatusPaletteStyle
     var iconsOnly: Bool = false
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
@@ -126,7 +133,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
                   onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
                   hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly,
                   tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
-                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel)
+                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel, statusStyle: statusStyle)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
@@ -274,14 +281,14 @@ final class ChatTabBarContainerView: NSView {
                tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil,
                tabNameIdentity: ((Int) -> [Data]?)? = nil,
                nameCopyFeedback: ((String) -> Void)? = nil,
-               colourLevel: ChatColourLevel = .calm) {
+               colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard) {
         onAddCallback = onAdd
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
                   closable: closable, onMove: onMove, onMoveToOtherPane: onMoveToOtherPane,
                   moveAction: moveAction, hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly,
                   tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
-                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel)
+                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel, statusStyle: statusStyle)
         reflow()
     }
 
@@ -536,6 +543,7 @@ final class ChatTabBarView: NSStackView {
     private var dark = false
     private var iconColourLevel: ChatColourLevel = .calm
     private var iconColours: AgentIconColours?
+    private var statusColours: NativeIconStatusColours?
     // Both exist from init (never conditionally allocated/deallocated on a
     // style toggle); `isHidden` alone switches which one draws -- see
     // ToolbarChrome.swift's doctrine comment. Positioned via `layout()`,
@@ -634,7 +642,7 @@ final class ChatTabBarView: NSStackView {
                tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil,
                tabNameIdentity: ((Int) -> [Data]?)? = nil,
                nameCopyFeedback: ((String) -> Void)? = nil,
-               colourLevel: ChatColourLevel = .calm) {
+               colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard) {
         onSelectCallback = onSelect
         onCloseCallback = onClose
         closableCheck = closable
@@ -675,13 +683,19 @@ final class ChatTabBarView: NSStackView {
         let resolvedIconColours = AgentIconColours.resolve(level: colourLevel, style: self.style, dark: dark, accent: accent)
         let iconColoursChanged = iconColours !== resolvedIconColours
         iconColours = resolvedIconColours
+        let resolvedStatusColours = NativeIconStatusColours.resolve(style: statusStyle, theme: ThemeStore.current, dark: dark)
+        let statusColoursChanged = statusColours !== resolvedStatusColours
+        statusColours = resolvedStatusColours
 
         // A request returning to the rendered style supersedes any style
         // captured earlier in this press. Keep the pressed chip attached.
         if !styleChanged { deferredStyleRebuild = nil }
         guard structuralChanged || styleChanged else {
-            if selectionChanged || iconColoursChanged || badgeLevelChanged {
-                for chip in chipViews { chip.applySelection(chip.item.id == selected, accent: accent, iconColours: resolvedIconColours, badgeColourLevel: colourLevel) }
+            if selectionChanged || iconColoursChanged || badgeLevelChanged || statusColoursChanged {
+                for chip in chipViews {
+                    chip.applySelection(chip.item.id == selected, accent: accent, iconColours: resolvedIconColours,
+                        badgeColourLevel: colourLevel, statusColours: resolvedStatusColours)
+                }
                 if selectionChanged { scrollSelectedChipIntoView() }
             }
             return
@@ -713,8 +727,11 @@ final class ChatTabBarView: NSStackView {
             } else {
                 // The style rebuild waits, but selection is independent:
                 // paint the currently mounted chips using their own style.
-                if selectionChanged || iconColoursChanged || badgeLevelChanged {
-                    for chip in chipViews { chip.applySelection(chip.item.id == selected, accent: accent, iconColours: resolvedIconColours, badgeColourLevel: colourLevel) }
+                if selectionChanged || iconColoursChanged || badgeLevelChanged || statusColoursChanged {
+                    for chip in chipViews {
+                        chip.applySelection(chip.item.id == selected, accent: accent, iconColours: resolvedIconColours,
+                            badgeColourLevel: colourLevel, statusColours: resolvedStatusColours)
+                    }
                     if selectionChanged { scrollSelectedChipIntoView() }
                 }
                 deferredStyleRebuild = { [weak self] in
@@ -745,7 +762,7 @@ final class ChatTabBarView: NSStackView {
         for item in items {
             let chip = ChatTabChipView(item: item, selected: item.id == selectedID,
                                         closable: closableCheck(item), paneKey: paneKey,
-                                        canStartDrag: canStartDrag, accent: accent, style: style, iconsOnly: iconsOnly, badgeDark: dark, iconColours: iconColours, badgeColourLevel: iconColourLevel)
+                                        canStartDrag: canStartDrag, accent: accent, style: style, iconsOnly: iconsOnly, badgeDark: dark, iconColours: iconColours, badgeColourLevel: iconColourLevel, statusColours: statusColours)
             chip.bar = self
             chip.refreshHoverCapability()
             addArrangedSubview(chip)
@@ -914,6 +931,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     private let badgeDark: Bool
     private var badgeColourLevel: ChatColourLevel
     private var iconColours: AgentIconColours?
+    private var statusColours: NativeIconStatusColours?
     fileprivate static let fileIdentityImage = NSImage(systemSymbolName: "doc.text", accessibilityDescription: nil)
     private let titleField = NSTextField(labelWithString: "")
     private var selectedForAppearance = false
@@ -964,7 +982,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
     }()
 
     init(item: ChatTabStrip.Item, selected: Bool, closable: Bool, paneKey: String,
-         canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle, iconsOnly: Bool = false, badgeDark: Bool = false, iconColours: AgentIconColours? = nil, badgeColourLevel: ChatColourLevel = .calm) {
+         canStartDrag: Bool, accent: NSColor, style: ToolbarChromeStyle, iconsOnly: Bool = false, badgeDark: Bool = false, iconColours: AgentIconColours? = nil, badgeColourLevel: ChatColourLevel = .calm, statusColours: NativeIconStatusColours? = nil) {
         self.item = item
         self.isClosable = closable
         self.paneKey = paneKey
@@ -974,6 +992,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         self.badgeDark = badgeDark
         self.badgeColourLevel = badgeColourLevel
         self.iconColours = iconColours
+        self.statusColours = statusColours ?? NativeIconStatusColours.resolve(style: .standard, theme: ThemeStore.current, dark: badgeDark)
         let side: CGFloat = item.filePath == nil ? (item.roleID == nil ? 14 : 20) : 12
         self.identitySide = side
         self.workingIndicatorView = NativeIconStatusBadge(iconSide: side)
@@ -1039,8 +1058,9 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         return iconColours?.ink(for: AgentIconKind.resolve(item.agent), selected: selected) ?? .secondaryLabelColor
     }
 
-    fileprivate func applySelection(_ selected: Bool, accent: NSColor, iconColours: AgentIconColours? = nil, badgeColourLevel: ChatColourLevel? = nil) {
+    fileprivate func applySelection(_ selected: Bool, accent: NSColor, iconColours: AgentIconColours? = nil, badgeColourLevel: ChatColourLevel? = nil, statusColours: NativeIconStatusColours? = nil) {
         if let badgeColourLevel { self.badgeColourLevel = badgeColourLevel }
+        if let statusColours { self.statusColours = statusColours }
         if let iconColours { self.iconColours = iconColours }
         selectedForAppearance = selected
         titleField.font = .systemFont(ofSize: 12, weight: selected ? .medium : .regular)
@@ -1052,11 +1072,10 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             accessibility: ChromeAccessibility(reduceTransparency: workspace.accessibilityDisplayShouldReduceTransparency,
                                               increaseContrast: workspace.accessibilityDisplayShouldIncreaseContrast)).ground
         let ground = TranscriptContrast.blend(fill, over: track, alpha: fill.alphaComponent)
-        let badgeState = IconStatusBadgeState.chat(busy: item.busy, pendingConfirm: item.needsYou, pendingPlan: false)
-        workingIndicatorView.update(colour: accent, ground: ground, state: badgeState, level: self.badgeColourLevel)
-        // Preserve non-Off visibility. At Off a pending gate is the explicit
-        // solid counterpart to the hollow in-flight badge, even after a turn ends.
-        workingIndicatorView.isHidden = !item.busy && !(self.badgeColourLevel == .off && item.needsYou)
+        let signal = IconStatusBadgeSignal.chat(busy: item.busy, pendingConfirm: item.needsYou, pendingPlan: false)
+        workingIndicatorView.update(colour: self.statusColours?.ink(signal) ?? .secondaryLabelColor,
+            ground: ground, state: signal.state, level: self.badgeColourLevel)
+        workingIndicatorView.isHidden = signal == .idle
         updateCloseAppearance()
         layer?.backgroundColor = ToolbarChromeChip.fill(selected: selected, style: style, accent: accent).cgColor
         if let border = ToolbarChromeChip.border(selected: selected, style: style, accent: accent) {
@@ -1096,7 +1115,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
             identityImageView.heightAnchor.constraint(equalToConstant: identitySide),
         ])
         if isChat {
-            workingIndicatorView.isHidden = !item.busy
+            workingIndicatorView.isHidden = true // applySelection installs the one shared signal after construction
             workingIndicatorView.translatesAutoresizingMaskIntoConstraints = false
             addSubview(workingIndicatorView)
             let badge = IconStatusBadgeGeometry.metrics(for: identitySide)

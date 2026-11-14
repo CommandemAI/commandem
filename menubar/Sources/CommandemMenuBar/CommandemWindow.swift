@@ -929,25 +929,9 @@ struct CommandemWindowView: View {
     // sidebar is scannable at a glance - orange = needs you, yellow =
     // chat waiting for your input, blue = working, dim = quiet.
     private func statusColor(_ p: CommandemProject) -> Color {
-        // O(1) set lookups (precomputed in CommandemModel.didSet) instead of
-        // re-filtering all projects + .contains(where:) per row. Routed through
-        // StatusPalette so the color-blind-safe toggle reaches the sidebar dots;
-        // waiting-for-input keeps its distinct yellow in normal mode and falls
-        // back to warn (distinguishable) under CVD-safe.
-        // Stoplight scheme uses true traffic-light semantics: attention = RED
-        // (stop / needs you), waiting = YELLOW, working = GREEN (go). Standard/
-        // CVD keep the original orange/blue mapping.
-        let stoplight = StatusPalette.style == .stoplight
-        if model.attentionNames.contains(p.name) {
-            return stoplight ? StatusPalette.bad : StatusPalette.warn
-        }
-        if p.hasWaitingChat {
-            return stoplight ? StatusPalette.warn : (StatusPalette.cbSafe ? StatusPalette.warn : .yellow)
-        }
-        if model.activeNames.contains(p.name) {
-            return stoplight ? StatusPalette.good : StatusPalette.info
-        }
-        return .secondary
+        IconStatusBadgeAppearance.statusColour(signal: .project(attention: model.attentionNames.contains(p.name),
+            waiting: p.hasWaitingChat, active: model.activeNames.contains(p.name)),
+            style: StatusPalette.style, theme: ThemeStore.current)
     }
 
     private func statusBadgeState(_ p: CommandemProject) -> IconStatusBadgeState {

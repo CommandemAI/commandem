@@ -3,6 +3,21 @@ import SwiftUI
 
 /// State inputs are value projections of the existing project/chat policy.
 /// Unread board counts remain a separate existing numeric badge.
+/// Preserve the sidebar's attention > waiting > active priority, separately
+/// from the three geometric states (attention/waiting are both solid at Off).
+enum IconStatusBadgeSignal: CaseIterable, Hashable {
+    case idle, working, waiting, attention
+    static func project(attention: Bool, waiting: Bool, active: Bool) -> Self {
+        attention ? .attention : waiting ? .waiting : active ? .working : .idle
+    }
+    static func chat(busy: Bool, pendingConfirm: Bool, pendingPlan: Bool) -> Self {
+        project(attention: pendingConfirm || pendingPlan, waiting: false, active: busy)
+    }
+    var state: IconStatusBadgeState {
+        switch self { case .idle: return .idle; case .working: return .working; case .waiting, .attention: return .needsYou }
+    }
+}
+
 enum IconStatusBadgeState: Equatable {
     case idle, working, needsYou
     /// Compatibility for existing row callers; production supplies typed state.
@@ -14,14 +29,26 @@ enum IconStatusBadgeState: Equatable {
         }
     }
     static func project(attention: Bool, waiting: Bool, active: Bool) -> Self {
-        attention || waiting ? .needsYou : active ? .working : .idle
+        IconStatusBadgeSignal.project(attention: attention, waiting: waiting, active: active).state
     }
     static func chat(busy: Bool, pendingConfirm: Bool, pendingPlan: Bool) -> Self {
-        pendingConfirm || pendingPlan ? .needsYou : busy ? .working : .idle
+        IconStatusBadgeSignal.chat(busy: busy, pendingConfirm: pendingConfirm, pendingPlan: pendingPlan).state
     }
 }
 enum IconStatusBadgeForm: Equatable { case solid, ring }
 enum IconStatusBadgeAppearance {
+    /// ONE existing sidebar status rule, reused by native tabs. Standard
+    /// waiting keeps yellow; CVD/stoplight waiting uses their warn role.
+    static func statusColour(signal: IconStatusBadgeSignal, style: StatusPaletteStyle,
+                             theme: LoadedTheme?) -> Color {
+        switch signal {
+        case .idle: return .secondary
+        case .attention: return StatusPalette.color(style == .stoplight ? .bad : .warn, style: style, theme: theme)
+        case .waiting: return style == .standard ? .yellow : StatusPalette.color(.warn, style: style, theme: theme)
+        case .working: return StatusPalette.color(style == .stoplight ? .good : .info, style: style, theme: theme)
+        }
+    }
+
     private struct InkKey: Hashable { let red: CGFloat; let green: CGFloat; let blue: CGFloat }
     @MainActor private static var neutralInks: [InkKey: NSColor] = [:]
 
@@ -163,4 +190,35 @@ final class NativeIconStatusBadge: NSView {
         return disc.convert(path.boundingBoxOfPath, to: layer)
     }
 #endif
+}
+
+/// The bar resolves this value table once per apply. Its exact resolved RGBA
+/// key also follows imported status tokens and native appearance changes.
+@MainActor
+final class NativeIconStatusColours {
+    private struct Key: Hashable { let style: String; let dark: Bool; let rgba: [CGFloat] }
+    private static var cache: [Key: NativeIconStatusColours] = [:]
+    private let colours: [IconStatusBadgeSignal: NSColor]
+    private init(_ colours: [IconStatusBadgeSignal: NSColor]) { self.colours = colours }
+    func ink(_ signal: IconStatusBadgeSignal) -> NSColor { colours[signal] ?? .secondaryLabelColor }
+    static func resolve(style: StatusPaletteStyle, theme: LoadedTheme?, dark: Bool) -> NativeIconStatusColours {
+        var colours: [IconStatusBadgeSignal: NSColor] = [:]
+        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+            for signal in IconStatusBadgeSignal.allCases {
+                let value = NSColor(IconStatusBadgeAppearance.statusColour(signal: signal, style: style, theme: theme))
+                colours[signal] = value.usingColorSpace(.sRGB) ?? value
+            }
+        }
+        let components = IconStatusBadgeSignal.allCases.flatMap { signal -> [CGFloat] in
+            let value = colours[signal] ?? .secondaryLabelColor
+            let rgb = TranscriptContrast.rgb(value)
+            return [rgb.r, rgb.g, rgb.b, value.alphaComponent]
+        }
+        let key = Key(style: style.rawValue, dark: dark, rgba: components)
+        if let hit = cache[key] { return hit }
+        let value = NativeIconStatusColours(colours)
+        if cache.count >= 16 { cache.removeAll(keepingCapacity: true) }
+        cache[key] = value
+        return value
+    }
 }
