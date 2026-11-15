@@ -185,36 +185,44 @@ enum StatusPalette {
     // standard keeps rendering the native system color on purpose (it
     // stays dynamic and Accessibility-responsive, e.g. Increase Contrast);
     // see contract/tokens.json's _notes["status.standard"].
-    static var good: Color { // pass / up / done
-        if style == .standard, let v = ThemeStore.current?.status?.good { return Color(hex: v) }
-        switch style {
-        case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.goodHex)
-        case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.goodHex)
-        case .standard: return .green
-        }
-    }
-    static var bad: Color { // fail / down
-        if style == .standard, let v = ThemeStore.current?.status?.bad { return Color(hex: v) }
-        switch style {
-        case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.badHex)
-        case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.badHex)
-        case .standard: return .red
-        }
-    }
-    static var warn: Color { // mixed / warning
-        if style == .standard, let v = ThemeStore.current?.status?.warn { return Color(hex: v) }
-        switch style {
-        case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.warnHex)
-        case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.warnHex)
-        case .standard: return .orange
-        }
-    }
-    static var info: Color { // active / live / running
-        if style == .standard, let v = ThemeStore.current?.status?.info { return Color(hex: v) }
-        switch style {
-        case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.infoHex)
-        case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.infoHex)
-        case .standard: return .blue
+    static var good: Color { color(.good, style: style, theme: ThemeStore.current) }
+    static var bad: Color { color(.bad, style: style, theme: ThemeStore.current) }
+    static var warn: Color { color(.warn, style: style, theme: ThemeStore.current) }
+    static var info: Color { color(.info, style: style, theme: ThemeStore.current) }
+
+    /// Explicit value inputs let native leaves resolve once without reading
+    /// preferences per chip. Existing public properties keep their exact policy.
+    static func color(_ role: State, style: StatusPaletteStyle, theme: LoadedTheme?) -> Color {
+        switch role {
+        case .good:
+            if style == .standard, let v = theme?.status?.good { return Color(hex: v) }
+            switch style {
+            case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.goodHex)
+            case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.goodHex)
+            case .standard: return .green
+            }
+        case .bad:
+            if style == .standard, let v = theme?.status?.bad { return Color(hex: v) }
+            switch style {
+            case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.badHex)
+            case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.badHex)
+            case .standard: return .red
+            }
+        case .warn:
+            if style == .standard, let v = theme?.status?.warn { return Color(hex: v) }
+            switch style {
+            case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.warnHex)
+            case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.warnHex)
+            case .standard: return .orange
+            }
+        case .info:
+            if style == .standard, let v = theme?.status?.info { return Color(hex: v) }
+            switch style {
+            case .colorBlind: return Color(hex: DesignTokens.Status.ColorBlind.infoHex)
+            case .stoplight: return Color(hex: DesignTokens.Status.Stoplight.infoHex)
+            case .standard: return .blue
+            }
+        case .neutral: return .secondary
         }
     }
 
@@ -224,13 +232,7 @@ enum StatusPalette {
     // swapped for color-blind-safe mode).
     enum State { case good, bad, warn, info, neutral }
     static func color(_ s: State) -> Color {
-        switch s {
-        case .good: return good
-        case .bad: return bad
-        case .warn: return warn
-        case .info: return info
-        case .neutral: return .secondary
-        }
+        color(s, style: style, theme: ThemeStore.current)
     }
 }
 

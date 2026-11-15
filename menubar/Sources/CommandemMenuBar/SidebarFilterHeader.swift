@@ -24,6 +24,8 @@ struct SidebarFilterOption<S: Hashable> {
     let id: String
     /// Visual text for the tightest tier; the VoiceOver label stays `label`.
     var shortLabel: String? = nil
+    /// Full words with compact count punctuation; used before abbreviating words.
+    var compactLabel: String? = nil
 }
 
 extension View {
@@ -59,32 +61,48 @@ extension EnvironmentValues {
 /// nil in production, where the probe view does nothing.
 enum SidebarFilterProbe {
     nonisolated(unsafe) static var sink: ((String, CGRect) -> Void)?
+    /// Passive same-Text-value receipt; tests must correlate the selected native frame.
+    nonisolated(unsafe) static var captionSink: ((String, String, CGRect) -> Void)?
 }
 
 private struct FrameProbe: NSViewRepresentable {
     let name: String
+    var optionID: String? = nil
+    var caption: String? = nil
     @Environment(\.sidebarFilterHeaderVisible) private var visible
-    func makeNSView(context: Context) -> NSView { ProbeView(name: name, visible: visible) }
+    func makeNSView(context: Context) -> NSView { ProbeView(name: name, visible: visible, optionID: optionID, caption: caption) }
     func updateNSView(_ nsView: NSView, context: Context) {
         guard let probe = nsView as? ProbeView else { return }
         probe.visible = visible
+        probe.optionID = optionID; probe.caption = caption
         probe.needsLayout = true
     }
     private final class ProbeView: NSView {
         let name: String
         var visible: Bool
-        init(name: String, visible: Bool) { self.name = name; self.visible = visible; super.init(frame: .zero) }
+        var optionID: String?, caption: String?
+        init(name: String, visible: Bool, optionID: String?, caption: String?) {
+            self.name = name; self.visible = visible; self.optionID = optionID; self.caption = caption
+            super.init(frame: .zero)
+        }
         required init?(coder: NSCoder) { fatalError() }
         override func layout() {
             super.layout()
-            guard let sink = SidebarFilterProbe.sink else { return }
-            sink(name, visible ? convert(bounds, to: nil) : .zero)
+            guard SidebarFilterProbe.sink != nil || SidebarFilterProbe.captionSink != nil else { return }
+            let frame = visible ? convert(bounds, to: nil) : .zero
+            SidebarFilterProbe.sink?(name, frame)
+            if visible, window != nil, frame.width > 0, frame.height > 0,
+               let optionID, let caption {
+                SidebarFilterProbe.captionSink?(optionID, caption, frame)
+            }
         }
     }
 }
 
 extension View {
-    fileprivate func probed(_ name: String) -> some View { background(FrameProbe(name: name)) }
+    fileprivate func probed(_ name: String, optionID: String? = nil, caption: String? = nil) -> some View {
+        background(FrameProbe(name: name, optionID: optionID, caption: caption))
+    }
 }
 
 /// The compact segmented control. `padding` is each segment's horizontal padding.
@@ -93,14 +111,16 @@ struct CompactSegmentedFilter<S: Hashable>: View {
     let options: [SidebarFilterOption<S>]
     let padding: CGFloat
     let short: Bool
+    var compact = false
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options.indices, id: \.self) { i in
                 let o = options[i]
                 let on = o.value == selection
+                let caption = compact ? (o.compactLabel ?? o.label) : (short ? (o.shortLabel ?? o.label) : o.label)
                 Button { selection = o.value } label: {
-                    Text(short ? (o.shortLabel ?? o.label) : o.label)
+                    Text(caption)
                         .font(.system(size: 12, weight: on ? .semibold : .regular))
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, padding)
@@ -112,7 +132,7 @@ struct CompactSegmentedFilter<S: Hashable>: View {
                 .accessibilityLabel(o.label)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
                 .accessibilityIdentifier(o.id)
-                .probed("segment.\(i)")
+                .probed("segment.\(i)", optionID: o.id, caption: caption)
             }
         }
         .padding(1)
@@ -135,6 +155,7 @@ struct SidebarFilterHeader<S: Hashable, Trailing: View>: View {
         ViewThatFits(in: .horizontal) {
             CompactSegmentedFilter(selection: $selection, options: options, padding: 8, short: false)
             CompactSegmentedFilter(selection: $selection, options: options, padding: 5, short: false)
+            CompactSegmentedFilter(selection: $selection, options: options, padding: 2, short: false, compact: true)
             CompactSegmentedFilter(selection: $selection, options: options, padding: 4, short: true)
             Picker("Sidebar filter", selection: $selection) {
                 ForEach(options.indices, id: \.self) { i in

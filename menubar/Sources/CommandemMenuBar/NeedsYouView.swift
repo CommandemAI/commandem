@@ -139,6 +139,8 @@ struct NeedsYouView: View {
     // NotificationCenterView's own existing `preview` seams.
     var inboxPreview: [CommandemInbox.Item]? = nil
     var notificationsPreview: [NotifItem]? = nil
+    /// Read-only raw items outside this window’s visible project scope.
+    var inboxOnlyItems: [NeedsYouInboxOnlyItem] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -180,7 +182,8 @@ struct NeedsYouView: View {
         case .approvals:
             ApprovalsInboxView(model: model, embedded: true)
         case .inbox:
-            InboxView(model: model, onOpenProject: onOpenProject, preview: inboxPreview, embedded: true)
+            InboxView(model: model, onOpenProject: onOpenProject, preview: inboxPreview, embedded: true,
+                      inboxOnlyItems: inboxOnlyItems)
         case .notifications:
             NotificationCenterView(
                 model: model,

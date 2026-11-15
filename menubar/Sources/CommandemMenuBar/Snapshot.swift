@@ -2182,8 +2182,109 @@ enum Snapshot {
         }
     }
 
+    /// Synthetic component snapshots. No collector, real registry, provider,
+    /// clock-derived claim or reconstruction of the owner's five items.
+    static func renderScopedNeedsYouSamples(into dir: String) {
+        let suite = "snapshot-needs-scope-" + UUID().uuidString
+        guard let defaults = ScratchDefaults(suiteName: suite) else { return }
+        let priorDefaults = TestPrefsOverride.active
+        let priorKnownProjects = TranscriptDoc.knownProjectNames
+        TestPrefsOverride.active = defaults
+        defer {
+            TranscriptDoc.knownProjectNames = priorKnownProjects
+            TestPrefsOverride.active = priorDefaults
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
+                                   synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
+        model.commandemPath = nil
+        let rawProjects = #"[{"name":"Alpha","working_dir":"/fixture/Alpha"},{"name":"Bravo","working_dir":"/fixture/Bravo"},{"name":"QuietPinned","working_dir":"/fixture/QuietPinned"}]"#
+        guard let projects = try? JSONDecoder().decode([CommandemProject].self, from: Data(rawProjects.utf8)) else {
+            preconditionFailure("Synthetic needs projection projects must decode")
+        }
+        model.projects = projects
+        model.needsYouStore.source = .next([
+            .init(id: "scope:a1", source: "fixture", kind: "attention", project: "Alpha", reason: "Choose the reservation grace period"),
+            .init(id: "scope:a2", source: "fixture", kind: "stalled", project: "Alpha", reason: "Review the proposed expiry rule"),
+            .init(id: "scope:b", source: "fixture", kind: "attention", project: "Bravo", reason: "Choose the next coding task"),
+            .init(id: "scope:w", source: "fixture", kind: "attention", project: "Alpha-codex", reason: "Review the workbench changes"),
+            .init(id: "scope:g", source: "fixture", kind: "attention", project: "Gone", reason: "A saved item names an unavailable project"),
+        ], failed: [], muted: 0, otherWorkspaces: 0)
+        defaults.set("Bravo\nQuietPinned", forKey: "commandem.pinnedProjects")
+        let cases: [(String, Set<String>, [String: String])] = [
+            ("cached", Set(["Alpha", "Bravo", "QuietPinned"]), ["Alpha-codex": "Alpha"]),
+            ("hidden", Set(["Alpha", "QuietPinned"]), ["Alpha-codex": "Alpha"]),
+            ("uncached", Set(["Alpha", "Bravo", "QuietPinned"]), [:]),
+            ("inbox-only", Set<String>(), [:]),
+        ]
+        for (name, visibleNames, parents) in cases {
+            let projection = model.needsYouProjectProjection(
+                visibleProjects: projects.filter { visibleNames.contains($0.name) }, cachedWorkbenchParents: parents)
+            for dark in [true, false] {
+                let tag = dark ? "dark" : "light"
+                withAppearancePref(dark: dark) {
+                    shot("needsyou-scope-\(name)-\(tag)", into: dir, size: CGSize(width: 940, height: 560)) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Synthetic scope: \(name) · global Inbox badge \(model.needsYouBadgeCount)")
+                                .font(.caption).foregroundStyle(.secondary)
+                            HStack(alignment: .top, spacing: 16) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    SidebarFilterHeader(selection: Binding.constant(1), options: [
+                                        SidebarFilterOption(value: 0, label: "All", id: "scope.all"),
+                                        SidebarFilterOption(value: 1, label: projection.filterLabel, id: "scope.needs",
+                                                            shortLabel: projection.shortFilterLabel, compactLabel: "Needs you \(projection.projectCount)"),
+                                        SidebarFilterOption(value: 2, label: "Active (0)", id: "scope.active", shortLabel: "Active 0", compactLabel: "Active 0"),
+                                    ]) {
+                                        Button {} label: { Image(systemName: "rectangle.3.group") }.sidebarIconHit()
+                                        Menu { Button("Browse files") {} } label: { Image(systemName: "slider.horizontal.3") }
+                                            .menuStyle(.borderlessButton).fixedSize().sidebarIconHit()
+                                    }
+                                    .buttonStyle(.borderless).font(.body)
+                                    if let line = projection.sidebarLine {
+                                        Text(line).font(.caption).lineLimit(2).padding(.horizontal, Space.md)
+                                    }
+                                    if projection.inboxOnlyItemCount > 0 {
+                                        Button("Open Inbox") {}.buttonStyle(.link).font(.caption)
+                                            .padding(.horizontal, Space.md)
+                                    }
+                                    Divider()
+                                    ForEach(projection.projects) { project in
+                                        ProjectRow(name: project.name, detail: "Waiting for your decision",
+                                            dotColor: .orange, statusText: "Needs you", terminalLive: false,
+                                            boardUnread: 0, avatar: ProjectAvatar(project, size: 28))
+                                            .padding(.horizontal, 9).padding(.vertical, 6)
+                                    }
+                                    if projection.projects.isEmpty {
+                                        Text("No visible projects in this scope").font(.caption)
+                                            .foregroundStyle(.secondary).padding(.horizontal, Space.md)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(width: 258, height: 460, alignment: .topLeading)
+                                .background(Color(nsColor: .controlBackgroundColor))
+                                // The real Inbox, with an explicit cached preview:
+                                // refresh() returns from that branch before any collector.
+                                InboxView(model: model, preview: [], embedded: true,
+                                          refreshOnMount: true, inboxOnlyItems: projection.inboxOnlyItems)
+                                    .frame(width: 620, height: 460)
+                            }
+                        }
+                        .padding(16).frame(width: 940, height: 560, alignment: .topLeading)
+                        .defaultAppStorage(defaults)
+                        .preferredColorScheme(dark ? .dark : .light)
+                    }
+                }
+            }
+        }
+    }
+
     static func renderAll(into dir: String) {
+        renderBadgeIconSamples(into: dir)
 #if DEBUG
+        renderNativeStatusSamples(into: dir)
+#endif
+#if DEBUG
+        renderProviderHueSamples(into: dir)
         renderGuidedCreatedDestination(into: dir)
 #endif
         renderComposerRedesignSamples(into: dir)
@@ -2211,6 +2312,7 @@ enum Snapshot {
         renderAgentPickerSamples(into: dir)
         renderProjectOverviewSamples(into: dir)
         renderNeedsYouConsistencySamples(into: dir)
+        renderScopedNeedsYouSamples(into: dir)
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)

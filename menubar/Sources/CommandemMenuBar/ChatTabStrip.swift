@@ -109,6 +109,8 @@ struct ChatTabStrip: View {
         var customCaption = false
         var roleID: String? = nil
         var localModelDetail: String? = nil
+        /// Real approval/plan gate input; not inferred from colour or messages.
+        var needsYou = false
 
         /// Captions and detail have different budgets. Keep the full title for
         /// hover/accessibility, but never let one prompt or filename own the strip.
@@ -120,7 +122,7 @@ struct ChatTabStrip: View {
         var helpText: String {
             guard let filePath else {
                 if let localModelDetail {
-                    return (customCaption ? title + "\n" : "") + localModelDetail + (busy ? "\nWorking" : "")
+                    return (customCaption ? title + "\n" : "") + localModelDetail + (needsYou ? "\nAwaiting approval" : busy ? "\nWorking" : "")
                 }
                 let agentLabel = ChatAgentPrefs.label(agent)
                 var detail = title == agentLabel ? title : title + " (" + agentLabel + ")"
@@ -131,7 +133,8 @@ struct ChatTabStrip: View {
                     detail += "\nRequested effort: " + requested + ". Effective effort is not reported."
                 }
                 if let personaDetail { detail += "\n" + personaDetail }
-                if busy { detail += "\nWorking" }
+                if needsYou { detail += "\nAwaiting approval" }
+                else if busy { detail += "\nWorking" }
                 return detail
             }
             return filePath
@@ -272,7 +275,8 @@ struct ChatTabStrip: View {
                       personaDetail: (Int) -> String? = { _ in nil },
                       label: (Int, String) -> String = { _, fallback in fallback },
                       name: ((Int) -> ChatTabShortLabel.Name)? = nil,
-                      roleID: (Int) -> String? = { _ in nil }) -> [Item] {
+                      roleID: (Int) -> String? = { _ in nil },
+                      needsYou: (Int) -> Bool = { _ in false }) -> [Item] {
         var chatNumber = 0
         var names: [ChatTabShortLabel.Name?] = []
         var items = ids.map { id in
@@ -299,7 +303,7 @@ struct ChatTabStrip: View {
             return Item(id: id, title: title, agent: provider, busy: busy(id),
                         modelLabel: local == nil ? model : local?.model, effort: effort(id), personaDetail: personaDetail(id),
                         customCaption: { if case .custom? = explicitName { return true }; return false }(), roleID: roleID(id),
-                        localModelDetail: local?.tooltip)
+                        localModelDetail: local?.tooltip, needsYou: needsYou(id))
         }
         let chatIndices = items.indices.filter { items[$0].filePath == nil }
         let labels = ChatTabShortLabel.labels(for: chatIndices.map { index in

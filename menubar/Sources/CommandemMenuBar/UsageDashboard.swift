@@ -13,20 +13,12 @@ import SwiftUI
 
 // MARK: - Agent colours (fixed by entity, never by rank)
 
-/// Categorical slots 1..3 of the data-viz palette, in a fixed order, so
-/// Claude is always blue, Codex always orange and Gemini always aqua whatever
-/// is on screen. Validated with the palette script (adjacent CVD and
-/// normal-vision floors pass in both modes; the light aqua is 2.74:1 on the
-/// surface, which obliges a relief channel: the legend, the hover readout and
-/// the numbers table all carry the same values as text).
+/// Provider identity follows the same generated pairs as transcript headers
+/// and session badges, independent of series rank. The legend, hover readout
+/// and numbers document remain the non-colour identity/value channels.
 enum UsagePalette {
     static func color(_ agent: String, dark: Bool) -> Color {
-        switch agent {
-        case "claude": return Color(usageHex: dark ? 0x3987E5 : 0x2A78D6)
-        case "codex": return Color(usageHex: dark ? 0xD95926 : 0xEB6834)
-        case "gemini": return Color(usageHex: dark ? 0x199E70 : 0x1BAF7A)
-        default: return Color(usageHex: dark ? 0x898781 : 0x898781)
-        }
+        ProviderIdentityPalette.color(agent, dark: dark)
     }
 }
 

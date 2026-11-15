@@ -21,8 +21,9 @@ import XCTest
             let actual = try XCTUnwrap(AgentIconImages.image(for: kind).tiffRepresentation)
             XCTAssertNotEqual(actual, try XCTUnwrap(oldLetter(letters).tiffRepresentation), "A processor/terminal glyph must replace the letter fallback")
         }
-        XCTAssertEqual(try XCTUnwrap(AgentIconImages.image(for: .unknown).tiffRepresentation),
-                       try XCTUnwrap(oldLetter("?").tiffRepresentation), "Unknown identifiers keep the honest question mark")
+        XCTAssertEqual(AgentIconKind.unknown.monogram, "?", "Unknown identity remains a question mark")
+        XCTAssertNotEqual(try XCTUnwrap(AgentIconImages.image(for: .unknown).tiffRepresentation),
+                          try XCTUnwrap(oldLetter("?").tiffRepresentation), "The question mark is a full optical glyph, not the old tiny raster")
     }
 
     func testLocalAndCustomTemplatesAreCreatedOnceAndShared() {

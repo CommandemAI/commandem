@@ -43,6 +43,16 @@ func (ts *TokenSet) GenerateSwift() []byte {
 	writeSwiftStatusStyle(&b, "ColorBlind", ts.Status.ColorBlind)
 	b.WriteString("    }\n\n")
 
+	b.WriteString("    public enum Provider {\n")
+	for _, name := range ProviderOrder {
+		pair := ts.Provider[name]
+		b.WriteString(fmt.Sprintf("        public enum %s {\n", csharpCase(name)))
+		b.WriteString(fmt.Sprintf("            public static let lightHex = %q\n", pair.Light))
+		b.WriteString(fmt.Sprintf("            public static let darkHex = %q\n", pair.Dark))
+		b.WriteString("        }\n")
+	}
+	b.WriteString("    }\n\n")
+
 	b.WriteString("    public enum Accent {\n")
 	for _, name := range AccentOrder {
 		b.WriteString(fmt.Sprintf("        public static let %sHex = %q\n", name, ts.Accent[name]))
@@ -82,6 +92,13 @@ func (ts *TokenSet) GenerateCSS() []byte {
 
 	b.WriteString(fmt.Sprintf("  --cm-neutral-light: #%s;\n", ts.Neutral.Light))
 	b.WriteString(fmt.Sprintf("  --cm-neutral-dark: #%s;\n\n", ts.Neutral.Dark))
+
+	for _, name := range ProviderOrder {
+		pair := ts.Provider[name]
+		b.WriteString(fmt.Sprintf("  --cm-provider-%s-light: #%s;\n", name, pair.Light))
+		b.WriteString(fmt.Sprintf("  --cm-provider-%s-dark: #%s;\n", name, pair.Dark))
+	}
+	b.WriteString("\n")
 
 	for _, name := range AccentOrder {
 		b.WriteString(fmt.Sprintf("  --cm-accent-%s: #%s;\n", cssCase(name), ts.Accent[name]))
@@ -138,6 +155,12 @@ func (ts *TokenSet) GenerateKotlin() []byte {
 	b.WriteString("    object Bucket {\n")
 	for _, name := range BucketOrder {
 		b.WriteString(fmt.Sprintf("        const val %s = %q\n", name, ts.Bucket[name]))
+	}
+	b.WriteString("    }\n\n")
+
+	b.WriteString("    object Provider {\n")
+	for _, name := range ProviderOrder {
+		writeKotlinColorPair(&b, "        ", name, ts.Provider[name])
 	}
 	b.WriteString("    }\n\n")
 
@@ -216,6 +239,12 @@ func (ts *TokenSet) GenerateCSharp() []byte {
 	b.WriteString("    public static class Bucket\n    {\n")
 	for _, name := range BucketOrder {
 		b.WriteString(fmt.Sprintf("        public const string %s = %q;\n", csharpCase(name), ts.Bucket[name]))
+	}
+	b.WriteString("    }\n\n")
+
+	b.WriteString("    public static class Provider\n    {\n")
+	for _, name := range ProviderOrder {
+		writeCSharpColorPair(&b, "        ", csharpCase(name), ts.Provider[name])
 	}
 	b.WriteString("    }\n\n")
 

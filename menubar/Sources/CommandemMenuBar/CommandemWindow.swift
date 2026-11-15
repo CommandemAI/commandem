@@ -317,6 +317,9 @@ struct CommandemWindowView: View {
     /// eye sees, not the unsorted model order -- otherwise "next" jumps
     /// somewhere arbitrary.
     private var sidebarOrder: [String] {
+        if filter == .attention {
+            return arrange(sidebarNeedsYouProjection.projects, dropPinned: false).map(\.name)
+        }
         switch sidebarGroup {
         case "tags":
             return tagGroupedProjects.flatMap { $0.projects }.map { $0.name }
@@ -926,25 +929,18 @@ struct CommandemWindowView: View {
     // sidebar is scannable at a glance - orange = needs you, yellow =
     // chat waiting for your input, blue = working, dim = quiet.
     private func statusColor(_ p: CommandemProject) -> Color {
-        // O(1) set lookups (precomputed in CommandemModel.didSet) instead of
-        // re-filtering all projects + .contains(where:) per row. Routed through
-        // StatusPalette so the color-blind-safe toggle reaches the sidebar dots;
-        // waiting-for-input keeps its distinct yellow in normal mode and falls
-        // back to warn (distinguishable) under CVD-safe.
-        // Stoplight scheme uses true traffic-light semantics: attention = RED
-        // (stop / needs you), waiting = YELLOW, working = GREEN (go). Standard/
-        // CVD keep the original orange/blue mapping.
-        let stoplight = StatusPalette.style == .stoplight
-        if model.attentionNames.contains(p.name) {
-            return stoplight ? StatusPalette.bad : StatusPalette.warn
-        }
-        if p.hasWaitingChat {
-            return stoplight ? StatusPalette.warn : (StatusPalette.cbSafe ? StatusPalette.warn : .yellow)
-        }
-        if model.activeNames.contains(p.name) {
-            return stoplight ? StatusPalette.good : StatusPalette.info
-        }
-        return .secondary
+        IconStatusBadgeAppearance.statusColour(signal: .project(attention: model.attentionNames.contains(p.name),
+            waiting: p.hasWaitingChat, active: model.activeNames.contains(p.name)),
+            style: StatusPalette.style, theme: ThemeStore.current)
+    }
+
+    private func statusBadgeState(_ p: CommandemProject) -> IconStatusBadgeState {
+        IconStatusBadgeState.project(attention: model.attentionNames.contains(p.name),
+            waiting: p.hasWaitingChat, active: model.activeNames.contains(p.name))
+    }
+
+    private func statusBadgeVisible(_ p: CommandemProject) -> Bool {
+        model.attentionNames.contains(p.name) || p.hasWaitingChat || model.activeNames.contains(p.name)
     }
 
     // statusText is the a11y/label counterpart of statusColor -- derived from
@@ -2423,7 +2419,7 @@ struct CommandemWindowView: View {
             },
             onClose: {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { needsYouActive = false }
-            })
+            }, inboxOnlyItems: sidebarNeedsYouProjection.inboxOnlyItems)
         .themedSurface(.surface, fallback: .regularMaterial)
         .overlay(alignment: .leading) {
             Rectangle().fill(.black.opacity(0.12)).frame(width: 0.5)
@@ -3121,12 +3117,17 @@ struct CommandemWindowView: View {
     // search lives in the command palette (no filter field here). The leading
     // inset clears the traffic lights; no bottom divider (per request).
     @ViewBuilder private var sidebarMenu: some View {
+        let needsProjection = sidebarNeedsYouProjection
+        let activeCount = visible(model.activeProjects).count
         SidebarFilterHeader(selection: $filter, options: [
             SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
-            SidebarFilterOption(value: SidebarFilter.attention, label: "Needs you", id: "commandcenter.sidebar.filter.attention"),
-            SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(visible(model.activeProjects).count))",
+            SidebarFilterOption(value: SidebarFilter.attention, label: needsProjection.filterLabel,
+                                id: "commandcenter.sidebar.filter.attention",
+                                shortLabel: needsProjection.shortFilterLabel,
+                                compactLabel: "Needs you \(needsProjection.projectCount)"),
+            SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(activeCount))",
                                 id: "commandcenter.sidebar.filter.active",
-                                shortLabel: "Active \(visible(model.activeProjects).count)"),
+                                shortLabel: "Active \(activeCount)", compactLabel: "Active \(activeCount)"),
         ]) {
             WorkspacePopoverButton(model: model).sidebarIconHit()
             Menu {
@@ -3267,15 +3268,37 @@ struct CommandemWindowView: View {
 
     /// One line under the filter naming BOTH numbers (items and projects), read
     /// from the same `model.needsYou` value as Home's card and the badge.
+    private var sidebarNeedsYouProjection: NeedsYouProjectProjection {
+        var parents: [String: String] = [:], ambiguous = Set<String>()
+        for (base, lanes) in workbenchLaneCache.lanes {
+            for lane in lanes {
+                let name = lane.projectName(base: base)
+                if let prior = parents[name], prior != base { ambiguous.insert(name) }
+                else { parents[name] = base }
+            }
+        }
+        for name in ambiguous { parents.removeValue(forKey: name) }
+        return model.needsYouProjectProjection(visibleProjects: visible(model.projects),
+                                               cachedWorkbenchParents: parents)
+    }
+
     @ViewBuilder private var sidebarNeedsYouLine: some View {
-        if let line = model.needsYou.sidebarLine {
-            Text(line)
-                .font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.tail)
-                .padding(.horizontal, Space.md).padding(.bottom, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(NeedsYouSummary.windowNote)
-                .accessibilityIdentifier("commandcenter.sidebar.needsyou-line")
+        let projection = sidebarNeedsYouProjection
+        if let line = projection.sidebarLine {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(2).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .help(NeedsYouSummary.windowNote + "\n" + projection.inboxOnlyText)
+                    .accessibilityIdentifier("commandcenter.sidebar.needsyou-line")
+                if projection.inboxOnlyItemCount > 0 {
+                    Button("Open Inbox") { openNeedsYou(.inbox) }
+                        .buttonStyle(.link).font(.caption)
+                        .accessibilityIdentifier("commandcenter.sidebar.inbox-only")
+                }
+            }
+            .padding(.horizontal, Space.md).padding(.bottom, 4)
         }
     }
 
@@ -3673,7 +3696,14 @@ struct CommandemWindowView: View {
 
     private var projectSidebarPanel: some View {
         List(selection: userProjectSelection) {
-            if sidebarGroup == "tags" {
+            if filter == .attention {
+                // One project list in this filter, including waiting pins once.
+                Section("Needs you") {
+                    ForEach(arrange(sidebarNeedsYouProjection.projects, dropPinned: false)) { p in
+                        projectRow(p)
+                    }
+                }
+            } else if sidebarGroup == "tags" {
                 ForEach(tagGroupedProjects, id: \.tag) { group in
                     Section(group.tag) {
                         ForEach(group.projects) { p in
@@ -3708,7 +3738,7 @@ struct CommandemWindowView: View {
                 }
                 if filter == .all || filter == .attention {
                     section("Needs you",
-                            arrange(visible(model.needsYouProjects), dropPinned: true))
+                            arrange(sidebarNeedsYouProjection.projects, dropPinned: true))
                 }
                 if filter == .all || filter == .active {
                     section("Active",
@@ -4753,6 +4783,7 @@ struct CommandemWindowView: View {
                             detail: rowDetail(p),
                             dotColor: statusColor(p),
                             statusText: statusText(p),
+                            statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
                             terminalLive: TerminalRegistry.shared.isLive(p.name),
                             boardUnread: p.boardUnread ?? 0,
                             avatar: ProjectAvatar(p, size: 28),
@@ -4877,6 +4908,7 @@ struct CommandemWindowView: View {
             SelectableProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
                 statusText: statusText(p),
+                statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 avatar: ProjectAvatar(p),
@@ -4889,6 +4921,7 @@ struct CommandemWindowView: View {
             ProjectRow(
                 name: p.name, detail: rowDetail(p), dotColor: statusColor(p),
                 statusText: statusText(p),
+                statusBadgeVisible: statusBadgeVisible(p), statusBadgeState: statusBadgeState(p),
                 group: model.effectiveGroup(p),
                 terminalLive: TerminalRegistry.shared.isLive(p.name),
                 boardUnread: p.boardUnread ?? 0,
@@ -5603,6 +5636,8 @@ struct CompactProjectRow: View, Equatable {
     let detail: String
     let dotColor: Color
     let statusText: String
+    var statusBadgeVisible: Bool? = nil
+    var statusBadgeState: IconStatusBadgeState? = nil
     let terminalLive: Bool
     let boardUnread: Int
     let avatar: ProjectAvatar
@@ -5622,7 +5657,7 @@ struct CompactProjectRow: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
-            && a.statusText == b.statusText && a.terminalLive == b.terminalLive
+            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.statusBadgeState == b.statusBadgeState && a.terminalLive == b.terminalLive
             && a.boardUnread == b.boardUnread && a.avatar == b.avatar
             && a.accessibilityExtra == b.accessibilityExtra
     }
@@ -5638,24 +5673,24 @@ struct CompactProjectRow: View, Equatable {
         return parts.joined(separator: ", ")
     }
 
+#if DEBUG
+    /// Passive access to the exact existing row metadata when an offscreen
+    /// SwiftUI host does not publish a native accessibility tree.
+    var accessibilityDescriptionForTesting: String { accessibilityDescription }
+#endif
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             avatar
-            Circle()
-                .fill(dotColor)
-                .frame(width: 9, height: 9)
-                .overlay(Circle().stroke(
-                    Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor),
-                    lineWidth: 1.5))
-                .offset(x: 2, y: 2)
+            if statusBadgeVisible ?? (statusText != "idle") {
+                IconStatusBadge(colour: dotColor,
+                    ground: Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor), iconSide: avatar.size,
+                    state: statusBadgeState ?? .projectLabel(statusText))
+            }
         }
         .overlay(alignment: .topTrailing) {
             if boardUnread > 0 {
-                Text(cappedBadgeCount(boardUnread))
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 3).padding(.vertical, 1)
-                    .background(Color.accentColor, in: Capsule())
+                ProjectUnreadBadge(count: boardUnread, density: .compact)
                     .offset(x: 7, y: -5)
             }
         }
@@ -5711,6 +5746,8 @@ struct SelectableProjectRow: View, Equatable {
     let detail: String
     let dotColor: Color
     let statusText: String?
+    var statusBadgeVisible: Bool? = nil
+    var statusBadgeState: IconStatusBadgeState? = nil
     let group: String?
     let terminalLive: Bool
     let avatar: ProjectAvatar?
@@ -5719,7 +5756,7 @@ struct SelectableProjectRow: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
-            && a.statusText == b.statusText && a.group == b.group
+            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.statusBadgeState == b.statusBadgeState && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.on == b.on
     }
@@ -5730,7 +5767,7 @@ struct SelectableProjectRow: View, Equatable {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(on ? Color.accentColor : .secondary)
                 ProjectRow(name: name, detail: detail, dotColor: dotColor,
-                           statusText: statusText, group: group,
+                           statusText: statusText, statusBadgeVisible: statusBadgeVisible, statusBadgeState: statusBadgeState, group: group,
                            terminalLive: terminalLive, avatar: avatar)
                 Spacer(minLength: 0)
             }
@@ -5829,7 +5866,7 @@ struct ProjectRow: View, Equatable {
     // row's own body never needs to react to selection -- only to its data.
     static func == (a: ProjectRow, b: ProjectRow) -> Bool {
         a.name == b.name && a.detail == b.detail && a.dotColor == b.dotColor
-            && a.statusText == b.statusText && a.group == b.group
+            && a.statusText == b.statusText && a.statusBadgeVisible == b.statusBadgeVisible && a.statusBadgeState == b.statusBadgeState && a.group == b.group
             && a.terminalLive == b.terminalLive && a.avatar == b.avatar
             && a.boardUnread == b.boardUnread && a.workbenchCount == b.workbenchCount
             && a.workbenchesExpanded == b.workbenchesExpanded
@@ -5843,6 +5880,8 @@ struct ProjectRow: View, Equatable {
     // sites (and the snapshot harness) stay valid; the real sidebar passes the
     // bucket-derived text so it's correct under color-blind-safe.
     var statusText: String? = nil
+    var statusBadgeVisible: Bool? = nil
+    var statusBadgeState: IconStatusBadgeState? = nil
     // Group membership. Surfaced via the project card (or native help on
     // reused rows without a card) and the accessibility label, NOT a visible
     // chip on the row's top line anymore
@@ -5963,10 +6002,16 @@ struct ProjectRow: View, Equatable {
     }
 
     var body: some View {
+        let displayedAvatar = avatar ?? ProjectAvatar(monogram: String(name.prefix(1)).uppercased())
         HStack(spacing: Space.sm) {
-            Circle().fill(dotColor).frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            if let avatar { avatar }
+            displayedAvatar
+                .overlay(alignment: .bottomTrailing) {
+                    if statusBadgeVisible ?? (statusLabel != "idle") {
+                        IconStatusBadge(colour: dotColor,
+                            ground: Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor), iconSide: displayedAvatar.size,
+                            state: statusBadgeState ?? .projectLabel(statusLabel))
+                    }
+                }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: Space.xs) {
                     Text(name)
@@ -5983,12 +6028,7 @@ struct ProjectRow: View, Equatable {
                     // VoiceOver (accessibilityLabel below) and the project
                     // card, or legacy help on a reused row without a card.
                     if boardUnread > 0 {
-                        Text(cappedBadgeCount(boardUnread))
-                            .font(.caption2).fontWeight(.semibold)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5).padding(.vertical, 0.5)
-                            .background(Color.accentColor)
-                            .clipShape(Capsule())
+                        ProjectUnreadBadge(count: boardUnread, density: .expanded)
                             .sidebarProjectTooltip(showsCard: cardModel != nil,
                                 legacyText: "\(boardUnread) unread board message\(boardUnread == 1 ? "" : "s")")
                             .accessibilityLabel("\(boardUnread) unread board messages")
@@ -6696,7 +6736,13 @@ struct ProjectDetailView: View {
         }, personaDetail: chatTabPersonaDetail,
         label: { id, _ in ChatAgentPrefs.label(agentFor(id)) },
         name: { id in ChatTabCaptionPrefs.name(for: chatNamespace(id)) },
-        roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) })
+        roleID: { id in ChatTabRolePrefs.role(project: project.name, preferenceKey: chatNamespace(id)) },
+        needsYou: chatTabNeedsYou)
+    }
+
+    private func chatTabNeedsYou(_ id: Int) -> Bool {
+        guard let chat = chatRegistry?.existingChat(project: project.name, key: chatNamespace(id)) else { return false }
+        return chat.pendingConfirm != nil || chat.pendingPlan != nil
     }
 
     /// Tab chip tooltip lines for the tab's Persona: the picked persona and the

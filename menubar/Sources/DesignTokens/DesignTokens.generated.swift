@@ -24,6 +24,25 @@ public enum DesignTokens {
 
     }
 
+    public enum Provider {
+        public enum Claude {
+            public static let lightHex = "9F5034"
+            public static let darkHex = "D89573"
+        }
+        public enum Codex {
+            public static let lightHex = "4B4B4B"
+            public static let darkHex = "BFBFBF"
+        }
+        public enum Gemini {
+            public static let lightHex = "1BAF7A"
+            public static let darkHex = "199E70"
+        }
+        public enum Other {
+            public static let lightHex = "A6A49E"
+            public static let darkHex = "6B6963"
+        }
+    }
+
     public enum Accent {
         public static let blueHex = "0A84FF"
         public static let indigoHex = "5E5CE6"
