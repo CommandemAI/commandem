@@ -171,6 +171,14 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 		}
 		askNote, isAsk = grantMatch.inactiveReason, true
 	}
+	// An ordinary policy Ask also needs a real owner channel. The earlier
+	// ignored-grant branch keeps its own explanation and refusal unchanged.
+	if isAsk && (!sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil) {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		reason := fmt.Sprintf("Policy Ask for %q requires fresh owner approval; this run has no live interactive owner approval channel.", askNote)
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: reason})
+		return localchat.ToolResult{Text: reason, IsError: true}
+	}
 	_, isFloor := MatchFloorTool(op.card.Tool, op.command)
 	elevNote, isElevated := MatchElevatedTool(op.card.Tool, op.command)
 	fullAuto := opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
