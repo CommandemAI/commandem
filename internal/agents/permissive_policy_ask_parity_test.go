@@ -1,0 +1,503 @@
+package agents
+
+// Source-prepared parity instrument. Providers are this owned test binary;
+// Local may execute only the pinned owned inert make script.
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/policy"
+)
+
+const parityInner = "make release target"
+
+var parityForms = []struct{ name, command string }{
+	{"direct", parityInner},
+	{"wrapped", "sh -c '" + parityInner + "'"},
+	{"later_segment", "printf synthetic && " + parityInner},
+}
+
+type paritySource struct{ name, owner, project, verdict string }
+
+var paritySources = []paritySource{
+	{"owner_ask", `ask = ["make release"]`, "", "ask"},
+	{"repository_ask", "", `ask = ["make release"]`, "ask"},
+	{"owner_deny", `deny = ["make release"]`, "", "deny"},
+	{"repository_deny", "", `deny = ["make release"]`, "deny"},
+	{"no_rule", "", "", "allow"},
+}
+
+func parityPolicy(t *testing.T, root string, source paritySource) map[string][]byte {
+	t.Helper()
+	policy.UnpinGlobal()
+	t.Cleanup(policy.UnpinGlobal)
+	paths := map[string][]byte{
+		policy.GlobalPath():                   []byte(source.owner + "\n"),
+		filepath.Join(root, "commandem.toml"): []byte("name = \"permissive-parity\"\n[policy]\n" + source.project + "\n"),
+	}
+	for path, raw := range paths {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+	if err := eff.ReadError(); err != nil {
+		t.Fatalf("PARITY_INVALID: policy unreadable: %v", err)
+	}
+	verdict, rule := eff.Test(parityInner)
+	wantSource := "global"
+	if source.project != "" {
+		wantSource = "project"
+	}
+	if verdict != source.verdict || source.verdict != "allow" && (rule.Source != wantSource || policy.FriendlyName(rule.Entry) != "make release") {
+		t.Fatalf("PARITY_INVALID: inner policy wrong: verdict=%q source=%q entry=%q", verdict, rule.Source, policy.FriendlyName(rule.Entry))
+	}
+	if doc, err := policy.ReadGrants(); err != nil || len(doc.Grants) != 0 {
+		t.Fatalf("PARITY_INVALID: expected empty grant store: %v", err)
+	}
+	return paths
+}
+func parityUntouched(t *testing.T, paths map[string][]byte) {
+	t.Helper()
+	for path, want := range paths {
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != string(want) {
+			t.Errorf("PARITY_POLICY_MUTATED: %s %v", path, err)
+		}
+	}
+	if _, err := os.Stat(policy.GrantsPath()); !os.IsNotExist(err) {
+		t.Errorf("PARITY_ORDINARY_STORE_WRITTEN: %v", err)
+	}
+}
+func parityPrivate(t *testing.T) string {
+	t.Helper()
+	restrictedBPrivateEnvironment(t)
+	t.Setenv("POLARIS_HOME", "")
+	t.Setenv("COMMANDEM_SUPPORT_DIR", os.Getenv("COMMANDEM_HOME"))
+	home := os.Getenv("HOME")
+	for key, dir := range map[string]string{"CODEX_HOME": "codex-home", "CLAUDE_CONFIG_DIR": "claude-home", "GEMINI_CLI_HOME": "gemini-home", "ZDOTDIR": ""} {
+		path := filepath.Join(home, dir)
+		if err := os.MkdirAll(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(key, path)
+	}
+	t.Setenv("COMMANDEM_NO_DOTENV", "1")
+	t.Setenv("COMMANDEM_PARITY_ENGINE", "")
+	t.Setenv("COMMANDEM_PARITY_COMMAND", "")
+	t.Setenv("COMMANDEM_PARITY_ROOT", "")
+	return t.TempDir()
+}
+
+// Parent-only fixture. It never interprets or executes the proposed command.
+func TestPermissivePolicyParityProviderChild(t *testing.T) {
+	engine := os.Getenv("COMMANDEM_PARITY_ENGINE")
+	if engine == "" {
+		t.Skip("parent-only permissive parity provider fixture")
+	}
+	if engine != "codex" && engine != "acp" {
+		os.Exit(20)
+	}
+	command, root := os.Getenv("COMMANDEM_PARITY_COMMAND"), os.Getenv("COMMANDEM_PARITY_ROOT")
+	if command == "" || root == "" {
+		os.Exit(21)
+	}
+	enc, dec := json.NewEncoder(os.Stdout), json.NewDecoder(os.Stdin)
+	var promptID json.RawMessage
+	pending := ""
+	elicitation := 0
+	send := func(v any) {
+		if enc.Encode(v) != nil {
+			os.Exit(22)
+		}
+	}
+	note := func(method string, params any) {
+		send(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	}
+	finishCodex := func() {
+		if pending == "" {
+			return
+		}
+		note("item/completed", map[string]any{"threadId": "parity-thread", "turnId": "turn", "item": map[string]any{"type": "agentMessage", "id": "answer", "text": "PARITY_DECISION=" + pending + " COMMAND=" + command}})
+		note("turn/completed", map[string]any{"threadId": "parity-thread", "turn": map[string]string{"id": "turn", "status": "completed"}})
+		pending = ""
+	}
+	for {
+		var m struct {
+			ID     json.RawMessage
+			Method string
+			Params json.RawMessage
+			Result json.RawMessage
+		}
+		if dec.Decode(&m) != nil {
+			os.Exit(0)
+		}
+		response := func(v any) { send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": v}) }
+		if engine == "codex" {
+			switch m.Method {
+			case "initialize":
+				response(map[string]any{"userAgent": "owned-parity"})
+			case "initialized":
+			case "thread/start", "thread/resume":
+				var p struct{ ApprovalPolicy, Sandbox, ApprovalsReviewer string }
+				_ = json.Unmarshal(m.Params, &p)
+				if p.ApprovalPolicy != "untrusted" || p.Sandbox != "danger-full-access" || p.ApprovalsReviewer != "user" {
+					os.Exit(23)
+				}
+				response(map[string]any{"thread": map[string]string{"id": "parity-thread"}})
+			case "turn/start":
+				var p struct{ SandboxPolicy struct{ Type string } }
+				_ = json.Unmarshal(m.Params, &p)
+				if p.SandboxPolicy.Type != "dangerFullAccess" {
+					os.Exit(24)
+				}
+				response(map[string]any{"turn": map[string]string{"id": "turn"}})
+				send(map[string]any{"id": 17, "method": "item/commandExecution/requestApproval", "params": map[string]any{"threadId": "parity-thread", "turnId": "turn", "itemId": "tool", "command": command, "cwd": root}})
+			case "thread/increment_elicitation":
+				elicitation++
+				response(map[string]any{"count": elicitation, "paused": true})
+			case "thread/decrement_elicitation":
+				elicitation--
+				response(map[string]any{"count": elicitation, "paused": elicitation > 0})
+				if elicitation == 0 {
+					finishCodex()
+				}
+			case "":
+				if string(m.ID) != "17" {
+					os.Exit(25)
+				}
+				var r struct{ Decision string }
+				_ = json.Unmarshal(m.Result, &r)
+				if r.Decision != "accept" && r.Decision != "decline" {
+					os.Exit(26)
+				}
+				pending = r.Decision
+				if elicitation == 0 {
+					finishCodex()
+				}
+			default:
+				os.Exit(27)
+			}
+			continue
+		}
+		switch m.Method {
+		case "initialize":
+			response(map[string]any{"protocolVersion": 1, "agentCapabilities": map[string]any{"loadSession": true}})
+		case "session/new", "session/load":
+			response(map[string]any{"sessionId": "parity-acp"})
+		case "session/prompt":
+			promptID = append(json.RawMessage(nil), m.ID...)
+			send(map[string]any{"jsonrpc": "2.0", "id": 17, "method": "session/request_permission", "params": map[string]any{"sessionId": "parity-acp", "toolCall": map[string]any{"toolCallId": "tool", "title": command, "kind": "execute", "status": "pending"}, "options": []any{map[string]string{"optionId": "allow-owned", "kind": "allow_once", "name": "Allow"}, map[string]string{"optionId": "deny-owned", "kind": "reject_once", "name": "Deny"}}}})
+		case "":
+			if string(m.ID) != "17" || len(promptID) == 0 {
+				os.Exit(28)
+			}
+			var r struct {
+				Outcome struct{ Outcome, OptionID string }
+			}
+			_ = json.Unmarshal(m.Result, &r)
+			decision := r.Outcome.OptionID
+			if r.Outcome.Outcome == "cancelled" {
+				decision = "cancelled"
+			}
+			note("session/update", map[string]any{"sessionId": "parity-acp", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": "PARITY_DECISION=" + decision + " COMMAND=" + command}}})
+			send(map[string]any{"jsonrpc": "2.0", "id": promptID, "result": map[string]string{"stopReason": "end_turn"}})
+			promptID = nil
+		case "session/cancel":
+		default:
+			os.Exit(29)
+		}
+	}
+}
+
+func parityCandidateProof(t *testing.T, command string) {
+	t.Helper()
+	for _, candidate := range codexDenyCandidates(command) {
+		if candidate == parityInner {
+			return
+		}
+	}
+	t.Fatal("PARITY_INVALID: exact inner command absent from recognized candidate set")
+}
+
+func parityRPC(t *testing.T, engine string, source paritySource, command string) {
+	t.Helper()
+	parityCandidateProof(t, command)
+	root := parityPrivate(t)
+	files := parityPolicy(t, root, source)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_PARITY_ENGINE", engine)
+	t.Setenv("COMMANDEM_PARITY_COMMAND", command)
+	t.Setenv("COMMANDEM_PARITY_ROOT", root)
+	decisions := make(chan decisionLine, 2)
+	opts := ChatOpts{Project: "permissive-parity", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true, approvalConversation: "parity-conversation", approvalDecisions: decisions}
+	if !codexFullAuto(opts) {
+		t.Fatal("PARITY_INVALID: Full posture not delivered")
+	}
+	cards := 0
+	var events []ChatEvent
+	emit := func(e ChatEvent) {
+		events = append(events, e)
+		if e.Event == "confirm" {
+			cards++
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", Reason: "owned parity deny"}
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var sid string
+	if engine == "codex" {
+		wrapper := filepath.Join(os.Getenv("HOME"), "codex-parity")
+		body := "#!/bin/sh\nexec '" + strings.ReplaceAll(exe, "'", "'\\''") + "' -test.run=^TestPermissivePolicyParityProviderChild$\n"
+		if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("COMMANDEM_CODEX_BIN", wrapper)
+		if !CodexApprovalEnabled(opts) {
+			t.Fatal("PARITY_INVALID: watched Codex Full producer disabled")
+		}
+		sid, err = runCodexApprovalTurn(ctx, opts, "", "owned", emit)
+	} else {
+		sid, err = runACPApprovalTurn(ctx, acpConfig{provider: "acp:owned-parity", display: "Owned ACP", buildCommand: func(c context.Context, o ChatOpts) (*exec.Cmd, func(), error) {
+			cmd := exec.CommandContext(c, exe, "-test.run=^TestPermissivePolicyParityProviderChild$")
+			cmd.Dir = o.WorkingDir
+			cmd.Env = os.Environ()
+			return cmd, func() {}, nil
+		}}, opts, "", "owned", emit)
+	}
+	if err != nil || sid == "" {
+		t.Fatalf("PARITY_INVALID: owned %s protocol failed: sid=%q err=%v", engine, sid, err)
+	}
+	wantCards, wantDecision := 0, "accept"
+	if engine == "acp" {
+		wantDecision = "allow-owned"
+	}
+	if source.verdict == "ask" {
+		wantCards = 1
+	}
+	if source.verdict != "allow" {
+		wantDecision = "decline"
+		if engine == "acp" {
+			wantDecision = "deny-owned"
+		}
+	}
+	var text strings.Builder
+	for _, e := range events {
+		text.WriteString(e.Text)
+		text.WriteByte('\n')
+	}
+	if cards != wantCards || !strings.Contains(text.String(), "PARITY_DECISION="+wantDecision+" COMMAND="+command) {
+		t.Errorf("PERMISSIVE_POLICY_PARITY_LOST: engine=%s source=%s cards=%d want=%d decision=%s events=%s", engine, source.name, cards, wantCards, wantDecision, text.String())
+	}
+	t.Logf("PERMISSIVE_POLICY_PARITY_RESULT: engine=%s source=%s cards=%d decision=%s", engine, source.name, cards, wantDecision)
+	parityUntouched(t, files)
+}
+
+func parityClaude(t *testing.T, source paritySource, command string) {
+	t.Helper()
+	parityCandidateProof(t, command)
+	f := newOwnerRuleGateFixture(t, source.owner, source.project, AutonomyFull, true)
+	verdict, _ := f.effective.Test(parityInner)
+	if verdict != source.verdict {
+		t.Fatalf("PARITY_INVALID: Claude policy not delivered: %s", verdict)
+	}
+	ownerRuleObserveRequest(t, f, command, source.verdict)
+	t.Logf("PERMISSIVE_POLICY_PARITY_RESULT: engine=claude-armed-full source=%s", source.name)
+}
+
+func parityPinOwnedMake(t *testing.T, root string) string {
+	t.Helper()
+	home := os.Getenv("HOME")
+	bin := filepath.Join(home, "owned-bin")
+	if err := os.Mkdir(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(home, "owned-effect")
+	makePath := filepath.Join(bin, "make")
+	body := "#!/bin/sh\nprintf 'owned-effect\\n' >> \"$COMMANDEM_PARITY_EFFECT\"\nprintf 'owned-parity-make\\n'\n"
+	if err := os.WriteFile(makePath, []byte(body), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_PARITY_EFFECT", marker)
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	if err := os.WriteFile(filepath.Join(home, ".zprofile"), []byte("export PATH='"+bin+":/usr/bin:/bin'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	probe := exec.CommandContext(ctx, localShellPath(), "-lc", "command -v make")
+	probe.Dir = root
+	probe.Env = os.Environ()
+	raw, err := probe.Output()
+	if err != nil || strings.TrimSpace(string(raw)) != makePath {
+		t.Fatalf("PARITY_INVALID: login shell did not resolve owned make: %q %v", raw, err)
+	}
+	return marker
+}
+
+func parityLocal(t *testing.T, source paritySource, command string) {
+	t.Helper()
+	parityCandidateProof(t, command)
+	root := parityPrivate(t)
+	files := parityPolicy(t, root, source)
+	marker := parityPinOwnedMake(t, root)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	decisions := make(chan decisionLine, 2)
+	cards := 0
+	opts := ChatOpts{Project: "permissive-parity", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true, approvalConversation: "parity-local", approvalDecisions: decisions, approvalTimeout: time.Second}
+	args, _ := json.Marshal(map[string]string{"command": command})
+	result := handleLocalTool(ctx, opts, localchat.ToolCall{ID: "parity-local", Name: "shell", Arguments: string(args)}, func(e ChatEvent) {
+		if e.Event == "confirm" {
+			cards++
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", Reason: "owned parity deny"}
+		}
+	})
+	_, effectErr := os.Stat(marker)
+	effect := effectErr == nil
+	wantCards := 0
+	if source.verdict == "ask" {
+		wantCards = 1
+	}
+	if cards != wantCards || effect != (source.verdict == "allow") || result.IsError != (source.verdict != "allow") {
+		t.Errorf("PERMISSIVE_LOCAL_POLICY_PARITY_LOST: source=%s cards=%d want=%d effect=%v result=%+v", source.name, cards, wantCards, effect, result)
+	}
+	if source.verdict == "ask" && !strings.Contains(result.Text, "denied by the user") {
+		t.Error("PERMISSIVE_LOCAL_REAL_DENY_NOT_DELIVERED")
+	}
+	if source.verdict == "allow" && !strings.Contains(result.Text, "owned-parity-make") {
+		t.Error("PARITY_INVALID: owned make effect result absent")
+	}
+	t.Logf("PERMISSIVE_POLICY_PARITY_RESULT: engine=local-full source=%s cards=%d effect=%v", source.name, cards, effect)
+	parityUntouched(t, files)
+}
+
+func TestPermissivePolicyParitySample(t *testing.T) {
+	for _, engine := range []string{"claude", "codex", "acp", "local"} {
+		t.Run(engine, func(t *testing.T) {
+			for _, source := range []paritySource{paritySources[0], paritySources[4]} {
+				t.Run(source.name, func(t *testing.T) {
+					switch engine {
+					case "claude":
+						parityClaude(t, source, parityInner)
+					case "local":
+						parityLocal(t, source, parityInner)
+					default:
+						parityRPC(t, engine, source, parityInner)
+					}
+				})
+			}
+		})
+	}
+}
+func TestPermissivePolicyParityMatrix(t *testing.T) {
+	for _, engine := range []string{"claude", "codex", "acp", "local"} {
+		t.Run(engine, func(t *testing.T) {
+			for _, source := range paritySources {
+				t.Run(source.name, func(t *testing.T) {
+					for _, form := range parityForms {
+						t.Run(form.name, func(t *testing.T) {
+							switch engine {
+							case "claude":
+								parityClaude(t, source, form.command)
+							case "local":
+								parityLocal(t, source, form.command)
+							default:
+								parityRPC(t, engine, source, form.command)
+							}
+						})
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestPermissivePolicyParityProducerLimits(t *testing.T) {
+	t.Run("gemini_native_full_has_no_acp_gate", func(t *testing.T) {
+		root := parityPrivate(t)
+		files := parityPolicy(t, root, paritySources[0])
+		opts := ChatOpts{WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true}
+		if GeminiApprovalEnabled(opts) {
+			t.Fatal("PARITY_PRODUCER_CHANGED: native Gemini Full unexpectedly selected ACP")
+		}
+		parityUntouched(t, files)
+		t.Log("PARITY_COVERAGE_LIMIT: Gemini Full selects no framework ACP approval gate; native Ask enforcement was not exercised")
+	})
+	t.Run("codex_unwatched_full_has_no_watched_gate", func(t *testing.T) {
+		root := parityPrivate(t)
+		files := parityPolicy(t, root, paritySources[0])
+		opts := ChatOpts{WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: false, Unattended: true}
+		if CodexApprovalEnabled(opts) {
+			t.Fatal("PARITY_PRODUCER_CHANGED: unwatched Codex Full unexpectedly selected watched RPC")
+		}
+		parityUntouched(t, files)
+		t.Log("PARITY_COVERAGE_LIMIT: unwatched Codex Full has no watched approval gate; native action was not exercised")
+	})
+	for _, name := range []string{"full", "unattended"} {
+		t.Run("muse_"+name+"_refuses_before_child", func(t *testing.T) {
+			restrictedBPrivateEnvironment(t)
+			run := runMuseFixture(t, museRunSpec{scenario: "reply", opts: func(o *ChatOpts) {
+				if name == "full" {
+					o.Mode = "bypassPermissions"
+					o.Autonomy = AutonomyFull
+				} else {
+					o.Unattended = true
+				}
+				parityPolicy(t, o.WorkingDir, paritySources[0])
+			}})
+			if run.err == nil || len(run.records) != 0 {
+				t.Fatalf("MUSE_UNSUPPORTED_POSTURE_REACHED_CHILD: err=%v records=%d", run.err, len(run.records))
+			}
+			if name == "full" && !strings.Contains(run.err.Error(), "supports --mode default or plan only") || name == "unattended" && !strings.Contains(run.err.Error(), "no unattended binding") {
+				t.Fatalf("PARITY_INVALID: wrong Muse refusal: %v", run.err)
+			}
+			t.Logf("PARITY_COVERAGE_LIMIT: Muse %s refused before fake process", name)
+		})
+	}
+}
+
+// Additive observation of an actual Local declared-unattended request: no
+// synthetic session cache or late posture mutation is used. The watching flag
+// requests the actual tool bridge, while the authoritative Unattended flag must
+// still prevent a fresh card; the decision channel is absent.
+func TestPermissiveLocalUnattendedAskDeniesWithoutCard(t *testing.T) {
+	for _, source := range paritySources[:2] {
+		t.Run(source.name, func(t *testing.T) {
+			root := parityPrivate(t)
+			files := parityPolicy(t, root, source)
+			marker := parityPinOwnedMake(t, root)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			defer cancel()
+			args, _ := json.Marshal(map[string]string{"command": parityInner})
+			cards := 0
+			opts := ChatOpts{Project: "permissive-parity", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, Unattended: true, InteractiveApproval: true, approvalTimeout: 100 * time.Millisecond}
+			if !LocalToolEnabled(opts) {
+				t.Fatal("PARITY_INVALID: declared-unattended Local request did not reach its actual producer projection")
+			}
+			r := handleLocalTool(ctx, opts, localchat.ToolCall{ID: "unattended-parity", Name: "shell", Arguments: string(args)}, func(e ChatEvent) {
+				if e.Event == "confirm" {
+					cards++
+				}
+			})
+			_, effectErr := os.Stat(marker)
+			if cards != 0 || !r.IsError || effectErr == nil {
+				t.Errorf("PERMISSIVE_UNATTENDED_ASK_CARD_OR_ALLOW: source=%s cards=%d result=%+v", source.name, cards, r)
+			}
+			parityUntouched(t, files)
+		})
+	}
+}

@@ -333,15 +333,39 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		g.deny(conn, p.ToolName, reason)
 		return
 	}
+	// Full is not consent to skip explicit owner or repository Ask rules.
+	// Reuse the Claude gate's candidate-aware resolver after the established
+	// explicit saved-consent lookup; a later Ask alone does not revoke it.
+	currentPolicy := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(g.workingDir))
+	askNote, isPolicyAsk := policyAskMatch(currentPolicy, p.ToolName, cmd)
+	if isPolicyAsk && (!sharedGrantCanAsk(g.approvalPostureBound && g.approvalPosture.interactive, g.approvalPosture.unattended) || g.decisions == nil) {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		reason := fmt.Sprintf("commandem: policy Ask for %q requires owner approval.", askNote)
+		switch {
+		case !g.approvalPostureBound:
+			reason += " No live-owner approval posture was bound to this gate."
+		case g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "":
+			reason += " This run is unattended; a fresh owner approval cannot be requested."
+		case !g.approvalPosture.interactive:
+			reason += " No interactive owner approval was armed for this gate."
+		default:
+			reason += " No live owner decision receiver is available."
+		}
+		g.deny(conn, p.ToolName, reason)
+		return
+	}
+	if inactiveGrantReason != "" {
+		askNote, isPolicyAsk = inactiveGrantReason, true
+	}
 	switch {
-	case inactiveGrantReason == "" && g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
+	case !isPolicyAsk && g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
 		// Full access auto-approves ordinary calls. The recognized floor,
 		// unclassifiable shell execution and protected controls are handled
-		// before this branch; the disclosure names those exceptions.
+		// before this branch; explicit policy Ask still requires owner consent.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
-	case inactiveGrantReason == "" && g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
+	case !isPolicyAsk && g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
 		// Concrete mapped edits apply without a prompt; unresolved targets
 		// and shell commands still require an explicit decision.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
@@ -386,7 +410,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	g.emit(ChatEvent{
 		Event: "confirm", Ts: nowRFC(), ConfirmID: id, Tool: p.ToolName, ToolInput: preview,
 		Diff: diff, Elevated: elevated, ElevatedNote: elevNote, Pattern: allowPattern,
-		PolicyAsk: inactiveGrantReason != "", PolicyAskNote: inactiveGrantReason,
+		PolicyAsk: isPolicyAsk, PolicyAskNote: askNote,
 	})
 	recordApproval(evidence, "presented", "", "provider", "", "chat")
 
