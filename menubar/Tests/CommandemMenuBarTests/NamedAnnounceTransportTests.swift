@@ -49,7 +49,9 @@ final class NamedAnnounceTransportTests: XCTestCase {
     }
 
     func testOwnedByteReceiverCannotConfirmProviderAcceptanceWithoutExactCodexAck() async throws {
-        for (provider, busy) in [("codex", true), ("codex", false), ("claude", true)] {
+        for (provider, busy, terminal) in [("codex", true, "none"), ("codex", false, "none"),
+                                           ("claude", true, "none"), ("codex", true, "stop"),
+                                           ("codex", true, "privacy"), ("codex", true, "ack-privacy")] {
             let input = Pipe()
             let output = root.appendingPathComponent(UUID().uuidString + ".jsonl")
             XCTAssertTrue(FileManager.default.createFile(atPath: output.path, contents: nil,
@@ -101,20 +103,38 @@ final class NamedAnnounceTransportTests: XCTestCase {
             XCTAssertEqual(receiver.acknowledgement, supportsAck ? .codexSteer : .unavailable,
                 "Only a Codex steer can currently acknowledge; idle and Claude must name unavailable coverage")
 
+            if terminal == "stop" { chat.stop() }
+            if terminal == "ack-privacy" {
+                chat.handle(Data("{\"event\":\"accepted_mid_turn\",\"user_message_id\":\"\(bubbleID)\"}".utf8))
+            }
+            if terminal == "privacy" || terminal == "ack-privacy" {
+                chat.handle(Data("{\"event\":\"steer_failed\",\"user_message_id\":\"\(bubbleID)\",\"privacy\":{\"kind\":\"blocked\",\"phase\":\"steer\",\"audit_failed\":false,\"occurrence_id\":\"po-1234567890abcdef12345678\"}}".utf8))
+            }
+            try store.flushForTesting()
+            receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
+            if terminal == "stop" {
+                XCTAssertTrue(receiver.stages.contains { $0.stage == .retired && $0.reason == .processRetired })
+            }
+            if terminal == "privacy" || terminal == "ack-privacy" {
+                XCTAssertTrue(receiver.stages.contains { $0.stage == .privacyRefused && $0.reason == .privacyRefused })
+                XCTAssertNil(receiver.stages.first { $0.stage == .privacyRefused }?.episode_id,
+                    "A privacy occurrence id must not be mislabelled as a recovery episode")
+            }
+            let acceptsAck = supportsAck && (terminal == "none" || terminal == "ack-privacy")
             chat.handle(Data("{\"event\":\"accepted_mid_turn\",\"user_message_id\":\"\(UUID().uuidString)\"}".utf8))
             try store.flushForTesting()
             receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
-            XCTAssertFalse(receiver.stages.contains { $0.stage == .providerAcknowledged },
-                "An unrelated bubble cannot certify this note")
+            XCTAssertEqual(receiver.stages.contains { $0.stage == .providerAcknowledged }, terminal == "ack-privacy",
+                "An unrelated bubble cannot change this note's acknowledgement")
             chat.handle(Data("{\"event\":\"accepted_mid_turn\",\"user_message_id\":\"\(bubbleID)\"}".utf8))
             try store.flushForTesting()
             receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
-            XCTAssertEqual(receiver.stages.filter { $0.stage == .providerAcknowledged }.count, supportsAck ? 1 : 0)
+            XCTAssertEqual(receiver.stages.filter { $0.stage == .providerAcknowledged }.count, acceptsAck ? 1 : 0)
             // Duplicate acknowledgement cannot grow the bounded per-note trace.
             chat.handle(Data("{\"event\":\"accepted_mid_turn\",\"user_message_id\":\"\(bubbleID)\"}".utf8))
             try store.flushForTesting()
             receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
-            XCTAssertEqual(receiver.stages.filter { $0.stage == .providerAcknowledged }.count, supportsAck ? 1 : 0)
+            XCTAssertEqual(receiver.stages.filter { $0.stage == .providerAcknowledged }.count, acceptsAck ? 1 : 0)
         }
     }
 

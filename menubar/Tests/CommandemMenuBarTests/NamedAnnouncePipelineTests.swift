@@ -33,6 +33,9 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         let named = root.appendingPathComponent("named", isDirectory: true)
         try FileManager.default.createDirectory(at: named, withIntermediateDirectories: false,
                                                attributes: [.posixPermissions: 0o700])
+        let previousDelivery = AnnounceDeliveryTraceStore.testingOverride
+        let delivery = AnnounceDeliveryTraceStore(directory: root.appendingPathComponent("trace"))
+        AnnounceDeliveryTraceStore.testingOverride = delivery
         let previousNamed = NamedAnnounceStore.dirOverride
         let previousLegacy = AnnounceWatch.dirOverride
         let previousDefaults = TestPrefsOverride.active
@@ -54,6 +57,8 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         InteractionEventJournal.resetForTesting()
         for key in environment.keys { setenv(key, root.path, 1) }
         defer {
+            XCTAssertNoThrow(try delivery.flushForTesting())
+            AnnounceDeliveryTraceStore.testingOverride = previousDelivery
             NamedAnnounceStore.dirOverride = previousNamed
             AnnounceWatch.dirOverride = previousLegacy
             TestPrefsOverride.active = previousDefaults
@@ -187,6 +192,12 @@ final class NamedAnnouncePipelineTests: XCTestCase {
         terminalBytes = try Data(contentsOf: recordURL)
         let terminal = try JSONDecoder().decode(NamedAnnounceRecord.self, from: terminalBytes)
         XCTAssertEqual(terminal.outcome, .delivered)
+        let trace = try XCTUnwrap(delivery.snapshotForTesting(id: record.id))
+        let observed = try XCTUnwrap(trace.receivers.first)
+        XCTAssertEqual(observed.lane, targetAddress)
+        XCTAssertEqual(observed.bubble_id?.uuidString, steerID)
+        XCTAssertTrue(observed.stages.contains { $0.stage == .bytesWritten })
+        XCTAssertTrue(observed.stages.contains { $0.stage == .providerAcknowledged })
         XCTAssertEqual(terminal.recipient_address, targetAddress)
         XCTAssertNil(terminal.message)
         XCTAssertNil(terminal.options)

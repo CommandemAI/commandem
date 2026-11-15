@@ -17,6 +17,8 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
         let suite = "mounted-note-" + UUID().uuidString
         let oldDefaults: UserDefaults?
         let oldNamed: URL?
+        let oldDelivery: AnnounceDeliveryTraceStore?
+        let delivery: AnnounceDeliveryTraceStore
         let oldJournal: URL?
         let environment: [String: String?]
         var scenario = "owned-fixture"
@@ -66,6 +68,9 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
             defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
             oldDefaults = TestPrefsOverride.active
             oldNamed = NamedAnnounceStore.dirOverride
+            oldDelivery = AnnounceDeliveryTraceStore.testingOverride
+            delivery = AnnounceDeliveryTraceStore(directory: root.appendingPathComponent("trace"))
+            AnnounceDeliveryTraceStore.testingOverride = delivery
             oldJournal = InteractionEventJournal.pathOverride
             environment = Dictionary(uniqueKeysWithValues:
                 ["COMMANDEM_HOME", "COMMANDEM_SUPPORT_DIR", "POLARIS_HOME", "POLARIS_SUPPORT_DIR"].map {
@@ -165,6 +170,8 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                         contents: summary, attributes: [.posixPermissions: 0o600]))
                 } catch { XCTFail("owned synthetic evidence could not be retained: \(error)") }
             }
+            XCTAssertNoThrow(try delivery.flushForTesting())
+            AnnounceDeliveryTraceStore.testingOverride = oldDelivery
             NamedAnnounceStore.dirOverride = oldNamed
             InteractionEventJournal.flushForTesting()
             InteractionEventJournal.pathOverride = oldJournal
@@ -271,6 +278,12 @@ final class MountedNamedAnnounceStartTests: XCTestCase {
                 }
                 let raw = try Data(contentsOf: f.root.appendingPathComponent("received.jsonl"))
                 XCTAssertEqual(raw.split(separator: 10).count, 1)
+                let trace = try XCTUnwrap(f.delivery.snapshotForTesting(id: try f.read().id))
+                let observed = try XCTUnwrap(trace.receivers.first)
+                XCTAssertEqual(observed.lane, try f.read().recipient_address)
+                XCTAssertEqual(observed.acknowledgement, .unavailable)
+                XCTAssertTrue(observed.stages.contains { $0.stage == .bytesWritten })
+                XCTAssertFalse(observed.stages.contains { $0.stage == .providerAcknowledged })
                 XCTAssertTrue(String(decoding: raw, as: UTF8.self).contains("Owned startup fixture message."))
                 await NamedAnnounceWatch.tick(mounts: f.mounts)
                 XCTAssertEqual(f.calls().count, 1)

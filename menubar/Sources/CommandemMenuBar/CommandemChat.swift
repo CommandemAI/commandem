@@ -2645,6 +2645,7 @@ final class CommandemChat {
         guard prepareCheckScope(project: project, agent: agent, account: account,
                                 resume: resume, fork: fork, privacyMode: privacyMode) else { return }
         retireSavedHistory()
+        retireAnnounceObservations()
         generation &+= 1
         confirmedResumeSession = nil
         exactResumeGeneration = requireExactResume ? generation : nil
@@ -3108,6 +3109,7 @@ final class CommandemChat {
         guard process == nil, p.isRunning else { return }
         beginRecoveryStream(project: project, privacyMode: .standard)
         retireSavedHistory()
+        retireAnnounceObservations()
         generation &+= 1  // this instance's own session counter, distinct from transportGeneration
         everStarted = true
         startedProject = project
@@ -4242,6 +4244,37 @@ final class CommandemChat {
     /// by `steer_queued` / `steer_failed` (not in this turn).
     @ObservationIgnored private var providerConfirmations: [UUID: @MainActor @Sendable (Bool) -> Void] = [:]
 
+    // Observations carry no dispatch authority. At most 128 inputs are held
+    // for 30 seconds, independently of the existing receipt callbacks.
+    @ObservationIgnored private var announceObservations: [UUID: AnnounceDeliveryObservation.Bound] = [:]
+    @ObservationIgnored private var announceObservationTimers: [UUID: Task<Void, Never>] = [:]
+
+    private func retireAnnounceObservations() {
+        for observation in announceObservations.values {
+            observation.record(.retired, reason: .processRetired)
+        }
+        announceObservations.removeAll()
+        for timer in announceObservationTimers.values { timer.cancel() }
+        announceObservationTimers.removeAll()
+    }
+
+    private func observeAnnounceInput(_ observation: AnnounceDeliveryObservation.Bound, id: UUID) {
+        guard announceObservations.count < 128 else {
+            observation.record(.retired, reason: .observerCapacity)
+            return
+        }
+        announceObservations[id] = observation
+        let expectedGeneration = observation.generation
+        announceObservationTimers[id] = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            guard let self, let pending = self.announceObservations[id],
+                  pending.generation == expectedGeneration else { return }
+            self.announceObservationTimers.removeValue(forKey: id)
+            self.announceObservations.removeValue(forKey: id)
+            pending.record(.retired, reason: .confirmationDeadline)
+        }
+    }
+
     /// Whether a note written to this lane right now is known to reach the
     /// provider's input at write time. An idle lane starts the turn; a claude
     /// proxy takes mid-turn stdin into the running turn. Anything else that is
@@ -4250,6 +4283,16 @@ final class CommandemChat {
     var operatorNoteConfirmsAtWrite: Bool { !busy || capabilityProvider == "claude" }
 
     func resolveProviderConfirmation(_ id: UUID, _ confirmed: Bool) {
+        if let observation = announceObservations[id], observation.generation == generation,
+           observation.acknowledgement == .codexSteer {
+            if confirmed {
+                observation.record(.providerAcknowledged, acknowledgement: .codexSteer)
+            } else {
+                announceObservations.removeValue(forKey: id)
+                announceObservationTimers.removeValue(forKey: id)?.cancel()
+                observation.record(.retired, reason: .processRetired)
+            }
+        }
         if let callback = providerConfirmations.removeValue(forKey: id) { callback(confirmed) }
     }
 
@@ -4294,7 +4337,10 @@ final class CommandemChat {
                            authorship: ChatPrivacyAuthorship = .relayed,
                            observation: AnnounceDeliveryObservation? = nil,
                            completion: @escaping @MainActor @Sendable (Bool) -> Void) {
-        guard canAcceptNamedAnnounce else { completion(false); return }
+        guard canAcceptNamedAnnounce else {
+            observation?.record(.retired, reason: .processRetired)
+            completion(false); return
+        }
         beginTurnEvidence(auto: false, automaticReason: automaticReason)
         // 2026-11-03: this used to pass `wire: text`, which disabled Codex
         // steering, so a note to a lane mid-turn went out as a plain line. The
@@ -4303,7 +4349,8 @@ final class CommandemChat {
         // reached the model while the receipt said delivered. A busy
         // steering-capable lane now takes it as a steer, and the receipt
         // (completion) fires only when the provider confirms.
-        send(text, tierRouted: true, authorship: authorship, automaticReason: automaticReason, transportReceipt: completion)
+        send(text, tierRouted: true, authorship: authorship, automaticReason: automaticReason,
+             transportReceipt: completion, announceObservation: observation)
     }
 
     /// Retire our exited proxy before an explicit queued request starts another.
@@ -4334,12 +4381,18 @@ final class CommandemChat {
               // the owner's. ChatPrivacyAuthorship.forTurn can only weaken it.
               authorship: ChatPrivacyAuthorship = .unknown,
               automaticReason: ChatAutomaticReason? = nil,
-              transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+              transportReceipt: (@MainActor @Sendable (Bool) -> Void)? = nil,
+              announceObservation: AnnounceDeliveryObservation? = nil) {
         // Only the named-mailbox entrypoint supplies this receipt. A callback
         // cannot certify delivery merely because send() returned or queued a
         // bubble: it fires true after the actual pipe write, never earlier.
         var writeScheduled = false
-        defer { if !writeScheduled { transportReceipt?(false) } }
+        defer {
+            if !writeScheduled {
+                transportReceipt?(false)
+                announceObservation?.record(.retired, reason: .processRetired)
+            }
+        }
         if transportReceipt != nil && (!tierRouted || !canAcceptNamedAnnounce) { return }
         if !auto && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty) {
             cancelLimitResume() // a new instruction supersedes a generated continuation
@@ -4352,6 +4405,9 @@ final class CommandemChat {
             if !sent.isEmpty { resolveSuggestionSeed(against: sent) }
         }
         if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
+            // Preserve routing as-is. Its asynchronous provider/session
+            // changes are outside this exact-lane observation slice.
+            announceObservation?.record(.retired, reason: .routingUnobserved)
             routeTierTurn(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force,
                           privacyOwnerGeneration: privacyOwnerGeneration, authorship: authorship, automaticReason: automaticReason)
             return
@@ -4531,14 +4587,19 @@ final class CommandemChat {
         // is NOT confirmed (its receipt stays false); an idle or claude lane
         // starts or joins the turn at write time.
         let steered = payload["type"] as? String == "steer"
+        let observation = announceObservation?.bound(bubbleID: bubble.id, generation: writeGeneration,
+            acknowledgement: steered && capabilityProvider == "codex" ? .codexSteer : .unavailable)
+        if let observation { observeAnnounceInput(observation, id: bubble.id) }
         let confirmation = transportReceipt
         let confirmsAtWrite = !steered && (!wasBusy || capabilityProvider == "claude")
         if steered, let confirmation { providerConfirmations[bubble.id] = confirmation }
         let bubbleID = bubble.id
         stdinQueue.async {
+            observation?.record(.writeStarted)
             bridgeWriteProbe?("write_attempted")
             do {
                 try fh.write(contentsOf: data)
+                observation?.record(.bytesWritten)
                 bridgeWriteProbe?("write_succeeded")
                 Task { @MainActor [weak self] in
                     if !steered { confirmation?(confirmsAtWrite) }
@@ -4546,7 +4607,12 @@ final class CommandemChat {
                         bubble.id, writtenAt: Date(), generation: writeGeneration)
                 }
             } catch {
+                observation?.record(.retired, reason: .writeFailed)
                 Task { @MainActor [weak self] in
+                    if self?.announceObservations[bubbleID]?.generation == writeGeneration {
+                        self?.announceObservations.removeValue(forKey: bubbleID)
+                        self?.announceObservationTimers.removeValue(forKey: bubbleID)?.cancel()
+                    }
                     if steered { self?.providerConfirmations.removeValue(forKey: bubbleID) }
                     confirmation?(false)
                     self?.lastError = "send failed: \(error.localizedDescription)"
@@ -5005,6 +5071,7 @@ final class CommandemChat {
         // actor: a line split before this cancel can still be mid-hop, and
         // would otherwise mutate state belonging to the next session.
         retireSavedHistory()
+        retireAnnounceObservations()
         generation &+= 1
         // Close the stdout pipe BEFORE cancelling the read task so the
         // availableData call sees EOF cleanly instead of racing with
@@ -6015,6 +6082,16 @@ final class CommandemChat {
                     // fields. The refusal still exists; coverage is incomplete.
                     recoveryInbox?.rejectPayload(registration: registration)
                 }
+            }
+            if let messageID = ev.userMessageID, let id = UUID(uuidString: messageID),
+               let observation = announceObservations[id], observation.generation == generation {
+                // Occurrence ids (po-) and recovery episode ids (pvr-)
+                // are distinct contracts. Keep only the typed episode id,
+                // when supplied; older peers still record the refusal stage.
+                observation.record(.privacyRefused, reason: .privacyRefused,
+                                   episodeID: ev.privacyRecovery?.value?.descriptor.id)
+                announceObservations.removeValue(forKey: id)
+                announceObservationTimers.removeValue(forKey: id)?.cancel()
             }
             presentPrivacyIssue(privacy, messageID: ev.userMessageID,
                                 preserveRunningTurn: ev.event == "steer_failed" && privacy.phase == .unknown)

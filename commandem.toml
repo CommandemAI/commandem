@@ -28219,4 +28219,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Batch27 primitive checkpoint: actual byte-only fake receives the line but ignored draft observation misses binding/write/ACK evidence (14 intended assertions RED; disconnected and bootstrap healthy). Reader/writer control convicted real native zero-byte .delivery.lck rejection; held-descriptor type/owner/mode/link validation now accepts the healthy layout and refuses four unsafe variants. Go announce package 112 methods and 52 subcases passed; two subprocess-helper skips. Earlier invalid fixture samples retained separately. Producer joins remain unwired and no delivery/acceptance claim is made. Evidence /tmp/announce-trace-b27-7_nsoeli; durable archive named in resume note."
     at = "2026-11-15T19:48:33Z"
+
+  [[mission.comment]]
+    text = "Private named observer joins now pass94 native methods without skips, including real mailbox tick, mounted cold start, pipe-only vs exact/wrong/duplicate ACK, stopped generation and privacy refusal. Review NO-GO findings were convicted: actual observer write refusal must remain incomplete, exact ACK must retain bounded lifetime for later same-id privacy refusal, and recovery ids must agree across Swift/Go. All four new native assertion failures became green; earlier invalid occurrence fixture retained. Legacy routing coverage gap explicitly approved and named; no dispatcher changes. Go projection controls RED on missing deadline/observer failure/routing, capacity discriminated1healthy/1RED against old reader; final scoped vet and package pass. Still private/unqualified: CLI compatibility/real deadline evidence and final independent review pending; do not batch-pick this WIP."
+    at = "2026-11-15T20:18:15Z"
+
+[[mission]]
+  id = "m-b4d3be30"
+  title = "Observe legacy project announce inputs across asynchronous tier routing"
+  status = "next"
+  note = "Coordinator approved first-slice coverage boundary: exact named lanes and legacy sends that stay on their selected lane have write/ACK evidence. A legacy project note that enters tier routing is explicitly observation unavailable after routing with its last exact stage; frozen routing outcome and dispatch unchanged. Future unit must carry observational identity through queued decisions, demotion, provider/session restart and ready drain, prove identity/retirement controls RED, and add no dispatch, permission or automatic-resend authority."
+  issue = 0
+
+[[mission]]
+  id = "m-c17e4dca"
+  title = "Design bounded announce trace retention after the 500-note cap"
+  status = "next"
+  note = "Independent trace review found that a fixed 500-note store permanently exhausts new coverage. Initial instrument names trace capacity reached for an unobserved note in a full store and never interprets that as provider failure. No deletion or retention policy is invented in the first slice. Design owner-reviewed retention or rotation with protected-file controls before removing any evidence; retain active observations and name refused capacity. Evidence /tmp/announce-trace-b27-7_nsoeli CAPACITY-RED2 and matching package."
+  issue = 0
 # <<< commandem roadmap <<<

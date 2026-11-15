@@ -12,6 +12,8 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
     enum Reason: String, Codable, Sendable {
         case writeFailed = "write_failed", privacyRefused = "privacy_refused"
         case processRetired = "process_retired", observerCapacity = "observer_capacity"
+        case confirmationDeadline = "confirmation_deadline"
+        case observerFailed = "observer_failed", routingUnobserved = "routing_unobserved"
     }
     enum Refusal: Error, Equatable {
         case invalidRecord, invalidBinding, rebind, receiverCapacity, noteCapacity, stageCapacity
@@ -41,6 +43,15 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
     static let maxNotes = 500, maxBytes = 64 * 1024, maxReceivers = 16, maxStages = 8
     static let shared = AnnounceDeliveryTraceStore(directory:
         ThemeStore.supportDir.appendingPathComponent("announce_delivery", isDirectory: true))
+    #if DEBUG
+    nonisolated(unsafe) static var testingOverride: AnnounceDeliveryTraceStore?
+    #endif
+    static var active: AnnounceDeliveryTraceStore {
+        #if DEBUG
+        if let testingOverride { return testingOverride }
+        #endif
+        return shared
+    }
     private let directory: URL
     private let now: @Sendable () -> Date
     private let queue = DispatchQueue(label: "commandem.announce-delivery", qos: .utility)
@@ -64,7 +75,6 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
     fileprivate func record(id: String, lane: String, selected: Date, bubble: UUID? = nil,
                             generation: Int? = nil, stage: Stage, acknowledgement: Acknowledgement? = nil,
                             reason: Reason? = nil, episodeID: String? = nil) {
-        let at = now()
         admission.lock()
         guard pending < 1024 else {
             if failure == nil { failure = .observerCapacity }; admission.unlock(); return
@@ -73,16 +83,22 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
         queue.async { [self] in
             defer { admission.lock(); pending -= 1; admission.unlock() }
             do {
-                try update(id: id, lane: lane, selected: selected, at: at, bubble: bubble,
-                           generation: generation, stage: stage, acknowledgement: acknowledgement,
-                           reason: reason, episodeID: episodeID)
+                // An observer failure is sticky for this process lifetime.
+                // A later successful write must not certify that a missing
+                // ACK was a provider failure rather than lost evidence.
+                admission.lock(); let degraded = failure != nil; admission.unlock()
+                try update(id: id, lane: lane, selected: selected, at: now(), bubble: bubble,
+                           generation: generation, stage: degraded ? .retired : stage,
+                           acknowledgement: degraded ? nil : acknowledgement,
+                           reason: degraded ? .observerFailed : reason,
+                           episodeID: degraded ? nil : episodeID)
             } catch let error as Refusal { failed(error) }
             catch { failed(.storage) } // Never retain or print a raw error/path/body.
         }
     }
     func flushForTesting() throws {
         queue.sync {}
-        admission.lock(); let error = failure; failure = nil; admission.unlock()
+        admission.lock(); let error = failure; admission.unlock()
         if let error { throw error }
     }
     func snapshotForTesting(id: String) throws -> Record? {
@@ -98,7 +114,7 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
     private func update(id: String, lane: String, selected: Date, at: Date, bubble: UUID?, generation: Int?,
                         stage: Stage, acknowledgement: Acknowledgement?, reason: Reason?, episodeID: String?) throws {
         guard Self.validID(id), NamedAnnounceRecord.validAddress(lane),
-              episodeID.map({ $0.hasPrefix("pvr-") && $0.count > 4 && Self.validID($0) }) ?? true
+              episodeID.map(Self.validEpisodeID) ?? true
         else { throw Refusal.invalidRecord }
         guard (bubble == nil) == (generation == nil), generation.map({ $0 >= 0 }) ?? true
         else { throw Refusal.invalidBinding }
@@ -126,7 +142,8 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
                 try write(record, directory: fd); throw Refusal.receiverCapacity
             }
             index = record.receivers.count
-            record.receivers.append(Receiver(lane: lane, acknowledgement: .unknown, stages: []))
+            record.receivers.append(Receiver(lane: lane, acknowledgement: .unknown,
+                stages: [Event(stage: .laneSelected, at: NamedAnnounceRecord.stamp(selected), reason: nil, episode_id: nil)]))
         }
         var receiver = record.receivers[index]
         if let bubble, let generation {
@@ -146,7 +163,14 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
             guard acknowledgement == .codexSteer, lane.hasPrefix("codex@"),
                   bubble != nil, generation != nil else { throw Refusal.invalidBinding }
         }
-        if !receiver.stages.contains(where: { $0.stage == stage }) {
+        if let existing = receiver.stages.firstIndex(where: { $0.stage == stage }) {
+            // A later failure must not be hidden by an earlier retirement.
+            if stage == .retired, let reason, reason != .confirmationDeadline,
+               receiver.stages[existing].reason == .confirmationDeadline || reason == .observerFailed || reason == .writeFailed {
+                let prior = receiver.stages[existing]
+                receiver.stages[existing] = Event(stage: stage, at: prior.at, reason: reason, episode_id: episodeID)
+            }
+        } else {
             guard receiver.stages.count < Self.maxStages else { throw Refusal.stageCapacity }
             receiver.stages.append(Event(stage: stage, at: NamedAnnounceRecord.stamp(at), reason: reason, episode_id: episodeID))
         }
@@ -171,9 +195,14 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
             }
             for event in receiver.stages {
                 guard NamedAnnounceRecord.date(event.at) != nil,
-                      event.episode_id.map({ $0.hasPrefix("pvr-") && $0.count > 4 && Self.validID($0) }) ?? true
+                      event.episode_id.map(Self.validEpisodeID) ?? true
                 else { throw Refusal.invalidRecord }
             }
+        }
+    }
+    private static func validEpisodeID(_ value: String) -> Bool {
+        value.hasPrefix("pvr-") && value.utf8.count == 28 && value.dropFirst(4).utf8.allSatisfy {
+            (48...57).contains($0) || (97...102).contains($0)
         }
     }
     private func safeRegular(_ info: stat) -> Bool {
@@ -301,14 +330,15 @@ struct AnnounceDeliveryObservation: Sendable {
     private let id: String, lane: String
     private let store: Store
     private let selected: Date
-    init?(id: String, lane: String, store: Store = .shared) {
+    init?(id: String, lane: String, store: Store = .active) {
         guard Store.validID(id), NamedAnnounceRecord.validAddress(lane) else { return nil }
         self.id = id; self.lane = lane; self.store = store; selected = store.selectedTime()
         store.record(id: id, lane: lane, selected: selected, stage: .laneSelected)
     }
-    func bound(bubbleID: UUID, generation: Int) -> Bound {
-        let result = Bound(id: id, lane: lane, store: store, selected: selected, bubble: bubbleID, generation: generation)
-        result.record(.laneSelected); return result
+    func bound(bubbleID: UUID, generation: Int, acknowledgement: Store.Acknowledgement) -> Bound {
+        let result = Bound(id: id, lane: lane, store: store, selected: selected, bubble: bubbleID,
+                           generation: generation, acknowledgement: acknowledgement)
+        result.record(.laneSelected, acknowledgement: acknowledgement); return result
     }
     func record(_ stage: Store.Stage, reason: Store.Reason? = nil, episodeID: String? = nil) {
         store.record(id: id, lane: lane, selected: selected, stage: stage, reason: reason, episodeID: episodeID)
@@ -318,7 +348,8 @@ struct AnnounceDeliveryObservation: Sendable {
         fileprivate let store: Store
         fileprivate let selected: Date
         fileprivate let bubble: UUID
-        fileprivate let generation: Int
+        let generation: Int
+        let acknowledgement: Store.Acknowledgement
         func record(_ stage: Store.Stage, acknowledgement: Store.Acknowledgement? = nil,
                     reason: Store.Reason? = nil, episodeID: String? = nil) {
             store.record(id: id, lane: lane, selected: selected, bubble: bubble, generation: generation,
