@@ -102,6 +102,8 @@ enum PlanMissionsDoc {
     struct Style: Equatable {
         /// The project column repeats one word 60 times in project scope.
         var showProject = true
+        /// Narrow project panes reserve space only for fields present in shown rows.
+        var compactEmptyColumns = false
         var blocked: [String: Int] = [:]
         var agent: [String: String] = [:]
     }
@@ -172,6 +174,7 @@ enum PlanMissionsDoc {
                     showDone: Bool, counts: [String: Int], style: Style = Style()) -> Int {
         var h = Hasher()
         h.combine(selectedID); h.combine(showDone); h.combine(style.showProject)
+        h.combine(style.compactEmptyColumns)
         for s in order { h.combine(counts[s] ?? 0) }
         for c in rows {
             h.combine(c.id); h.combine(c.status); h.combine(c.title)
@@ -192,24 +195,22 @@ enum PlanMissionsDoc {
         var labels: [String: String] = [:]
     }
 
-    // Tab stops are measured from the container edge, INCLUDING the card indent
-    // (8), so each column is indent + the widths before it: marker 18, project
-    // 102 (fleet scope only), tasks 42, state word 124. A column too narrow for
-    // its text pushes it to the NEXT stop (a pinned marker once slid its whole
-    // line two columns right).
-    private static func tabs(showProject: Bool) -> [CGFloat] {
-        var x: CGFloat = 8 + 18
-        var out: [CGFloat] = []
-        if showProject { out.append(x); x += 102 }
-        out.append(x); x += 42      // tasks
-        out.append(x); x += 124     // state word
-        out.append(x)               // title
-        return out
+    // A single shown-row occupancy mask feeds both cells and tab stops. Natural
+    // state advances are measured only on a document memo miss, never on scroll.
+    private static func tabs(showProject: Bool, marker: Bool, tasks: Bool,
+                             state: Bool, stateWidth: CGFloat) -> [CGFloat] {
+        var widths: [CGFloat] = []
+        if marker { widths.append(18) }
+        if showProject { widths.append(102) }
+        if tasks { widths.append(42) }
+        if state { widths.append(stateWidth) }
+        var x = DocDecor.cardContentIndent
+        return widths.map { x += $0; return x }
     }
 
-    private static func lineStyle(showProject: Bool) -> NSParagraphStyle {
+    private static func lineStyle(tabs: [CGFloat]) -> NSParagraphStyle {
         let ps = NSMutableParagraphStyle()
-        ps.tabStops = tabs(showProject: showProject).map {
+        ps.tabStops = tabs.map {
             NSTextTab(textAlignment: .left, location: $0, options: [:])
         }
         ps.defaultTabInterval = 0
@@ -236,10 +237,23 @@ enum PlanMissionsDoc {
         var ranges: [String: NSRange] = [:]
         var ids: [String] = []
         var labels: [String: String] = [:]
-        let line = lineStyle(showProject: style.showProject)
         let title = NSFont.systemFont(ofSize: 13, weight: .medium)
         let small = NSFont.systemFont(ofSize: 11)
         let mono = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        var words: [String: StateWord] = [:]
+        for row in rows {
+            words[row.id] = stateWord(status: row.status, readiness: row.gateReadiness,
+                blockedBy: style.blocked[row.id] ?? 0, agent: style.agent[row.id])
+        }
+        let compact = style.compactEmptyColumns
+        let marker = !compact || rows.contains { $0.id == selectedID || ($0.pinned ?? false) }
+        let tasks = !compact || rows.contains { ($0.tasksTotal ?? 0) > 0 }
+        let state = !compact || !words.isEmpty
+        let stateWidth: CGFloat = compact
+            ? ceil(words.values.map { ($0.text as NSString).size(withAttributes: [.font: small]).width }.max() ?? 0) + Space.sm
+            : 124
+        let line = lineStyle(tabs: tabs(showProject: style.showProject, marker: marker,
+            tasks: tasks, state: state, stateWidth: stateWidth))
         var currentStatus: String?
         var firstHeader = true
         for c in rows {
@@ -265,24 +279,29 @@ enum PlanMissionsDoc {
                 out.append(NSAttributedString(string: s, attributes: [
                     .font: font, .foregroundColor: color, .paragraphStyle: line]))
             }
-            run(selected ? "\u{25B8}" : (pinned ? "\u{25C6}" : ""), small,
-                selected || pinned ? .controlAccentColor : .tertiaryLabelColor)
+            var hasCell = false
+            func cell(_ text: String, _ font: NSFont, _ color: NSColor) {
+                run((hasCell ? "\t" : "") + text, font, color)
+                hasCell = true
+            }
+            if marker {
+                cell(selected ? "\u{25B8}" : (pinned ? "\u{25C6}" : ""), small,
+                     selected || pinned ? .controlAccentColor : .tertiaryLabelColor)
+            }
             if style.showProject {
                 let project = c.project.count > projectCap
                     ? String(c.project.prefix(projectCap - 1)) + "\u{2026}" : c.project
-                run("\t" + project, small, .secondaryLabelColor)
+                cell(project, small, .secondaryLabelColor)
             }
-            // A missing value is BLANK, never a dash (13 section 4).
-            if let total = c.tasksTotal, total > 0 {
-                run("\t\(c.tasksDone ?? 0)/\(total)", mono, .secondaryLabelColor)
-            } else {
-                run("\t", mono, .tertiaryLabelColor)
+            // A missing value stays blank within a retained column.
+            if tasks {
+                let value = (c.tasksTotal ?? 0) > 0 ? "\(c.tasksDone ?? 0)/\(c.tasksTotal ?? 0)" : ""
+                cell(value, mono, value.isEmpty ? .tertiaryLabelColor : .secondaryLabelColor)
             }
-            let word = stateWord(status: c.status, readiness: c.gateReadiness,
-                                 blockedBy: style.blocked[c.id] ?? 0, agent: style.agent[c.id])
-            run("\t" + (word?.text ?? ""), small, word.map { color($0.tone) } ?? .tertiaryLabelColor)
+            let word = words[c.id]
+            if state { cell(word?.text ?? "", small, word.map { color($0.tone) } ?? .tertiaryLabelColor) }
             let t = c.title.count > titleCap ? String(c.title.prefix(titleCap)) + "\u{2026}" : c.title
-            run("\t" + t, title, c.status == "done" ? .secondaryLabelColor : .labelColor)
+            cell(t, title, c.status == "done" ? .secondaryLabelColor : .labelColor)
             run("\n", small, .clear)
             let range = NSRange(location: start, length: out.length - start)
             out.addAttribute(missionIDAttr, value: c.id, range: range)

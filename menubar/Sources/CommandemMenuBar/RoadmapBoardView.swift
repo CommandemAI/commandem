@@ -1245,7 +1245,7 @@ struct RoadmapBoardView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    missionsView
+                    missionsContent(compact: true)
                         .frame(maxHeight: selectedCard == nil ? .infinity : max(140, geo.size.height * 0.42))
                     if let card = selectedCard { Divider(); inspector(card, fullWidth: true) }
                 }
@@ -1391,19 +1391,21 @@ struct RoadmapBoardView: View {
         .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.07)))
     }
 
-    private func missionsStyle(_ rows: [CommandemRoadmapBoard.Mission]) -> PlanMissionsDoc.Style {
-        var style = PlanMissionsDoc.Style(showProject: !inProject)
+    private func missionsStyle(_ rows: [CommandemRoadmapBoard.Mission], compact: Bool = false) -> PlanMissionsDoc.Style {
+        var style = PlanMissionsDoc.Style(showProject: !inProject, compactEmptyColumns: compact)
         style.blocked = PlanMissionsDoc.blockedCounts(rows: rows, all: cards)
         style.agent = PlanMissionsDoc.agentWords(
             rows: rows, statesByRef: Dictionary(grouping: activeNow, by: \.id).mapValues { $0.map(\.state) })
         return style
     }
 
-    @ViewBuilder private var missionsView: some View {
+    private var missionsView: some View { missionsContent(compact: false) }
+
+    @ViewBuilder private func missionsContent(compact: Bool) -> some View {
         let all = scopedCards(includingDone: true)
         let counts = PlanMissionsDoc.counts(all)
         let rows = PlanMissionsDoc.visible(all, showDone: showsDoneInList)
-        let style = missionsStyle(rows)
+        let style = missionsStyle(rows, compact: compact)
         let built = PlanMissionsMemo.built(
             key: PlanMissionsDoc.key(rows, selectedID: selectedCardID, showDone: showsDoneInList,
                                      counts: counts, style: style)) {
