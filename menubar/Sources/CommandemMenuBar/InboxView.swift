@@ -140,6 +140,8 @@ struct InboxView: View {
     var embedded: Bool = false
     // Injected mounted controls can render the live projection without polling.
     var refreshOnMount: Bool = true
+    /// Read-only raw items outside this window’s visible project scope.
+    var inboxOnlyItems: [NeedsYouInboxOnlyItem] = []
     @Environment(\.dismiss) private var dismiss
 
     @State private var previewItems: [CommandemInbox.Item] = []
@@ -174,6 +176,10 @@ struct InboxView: View {
                     }
                 }
                 .padding(.horizontal).padding(.vertical, Space.sm)
+            }
+            if !inboxOnlyItems.isEmpty {
+                NeedsYouInboxOnlyDisclosure(items: inboxOnlyItems)
+                Divider()
             }
             content
         }
@@ -237,14 +243,36 @@ struct InboxView: View {
         }
     }
 
+    /// The read-only presentation consumed by the actual empty-state renderer.
+    struct EmptyStatePresentation: Equatable {
+        let symbol: String
+        let title: String
+        let detail: String
+        let usesPositiveColor: Bool
+    }
+
+    var emptyStatePresentation: EmptyStatePresentation {
+        if !inboxOnlyItems.isEmpty {
+            return EmptyStatePresentation(symbol: "tray",
+                                          title: "Items outside your project list are shown above",
+                                          detail: "They remain in their original workflows.",
+                                          usesPositiveColor: false)
+        }
+        return EmptyStatePresentation(symbol: "checkmark.circle",
+                               title: recoveryStatus == nil ? "Review inbox is clear" : "Review inbox is unavailable",
+                               detail: "Approvals, agent plans, finished runs, and PRs land here.",
+                               usesPositiveColor: true)
+    }
+
     private var clearState: some View {
-        VStack(spacing: Space.sm) {
-            Image(systemName: "checkmark.circle")
+        let presentation = emptyStatePresentation
+        return VStack(spacing: Space.sm) {
+            Image(systemName: presentation.symbol)
                 .font(.largeTitle)
-                .foregroundStyle(StatusPalette.good)
-            Text(recoveryStatus == nil ? "Review inbox is clear" : "Review inbox is unavailable")
+                .foregroundStyle(presentation.usesPositiveColor ? StatusPalette.good : Color.secondary)
+            Text(presentation.title)
                 .foregroundStyle(.secondary)
-            Text("Approvals, agent plans, finished runs, and PRs land here.")
+            Text(presentation.detail)
                 .font(.caption)
                 .foregroundStyle(.tertiary)
         }

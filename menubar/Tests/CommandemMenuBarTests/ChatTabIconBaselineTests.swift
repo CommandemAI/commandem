@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
@@ -8,7 +9,8 @@ final class ChatTabIconBaselineTests: XCTestCase {
         bar.apply(items: items, selected: 7, paneKey: "synthetic-agent-icon-baseline",
                   accent: .systemPurple, style: .glass, dark: true, canStartDrag: false,
                   onSelect: { _ in }, onClose: { _ in }, closable: { _ in true },
-                  onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil })
+                  onMove: nil, onMoveToOtherPane: nil, moveAction: { _, _ in nil },
+                  colourLevel: .calm, statusStyle: .standard)
     }
 
     func testIdleKnownAgentHasAnIdentifyingImage() throws {
@@ -33,14 +35,28 @@ final class ChatTabIconBaselineTests: XCTestCase {
     }
 
     func testWorkingStatusAndFileIdentityRemainPresent() throws {
+        let isolation = try ChatTabMenuTestIsolation(); defer { isolation.restore() }
         let bar = ChatTabBarView()
         apply([.init(id: 7, title: "Codex", agent: "codex", busy: true),
                .init(id: 12, title: "note.md", agent: "", busy: false, filePath: "note.md")], to: bar)
         let busy = try XCTUnwrap(bar.chipView(for: 7))
         let file = try XCTUnwrap(bar.chipView(for: 12))
-        XCTAssertTrue(busy.subviews.compactMap { $0 as? NSImageView }.contains {
-            $0.image != nil && $0.contentTintColor == .systemPurple
-        }, "Adding an agent mark must preserve the existing accent working indicator")
+        let badge = try XCTUnwrap(busy.subviews.compactMap { $0 as? NativeIconStatusBadge }.first)
+        XCTAssertFalse(badge.isHidden, "The independent working badge must remain visible")
+        let fill = try XCTUnwrap(badge.fillColorForTesting)
+        let actual = try XCTUnwrap(NSColor(cgColor: fill)?.usingColorSpace(.sRGB))
+        // Standard working uses the sidebar's info role, independently of
+        // the purple app accent. The owned fixture has no status overrides.
+        let appearance = try XCTUnwrap(NSAppearance(named: .darkAqua))
+        var resolvedExpected: NSColor?
+        appearance.performAsCurrentDrawingAppearance {
+            resolvedExpected = NSColor(Color.blue).usingColorSpace(.sRGB)
+        }
+        let expected = try XCTUnwrap(resolvedExpected)
+        XCTAssertEqual(actual.redComponent, expected.redComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.greenComponent, expected.greenComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.blueComponent, expected.blueComponent, accuracy: 0.0001)
+        XCTAssertEqual(actual.alphaComponent, expected.alphaComponent, accuracy: 0.0001)
         XCTAssertEqual(file.subviews.compactMap { $0 as? NSImageView }.filter { $0.image != nil }.count, 1)
         XCTAssertEqual(file.item.filePath, "note.md")
         XCTAssertTrue(busy.item.helpText.contains("Working"))

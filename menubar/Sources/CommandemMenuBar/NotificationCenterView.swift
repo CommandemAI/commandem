@@ -619,7 +619,7 @@ struct NotificationCenterView: View {
                 Task { await clearBoardMessages() }
             }
             .disabled(clearingBoardMessages || !hasUnreadBoardMessages)
-            Button("Clear All Notifications") { clearAllNotifications() }
+            Button("Clear Notifications") { clearAllNotifications() }
                 .disabled(clearableItems.isEmpty)
             Divider()
             Button("Notification Settings…") {
@@ -651,7 +651,7 @@ struct NotificationCenterView: View {
             Button("Clear Board") { Task { await clearBoardMessages() } }
                 .disabled(clearingBoardMessages || !hasUnreadBoardMessages)
                 .help("Mark every unread workspace board message read")
-            Button("Clear All") { clearAllNotifications() }
+            Button("Clear Notifications") { clearAllNotifications() }
                 .disabled(clearableItems.isEmpty)
                 .help("Clear notifications, acknowledge project attention, and mark messages read")
             Button {
@@ -898,14 +898,21 @@ struct NotificationCenterView: View {
     private func always(_ it: NotifItem, _ scope: String, _ pattern: String) {
         let action = scope == "global" ? "allow_global" : (scope == "project" ? "allow_here" : "allow")
         NotificationEvidence.record(item: it, stage: "acted", action: action)
-        CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
-                                            id: it.ref, scope: scope, pattern: pattern,
-                                            source: "notification")
-        model.pendingApprovals.removeAll { $0.id == it.ref }
         let where_ = scope == "session" ? "this session"
             : (scope == "project" ? it.project : "all projects")
-        model.flash("Always allowing \(it.title) (\(where_))")
-        reindex()
+        model.flash("Requested approval for \(it.title) (\(where_))")
+        Task {
+            let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                CommandemDispatch.approveToolAlwaysArgs(id: it.ref, scope: scope,
+                    pattern: pattern, source: "notification"))
+            if result.ok {
+                model.flash("Approval request accepted")
+            } else {
+                let reason = result.combined.isEmpty ? "commandem exited \(result.exitCode)" : result.combined
+                model.flash("Approval request failed: \(reason)")
+            }
+        }
+        // The stream owns row removal and reindexing after the gate responds.
     }
 
     private func approvePlan(_ it: NotifItem) {

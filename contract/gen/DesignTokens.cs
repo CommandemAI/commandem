@@ -44,6 +44,18 @@ namespace Commandem.DesignTokens
         public const string Idle = "neutral";
     }
 
+    public static class Provider
+    {
+        public const string ClaudeLight = "#9F5034";
+        public const string ClaudeDark = "#D89573";
+        public const string CodexLight = "#4B4B4B";
+        public const string CodexDark = "#BFBFBF";
+        public const string GeminiLight = "#1BAF7A";
+        public const string GeminiDark = "#199E70";
+        public const string OtherLight = "#A6A49E";
+        public const string OtherDark = "#6B6963";
+    }
+
     public static class Neutral
     {
         public const string Light = "#8E8E93";
