@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ApiError, pairExchange, storeToken } from "../api/client";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
+import { BrandWordmark } from "../components/BrandWordmark";
 import { clearPairingLocation, friendlyPairingError, pairedSummary } from "../state/pairing";
 import { showToast } from "../state/toast";
 
@@ -49,7 +50,7 @@ export function PairScreen(props: {
   if (error) {
     return (
       <div className="auth-screen">
-        <h1>Commandem</h1>
+        <h1><BrandWordmark /></h1>
         <p role="alert" className="auth-error-message">
           {error}
         </p>
@@ -63,7 +64,7 @@ export function PairScreen(props: {
 
   return (
     <div className="auth-screen">
-      <h1>Commandem</h1>
+      <h1><BrandWordmark /></h1>
       <p role="status">Pairing this device...</p>
     </div>
   );
