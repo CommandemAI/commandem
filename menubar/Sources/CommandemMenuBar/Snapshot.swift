@@ -2280,6 +2280,10 @@ enum Snapshot {
 
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {
+            renderStoredPlanReviewCurrent(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "missions-pane" {
             renderMissionsPaneSamples(into: dir)
             return

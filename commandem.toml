@@ -28135,4 +28135,22 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "done"
   note = "Owner observed blank bands at 700 pt. Actual native baseline on delivered bddd: bootstrap passed, two receivers failed 11 intended assertions; both themes state started at 68, title at 192, state ink width 49.312 and trailing gap 74.688. Narrow project geometry now uses one occupancy mask across every shown row, retaining a marker or task column only when occupied; state uses the maximum actual 11-point font advance plus the existing 8 pt gutter. Compact policy enters the document memo key; wide and fleet geometry stay unchanged. Matching 48 methods passed with zero skips, including actual pane glyphs, pinned/tasks mixed rows, longest state below viewport, scroll stability, Done with no empty cells, wide stops, state priority and labels. Title now starts at 84, reclaiming 108 pt, gap 8.688 in both themes. Existing owned renderer passed exactly 12 PNGs with closed/reaped groups; inspected 700 open/closed light/dark originals. Retained first matching compile failure (Void assignment in ViewBuilder, moved into style helper), exact log-interleaving census refusal and pre-dispatch renderer pin refusal; no hidden native pass or retry of unchanged product. Component evidence only, no assembled or installed claim. Evidence: /tmp/batch26-missions-mnlevm2a; images /tmp/batch26-missions-render-qt_k2i5l/shots."
   issue = 0
+
+[[mission]]
+  id = "m-5fc5937f"
+  title = "Make stored plan approval outcomes and dismissal explicit"
+  status = "now"
+  note = "Owner approved Quantem yet the card returned, and four read-only questions unnecessarily produced approval cards; Pathem executed. First convict the approval path using private support and fake provider fixtures, inspect Pathem result read-only and render current card before treatment. Preserve named failures visibly, add explicit prompted owner discard with agent/plugin refusal, and keep runs/receipts. Coordinator design adds recorded requester/origin, Request, policy-derived execution facts, capped document markdown, edit-to-draft and persistent decision outcome. No owner plan cleared or approval run by this unit."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Evidence before product change: private actual CLI controls passed all three cases. Failed stored git-clean check refuses with named reason and --force hint, keeps planned and never touches fake provider; --force --in-place reaches only the owned fake with reviewed plan and becomes executed; project-as-run-ID refuses separately. This distinguishes causes but cannot attribute historical Quantem click: perf labels have no timestamps/results and action journal has no bound receipt. Actual current component receiver passed two methods, no skips, exactly eight images at700/1100 light/dark. Legacy Actions pane hides stored plan body because AgentStatus carries only task/phase/run ID and run ID is empty; future-ask model/effort pickers appear under the stored task. Queued control shows capped markdown, Copy/expand. No requester/source, stored model/effort, spend, policy or retained decision facts are projected. Pathem executed but no retained approve branch/worktree/receipt proves outcome; current worktrees clean, zero-change cleanup is consistent not proven. No owner plan changed. Reports and before originals /tmp/batch26-plan-approval-_akyabs7 and /tmp/batch26-plan-current-native-7weunmqb/shots. Coordinator approved small refusal+revision-bound discard+readable legacy body+execution record; full review redesign later. No product fix yet."
+    at = "2026-11-15T13:46:53Z"
+
+[[mission]]
+  id = "m-45942323"
+  title = "Use shared sidebar count badges and project-first captions"
+  status = "next"
+  note = "Owner screenshot sidebar-filter-counts-20261115.png: Needs you8 beside caption9 items in8projects, bare numbers and Active0. Confirm exact projection first; segment and caption should lead with the same project count, items secondary, singular/plural and zero caption handled. Reuse existing count capsule and neutral Off ink; quiet or hide zero, maintain one row at258pt. Red-first receivers258/320 and light/dark/Off originals to /tmp/sidebar-filter-counts. No count policy, ordering or raw Inbox badge change. Queued after plan-approval evidence, not started."
+  issue = 0
 # <<< commandem roadmap <<<
