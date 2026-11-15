@@ -73,6 +73,8 @@ final class NamedAnnounceTransportTests: XCTestCase {
                 child.waitUntilExit()
             }
             chat.testSeedTransportCapableProcess(child, transportDir: root.path, stdin: input.fileHandleForWriting)
+            chat.registryAgent = provider
+            XCTAssertTrue(chat.announceAddress.hasPrefix(provider + "@"), "INSTRUMENT_INVALID: lane identity must match the fake provider")
             chat.handle(Data("{\"event\":\"hello\",\"provider\":\"\(provider)\",\"capabilities\":[\"steer\"]}".utf8))
             chat.connected = true
             chat.handle(Data(#"{"event":"ready"}"#.utf8))
