@@ -159,7 +159,17 @@ miss.
 
 ## Guardrails and sandboxing
 
-- **Some narrow owner exceptions remain native-walled.** (2026-11-14) When no supported owner exception routes the same broader Deny to a live gate, a narrower owner Allow outside the canonical ASCII prefix subset remains blocked by that native wall; `policy test` may report Allow, and the blocked path does not yet explain which two rules conflict. A follow-up will provide a named repair Ask instead of silently blocking that exception.
+- **Exceptions under an unsupported broad owner Deny remain outside the repair diagnostic.**
+  (2026-11-14) Only a canonical broad Bash prefix of ASCII letters/digits,
+  single spaces and `_`, `-`, `.`, `/` qualifies for live-gate routing.
+  An owner Deny outside that subset stays in the native wall. The ordinary
+  literal-prefix CLI matcher can still report Allow for a more-specific
+  owner Allow while that native wall blocks it or interprets its syntax
+  differently; this case does not yet name a repair conflict. The new repair
+  Ask covers an unsupported winning child of a qualified broad Deny, not an
+  unsupported broad Deny itself. Its saved/session-grant bypass fence is
+  currently limited to the watched Claude hook. No cross-engine native-pattern
+  equivalence or complete saved-grant mediation is claimed.
 
 - **Some standing approval saves are temporarily unavailable.** (2026-11-14)
   The Claude permission gate refuses Project/All projects saves for restricted
