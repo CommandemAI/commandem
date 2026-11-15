@@ -100,6 +100,42 @@ func sharedDenied(root string, actions []policy.GrantAction) bool {
 	return false
 }
 
+// WebFetch is the policy's supported named atom. It has no command grant
+// action, so adapters must query it before their automatic approval paths.
+// The query never becomes grant data or changes the shipped floor posture.
+func sharedNamedToolDenyReason(root, tool string) string {
+	if tool != "WebFetch" {
+		return ""
+	}
+	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+	if err := eff.ReadError(); err != nil {
+		return err.Error()
+	}
+	if verdict, rule := explicitPolicyView(eff).Test(tool); verdict == "deny" {
+		source := "owner"
+		if rule.Source == "project" {
+			source = "project"
+		}
+		return fmt.Sprintf("WebFetch is denied by the %s policy rule %q", source, policy.FriendlyName(rule.Entry))
+	}
+	return ""
+}
+
+// Admission differs from the static grant classifier: an actual disclosed
+// owner lift may authorize a floor entry, but it cannot lift a second entry
+// elsewhere in the request. Keep every recognized candidate in the check.
+func sharedUnliftedFloorMatch(eff policy.Effective, tool, command string) (string, bool) {
+	if tool != "Bash" {
+		return "", false
+	}
+	for _, candidate := range codexDenyCandidates(command) {
+		if note, floor := MatchFloorTool(tool, candidate); floor && !floorDisclosedLift(eff, tool, candidate) {
+			return note, true
+		}
+	}
+	return "", false
+}
+
 // sharedCommandRestriction classifies only the existing recognized candidates.
 // A hard-floor match wins across the complete command, even if an earlier
 // candidate is merely elevated. It never rewrites the exact stored action and
@@ -301,6 +337,9 @@ func legacySharedCommandAllowed(root string, actions []policy.GrantAction) bool 
 		return false
 	}
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
+	if _, unlifted := sharedUnliftedFloorMatch(eff, "Bash", command); unlifted {
+		return false
+	}
 	if _, ok := policyAllowMatch(eff, "Bash", command); !ok {
 		return false
 	}
