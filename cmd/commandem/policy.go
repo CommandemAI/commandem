@@ -290,16 +290,24 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		return 1
 	}
 	verdict, rule := eff.Test(command)
+	reason := ""
+	if verdict == "ask" {
+		reason = eff.NarrowExceptionReason(command)
+	}
 	unattended := verdict
 	if verdict == "ask" {
 		unattended = "deny" // no human to ask
 	}
 	if jsonOut {
-		return emitJSON(map[string]any{
+		result := map[string]any{
 			"command": command, "project": projectName,
 			"verdict": verdict, "unattended_verdict": unattended,
 			"rule": rule,
-		})
+		}
+		if reason != "" {
+			result["reason"] = reason
+		}
+		return emitJSON(result)
 	}
 	scope := "globally"
 	if projectName != "" {
@@ -310,6 +318,9 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 		fmt.Printf("DENY  %q is denied %s (%s: %q).\n", command, scope, rule.Source, policy.FriendlyName(rule.Entry))
 	case "ask":
 		fmt.Printf("ASK   %q requires interactive approval %s (%s: %q).\n", command, scope, rule.Source, policy.FriendlyName(rule.Entry))
+		if reason != "" {
+			fmt.Println("      " + reason)
+		}
 		fmt.Println("      In an UNATTENDED run (autopilot/runner) this is DENIED -- no human to ask.")
 	default:
 		if rule.Entry != "" {
