@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ApiClient, loadStoredToken } from "./api/client";
 import type { HealthResponse, InboxResponse, ProjectDetail, ProjectDiffResponse, ProjectRow, QueueResponse, StatusResponse } from "./api/types";
 import { NavTabs } from "./components/NavTabs";
+import { BrandWordmark } from "./components/BrandWordmark";
 import { loadCachedSnapshot, saveCachedInbox, saveCachedStatus } from "./state/cache";
 import { parsePairingCode } from "./state/pairing";
 import { PolledResource } from "./state/resource";
@@ -241,7 +242,7 @@ function AuthenticatedApp(props: {
     <div className={`app-shell${isWide ? " app-shell-wide" : ""}${inChatThread ? " app-shell-chat" : ""}`}>
       <header className="app-header">
         <button type="button" className="brand" aria-label="Commandem home" onClick={() => navigate({ screen: "status" })}>
-          Commandem
+          <BrandWordmark />
         </button>
         <button
           type="button"

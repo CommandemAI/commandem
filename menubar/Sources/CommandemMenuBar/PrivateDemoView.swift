@@ -141,7 +141,7 @@ struct PrivateDemoView: View {
             HStack {
                 Image(systemName: "square.grid.2x2.fill").font(.title).foregroundStyle(.blue)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Commandem").font(.title).bold()
+                    CommandemWordmark().font(.title.weight(.bold))
                     Text("Private creation and plan mode").foregroundStyle(.secondary)
                 }
                 Spacer()

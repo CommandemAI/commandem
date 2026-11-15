@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ApiClient, ApiError, pairExchange, storeToken } from "../api/client";
 import { ConnectivityDiagnostics } from "../components/ConnectivityDiagnostics";
+import { BrandWordmark } from "../components/BrandWordmark";
 import { friendlyPairingError, pairedSummary } from "../state/pairing";
 import { showToast } from "../state/toast";
 
@@ -58,7 +59,7 @@ export function AuthScreen(props: { onAuthenticated: (token: string) => void }):
 
   return (
     <div className="auth-screen">
-      <h1>Commandem</h1>
+      <h1><BrandWordmark /></h1>
       <div className="auth-toggle" role="tablist" aria-label="Pairing method">
         <button
           type="button"

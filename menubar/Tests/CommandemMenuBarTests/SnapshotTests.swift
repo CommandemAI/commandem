@@ -290,6 +290,7 @@ final class SnapshotTests: XCTestCase {
         expected += BadgeIconSnapshotCatalog.names
 #if DEBUG
         expected += QuestionCalloutFixture.names
+        expected += WordmarkSnapshotCatalog.names
         expected += NativeStatusSnapshotCatalog.names
         expected.append("03g-created-project-default-destination.png")
         // Sidebar footer per look, state and scheme, plus the menu model as a list.
