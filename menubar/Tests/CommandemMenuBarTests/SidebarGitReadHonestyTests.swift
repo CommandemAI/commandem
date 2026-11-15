@@ -6,6 +6,8 @@ import XCTest
 
 @MainActor
 final class SidebarGitReadHonestyTests: XCTestCase {
+    override func setUp() async throws { try await OCRWarmupFixture.prepare() }
+
     func testFailedGitReadDoesNotRenderClean() async throws {
         _ = NSApplication.shared
         let suite = "audit-fleet-" + UUID().uuidString

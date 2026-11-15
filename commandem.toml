@@ -28194,6 +28194,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Genuine nonce-backed rootless compatibility controls on 99ef20319 allowed an appended floor command and appended owner Ask through ordinary prefix session memory (2 RED, 3 healthy), without executing a real tool. Exhaustive production inventory found no shipped producer can supply a blank gate root: exactly two gate constructors, both initialized before serve; both Chat callers use validated registry roots, which reject missing or empty working_dir; app routes through CLI, web fetches fresh validated registry, and transport preserves opts. This is unreachable from shipped producers at 99ef20319, not a current shipped bypass claim. Remove or explicitly fence the library-only rootless fallback and add an inventory guard before any new producer can expose it. Preserve private RED control and source inventory under post-f2-family-review/rootless-producer-reachability; no skip or passing label was added to those REDs."
   issue = 0
+
 [[mission]]
   id = "m-bb405bd5"
   title = "Add exact provider acknowledgements for Claude and idle inputs"
@@ -28240,5 +28241,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Design bounded announce trace retention after the 500-note cap"
   status = "next"
   note = "Owner decision, verbatim: \"notes are deleted? shouldn t they be archived\". Follow-up AFTER batch27, not its implementation: archive, never delete, across legacy staging removal (AnnounceWatch.swift:100,114; contains note text/options), receipt history pruning (AnnounceReceiptStore.swift:187 and internal/announce/receipt.go:377; content-free receipts), named terminal history (NamedAnnounceStore.swift:273, cap512; terminal records are content-free after claim/expiry, pending records hold text and must stay live), and trace cap500 (content-free). Before any record leaves a live store, append it through store.AppendLine to a dated append-only archive in the support directory at0600, preserving its existing privacy level and additive schema. Keep live caps/performance; preserve active observations. An archive failure retains the live record and names the archive failure; trace capacity reached only if archival fails. Expose archives to announce --history through a flag. Nothing permanently removed without owner command. Establish chat-card-on-relaunch behavior with a fixture before making any claim. Each path RED first; no archive implementation or deletion authority in batch27."
+  issue = 0
+
+[[mission]]
+  id = "m-07cb81b0"
+  title = "Warm Vision before timed sidebar and Fleet paint checks"
+  status = "done"
+  note = "Trigger: the batch 27 preflight failed its unchanged ten-second sidebar predicate while the first Vision call took about 27 seconds on both candidate and main. Mechanism: per-process OCR initialization consumed the semantic paint window. Change: test-only once-per-process owned-text warm-up before both honesty classes, with a named 60-second bound and cached failure; original predicates and assertions unchanged. Evidence: prior sample and three standalone natural-zero runs, Fleet matching natural zero, a known-clean wrong-paint control witnessed clean=true and warning=false and failed naturally, then restored Fleet and both sidebar methods passed in the eight-method model baseline. Caveat: cancellation requests do not join a blocked Vision worker; bounded OCR-child follow-up remains separate. Evidence packet: codex-b27-warmup-final-receiver-ap9486bw and codex-b27-model-menu-red-receiver-cvconijv."
   issue = 0
 # <<< commandem roadmap <<<
