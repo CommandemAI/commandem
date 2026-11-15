@@ -2,6 +2,7 @@ package gh
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -11,8 +12,11 @@ import (
 )
 
 // TestFetchAgainstPolarisRepo verifies the gh source against the
-// commandem repo itself. Skips if gh isn't authenticated.
+// commandem repo itself. Requires explicit live opt-in and authentication.
 func TestFetchAgainstPolarisRepo(t *testing.T) {
+	if os.Getenv("COMMANDEM_LIVE_GITHUB") != "1" {
+		t.Skip("set COMMANDEM_LIVE_GITHUB=1 to make a real authenticated GitHub call")
+	}
 	if _, err := exec.LookPath("gh"); err != nil {
 		t.Skip("gh not available")
 	}
