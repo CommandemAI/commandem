@@ -9,6 +9,14 @@ final class ChatOptionChoicesTests: XCTestCase {
     private var loaded: [String] = []
     private var selections: [[String]] = []
 
+    private final class OwnedFixture {
+        weak var window: NSWindow?
+        weak var host: NSView?
+        init(host: NSView) { self.host = host }
+    }
+    private var ownedWindows: [NSWindow] = []
+    private var ownedFixtures: [OwnedFixture] = []
+
     private func host(_ text: String, role: String = "assistant") -> NSWindow {
         TranscriptDoc.resetCopyPayloads()
         TranscriptDoc.clearOptionChecks()
@@ -25,9 +33,14 @@ final class ChatOptionChoicesTests: XCTestCase {
             userIndex: nil, contextTurn: nil, actions: actions)
         let size = CGSize(width: 520, height: 400)
         let hostView = NSHostingView(rootView: row.frame(width: size.width, height: size.height))
+        let owned = OwnedFixture(host: hostView)
+        ownedFixtures.append(owned)
         hostView.frame = CGRect(origin: .zero, size: size)
         let w = NSWindow(contentRect: CGRect(x: -10000, y: -10000, width: size.width, height: size.height),
                          styleMask: [.borderless], backing: .buffered, defer: false)
+        owned.window = w
+        ownedWindows.append(w)
+        w.isReleasedWhenClosed = false
         w.contentView = hostView
         w.setIsVisible(true)
         for _ in 0..<6 { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
@@ -39,7 +52,35 @@ final class ChatOptionChoicesTests: XCTestCase {
         probed = []
         ChatOptionChoices.renderProbe = { [unowned self] in probed.append(($0, $1)) }
     }
-    override func tearDown() { ChatOptionChoices.renderProbe = nil }
+    override func tearDown() {
+        ChatOptionChoices.renderProbe = nil
+        closeOwnedWindows()
+        // Drain only the ordinary teardown work already queued by these hosts.
+        // This does not discover, admit or close any other window.
+        autoreleasepool {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        for owned in ownedFixtures {
+            XCTAssertNil(owned.window, "Owned option fixture window survived teardown")
+            XCTAssertNil(owned.host, "Owned option fixture host survived teardown")
+        }
+        ownedFixtures.removeAll()
+        super.tearDown()
+    }
+
+    private func closeOwnedWindows() {
+        autoreleasepool {
+            while let window = ownedWindows.popLast() {
+                let host = window.contentView
+                window.contentView = nil
+                window.orderOut(nil)
+                window.close()
+                XCTAssertNil(window.contentView, "Owned option fixture retained its content")
+                XCTAssertNil(host?.window, "Owned option fixture host stayed attached")
+                XCTAssertFalse(window.isVisible, "Owned option fixture window stayed visible")
+            }
+        }
+    }
     private func acts() -> ChatOptionActions {
         ChatOptionActions(load: { [unowned self] in loaded.append($0) },
                           selectionChanged: { [unowned self] in selections.append($0) })
