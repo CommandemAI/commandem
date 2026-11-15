@@ -2278,6 +2278,13 @@ enum Snapshot {
     }
 
     static func renderAll(into dir: String) {
+#if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "question-callout" {
+            renderUserQuestionCallouts(into: dir)
+            return
+        }
+        renderUserQuestionCallouts(into: dir)
+#endif
         renderBadgeIconSamples(into: dir)
 #if DEBUG
         renderNativeStatusSamples(into: dir)
