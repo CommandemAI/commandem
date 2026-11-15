@@ -702,12 +702,12 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied by project policy", ToolError: true, FailureKind: classifyToolFailure("Permission denied by project policy", nil)})
 				continue
 			}
-			allowed, grantErr := policy.GrantsAllow(opts.Project, opts.approvalConversation, actions, grantsRestricted(actions))
+			grantMatch, grantErr := sharedGrantsAllow(opts.Project, opts.approvalConversation, actions)
 			if grantErr != nil {
 				recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
-			if allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) || codexGuardedAllows(opts, card.Tool, call.Title, actions, false) {
+			if grantMatch.allowed || (grantMatch.inactiveReason == "" && (legacySharedCommandAllowed(opts.WorkingDir, actions) || codexGuardedAllows(opts, card.Tool, call.Title, actions, false))) {
 				optionID := acpOption(permission, "allow_once", "allow_always")
 				if optionID == "" {
 					return sid, fmt.Errorf("%s offered no supported allow option", cfg.display)
@@ -716,7 +716,7 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 				if err := replyPermission(p, optionID, false); err != nil {
 					return sid, err
 				}
-				if allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) {
+				if grantMatch.allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) {
 					recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				} else {
 					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
@@ -730,16 +730,22 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			// rather than block forever or silently trust the vendor. See the
 			// function doc comment: this branch is unreachable for Gemini's
 			// existing callers (InteractiveApproval is always true there).
-			if !opts.InteractiveApproval {
+			if !opts.InteractiveApproval || (grantMatch.inactiveReason != "" && (!sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil)) {
 				optionID := acpOption(permission, "reject_once", "reject_always")
 				p := acpPending{request: msg, options: permission}
 				if err := replyPermission(p, optionID, optionID == ""); err != nil {
 					return sid, err
 				}
 				recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+				if grantMatch.inactiveReason != "" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: grantMatch.inactiveReason})
+				}
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " request denied: no approval channel is watching this run (unattended); ask folds into deny."})
 				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied (no approval channel)", ToolError: true, FailureKind: classifyToolFailure("Permission denied (no approval channel)", nil)})
 				continue
+			}
+			if grantMatch.inactiveReason != "" {
+				card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
 			}
 			card.ConfirmID = approvalID
 			card.Pattern = suggestAllowPattern(card.Tool, call.Title)

@@ -132,6 +132,68 @@ func grantsRestricted(actions []policy.GrantAction) bool {
 	return false
 }
 
+// sharedGrantMatch distinguishes an ignored matching legacy record from a plain
+// store miss. An ignored record must not fall through to automatic allowances.
+type sharedGrantMatch struct {
+	allowed        bool
+	inactiveReason string
+}
+
+const sharedGrantInactiveReason = "A matching saved permission cannot be reused because the request or the saved permission includes a hard-guardrail command. Request a fresh approval."
+
+// sharedActionsHaveHardFloor classifies command resources only. Elevated
+// session grants retain their existing reuse semantics; file paths are data.
+func sharedActionsHaveHardFloor(actions []policy.GrantAction) bool {
+	for _, action := range actions {
+		if action.Kind == "command" && sharedCommandRestriction(action.Resource) == "floor" {
+			return true
+		}
+	}
+	return false
+}
+
+// SharedGrantReusable is a pure predicate over the actual stored record for
+// the matcher and text listing. A floor command anywhere in a mixed record
+// makes that record inactive; the matcher owns scope, identity and coverage.
+func SharedGrantReusable(record policy.Grant) bool {
+	return !sharedActionsHaveHardFloor(record.Actions)
+}
+
+// sharedGrantsAllow is the sole runtime grant-store read boundary. The pure
+// eligibility callback captures only an immutable query classification. Scope
+// identity and real coverage are checked before it, and before conversationOnly
+// can skip a matching legacy project/global record. Only hard-floor queries
+// reject every record: elevated queries still reuse an eligible session grant.
+func sharedGrantsAllow(project, conversation string, requested []policy.GrantAction) (sharedGrantMatch, error) {
+	queryHasHardFloor := sharedActionsHaveHardFloor(requested)
+	result, err := policy.GrantsAllowFiltered(project, conversation, requested, grantsRestricted(requested),
+		func(record policy.Grant) bool {
+			return !queryHasHardFloor && SharedGrantReusable(record)
+		})
+	if err != nil {
+		return sharedGrantMatch{}, err
+	}
+	match := sharedGrantMatch{allowed: result.Allowed}
+	if !result.Allowed && result.IgnoredMatchingRecord {
+		match.inactiveReason = sharedGrantInactiveReason
+	}
+	return match, nil
+}
+
+// sharedApprovalPosture is copied by a trusted producer before serve. It has
+// no pointers, setters, wire representation or relationship to a saved record.
+// A default/unbound gate is not proof that a human can answer a fresh request.
+type sharedApprovalPosture struct {
+	interactive bool
+	unattended  bool
+}
+
+// sharedGrantCanAsk is consulted only after a matching record was rejected.
+// A stored record never supplies the live-owner channel or unattended posture.
+func sharedGrantCanAsk(interactive, unattended bool) bool {
+	return interactive && !unattended && os.Getenv("COMMANDEM_AGENT_RUN") == "" && os.Getenv("COMMANDEM_PLUGIN") == ""
+}
+
 // generalizeCommandActions rewrites a command action's resource to the
 // confirm card's PATTERN when that pattern is a safe shortening of the raw
 // command (equal, or a token-boundary prefix of it -- the same relation

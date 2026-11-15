@@ -61,6 +61,9 @@ func AntigravityApprovalEnabled(opts ChatOpts) bool {
 // decisions channel is exclusively owned for the gate's lifetime -- nothing
 // else reads opts.approvalDecisions concurrently with it.
 type antigravityApprovalGate struct {
+	approvalPosture      sharedApprovalPosture
+	approvalPostureBound bool // immutable copy from the trusted ChatOpts producer
+
 	dir, sock                          string
 	ln                                 net.Listener
 	project, workingDir, account, mode string
@@ -99,7 +102,9 @@ func newAntigravityApprovalGate(opts ChatOpts, emit func(ChatEvent)) (*antigravi
 		dir: dir, sock: sock, ln: ln,
 		project: opts.Project, workingDir: opts.WorkingDir, account: opts.Account,
 		mode: opts.Mode, conversation: opts.approvalConversation, incognito: opts.Incognito,
-		timeout: opts.approvalTimeout, decisions: opts.approvalDecisions, emit: emit,
+		approvalPosture:      sharedApprovalPosture{interactive: opts.InteractiveApproval, unattended: opts.Unattended},
+		approvalPostureBound: true,
+		timeout:              opts.approvalTimeout, decisions: opts.approvalDecisions, emit: emit,
 	}, nil
 }
 
@@ -297,6 +302,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	if !oneCallOnly {
 		actions = sharedActions(g.workingDir, p)
 	}
+	inactiveGrantReason := ""
 	if g.workingDir != "" {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: cmd})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
@@ -304,7 +310,11 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 			return
 		}
 		if !oneCallOnly {
-			if allowed, allowErr := policy.GrantsAllow(g.project, g.conversation, actions, grantsRestricted(actions)); allowErr == nil && allowed {
+			grantMatch, allowErr := sharedGrantsAllow(g.project, g.conversation, actions)
+			if allowErr == nil {
+				inactiveGrantReason = grantMatch.inactiveReason
+			}
+			if allowErr == nil && grantMatch.allowed {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
 				return
@@ -312,15 +322,26 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 		}
 	}
 
+	if inactiveGrantReason != "" && (!sharedGrantCanAsk(g.approvalPostureBound && g.approvalPosture.interactive, g.approvalPosture.unattended) || g.decisions == nil) {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		reason := inactiveGrantReason
+		if !g.approvalPostureBound {
+			reason += " No live-owner approval posture was bound to this gate."
+		} else if g.approvalPosture.unattended {
+			reason += " This run is unattended; a fresh owner approval cannot be requested."
+		}
+		g.deny(conn, p.ToolName, reason)
+		return
+	}
 	switch {
-	case g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
+	case inactiveGrantReason == "" && g.mode == "bypassPermissions" && !shell.Uncertain && !protectedControl:
 		// Full access auto-approves ordinary calls. The recognized floor,
 		// unclassifiable shell execution and protected controls are handled
 		// before this branch; the disclosure names those exceptions.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
-	case g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
+	case inactiveGrantReason == "" && g.mode == "acceptEdits" && isEditShapedAntigravityTool(p.ToolName) && !uncertainEdit && !protectedControl:
 		// Concrete mapped edits apply without a prompt; unresolved targets
 		// and shell commands still require an explicit decision.
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
@@ -365,6 +386,7 @@ func (g *antigravityApprovalGate) handle(ctx context.Context, conn net.Conn) {
 	g.emit(ChatEvent{
 		Event: "confirm", Ts: nowRFC(), ConfirmID: id, Tool: p.ToolName, ToolInput: preview,
 		Diff: diff, Elevated: elevated, ElevatedNote: elevNote, Pattern: allowPattern,
+		PolicyAsk: inactiveGrantReason != "", PolicyAskNote: inactiveGrantReason,
 	})
 	recordApproval(evidence, "presented", "", "provider", "", "chat")
 

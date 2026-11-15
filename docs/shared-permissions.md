@@ -25,13 +25,31 @@ until the separate standing-approval transaction is available. The exact
 raw action is preserved; classification does not store a stripped inner
 command or introduce a new shell parser.
 
-The same classification restricts ordinary grant matching to conversation
-scope for restricted requests. Older wrapped-command saves can already exist
-in the file, so they must not be described as necessarily hand-forged.
-Legacy session-scoped floor entries and mixed stored records still need the
-separate stored-record filter; this save-time fix does not migrate or delete
-them. Wrapper/segment recognition remains best effort, with the sandbox as
-the execution boundary.
+Saved grants cannot authorize a recognized hard-floor request at any scope.
+A saved record containing any recognized hard-floor command is inactive as a
+whole, including a mixed record whose other action covers an ordinary file
+edit. Older wrapped-command saves can already exist in the file; they are not
+necessarily hand-forged. Inactive records remain on disk, listable and revocable
+with `policy grants`. A denial after rejecting matching inactive records leaves
+the grant file and `LastUsedAt` unchanged. Reuse of a separate eligible record
+may stamp that record; the inactive record's fields remain unchanged.
+The text listing labels such a record inactive. Existing `--json` output is
+unchanged; the label is text only. An ordinary prefix record can remain active
+for ordinary requests while being unusable for a hard-floor request.
+
+An ignored matching record cannot fall through to an ordinary automatic
+allowance. Where native permissions admit fresh review, an armed, watched
+interactive gate asks again; an unattended or unbound gate denies with a named
+reason. Independently valid live Claude floor consent remains a separate
+memory-only authority, subject to the existing policy and native walls. An
+eligible elevated Conversation grant and an ordinary grant retain their reuse
+behavior; elevated Project/All projects grants remain ineligible. No stored
+record creates the live-owner posture or lifts a native wall.
+
+Wrapper/segment recognition remains best effort, with the sandbox as the
+execution boundary. Already-open chat proxies keep their launch-time binary;
+these changes apply after the chat process restarts, without an automatic
+relaunch of an active chat.
 
 The approval card has one Allow button and a scope dropdown: Once,
 Conversation, Project, All projects. Once is the default. Choosing a scope
