@@ -84,7 +84,7 @@ func ReadDeliveryStatuses(directory string, receipts []Receipt, now time.Time) (
 	unavailable := func(source string) ([]DeliveryStatus, string) {
 		out := make([]DeliveryStatus, 0, len(receipts))
 		for _, receipt := range receipts {
-			out = append(out, DeliveryStatus{ID: receipt.ID, Status: "acknowledgement_unavailable",
+			out = append(out, DeliveryStatus{ID: receipt.ID, Status: "observation_unavailable",
 				SourceStatus: source, Receivers: []DeliveryReceiverStatus{}})
 		}
 		return out, source
@@ -170,8 +170,12 @@ func ReadDeliveryStatuses(directory string, receipts []Receipt, now time.Time) (
 		seen[receipt.ID] = true
 		trace, exists := traces[receipt.ID]
 		if !exists {
-			out = append(out, DeliveryStatus{ID: receipt.ID, Status: "acknowledgement_unavailable",
-				SourceStatus: "missing", Receivers: []DeliveryReceiverStatus{}})
+			status, source := "observation_unavailable", "missing"
+			if len(traces) == deliveryMaxFiles {
+				status, source = "observation_capacity", "capacity"
+			}
+			out = append(out, DeliveryStatus{ID: receipt.ID, Status: status,
+				SourceStatus: source, Receivers: []DeliveryReceiverStatus{}})
 			continue
 		}
 		out = append(out, projectDeliveryStatus(trace, receipt, now))
@@ -241,7 +245,7 @@ func validDeliveryTrace(trace *deliveryTrace, now time.Time) bool {
 				return false
 			}
 			switch stage.Reason {
-			case "", "write_failed", "privacy_refused", "process_retired", "observer_capacity":
+			case "", "write_failed", "privacy_refused", "process_retired", "observer_capacity", "confirmation_deadline", "observer_failed", "routing_unobserved":
 			default:
 				return false
 			}
@@ -268,7 +272,9 @@ func validDeliveryTrace(trace *deliveryTrace, now time.Time) bool {
 		ack, hasAck := indices["provider_acknowledged"]
 		if len(stages) > deliveryMaxStages || !hasSelected || selected != 0 ||
 			(hasWritten && (!hasStart || start >= written)) ||
-			(hasAck && (r.Acknowledgement != "codex_steer" || !hasStart || !hasWritten || written >= ack)) {
+			// A provider may acknowledge while the writer is still returning
+			// from write(2). Both observations are required, in either order.
+			(hasAck && (r.Acknowledgement != "codex_steer" || !hasStart || !hasWritten || start >= ack)) {
 			return false
 		}
 		r.Stages = stages
@@ -285,13 +291,18 @@ func projectDeliveryStatus(trace deliveryTrace, receipt Receipt, now time.Time) 
 		r := DeliveryReceiverStatus{Lane: receiver.Lane, BubbleID: receiver.BubbleID, Generation: receiver.Generation,
 			Acknowledgement: receiver.Acknowledgement, Stages: receiver.Stages}
 		present := make(map[string]bool)
-		failed, refused, capacity := false, false, false
+		failed, refused, capacity, deadlineRetired, observerFailed, routed := false, false, false, false, false, false
 		for _, stage := range receiver.Stages {
-			r.LastStage = stage.Stage
+			if stage.Stage != "retired" {
+				r.LastStage = stage.Stage
+			}
 			present[stage.Stage] = true
 			failed = failed || stage.Reason == "write_failed"
 			refused = refused || stage.Stage == "privacy_refused" || stage.Reason == "privacy_refused"
 			capacity = capacity || stage.Reason == "observer_capacity"
+			deadlineRetired = deadlineRetired || (stage.Stage == "retired" && stage.Reason == "confirmation_deadline")
+			observerFailed = observerFailed || stage.Reason == "observer_failed"
+			routed = routed || stage.Reason == "routing_unobserved"
 		}
 		switch {
 		case failed:
@@ -301,16 +312,28 @@ func projectDeliveryStatus(trace deliveryTrace, receipt Receipt, now time.Time) 
 		case capacity:
 			r.Status = "incomplete"
 			out.Incomplete = true
+		case observerFailed:
+			r.Status = "observation_incomplete"
+			out.Incomplete = true
+		case routed:
+			r.Status = "routing_unobserved"
+			out.Incomplete = true
 		case present["provider_acknowledged"]:
 			r.Status = "provider_acknowledged"
 		case receiver.Acknowledgement == "unavailable":
 			r.Status = "acknowledgement_unavailable"
 		case receiver.Acknowledgement == "unknown":
 			r.Status = "coverage_unknown"
+		case deadlineRetired && !now.Before(trace.ConfirmationDeadline):
+			r.Status = "not_confirmed"
 		case present["retired"]:
 			r.Status = "retired"
 		case !now.Before(trace.ConfirmationDeadline):
-			r.Status = "not_confirmed"
+			// Missing/dead observer evidence is not a provider timeout.
+			// Only the successfully persisted deadline observation above
+			// may establish that the acknowledgement was not confirmed.
+			r.Status = "observation_incomplete"
+			out.Incomplete = true
 		default:
 			r.Status = "awaiting_confirmation"
 		}
@@ -343,7 +366,15 @@ func projectDeliveryStatus(trace deliveryTrace, receipt Receipt, now time.Time) 
 func DeliveryStatusLabel(status DeliveryStatus) string {
 	switch status.Status {
 	case "provider_acknowledged":
-		return "provider acknowledged"
+		return "accepted by agent"
+	case "routing_unobserved":
+		return "observation unavailable after routing"
+	case "observation_capacity":
+		return "trace capacity reached; observation unavailable"
+	case "observation_unavailable":
+		return "delivery observation unavailable"
+	case "observation_incomplete":
+		return "delivery observation incomplete"
 	case "acknowledgement_unavailable":
 		return "acknowledgement unavailable"
 	case "coverage_unknown":

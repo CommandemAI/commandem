@@ -45,7 +45,7 @@ enum MessagingHistory {
         switch stage {
         case "acknowledged": "Explicit ACK recorded"
         case "acknowledgement_claim": "Unlinked ACK claim"
-        case "delivered": "Accepted for delivery"
+        case "delivered": "Handed to lane; acceptance unconfirmed"
         case "answered": "Bus answer recorded"
         case "finding": "Sender finding"
         default: stage.replacingOccurrences(of: "_", with: " ").capitalized
