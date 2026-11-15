@@ -177,6 +177,11 @@ miss.
   explanation. Choose Allow for this session or Allow once instead; an armed
   floor override remains disclosed and limited to that live session. Ordinary
   project-bound grants and supported session permissions remain available.
+  Recognized shell wrappers and later command segments receive the same
+  restriction as their inner action; any hard-floor candidate wins. Older
+  session-scoped floor permissions can remain in the ordinary store and need
+  the separate stored-record filter. This save-time repair does not rewrite
+  those existing entries.
   Persistent floor approvals await a separate owner-authoritative transaction;
   this gate never starts a detached policy writer or changes global floor mode
   to make a save succeed. An accepted ordinary grant save is joined before the
