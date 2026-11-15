@@ -85,6 +85,8 @@ struct RoadmapBoardView: View {
     /// chrome (scope rail, Active now, capacity, scenario, queue, Operation footer,
     /// the view toggle) is not shown; the host owns the title and list/board toggle.
     var projectScope: String? = nil
+    /// The owning project loader's failure, not a fleet aggregate string.
+    var projectReadError: String? = nil
     /// Open Missions past due or due within a week, computed by the host from the
     /// same roadmap read. Shown as "At risk" in the counts row only when above zero.
     var projectAtRisk = 0
@@ -105,6 +107,9 @@ struct RoadmapBoardView: View {
     /// Hermetic seam (roadmap comment sheet tests): the same fake local-read
     /// dependencies RoadmapView's own sheet accepts, honoured only in preview.
     var localCommentThreadFixture: LocalCommentThreadFixtureDependencies? = nil
+    /// Actual raw reader state, fixture-only; no fake warning labels.
+    var previewRoadmapSourceErrors: [String: String]? = nil
+    var previewMissionsFrames: (([String: MissionsPaneFrameObservation]) -> Void)? = nil
 #endif
     // Per-view test-only input; nil keeps the existing production .task path.
     var refreshFixture: CommandemRoadmapBoard.RefreshFixture? = nil
@@ -747,6 +752,9 @@ struct RoadmapBoardView: View {
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
+#if DEBUG
+                roadmapSourceErrors = previewRoadmapSourceErrors ?? [:]
+#endif
                 planContextState = .available
                 capacityRows = previewCapacity ?? []
                 activeNow = previewActiveNow ?? []
@@ -899,6 +907,31 @@ struct RoadmapBoardView: View {
 
     /// Source problems as ONE quiet footer line, never a top banner (13 section 3).
     @ViewBuilder private var sourceIssueFooter: some View {
+        if let project = projectScope {
+            let root = model.projects.first { $0.name == project }?.workingDir
+            if let issue = Self.projectSourceIssue(project: project, root: root,
+                readError: projectReadError, roadmapErrors: roadmapSourceErrors,
+                planErrors: presentedSourceErrors, partialRead: boardPartial) {
+                observedMissionsLeaf("source:project", text: issue.text, content:
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Label(issue.text, systemImage: "exclamationmark.triangle")
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    Spacer(minLength: 0)
+                    if issue.offersManifestAction {
+                    Button("Open manifest") {
+                        guard let path = issue.manifestPath else { return }
+                        FileLinkOpen.open(absPath: path, project: project, model: model)
+                    }
+                    .buttonStyle(.borderless).font(.caption2).fixedSize()
+                    .disabled(issue.manifestPath == nil)
+                    .help(issue.manifestPath == nil
+                        ? "The registered project folder is unavailable." : "Open this project's commandem.toml")
+                    }
+                }
+                .padding(.horizontal, Space.sm)
+                .accessibilityIdentifier("plan.projectSourceIssue"))
+            }
+        } else {
         let lines = planContextState == .available || boardPartial
             ? PlanSourceIssues.lines(planContextState == .available ? presentedSourceErrors : [:],
                                      project: projectScope, partialRead: boardPartial)
@@ -906,17 +939,59 @@ struct RoadmapBoardView: View {
         if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(lines, id: \.self) { line in
-                    Label(line, systemImage: "exclamationmark.triangle")
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    observedMissionsLeaf("source:" + line, text: line,
+                        content: Label(line, systemImage: "exclamationmark.triangle")
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(2))
                 }
             }
             .padding(.horizontal, Space.sm)
             .accessibilityIdentifier("plan.sourceIssues")
         }
         if let note = FleetRoadmapRead.partialMessage(roadmapSourceErrors) {
-            statusBanner(icon: "exclamationmark.triangle.fill", message: note,
-                         color: StatusPalette.warn, dismiss: nil)
+            observedMissionsLeaf("source:partial", text: note,
+                content: statusBanner(icon: "exclamationmark.triangle.fill", message: note,
+                    color: StatusPalette.warn, dismiss: nil))
         }
+        }
+    }
+
+    /// Typed own-manifest failures, registry failures and unattributed partial
+    /// reads stay honest. Plan collector failures name their kinds, not a
+    /// guessed project extracted from prose. Fleet-only manifest failures stay out.
+    struct ProjectSourceIssue: Equatable {
+        let text: String
+        let manifestPath: String?
+        let offersManifestAction: Bool
+    }
+    static func projectSourceIssue(project: String, root: String?, readError: String?,
+                                   roadmapErrors: [String: String], planErrors: [String: String],
+                                   partialRead: Bool) -> ProjectSourceIssue? {
+        func capped(_ text: String) -> String {
+            text.count > 260 ? String(text.prefix(260)) + "\u{2026}" : text
+        }
+        var lines: [String] = []
+        if let error = readError, !error.isEmpty { lines.append(project + ": " + capped(error)) }
+        let ownManifestError = roadmapErrors[project].flatMap { $0.isEmpty ? nil : $0 }
+        if let error = ownManifestError, error != readError { lines.append(project + ": " + capped(error)) }
+        if let error = roadmapErrors["registry"], !error.isEmpty {
+            lines.append("Project registry: " + capped(error))
+        }
+        let hasTypedAttribution = roadmapErrors.values.contains { !$0.isEmpty }
+        let roadmapSummaryFailed = planErrors["roadmaps"].map { !PlanSourceIssues.isByDesign($0) } ?? false
+        if partialRead && !hasTypedAttribution && !roadmapSummaryFailed {
+            lines.append("Some roadmap sources could not be read; source attribution is unavailable.")
+        }
+        let contextKinds = planErrors.filter { !PlanSourceIssues.isByDesign($0.value) }.keys.sorted()
+        if !contextKinds.isEmpty {
+            lines.append("Some project context could not be read (" + contextKinds.joined(separator: ", ") + ").")
+        }
+        guard !lines.isEmpty else { return nil }
+        let path = ownManifestError == nil ? nil : root.flatMap { value -> String? in
+            guard !value.isEmpty else { return nil }
+            return ((value as NSString).expandingTildeInPath as NSString).appendingPathComponent("commandem.toml")
+        }
+        return ProjectSourceIssue(text: lines.joined(separator: "\n"), manifestPath: path,
+                                  offersManifestAction: ownManifestError != nil)
     }
 
     private var capacityStrip: some View {
@@ -1158,7 +1233,9 @@ struct RoadmapBoardView: View {
 
     /// The Missions document beside the details panel. A narrow tab stacks them
     /// (list on top, panel below) so neither is squeezed to an unreadable width.
-    private static let projectSideBySideMinWidth: CGFloat = 640
+    // Keep a useful title lane, not merely enough total width for two panels.
+    // At 700 pt the existing inspector stacks below; at 860/1100 it fits beside.
+    private static let projectSideBySideMinWidth: CGFloat = 760
     @ViewBuilder private var projectBody: some View {
         GeometryReader { geo in
             if geo.size.width >= Self.projectSideBySideMinWidth {
@@ -1196,6 +1273,10 @@ struct RoadmapBoardView: View {
     /// Keeps the details panel populated: a still-visible selection stays, else
     /// the first line. Search results own the pane while a query is typed.
     private func reconcileMissionSelection() {
+#if DEBUG
+        // Closed-detail snapshots keep the requested fixture state. Live reconciliation is unchanged.
+        if previewCards != nil && previewNoSelection { return }
+#endif
         guard inProject || PlanViewMode.resolve(modeRaw) == .missions, !loading,
               inProject || searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let next = PlanMissionNavigation.reconciled(selectedCardID, in: missionsRows().map(\.id))
@@ -1233,12 +1314,24 @@ struct RoadmapBoardView: View {
         return items
     }
 
+    @ViewBuilder private func observedMissionsLeaf<V: View>(_ key: String, text: String, content: V) -> some View {
+#if DEBUG
+        if previewCards != nil, inProject, let sink = previewMissionsFrames {
+            content.receivingMissionsFrame(key: key, text: text, sink: sink)
+        } else { content }
+#else
+        content
+#endif
+    }
+
     private func missionsCountStat(_ stat: PlanCountsRow.Stat) -> some View {
         let tint: Color? = stat.tone == .bad ? StatusPalette.bad : (stat.tone == .warn ? StatusPalette.warn : nil)
         return HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text("\(stat.count)").font(.title3.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(tint ?? .primary)
-            Text(stat.label).font(.callout).foregroundStyle(tint ?? .secondary)
+            observedMissionsLeaf("count:" + stat.label, text: "\(stat.count)",
+                content: Text("\(stat.count)").font(.title3.weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(tint ?? .primary))
+            observedMissionsLeaf("label:" + stat.label, text: stat.label,
+                content: Text(stat.label).font(.callout).foregroundStyle(tint ?? .secondary))
         }
         .help(stat.help ?? "")
     }
@@ -1265,9 +1358,34 @@ struct RoadmapBoardView: View {
                     .accessibilityIdentifier("plan.missions.showDone")
             }
         }
-        return ViewThatFits(in: .horizontal) {
-            row(search: true)
-            row(search: false)
+        return Group {
+            if inProject {
+                HStack(spacing: Space.sm) {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        HStack(spacing: Space.md) {
+                            ForEach(stats, id: \.label) { stat in
+                                missionsCountStat(stat).lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: true)
+                            }
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                    // Retain the existing one-row chrome height while counts scroll.
+                    .frame(height: 30)
+                    projectSearchField
+                    if working { ProgressView().controlSize(.small) }
+                    planSortMenu
+                    Button(showsDoneInList ? "Hide Done" : "Show Done") { showDone.toggle() }
+                        .buttonStyle(.borderless).fixedSize()
+                        .help("Done Missions stay out of the list until asked for")
+                        .accessibilityIdentifier("plan.missions.showDone")
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    row(search: true)
+                    row(search: false)
+                }
+            }
         }
         .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
         .background(RoundedRectangle(cornerRadius: Radius.sm).fill(Color.secondary.opacity(0.07)))

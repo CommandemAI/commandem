@@ -27962,4 +27962,147 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Owner decision 2026-11-14: start only after pending work. Add make package with hardened runtime, secure timestamp and the commandem binary bundled in the App; notarise and staple the exact reviewed artifact, then test installation from a fresh macOS account. Current local build signing is not release-package qualification. Nothing is submitted to Apple without the owner's explicit approval of the concrete artifact and submission step. No release, notarisation or install test is claimed by this roadmap record."
   issue = 0
+
+[[mission]]
+  id = "m-f626abbe"
+  title = "Recover an owned integration lease after its creator exits"
+  status = "next"
+  note = "Trigger and evidence: the normal batch24 delivery fallback retained its owned integration lease after creator 6506 birth 1794702193.014400 exited. Saved directory/owner inodes and private owner bytes still matched; the ordinary release check refused because the creator generation had gone. This blocked new admission even though coordinator checks later confirmed the normal App artifact. Narrow recovery required explicit coordinator stamp confirmation, read-only Step1, then side YES; exact held owner unlink and empty-directory removal were backed up privately. Root reported execution 0, and the durable RESULT records a successful fresh normal acquire/check/release. This was an authorized external procedure, not a shipped first-class recovery command or a reason to fake a creator.\n\nNext unit: design a supported recorded own-lease recovery path before implementation. Preserve exact owner/entry identities, dead-generation proof, no active delivery, exclusive-window authority, durable 0600 backup and normal fresh-lease verification; refuse live/foreign/changed/ambiguous state. See the baseline refusal RED in an owned fixture, then healthy live/foreign/replaced-entry opposites before treatment. No force cleanup, owner rewrite, old-child birth invention or arbitrary lock removal. Source/runtime confidence must stay explicit.\n\nDurable evidence: `~/Library/Application Support/commandem/research-archive/coordinator-evidence-20261112/reboot-20261114/commandem-main/post-reboot-interleaved-9yyxvjs5/final-metadata-Q5e9d55959/lease-recovery-6506-r1/` and the saved fallback/review packets. Mission remains next; no implementation is claimed."
+  issue = 0
+
+[[mission]]
+  id = "m-03427bd5"
+  title = "Qualify the delivery observer for shell aliases and owned closure"
+  status = "next"
+  note = "Trigger and evidence: batch24 fallback ended UNKNOWN_RECONCILE_NO_RETRY with unexpected worker executable. The later read-only receipt bound normal worker 7907 birth 1794702218.565001 to executable /bin/bash while its exact normal worker argv began /bin/sh with the ten expected arguments. A strict expected-realpath comparison cannot simply be assumed to recognize macOS shell execution. Original land-child 6546's literal exit and birth were not saved; they remain unknown, even though later primary/App stamp checks succeeded. No retroactive exit 0 or descendant/group closure is claimed.\n\nNext unit: reproduce the normal shell/worker identity path with a controlled owned worker and receiving RED before changing admission. Preserve full argv, executable provenance, birth identity and normal worker receipts instead of loosening to a basename. Qualify the bounded owned group/child observer separately: healthy exit, surviving child, PID reuse, replaced marker, unreadable owned member, enumeration cap and deadline must discriminate and emit named unknown/refusal. No whole-machine proc_pidinfo census; no signals to unowned work; no install replay. Capture the actual land-child birth and wait result at launch/closure in future runs. Do not describe a footer, missing PID or artifact stamp as a process exit receipt. Only claim the exact scope proven by runtime controls.\n\nDurable/current source evidence: the retained fallback RESULT and WORKER-READONLY-RECONCILIATION, authority rulings and independently reviewed but unqualified scoped-closure packet. This next Mission is not a qualification or fix of that observer."
+  issue = 0
+
+[[mission]]
+  id = "m-851a4256"
+  title = "Fit Relaunch to update inside the collapsed sidebar rail"
+  status = "done"
+  note = "Owner screenshot after reboot shows the update control protruding from the 58 pt collapsed rail. Source evidence: the rail mounts the expanded UpdateBanner with its label and padding. Reproduce at runtime and in an owned component render before changing it; retain the expanded 258 pt presentation. The compact control must fit the rail, use the existing guarded relaunch action, and expose the exact tooltip and accessibility label Relaunch to update. No owner App input or preference changes; light and dark component renders only. Batch 25 unit 1, RED then GREEN, one product commit."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Privately implemented and qualified for batch 25; not installed yet. Observed native baseline RED in both themes: expanded two-action leaf at 58 pt exposed a 10 x 24 pt relaunch target (one method, ten semantic assertions; no instrument failure). The compact branch now uses one 40 x 32 pt icon action with exact tooltip/VoiceOver label Relaunch to update and the same AppUpdateWatch guarded path. Expanded 258 pt branch and hook-failure branch are unchanged. Focused 4 and adjacent 40 methods passed with 0 skips; eight light/dark update, waiting and no-update component PNGs inspected. These are component renders, not assembled-window proof. Evidence: /tmp/batch25-main-9le0wyc0/RAIL-SEMANTIC-RED.json; /tmp/batch25-update-rail-component-p3au21dl/shots/; independent production review /tmp/batch25-rail-production-review-16c6iurw/REVIEW.json."
+    at = "2026-11-15T01:16:22Z"
+
+  [[mission.comment]]
+    text = "Coordinator accepted private commit 1d37cf68f after viewing the 58 pt and 258 pt dark component renders. An additional criterion is approved for batch 25: show a persistent update marker using the existing collapsed-icon badge and shared neutral Off shape rule, preserving the same button, help and guarded action. The marker needs an observed baseline RED and 58 pt renders in light, dark and Off. The sparkle was a local shortcut to ChangelogView; What's new remains reachable through the window ellipsis menu at CommandemWindow.swift:3415 and the always-available menubar menu at CommandemApp.swift:1547. Both reach the same sheet. Record these routes in the follow-up commit body. This is source preparation during the other lane's finite Go turn; no installed marker fix is claimed."
+    at = "2026-11-15T01:26:14Z"
+
+  [[mission.comment]]
+    text = "Approved follow-up privately qualified: the compact relaunch icon now reuses IconStatusBadge with the existing attention/needs-you form, sidebar ground and neutral solid Off ink. The actual markerless baseline failed four paint assertions across Balanced/Off and light/dark; the same receiver then passed, followed by 41 adjacent methods with zero skips. Four component PNGs were inspected, including neutral RGB 128/128/128 at the Off badge centre. The guarded action, tooltip, hit target, expanded layout and failure banner are unchanged. What's new remains reachable through the window ellipsis and always-available menubar menu, both opening ChangelogView. Evidence: /tmp/batch25-main-9le0wyc0/MARKER-SEMANTIC-RED.json; /tmp/batch25-rail-adjacent-zk53a7wx/shots/; /tmp/batch25-rail-adjacent-xjrd0muq/RESULT.json. These are private component results, not an installed or assembled-window claim."
+    at = "2026-11-15T01:44:54Z"
+
+[[mission]]
+  id = "m-6ea8d48a"
+  title = "Scope inferred question callouts to assistant messages"
+  status = "done"
+  note = "Owner observed a clipped bar inside the latest user question. Source attribution: the sender-agnostic Vivid trailing-question heuristic emits an internal callout in both settled and live-tail native hosts, including note bodies. Before changing production, receive actual native text storage for user, assistant, note and literal-pipe fixtures; retain baseline attributes and semantic RED. Restrict inference to assistant answers while preserving explicit authored alerts, user stripe look, note-card rail, link confinement and privacy owner keys. Verify both native paths, healthy opposites and light/dark component renders; no assembled-window claim."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Baseline received before any production change: four real native-storage methods ran, with exactly six policy assertion failures (user settled/live tail in both themes, note settled/live tail). All eight observed storage tuples carried one inferred callout; assistant question and literal pipe controls passed. Real bubble/note parsing and positive glyph layout were admitted. This convicts the sender-agnostic inferred callout, not an unread or in-progress marker. Raw native exit remains 1. The first caller falsely refused on compiler-quoted INSTRUMENT_INVALID text; a separate runtime-only evaluation admits this semantic RED without modifying the raw log or result. Evidence: /tmp/batch25-callout-native-bx20at2i/native.log and /tmp/batch25-callout-baseline-postrun-evaluation-iutcwwsj/EVALUATION.json. Production treatment and full focused qualification remain pending."
+    at = "2026-11-15T02:04:00Z"
+
+  [[mission.comment]]
+    text = "Privately qualified the assistant-only inferred callout policy. Corrected baseline: 8 methods ran, with exactly 16 desired policy assertions failing and 4 healthy methods; initial explicit-alert body-range assumptions were invalid because markdown emits the alert marker and quoted body separately. The receiver now admits the exact body and counts authored alert markers in whole actual storage, without changing the parser. Fixed 8 and focused 157 methods pass with zero skips. Three deliberate feature breakages were detected with literal native exit 1, then exact treatment bytes were restored before final focused GREEN. One self-contained DEBUG render test passed, produced exactly two 1600x1100 PNGs, and verified renderer/guardian reaping and owned-group closure. Both originals inspected: ordinary and steering user questions have no bar, assistant question and explicit user alert remain, note keeps only its legitimate card rail. Renders: /tmp/latest-user-bar/fixed-zgo001q7/. Evidence: /tmp/batch25-main-9le0wyc0/ and /tmp/batch25-callout-native-a6fdwykc/RESULT.json. No installed change or assembled-window/spacing claim; separate live SwiftUI sidecar renderer is outside this component proof."
+    at = "2026-11-15T02:24:19Z"
+
+[[mission]]
+  id = "m-cb6f45e7"
+  title = "Render the Commandem wordmark in two tones on macOS and web"
+  status = "done"
+  note = "Owner requested the documented wordmark rule in docs/icon-brief.md: Command uses primary ink and em uses the theme accent. Scope: three macOS custom brand leaves and four web joins; project titles and platform identities remain plain, with iOS recorded separately. Before treatment, run real attributed/native paint and source/SSR receivers against an unstyled baseline; compilation/setup errors are not RED. Use one inherited-size attributed Text and one web leaf, cached palette fitting, a neutral weight/opacity split at macOS Off, with no render-path preference writes. Then actual GREEN, harmful controls, eighteen native light/dark component renders and safe local web evidence; regenerate committed web assets normally. No deployment, owner App input, mobile changes or everywhere claim."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Privately qualified the three macOS custom brand leaves and four web joins. Before treatment, real native attributed/paint/source receivers and actual web source/SSR/CSS receivers failed semantically with healthy project-title opposites. The first native treatment exposed an actual Off paint defect: semantic strong and outer View.bold flattened the stronger suffix; measured raster controls convicted both, and packaging existing title weight in Font plus the explicit suffix weight fixed it without changing reference primary pixels. Final native focused 28 methods and the 18-image renderer pass with zero skips; all 18 component originals inspected and native renders approved. All 232 web tests pass with zero skips. Harmful native suffix/CSS controls failed, then exact sources restored. Web pixels not captured: the sole confined Chrome sample exited 21 before CDP after an outside-run singleton-directory denial; private user-data-dir was already delivered. Coordinator accepted this explicit limit and deferred the sampler as next work. Setup/caller failures and the original Off paint failure remain in the evidence, not rewritten as passes. Web asset generation and consistency/budget checks plus the normal private commit remain pending. Evidence: /tmp/batch25-main-9le0wyc0/; /tmp/wordmark/native-gl8__59f/; /tmp/wordmark-web-visual-0kk60w2e/RESULT.json."
+    at = "2026-11-15T04:04:04Z"
+
+  [[mission.comment]]
+    text = "Normal go generate ./web/... completed and changed only the four embedded app.js/app.css and gzip artifacts. TestWebClientDistInSync reconstructs them byte-identically and TestWebClientBundleBudget passes; both ran plainly with count=1, zero skips. Gzip payloads decode exactly to the corresponding assets. Native 28 focused methods and 18-image renderer, web 232 methods, semantic and harmful controls are retained as recorded. Native renders approved; web pixels not captured under the explicit coordinator cutoff, with next Mission m-1fd8dc78. Scope remains macOS and web; iOS is next under m-f336482c. No deployment, installed change or assembled-window claim. Evidence: /tmp/batch25-main-9le0wyc0/WORDMARK-GENERATED-ASSETS.json and WORDMARK-ASSETS-TEST.log. A separate overly expensive minified character-diff diagnostic was stopped by verified owned PID/birth; this did not alter the generated assets or either passed Go check."
+    at = "2026-11-15T04:14:42Z"
+
+[[mission]]
+  id = "m-f336482c"
+  title = "Style the four iOS Commandem brand headings"
+  status = "next"
+  note = "Coordinator decision for Batch 25: the wordmark unit covers only three macOS custom brand leaves and four web joins; these four visible iOS brand sites remain separate next work. Source inventory: ios/Sources/StatusView.swift:93 navigation title; SetupView.swift:89 conditional Commandem title; CommandemApp.swift:400 regular-sidebar section header and :428 navigation title. Add a Mac, project names and platform identity metadata are not brand transformations.\n\nThe smallest attributed navigationTitle(Text) join is a source lead only: whether native navigation chrome preserves the two foreground runs is UNKNOWN. A standalone component image or make ios-test logic pass cannot answer that question; the logic package excludes these views. Observe the existing title with a real private iOS receiving/render control before treatment. If a principal custom view/inline title is required, obtain the coordinator design ruling before changing existing large-title behavior. Use the actual cached mobile theme/tint; no iOS colour-level or Off preference is invented.\n\nNo mobile source change, simulator build/test/render, navigation-colour qualification or completed everywhere wordmark claim is made by the macOS/web unit. Source facts and earlier feasibility notes: /tmp/batch25-wordmark-source-prep/PLAN.md and MOBILE-SHARED-FEASIBILITY.md. No simulator time is authorized for the current macOS/web unit. Root records this next Mission through the own workbench roadmap with the wordmark unit; the ordinary CLI assigns its durable ID."
+  issue = 0
+
+[[mission]]
+  id = "m-1fd8dc78"
+  title = "Qualify the isolated web component sampler temp directory"
+  status = "next"
+  note = "Batch 25 wordmark web capture refused before CDP or any PNG: Chrome exited 21 while its sandbox denied creation of a singleton temp directory outside the owned run, despite a private --user-data-dir and TMPDIR. The deny policy and failed receipt remain unchanged; web pixels not captured. Evidence: /tmp/wordmark-web-visual-0kk60w2e/RESULT.json and /tmp/batch25-main-9le0wyc0/WORDMARK-WEB-CHROME-OWN-PID-DENIAL.log. Source lead only: Chromium macOS GetTempDir checks MAC_CHROMIUM_TMPDIR before NSTemporaryDirectory; the installed binary has not been tested with it. Future scope starts with one private-temp environment join, exact owned path and CDP receiving, denied request control, computed component metrics, exact PNG inventory and bounded owned cleanup. No unconfined, no-sandbox, expanded filesystem/network grant or owner browser fallback. Coordinator stopped further attempts in the wordmark unit."
+  issue = 0
+
+[[mission]]
+  id = "m-74630c24"
+  title = "Prioritize and theme the project Overview pane"
+  status = "done"
+  note = "Owner asked why the default project Overview is dull. Coordinator design: full-width Needs you first, quiet single line when empty, Agents, six existing stat tiles, Missions, activity; palette card/heading/state ink and one primary figure per tile. Source counts, trust words, routes and polling stay under the existing model. Receive actual old order, native count, card/heading paint and label failures before treatment, with healthy-empty and unknown opposites. Then treatment, separate actual capsule-ground contrast receiving, adjacent cohort and all 24 component originals; send needs-you and all-healthy Vivid-dark to coordinator before done. No assembled-window or installed claim. Source-reviewed packet: batch25-overview-corrected-source-cpkl8_kj; independent review and root execution card retained. No baseline test has run yet."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Privately qualified Overview hierarchy and theme. Corrected baseline ran exactly 9 methods: 5 failed semantically and 4 healthy controls passed, with no instrument errors or skips. Real owner count was 16 pt before and 33 pt after; the actual legacy elevated surface differed from the calibrated card by 1.2667 at unchanged 0.08, then matched card exactly after treatment. Final R3 adjacent cohort: 100 passed, zero skips, all current input hashes matched. All 24 original component images inspected across three states, four typed levels and two themes. Needs you leads, empty stays quiet and unknown stays named; six figures keep original data/trust, tokens permit two support lines with complete help. Current All signals labels come from WorkPane vocabulary, qualified as URL status; ids and routes stay unchanged. Passing Checks are good ONLY when all results are known and passing; failure wins and partial/all-unknown stay neutral. The first 100-run failure exposed this real product regression; my subsequent test port was rejected by the coordinator, and that natural 100-pass R2 is explicitly not qualification. Restored/expanded guard was observed RED before fixing the predicate and the accepted full R3. Capsule role-port reproduced all 32 original ratios exactly before the cached existing legible fitter on its actual tinted ground made all 32 pass, minimum 4.606 and maximum 4.674 at unchanged 4.5. Same mechanism as coordinator Mission m-ecc29186, linked here; chat document/tail status remains open and is not claimed fixed. Observer fixes (private AX publication, public selector readback, exact method filter and existing profile-aware PNG reader) retained all invalid receipts, including the rejected blank-bitmap experiment. New style caches are bounded to 16, with no hot writes, probes or polling. Component proof only; no installed/assembled-window or Release claim. Final images: /tmp/overview-pass/component-infch_8r/shots/. Source review: /tmp/batch25-overview-final-composed-source-review-eb58qg63/REVIEW.json. Normal private commit remains the final local step."
+    at = "2026-11-15T05:46:56Z"
+
+  [[mission.comment]]
+    text = "Batch 25 full R1 correctly failed ScreenNameGuardTests.testAllowlistHasNoStaleEntries after the Overview link moved to canonical vocabulary: its old exact ProjectOverviewModel.swift / Monitor allowlist entry no longer matched any app literal. Remove only that obsolete tuple. The scanner, retired names, assertions and every remaining allowlist reason stay unchanged. Add whole-source vocabulary consumers to the preflight selection because filename-stem selection missed this dependency. Focused ScreenNameGuardTests verification then passed all six methods with zero skips, including planted-label opposites and the stale-entry guard. The source test file was unchanged after that run; only this roadmap receipt was completed. A final full batch remains pending; R1 is retained as failed, not qualification."
+    at = "2026-11-15T09:31:16Z"
+
+[[mission]]
+  id = "m-a957cd58"
+  title = "Keep project Missions readable in a narrow split"
+  status = "done"
+  note = "Owner batch 23 screenshot showed count digits and labels wrapping, titles starved by inspector, duplicated or unrelated source warnings at about 700 pt. Reproduce on actual private mounted project route before changing layout; preserve single native document and source honesty. Tooltip overlap remains an unconvicted source lead; no owner manifest edits."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Actual seven-method baseline on 4be962569 plus preview-only receivers: six semantic methods failed (16 assertions), No check healthy, zero unexpected or skipped. Measured list393 pt/title176 pt at selected700; counts39 pt high/labels30 pt. First run had two AX grid timeouts and is retained as partial invalid; local bounded-walk observation then admitted all seven. Product footer proposal held after source review caught dropped registry and Plan collector warnings; adding mounted preservation controls before treatment. Tooltip still source lead only; current scar-axr-mechanical manifest parses and CLI reads, not screenshot-time proof."
+    at = "2026-11-15T06:30:06Z"
+
+  [[mission.comment]]
+    text = "Core narrow-pane unit qualified privately: original7 baseline6 feature methods RED plus No check healthy; three source-preservation controls healthy on old product, RED on rejected footer, GREEN after correction. Final adjacent175 methods passed, zero skips, first Mission141 pt within unchanged141 budget (prior171 and143 treatment regressions retained). Exact12 native component PNGs at700/860/1100 open/closed light/dark decoded; all inspected. Source footer preserves registry and independent Plan collector kinds; actual owning-manifest button click traverses existing inert system route to exact private fixture URL. Qualified wrong-selector control produced actual18 Wordmark PNGs, native1 inventory rejection, renderer0 and closed owned group; initial wrong-call control filtered tozero and remains INVALID. Normal receiver restored and passed1. Render root /tmp/batch25-missions-pane-native-ll9jmyr3, copied700 /tmp/missions-pane/qualified-ll9jmyr3. Tooltip remains separate next m-0f75eac1, not fixed or reproduced; component evidence is not assembled-window proof. No check was already dim; combined StateWord column remains because it also carries busy or blocked state."
+    at = "2026-11-15T07:09:42Z"
+
+[[mission]]
+  id = "m-0f75eac1"
+  title = "Trace project-path help that obscures Missions tabs"
+  status = "next"
+  note = "Owner batch23 screenshot reported a project path tooltip over Missions, Campaigns, Notes and Links controls. Source lead only: project workingDir help. Original temporary screenshot is unavailable after reboot; component captures do not exercise pointer/tooltips. Reproduce in a private owned-window fixture or qualified screen tour and record tooltip owner/frame/lifetime before fixing. Do not remove help or alter owner pointer/preferences on an unconvicted hypothesis."
+  issue = 0
 # <<< commandem roadmap <<<
+
+[[mission]]
+  id = "m-44e811f4"
+  title = "Diagnose Watermark mounted observer ownership refusals"
+  status = "done"
+  note = "Batch 25 full R1 on b168b260d failed WatermarkHookSettingsMountedTests.testActualSheetUnboundControlsAndCleanCancelConfirm. Its retained fixture receipt is foreign observer view during unbound_bind_and_apply_disabled; the later XCTest InvalidTransition failed(deinit) obscures that original refusal. Direct Watermark and core runtime files match delivered main e4e2ff52d, but shared-state interference remains possible. Add a bounded content-free window-identity witness immediately before the unchanged ownership throw, preserving all assertions and deadlines. Attribute on the batch and main before any predicate or product fix. No flake, pre-existing cause or waiver is claimed. Evidence: /tmp/batch25-main-9le0wyc0/NATIVE-FULL-R1.log and durable batch25-full-r1-failed-r44s6h8t. Rollout, transport, owner preferences and the installed App stay untouched."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Batch 25 R1 retained its failed Watermark method and generic XCTest deinit wrapper. Content-free instrumentation then reproduced the same foreign-observer refusal in three interleaved runs on ba9f54bbd and three on delivered main e4e2ff52d: every rejected SwiftUI SheetHostingView and its walked owner belonged to the same bounded four-window fixture tree. All six native exits remain 1; bootstrap methods passed, no skips, source unchanged. R1 itself did not record window identity, so none is backfilled. Additive actual-observer receiving then ran three methods: owned-child case failed semantically, truly outside-fixture refusal and bootstrap passed. Only after that RED, change one predicate to use fresh throwing bounded fixture membership before refusing a cross-window node. Matching three controls passed and the outside window stayed refused. Complete class plus bootstrap then passed four methods with one existing named optional render-output skip; the original exact action journal and cleanup assertions passed. No original assertion, 2-second observer budget, 32-window ownership cap, product file or owner data changed. Diagnostics remain content-free. Evidence: /tmp/batch25-main-9le0wyc0/WATERMARK-ATTRIBUTION.md; durable batch25-watermark-six-attribution-1b56t8mf; receiving _jhs6rig, matching ukhjy6ps and final y2p4tdyu runtimes. Full final-batch, Release and delivery remain pending."
+    at = "2026-11-15T10:21:30.599048Z"
+
+[[mission]]
+  id = "m-2d7d0694"
+  title = "Close option-row fixture windows after each test"
+  status = "done"
+  note = "Batch 25 final full run rejected a foreign ChatMessageRow hosting view during Watermark interaction. Isolated Watermark passed; the same-process ChatOptionChoices then Watermark control reproduced the exact foreign-view refusal. ChatOptionChoices has retained its visible row windows without teardown since bc83802e6 on November 11, byte-identical on base and candidate. Close and release only fixture-owned windows and assert none survive. Preserve the foreign observer guard, original test bodies and assertions. Evidence: ROW-LEAK-DISCRIMINATION.json in /tmp/batch25-main-9le0wyc0; focused cleanup verification and reduced gates remain pending."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Convicted by same-process controls on unchanged d959 source: Watermark alone passed four methods with one existing optional skip; prefixing all five ChatOptionChoices methods made only Watermark interaction fail, with a foreign ChatMessageRow.frame host. The fixture has been unchanged since November 11 bc83802e6. Track only its created windows and weak hosts, clear renderProbe first, detach/order out/close/release them, and assert no owned survivors after the bounded ordinary drain. Matching ordered pair passed nine methods with the same optional skip; Choices alone passed six including bootstrap; Watermark alone passed four with the same skip. Deliberately omitting the single cleanup call then failed exactly the owned-window and owned-host survivor assertions in the one rendering method. Restore exact passing test SHA e31b5cb7f33ae91b26669340ac2a52d9ce4d9af9180156c74a1713f17d0e906c before commit. Original five bodies/assertions, product code, Watermark foreign guard and time budgets unchanged. Raw full run remains 7877 ordinary methods, 199 skips, one failure; coordinator explicitly accepts reduced follow-up gates instead of a third full run. Expanded preflight, Release and delivery still pending. Evidence: /tmp/batch25-main-9le0wyc0/ROW-CLEANUP-QUALIFIED.json."
+    at = "2026-11-15T11:27:37.756354Z"
+
+[[mission]]
+  id = "m-5c98e75c"
+  title = "Fail the leaking test when a fixture leaves a window open"
+  status = "next"
+  note = "Coordinator request after Batch 25: a suite-level window lifetime guard should attribute retained test windows to their creating test, rather than a later mounted observer. Establish bounded ownership, healthy cleanup and deliberate-survivor controls before implementation; no global close-all cleanup or owner window action. The specific ChatOptionChoices fixture leak is corrected separately; this Mission is the generalized guard, not yet implemented."
+  issue = 0

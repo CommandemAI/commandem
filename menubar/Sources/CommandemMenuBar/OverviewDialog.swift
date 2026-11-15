@@ -72,7 +72,7 @@ struct OverviewView: View {
                         Image(systemName: "sparkles")
                             .font(.system(size: 40)).foregroundStyle(.tint)
                             .accessibilityHidden(true)
-                        Text("Welcome to Commandem").font(.title2).bold()
+                        CommandemWordmark(prefix: "Welcome to ").font(.title2.weight(.bold))
                         Text("Register your projects to see status, chat, and dispatch work across all of them.")
                             .font(.callout).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)

@@ -1260,6 +1260,12 @@ struct RoadmapView: View {
 #if DEBUG
     // Only the existing hermetic preview route may use these private inputs.
     var localCommentThreadFixture: LocalCommentThreadFixtureDependencies? = nil
+    // Finite hermetic project-pane inputs; never consulted by live callers.
+    var previewProjectRoadmapErrors: [String: String]? = nil
+    var previewProjectPlanErrors: [String: String]? = nil
+    var previewProjectDetailsClosed = false
+    var previewMissionsFrames: (([String: MissionsPaneFrameObservation]) -> Void)? = nil
+    var previewProjectGateEntries: [String: CommandemGate.Entry]? = nil
 #endif
     // Preview-only: a fixed News-tab badge count, bypassing the live CLI
     // refresh (refreshNewsBadge) so a snapshot is deterministic. nil (the
@@ -2006,7 +2012,7 @@ struct RoadmapView: View {
     /// `body_`'s ScrollView, which is the one thing that must NOT happen
     /// (see `newsPage`'s own doc comment).
     @ViewBuilder private var summaryAndTabBar: some View {
-        if let loadError {
+        if let loadError, !(selectedTab == .missions && missionView == .list) {
             Label(loadError, systemImage: "exclamationmark.triangle")
                 .font(.caption)
                 .foregroundStyle(.orange)
@@ -2061,6 +2067,7 @@ struct RoadmapView: View {
                     model: model, previewCards: preview == nil ? nil : Self.boardCards(project: project, missions: missions),
                     previewTasks: preview == nil ? nil : Self.boardTasks(project: project, missions: missions),
                     projectScope: project,
+                    projectReadError: loadError,
                     projectAtRisk: Self.memoPulse(missions: missions, campaigns: campaigns).atRisk,
                     projectExtras: { card in projectExtras(card) },
                     reloadToken: dataGen,
@@ -2070,7 +2077,14 @@ struct RoadmapView: View {
                         selectedOpen = id.flatMap { Self.missionIndex(boardID: $0, project: project, missions: missions) }
                     })
 #if DEBUG
-        if preview != nil { board.localCommentThreadFixture = localCommentThreadFixture }
+        if preview != nil {
+            board.localCommentThreadFixture = localCommentThreadFixture
+            board.previewRoadmapSourceErrors = previewProjectRoadmapErrors
+            board.previewSourceErrors = previewProjectPlanErrors
+            board.previewNoSelection = previewProjectDetailsClosed
+            board.previewGateEntries = previewProjectGateEntries
+            board.previewMissionsFrames = previewMissionsFrames
+        }
 #endif
         return board
     }

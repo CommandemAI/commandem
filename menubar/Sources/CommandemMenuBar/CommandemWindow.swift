@@ -3845,7 +3845,7 @@ struct CommandemWindowView: View {
             // sidebar placement is visible, and it keeps the notice out of the
             // content area.
             .safeAreaInset(edge: .top, spacing: 0) {
-                UpdateBanner(model: model) { showChangelog = true }
+                UpdateBanner(model: model, compact: sidebarCollapsed) { showChangelog = true }
             }
             .sheet(isPresented: $showQuickOpen) {
                 if let sel = selection,

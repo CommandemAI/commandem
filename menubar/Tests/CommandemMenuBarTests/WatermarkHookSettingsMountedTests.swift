@@ -191,7 +191,38 @@ final class WatermarkHookSettingsMountedTests: XCTestCase {
                 guard seen.count <= 4096 else {
                     throw Invalid(message: "INSTRUMENT_INVALID: AX node cap")
                 }
-                if let view = node as? NSView, let window = view.window, window !== owner {
+                if let view = node as? NSView, let window = view.window, window !== owner,
+                   !(try ownedWindows(fixture)).contains(where: { $0 === window }) {
+                    // Content-free witness only. The original refusal and all
+                    // observer bounds stay unchanged; no foreign AX/text read.
+                    let fixtureWindows = try? ownedWindows(fixture)
+                    func identity(_ value: NSWindow) -> String { String(describing: ObjectIdentifier(value)) }
+                    let nodeInFixture: Any
+                    let ownerInFixture: Any
+                    if let fixtureWindows {
+                        nodeInFixture = fixtureWindows.contains { $0 === window }
+                        ownerInFixture = fixtureWindows.contains { $0 === owner }
+                    } else {
+                        nodeInFixture = NSNull(); ownerInFixture = NSNull()
+                    }
+                    let witness: [String: Any] = [
+                        "phase": "nodes.walk.window-ownership-guard",
+                        "node_class": NSStringFromClass(type(of: view)),
+                        "walked_owner_id": identity(owner),
+                        "node_window_id": identity(window),
+                        "fixture_root_id": identity(fixture),
+                        "fixture_inventory_status": fixtureWindows == nil ? "unavailable" : "bounded",
+                        "fixture_owned_window_ids": fixtureWindows?.map(identity) ?? [],
+                        "node_window_in_fixture": nodeInFixture,
+                        "walked_owner_in_fixture": ownerInFixture,
+                    ]
+                    if let data = try? JSONSerialization.data(withJSONObject: witness, options: [.sortedKeys]) {
+                        var line = Data("WATERMARK_OBSERVER_OWNERSHIP ".utf8)
+                        line.append(data); line.append(0x0a)
+                        FileHandle.standardError.write(line)
+                    } else {
+                        FileHandle.standardError.write(Data("WATERMARK_OBSERVER_OWNERSHIP_INVALID: serialization failed\n".utf8))
+                    }
                     throw Invalid(message: "INSTRUMENT_INVALID: foreign observer view")
                 }
                 result.append(node)
@@ -341,6 +372,74 @@ final class WatermarkHookSettingsMountedTests: XCTestCase {
             try await Task.sleep(nanoseconds: 5_000_000)
         } while Date() < deadline
         throw Invalid(message: "INSTRUMENT_INVALID: bounded wait expired: " + description)
+    }
+
+    /// Synthetic AX edges exercise the ACTUAL bounded observer. The source
+    /// windows remain private, offscreen and unable to become key/main.
+    private final class OwnershipChildrenView: NSView {
+        var controlledChildren: [Any] = []
+        override func accessibilityChildren() -> [Any]? { controlledChildren }
+    }
+    private func ownershipWindow(_ view: NSView) throws -> NSWindow {
+        _ = NSApplication.shared
+        view.frame = NSRect(x: 0, y: 0, width: 240, height: 140)
+        let window = OwnedOffscreenWindow(contentRect: NSRect(x: -12000, y: -12000, width: 240, height: 140),
+            styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.initialFirstResponder = nil
+        do {
+            window.contentView = view
+            try requireOwnedPosture(window)
+            window.setIsVisible(true)
+            try requireOwnedPosture(window)
+            window.makeFirstResponder(nil)
+            return window
+        } catch { close(window); throw error }
+    }
+    func testActualObserverTraversesAChildWindowOwnedByTheFixture() throws {
+        try refuseLiveModes()
+        let rootView = OwnershipChildrenView(frame: .zero)
+        let childView = NSView(frame: .zero)
+        let root = try ownershipWindow(rootView)
+        let child: NSWindow
+        do { child = try ownershipWindow(childView) }
+        catch { close(root); throw error }
+        defer {
+            rootView.controlledChildren = []
+            root.removeChildWindow(child)
+            close(child); close(root)
+        }
+        root.addChildWindow(child, ordered: .above)
+        mountedRoot = root
+        try requireMountedPosture()
+        XCTAssertTrue(try ownedWindows(root).contains { $0 === child }, "the positive edge must target an actual owned child window")
+        rootView.controlledChildren = [childView]
+        let observed = try nodes(rootView)
+        XCTAssertTrue(observed.contains { $0 === childView }, "the actual observer must traverse the owned child view")
+        try requireMountedPosture()
+    }
+    func testActualObserverStillRefusesAWindowOutsideTheFixture() throws {
+        try refuseLiveModes()
+        let rootView = OwnershipChildrenView(frame: .zero)
+        let outsideView = NSView(frame: .zero)
+        let root = try ownershipWindow(rootView)
+        let outside: NSWindow
+        do { outside = try ownershipWindow(outsideView) }
+        catch { close(root); throw error }
+        defer {
+            rootView.controlledChildren = []
+            close(outside); close(root)
+        }
+        mountedRoot = root
+        try requireMountedPosture()
+        try requireOwnedPosture(outside)
+        XCTAssertFalse(try ownedWindows(root).contains { $0 === outside }, "the negative target must not belong to the fixture tree")
+        rootView.controlledChildren = [outsideView]
+        XCTAssertThrowsError(try nodes(rootView)) { error in
+            XCTAssertEqual((error as? Invalid)?.message, "INSTRUMENT_INVALID: foreign observer view")
+        }
+        try requireMountedPosture()
+        try requireOwnedPosture(outside)
     }
 
     func testActualSheetUnboundControlsAndCleanCancelConfirm() async throws {

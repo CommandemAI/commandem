@@ -1,0 +1,83 @@
+#if DEBUG
+import AppKit
+import Darwin
+import XCTest
+@testable import CommandemMenuBar
+
+/// Finite owned component renderer. No installed App, provider, real state or screen capture.
+final class MissionsPaneSnapshotReceivingTests: XCTestCase {
+    func testOwnedMissionsPaneRendererProducesExactly12PNGsAndCloses() throws {
+        let explicitOutput = ProcessInfo.processInfo.environment["COMMANDEM_MISSIONS_COMPONENT_DIR"]
+        let out: URL
+        if let raw = explicitOutput {
+            guard raw.hasPrefix("/tmp/") || raw.hasPrefix("/private/tmp/") else {
+                return XCTFail("INSTRUMENT_INVALID: explicit output is not private temporary component root")
+            }
+            out = URL(fileURLWithPath: raw, isDirectory: true)
+        } else {
+            out = FileManager.default.temporaryDirectory.appendingPathComponent(
+                "missions-pane-native-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: out, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700])
+        }
+        defer {
+            if explicitOutput == nil { try? FileManager.default.removeItem(at: out) }
+        }
+        let raw = out.path
+        let attributes = try FileManager.default.attributesOfItem(atPath: raw)
+        XCTAssertEqual(attributes[.type] as? FileAttributeType, .typeDirectory)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+        XCTAssertEqual((attributes[.ownerAccountID] as? NSNumber)?.uint32Value, getuid())
+        guard attributes[.type] as? FileAttributeType == .typeDirectory,
+              (attributes[.posixPermissions] as? NSNumber)?.intValue == 0o700,
+              (attributes[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+              try FileManager.default.contentsOfDirectory(atPath: raw).isEmpty else {
+            return XCTFail("INSTRUMENT_INVALID: output must be owned private empty directory")
+        }
+        var package = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        while package.path != "/", !FileManager.default.fileExists(atPath: package.appendingPathComponent("Package.swift").path) {
+            package.deleteLastPathComponent()
+        }
+        let executable = package.appendingPathComponent(".build/debug/CommandemMenuBar")
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            return XCTFail("INSTRUMENT_INVALID: current SwiftPM debug renderer missing")
+        }
+        var env = ProcessInfo.processInfo.environment
+        env["POLARIS_SNAPSHOT"] = raw
+        env["COMMANDEM_SNAPSHOT_ONLY"] = "missions-pane"
+        env["COMMANDEM_SNAPSHOT_SCALE"] = "2"
+        let result = try SnapshotChildLifetime.run(executable: executable, environment: env,
+            repository: package.deletingLastPathComponent(),
+            receiptURL: out.appendingPathComponent("renderer-lifetime.json"))
+        XCTAssertTrue(result.receipt.renderer_reaped)
+        XCTAssertTrue(result.receipt.guardian_reaped)
+        XCTAssertTrue(result.receipt.owned_group_absent)
+        XCTAssertEqual(result.receipt.cleanup_status, "closed")
+        XCTAssertEqual(result.receipt.outcome, "child_exit")
+        XCTAssertEqual(result.watchdogStatus, 0)
+        XCTAssertEqual(result.receipt.renderer_returncode, 0)
+        guard result.receipt.renderer_reaped, result.receipt.guardian_reaped,
+              result.receipt.owned_group_absent, result.receipt.cleanup_status == "closed",
+              result.receipt.outcome == "child_exit", result.watchdogStatus == 0,
+              result.receipt.renderer_returncode == 0 else { return }
+        let files = try FileManager.default.contentsOfDirectory(atPath: raw)
+        let pngs = files.filter { $0.hasSuffix(".png") }.sorted()
+        XCTAssertEqual(pngs, MissionsPaneSnapshotCatalog.names.sorted())
+        XCTAssertEqual(Set(files), Set(MissionsPaneSnapshotCatalog.names + ["renderer-lifetime.json"]))
+        for name in MissionsPaneSnapshotCatalog.names {
+            let file = out.appendingPathComponent(name)
+            let attrs = try FileManager.default.attributesOfItem(atPath: file.path)
+            let size = try XCTUnwrap(attrs[.size] as? NSNumber).intValue
+            guard size > 5000, size <= 50_000_000 else { return XCTFail("INSTRUMENT_INVALID: missing/blank/oversized component PNG \(name), bytes=\(size)") }
+            let image = try XCTUnwrap(NSBitmapImageRep(data: Data(contentsOf: file)))
+            XCTAssertGreaterThan(image.pixelsWide, 0)
+            XCTAssertGreaterThan(image.pixelsHigh, 0)
+            let nominalWidth = try XCTUnwrap(Int(name.split(separator: "-")[2]))
+            XCTAssertTrue([700, 860, 1100].contains(nominalWidth))
+            XCTAssertEqual(image.pixelsWide, nominalWidth * 2)
+            XCTAssertEqual(image.pixelsHigh, 1400)
+            print("MISSIONS_PANE_PNG name=\(name) pixels=\(image.pixelsWide)x\(image.pixelsHigh) bytes=\(size) component_only=true")
+        }
+    }
+}
+#endif

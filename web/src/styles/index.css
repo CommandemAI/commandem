@@ -129,6 +129,9 @@ button { font: inherit; color: inherit; }
 .header-settings { background: none; border: none; color: var(--cmd-fg-dim); cursor: pointer; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; }
 .header-settings-active { color: var(--cmd-accent); }
 .app-header .brand { background: none; border: none; font-size: 1.25rem; font-weight: 700; cursor: pointer; }
+/* One typographic wordmark; these are existing theme text/accent tokens. */
+.brand-wordmark { color: var(--cmd-fg); white-space: nowrap; font: inherit; }
+.wordmark-suffix { color: var(--cmd-accent); }
 .app-body { flex: 1; display: flex; min-height: 0; }
 .app-main { flex: 1; min-width: 0; padding-bottom: 72px; overflow-y: auto; }
 .app-shell-wide .app-main { padding-bottom: 16px; }

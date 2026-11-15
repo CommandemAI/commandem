@@ -2279,6 +2279,23 @@ enum Snapshot {
     }
 
     static func renderAll(into dir: String) {
+#if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "missions-pane" {
+            renderMissionsPaneSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "wordmark" {
+            renderWordmarkSamples(into: dir)
+            return
+        }
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "question-callout" {
+            renderUserQuestionCallouts(into: dir)
+            return
+        }
+        renderUserQuestionCallouts(into: dir)
+        renderWordmarkSamples(into: dir)
+        renderMissionsPaneSamples(into: dir)
+#endif
         renderBadgeIconSamples(into: dir)
 #if DEBUG
         renderNativeStatusSamples(into: dir)

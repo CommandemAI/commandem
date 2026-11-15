@@ -395,7 +395,7 @@ struct HomeHeaderLine: View {
                 .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
                 .help(bearMood(model).label)
                 .accessibilityHidden(true)
-            Text("Commandem").font(.headline)
+            CommandemWordmark().font(.headline)
             // "working" = exactly what the Working now card lists: running runs
             // plus chats that are replying or awaiting an approval.
             Text("\(model.projects.count) repos · \(runningRuns + (workingChatsOverride ?? HomeWorkingNowCard.workingChats().count)) working")
