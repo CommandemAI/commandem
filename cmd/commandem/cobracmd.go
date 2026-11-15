@@ -654,6 +654,10 @@ func subcommands() []*cobra.Command {
 			}, cmdAsk)),
 		withProjectCompletion(leafCobra("approve", "Execute the plan a prior `ask` stored, runner-awaiting runs, or a Managed Agents tool confirmation.",
 			func(fs *pflag.FlagSet) {
+				fs.Bool("discard", false, "Dismiss a stored project plan without executing it. --json previews the exact revision without writing.")
+				fs.String("expect-plan", "", "Require the exact stored plan revision from the read-only --discard --json preview when approving or dismissing.")
+				fs.Bool("yes", false, "With --discard: confirm dismissal of the expected plan revision without prompting.")
+				fs.Bool("json", false, "With --discard: preview the stored plan and revision without changing state.")
 				fs.Bool("all", false, "Execute every awaiting-approval AgentRun.")
 				fs.String("run", "", "Execute exactly this AgentRun id, or answer a Managed Agents run id (<surface>:<session-id>) parked at a tool confirmation.")
 				fs.String("context", "", "For an awaiting context review: task_only | reviewed_matrix | cancel.")

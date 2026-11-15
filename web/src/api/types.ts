@@ -85,6 +85,7 @@ export type RunRow = RawRunRow & {
     | "executing"
     | "waiting_quota"
     | "executed"
+    | "dismissed"
     | "running"
     | "done"
     | "failed"

@@ -173,6 +173,8 @@ type NearLimitWindowSnapshot struct {
 }
 
 type AgentRun struct {
+	// PlanExecution is observed project-form approval evidence, absent on older runs.
+	PlanExecution *PlanExecutionRecord `json:"plan_execution,omitempty"`
 	// OriginSignal identifies the health signal this work was staged to fix.
 	OriginSignal string `json:"origin_signal,omitempty"`
 	Agent        string `json:"agent,omitempty"`

@@ -15,24 +15,41 @@ struct AgentPlanCard: View, Equatable {
     let runID: String
     let task: String
     let commandemPath: String?
+    let project: String?
+    let onReadable: ((Bool, String?) -> Void)?
+    let onDiscarded: (() -> Void)?
 
     @State private var plan: String? = nil
     @State private var loadFailed = false
     @State private var expanded = false
+    @State private var revision: String?
+    @State private var validatedReadable: Bool
+    @State private var loadedIdentity: String
+    @State private var confirmDiscard = false
+    @State private var discarding = false
+    @State private var discardOutcome: String?
 
     /// initialPlan seeds the card without a CLI round trip (snapshot
     /// fixtures); nil fetches the run's plan on appear.
     init(runID: String, task: String, commandemPath: String?,
-         initialPlan: String? = nil, expanded: Bool = false) {
+         initialPlan: String? = nil, expanded: Bool = false, initialRevision: String? = nil,
+         project: String? = nil, onReadable: ((Bool, String?) -> Void)? = nil,
+         onDiscarded: (() -> Void)? = nil) {
         self.runID = runID
         self.task = task
         self.commandemPath = commandemPath
+        self.project = project
+        self.onReadable = onReadable
+        self.onDiscarded = onDiscarded
         _plan = State(initialValue: initialPlan)
         _expanded = State(initialValue: expanded)
+        _revision = State(initialValue: initialRevision)
+        _validatedReadable = State(initialValue: initialPlan?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+        _loadedIdentity = State(initialValue: Self.identity(runID, project, task, commandemPath))
     }
 
     static func == (a: Self, b: Self) -> Bool {
-        a.runID == b.runID && a.task == b.task && a.commandemPath == b.commandemPath
+        a.runID == b.runID && a.task == b.task && a.commandemPath == b.commandemPath && a.project == b.project
     }
 
     /// Longest title shown; the full task is one click away in the tooltip.
@@ -95,14 +112,25 @@ struct AgentPlanCard: View, Equatable {
                 .lineLimit(2)
                 .help(task)
             planBody
+            if runID.isEmpty, project != nil, revision != nil {
+                Button("Discard plan", role: .destructive) { confirmDiscard = true }
+                    .disabled(discarding || discardOutcome == "Discarded. Nothing executed; the request and plan are kept.")
+            }
+            if let discardOutcome {
+                Text(String(discardOutcome.prefix(500))).font(.caption).textSelection(.enabled)
+            }
         }
-        .task(id: runID) { await load() }
+        .task(id: Self.identity(runID, project, task, commandemPath)) { await load() }
+        .alert("Discard the stored plan for \(project ?? "this project")?", isPresented: $confirmDiscard) {
+            Button("Cancel", role: .cancel) {}
+            Button("Discard plan", role: .destructive) { Task { await discard() } }
+        } message: {
+            Text("The request and plan are kept. Nothing executes.")
+        }
     }
 
     @ViewBuilder private var planBody: some View {
-        if runID.isEmpty {
-            EmptyView()
-        } else if let plan, !plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let plan, !plan.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             if expanded {
                 // Inline in the Actions pane's own scroller, bounded by the
                 // display cap -- NOT a nested ScrollView with .frame(maxHeight:),
@@ -116,14 +144,14 @@ struct AgentPlanCard: View, Equatable {
             } else {
                 // Rendered as markdown like the expanded view (raw `#`/`##`
                 // and backticks read as noise); 8 lines is cheap to lay out.
-                MarkdownText(text: Self.preview(plan: plan).text)
+                MarkdownText(text: Self.preview(plan: Self.display(plan: plan)).text)
                     .linkOpenRouted()
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: Space.sm) {
-                if expanded || Self.preview(plan: plan).truncated {
+                if expanded || Self.preview(plan: plan).truncated || plan.count > Self.displayCap {
                     Button(expanded ? "Collapse plan" : "Show full plan") { expanded.toggle() }
                 }
                 Button("Copy plan") {
@@ -134,7 +162,7 @@ struct AgentPlanCard: View, Equatable {
             .buttonStyle(.link)
             .font(.caption)
         } else if loadFailed {
-            Text("Couldn't load this run's plan. `commandem queue --run \(runID)` shows it.")
+            Text("Could not load a readable stored plan. Approval is unavailable until the plan can be reviewed.")
                 .font(.caption).foregroundStyle(.secondary)
         } else if plan != nil {
             Text("This run recorded no plan text.")
@@ -144,15 +172,70 @@ struct AgentPlanCard: View, Equatable {
         }
     }
 
+    struct StoredPreview: Decodable {
+        let plan: Plan
+        struct Plan: Decodable {
+            let plan: String
+            let revision: String
+            let phase: String
+            let readable: Bool
+        }
+    }
+
+    private static func identity(_ runID: String, _ project: String?, _ task: String, _ path: String?) -> String {
+        [runID, project ?? "", task, path ?? ""].map { "\($0.utf8.count):\($0)" }.joined()
+    }
+
     @MainActor private func load() async {
-        guard !runID.isEmpty, plan == nil else { return }
+        guard !Task.isCancelled else { return }
+        let identity = Self.identity(runID, project, task, commandemPath)
+        if loadedIdentity != identity {
+            plan = nil; revision = nil; validatedReadable = false; discardOutcome = nil
+            loadedIdentity = identity
+        }
+        if plan != nil {
+            onReadable?(validatedReadable, revision)
+            return
+        }
         loadFailed = false
-        let r = await CommandemExec.capture(commandemPath: commandemPath,
-                                            ["queue", "--run", runID, "--json"], timeout: 10)
-        if r.ok, let p = Self.decodePlan(r.output) {
-            plan = p
+        onReadable?(false, nil)
+        if runID.isEmpty {
+            guard let project else { loadFailed = true; return }
+            let r = await CommandemExec.capture(commandemPath: commandemPath,
+                ["approve", "--discard", "--json", project], timeout: 10)
+            guard !Task.isCancelled, loadedIdentity == identity else { return }
+            if r.ok, let data = r.output.data(using: .utf8),
+               let preview = try? JSONDecoder().decode(StoredPreview.self, from: data) {
+                plan = preview.plan.plan
+                revision = preview.plan.revision
+                validatedReadable = preview.plan.readable && AgentPhase(rawValue: preview.plan.phase) == .planned
+                onReadable?(validatedReadable, revision)
+            } else { loadFailed = true }
         } else {
-            loadFailed = true
+            let r = await CommandemExec.capture(commandemPath: commandemPath,
+                ["queue", "--run", runID, "--json"], timeout: 10)
+            guard !Task.isCancelled, loadedIdentity == identity else { return }
+            if r.ok, let p = Self.decodePlan(r.output) {
+                plan = p
+                validatedReadable = !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                onReadable?(validatedReadable, nil)
+            } else { loadFailed = true }
+        }
+    }
+
+    @MainActor private func discard() async {
+        guard let project, let revision, !discarding else { return }
+        discarding = true
+        defer { discarding = false }
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+            ["approve", "--discard", "--yes", "--expect-plan", revision, project])
+        if result.ok {
+            validatedReadable = false; self.revision = nil
+            discardOutcome = "Discarded. Nothing executed; the request and plan are kept."
+            onReadable?(false, nil)
+            onDiscarded?()
+        } else {
+            discardOutcome = "Discard refused: " + String(CommandemModel.approveFailureReason(result.combined).prefix(500))
         }
     }
 }

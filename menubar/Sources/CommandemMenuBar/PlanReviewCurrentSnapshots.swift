@@ -67,7 +67,8 @@ extension Snapshot {
                             Group {
                                 if source == "legacy" {
                                     ActionsPaneView(project: "Harbor", workingDir: "/fixture/harbor",
-                                        agent: agent, model: model, preview: state, previewAgentOpen: true)
+                                        agent: agent, model: model, preview: state, previewAgentOpen: true, previewPlan: plan,
+                                        previewPlanRevision: "sha256:" + String(repeating: "a", count: 64))
                                 } else {
                                     AgentPlanCard(runID: "fixture-stored-plan", task: request,
                                         commandemPath: nil, initialPlan: plan, expanded: true)

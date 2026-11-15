@@ -1840,6 +1840,9 @@ func cmdAsk(cmd *cobra.Command, args []string) int {
 // the dry-run-first gate: nothing executes that wasn't planned and
 // explicitly approved.
 func cmdApprove(cmd *cobra.Command, args []string) int {
+	if handled, code := approveDiscard(cmd, args); handled {
+		return code
+	}
 	policy.PinGlobal()
 	defer policy.UnpinGlobal()
 	allRuns, _ := cmd.Flags().GetBool("all")
@@ -1849,6 +1852,15 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	contextDecision, _ := cmd.Flags().GetString("context")
 	deny, _ := cmd.Flags().GetBool("deny")
 	reason, _ := cmd.Flags().GetString("reason")
+	expectedPlan, _ := cmd.Flags().GetString("expect-plan")
+	if cmd.Flags().Changed("expect-plan") && expectedPlan == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --expect-plan requires a nonempty reviewed revision; nothing executed.")
+		return 2
+	}
+	if expectedPlan != "" && (runID != "" || allRuns || deny || contextDecision != "") {
+		fmt.Fprintln(os.Stderr, "commandem: --expect-plan binds a stored project plan; cannot combine it with a run, all, denial or context decision.")
+		return 2
+	}
 
 	// Managed Agents tool-confirmation path (M3c, design-agent-builder.md
 	// section 5.2 "Approve and kill"): a namespaced run id whose node is a
@@ -1907,10 +1919,6 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
-	if err := checkHealthy(cfg.Name, force); err != nil {
-		fmt.Fprintln(os.Stderr, err.Error())
-		return 1
-	}
 	agentStore, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -1922,9 +1930,28 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	if st.Phase != agents.Planned {
+		if st.Phase == agents.Dismissed {
+			fmt.Fprintln(os.Stderr, "commandem: plan was discarded; nothing to approve.")
+			return 1
+		}
+		if st.Phase == agents.Running || st.Phase == agents.Executed || st.Phase == agents.Executing || st.Phase == agents.Done {
+			fmt.Fprintln(os.Stderr, "commandem: plan already approved; nothing to approve.")
+			return 1
+		}
 		fmt.Fprintf(os.Stderr,
 			"commandem: %s agent task is %q, not 'planned' - nothing to approve.\n",
 			cfg.Name, st.Phase)
+		return 1
+	}
+	if expectedPlan != "" {
+		revision, err := agents.PlanDiscardRevision(st)
+		if err != nil || revision != expectedPlan {
+			fmt.Fprintln(os.Stderr, "commandem: plan revision changed; reload the stored plan before approving.")
+			return 1
+		}
+	}
+	if err := checkHealthy(cfg.Name, force); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
 	}
 	// Audit H3: this path ran any adapter unattended with no admission, so
@@ -1934,9 +1961,26 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
-	fmt.Printf("commandem: executing approved plan for %s (write permission)...\n", cfg.Name)
-	st.Phase = agents.Running
-	_ = agentStore.Set(st)
+	callerContext, callerCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	callerStarted := agents.ProcLstartCtx(callerContext, os.Getpid())
+	callerCancel()
+	if callerStarted == "" {
+		fmt.Fprintln(os.Stderr, "commandem: approval caller identity is unavailable; nothing executed.")
+		return 1
+	}
+	now := time.Now().UTC()
+	run := &agents.AgentRun{RunID: agents.NewRunID(), Project: cfg.Name,
+		Agent: st.Agent, Task: st.Task, Plan: st.Plan, Model: st.Model, Effort: st.Effort,
+		Phase: agents.Executing, EnqueuedAt: now, StartedAt: now, PID: os.Getpid(), ProcStarted: callerStarted,
+		PlanExecution: &agents.PlanExecutionRecord{BranchDisposition: agents.PlanBranchUnknown}}
+	if st.Agent == "" || st.Agent == "claude" {
+		run.Mode = "acceptEdits"
+	}
+	st, err = claimStoredPlanExecution(agentStore, st, run, expectedPlan)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: approval claim refused; nothing executed: %v\n", err)
+		return 1
+	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	// Same two fixes as the runner path (executeRun): run in an isolated
@@ -1949,12 +1993,21 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 		if werr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: isolated worktree: %v (retry with --in-place)\n", werr)
 			st.Phase = agents.Planned
-			_ = agentStore.Set(st)
-			return 1
+			st.RunID = ""
+			if err := agentStore.Set(st); err != nil {
+				werr = errors.Join(werr, err)
+			}
+			return finishStoredPlanExecution(agentStore, nil, run, fmt.Errorf("isolated worktree: %w", werr))
 		}
 		wt, runDir = w, w.Dir
+		run.WorktreeBranch, run.WorktreePath = w.Branch, w.Dir
+		if err := agentStore.PutRun(run); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: worktree kept at %s on branch %s; its run record could not be updated, so nothing executed: %v\n", w.Dir, w.Branch, err)
+			return finishStoredPlanExecution(agentStore, st, run, fmt.Errorf("record worktree before execution: %w", err))
+		}
 		fmt.Printf("commandem: executing in isolated worktree %s (branch %s)\n", w.Dir, w.Branch)
 	}
+	fmt.Printf("commandem: executing approved plan for %s (write permission)...\n", cfg.Name)
 	execTask := approvedPlanTask(st.Task, agents.ResolveStoredPlan(st.Plan, os.ReadFile))
 	var out string
 	var runErr error
@@ -1966,28 +2019,33 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 			out, _, _, runErr = agents.UnattendedTurn(ctx, adapter, cfg.Name, runDir, st.Model, st.Effort, execTask, "")
 		}
 	}
+	noChangesObserved := false
+	captureConfirmed := false
 	if wt != nil {
 		msg := "commandem approve: " + shorten(st.Task, 50)
 		if runErr != nil {
 			// The agent failed: keep whatever it left, quietly. A failed run never
 			// prints "no changes" or discards the worktree.
-			_ = captureForRun(wt, msg)
+			if captureErr := captureForRun(wt, msg); captureErr != nil {
+				runErr = errors.Join(runErr, fmt.Errorf("capture remains unconfirmed; work kept at %s: %w", wt.Dir, captureErr))
+			} else {
+				captureConfirmed = true
+			}
 		} else if ierr := captureForRun(wt, msg); ierr != nil {
 			runErr = fmt.Errorf("run failed, its work was kept in %s for inspection and nothing was merged: %w", wt.Dir, ierr)
 		} else {
+			captureConfirmed = true
+			if committed, err := wt.HasCommits(); err == nil {
+				noChangesObserved = !committed
+			}
 			presentWorktree(wt, msg)
 		}
 	}
-	if runErr != nil {
-		st.Phase = agents.Failed
-		st.Err = runErr.Error()
-		_ = agentStore.Set(st)
-		fmt.Fprintf(os.Stderr, "commandem: execute failed: %v\n", runErr)
-		return 1
+	run.PlanExecution.BranchDisposition = observeStoredPlanBranch(ctx, wt, captureConfirmed, noChangesObserved)
+	code = finishStoredPlanExecution(agentStore, st, run, runErr)
+	if code != 0 {
+		return code
 	}
-	st.Phase = agents.Executed
-	st.Err = ""
-	_ = agentStore.Set(st)
 	fmt.Printf("\n--- agent output (%s) ---\n%s\n", cfg.Name, out)
 	return 0
 }

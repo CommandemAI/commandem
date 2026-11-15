@@ -28140,7 +28140,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-5fc5937f"
   title = "Make stored plan approval outcomes and dismissal explicit"
   status = "now"
-  note = "Owner approved Quantem yet the card returned, and four read-only questions unnecessarily produced approval cards; Pathem executed. First convict the approval path using private support and fake provider fixtures, inspect Pathem result read-only and render current card before treatment. Preserve named failures visibly, add explicit prompted owner discard with agent/plugin refusal, and keep runs/receipts. Coordinator design adds recorded requester/origin, Request, policy-derived execution facts, capped document markdown, edit-to-draft and persistent decision outcome. No owner plan cleared or approval run by this unit."
+  note = "Immediate fix qualified privately: 18 focused CLI methods and 18 subcases; strict store 13 methods and 34 subcases under race; two actual CLI e2e methods composed after an exact outer-guard fixture correction. Native 160 methods passed, then 53 delta methods passed after stderr diagnosis repair; eight owned component PNGs in light/dark at 700/1100 inspected. Deterministic stale approval/discard, missing-store resurrection, body-paint, both optimistic-row removals, late-record diagnostic and uncertain-capture conditions were seen RED before treatment. New JSON preview is read-only; --expect-plan binds owner-viewed body, strict locked claim and dismissal retain data. Unknown capture stays unknown; no provider, owner state, full-suite, Release, install or assembled-window claim. Full fact-row/source/edit redesign is a separate next unit. Evidence: /tmp/batch26-plan-approval-_akyabs7 and durable resume note."
   issue = 0
 
   [[mission.comment]]
@@ -28152,5 +28152,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Use shared sidebar count badges and project-first captions"
   status = "next"
   note = "Owner screenshot sidebar-filter-counts-20261115.png: Needs you8 beside caption9 items in8projects, bare numbers and Active0. Confirm exact projection first; segment and caption should lead with the same project count, items secondary, singular/plural and zero caption handled. Reuse existing count capsule and neutral Off ink; quiet or hide zero, maintain one row at258pt. Red-first receivers258/320 and light/dark/Off originals to /tmp/sidebar-filter-counts. No count policy, ordering or raw Inbox badge change. Queued after plan-approval evidence, not started."
+  issue = 0
+
+[[mission]]
+  id = "m-87f14fb9"
+  title = "Fail closed when the shared agent store lock cannot be held"
+  status = "next"
+  note = "Source lead: internal/agents/filelock_unix.go:24-39 invokes callback after open or Lock failure. Store.mutate agents.go:621 uses it for State.Set, PutRun, approval claims and run/chat metadata writes. Two concurrent writers can reload and overwrite agents.json without mutual exclusion, dropping state. For commandem-side gate and store review; new plan dismissal uses a strict lock only. No global helper fix in this unit."
+  issue = 0
+
+[[mission]]
+  id = "m-9cc7af61"
+  title = "Protect a newer request from late legacy approval finalization"
+  status = "next"
+  note = "Source lead only: the project-form approve path finishes with Store.Set of its pre-execution State; a newer request stored during isolated execution may be overwritten. Evidence: independent plan Go review FINALIZATION-LEAD.txt in batch26-plan-go-independent-review-qoj79w7y. Needs deterministic admission/execution barrier control, then compare-and-set finalization authority. Not fixed in the initial discard/claim unit and no change to Execute, policy or transport."
   issue = 0
 # <<< commandem roadmap <<<

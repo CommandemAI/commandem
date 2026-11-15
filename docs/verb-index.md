@@ -51,7 +51,11 @@ commandem stream --interval 1s  # custom polling cadence (250ms floor)
 # Agent / chat / inspection (also back the desktop window's tabs)
 commandem approvals --explain ID --json # recorded local outcome and evidence limits; historical, not a current grant
 commandem ask <pat> "<task>"    # headless agent, --mode plan (dry-run) default
-commandem approve <pat>         # execute the plan a prior `ask` stored
+commandem approve <pat>         # execute the plan a prior `ask` stored; retain an openable run record
+commandem approve --expect-plan REV <pat> # approve only the exact viewed stored plan revision
+commandem approve --discard --json <pat> # read-only stored plan + exact revision preview
+commandem approve --discard <pat> # confirm dismissal without execution; request/plan kept
+commandem approve --discard --yes --expect-plan REV <pat> # confirmed exact-revision dismissal
 commandem commit <pat>          # draft a Conventional Commits message from the
                               #   staged diff (on-device first: apple > local >
                               #   gemini > openai > claude). --commit applies
