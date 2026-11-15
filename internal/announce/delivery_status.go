@@ -127,6 +127,16 @@ func ReadDeliveryStatuses(directory string, receipts []Receipt, now time.Time) (
 	traces := make(map[string]deliveryTrace)
 	for _, entry := range entries {
 		name := entry.Name()
+		// The native serial writer owns this fixed zero-byte private lock.
+		// Validate the held descriptor exactly like a trace leaf, then omit it
+		// from JSON parsing. A name-only exception would admit unsafe objects.
+		if name == ".delivery.lck" {
+			body, safe := readDeliveryFile(root, name, flags)
+			if !safe || len(body) != 0 {
+				return unavailable("unsafe")
+			}
+			continue
+		}
 		// A bounded allowance for the native writer's atomic temporary files.
 		if strings.HasPrefix(name, ".") && strings.HasSuffix(name, ".tmp") {
 			continue
