@@ -27964,7 +27964,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-851a4256"
   title = "Fit Relaunch to update inside the collapsed sidebar rail"
-  status = "now"
+  status = "done"
   note = "Owner screenshot after reboot shows the update control protruding from the 58 pt collapsed rail. Source evidence: the rail mounts the expanded UpdateBanner with its label and padding. Reproduce at runtime and in an owned component render before changing it; retain the expanded 258 pt presentation. The compact control must fit the rail, use the existing guarded relaunch action, and expose the exact tooltip and accessibility label Relaunch to update. No owner App input or preference changes; light and dark component renders only. Batch 25 unit 1, RED then GREEN, one product commit."
   issue = 0
+
+  [[mission.comment]]
+    text = "Privately implemented and qualified for batch 25; not installed yet. Observed native baseline RED in both themes: expanded two-action leaf at 58 pt exposed a 10 x 24 pt relaunch target (one method, ten semantic assertions; no instrument failure). The compact branch now uses one 40 x 32 pt icon action with exact tooltip/VoiceOver label Relaunch to update and the same AppUpdateWatch guarded path. Expanded 258 pt branch and hook-failure branch are unchanged. Focused 4 and adjacent 40 methods passed with 0 skips; eight light/dark update, waiting and no-update component PNGs inspected. These are component renders, not assembled-window proof. Evidence: /tmp/batch25-main-9le0wyc0/RAIL-SEMANTIC-RED.json; /tmp/batch25-update-rail-component-p3au21dl/shots/; independent production review /tmp/batch25-rail-production-review-16c6iurw/REVIEW.json."
+    at = "2026-11-15T01:16:22Z"
 # <<< commandem roadmap <<<
