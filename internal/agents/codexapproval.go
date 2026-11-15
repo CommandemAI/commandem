@@ -859,11 +859,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Request denied by an explicit project/global policy rule."})
 				continue
 			}
-			allowed, grantErr := policy.GrantsAllow(opts.Project, opts.approvalConversation, actions, grantsRestricted(actions))
+			grantMatch, grantErr := sharedGrantsAllow(opts.Project, opts.approvalConversation, actions)
 			if grantErr != nil {
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
-			if allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) {
+			if grantMatch.allowed || (grantMatch.inactiveReason == "" && legacySharedCommandAllowed(opts.WorkingDir, actions)) {
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
@@ -871,11 +871,22 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(actions)})
 				continue
 			}
+			if grantMatch.inactiveReason != "" {
+				if !sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil {
+					if err := reply(msg.ID, "decline"); err != nil {
+						return sid, err
+					}
+					recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: grantMatch.inactiveReason})
+					continue
+				}
+				card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
+			}
 			card.Pattern = sharedPattern(actions)
 			nativeExpansion := p.GrantRoot != "" || p.EnvironmentID != "" ||
 				(len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
 				(len(p.ProposedNetworkPolicyAmendments) > 0 && string(p.ProposedNetworkPolicyAmendments) != "null" && string(p.ProposedNetworkPolicyAmendments) != "[]")
-			if codexGuardedAllows(opts, card.Tool, p.Command, actions, nativeExpansion) {
+			if grantMatch.inactiveReason == "" && codexGuardedAllows(opts, card.Tool, p.Command, actions, nativeExpansion) {
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}

@@ -30,6 +30,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -125,6 +126,9 @@ func cmdPolicy(cmd *cobra.Command, args []string) int {
 				where = "all projects"
 			}
 			fmt.Printf("%s  %s  %s  (%s)\n", g.ID, g.Scope, where, g.Provider)
+			if !agents.SharedGrantReusable(g) {
+				fmt.Println("  Inactive: this saved permission includes a hard-guardrail command. Request a fresh approval or revoke it.")
+			}
 			for _, a := range g.Actions {
 				fmt.Printf("  %s: %s\n", a.Kind, a.Resource)
 			}

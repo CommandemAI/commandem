@@ -123,6 +123,9 @@ type pendingAnswer struct {
 
 // permGate is the proxy-side permission rendezvous.
 type permGate struct {
+	approvalPosture      sharedApprovalPosture
+	approvalPostureBound bool // constructed once, never supplied by a record or hook
+
 	workingDir    string
 	conversation  string
 	sharedPending map[string][]policy.GrantAction
@@ -190,7 +193,16 @@ type permGate struct {
 // newPermGate creates the owner-only socket the hook will dial. project
 // labels the entries this gate publishes to the cross-project approvals
 // registry so the inbox can attribute each prompt.
-func newPermGate(emit func(ChatEvent), project string, incognito bool) (*permGate, error) {
+func newPermGate(emit func(ChatEvent), project string, incognito bool, postures ...sharedApprovalPosture) (*permGate, error) {
+	if len(postures) > 1 {
+		return nil, errors.New("perm gate: multiple approval postures")
+	}
+	posture := sharedApprovalPosture{}
+	postureBound := len(postures) == 1
+	if postureBound {
+		posture = postures[0]
+	}
+
 	dir, err := makePermGateDir()
 	if err != nil {
 		return nil, err
@@ -211,6 +223,7 @@ func newPermGate(emit func(ChatEvent), project string, incognito bool) (*permGat
 	publishPermGateDiagSocket(sock)
 	return &permGate{
 		dir: dir, sock: sock, project: project, ln: ln, emit: emit, incognito: incognito,
+		approvalPosture: posture, approvalPostureBound: postureBound,
 		pending: map[string]chan permDecision{},
 	}, nil
 }
@@ -421,28 +434,40 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		writeDecision(conn, permDecision{Decision: "deny", Reason: repairReason})
 		return
 	}
+	inactiveGrantReason := ""
 	if g.workingDir != "" && sourceErr == nil {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery})) {
 			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
 			return
 		}
-		// Liftable / hard-floor commands match CONVERSATION grants only:
-		// their standing allowances belong to the disclosed policy paths
-		// (see scopedAllowRoute + GrantsAllow's conversationOnly doc).
+		// Elevated commands reuse only eligible conversation grants. A saved
+		// hard-floor record is inactive at every scope; current live consent
+		// and disclosed policy lifts remain separate gate authorities.
 		if repairReason == "" {
-			allowed, err := policy.GrantsAllow(g.project, g.conversation, actions,
-				grantsRestricted(actions))
+			grantMatch, err := sharedGrantsAllow(g.project, g.conversation, actions)
 			if err != nil {
 				writeDecision(conn, permDecision{Decision: "deny", Reason: "Shared permission store unreadable"})
 				return
 			}
-			if allowed {
+			inactiveGrantReason = grantMatch.inactiveReason
+			if grantMatch.allowed {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
 				return
 			}
 		}
+	}
+	if inactiveGrantReason != "" && !sharedGrantCanAsk(g.approvalPostureBound && g.approvalPosture.interactive, g.approvalPosture.unattended) {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+		reason := inactiveGrantReason
+		if !g.approvalPostureBound {
+			reason += " No live-owner approval posture was bound to this gate."
+		} else if g.approvalPosture.unattended {
+			reason += " This run is unattended; a fresh owner approval cannot be requested."
+		}
+		writeDecision(conn, permDecision{Decision: "deny", Reason: reason})
+		return
 	}
 	// FLEET-POLICY ASK TIER first: a command the user marked "ask me first"
 	// ALWAYS prompts -- it preempts every tier's auto-approve. This is the
@@ -461,7 +486,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	_, isElevatedPre := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	_, isFloorPre := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Lock()
-	sessAllowed := sourceErr == nil && repairReason == "" && !isFloorPre && !isElevatedPre &&
+	sessAllowed := sourceErr == nil && repairReason == "" && inactiveGrantReason == "" && !isFloorPre && !isElevatedPre &&
 		sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Unlock()
 	if sessAllowed {
@@ -474,6 +499,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		return
 	}
 	askNote, isPolicyAsk := policyAskMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	if inactiveGrantReason != "" {
+		askNote, isPolicyAsk = inactiveGrantReason, true
+	}
 	if repairReason != "" {
 		askNote, isPolicyAsk = repairReason, true
 	}
@@ -577,7 +605,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 				Project: g.project, Tool: p.ToolName,
 				Preview: bashCommand(p.ToolName, p.ToolInput),
-				Kind:    "override", Decision: "allow"})
+				Kind:    "override", Decision: "allow", Reason: "Live session floor consent; saved permission was not used"})
 			return
 		}
 	}
@@ -605,6 +633,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			// cost a full session. An allow is audited (above); a deny is the
 			// half you actually need when something is mysteriously blocked.
 			reason := floorDenyReason(currentPolicy)
+			if inactiveGrantReason != "" {
+				reason = inactiveGrantReason + "; " + reason
+			}
 			if sourceErr != nil {
 				reason = sourceErr.Error() + "; " + reason
 			}

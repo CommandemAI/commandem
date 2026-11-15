@@ -2077,7 +2077,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			((powerMode || opts.AllowOverride) && opts.Mode == "bypassPermissions")) {
 		if exe, err := os.Executable(); err != nil {
 			return failClosedNoGate(emit, "cannot resolve commandem path")
-		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito); err != nil {
+		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito, sharedApprovalPosture{interactive: opts.InteractiveApproval, unattended: opts.Unattended}); err != nil {
 			return failClosedNoGate(emit, err.Error())
 		} else {
 			gate = g
@@ -2118,7 +2118,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		if exe, err := os.Executable(); err != nil {
 			opts.Autonomy = AutonomyStandard
 			noteGateDemoted(emit, "cannot resolve commandem path")
-		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito); err != nil {
+		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito, sharedApprovalPosture{interactive: opts.InteractiveApproval, unattended: opts.Unattended}); err != nil {
 			opts.Autonomy = AutonomyStandard
 			noteGateDemoted(emit, err.Error())
 		} else {

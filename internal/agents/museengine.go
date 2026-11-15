@@ -699,12 +699,12 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		if len(verdict.actions) > 0 && sharedDenied(opts.WorkingDir, verdict.actions) {
 			return refuse("an explicit project/global policy rule", "deny")
 		}
-		allowed, grantErr := policy.GrantsAllow(opts.Project, opts.approvalConversation, verdict.actions, grantsRestricted(verdict.actions))
+		grantMatch, grantErr := sharedGrantsAllow(opts.Project, opts.approvalConversation, verdict.actions)
 		if grantErr != nil {
 			recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 			return fmt.Errorf("shared permissions: %w", grantErr)
 		}
-		if allowed || legacySharedCommandAllowed(opts.WorkingDir, verdict.actions) {
+		if grantMatch.allowed || (grantMatch.inactiveReason == "" && legacySharedCommandAllowed(opts.WorkingDir, verdict.actions)) {
 			if err := decide(a, true); err != nil {
 				return err
 			}
@@ -712,8 +712,14 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(verdict.actions)})
 			return nil
 		}
-		if !opts.InteractiveApproval || opts.approvalDecisions == nil {
+		if !opts.InteractiveApproval || opts.approvalDecisions == nil || (grantMatch.inactiveReason != "" && !sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended)) {
+			if grantMatch.inactiveReason != "" {
+				return refuse(grantMatch.inactiveReason, "deny")
+			}
 			return refuse("no approval channel is watching this run; ask folds into deny", "deny")
+		}
+		if grantMatch.inactiveReason != "" {
+			card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
 		}
 		card.ConfirmID = approvalID
 		card.Pattern = suggestAllowPattern(card.Tool, verdict.preview)

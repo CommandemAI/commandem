@@ -178,10 +178,19 @@ miss.
   floor override remains disclosed and limited to that live session. Ordinary
   project-bound grants and supported session permissions remain available.
   Recognized shell wrappers and later command segments receive the same
-  restriction as their inner action; any hard-floor candidate wins. Older
-  session-scoped floor permissions can remain in the ordinary store and need
-  the separate stored-record filter. This save-time repair does not rewrite
-  those existing entries.
+  restriction as their inner action; any hard-floor candidate wins. A saved
+  record containing a hard-floor command, including a mixed record, is inactive
+  at every scope and remains listable and revocable. A denial after rejection
+  leaves the grant file and `LastUsedAt` unchanged; reuse of a separate eligible
+  record may still stamp that record. A hard-floor request cannot reuse an
+  ordinary saved prefix either. Where native permissions
+  admit fresh review, an armed, watched gate asks again instead of falling through
+  to automatic allowance; unattended or unbound gates deny with a named reason.
+  Independent live Claude floor consent and eligible elevated Conversation or
+  ordinary grants retain their existing behavior. The inactive label is text
+  only; existing grant JSON is unchanged. Recognition is best effort and the
+  sandbox remains the execution boundary. Already-open chat proxies keep their
+  launch-time binary until the chat process restarts; this does not relaunch them.
   Persistent floor approvals await a separate owner-authoritative transaction;
   this gate never starts a detached policy writer or changes global floor mode
   to make a save succeed. An accepted ordinary grant save is joined before the
