@@ -26,7 +26,6 @@ final class ScreenNameGuardTests: XCTestCase {
     static let allowed: [(file: String, literal: String, reason: String)] = [
         ("ProjectTabBar.swift", "Monitor", "historical: retiredTitles saved-order migration keys; stays until the migration is rewritten in B5"),
         ("ProjectNavStrip.swift", "Monitor", "pending: project bar section title, becomes Bridge in B5"),
-        ("ProjectOverviewModel.swift", "Monitor", "pending: overview link destination label, becomes Bridge in B5"),
         ("MonitorDialog.swift", "Runs", "pending: Monitor scope button, becomes Run signals in B3"),
         ("UsageTokens.swift", "Runs", "pending: Usage tile label, gains its window in B3"),
         ("FleetArea.swift", "Swarms", "wire: FleetAreaTab raw value (selection identifier); display goes through .title"),
