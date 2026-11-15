@@ -30,6 +30,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -200,20 +201,54 @@ func grantActionCovers(saved, want GrantAction) bool {
 	return !strings.ContainsAny(rest, "|&;<>`\n") && !strings.Contains(rest, "$(")
 }
 
+// GrantMatchResult is in-process matching metadata, not stored or wire state.
+// IgnoredMatchingRecord is set only for a scope-eligible record whose action
+// covers a requested action but is rejected by the supplied eligibility test.
+// A successful match suppresses it: other inactive candidates do not add noise.
+type GrantMatchResult struct {
+	Allowed               bool
+	IgnoredMatchingRecord bool
+}
+
+// errGrantMatchLost aborts mutateGrants before serialization when a match
+// observed before the lock is no longer eligible in the current document.
+var errGrantMatchLost = errors.New("permission grant no longer matches under lock")
+
+// GrantsAllow retains the original generic API. Runtime engine consumers use
+// their common filtered wrapper to apply current guardrail eligibility to both
+// stored records and requested actions.
 func GrantsAllow(project, conversation string, actions []GrantAction, conversationOnly bool) (bool, error) {
+	result, err := GrantsAllowFiltered(project, conversation, actions, conversationOnly, nil)
+	return result.Allowed, err
+}
+
+// GrantsAllowFiltered matches with an optional pure eligibility predicate over
+// the actual stored record. eligible must not mutate the record, perform IO or
+// acquire locks: it runs both before and inside the existing grant-store lock.
+// No matching record is removed or touched when eligibility rejects it.
+func GrantsAllowFiltered(project, conversation string, actions []GrantAction, conversationOnly bool, eligible func(Grant) bool) (GrantMatchResult, error) {
+	return grantsAllowFiltered(project, conversation, actions, conversationOnly, eligible, nil)
+}
+
+// grantsAllowFiltered shares the public transaction implementation. The optional
+// observation callback runs outside eligibility and before lock acquisition;
+// public callers always pass nil. It carries no document or authority.
+func grantsAllowFiltered(project, conversation string, actions []GrantAction, conversationOnly bool, eligible func(Grant) bool, afterInitialMatch func()) (GrantMatchResult, error) {
 	if len(actions) == 0 {
-		return false, nil
+		return GrantMatchResult{}, nil
 	}
 	d, err := ReadGrants()
 	if err != nil {
-		return false, err
+		return GrantMatchResult{}, err
 	}
-	match := func(d *GrantDoc) ([]int, bool) {
+	match := func(d *GrantDoc) ([]int, bool, bool) {
 		matches := []int{}
+		ignored := false
+		allMatched := true
 		for _, a := range actions {
 			found := -1
 			for i, g := range d.Grants {
-				if conversationOnly && g.Scope != "session" {
+				if g.Scope != "global" && g.Scope != "project" && g.Scope != "session" {
 					continue
 				}
 				if g.Scope != "global" && g.Project != strings.ToLower(project) {
@@ -222,43 +257,68 @@ func GrantsAllow(project, conversation string, actions []GrantAction, conversati
 				if g.Scope == "session" && (conversation == "" || g.Conversation != conversation) {
 					continue
 				}
-				if g.Scope != "global" && g.Scope != "project" && g.Scope != "session" {
-					continue
-				}
+				covers := false
 				for _, allowed := range g.Actions {
 					if grantActionCovers(allowed, a) {
-						found = i
+						covers = true
 						break
 					}
 				}
-				if found >= 0 {
-					break
+				if !covers {
+					continue
 				}
+				// Scope identity and real coverage precede eligibility. Unrelated
+				// records cannot cause a forced confirmation or explanatory noise.
+				if eligible != nil && !eligible(g) {
+					ignored = true
+					continue
+				}
+				// Evaluate eligibility first even for a legacy project/global
+				// record that conversationOnly would otherwise skip silently.
+				if conversationOnly && g.Scope != "session" {
+					continue
+				}
+				found = i
+				break
 			}
 			if found < 0 {
-				return nil, false
+				allMatched = false
+				continue
 			}
 			matches = append(matches, found)
 		}
-		return matches, true
+		if !allMatched {
+			return nil, false, ignored
+		}
+		return matches, true, false
 	}
-	if _, ok := match(&d); !ok {
-		return false, nil
+	if _, ok, ignored := match(&d); !ok {
+		return GrantMatchResult{IgnoredMatchingRecord: ignored}, nil
 	}
-	allowed := false
+	if afterInitialMatch != nil {
+		afterInitialMatch()
+	}
+	result := GrantMatchResult{}
 	err = mutateGrants(func(current *GrantDoc) error {
-		indices, ok := match(current)
+		indices, ok, ignored := match(current)
 		if !ok {
-			return nil
+			result.IgnoredMatchingRecord = ignored
+			return errGrantMatchLost
 		}
 		now := time.Now().UTC()
 		for _, i := range indices {
 			current.Grants[i].LastUsedAt = &now
 		}
-		allowed = true
+		result.Allowed = true
 		return nil
 	})
-	return allowed && err == nil, err
+	if errors.Is(err, errGrantMatchLost) {
+		return result, nil
+	}
+	if err != nil {
+		result.Allowed = false
+	}
+	return result, err
 }
 
 // LocalResource canonicalizes within-project paths for cross-provider matching.
