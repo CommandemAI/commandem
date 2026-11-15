@@ -175,6 +175,14 @@ final class SnapshotTests: XCTestCase {
             "90-sidebar-filter-320-n1-light.png",
             "90-sidebar-filter-320-n128-dark.png",
             "90-sidebar-filter-320-n128-light.png",
+            "needsyou-scope-cached-dark.png",
+            "needsyou-scope-cached-light.png",
+            "needsyou-scope-hidden-dark.png",
+            "needsyou-scope-hidden-light.png",
+            "needsyou-scope-uncached-dark.png",
+            "needsyou-scope-uncached-light.png",
+            "needsyou-scope-inbox-only-dark.png",
+            "needsyou-scope-inbox-only-light.png",
             "08-search.png",
             "09-files.png",
             "10-diff.png",
@@ -279,7 +287,9 @@ final class SnapshotTests: XCTestCase {
         // The chat look's cases: thinking timeline (streaming, settled), saved steps (collapsed, expanded,
         // failures), the exchange hairline per look, and the agent-start row, each dark and light.
         expected += ChatLookCohort.names
+        expected += BadgeIconSnapshotCatalog.names
 #if DEBUG
+        expected += NativeStatusSnapshotCatalog.names
         expected.append("03g-created-project-default-destination.png")
         // Sidebar footer per look, state and scheme, plus the menu model as a list.
         expected += ProfileFooterSnapshotCatalog.names()

@@ -216,22 +216,8 @@ struct SessionGraphView: View {
 
     // sourceBadge tags each node with the agent that produced it, so a
     // cross-agent graph (claude + codex + gemini) is legible at a glance.
-    @ViewBuilder private func sourceBadge(_ source: String?, account: String?) -> some View {
-        if let s = source, !s.isEmpty,
-           s != "claude" || (account != nil && account != "default") {
-            Text(account.flatMap { $0 == "default" ? nil : "\(s) · \($0)" } ?? s)
-                .font(.caption2).foregroundStyle(.secondary)
-                .padding(.horizontal, Space.xs).padding(.vertical, 1)
-                .background(badgeColor(s).opacity(0.18), in: Capsule())
-        }
-    }
-
-    private func badgeColor(_ s: String) -> Color {
-        switch s {
-        case "codex": return .green
-        case "gemini": return .blue
-        default: return .secondary
-        }
+    private func sourceBadge(_ source: String?, account: String?) -> some View {
+        SessionGraphSourceBadge(source: source, account: account)
     }
 
     private func displayTitle(_ n: SessionGraphNode) -> String {
@@ -299,5 +285,23 @@ enum SessionGraphCache {
     static func set(_ key: String, _ data: SessionGraphData) {
         lock.lock(); defer { lock.unlock() }
         store[key] = Entry(data: data, at: Date())
+    }
+}
+
+/// Small identity leaf; owning the appearance here avoids a root-window
+/// subscription. The optional Off policy is a separate unit, not implied here.
+struct SessionGraphSourceBadge: View {
+    let source: String?
+    let account: String?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        if let s = source, !s.isEmpty,
+           s != "claude" || (account != nil && account != "default") {
+            Text(account.flatMap { $0 == "default" ? nil : "\(s) · \($0)" } ?? s)
+                .font(.caption2).foregroundStyle(.secondary)
+                .padding(.horizontal, Space.xs).padding(.vertical, 1)
+                .background(ProviderIdentityPalette.color(s, dark: scheme == .dark).opacity(0.18), in: Capsule())
+        }
     }
 }

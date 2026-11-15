@@ -87,6 +87,25 @@ enum AgentIconImages {
         image(for: AgentIconKind.resolve(identifier))
     }
 
+    /// Only the finite Local/no-model state adds a cache entry. Model names
+    /// never become cache keys; identifier-only consumers keep provider identity.
+    static func image(for item: ChatTabStrip.Item) -> NSImage {
+        let kind = AgentIconKind.resolve(item.agent)
+        if kind == .local && !hasKnownModel(item.modelLabel) {
+#if DEBUG
+            lookupCountForTesting += 1
+#endif
+            return localNoModel
+        }
+        return image(for: kind)
+    }
+
+    private static func hasKnownModel(_ label: String?) -> Bool {
+        guard let label, label.utf8.prefix(513).count <= 512,
+              !label.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return false }
+        return !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     static func image(for kind: AgentIconKind) -> NSImage {
 #if DEBUG
         lookupCountForTesting += 1
@@ -109,34 +128,27 @@ enum AgentIconImages {
     private static let antigravity = make(.antigravity)
     private static let grok = make(.grok)
     private static let local = make(.local)
+    private static let localNoModel = make(.local, noModel: true)
     private static let acp = make(.acp)
     private static let unknown = make(.unknown)
 
-    private static func make(_ kind: AgentIconKind) -> NSImage {
+    private static func make(_ kind: AgentIconKind, noModel: Bool = false) -> NSImage {
 #if DEBUG
         creationCountForTesting += 1
 #endif
-        let path = AgentIconGeometry.path(for: kind).flatMap { candidate -> CGPath? in
+        let candidate = noModel ? AgentIconGeometry.processor(hollow: true) : AgentIconGeometry.path(for: kind)
+        let path = candidate.flatMap { candidate -> CGPath? in
             let bounds = candidate.boundingBoxOfPath
             return bounds.isNull || bounds.isEmpty ? nil : candidate
         }
-        // Construct once with the finite cache, never once per row or draw.
-        let symbolName: String? = kind == .local ? "cpu" : kind == .acp ? "terminal" : nil
-        let symbol = symbolName.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }?
-            .withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
+        // Fit actual vector bounds, not the padded SF-symbol canvas that
+        // measured10pt ink in a16pt cache. The existing normal CPU cache stays.
         let image = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.saveGState()
             defer { context.restoreGState() }
             NSColor.black.setFill()
-            if let symbol {
-                let scale = min((rect.width - 2) / symbol.size.width, (rect.height - 2) / symbol.size.height)
-                let size = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
-                symbol.draw(in: NSRect(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2,
-                                       width: size.width, height: size.height))
-                NSColor.black.setFill()
-                rect.fill(using: .sourceAtop)
-            } else if let path {
+            if let path {
                 let bounds = path.boundingBoxOfPath
                 guard bounds.width > 0, bounds.height > 0 else { return false }
                 let scale = min((rect.width - 2) / bounds.width, (rect.height - 2) / bounds.height)
@@ -166,6 +178,44 @@ enum AgentIconImages {
 
 @MainActor
 private enum AgentIconGeometry {
+    /// Generic processor geometry, shared by the configured and hollow forms.
+    /// Pins define the optical footprint; the centre is absent when no model is known.
+    static func processor(hollow: Bool) -> CGPath {
+        let outline = CGMutablePath()
+        outline.addRoundedRect(in: CGRect(x: 3, y: 3, width: 10, height: 10), cornerWidth: 1.2, cornerHeight: 1.2)
+        for p in [CGFloat(5), 8, 11] {
+            outline.move(to: CGPoint(x: p, y: 1)); outline.addLine(to: CGPoint(x: p, y: 3))
+            outline.move(to: CGPoint(x: p, y: 13)); outline.addLine(to: CGPoint(x: p, y: 15))
+            outline.move(to: CGPoint(x: 1, y: p)); outline.addLine(to: CGPoint(x: 3, y: p))
+            outline.move(to: CGPoint(x: 13, y: p)); outline.addLine(to: CGPoint(x: 15, y: p))
+        }
+        let result = CGMutablePath()
+        result.addPath(outline.copy(strokingWithWidth: 1.3, lineCap: .round, lineJoin: .round, miterLimit: 2))
+        if !hollow { result.addRoundedRect(in: CGRect(x: 5.5, y: 5.5, width: 5, height: 5), cornerWidth: 0.7, cornerHeight: 0.7) }
+        return result
+    }
+
+    private static func terminal() -> CGPath {
+        let outline = CGMutablePath()
+        outline.addRoundedRect(in: CGRect(x: 1, y: 2, width: 14, height: 12), cornerWidth: 1, cornerHeight: 1)
+        outline.move(to: CGPoint(x: 4, y: 6)); outline.addLine(to: CGPoint(x: 6, y: 8)); outline.addLine(to: CGPoint(x: 4, y: 10))
+        outline.move(to: CGPoint(x: 8, y: 10)); outline.addLine(to: CGPoint(x: 11, y: 10))
+        return outline.copy(strokingWithWidth: 1.3, lineCap: .round, lineJoin: .round, miterLimit: 2)
+    }
+
+    private static func questionMark() -> CGPath {
+        let hook = CGMutablePath()
+        hook.move(to: CGPoint(x: 4, y: 5))
+        hook.addCurve(to: CGPoint(x: 8, y: 1), control1: CGPoint(x: 4, y: 2), control2: CGPoint(x: 5.6, y: 1))
+        hook.addCurve(to: CGPoint(x: 12, y: 5), control1: CGPoint(x: 10.8, y: 1), control2: CGPoint(x: 12, y: 2.5))
+        hook.addCurve(to: CGPoint(x: 9.4, y: 8.5), control1: CGPoint(x: 12, y: 7), control2: CGPoint(x: 10.4, y: 7.4))
+        hook.addCurve(to: CGPoint(x: 8, y: 11), control1: CGPoint(x: 8.5, y: 9.3), control2: CGPoint(x: 8, y: 9.5))
+        let result = CGMutablePath()
+        result.addPath(hook.copy(strokingWithWidth: 1.8, lineCap: .round, lineJoin: .round, miterLimit: 2))
+        result.addEllipse(in: CGRect(x: 7.1, y: 13.2, width: 1.8, height: 1.8))
+        return result
+    }
+
     static func path(for kind: AgentIconKind) -> CGPath? {
         switch kind {
         case .claude: return claude
@@ -173,7 +223,9 @@ private enum AgentIconGeometry {
         case .gemini: return gemini
         case .antigravity: return antigravity
         case .grok: return grok
-        case .local, .acp, .unknown: return nil
+        case .local: return processor(hollow: false)
+        case .acp: return terminal()
+        case .unknown: return questionMark()
         }
     }
 

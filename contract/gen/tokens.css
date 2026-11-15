@@ -27,6 +27,15 @@
   --cm-neutral-light: #8E8E93;
   --cm-neutral-dark: #8E8E93;
 
+  --cm-provider-claude-light: #9F5034;
+  --cm-provider-claude-dark: #D89573;
+  --cm-provider-codex-light: #4B4B4B;
+  --cm-provider-codex-dark: #BFBFBF;
+  --cm-provider-gemini-light: #1BAF7A;
+  --cm-provider-gemini-dark: #199E70;
+  --cm-provider-other-light: #A6A49E;
+  --cm-provider-other-dark: #6B6963;
+
   --cm-accent-blue: #0A84FF;
   --cm-accent-indigo: #5E5CE6;
   --cm-accent-purple: #BF5AF2;
