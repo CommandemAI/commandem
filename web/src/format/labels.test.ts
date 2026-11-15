@@ -95,6 +95,7 @@ test("formatRunPhase: every wire phase (contract/vocab.json's agent_phases) maps
     "executing",
     "waiting_quota",
     "executed",
+    "dismissed",
     "running",
     "done",
     "failed",

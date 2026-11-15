@@ -22,6 +22,7 @@ enum AgentPhase: String, CaseIterable {
     case executing
     case waitingQuota = "waiting_quota"
     case executed
+    case dismissed
     case running
     case done
     case failed

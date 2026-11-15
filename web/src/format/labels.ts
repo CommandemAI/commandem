@@ -69,6 +69,7 @@ const RUN_PHASE_LABELS: Record<string, string> = {
   executing: "Running",
   waiting_quota: "Waiting on quota",
   executed: "Finished a turn",
+  dismissed: "Discarded",
   running: "Running",
   done: "Finished",
   failed: "Failed",

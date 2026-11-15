@@ -776,6 +776,12 @@ struct NotificationCenterView: View {
                     .buttonStyle(.borderedProminent)
             case .plan:
                 Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
+                    .disabled(model.isApprovingAgentRun(runID: it.ref, project: it.project))
+                if let result = model.agentPlanApprovalResult(runID: it.ref, project: it.project) {
+                    Text(result.accepted ? "Approval accepted" : "Approval refused: " + String(CommandemModel.approveFailureReason(result.output).prefix(500)))
+                        .font(.caption).foregroundStyle(result.accepted ? StatusPalette.good : StatusPalette.bad)
+                        .lineLimit(3).textSelection(.enabled)
+                }
             case .review:
                 Button("Open project") { openNotificationProject(it) }
                 Button("Open GitHub") { openReviewExternally(it) }
@@ -915,14 +921,20 @@ struct NotificationCenterView: View {
         // The stream owns row removal and reindexing after the gate responds.
     }
 
-    private func approvePlan(_ it: NotifItem) {
+    #if DEBUG
+    /// Joins the production action's real child in the focused refusal receiver.
+    func approvePlanForTesting(_ it: NotifItem) -> Task<Void, Never> { approvePlan(it) }
+    #endif
+
+    @discardableResult
+    private func approvePlan(_ it: NotifItem) -> Task<Void, Never> {
         NotificationEvidence.record(item: it, stage: "acted", action: "approve")
-        Task { _ = await model.approveAgentRun(runID: it.ref, project: it.project) }
-        for row in model.effectiveReviewProjection.items where row.ref == it.ref {
-            model.privacyRecoveryInbox.removeOrdinaryItem(id: row.id)
+        return Task {
+            let result = await model.approveAgentRun(runID: it.ref, project: it.project)
+            // A refusal stays visible with its named reason. The authoritative
+            // feed owns row removal after an actual accepted transition.
+            if !result.accepted { return }
         }
-        store.inboxItems.removeAll { $0.ref == it.ref }
-        reindex()
     }
 
     private func openReviewWorkspace(_ it: NotifItem) {
