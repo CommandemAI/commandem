@@ -341,5 +341,27 @@
   "verification_outcomes": ["tampered", "could_not_run", "no_check", "failed", "not_discriminating", "needs_person", "passed_unapproved", "verified"],
   "usage_limit_states": ["ok", "near", "at", "unknown"],
   "usage_cache_states": ["fresh", "stale", "empty"],
-  "usage_lane_coverage_states": ["available", "missing", "invalid", "partial", "stale"]
+  "usage_lane_coverage_states": ["available", "missing", "invalid", "partial", "stale"],
+  "announce_delivery_stages": [
+    "lane_selected",
+    "write_started",
+    "bytes_written",
+    "provider_acknowledged",
+    "privacy_refused",
+    "retired"
+  ],
+  "announce_acknowledgements": [
+    "unknown",
+    "unavailable",
+    "codex_steer"
+  ],
+  "announce_observation_reasons": [
+    "write_failed",
+    "privacy_refused",
+    "process_retired",
+    "observer_capacity",
+    "confirmation_deadline",
+    "observer_failed",
+    "routing_unobserved"
+  ]
 }

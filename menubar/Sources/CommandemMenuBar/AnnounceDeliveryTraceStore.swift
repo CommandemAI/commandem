@@ -8,8 +8,8 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
         case laneSelected = "lane_selected", writeStarted = "write_started", bytesWritten = "bytes_written"
         case providerAcknowledged = "provider_acknowledged", privacyRefused = "privacy_refused", retired
     }
-    enum Acknowledgement: String, Codable, Sendable { case unknown, unavailable, codexSteer = "codex_steer" }
-    enum Reason: String, Codable, Sendable {
+    enum Acknowledgement: String, Codable, Sendable, CaseIterable { case unknown, unavailable, codexSteer = "codex_steer" }
+    enum Reason: String, Codable, Sendable, CaseIterable {
         case writeFailed = "write_failed", privacyRefused = "privacy_refused"
         case processRetired = "process_retired", observerCapacity = "observer_capacity"
         case confirmationDeadline = "confirmation_deadline"
