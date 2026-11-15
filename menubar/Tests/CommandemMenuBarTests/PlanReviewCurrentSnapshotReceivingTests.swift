@@ -20,8 +20,10 @@ final class PlanReviewCurrentSnapshotReceivingTests: XCTestCase {
             try FileManager.default.createDirectory(at: out, withIntermediateDirectories: false,
                 attributes: [.posixPermissions: 0o700])
         }
+        var rendererClosed = false
+        var imageInventoryPassed = false
         defer {
-            if explicitOutput == nil { try? FileManager.default.removeItem(at: out) }
+            if explicitOutput == nil && imageInventoryPassed { try? FileManager.default.removeItem(at: out) }
         }
         let raw = out.path
         let attributes = try FileManager.default.attributesOfItem(atPath: raw)
@@ -42,13 +44,39 @@ final class PlanReviewCurrentSnapshotReceivingTests: XCTestCase {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             return XCTFail("INSTRUMENT_INVALID: current SwiftPM debug renderer missing")
         }
+        // A full-suite caller need not provide HOME/support overrides. Each
+        // selected renderer owns fresh private state and a private defaults home.
+        let stateRoot = URL(fileURLWithPath: "/tmp", isDirectory: true)
+            .appendingPathComponent("stored-plan-child-state-" + UUID().uuidString, isDirectory: true)
+            .resolvingSymlinksInPath()
+        try FileManager.default.createDirectory(at: stateRoot, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        defer {
+            if rendererClosed { try? FileManager.default.removeItem(at: stateRoot) }
+            else { print("PLAN_REVIEW_CHILD_STATE_RETAINED \(stateRoot.path)") }
+        }
+        let home = stateRoot.appendingPathComponent("home", isDirectory: true)
+        let support = home.appendingPathComponent("support", isDirectory: true)
+        let temporary = home.appendingPathComponent("tmp", isDirectory: true)
+        for directory in [home, support, temporary] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                   attributes: [.posixPermissions: 0o700])
+        }
         var env = ProcessInfo.processInfo.environment
+        env["HOME"] = home.path
+        env["CFFIXED_USER_HOME"] = home.path
+        env["COMMANDEM_HOME"] = support.path
+        env["COMMANDEM_SUPPORT_DIR"] = support.path
+        env["TMPDIR"] = temporary.path
+        env["COMMANDEM_NO_DOTENV"] = "1"
         env["POLARIS_SNAPSHOT"] = raw
         env["COMMANDEM_SNAPSHOT_ONLY"] = "stored-plan-review-current"
         env["COMMANDEM_SNAPSHOT_SCALE"] = "2"
         let result = try SnapshotChildLifetime.run(executable: executable, environment: env,
             repository: package.deletingLastPathComponent(),
             receiptURL: out.appendingPathComponent("renderer-lifetime.json"))
+        rendererClosed = result.receipt.renderer_reaped && result.receipt.guardian_reaped
+            && result.receipt.owned_group_absent && result.receipt.cleanup_status == "closed"
         XCTAssertTrue(result.receipt.renderer_reaped)
         XCTAssertTrue(result.receipt.guardian_reaped)
         XCTAssertTrue(result.receipt.owned_group_absent)
@@ -78,6 +106,8 @@ final class PlanReviewCurrentSnapshotReceivingTests: XCTestCase {
             XCTAssertEqual(image.pixelsHigh, 1500)
             print("STORED_PLAN_CURRENT_PNG name=\(name) pixels=\(image.pixelsWide)x\(image.pixelsHigh) bytes=\(size) component_only=true")
         }
+        imageInventoryPassed = pngs == PlanReviewCurrentSnapshotCatalog.names.sorted()
+            && Set(files) == Set(PlanReviewCurrentSnapshotCatalog.names + ["renderer-lifetime.json"])
     }
 }
 #endif
