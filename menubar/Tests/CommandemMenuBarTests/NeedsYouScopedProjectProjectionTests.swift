@@ -44,7 +44,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             XCTAssertEqual(scope.projects.map(\.name), ["Alpha", "Bravo"])
             XCTAssertEqual(scope.projectCount, scope.projects.count)
             XCTAssertEqual(scope.filterLabel, "Needs you (2)")
-            XCTAssertEqual(scope.sidebarLine, "5 items need you: 4 in 2 projects, 1 in Inbox only")
+            XCTAssertEqual(scope.sidebarLine, "2 projects need you, 5 items (1 in Inbox only)")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.project), ["Gone"])
             XCTAssertEqual(scope.rawItemCount, model.needsYouBadgeCount)
             XCTAssertEqual(model.needsYouBadgeCount, 5)
@@ -57,7 +57,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             let scope = model.needsYouProjectProjection(visibleProjects: model.projects.filter { $0.name == "Alpha" })
             XCTAssertEqual(scope.projects.map(\.name), ["Alpha"])
             XCTAssertEqual(scope.filterLabel, "Needs you (1)")
-            XCTAssertEqual(scope.sidebarLine, "5 items need you: 3 in 1 project, 2 in Inbox only")
+            XCTAssertEqual(scope.sidebarLine, "1 project needs you, 5 items (2 in Inbox only)")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.project), ["Bravo", "Gone"])
             XCTAssertEqual(scope.inboxOnlyText, "Bravo: Bravo decision (Outside the current sidebar scope.)\nGone: Gone decision (Project is not available in the current project list.)")
             XCTAssertEqual(scope.rawItemCount, 5)
@@ -73,7 +73,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             let scope = model.needsYouProjectProjection(visibleProjects: model.projects)
             XCTAssertEqual(scope.projects.map(\.name), [])
             XCTAssertEqual(scope.filterLabel, "Needs you (0)")
-            XCTAssertEqual(scope.sidebarLine, "2 items need you, all in Inbox")
+            XCTAssertEqual(scope.sidebarLine, "0 projects here, 2 items in Inbox")
             XCTAssertEqual(scope.inboxOnlyItems.map(\.id), model.needsYou.items.map(\.id))
             XCTAssertEqual(model.needsYouBadgeCount, 2)
         }
@@ -83,11 +83,11 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
         try await withModel { model, _ in
             let cases: [(names: [String], visible: Set<String>, expected: String, projects: Int, outside: Int)] = [
                 (["Gone", "Gone", "Gone", "Gone", "Gone"], ["Alpha", "Bravo", "QuietPinned"],
-                 "5 items need you, all in Inbox", 0, 5),
+                 "0 projects here, 5 items in Inbox", 0, 5),
                 (["Alpha", "Alpha", "Bravo", "Gone", "Missing"], ["Alpha", "Bravo", "QuietPinned"],
-                 "5 items need you: 3 in 2 projects, 2 in Inbox only", 2, 2),
+                 "2 projects need you, 5 items (2 in Inbox only)", 2, 2),
                 (["Alpha", "Alpha", "Bravo", "QuietPinned", "QuietPinned"], ["Alpha", "Bravo", "QuietPinned"],
-                 "5 items in 3 projects need you", 3, 0),
+                 "3 projects need you, 5 items", 3, 0),
             ]
             for (index, scenario) in cases.enumerated() {
                 let items: [NextItemWire] = scenario.names.enumerated().map { offset, name in
@@ -109,10 +109,10 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
     func testSummaryWordingUsesSingularItemsAndProjects() async throws {
         try await withModel { model, _ in
             let cases: [(names: [String], expected: String, projects: Int, outside: Int)] = [
-                (["Gone"], "1 item needs you, all in Inbox", 0, 1),
-                (["Alpha"], "1 item in 1 project needs you", 1, 0),
-                (["Alpha", "Gone"], "2 items need you: 1 in 1 project, 1 in Inbox only", 1, 1),
-                (["Alpha", "Alpha"], "2 items in 1 project need you", 1, 0),
+                (["Gone"], "0 projects here, 1 item in Inbox", 0, 1),
+                (["Alpha"], "1 project needs you, 1 item", 1, 0),
+                (["Alpha", "Gone"], "1 project needs you, 2 items (1 in Inbox only)", 1, 1),
+                (["Alpha", "Alpha"], "1 project needs you, 2 items", 1, 0),
             ]
             for (index, scenario) in cases.enumerated() {
                 let items: [NextItemWire] = scenario.names.enumerated().map { offset, name in
@@ -220,7 +220,8 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
         let menu = try slice("@ViewBuilder private var sidebarMenu", "@ViewBuilder private var sidebarNeedsYouLine")
         XCTAssertTrue(menu.contains("let needsProjection = sidebarNeedsYouProjection"))
         XCTAssertTrue(menu.contains("label: needsProjection.filterLabel"))
-        XCTAssertTrue(menu.contains(#"compactLabel: "Needs you \(needsProjection.projectCount)""#))
+        XCTAssertTrue(menu.contains(#"compactLabel: "Needs you""#))
+        XCTAssertTrue(menu.contains("count: needsProjection.projectCount"))
         XCTAssertTrue(menu.contains("for (base, lanes) in workbenchLaneCache.lanes"))
         XCTAssertTrue(menu.contains("cachedWorkbenchParents: parents"))
         XCTAssertTrue(menu.contains("ambiguous.insert(name)"), "conflicting cached mappings must not guess a parent")

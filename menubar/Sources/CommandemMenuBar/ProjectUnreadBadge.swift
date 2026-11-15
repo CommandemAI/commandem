@@ -7,6 +7,9 @@ struct ProjectUnreadBadge: View {
     enum Density { case compact, expanded }
     let count: Int
     let density: Density
+    /// Filter navigation needs exact counts; unread marks keep their existing cap.
+    var maximum: Int? = 9
+    private var text: String { maximum.map { cappedBadgeCount(count, max: $0) } ?? String(count) }
     @AppStorage(TranscriptLookPrefs.colourKey) private var storedColourLevel = ChatColourLevel.chatDefault.rawValue
     @Environment(\.colorScheme) private var colourScheme
 
@@ -25,13 +28,13 @@ struct ProjectUnreadBadge: View {
         let colours = paint
         Group {
             if density == .compact {
-                Text(cappedBadgeCount(count))
+                Text(text)
                     .font(.system(size: 7, weight: .bold))
                     .foregroundStyle(colours.text)
                     .padding(.horizontal, 3).padding(.vertical, 1)
                     .background(colours.fill, in: Capsule())
             } else {
-                Text(cappedBadgeCount(count))
+                Text(text)
                     .font(.caption2).fontWeight(.semibold)
                     .foregroundStyle(colours.text)
                     .padding(.horizontal, 5).padding(.vertical, 0.5)

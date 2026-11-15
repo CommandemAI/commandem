@@ -38,10 +38,10 @@ struct NeedsYouProjectProjection {
         guard rawItemCountIsKnown, rawItemCount > 0 else { return nil }
         let items = "\(rawItemCount) \(rawItemCount == 1 ? "item" : "items")"
         let shown = "\(projectCount) \(projectCount == 1 ? "project" : "projects")"
-        let need = rawItemCount == 1 ? "needs" : "need"
-        guard inboxOnlyItemCount > 0 else { return "\(items) in \(shown) \(need) you" }
-        guard projectCount > 0 else { return "\(items) \(need) you, all in Inbox" }
-        return "\(items) \(need) you: \(rawItemCount - inboxOnlyItemCount) in \(shown), \(inboxOnlyItemCount) in Inbox only"
+        let need = projectCount == 1 ? "needs" : "need"
+        guard inboxOnlyItemCount > 0 else { return "\(shown) \(need) you, \(items)" }
+        guard projectCount > 0 else { return "0 projects here, \(items) in Inbox" }
+        return "\(shown) \(need) you, \(items) (\(inboxOnlyItemCount) in Inbox only)"
     }
     var inboxOnlyText: String {
         inboxOnlyItems.map(\.line)
