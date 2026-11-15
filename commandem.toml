@@ -28194,4 +28194,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Genuine nonce-backed rootless compatibility controls on 99ef20319 allowed an appended floor command and appended owner Ask through ordinary prefix session memory (2 RED, 3 healthy), without executing a real tool. Exhaustive production inventory found no shipped producer can supply a blank gate root: exactly two gate constructors, both initialized before serve; both Chat callers use validated registry roots, which reject missing or empty working_dir; app routes through CLI, web fetches fresh validated registry, and transport preserves opts. This is unreachable from shipped producers at 99ef20319, not a current shipped bypass claim. Remove or explicitly fence the library-only rootless fallback and add an inventory guard before any new producer can expose it. Preserve private RED control and source inventory under post-f2-family-review/rootless-producer-reachability; no skip or passing label was added to those REDs."
   issue = 0
+[[mission]]
+  id = "m-bb405bd5"
+  title = "Add exact provider acknowledgements for Claude and idle inputs"
+  status = "next"
+  note = "Coordinator batch26 trace design ruling: only a busy Codex turn/steer RPC currently provides an exact per-input provider acknowledgement. Claude accepted_mid_turn is proxy admission before provider-channel drain, and idle writes prove bytes only. Add an identity-bound acknowledgement at the producer for these paths before claiming accepted by agent; no inference from ready/result or arbitrary reply text. Until then the trace must display acknowledgement unavailable with last observed stage, never a 30-second not-confirmed failure for an unsupported path. Separate future unit; no transport rollout or automatic resend."
+  issue = 0
 # <<< commandem roadmap <<<

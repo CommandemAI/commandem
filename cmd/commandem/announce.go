@@ -258,7 +258,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	for i, id := range ids {
 		fmt.Printf("  %s  %s\n", projects[i].Name, id)
 	}
-	fmt.Println("The menubar app delivers it to each LIVE chat as the next turn (marked \"[operator]\").")
+	fmt.Println("The menubar app attempts handoff to each LIVE chat (marked \"[operator]\"); provider acceptance is not confirmed here.")
 	if draft {
 		fmt.Println("A non-live project gets the note as a draft, picked up next time its chat opens.")
 	} else {
@@ -420,8 +420,11 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 	openTabs := chatlanes.ReadOpenTabs(support.InspectionPath("chat_open_tabs"), now)
 	bindings, _ := announce.ListNames() // Failure produces unavailable identity, not an inferred target.
 	waitingTabs := announceWaitingTabs(receipts, bindings, openTabs)
+	deliveryStatuses, deliverySource := announce.DeliveryStatuses(receipts, now)
 	if jsonOut {
 		return emitJSON(map[string]any{
+			"delivery_statuses":       deliveryStatuses,
+			"delivery_source_status":  deliverySource,
 			"waiting_tabs":            waitingTabs,
 			"open_tabs_source_status": openTabs.SourceStatus,
 			"open_tabs_warnings":      openTabs.Warnings,
@@ -436,13 +439,20 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 	}
 	if len(receipts) > 0 {
 		fmt.Println("Recent announce outcomes:")
-		for _, r := range receipts {
+		for i, r := range receipts {
 			target := ""
 			if r.To != "" {
 				target = " to=" + r.To
 			}
-			fmt.Printf("  %s  %-9s  %s%s  id=%s\n", r.ResolvedAt.Format(time.RFC3339), r.Outcome, r.Project, target, r.ID)
+			status := deliveryStatuses[i]
+			fmt.Printf("  %s  %s  %s%s  id=%s\n", r.ResolvedAt.Format(time.RFC3339), announce.DeliveryStatusLabel(status), r.Project, target, r.ID)
 			fmt.Printf("    %s\n", announce.ReceiptSummary(r))
+			for _, receiver := range status.Receivers {
+				fmt.Printf("    %s: %s; last stage: %s\n", receiver.Lane, receiver.Label, receiver.LastStage)
+			}
+			if status.Incomplete {
+				fmt.Printf("    Observation is incomplete; %d additional receiver(s) were omitted.\n", status.OverflowCount)
+			}
 			for _, waiting := range waitingTabs {
 				if waiting.ID == r.ID && waiting.Project == r.Project && waiting.Name == r.LaneName {
 					fmt.Printf("    %s\n", waiting.Detail)

@@ -4292,6 +4292,7 @@ final class CommandemChat {
 
     func sendNamedAnnounce(_ text: String, automaticReason: ChatAutomaticReason = .operatorNote,
                            authorship: ChatPrivacyAuthorship = .relayed,
+                           observation: AnnounceDeliveryObservation? = nil,
                            completion: @escaping @MainActor @Sendable (Bool) -> Void) {
         guard canAcceptNamedAnnounce else { completion(false); return }
         beginTurnEvidence(auto: false, automaticReason: automaticReason)
