@@ -609,6 +609,13 @@ func (e Effective) Test(command string) (string, Rule) {
 	// Resolve the owner's baseline first, then intersect repository
 	// restrictions. Specificity cannot turn a restriction into a grant.
 	ownerVerdict, ownerRule := verdict, best
+	repairAsk := false
+	if ownerVerdict == "allow" && e.NarrowExceptionReason(command) != "" {
+		// Keep the configured rule's provenance; Ask is the repair decision,
+		// not a fabricated owner Ask row. Repository restrictions still apply.
+		ownerVerdict = "ask"
+		repairAsk = true
+	}
 	ownerLen := bestLen
 	best, bestLen, verdict = Rule{}, -1, "allow"
 	for _, r := range e.Deny {
@@ -626,13 +633,94 @@ func (e Effective) Test(command string) (string, Rule) {
 			consider(r, "ask")
 		}
 	}
-	if bestLen >= 0 && rank["ask"] > rank[ownerVerdict] {
+	if bestLen >= 0 && (rank["ask"] > rank[ownerVerdict] || repairAsk) {
+		// A real repository Ask retains provenance over a synthetic repair
+		// Ask. Ordinary owner-Ask ties keep their existing behavior.
 		return checked("ask", best)
 	}
 	if ownerLen < 0 {
 		return checked("allow", Rule{Entry: "", Tier: "allow", Source: "default"})
 	}
 	return checked(ownerVerdict, ownerRule)
+}
+
+// qualifiedNativeBashPrefix is the conservative native routing subset, not
+// a parser for Claude permission patterns or shell programs. Keep unknown
+// syntax out of automatic exception routing.
+func qualifiedNativeBashPrefix(entry string) (string, bool) {
+	if !strings.HasPrefix(entry, "Bash(") || !strings.HasSuffix(entry, ":*)") {
+		return "", false
+	}
+	command := entry[len("Bash(") : len(entry)-len(":*)")]
+	if command == "" || strings.Join(strings.Fields(command), " ") != command {
+		return "", false
+	}
+	for _, c := range command {
+		if c == ' ' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+			c >= '0' && c <= '9' || strings.ContainsRune("_-./", c) {
+			continue
+		}
+		return "", false
+	}
+	return strings.ToLower(command), true
+}
+
+// NarrowExceptionReason explains an unsupported winning OWNER Allow exception
+// to a qualified broad OWNER Deny. It resolves only the owner baseline, before
+// repository intersection; callers must give a resolved Deny precedence. The
+// matcher stays literal token-prefix, and unrelated configured Allow is intact.
+func (e Effective) NarrowExceptionReason(command string) string {
+	if e.ReadError() != nil {
+		return ""
+	}
+	cmd := strings.ToLower(strings.Join(strings.Fields(command), " "))
+	if cmd == "" {
+		return ""
+	}
+	matchLen := func(entry string) int {
+		pattern := strings.ToLower(FriendlyName(entry))
+		if tokenPrefix(cmd, pattern) {
+			return len(pattern)
+		}
+		return -1
+	}
+	winning, bestLen := Rule{}, -1
+	for _, rule := range e.Allow {
+		if n := matchLen(rule.Entry); n > bestLen {
+			winning, bestLen = rule, n
+		}
+	}
+	if bestLen < 0 || winning.Source != "global" || winning.Tier != "allow" ||
+		!strings.HasPrefix(winning.Entry, "Bash(") || !strings.HasSuffix(winning.Entry, ":*)") {
+		return ""
+	}
+	// Either stricter tier wins an equal or longer match. A more-specific
+	// explicit owner Allow keeps the existing precedence over broader rules.
+	for _, rules := range [][]Rule{e.Deny, e.Ask} {
+		for _, rule := range rules {
+			if rule.Source != "project" && matchLen(rule.Entry) >= bestLen {
+				return ""
+			}
+		}
+	}
+	if _, qualified := qualifiedNativeBashPrefix(winning.Entry); qualified {
+		return ""
+	}
+	child := strings.ToLower(FriendlyName(winning.Entry))
+	parent, parentLen := Rule{}, -1
+	for _, rule := range e.Deny {
+		if rule.Source != "global" || rule.Tier != "deny" {
+			continue
+		}
+		prefix, qualified := qualifiedNativeBashPrefix(rule.Entry)
+		if qualified && strings.HasPrefix(child, prefix+" ") && len(prefix) > parentLen {
+			parent, parentLen = rule, len(prefix)
+		}
+	}
+	if parentLen < 0 {
+		return ""
+	}
+	return fmt.Sprintf("Owner policy needs repair: owner Allow %q narrows owner Deny %q using syntax not qualified for native enforcement; use supported literal Bash prefixes.", FriendlyName(winning.Entry), FriendlyName(parent.Entry))
 }
 
 // tokenPrefix reports whether pat is a whole-token prefix of cmd
