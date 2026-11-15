@@ -138,6 +138,60 @@ final class NamedAnnounceTransportTests: XCTestCase {
         }
     }
 
+    func testByteOnlySteerReachesItsRealThirtySecondObservationDeadline() async throws {
+        let input = Pipe()
+        let output = root.appendingPathComponent("deadline-bytes.jsonl")
+        XCTAssertTrue(FileManager.default.createFile(atPath: output.path, contents: nil,
+                                                     attributes: [.posixPermissions: 0o600]))
+        let writer = try FileHandle(forWritingTo: output)
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/cat")
+        child.standardInput = input
+        child.standardOutput = writer
+        child.standardError = FileHandle.nullDevice
+        try child.run()
+        let chat = CommandemChat()
+        defer {
+            chat.stop()
+            try? input.fileHandleForWriting.close()
+            try? writer.close()
+            if child.isRunning { child.terminate() }
+            child.waitUntilExit()
+        }
+        chat.registryAgent = "codex"
+        chat.testSeedTransportCapableProcess(child, transportDir: root.path, stdin: input.fileHandleForWriting)
+        chat.handle(Data(#"{"event":"hello","provider":"codex","capabilities":["steer"]}"#.utf8))
+        chat.connected = true
+        chat.handle(Data(#"{"event":"ready"}"#.utf8))
+        chat.busy = true
+        let store = AnnounceDeliveryTraceStore(directory: root.appendingPathComponent("deadline-trace"))
+        let id = "actual-deadline-" + UUID().uuidString
+        let selected = try XCTUnwrap(AnnounceDeliveryObservation(id: id, lane: chat.announceAddress, store: store))
+        chat.sendNamedAnnounce("Synthetic byte-only deadline control", observation: selected) { _ in }
+        let bytes = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (try? Data(contentsOf: output).isEmpty) == false
+        }, object: nil)
+        await fulfillment(of: [bytes], timeout: 3)
+        let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: output)) as? [String: Any])
+        XCTAssertEqual(payload["type"] as? String, "steer")
+        let initial = try XCTUnwrap(store.snapshotForTesting(id: id))
+        XCTAssertFalse(initial.receivers[0].stages.contains { $0.stage == .providerAcknowledged || $0.stage == .retired })
+        let expired = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (try? store.snapshotForTesting(id: id)?.receivers.first?.stages.contains {
+                $0.stage == .retired && $0.reason == .confirmationDeadline
+            }) == true
+        }, object: nil)
+        await fulfillment(of: [expired], timeout: 34)
+        let final = try XCTUnwrap(store.snapshotForTesting(id: id))
+        let retirement = try XCTUnwrap(final.receivers[0].stages.first { $0.reason == .confirmationDeadline })
+        let start = try XCTUnwrap(NamedAnnounceRecord.date(final.selected_at))
+        let end = try XCTUnwrap(NamedAnnounceRecord.date(retirement.at))
+        XCTAssertGreaterThanOrEqual(end.timeIntervalSince(start), 29.9)
+        XCTAssertLessThan(end.timeIntervalSince(start), 34)
+        XCTAssertFalse(final.receivers[0].stages.contains { $0.stage == .providerAcknowledged })
+        XCTAssertEqual(chat.messages.filter { $0.role == "user" }.count, 1, "A deadline must never resend the input")
+    }
+
     func testActualPipeWriteAcknowledgesOnceAndPreservesExactText() async throws {
         let input = Pipe()
         let output = root.appendingPathComponent("received.jsonl")
