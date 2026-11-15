@@ -115,6 +115,18 @@ The existing explicit saved/session consent order below still applies. This is
 the policy rule, not a claim that every native mode installs an approval bridge;
 executor qualification and native coverage limits must be reported separately.
 
+A configured owner Allow for an outer wrapper must also satisfy any resolved
+owner or repository Ask or Deny on a recognized inner command. For example,
+`allow = ["sh"]` with `ask = ["make release"]` still asks for
+`sh -c 'make release target'`. A more-specific owner Allow for the exact inner
+command keeps its usual precedence over the owner's broader Ask or Deny;
+repository restrictions still narrow that Allow.
+
+Watched Codex child command approvals follow the parent's explicit rules and
+ordinary saved-consent order. Without eligible prior consent, an Ask needs a
+live owner card; an unattended or unarmed request is refused by name. Full
+keeps automatic approval for requests without a resolved explicit restriction.
+
 A live gate reads the current policy for each request. For tier, default and
 configured automatic allowance, a newly added Ask or removed configured Allow
 takes effect on the next request. Existing explicit saved and session grants

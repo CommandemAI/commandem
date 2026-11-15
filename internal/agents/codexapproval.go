@@ -731,16 +731,13 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex requested unsupported interaction: " + msg.Method + ". No permission was granted."})
 				continue
 			}
+			childAskNote := ""
 			if p.ThreadID != sid || p.TurnID != turnID || p.ItemID == "" {
-				// Sub-agent threads. Codex runs spawned sub-agents in their own
-				// threads inside this same app-server child, so their approval
-				// requests carry a foreign thread/turn id. Under Full autonomy
-				// they get the same decision a main-thread request gets: an
-				// explicit deny rule declines a command, anything else is
-				// accepted with no card. Every other tier still declines them,
-				// as before. Trigger (2026-10-13): a228553d made Full ask
-				// "untrusted", so every sub-agent command (even cat/pwd) began
-				// asking and this branch declined them all (Codex24 report).
+				// Full still auto-approves unruled sub-agent requests, but an
+				// explicit Ask has the same owner decision as the parent turn.
+				// An Ask falls through to the existing saved-consent lookup and
+				// then owner admission/card path, preserving parent precedence;
+				// no child decision or payload can supply the owner posture.
 				if fullAuto && p.ThreadID != "" && p.ThreadID != sid && p.ItemID != "" {
 					decision := "accept"
 					text := ""
@@ -752,28 +749,34 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 						if p.Command == "" || sharedDenied(opts.WorkingDir, childDeny) {
 							decision = "decline"
 							text = "Denied a sub-agent command by your policy"
+						} else if askNote, isAsk := policyAskMatch(policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(opts.WorkingDir)), "Bash", p.Command); isAsk {
+							childAskNote = askNote
 						}
 					} else if msg.Method != "item/fileChange/requestApproval" {
 						decision = "decline"
 						text = "Sub-agent requested an unsupported interaction; denied"
 					}
-					if err := reply(msg.ID, decision); err != nil {
-						return sid, err
+					if childAskNote == "" {
+						if err := reply(msg.ID, decision); err != nil {
+							return sid, err
+						}
+						evidence := newApprovalEvidence("codex-"+interactionevents.NewID(), opts.Project, sid, "codex", opts.Account, "Bash", opts.Incognito)
+						recordApproval(evidence, "requested", "", "provider", "", "provider")
+						if decision == "accept" {
+							recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
+						} else {
+							recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+							emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
+						}
+						continue
 					}
-					evidence := newApprovalEvidence("codex-"+interactionevents.NewID(), opts.Project, sid, "codex", opts.Account, "Bash", opts.Incognito)
-					recordApproval(evidence, "requested", "", "provider", "", "provider")
-					if decision == "accept" {
-						recordApproval(evidence, "resolved", "allow", "policy", "", "full_autonomy")
-					} else {
-						recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
-						emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
+				}
+				if childAskNote == "" {
+					if err := reply(msg.ID, "decline"); err != nil {
+						return sid, err
 					}
 					continue
 				}
-				if err := reply(msg.ID, "decline"); err != nil {
-					return sid, err
-				}
-				continue
 			}
 			for _, old := range pending {
 				if string(old.rpcID) == string(msg.ID) {
@@ -882,11 +885,25 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 				card.PolicyAsk, card.PolicyAskNote = true, grantMatch.inactiveReason
 			}
+			// A prior ordinary saved consent has the same precedence for a
+			// child as for its parent. Only a fresh child Ask needs an owner.
+			if childAskNote != "" && (!sharedGrantCanAsk(opts.InteractiveApproval, opts.Unattended) || opts.approvalDecisions == nil) {
+				if err := reply(msg.ID, "decline"); err != nil {
+					return sid, err
+				}
+				recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+				text := fmt.Sprintf("Sub-agent policy Ask for %q requires interactive owner approval; no live owner decision receiver is available", childAskNote)
+				if opts.Unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+					text = fmt.Sprintf("Sub-agent policy Ask for %q requires interactive owner approval; this run is unattended", childAskNote)
+				}
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: text + "."})
+				continue
+			}
 			card.Pattern = sharedPattern(actions)
 			nativeExpansion := p.GrantRoot != "" || p.EnvironmentID != "" ||
 				(len(p.NetworkApprovalContext) > 0 && string(p.NetworkApprovalContext) != "null") ||
 				(len(p.ProposedNetworkPolicyAmendments) > 0 && string(p.ProposedNetworkPolicyAmendments) != "null" && string(p.ProposedNetworkPolicyAmendments) != "[]")
-			if grantMatch.inactiveReason == "" && codexGuardedAllows(opts, card.Tool, p.Command, actions, nativeExpansion) {
+			if grantMatch.inactiveReason == "" && childAskNote == "" && codexGuardedAllows(opts, card.Tool, p.Command, actions, nativeExpansion) {
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
