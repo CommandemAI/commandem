@@ -3123,11 +3123,11 @@ struct CommandemWindowView: View {
             SidebarFilterOption(value: SidebarFilter.all, label: "All", id: "commandcenter.sidebar.filter.all"),
             SidebarFilterOption(value: SidebarFilter.attention, label: needsProjection.filterLabel,
                                 id: "commandcenter.sidebar.filter.attention",
-                                shortLabel: needsProjection.shortFilterLabel,
-                                compactLabel: "Needs you \(needsProjection.projectCount)"),
+                                shortLabel: "Needs", compactLabel: "Needs you",
+                                count: needsProjection.projectCount),
             SidebarFilterOption(value: SidebarFilter.active, label: "Active (\(activeCount))",
                                 id: "commandcenter.sidebar.filter.active",
-                                shortLabel: "Active \(activeCount)", compactLabel: "Active \(activeCount)"),
+                                shortLabel: "Active", compactLabel: "Active", count: activeCount),
         ]) {
             WorkspacePopoverButton(model: model).sidebarIconHit()
             Menu {

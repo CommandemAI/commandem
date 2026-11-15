@@ -216,7 +216,9 @@ final class ProjectUnreadOffReceivingTests: XCTestCase {
         XCTAssertFalse(window.contains("@AppStorage(TranscriptLookPrefs.colourKey)"))
         XCTAssertTrue(window.contains(".accessibilityLabel(accessibilityDescription)"))
         XCTAssertEqual(window.components(separatedBy: "ProjectUnreadBadge(count: boardUnread, density:").count - 1, 2)
-        XCTAssertEqual(leaf.components(separatedBy: "Text(cappedBadgeCount(count))").count - 1, 2)
+        XCTAssertEqual(leaf.components(separatedBy: "Text(text)").count - 1, 2)
+        XCTAssertTrue(leaf.contains("var maximum: Int? = 9"), "Existing unread callers retain their cap")
+        XCTAssertTrue(leaf.contains("maximum.map { cappedBadgeCount(count, max: $0) } ?? String(count)"))
         XCTAssertTrue(window.contains(".accessibilityLabel(\"\\(boardUnread) unread board messages\")"),
             "the expanded caller keeps its existing uncapped semantic label")
     }

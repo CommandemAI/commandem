@@ -26,6 +26,8 @@ struct SidebarFilterOption<S: Hashable> {
     var shortLabel: String? = nil
     /// Full words with compact count punctuation; used before abbreviating words.
     var compactLabel: String? = nil
+    /// Count is separate from visual text; label remains the full accessibility label.
+    var count: Int? = nil
 }
 
 extension View {
@@ -118,11 +120,20 @@ struct CompactSegmentedFilter<S: Hashable>: View {
             ForEach(options.indices, id: \.self) { i in
                 let o = options[i]
                 let on = o.value == selection
-                let caption = compact ? (o.compactLabel ?? o.label) : (short ? (o.shortLabel ?? o.label) : o.label)
+                let caption = o.count != nil
+                    ? (short ? (o.shortLabel ?? o.compactLabel ?? o.label) : (o.compactLabel ?? o.label))
+                    : (compact ? (o.compactLabel ?? o.label) : (short ? (o.shortLabel ?? o.label) : o.label))
                 Button { selection = o.value } label: {
-                    Text(caption)
-                        .font(.system(size: 12, weight: on ? .semibold : .regular))
-                        .lineLimit(1).fixedSize()
+                    HStack(spacing: 3) {
+                        Text(caption)
+                            .font(.system(size: 12, weight: on ? .semibold : .regular))
+                            .lineLimit(1).fixedSize()
+                        if let count = o.count, count > 0 {
+                            ProjectUnreadBadge(count: count, density: .expanded, maximum: nil)
+                                .fixedSize()
+                                .probed("count.\(i)", optionID: o.id + ".count", caption: String(count))
+                        }
+                    }
                         .padding(.horizontal, padding)
                         .frame(height: 22)
                         .background { if on { RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.18)) } }
@@ -156,6 +167,12 @@ struct SidebarFilterHeader<S: Hashable, Trailing: View>: View {
             CompactSegmentedFilter(selection: $selection, options: options, padding: 8, short: false)
             CompactSegmentedFilter(selection: $selection, options: options, padding: 5, short: false)
             CompactSegmentedFilter(selection: $selection, options: options, padding: 2, short: false, compact: true)
+            if options.contains(where: { $0.count != nil }) {
+                // Capsules already carry their own padding. At the minimum width,
+                // tighten the extra segment inset before shortening any words.
+                CompactSegmentedFilter(selection: $selection, options: options, padding: 1, short: false, compact: true)
+                CompactSegmentedFilter(selection: $selection, options: options, padding: 2, short: true)
+            }
             CompactSegmentedFilter(selection: $selection, options: options, padding: 4, short: true)
             Picker("Sidebar filter", selection: $selection) {
                 ForEach(options.indices, id: \.self) { i in
