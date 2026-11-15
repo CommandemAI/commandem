@@ -34,3 +34,15 @@ test("ProjectCard: with dispatch allowed the overflow actions are enabled", () =
   );
   assert.doesNotMatch(html, /disabled=""/);
 });
+
+// Real ProjectCard seam: arbitrary project titles are data, never brand marks.
+test("ProjectCard: Commandem and Pathem project titles remain plain exact names", () => {
+  for (const name of ["Commandem", "Pathem"]) {
+    const html = renderToStaticMarkup(<ProjectCard project={{ ...project, name }}
+      onOpenDetail={noop} onDispatch={noop} onChat={noop} gate="read_only" />);
+    const cardName = html.match(/<button\b[^>]*class="card-name-btn"[^>]*>([\s\S]*?)<\/button>/)?.[1];
+    assert.equal(cardName, name, "PROJECT_TITLE_IS_DATA: retain the actual project name without branded markup");
+    assert.match(html, new RegExp(`aria-label="Open ${name} details"`));
+    assert.doesNotMatch(cardName ?? "", /brand-wordmark|wordmark-suffix/);
+  }
+});
