@@ -43,11 +43,13 @@ final class UpdateBannerRailReceivingTests: XCTestCase {
         return node.accessibilityRole?() == .button
     }
     private func mounted(width: CGFloat, compact: Bool, dark: Bool, update: Bool = true,
-                         waiting: Int = 0, name: String,
+                         waiting: Int = 0, colourLevel: ChatColourLevel = .chatDefault, name: String,
+                         inspectPaint: ((NSBitmapImageRep, NSRect) throws -> Void)? = nil,
                          receive: ([AnyObject], NSRect) throws -> Void) async throws {
         _ = NSApplication.shared
         let suite = "UpdateBannerRailReceivingTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(ScratchDefaults(suiteName: suite))
+        defaults.set(colourLevel.rawValue, forKey: TranscriptLookPrefs.colourKey)
         let priorPrefs = TestPrefsOverride.active
         let priorNames = TranscriptDoc.knownProjectNames
         let priorProgress = RelaunchProgress.shared.inProgress
@@ -116,6 +118,22 @@ final class UpdateBannerRailReceivingTests: XCTestCase {
                 .write(to: directory.appendingPathComponent(name + ".json"), options: .withoutOverwriting)
         }
         let screenBounds = window.convertToScreen(host.convert(host.bounds, to: nil))
+        if let inspectPaint {
+            guard buttons.count == 1 else { throw Admission.missingNativeControls }
+            let globalHit = frame(buttons[0])
+            let localHit = NSRect(x: globalHit.minX - screenBounds.minX,
+                                  y: screenBounds.maxY - globalHit.maxY,
+                                  width: globalHit.width, height: globalHit.height)
+            let image = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil,
+                pixelsWide: Int(width * 4), pixelsHigh: 256, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            image.size = host.bounds.size
+            window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                host.cacheDisplay(in: host.bounds, to: image)
+            }
+            try inspectPaint(image, localHit)
+        }
         try receive(buttons, screenBounds)
     }
 
@@ -162,6 +180,55 @@ final class UpdateBannerRailReceivingTests: XCTestCase {
             }
             try await mounted(width: 58, compact: true, dark: dark, update: false,
                               name: "matrix-no-update-58-\(theme)") { controls, _ in XCTAssertTrue(controls.isEmpty) }
+        }
+    }
+    func testCompactUpdatePaintsTheExistingBadgeIncludingNeutralSolidOff() async throws {
+        for dark in [false, true] {
+            for level in [ChatColourLevel.balanced, .off] {
+                let theme = dark ? "dark" : "light"
+                try await mounted(width: 58, compact: true, dark: dark,
+                    colourLevel: level, name: "marker-58-\(level.rawValue)-\(theme)",
+                    inspectPaint: { image, hit in
+                        // The SF glyph's16pt optical box is centred in the
+                        // existing40x32 rail hit frame. Reuse the one badge
+                        // geometry policy, not a second indicator renderer.
+                        let icon = CGRect(x: hit.midX - 8, y: hit.midY - 8, width: 16, height: 16)
+                        let badge = IconStatusBadgeGeometry.frame(on: icon, flipped: true)
+                        let sx = CGFloat(image.pixelsWide) / 58
+                        let sy = CGFloat(image.pixelsHigh) / 64
+                        let x = Int((badge.midX * sx).rounded(.down))
+                        let y = Int((badge.midY * sy).rounded(.down))
+                        let painted = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                        var expected = NSColor.black
+                        NSAppearance(named: dark ? .darkAqua : .aqua)?.performAsCurrentDrawingAppearance {
+                            let colour = NSColor(IconStatusBadgeAppearance.statusColour(
+                                signal: .attention, style: StatusPalette.style, theme: ThemeStore.current))
+                                .usingColorSpace(.sRGB)!
+                            let ground = NSColor(Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor))
+                                .usingColorSpace(.sRGB)!
+                            expected = IconStatusBadgeAppearance.ink(colour: colour, ground: ground, level: level)
+                                .usingColorSpace(.sRGB)!
+                        }
+                        let distance = abs(painted.redComponent - expected.redComponent)
+                            + abs(painted.greenComponent - expected.greenComponent)
+                            + abs(painted.blueComponent - expected.blueComponent)
+                        print("UPDATE-MARKER-PAINT \(theme) \(level.rawValue) centre=\(x),\(y) rgb=\(painted) expected=\(expected) distance=\(distance)")
+                        XCTAssertLessThanOrEqual(distance, 0.18,
+                            "UPDATE_MARKER_ABSENT: installed update must paint the shared solid badge at its existing icon position")
+                        if level == .off {
+                            XCTAssertLessThanOrEqual(abs(painted.redComponent - painted.greenComponent), 0.04)
+                            XCTAssertLessThanOrEqual(abs(painted.greenComponent - painted.blueComponent), 0.04,
+                                "The shared Off update marker uses neutral ink, never hue")
+                        }
+                    }) { controls, bounds in
+                        XCTAssertEqual(controls.count, 1)
+                        XCTAssertEqual(controls.map { label($0) }, ["Relaunch to update"])
+                        for control in controls {
+                            XCTAssertEqual(help(control), "Relaunch to update")
+                            XCTAssertTrue(bounds.insetBy(dx: -0.5, dy: -0.5).contains(frame(control)))
+                        }
+                    }
+            }
         }
     }
 }
