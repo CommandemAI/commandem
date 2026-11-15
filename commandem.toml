@@ -28128,4 +28128,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Read-only family review on dec228528 found cmd/commandem/policy.go policyTest evaluates only the raw command, while watched gate Deny, Ask and narrow-exception diagnostics iterate codexDenyCandidates. Wrapped and later-segment recognized commands can therefore be reported as default Allow by the diagnostic while the real gate asks or denies. Runtime control is not yet run; no execution authority is granted by this diagnostic. This is a separate CLI evaluation path, not the session-floor memory matching call, so coordinator placed it after the live floor-consent repair. See gate-family-review-20261115/REVIEW.md finding 3."
   issue = 0
+
+[[mission]]
+  id = "m-2ae5185e"
+  title = "Collapse empty Missions columns and size state text at narrow widths"
+  status = "done"
+  note = "Owner observed blank bands at 700 pt. Actual native baseline on delivered bddd: bootstrap passed, two receivers failed 11 intended assertions; both themes state started at 68, title at 192, state ink width 49.312 and trailing gap 74.688. Narrow project geometry now uses one occupancy mask across every shown row, retaining a marker or task column only when occupied; state uses the maximum actual 11-point font advance plus the existing 8 pt gutter. Compact policy enters the document memo key; wide and fleet geometry stay unchanged. Matching 48 methods passed with zero skips, including actual pane glyphs, pinned/tasks mixed rows, longest state below viewport, scroll stability, Done with no empty cells, wide stops, state priority and labels. Title now starts at 84, reclaiming 108 pt, gap 8.688 in both themes. Existing owned renderer passed exactly 12 PNGs with closed/reaped groups; inspected 700 open/closed light/dark originals. Retained first matching compile failure (Void assignment in ViewBuilder, moved into style helper), exact log-interleaving census refusal and pre-dispatch renderer pin refusal; no hidden native pass or retry of unchanged product. Component evidence only, no assembled or installed claim. Evidence: /tmp/batch26-missions-mnlevm2a; images /tmp/batch26-missions-render-qt_k2i5l/shots."
+  issue = 0
 # <<< commandem roadmap <<<

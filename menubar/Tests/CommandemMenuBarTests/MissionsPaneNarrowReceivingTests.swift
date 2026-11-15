@@ -204,5 +204,107 @@ final class MissionsPaneNarrowReceivingTests: XCTestCase {
         XCTAssertEqual(ink, NSColor.tertiaryLabelColor, "existing dim treatment is retained; no change to trust or status")
         XCTAssertTrue(doc.labels[mission.id]?.contains("No check") == true)
     }
+
+    private func glyphRect(_ text: String, in tv: PlanMissionsTextView) throws -> NSRect {
+        let storage = try XCTUnwrap(tv.textStorage)
+        let range = (storage.string as NSString).range(of: text)
+        let manager = try XCTUnwrap(tv.layoutManager)
+        let container = try XCTUnwrap(tv.textContainer)
+        XCTAssertNotEqual(range.location, NSNotFound, "INSTRUMENT_INVALID: missing received text \(text)")
+        guard range.location != NSNotFound else { throw NSError(domain: "MissionsColumnsFixture", code: 1) }
+        manager.ensureLayout(for: container)
+        let glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        let rect = manager.boundingRect(forGlyphRange: glyphs, in: container)
+        XCTAssertGreaterThan(rect.width, 0)
+        XCTAssertLessThan(rect.height, 24, "A whole state must stay on one physical line")
+        return rect
+    }
+
+    func testActual700PaneHasNoEmptyTaskBandAndFitsStateToItsInk() throws {
+        for dark in [false, true] {
+            try withPane(dark: dark) { host in
+                let tv = try XCTUnwrap(textViews(host).first)
+                let state = try glyphRect("No check", in: tv)
+                let title = try glyphRect(MissionsPaneFixture.longTitle, in: tv)
+                print("MISSIONS_COLUMNS_RECEIPT dark=\(dark) state=\(state) title=\(title)")
+                XCTAssertLessThanOrEqual(state.minX, 26.5, "Empty task column must reserve no width")
+                XCTAssertLessThanOrEqual(title.minX - state.maxX, Space.sm + 2,
+                    "Occupied state uses its painted text plus the existing small gutter")
+                XCTAssertGreaterThanOrEqual(title.minX - state.maxX, Space.sm - 1,
+                    "Whole state ink must precede the title with a real gutter")
+            }
+        }
+    }
+
+    func testCompactEmptyAndMixedColumnsUseOneSharedNativeGeometry() throws {
+        func mission(_ index: Int, _ title: String, status: String = "now", tasks: Int? = nil,
+                     pinned: Bool = false) -> CommandemRoadmapBoard.Mission {
+            var row = CommandemRoadmapBoard.Mission(project: "Harbor", workingDir: "/fixture/harbor",
+                missionID: String(format: "m-%08x", index), index: index, title: title, status: status,
+                note: nil, issue: nil, tasksDone: tasks == nil ? nil : 1, tasksTotal: tasks, due: nil)
+            row.pinned = pinned
+            return row
+        }
+        try withPane { host in
+            let tv = try XCTUnwrap(textViews(host).first)
+            let short = mission(1, "Short state title")
+            var style = PlanMissionsDoc.Style(showProject: false)
+            style.compactEmptyColumns = true
+            XCTAssertNotEqual(
+                PlanMissionsDoc.key([short], selectedID: nil, showDone: false, counts: ["now": 1], style: style),
+                PlanMissionsDoc.key([short], selectedID: nil, showDone: false, counts: ["now": 1],
+                    style: PlanMissionsDoc.Style(showProject: false)),
+                "Crossing the compact breakpoint must invalidate memoized geometry")
+            func install(_ rows: [CommandemRoadmapBoard.Mission], _ style: PlanMissionsDoc.Style) -> PlanMissionsDoc.Built {
+                let built = PlanMissionsDoc.build(rows, selectedID: nil,
+                    counts: PlanMissionsDoc.counts(rows), style: style)
+                tv.textStorage?.setAttributedString(built.text)
+                return built
+            }
+            _ = install([short], style)
+            let shortState = try glyphRect("No check", in: tv)
+            let shortTitle = try glyphRect(short.title, in: tv)
+            XCTAssertEqual(shortState.minX, DocDecor.cardContentIndent, accuracy: 0.5,
+                "No shown marker or task may leave a leading blank band")
+            XCTAssertLessThanOrEqual(shortTitle.minX - shortState.maxX, Space.sm + 2)
+            XCTAssertGreaterThanOrEqual(shortTitle.minX - shortState.maxX, Space.sm - 1)
+
+            let long = mission(2, "Longest state title", tasks: 3, pinned: true)
+            style.agent[long.id] = "Needs your approval"
+            let mixed = [short] + (3...22).map { mission($0, "Intermediate Mission \($0)") } + [long]
+            let built = install(mixed, style)
+            let longState = try glyphRect("Needs your approval", in: tv)
+            let longTitle = try glyphRect(long.title, in: tv)
+            let sharedTitle = try glyphRect(short.title, in: tv)
+            let tasks = try glyphRect("1/3", in: tv)
+            XCTAssertEqual(longState.minX, try glyphRect("No check", in: tv).minX, accuracy: 0.5)
+            XCTAssertEqual(longTitle.minX, sharedTitle.minX, accuracy: 0.5)
+            XCTAssertGreaterThan(longTitle.minX, shortTitle.minX,
+                "Mixed shown rows must retain occupied columns and the longest state")
+            XCTAssertLessThan(tasks.maxX, longState.minX)
+            XCTAssertLessThanOrEqual(longTitle.minX - longState.maxX, Space.sm + 2)
+            XCTAssertGreaterThanOrEqual(longTitle.minX - longState.maxX, Space.sm - 1)
+            let clip = try XCTUnwrap(tv.enclosingScrollView?.contentView)
+            XCTAssertGreaterThan(longState.minY, clip.bounds.height,
+                "INSTRUMENT_INVALID: longest state must begin outside the viewport")
+            clip.scroll(to: NSPoint(x: 0, y: longState.minY))
+            XCTAssertEqual(try glyphRect(short.title, in: tv).minX, sharedTitle.minX, accuracy: 0.5,
+                "Scrolling cannot resize a shared column")
+            XCTAssertTrue(built.labels[long.id]?.contains("Needs your approval") == true)
+            XCTAssertTrue(tv.string.contains("◆"))
+
+            let done = mission(3, "Done without empty columns", status: "done")
+            let empty = install([done], style)
+            let range = try XCTUnwrap(empty.ranges[done.id])
+            XCTAssertEqual((empty.text.string as NSString).substring(with: range), done.title + "\n")
+            XCTAssertEqual(try glyphRect(done.title, in: tv).minX, DocDecor.cardContentIndent, accuracy: 0.5)
+
+            // Noncompact layouts keep their original columns and tab positions.
+            let wide = install([short], PlanMissionsDoc.Style(showProject: false))
+            let paragraph = try XCTUnwrap(wide.text.attribute(.paragraphStyle,
+                at: try XCTUnwrap(wide.ranges[short.id]).location, effectiveRange: nil) as? NSParagraphStyle)
+            XCTAssertEqual(paragraph.tabStops.map(\.location), [26, 68, 192])
+        }
+    }
 }
 #endif
