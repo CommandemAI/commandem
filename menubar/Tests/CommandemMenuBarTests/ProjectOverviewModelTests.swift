@@ -59,12 +59,19 @@ final class ProjectOverviewModelTests: XCTestCase {
         let t = OverviewTiles.checks(.ok([OverviewCheck(name: "a", ok: true), OverviewCheck(name: "b", ok: nil)]))
         XCTAssertEqual(t.value, "1 passing")
         XCTAssertEqual(t.detail, "1 unknown")
-        XCTAssertEqual(t.tone, .neutral)   // colour only when something is wrong
-        let bad = OverviewTiles.checks(.ok([OverviewCheck(name: "a", ok: false), OverviewCheck(name: "b", ok: true)]))
+        XCTAssertEqual(t.tone, .neutral)   // partial coverage is not an all-clear
+        let allPassing = OverviewTiles.checks(.ok([OverviewCheck(name: "a", ok: true), OverviewCheck(name: "b", ok: true)]))
+        XCTAssertEqual(allPassing.value, "2 passing")
+        XCTAssertNil(allPassing.detail)
+        XCTAssertFalse(allPassing.unknown)
+        XCTAssertEqual(allPassing.tone, .good)
+        let bad = OverviewTiles.checks(.ok([OverviewCheck(name: "a", ok: false), OverviewCheck(name: "b", ok: true), OverviewCheck(name: "c", ok: nil)]))
         XCTAssertEqual(bad.value, "1 failing")
+        XCTAssertEqual(bad.detail, "1 passing, 1 unknown")
         XCTAssertEqual(bad.tone, .failed)
         let allUnknown = OverviewTiles.checks(.ok([OverviewCheck(name: "a", ok: nil)]))
         XCTAssertTrue(allUnknown.unknown)
+        XCTAssertEqual(allUnknown.tone, .neutral) // unknown results are never promoted to passing
     }
 
     func testDirtyWithoutCountIsSomeNotZero() {
