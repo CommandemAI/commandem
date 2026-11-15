@@ -595,8 +595,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// (card -> "Always allow -> This session"). Honor it -- their explicit,
 		// disclosed word outranks the re-prompt. Audited as an override so the
 		// lift is never silent.
+		if g.approvalPosture.unattended || os.Getenv("COMMANDEM_AGENT_RUN") != "" || os.Getenv("COMMANDEM_PLUGIN") != "" {
+			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+			writeDecision(conn, permDecision{Decision: "deny", Reason: "A hard-floor command requires interactive owner approval; this run is unattended."})
+			return
+		}
 		g.mu.Lock()
-		floorSessAllowed := sourceErr == nil && repairReason == "" && sessionAllowMatch(g.sessionFloorAllows, p.ToolName,
+		floorSessAllowed := sourceErr == nil && repairReason == "" && sessionFloorAllowMatch(g.sessionFloorAllows, p.ToolName,
 			bashCommand(p.ToolName, p.ToolInput))
 		g.mu.Unlock()
 		if floorSessAllowed {
@@ -892,6 +897,36 @@ func sessionAllowMatch(allows []string, tool, command string) bool {
 		}
 	}
 	return false
+}
+
+// sessionFloorAllowMatch keeps raw consent coverage as a prerequisite. An
+// exact whole consent covers its own wrapped or compound request. Otherwise,
+// every recognized request candidate must be covered by a stored literal
+// allowance. Never expand stored patterns: the deny candidate overapproximation
+// can mistake quoted filename data for a command, which must not gain authority.
+func sessionFloorAllowMatch(allows []string, tool, command string) bool {
+	if !sessionAllowMatch(allows, tool, command) {
+		return false
+	}
+	if tool != "Bash" {
+		return true
+	}
+	cmd := strings.Join(strings.Fields(command), " ")
+	for _, pattern := range allows {
+		if cmd == pattern {
+			return true
+		}
+	}
+	requested := codexDenyCandidates(command)
+	if len(requested) == 0 {
+		return false
+	}
+	for _, candidate := range requested {
+		if !sessionAllowMatch(allows, tool, candidate) {
+			return false
+		}
+	}
+	return true
 }
 
 // standingAllowTier picks the policy tier for a card's standing "always allow":

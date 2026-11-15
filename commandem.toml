@@ -27898,6 +27898,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Unit B existing-API baseline recorded 8 semantic failures with 17 healthy leaves. Matching executor and real Chat producer cases passed after the private treatment; opposed controls were discriminating and their raw Go failures remain retained. Final package-global posture inventory controls showed exactly two harmful failures and one healthy read, then the test-only scanner repair passed. The final nominal focused run passed 42 methods and 181 subcases with zero skips. Actual-record and query floor classification prevents inactive saved-grant reuse before LastUsed; independent live Claude floor memory and ordinary or elevated session reuse remain healthy. Full Go, native 140 and coordinator whole-diff admission remain pending; older running chat processes retain their launch-time gate. Standing approvals and journal production writers remain separate and off."
     at = "2026-11-15T09:33:37Z"
 
+  [[mission.comment]]
+    text = "Unit B delivered and ordinary-pushed at dec228528: build/vet passed, full Go 10804 passed and 71 skipped (only new skip is parent-only producer helper), native 140 passed without skips; direct remote and CLI verified, App unchanged and no owner restart. Required post-delivery family review found live floor-session prefix consent widening, Antigravity Full Ask bypass, and a separate raw CLI diagnostic mismatch. Existing-API F1 sample validated, then matrix showed 5 semantic unsafe allowances with 7 healthy cases. Initial Antigravity Full owner Ask failed all 3 forms while owner Deny held all 3 and other 6 opposites held. No production treatment yet; raw RED and owned fixture evidence retained at gate-family-review-20261115/initial-red. Owner ruled Ask must hold in permissive modes absent an explicit skip setting; no such setting found. F1 is highest priority, expanded F2 and executor controls are being prepared; standing approvals held. Separate diagnostic follow-up is next Mission m-b4bdf036."
+    at = "2026-11-15T13:05:55Z"
+
+  [[mission.comment]]
+    text = "F1 extended existing-API baseline on delivered dec228528 reproduced 6 wrongly reused live floor consents and 3 forced-unattended receiver prompts, with 8 healthy cases. Peer review rejected the first scratch mechanism before application because expanding saved deny candidates could promote quoted filename data into authority. The applied replacement expands requested candidates only and uses literal in-memory allowances, retains original raw coverage and exact whole-request identity. Genuine quoted SCP consent plus appended local SSH is a regression control; exact quoted/wrapped/compound repeats and argument extension remain healthy. Matching 17 cases passed without skips after the one-file chatperm treatment. Unattended controls prove only the forced receiving gate with constructor-bound posture, not a normal unattended provider launch or a change to independent Full authority. Broader Go, native 140, independent final review and admission remain pending. F2 Antigravity and executor controls remain separate and no F2 behavior change is claimed; standing approvals held."
+    at = "2026-11-15T13:27:15Z"
+
 [[mission]]
   id = "m-82fb0871"
   title = "GitHub snapshots: decide whether to suppress detached telemetry"
@@ -28076,7 +28084,6 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner batch23 screenshot reported a project path tooltip over Missions, Campaigns, Notes and Links controls. Source lead only: project workingDir help. Original temporary screenshot is unavailable after reboot; component captures do not exercise pointer/tooltips. Reproduce in a private owned-window fixture or qualified screen tour and record tooltip owner/frame/lifetime before fixing. Do not remove help or alter owner pointer/preferences on an unconvicted hypothesis."
   issue = 0
-# <<< commandem roadmap <<<
 
 [[mission]]
   id = "m-44e811f4"
@@ -28106,3 +28113,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Coordinator request after Batch 25: a suite-level window lifetime guard should attribute retained test windows to their creating test, rather than a later mounted observer. Establish bounded ownership, healthy cleanup and deliberate-survivor controls before implementation; no global close-all cleanup or owner window action. The specific ChatOptionChoices fixture leak is corrected separately; this Mission is the generalized guard, not yet implemented."
   issue = 0
+
+[[mission]]
+  id = "m-b4bdf036"
+  title = "Align policy test with recognized shell candidates"
+  status = "next"
+  note = "Read-only family review on dec228528 found cmd/commandem/policy.go policyTest evaluates only the raw command, while watched gate Deny, Ask and narrow-exception diagnostics iterate codexDenyCandidates. Wrapped and later-segment recognized commands can therefore be reported as default Allow by the diagnostic while the real gate asks or denies. Runtime control is not yet run; no execution authority is granted by this diagnostic. This is a separate CLI evaluation path, not the session-floor memory matching call, so coordinator placed it after the live floor-consent repair. See gate-family-review-20261115/REVIEW.md finding 3."
+  issue = 0
+# <<< commandem roadmap <<<

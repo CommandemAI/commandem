@@ -191,6 +191,13 @@ miss.
   only; existing grant JSON is unchanged. Recognition is best effort and the
   sandbox remains the execution boundary. Already-open chat proxies keep their
   launch-time binary until the chat process restarts; this does not relaunch them.
+  Live floor-session reuse requires the original raw consent boundary and
+  coverage of every recognized request candidate by literal in-memory allowances.
+  Exact wrapped or compound repeats remain reusable; derived text inside an
+  earlier quoted filename is never an allowance. Uncovered requests need fresh
+  review, and the floor-consent receiver denies declared-unattended requests.
+  This receiver defense does not qualify a native unattended hook launch or
+  change a fully permissive mode's independent authority.
   Persistent floor approvals await a separate owner-authoritative transaction;
   this gate never starts a detached policy writer or changes global floor mode
   to make a save succeed. An accepted ordinary grant save is joined before the

@@ -46,6 +46,20 @@ eligible elevated Conversation grant and an ordinary grant retain their reuse
 behavior; elevated Project/All projects grants remain ineligible. No stored
 record creates the live-owner posture or lifts a native wall.
 
+Live floor consent also keeps its original raw coverage boundary. An exact
+repeat of the consented request, including a wrapped or compound request, can
+reuse that consent. For a different request, every recognized command candidate
+must be covered by a literal in-memory session allowance. A new command after
+`&&` or `;` needs fresh review unless it is itself covered. Candidate expansion
+is used on the request only: quoted filename data in an earlier consent cannot
+become permission for another command. Consent for a compound request does not
+create standalone permission for its components.
+
+The floor-consent receiver denies a declared-unattended, agent-run or plugin
+request by name. This is a receiver defense; ordinary unattended execution still
+depends on its existing native wall. The repair does not change the separately
+disclosed authority of a fully permissive mode.
+
 Wrapper/segment recognition remains best effort, with the sandbox as the
 execution boundary. Already-open chat proxies keep their launch-time binary;
 these changes apply after the chat process restarts, without an automatic
