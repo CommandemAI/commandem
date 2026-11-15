@@ -691,6 +691,17 @@ func runACPApprovalTurn(ctx context.Context, cfg acpConfig, opts ChatOpts, resum
 			approvalID := cfg.provider + "-" + interactionevents.NewID()
 			evidence := newApprovalEvidence(approvalID, opts.Project, sid, cfg.provider, opts.Account, card.Tool, opts.Incognito)
 			recordApproval(evidence, "requested", "", "provider", "", "provider")
+			if reason := sharedNamedToolDenyReason(opts.WorkingDir, card.Tool); reason != "" {
+				optionID := acpOption(permission, "reject_once", "reject_always")
+				p := acpPending{request: msg, options: permission}
+				if err := replyPermission(p, optionID, optionID == ""); err != nil {
+					return sid, err
+				}
+				recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: cfg.display + " request denied: " + reason + "."})
+				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied: " + reason, ToolError: true, FailureKind: classifyToolFailure("Permission denied: "+reason, nil)})
+				continue
+			}
 			if len(actions) > 0 && sharedDenied(opts.WorkingDir, actions) {
 				optionID := acpOption(permission, "reject_once", "reject_always")
 				p := acpPending{request: msg, options: permission}

@@ -434,6 +434,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		writeDecision(conn, permDecision{Decision: "deny", Reason: repairReason})
 		return
 	}
+	_, unliftedFloor := sharedUnliftedFloorMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	inactiveGrantReason := ""
 	if g.workingDir != "" && sourceErr == nil {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: policyQuery})) {
@@ -451,7 +452,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				return
 			}
 			inactiveGrantReason = grantMatch.inactiveReason
-			if grantMatch.allowed {
+			if grantMatch.allowed && !unliftedFloor {
 				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
 				return
@@ -485,6 +486,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// session list.
 	_, isElevatedPre := MatchElevatedTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	_, isFloorPre := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	isFloorPre = isFloorPre || unliftedFloor
 	g.mu.Lock()
 	sessAllowed := sourceErr == nil && repairReason == "" && inactiveGrantReason == "" && !isFloorPre && !isElevatedPre &&
 		sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
@@ -519,7 +521,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// never silently lifts it (that needs unsafe_allow + floor_mode). Only a
 	// CONFIGURED allow matches (policyAllowMatch ignores the default-allow
 	// fallthrough), so this never turns Guarded into blanket auto-approve.
-	if !isPolicyAsk {
+	if !isPolicyAsk && !unliftedFloor {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
 		if _, isAllow := policyAllowMatch(currentPolicy, p.ToolName, cmd); isAllow {
 			if _, isFlr := MatchFloorTool(p.ToolName, cmd); !isFlr {
@@ -533,9 +535,9 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// Autonomy tier: in a bypass tier, AUTO-APPROVE a call that shouldn't prompt
 	// (reversible/local work, or -- under GuardedWeb -- a web read) without ever
 	// surfacing a card. Only a liftable OUTWARD call falls through to the human
-	// prompt below. The hard floor reaches this hook ONLY under an armed override (policyChatWall drops it from argv then); otherwise it stays walled via
-	// --disallowedTools), so the classifier never has to defend against it here.
-	if !isPolicyAsk && g.tier.isBypassTier() &&
+	// prompt below. A recognized unlifted inner floor must not inherit the
+	// outer command's automatic allowance. Full retains its explicit posture.
+	if !isPolicyAsk && g.tier.isBypassTier() && (!unliftedFloor || g.tier == AutonomyFull) &&
 		!g.tier.ShouldPrompt(p.ToolName, bashCommand(p.ToolName, p.ToolInput)) {
 		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
@@ -554,7 +556,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// lifted) keeps its "deny" verdict here and falls through to the card, so the
 	// guardrail holds for anything the owner has NOT explicitly permitted. An
 	// outward auto-approval is audited (never silent), matching DisclosureLines.
-	if g.autoApproveDefault && !isPolicyAsk {
+	if g.autoApproveDefault && !isPolicyAsk && !unliftedFloor {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
 		if verdict, _ := currentPolicy.Test(cmd); verdict != "deny" {
 			_, isElev := MatchElevatedTool(p.ToolName, cmd)
@@ -587,9 +589,12 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// overrides (policyChatWall dropped the floor from argv). Without the arm,
 	// deny outright -- belt over the argv wall.
 	floorNote, isFloor := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	if !isFloor && unliftedFloor {
+		floorNote, isFloor = sharedUnliftedFloorMatch(currentPolicy, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
+	}
 	// Session consent keeps the exact raw operation even when an existing
-	// candidate reveals the floor. Extend only its cache lookup here; raw
-	// native-floor admission and override enforcement below are unchanged.
+	// candidate reveals the floor. Admission now classifies candidates before
+	// automatic reuse too; the native argv wall and override protocol stay intact.
 	if isFloor || (p.ToolName == "Bash" && sharedCommandRestriction(bashCommand(p.ToolName, p.ToolInput)) == "floor") {
 		// The human already always-allowed THIS floor command this session
 		// (card -> "Always allow -> This session"). Honor it -- their explicit,
@@ -623,7 +628,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// armed" bug (phase 338): the owner's disclosed posture already authorizes
 		// the lift, and a human is at the gate to approve each call. A NON-disclosed
 		// hard-floor tool still denies outright -- the floor holds.
-		if !g.allowOverride && (sourceErr != nil || !floorDisclosedLift(currentPolicy, p.ToolName,
+		if !g.allowOverride && (sourceErr != nil || unliftedFloor || !floorDisclosedLift(currentPolicy, p.ToolName,
 			bashCommand(p.ToolName, p.ToolInput))) {
 			// NAME WHICH PRECONDITION FAILED, and AUDIT the refusal.
 			//
