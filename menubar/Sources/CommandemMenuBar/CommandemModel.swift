@@ -123,6 +123,35 @@ final class CommandemModel {
         }
     }
 
+    /// Retained decision feedback is UI state, not a second plan store.
+    var agentPlanApprovalResults: [String: AgentRunApprovalResult] = [:]
+    @ObservationIgnored private var agentPlanApprovalResultOrder: [String] = []
+
+    func agentPlanApprovalResult(runID: String?, project: String, expectedPlanRevision: String? = nil) -> AgentRunApprovalResult? {
+        agentPlanApprovalResults[Self.approvalKey(runID: runID, project: project) + (expectedPlanRevision.map { "|" + $0 } ?? "")]
+    }
+
+    func clearAgentPlanApprovalResult(runID: String?, project: String) {
+        agentPlanApprovalResults.removeValue(forKey: Self.approvalKey(runID: runID, project: project))
+    }
+
+    private func recordAgentPlanApproval(_ result: AgentRunApprovalResult, runID: String?, project: String, expectedPlanRevision: String?) -> AgentRunApprovalResult {
+        let key = Self.approvalKey(runID: runID, project: project) + (expectedPlanRevision.map { "|" + $0 } ?? "")
+        agentPlanApprovalResultOrder.removeAll { $0 == key || agentPlanApprovalResults[$0] == nil }
+        while agentPlanApprovalResultOrder.count >= 64 {
+            agentPlanApprovalResults.removeValue(forKey: agentPlanApprovalResultOrder.removeFirst())
+        }
+        let retained: AgentRunApprovalResult
+        switch result {
+        case .accepted(let output): retained = .accepted(String(output.prefix(64 * 1024)))
+        case .failed(let output): retained = .failed(String(Self.approveFailureReason(output).prefix(2048)))
+        case .alreadyInProgress, .alreadyStarted: retained = result
+        }
+        agentPlanApprovalResults[key] = retained
+        agentPlanApprovalResultOrder.append(key)
+        return result
+    }
+
     private static func approvalKey(runID: String?, project: String) -> String {
         if let runID, !runID.isEmpty { return "run:\(runID)" }
         return "project:\(project)"
@@ -148,22 +177,23 @@ final class CommandemModel {
     /// Duplicate clicks/windows are absorbed locally. If an external CLI won
     /// the race, its authoritative run phase turns the stale refusal into an
     /// idempotent success instead of the misleading "approval failed" report.
-    func approveAgentRun(runID: String?, project: String) async -> AgentRunApprovalResult {
+    func approveAgentRun(runID: String?, project: String, expectedPlanRevision: String? = nil) async -> AgentRunApprovalResult {
         guard beginAgentRunApproval(runID: runID, project: project) else {
             flash("Already starting the run in \(project)")
             return .alreadyInProgress
         }
         defer { finishAgentRunApproval(runID: runID, project: project) }
 
+        agentPlanApprovalResults.removeValue(forKey: Self.approvalKey(runID: runID, project: project) + (expectedPlanRevision.map { "|" + $0 } ?? ""))
         flash("Starting the approved run in \(project)…")
         let args = (runID?.isEmpty == false)
             ? CommandemDispatch.approveRunArgs(runID: runID!)
-            : ["approve", project]
+            : ["approve"] + (expectedPlanRevision.map { ["--expect-plan", $0] } ?? []) + [project]
         let result = await CommandemExec.capture(commandemPath: commandemPath, args)
         if result.ok {
             flash("Approved \(project)")
             refreshProjectsFromStatus()
-            return .accepted(result.combined)
+            return recordAgentPlanApproval(.accepted(result.combined), runID: runID, project: project, expectedPlanRevision: expectedPlanRevision)
         }
 
         if let runID, !runID.isEmpty,
@@ -172,11 +202,17 @@ final class CommandemModel {
             || AgentPhase(rawValue: run.phase) == .done {
             flash("Run in \(project) is already \(run.phase)")
             refreshProjectsFromStatus()
-            return .alreadyStarted(phase: run.phase)
+            return recordAgentPlanApproval(.alreadyStarted(phase: run.phase), runID: runID, project: project, expectedPlanRevision: expectedPlanRevision)
         }
 
-        flash("Approve failed: \(Self.approveFailureReason(result.combined).prefix(120))")
-        return .failed(result.combined)
+        // Structured capture keeps stderr separate from progress on stdout.
+        // A run-record observation must not replace the actual refusal reason.
+        var diagnostic = result.stderr.isEmpty ? result.combined : result.stderr
+        if diagnostic.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            diagnostic = "commandem exited \(result.exitCode) without a diagnostic."
+        }
+        flash("Approve failed: \(Self.approveFailureReason(diagnostic).prefix(120))")
+        return recordAgentPlanApproval(.failed(diagnostic), runID: runID, project: project, expectedPlanRevision: expectedPlanRevision)
     }
 
     /// The real reason an `approve` invocation failed. `combined` is stdout

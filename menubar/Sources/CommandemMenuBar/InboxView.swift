@@ -373,6 +373,11 @@ struct InboxView: View {
                         .help(descriptor.action.disabledReason ?? "")
                 }
             }
+            if it.kind == "plan", let result = model.agentPlanApprovalResult(runID: it.ref, project: it.project) {
+                Text(result.accepted ? "Approval accepted" : "Approval refused: " + String(CommandemModel.approveFailureReason(result.output).prefix(500)))
+                    .font(.caption).foregroundStyle(result.accepted ? StatusPalette.good : StatusPalette.bad)
+                    .lineLimit(3).textSelection(.enabled)
+            }
             DeferredMenu(symbolName: "ellipsis", accessibilityLabel: "Focused inbox item actions",
                          contextItems: { focusedMenuItems(it) }, items: { focusedMenuItems(it) })
                 .frame(width: 22, height: 22)
@@ -433,9 +438,15 @@ struct InboxView: View {
         removeAndReindex(it)
     }
 
-    private func approvePlan(_ it: CommandemInbox.Item) {
+    #if DEBUG
+    func approvePlanForTesting(_ it: CommandemInbox.Item) -> Task<Void, Never> { approvePlan(it) }
+    #endif
+
+    @discardableResult
+    private func approvePlan(_ it: CommandemInbox.Item) -> Task<Void, Never> {
         Task { _ = await model.approveAgentRun(runID: it.ref, project: it.project) }
-        removeAndReindex(it)
+        // Retain this card until the authoritative source changes its phase.
+        // Model feedback preserves a named refusal instead of hiding the row.
     }
 
     private func openReview(_ it: CommandemInbox.Item) {

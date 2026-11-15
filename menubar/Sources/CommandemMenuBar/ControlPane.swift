@@ -375,6 +375,8 @@ struct ActionsPaneView: View {
     var preview: ControlPaneState? = nil
     var previewAgentOpen: Bool? = nil
     var previewGate: ControlGateOutcome? = nil
+    var previewPlan: String? = nil
+    var previewPlanRevision: String? = nil
 
     @State private var state: ControlPaneState?
     @State private var busy: Set<String> = []
@@ -395,6 +397,9 @@ struct ActionsPaneView: View {
     @State private var agentBusy = false
     @State private var agentOutput = ""
     @State private var canApproveInline = false
+    @State private var storedPlanReadable = false
+    @State private var storedPlanRevision: String?
+    @State private var storedPlanGeneration = 0
     @State private var geminiRunning = false
     @State private var geminiOutput = ""
 
@@ -675,15 +680,31 @@ struct ActionsPaneView: View {
             if let a = agent, let phase = a.phase {
                 if AgentPhase.matches(phase, AgentPhase.needsApproval) {
                     if let t = a.task, !t.isEmpty {
+                        let generation = storedPlanGeneration
                         AgentPlanCard(runID: a.runID ?? "", task: t,
-                                      commandemPath: model.commandemPath)
+                                      commandemPath: model.commandemPath, initialPlan: previewPlan, initialRevision: previewPlanRevision,
+                                      project: project, onReadable: { ready, revision in
+                                          guard generation == storedPlanGeneration else { return }
+                                          storedPlanReadable = ready; storedPlanRevision = revision
+                                      },
+                                      onDiscarded: { model.refreshProjectsFromStatus() })
                             .equatable()
-                            .id(a.runID ?? project)
+                            .id((a.runID ?? project) + ":" + t + ":" + String(storedPlanGeneration))
                     }
                     Button("Approve & Execute") {
                         Task { await runApprove(runID: a.runID) }
                     }
-                    .disabled(agentBusy || model.isApprovingAgentRun(runID: a.runID, project: project))
+                    .disabled(!storedPlanReadable || agentBusy || model.isApprovingAgentRun(runID: a.runID, project: project)
+                              || model.agentPlanApprovalResult(runID: a.runID, project: project, expectedPlanRevision: storedPlanRevision)?.accepted == true)
+                    if let result = model.agentPlanApprovalResult(runID: a.runID, project: project, expectedPlanRevision: storedPlanRevision) {
+                        Text(result.accepted ? "Approval completed."
+                             : "Approval refused: " + String(CommandemModel.approveFailureReason(result.output).prefix(500)))
+                            .font(.caption).foregroundStyle(result.accepted ? StatusPalette.good : StatusPalette.bad)
+                            .textSelection(.enabled)
+                    }
+                    Button("Reload stored plan") {
+                        storedPlanReadable = false; storedPlanRevision = nil; storedPlanGeneration += 1
+                    }
                     Text(a.runID?.isEmpty == false
                          ? "A runner plan is waiting. Approve executes this plan on an isolated branch for you to review and merge."
                          : "A dry-run plan is waiting. Approve executes it on an isolated branch for you to review and merge.")
@@ -703,6 +724,18 @@ struct ActionsPaneView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            if let runID = agent?.runID, !runID.isEmpty {
+                Button("Open run record") {
+                    Task {
+                        let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                            ["queue", "--run", runID, "--json"])
+                        agentOutput = result.combined
+                    }
+                }
+            }
+            Divider().padding(.vertical, Space.sm)
+            Text("Ask the agent a new request").font(.callout.weight(.semibold))
+            Text("These settings apply to the new request below.").font(.caption).foregroundStyle(.secondary)
             HStack {
                 TextField("Ask the agent to…", text: $agentTask)
                     .textFieldStyle(.roundedBorder)
@@ -726,7 +759,8 @@ struct ActionsPaneView: View {
                 .disabled(agentBusy ||
                           agentTask.trimmingCharacters(in: .whitespaces).isEmpty)
                 if canApproveInline && !agentBusy {
-                    Button("Approve & Execute") { Task { await runApprove() } }
+                    Text("Plan saved. Review the stored plan above before approving.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
                 if agentBusy {
                     ProgressView().controlSize(.small)
@@ -921,8 +955,10 @@ struct ActionsPaneView: View {
 
     @MainActor private func runAsk() async {
         agentBusy = true
+        storedPlanReadable = false; storedPlanRevision = nil; storedPlanGeneration += 1
         agentOutput = ""
         canApproveInline = false
+        model.clearAgentPlanApprovalResult(runID: nil, project: project)
         var args = ["ask", "--mode", agentMode]
         if agentModel != "" && agentModel != "default" {
             args += ["--model", agentModel]
@@ -935,12 +971,13 @@ struct ActionsPaneView: View {
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
         agentOutput = r.combined
         canApproveInline = r.ok && agentMode == "plan"
+        if r.ok { storedPlanGeneration += 1; model.refreshProjectsFromStatus() }
         agentBusy = false
     }
 
     @MainActor private func runApprove(runID: String? = nil) async {
         agentBusy = true
-        let result = await model.approveAgentRun(runID: runID, project: project)
+        let result = await model.approveAgentRun(runID: runID, project: project, expectedPlanRevision: storedPlanRevision)
         agentOutput = result.output
         if result.accepted { canApproveInline = false }
         agentBusy = false

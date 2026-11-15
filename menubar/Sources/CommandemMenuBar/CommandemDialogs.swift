@@ -55,7 +55,7 @@ func agentPhaseColor(_ phase: String, trust: String? = nil) -> Color {
         return TrustGlyph.forTrust(trust ?? MissionTrustVocab.ungated.rawValue).color
     case .failed, .killed: return StatusPalette.bad
     // queued / executed / unrecognized keep the prior default tone.
-    case .queued, .executed, .none: return .secondary
+    case .queued, .executed, .dismissed, .none: return .secondary
     }
 }
 

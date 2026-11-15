@@ -4,11 +4,15 @@ Usage:
   commandem approve [flags]
 
 Flags:
-      --all              Execute every awaiting-approval AgentRun.
-      --context string   For an awaiting context review: task_only | reviewed_matrix | cancel.
-      --deny             With --run on a Managed Agents session: deny the pending tool call(s) instead of allowing them.
-      --force            Execute even if the project's checks are failing.
-  -h, --help             help for approve
-      --in-place         Execute in the project directory instead of an isolated worktree branch (fails while a chat holds the project lock).
-      --reason string    With --run --deny on a Managed Agents session: the deny_message explaining the denial to the agent.
-      --run string       Execute exactly this AgentRun id, or answer a Managed Agents run id (<surface>:<session-id>) parked at a tool confirmation.
+      --all                  Execute every awaiting-approval AgentRun.
+      --context string       For an awaiting context review: task_only | reviewed_matrix | cancel.
+      --deny                 With --run on a Managed Agents session: deny the pending tool call(s) instead of allowing them.
+      --discard              Dismiss a stored project plan without executing it. --json previews the exact revision without writing.
+      --expect-plan string   Require the exact stored plan revision from the read-only --discard --json preview when approving or dismissing.
+      --force                Execute even if the project's checks are failing.
+  -h, --help                 help for approve
+      --in-place             Execute in the project directory instead of an isolated worktree branch (fails while a chat holds the project lock).
+      --json                 With --discard: preview the stored plan and revision without changing state.
+      --reason string        With --run --deny on a Managed Agents session: the deny_message explaining the denial to the agent.
+      --run string           Execute exactly this AgentRun id, or answer a Managed Agents run id (<surface>:<session-id>) parked at a tool confirmation.
+      --yes                  With --discard: confirm dismissal of the expected plan revision without prompting.
