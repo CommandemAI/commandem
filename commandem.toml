@@ -27946,4 +27946,25 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "later"
   note = "Owner decision 2026-11-14: start only after pending work. Add make package with hardened runtime, secure timestamp and the commandem binary bundled in the App; notarise and staple the exact reviewed artifact, then test installation from a fresh macOS account. Current local build signing is not release-package qualification. Nothing is submitted to Apple without the owner's explicit approval of the concrete artifact and submission step. No release, notarisation or install test is claimed by this roadmap record."
   issue = 0
+
+[[mission]]
+  id = "m-f626abbe"
+  title = "Recover an owned integration lease after its creator exits"
+  status = "next"
+  note = "Trigger and evidence: the normal batch24 delivery fallback retained its owned integration lease after creator 6506 birth 1794702193.014400 exited. Saved directory/owner inodes and private owner bytes still matched; the ordinary release check refused because the creator generation had gone. This blocked new admission even though coordinator checks later confirmed the normal App artifact. Narrow recovery required explicit coordinator stamp confirmation, read-only Step1, then side YES; exact held owner unlink and empty-directory removal were backed up privately. Root reported execution 0, and the durable RESULT records a successful fresh normal acquire/check/release. This was an authorized external procedure, not a shipped first-class recovery command or a reason to fake a creator.\n\nNext unit: design a supported recorded own-lease recovery path before implementation. Preserve exact owner/entry identities, dead-generation proof, no active delivery, exclusive-window authority, durable 0600 backup and normal fresh-lease verification; refuse live/foreign/changed/ambiguous state. See the baseline refusal RED in an owned fixture, then healthy live/foreign/replaced-entry opposites before treatment. No force cleanup, owner rewrite, old-child birth invention or arbitrary lock removal. Source/runtime confidence must stay explicit.\n\nDurable evidence: `~/Library/Application Support/commandem/research-archive/coordinator-evidence-20261112/reboot-20261114/commandem-main/post-reboot-interleaved-9yyxvjs5/final-metadata-Q5e9d55959/lease-recovery-6506-r1/` and the saved fallback/review packets. Mission remains next; no implementation is claimed."
+  issue = 0
+
+[[mission]]
+  id = "m-03427bd5"
+  title = "Qualify the delivery observer for shell aliases and owned closure"
+  status = "next"
+  note = "Trigger and evidence: batch24 fallback ended UNKNOWN_RECONCILE_NO_RETRY with unexpected worker executable. The later read-only receipt bound normal worker 7907 birth 1794702218.565001 to executable /bin/bash while its exact normal worker argv began /bin/sh with the ten expected arguments. A strict expected-realpath comparison cannot simply be assumed to recognize macOS shell execution. Original land-child 6546's literal exit and birth were not saved; they remain unknown, even though later primary/App stamp checks succeeded. No retroactive exit 0 or descendant/group closure is claimed.\n\nNext unit: reproduce the normal shell/worker identity path with a controlled owned worker and receiving RED before changing admission. Preserve full argv, executable provenance, birth identity and normal worker receipts instead of loosening to a basename. Qualify the bounded owned group/child observer separately: healthy exit, surviving child, PID reuse, replaced marker, unreadable owned member, enumeration cap and deadline must discriminate and emit named unknown/refusal. No whole-machine proc_pidinfo census; no signals to unowned work; no install replay. Capture the actual land-child birth and wait result at launch/closure in future runs. Do not describe a footer, missing PID or artifact stamp as a process exit receipt. Only claim the exact scope proven by runtime controls.\n\nDurable/current source evidence: the retained fallback RESULT and WORKER-READONLY-RECONCILIATION, authority rulings and independently reviewed but unqualified scoped-closure packet. This next Mission is not a qualification or fix of that observer."
+  issue = 0
+
+[[mission]]
+  id = "m-851a4256"
+  title = "Fit Relaunch to update inside the collapsed sidebar rail"
+  status = "now"
+  note = "Owner screenshot after reboot shows the update control protruding from the 58 pt collapsed rail. Source evidence: the rail mounts the expanded UpdateBanner with its label and padding. Reproduce at runtime and in an owned component render before changing it; retain the expanded 258 pt presentation. The compact control must fit the rail, use the existing guarded relaunch action, and expose the exact tooltip and accessibility label Relaunch to update. No owner App input or preference changes; light and dark component renders only. Batch 25 unit 1, RED then GREEN, one product commit."
+  issue = 0
 # <<< commandem roadmap <<<
