@@ -33,6 +33,14 @@ struct UpdateBanner: View {
                 Button { AppUpdateWatch.relaunch() } label: {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 16, weight: .medium))
+                        .frame(width: 16, height: 16)
+                        .overlay(alignment: .bottomTrailing) {
+                            IconStatusBadge(
+                                colour: IconStatusBadgeAppearance.statusColour(signal: .attention,
+                                    style: StatusPalette.style, theme: ThemeStore.current),
+                                ground: Surface.sidebar.color ?? Color(nsColor: .windowBackgroundColor),
+                                iconSide: 16, state: .needsYou)
+                        }
                         .frame(width: 40, height: 32)
                         .contentShape(Rectangle())
                 }
