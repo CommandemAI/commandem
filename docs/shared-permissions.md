@@ -270,3 +270,40 @@ bounded reads can omit records. With no retained approval events, human output s
 JSON coverage says `no_data`; a partial source gap can coexist with a count
 and remains disclosed. Reading the report grants no
 permission and does not alter approvals, saved grants or journal files.
+
+### Recognized execution prefixes and hard-floor admission
+
+An Allow for an outer wrapper does not lift a hard-floor command inside it.
+Every recognized candidate must have its own real owner `unsafe_allow` lift
+with `floor_mode = "disclosed"`; lifting `ssh` does not lift a later `scp`.
+An unarmed, unlifted floor request refuses before a card. Full autonomy keeps
+its explicit posture, and an explicit owner or repository restriction still
+constrains it. Static saved-grant classification remains separate from these
+per-request disclosed lifts.
+
+Recognition covers literal `command`, `exec`, `builtin command` or
+`builtin exec`, `nohup`, `time`, `nice` (including `-n` with a numeric value),
+and `env` with literal assignments, `-i`, or `-u NAME`. At most eight prefix
+steps are peeled. `command -v` and `command -V` remain queries. This is
+best-effort lexical recognition, not a shell parser: quoted or expanded env
+assignments, deeper prefix chains, nested shells, `xargs`, `sudo`, `eval` and
+`find -exec` are not covered. The engine's native sandbox or
+`autopilot --sandbox` remains the confinement boundary.
+
+### Supported named-tool policy
+
+`WebFetch` is the supported named atom. Owner and repository Deny are checked
+before automatic approval in the shared ACP and Muse network request paths,
+even though those requests carry no command grant action. Ask keeps its
+interactive decision path. A policy query is never stored as a grant action.
+Claude's existing WebFetch hook path also enforces those rules.
+
+Codex's approval bridge exposes command and file requests, Antigravity's
+translator has no WebFetch mapping, and Local declares no WebFetch operation.
+These are not claims of named native-web enforcement on those adapters;
+recognized network commands retain command-policy checks. Native operations
+that never reach a bridge remain outside its guarantee. Read, Edit, search
+and MCP-like entries are currently stored as command prefixes, not enforceable
+named-tool rules. Their grammar, native projection and explicitly ruled launch
+matchers are a separate design unit (Mission `m-19e2a7ca`); unruled reads keep
+their current behavior.

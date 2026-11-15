@@ -884,3 +884,15 @@ unverified. These checks reduce known admission gaps, not prove confinement.
   chat that pipes into `commandem chat`, can declare `owner_composed`. That
   changes which opt-in rule applies and nothing else: it never lifts a
   credential, posture, strict or configured-pattern refusal.
+
+- **Permission wrapper recognition is bounded.** Literal execution prefixes
+  are recognized for up to eight steps, with one shell unwrap. `xargs`,
+  `sudo`, `eval`, `find -exec`, quoted/expanded environment assignments and
+  deeper combinations are not parsed. The sandbox is the boundary.
+- **Named-tool policy supports WebFetch only on mapped bridges.** ACP, Muse
+  and Claude have mapped WebFetch requests; Codex, Antigravity and Local do
+  not expose that named request through their current bridges. Read, Edit,
+  search and MCP-like policy entries remain command prefixes, not named-tool
+  enforcement (Mission `m-19e2a7ca`). Native operations that bypass approval
+  mediation are not covered. Existing chats keep their launched gate code
+  until their process restarts after a CLI update.

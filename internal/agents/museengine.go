@@ -689,6 +689,9 @@ func runMuseApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt stri
 		if verdict.deny != "" {
 			return refuse(verdict.deny, "deny")
 		}
+		if reason := sharedNamedToolDenyReason(opts.WorkingDir, verdict.tool); reason != "" {
+			return refuse(reason, "deny")
+		}
 		if verdict.allowRO {
 			if err := decide(a, true); err != nil {
 				return err

@@ -27926,6 +27926,14 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "F2 delivered at main/origin/CLI99ef20319 with normal hook passing. Repeat family review then convicted configured outer Allow sh bypassing recognized owner/repository Ask on Codex, ACP and Local (6 RED/20,14 healthy; owned inert Local command ran), and Codex Full child command Ask omission (2 RED/5,3 healthy). Granted fixes now resolve every explicit-policy candidate before legacy configured reuse and route child Ask through existing parent admission. A source review caught an unshipped draft ordering regression; genuine saved-consent controls produced2 child RED/2 healthy parent, then refusal was moved after common saved/legacy reuse and inactive handling. Corrected original-source regression baseline43 had17 RED/26 healthy, no invalids. Nominal matching33methods/191leaves passed with0skips/fails, including narrower inner owner Allow, child no-owner behavior, actual owner save/reuse and Muse Default. Initial Muse6 invalids are retained; actual diagnostic convicted a generic-tool observer assumption, repaired using a default-off exact SDK-request witness. Rootless compatibility2 RED/3 healthy is unreachable from shipped producers at99ef; private controls preserved and nextMissionm-65b84291 records removal/fencing. Full Go/native140 and coordinator read are pending for this new batch; standing approvals remain held pending the next clean family review."
     at = "2026-11-15T20:06:44Z"
 
+  [[mission.comment]]
+    text = "Delivered beade7f1a: inner configured-Allow and Codex child-Ask fixes, full Go 10857 passed/74 skipped/0 failed, native 140 passed/0 skipped, normal CLI delivery and ordinary push closed. Third family review is non-clean: supported owner-declared custom ACP producer received kind=fetch, mapped WebFetch, and returned allow-owned with zero cards despite explicit global Deny. No-rule Full opposite passed; wrapped child Ask/Deny/no-rule all three passed. Inert provider only, no real network action. Evidence: research-archive/coordinator-evidence-20261112/gate-family-review-20261115/third-family-review/child-and-acp-sample. Coordinator grants named-tool policy admission fix and cross-executor controls; standing approvals held for fourth review after this fix. Plain-file integration-lock follow-up is next m-b4bd8e33."
+    at = "2026-11-15T21:03:26Z"
+
+  [[mission.comment]]
+    text = "Security treatment matching passed19methods129leaves154nodes with0failures/skips; CLI text notice controls passed11leaves after2RED text cases, JSON and prefix matching unchanged. Added execution-prefix recognition has20original RED forms plus builtin-exec RED and healthy query/order/bound controls. Current owner Allow command exact commandssh and late/mixed floor paths are named GREEN; real global disclosed SSH lifts stay allowed. Independent review convicted a draft direct-first-lifted mixed-floor wrong card; added control and aggregate guard repair now pass. Source-only unrun ownerAsk-on-unlifted-floor expectation corrected to refusal per ruling, not a changed executed result. Full Go/native140 pendingcleancommit. Preserve raw invalid instrument failures (missing module-cache binding, copied sequence guard, omitted8 intermediate count groups, owned PATH externalprintf); none relabeled a product pass. Next priority after this batch: Main account exhausted; batch27 candidatec56fdfcb9/resume, then usage-limit banner batch28. Standing remains held for fourthreview."
+    at = "2026-11-15T22:17:46Z"
+
 [[mission]]
   id = "m-82fb0871"
   title = "GitHub snapshots: decide whether to suppress detached telemetry"
@@ -28193,5 +28201,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Fence the unreachable rootless session approval API"
   status = "next"
   note = "Genuine nonce-backed rootless compatibility controls on 99ef20319 allowed an appended floor command and appended owner Ask through ordinary prefix session memory (2 RED, 3 healthy), without executing a real tool. Exhaustive production inventory found no shipped producer can supply a blank gate root: exactly two gate constructors, both initialized before serve; both Chat callers use validated registry roots, which reject missing or empty working_dir; app routes through CLI, web fetches fresh validated registry, and transport preserves opts. This is unreachable from shipped producers at 99ef20319, not a current shipped bypass claim. Remove or explicitly fence the library-only rootless fallback and add an inventory guard before any new producer can expose it. Preserve private RED control and source inventory under post-f2-family-review/rootless-producer-reachability; no skip or passing label was added to those REDs."
+  issue = 0
+
+[[mission]]
+  id = "m-b4bd8e33"
+  title = "Name and recover a plain file squatting the integration lease path"
+  status = "next"
+  note = "Trigger: admission of beade7f1a found empty regular integrate.lock, mode 0644, inode 1590308121, with no lsof holder. Coordinator authorized preserving the exact inode by renaming it to integrate.lock.stale-20261115T190434Z before normal directory-lease admission. Creator unknown; own prior F2 delivery and push callers never open the lock as a regular file and closed before its creation. Evidence: research-archive/coordinator-evidence-20261112/gate-family-review-20261115/inner-rules-child-approval-batch/qualified-beade7f1a/packet/LOCK-FILE-RENAMED-ASIDE.json. Need a named owner/type refusal and a reviewed recovery protocol without deleting a foreign lease or treating absence of a holder as ownership."
+  issue = 0
+
+[[mission]]
+  id = "m-19e2a7ca"
+  title = "Design enforceable named-tool policy across execution adapters"
+  status = "next"
+  note = "Trigger: third gate-family review and owner decision require explicit tool-name restrictions to survive permissive postures. Existing grammar preserves only WebFetch; NormalizeEntry wraps Read, Edit, search and MCP-like entries as Bash prefixes, and the Claude launch matcher intentionally excludes read/search/MCP (and Edit under bypass). These entries cannot enforce the intended named-tool restriction today. Design separately: unambiguous additive grammar and migration semantics, launch matcher additions only for explicitly ruled tools, native rule projection and per-executor mappings with actual producer controls. Unruled reads retain current behavior. Current security batch fixes only supported WebFetch and commands; command-prefix meaning and existing wire shapes stay unchanged. Evidence: internal/policy/policy.go NormalizeEntry; internal/agents/chatperm.go interactiveApprovalMatcher/settingsJSON; third-family-review source records. CLI text should identify unsupported named-tool intent if honest without schema change."
   issue = 0
 # <<< commandem roadmap <<<
