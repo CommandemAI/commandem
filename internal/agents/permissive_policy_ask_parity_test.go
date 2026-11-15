@@ -497,7 +497,90 @@ func TestPermissiveLocalUnattendedAskDeniesWithoutCard(t *testing.T) {
 			if cards != 0 || !r.IsError || effectErr == nil {
 				t.Errorf("PERMISSIVE_UNATTENDED_ASK_CARD_OR_ALLOW: source=%s cards=%d result=%+v", source.name, cards, r)
 			}
+			if !strings.Contains(r.Text, "Policy Ask") || !strings.Contains(r.Text, "make release") || !strings.Contains(r.Text, "no live interactive owner approval channel") {
+				t.Errorf("PERMISSIVE_UNATTENDED_ASK_REFUSAL_UNNAMED: source=%s result=%+v", source.name, r)
+			}
 			parityUntouched(t, files)
 		})
 	}
+}
+
+// Lower-handler controls deliberately bind each no-owner posture directly.
+// They do not claim that every disabled producer installs this tool bridge.
+func TestPermissiveLocalPolicyAskRequiresLiveOwner(t *testing.T) {
+	for _, source := range paritySources[:2] {
+		t.Run(source.name, func(t *testing.T) {
+			for _, posture := range []string{"agent_run", "plugin", "unarmed", "missing_receiver"} {
+				t.Run(posture, func(t *testing.T) {
+					root := parityPrivate(t)
+					files := parityPolicy(t, root, source)
+					marker := parityPinOwnedMake(t, root)
+					decisions := make(chan decisionLine, 1)
+					opts := ChatOpts{Project: "permissive-parity", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, InteractiveApproval: true, approvalDecisions: decisions, approvalTimeout: 100 * time.Millisecond}
+					switch posture {
+					case "agent_run":
+						t.Setenv("COMMANDEM_AGENT_RUN", "1")
+					case "plugin":
+						t.Setenv("COMMANDEM_PLUGIN", "1")
+					case "unarmed":
+						opts.InteractiveApproval = false
+					case "missing_receiver":
+						opts.approvalDecisions = nil
+					}
+					ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+					defer cancel()
+					args, _ := json.Marshal(map[string]string{"command": parityInner})
+					cards := 0
+					var notices []string
+					r := handleLocalTool(ctx, opts, localchat.ToolCall{ID: "no-owner-parity", Name: "shell", Arguments: string(args)}, func(e ChatEvent) {
+						if e.Event == "confirm" {
+							cards++
+						}
+						if e.Event == "notice" {
+							notices = append(notices, e.Text)
+						}
+					})
+					_, effectErr := os.Stat(marker)
+					if cards != 0 || !r.IsError || effectErr == nil {
+						t.Errorf("PERMISSIVE_NO_OWNER_ASK_CARD_OR_ALLOW: source=%s posture=%s cards=%d result=%+v", source.name, posture, cards, r)
+					}
+					if !strings.Contains(r.Text, "Policy Ask") || !strings.Contains(r.Text, "make release") || !strings.Contains(r.Text, "no live interactive owner approval channel") {
+						t.Errorf("PERMISSIVE_NO_OWNER_ASK_REFUSAL_UNNAMED: source=%s posture=%s result=%+v", source.name, posture, r)
+					}
+					matchedNotice := false
+					for _, notice := range notices {
+						matchedNotice = matchedNotice || notice == r.Text
+					}
+					if !matchedNotice {
+						t.Error("PERMISSIVE_NO_OWNER_ASK_REFUSAL_NOT_DISCLOSED")
+					}
+					parityUntouched(t, files)
+				})
+			}
+		})
+	}
+}
+
+func TestPermissiveLocalUnattendedNoRuleFullStillAllows(t *testing.T) {
+	root := parityPrivate(t)
+	files := parityPolicy(t, root, paritySources[4])
+	marker := parityPinOwnedMake(t, root)
+	opts := ChatOpts{Project: "permissive-parity", WorkingDir: root, Mode: "bypassPermissions", Autonomy: AutonomyFull, Unattended: true, InteractiveApproval: true, approvalTimeout: 100 * time.Millisecond}
+	if !LocalToolEnabled(opts) {
+		t.Fatal("PARITY_INVALID: declared-unattended Local control did not reach its actual producer projection")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	args, _ := json.Marshal(map[string]string{"command": parityInner})
+	cards := 0
+	r := handleLocalTool(ctx, opts, localchat.ToolCall{ID: "unattended-no-rule-parity", Name: "shell", Arguments: string(args)}, func(e ChatEvent) {
+		if e.Event == "confirm" {
+			cards++
+		}
+	})
+	_, effectErr := os.Stat(marker)
+	if cards != 0 || r.IsError || effectErr != nil || !strings.Contains(r.Text, "owned-parity-make") {
+		t.Errorf("PERMISSIVE_UNATTENDED_NO_RULE_FULL_LOST: cards=%d effect=%v result=%+v", cards, effectErr, r)
+	}
+	parityUntouched(t, files)
 }
