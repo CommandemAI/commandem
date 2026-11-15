@@ -356,7 +356,7 @@ enum OverviewTiles {
             if list.isEmpty {
                 return OverviewTile(id: base.id, label: base.label, value: "None",
                                     detail: "No check results saved", systemImage: base.systemImage, unknown: true,
-                                    destination: .monitor, destinationLabel: "Monitor")
+                                    destination: .monitor, destinationLabel: WorkPane.monitor.title)
             }
             let pass = list.filter { $0.ok == true }.count
             let fail = list.filter { $0.ok == false }.count
@@ -368,8 +368,8 @@ enum OverviewTiles {
             return OverviewTile(id: base.id, label: base.label, value: value,
                                 detail: parts.isEmpty ? nil : parts.joined(separator: ", "),
                                 systemImage: fail > 0 ? "xmark.octagon.fill" : "checklist",
-                                tone: fail > 0 ? .failed : .neutral, unknown: fail == 0 && pass == 0,
-                                destination: .monitor, destinationLabel: "Monitor")
+                                tone: fail > 0 ? .failed : (pass > 0 && unk == 0 ? .good : .neutral), unknown: fail == 0 && pass == 0,
+                                destination: .monitor, destinationLabel: WorkPane.monitor.title)
         }
     }
 
@@ -1061,12 +1061,12 @@ struct ProjectOverviewModel: Equatable {
         var out: [OverviewChip] = []
         if let m = snap?.health.project?.monitor {
             switch m.status {
-            case "up", "ok": out.append(.init(id: "monitor", label: "Monitor up", systemImage: "checkmark.circle.fill", tone: .good, destination: .monitor))
-            case "down": out.append(.init(id: "monitor", label: "Monitor down", systemImage: "xmark.octagon.fill", tone: .failed, destination: .monitor))
-            default: out.append(.init(id: "monitor", label: "Monitor \(m.status)", systemImage: "questionmark.circle", destination: .monitor))
+            case "up", "ok": out.append(.init(id: "monitor", label: "\(WorkPane.monitor.title): URL up", systemImage: "checkmark.circle.fill", tone: .good, destination: .monitor))
+            case "down": out.append(.init(id: "monitor", label: "\(WorkPane.monitor.title): URL down", systemImage: "xmark.octagon.fill", tone: .failed, destination: .monitor))
+            default: out.append(.init(id: "monitor", label: "\(WorkPane.monitor.title): URL \(m.status)", systemImage: "questionmark.circle", destination: .monitor))
             }
         } else {
-            out.append(.init(id: "monitor", label: "Monitor: no saved result", systemImage: "questionmark.circle", destination: .monitor))
+            out.append(.init(id: "monitor", label: "\(WorkPane.monitor.title): no saved result", systemImage: "questionmark.circle", destination: .monitor))
         }
         if let n = snap?.health.project?.workbenchCount {
             out.append(.init(id: "workbenches", label: n == 0 ? "No workbenches" : "\(n) workbenches", systemImage: "rectangle.stack"))
