@@ -669,7 +669,7 @@ enum TranscriptDoc {
                         .font: style.body, .foregroundColor: NSColor.systemOrange,
                     ]))
                 } else {
-                    appendMarkdown(a, into: out, style: style, message: m.id)
+                    appendMarkdown(a, into: out, style: style, message: m.id, allowsInferredCallouts: true)
                 }
             }
 
@@ -843,7 +843,8 @@ enum TranscriptDoc {
             // applied to exactly the body range (the header and action line
             // stay outside the bubble, like the old row).
             let bodyBuf = NSMutableAttributedString()
-            appendMarkdown(shown, into: bodyBuf, style: style, message: m.id)
+            appendMarkdown(shown, into: bodyBuf, style: style, message: m.id,
+                           allowsInferredCallouts: m.role == "assistant")
             if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil {
                 bodyBuf.append(optionChips("Summon super", style: style, multi: false))
             }
@@ -1118,7 +1119,8 @@ enum TranscriptDoc {
     ]
 
     static func appendMarkdown(_ text: String, into out: NSMutableAttributedString,
-                               style: Style, message: UUID? = nil, restrictNoteLinks: Bool = false) {
+                               style: Style, message: UUID? = nil, restrictNoteLinks: Bool = false,
+                               allowsInferredCallouts: Bool = false) {
         let linkPolicy: InlineLinkPolicy = restrictNoteLinks ? .note(root: style.fileRoot) : .message
         var tableOrdinal = -1
         let blocks = MarkdownText.cachedBlocks(text)
@@ -1146,7 +1148,9 @@ enum TranscriptDoc {
                 // A CALLOUT on the deterministic triggers: the question right
                 // before an options block, an ESCALATE question; at Vivid also
                 // a final paragraph ending in "?" (heuristic, not scored).
-                let callout = pal != nil && (ChatTierRouting.escalationQuestion(s) != nil
+                // Inferred prompts belong to assistant answers, not user prose or notes.
+                // Explicit quoted alerts below keep their authored treatment for every role.
+                let callout = allowsInferredCallouts && pal != nil && (ChatTierRouting.escalationQuestion(s) != nil
                     || Callout.precedesOptions(blocks, at: bi)
                     || (vivid && bi == lastProse && Callout.endsWithQuestion(s)))
                 pr.addAttribute(.paragraphStyle, value: para(spacing: 7, indent: callout ? 10 : 0),

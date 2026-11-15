@@ -614,7 +614,8 @@ extension TranscriptDoc {
     static func noteBody(_ source: String, style: Style, message: UUID, inset: CGFloat, tail: CGFloat,
                          linkInk: NSColor) -> NSMutableAttributedString {
         let body = NSMutableAttributedString()
-        appendMarkdown(source, into: body, style: style, message: message, restrictNoteLinks: true)
+        appendMarkdown(source, into: body, style: style, message: message, restrictNoteLinks: true,
+                       allowsInferredCallouts: false)
         while body.length > 0, body.string.hasSuffix("\n") {
             body.deleteCharacters(in: NSRange(location: body.length - 1, length: 1))
         }
