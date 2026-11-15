@@ -1,19 +1,27 @@
 # Antigravity CLI adapter assessment
 
-> Current-source scope (2026-11-05): watched non-Plan approvals use the
-> [workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
+> Current contract (owner decision, 2026-11-15): watched non-Plan approvals use
+> the [workspace-hook transport](#implemented-hooksjson-backed-live-approvals-2026-10-27).
 > Default asks unless a known read or eligible shared grant applies. Accept edits
 > auto-approves only resolved mapped edits inside the workspace; outside, missing
 > or unresolvable targets ask once without grants. Full access auto-approves
-> ordinary calls; protected gate controls and unclassifiable shell execution ask
-> once in every hooked mode. Recognized hard-floor commands deny before grants.
+> ordinary calls only when no resolved explicit policy restriction requires
+> otherwise. After existing explicit consent is resolved, owner and repository
+> Ask rules require a live owner's decision, including in Full; without an armed
+> interactive owner they deny by name.
+> Resolved Deny rules preempt reuse. Existing explicit eligible saved/session
+> consent retains its reuse order; adding an Ask alone does not revoke it.
+> Protected gate controls and unclassifiable shell execution ask once in every
+> hooked mode. Recognized hard-floor commands deny before grants.
 > This is best effort by name, not an OS boundary. Native hook reload and failure,
 > scripts and path races remain unverified. Plan has no effect under the headless
 > flags and does not arm the hook. Native-only turns have no Commandem cards.
-> The wildcard matcher covers current and future names. Live agy 1.5.1 samples
-> verify `run_command`, `write_file` and `edit_file` (`Path`); five older file
-> tool spellings were not verified on that version. Earlier research and
-> negative receipts remain below.
+> The wildcard matcher covers current and future names. The recorded live agy
+> 1.5.1 samples cover `run_command`, `write_file` and `edit_file` (`Path`); they
+> do not establish Full-mode owner/repository Ask behavior. Five older file-tool
+> spellings were not verified on that version. This summary states the rule,
+> not a new native/provider qualification. Earlier dated observations and negative
+> receipts retain their original scope below.
 
 2026-09-13: feasible for chat and owned-session resume; approval parity is not
 established. Local `agy --version` reports 1.2.2; `agy --help` confirms print,
@@ -469,6 +477,14 @@ bidirectional RPC; the separate ACP research above remains a distinct scope.
   sections below record the first live evidence; it covers agy 1.5.1 only.
 
 ## Live test and fail-closed gate (2026-11-05, agy 1.5.1)
+
+The behavior description in this dated record describes the implementation
+then. Its blanket Full-access wording does not establish an exception to the
+2026-11-15 owner rule in the current summary: permissive mode alone does not
+skip resolved owner or repository Ask. The bounded current-source search found
+no separate explicit Skip Ask setting, and no new setting is introduced. The
+live samples below did not exercise that policy question. Cross-executor
+qualification and requests outside the watched bridge remain separate limits.
 
 Trigger: a live test found default-mode `write_file` created a file without
 an approval card. The old six-name matcher included the still-current

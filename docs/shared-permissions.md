@@ -104,6 +104,17 @@ session reuse, and a resolved Ask blocks tier, default and configured automatic
 allowance. The interactive hook checks Bash commands and the WebFetch tool
 name separately, rather than pretending a WebFetch input is a shell command.
 
+Full access and other permissive postures do not mean "skip my Ask rules".
+For a request reaching the approval bridge without existing explicit saved or
+session consent, a resolved owner or repository Ask requires a fresh decision
+at an armed interactive gate, or a named denial when no live owner can decide. Full remains automatic for operations without a
+resolved explicit restriction, subject to its other existing checks. A bounded
+search of the current policy, chat options and preferences found no separate
+owner setting that explicitly skips those Ask rules; this change adds none.
+The existing explicit saved/session consent order below still applies. This is
+the policy rule, not a claim that every native mode installs an approval bridge;
+executor qualification and native coverage limits must be reported separately.
+
 A live gate reads the current policy for each request. For tier, default and
 configured automatic allowance, a newly added Ask or removed configured Allow
 takes effect on the next request. Existing explicit saved and session grants
