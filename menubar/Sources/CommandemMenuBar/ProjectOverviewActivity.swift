@@ -52,7 +52,7 @@ struct OverviewActivityCard: View {
 
     var body: some View {
         let _ = RenderWatch.tick("OverviewActivityCard")
-        HomeCard("Agent activity per day", systemImage: "chart.bar.xaxis", accessory: {
+        OverviewSectionCard("Agent activity per day", systemImage: "chart.bar.xaxis", accessory: {
             Text("Last 30 days").font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
         }, content: {
             switch source {
