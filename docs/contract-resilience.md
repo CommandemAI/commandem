@@ -75,3 +75,37 @@ Older producers omit the new field. Missing or unfamiliar coverage means
 unknown, with no fallback to the legacy status. Consumers retain known positive
 `lanes_at_limit` records with an incomplete-coverage qualifier. An empty list
 with unknown coverage does not establish that no chat is on a limited account.
+## Per-input announce observations
+
+`announce --history --json` retains the existing schema_version, receipts,
+deferred, waiting_tabs and open_tabs fields. Routing outcomes such as
+`delivered`, and their reason values, are unchanged for existing readers.
+They describe routing, not provider consumption. Additive `delivery_statuses`
+and `delivery_source_status` report the separate observation. Human history
+labels now use that observation; a registry match alone never says delivered.
+The app's legacy messaging-history label says handed to lane, acceptance
+unconfirmed, because that report contains only the older routing receipt.
+
+The trace holds ids, lane addresses, bubble/generation, observation timestamps
+and finite stages/reasons. It contains no note text, options or provider error
+text. Native writes run on a serial utility queue, outside rendering. Limits
+are 500 notes, 16 receivers per note, 8 stages, 64 KiB per file, 1024 queued
+updates and 128 active observations per chat. The observation window is 30
+seconds. Duplicate acknowledgements do not add stages. No automatic resend is
+introduced.
+
+A busy Codex steer can report accepted by agent only after the exact input
+acknowledgement and the actual write have both been observed. Those two
+observations may race; both are required, in either order. Claude and idle
+inputs have no equivalent acknowledgement and say acknowledgement unavailable,
+with the last exact stage. A successfully recorded deadline without an ACK on
+a capable path says not confirmed. Missing deadline evidence or an observer
+failure says observation incomplete, never a provider failure. Capacity is
+named explicitly; this first slice does not delete old evidence to make room.
+Routed legacy project notes say observation unavailable after routing. Their
+asynchronous routing lifecycle is a separate coverage unit; dispatch behavior
+and frozen routing outcomes are unchanged.
+
+The finite delivery stages, acknowledgement modes and observation reasons are
+pinned by both clients against `contract/vocab.json`; the JSON receipt schema
+and existing outcome codes remain unchanged.

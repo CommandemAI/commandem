@@ -28205,7 +28205,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   id = "m-74420c9a"
   title = "Explain uncertain announce delivery after confirmed receipt"
   status = "now"
-  note = "The sender reported note 1794664689-dbf3bb8f3f4a as uncertain even though the receiving lane confirmed it was presented. Note 1794665667-bfb3db3a833c was uncertain briefly, then settled delivered; the coordinator watcher read it mid-transition. Mechanism unknown. First slice: instrument why named acceptance remained unconfirmed (timeout, lane mid-turn, address change) and distinguish transient pending/uncertain from terminal delivery outcomes. No implementation now; duplicates must not be diagnosed as two lasting false negatives."
+  note = "Trigger: lasting uncertain receipt1794664689-dbf3bb8f3f4a was received;1794665667-bfb3db3a833c was transient uncertain then delivered. Later side-to-main loss/delay ids are retained in comments. Mechanism for original owner loss is not yet proven. First private instrument now separates exact lane selection, actual pipe bytes, provider ACK, privacy refusal and retirement with content-free ids/stages. Busy Codex exact ACK only; Claude/idle acknowledgement unavailable. Lost observer evidence stays incomplete; only successful deadline observation can say not confirmed. Frozen routing JSON retained; additive observations drive honest text. Named/mounted producers and same-lane legacy writes joined; asynchronous legacy routing coverage and500-note retention are named next units. Source review GO and focused controls passed, but not shipped: no full batch/Release/install or owner turn. Evidence /tmp/announce-trace-b27-7_nsoeli, durable archive/resume checkpoint follows."
   issue = 0
 
   [[mission.comment]]
@@ -28223,6 +28223,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Private named observer joins now pass94 native methods without skips, including real mailbox tick, mounted cold start, pipe-only vs exact/wrong/duplicate ACK, stopped generation and privacy refusal. Review NO-GO findings were convicted: actual observer write refusal must remain incomplete, exact ACK must retain bounded lifetime for later same-id privacy refusal, and recovery ids must agree across Swift/Go. All four new native assertion failures became green; earlier invalid occurrence fixture retained. Legacy routing coverage gap explicitly approved and named; no dispatcher changes. Go projection controls RED on missing deadline/observer failure/routing, capacity discriminated1healthy/1RED against old reader; final scoped vet and package pass. Still private/unqualified: CLI compatibility/real deadline evidence and final independent review pending; do not batch-pick this WIP."
     at = "2026-11-15T20:18:15Z"
+
+  [[mission.comment]]
+    text = "Final focused acceptance: native115 passed, zero skips, includes real30-second byte-only control and shared vocab; delayed300-second timer mutation failed unchanged34-second receiver, identity-restored. Final-format contract cohort24 passed. Default-vet Go library118methods/64subcases passed with2named subprocess-helper skips; Cobra57methods/83subcases passed, no skips. Independent final GO after catching and fixing private JSON tag regression; raw snake_case test seen RED before literal-tag restoration and ordinary vet re-pass. Earlier JSON-only prose assertion misuse is an invalid matching attempt, retained. Final normal commit remains private for coordinator review; no primary activity."
+    at = "2026-11-15T20:35:13Z"
 
 [[mission]]
   id = "m-b4d3be30"

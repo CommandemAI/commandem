@@ -120,3 +120,17 @@ func TestDeliveryReaderNamesTraceCapacityWithoutClaimingAcceptance(t *testing.T)
 		})
 	}
 }
+
+// Native records use snake_case JSON keys. A Go-marshal/Go-unmarshal loop
+// alone cannot detect a malformed Go tag shared by both halves of that loop.
+func TestDeliveryReaderAcceptsNativeSnakeCaseDeadline(t *testing.T) {
+	dir := namedFixture(t)
+	body := []byte(`{"schema_version":1,"id":"native-snake","selected_at":"1970-01-01T00:16:40Z","confirmation_deadline":"1970-01-01T00:17:10Z","overflow_count":0,"receivers":[{"lane":"codex@11111111-1111-4111-8111-111111111111","bubble_id":"22222222-2222-4222-8222-222222222222","generation":7,"acknowledgement":"codex_steer","stages":[{"stage":"lane_selected","at":"1970-01-01T00:16:40Z"},{"stage":"write_started","at":"1970-01-01T00:16:41Z"},{"stage":"bytes_written","at":"1970-01-01T00:16:42Z"},{"stage":"retired","at":"1970-01-01T00:17:10Z","reason":"confirmation_deadline"}]}]}`)
+	if err := os.WriteFile(filepath.Join(dir, "native-snake.json"), body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	rows, source := ReadDeliveryStatuses(dir, []Receipt{testReceipt("native-snake", time.Unix(1000, 0).UTC())}, time.Unix(1031, 0).UTC())
+	if source != "available" || len(rows) != 1 || rows[0].Status != "not_confirmed" {
+		t.Fatalf("native snake_case trace rejected or misclassified: source=%q rows=%+v", source, rows)
+	}
+}

@@ -39,6 +39,21 @@ final class AnnounceDeliveryTraceStoreTests: XCTestCase {
         XCTAssertFalse(events.contains { $0.stage == .providerAcknowledged })
         XCTAssertFalse(events.contains { $0.reason == .confirmationDeadline })
     }
+    func testDeliveryVocabularyMatchesSharedContract() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { url.deleteLastPathComponent() }
+        url.appendPathComponent("contract/vocab.json")
+        let fixture = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let actual = [
+            "announce_delivery_stages": AnnounceDeliveryTraceStore.Stage.allCases.map(\.rawValue),
+            "announce_acknowledgements": AnnounceDeliveryTraceStore.Acknowledgement.allCases.map(\.rawValue),
+            "announce_observation_reasons": AnnounceDeliveryTraceStore.Reason.allCases.map(\.rawValue)
+        ]
+        for (key, values) in actual {
+            let expected = try XCTUnwrap(fixture[key] as? [String])
+            XCTAssertEqual(values.sorted(), expected.sorted(), "Swift/Go delivery vocabulary drift: " + key)
+        }
+    }
     func testHealthyObservationRetainsExactAck() throws {
         let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
         let store = AnnounceDeliveryTraceStore(directory: root)
