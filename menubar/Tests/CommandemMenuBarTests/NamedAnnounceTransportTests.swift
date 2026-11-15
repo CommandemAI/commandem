@@ -48,6 +48,74 @@ final class NamedAnnounceTransportTests: XCTestCase {
         XCTAssertNil(chat.processIdentifierForTesting)
     }
 
+    func testOwnedByteReceiverCannotConfirmProviderAcceptanceWithoutExactCodexAck() async throws {
+        for (provider, busy) in [("codex", true), ("codex", false), ("claude", true)] {
+            let input = Pipe()
+            let output = root.appendingPathComponent(UUID().uuidString + ".jsonl")
+            XCTAssertTrue(FileManager.default.createFile(atPath: output.path, contents: nil,
+                attributes: [.posixPermissions: 0o600]))
+            let outputHandle = try FileHandle(forWritingTo: output)
+            let child = Process()
+            child.executableURL = URL(fileURLWithPath: "/usr/bin/head")
+            child.arguments = ["-n", "1"]
+            child.standardInput = input
+            child.standardOutput = outputHandle
+            child.standardError = FileHandle.nullDevice
+            let exited = expectation(description: "owned byte receiver: \(provider), busy=\(busy)")
+            child.terminationHandler = { _ in exited.fulfill() }
+            try child.run()
+            let chat = CommandemChat()
+            defer {
+                chat.stop()
+                try? input.fileHandleForWriting.close()
+                try? outputHandle.close()
+                if child.isRunning { child.terminate() }
+                child.waitUntilExit()
+            }
+            chat.testSeedTransportCapableProcess(child, transportDir: root.path, stdin: input.fileHandleForWriting)
+            chat.handle(Data("{\"event\":\"hello\",\"provider\":\"\(provider)\",\"capabilities\":[\"steer\"]}".utf8))
+            chat.connected = true
+            chat.handle(Data(#"{"event":"ready"}"#.utf8))
+            chat.busy = busy
+            let directory = root.appendingPathComponent("trace-" + UUID().uuidString)
+            let store = AnnounceDeliveryTraceStore(directory: directory,
+                now: { Date(timeIntervalSince1970: 1_000) })
+            let id = "note-" + UUID().uuidString
+            let observation = try XCTUnwrap(AnnounceDeliveryObservation(id: id,
+                lane: chat.announceAddress, store: store))
+            chat.sendNamedAnnounce("Synthetic trace input with no provider behind the pipe", observation: observation) { _ in }
+            await fulfillment(of: [exited], timeout: 3)
+            let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: output)) as? [String: Any])
+            let bubbleID = try XCTUnwrap(payload["privacy_message_id"] as? String)
+            try store.flushForTesting()
+            var receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
+            XCTAssertEqual(receiver.bubble_id?.uuidString, bubbleID, "Trace must bind the actual written bubble")
+            XCTAssertEqual(receiver.generation, chat.generation)
+            XCTAssertTrue(receiver.stages.contains { $0.stage == .bytesWritten },
+                "Owned head process received the actual bytes, not merely a registry match")
+            XCTAssertFalse(receiver.stages.contains { $0.stage == .providerAcknowledged },
+                "This byte-only fake never acknowledges an input")
+            let supportsAck = provider == "codex" && busy
+            XCTAssertEqual(receiver.acknowledgement, supportsAck ? .codexSteer : .unavailable,
+                "Only a Codex steer can currently acknowledge; idle and Claude must name unavailable coverage")
+
+            chat.handle(Data("{\"event\":\"accepted_mid_turn\",\"user_message_id\":\"\(UUID().uuidString)\"}".utf8))
+            try store.flushForTesting()
+            receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
+            XCTAssertFalse(receiver.stages.contains { $0.stage == .providerAcknowledged },
+                "An unrelated bubble cannot certify this note")
+            chat.handle(Data("{\"event\":\"accepted_mid_turn\",\"user_message_id\":\"\(bubbleID)\"}".utf8))
+            try store.flushForTesting()
+            receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
+            XCTAssertEqual(receiver.stages.filter { $0.stage == .providerAcknowledged }.count, supportsAck ? 1 : 0)
+            // Duplicate acknowledgement cannot grow the bounded per-note trace.
+            chat.handle(Data("{\"event\":\"accepted_mid_turn\",\"user_message_id\":\"\(bubbleID)\"}".utf8))
+            try store.flushForTesting()
+            receiver = try XCTUnwrap(store.snapshotForTesting(id: id)?.receivers.first)
+            XCTAssertEqual(receiver.stages.filter { $0.stage == .providerAcknowledged }.count, supportsAck ? 1 : 0)
+        }
+    }
+
     func testActualPipeWriteAcknowledgesOnceAndPreservesExactText() async throws {
         let input = Pipe()
         let output = root.appendingPathComponent("received.jsonl")
