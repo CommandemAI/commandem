@@ -1,6 +1,10 @@
 package agents
 
-import "strings"
+import (
+	"path/filepath"
+	"strconv"
+	"strings"
+)
 
 // codexDenyCandidates returns every command string an explicit deny rule
 // must be tested against for one command.
@@ -44,7 +48,144 @@ func codexDenyCandidates(cmd string) []string {
 			out = append(out, seg)
 		}
 	}
+	// Keep the original raw/body/segment prefix and its order. Literal exec
+	// prefixes add candidates, but must not turn command -v into execution or
+	// introduce recursive shell parsing. Each path gets eight prefix steps
+	// and at most the existing single shell unwrap.
+	type candidate struct {
+		command   string
+		steps     int
+		shellUsed bool
+	}
+	type visit struct {
+		command   string
+		shellUsed bool
+	}
+	queue := make([]candidate, 0, len(out))
+	seen := make(map[string]bool, len(out))
+	for _, command := range out {
+		seen[command] = true
+		queue = append(queue, candidate{command: command, shellUsed: ok})
+	}
+	visited := map[visit]int{}
+	add := func(command string, steps int, shellUsed bool) {
+		if !seen[command] {
+			seen[command] = true
+			out = append(out, command)
+		}
+		queue = append(queue, candidate{command, steps, shellUsed})
+	}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		key := visit{current.command, current.shellUsed}
+		if previous, found := visited[key]; found && previous <= current.steps {
+			continue
+		}
+		visited[key] = current.steps
+		if current.steps >= 8 {
+			continue
+		}
+		tail, stripped := literalExecPrefixTail(current.command)
+		if !stripped {
+			continue
+		}
+		steps := current.steps + 1
+		add(tail, steps, current.shellUsed)
+		body, shellUsed := tail, current.shellUsed
+		if !shellUsed {
+			if unwrapped, wrapped := unwrapShellCommand(tail); wrapped {
+				body, shellUsed = unwrapped, true
+				add(body, steps, shellUsed)
+			}
+		}
+		for _, segment := range strings.Split(seps.Replace(body), "\x00") {
+			if segment = strings.TrimSpace(segment); segment != "" && segment != body {
+				add(segment, steps, shellUsed)
+			}
+		}
+	}
 	return out
+}
+
+// literalExecPrefixTail removes one supported literal execution prefix. It
+// never evaluates a shell word. Unknown options, query forms and quoted or
+// expanded env assignments stay opaque; the sandbox remains the boundary.
+func literalExecPrefixTail(command string) (string, bool) {
+	command = strings.TrimSpace(command)
+	fields := strings.Fields(command)
+	if len(fields) < 2 {
+		return "", false
+	}
+	skip := 1
+	switch filepath.Base(fields[0]) {
+	case "command", "exec", "nohup", "time":
+		if strings.HasPrefix(fields[1], "-") {
+			return "", false
+		}
+	case "builtin":
+		// builtin ssh cannot execute an external program. builtin command
+		// can, so leave command itself to the next bounded prefix step.
+		if fields[1] != "command" && fields[1] != "exec" {
+			return "", false
+		}
+	case "nice":
+		if fields[1] == "-n" {
+			if len(fields) < 4 {
+				return "", false
+			}
+			if _, err := strconv.Atoi(fields[2]); err != nil {
+				return "", false
+			}
+			skip = 3
+		}
+	case "env":
+		validName := func(name string) bool {
+			if name == "" {
+				return false
+			}
+			for i := range name {
+				c := name[i]
+				if c != '_' && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(i > 0 && c >= '0' && c <= '9') {
+					return false
+				}
+			}
+			return true
+		}
+		assignments := false
+	envArguments:
+		for skip < len(fields) {
+			word := fields[skip]
+			switch {
+			case !assignments && word == "-i":
+				skip++
+			case !assignments && word == "-u":
+				if skip+1 >= len(fields) || !validName(fields[skip+1]) {
+					return "", false
+				}
+				skip += 2
+			case strings.Contains(word, "="):
+				name, value, _ := strings.Cut(word, "=")
+				if !validName(name) || strings.ContainsAny(value, "'\"\\$`|&;<>*?[]{}()") {
+					return "", false
+				}
+				assignments = true
+				skip++
+			default:
+				break envArguments
+			}
+		}
+	default:
+		return "", false
+	}
+	if skip >= len(fields) || strings.HasPrefix(fields[skip], "-") {
+		return "", false
+	}
+	for range skip {
+		word := strings.Fields(command)[0]
+		command = strings.TrimSpace(command[len(word):])
+	}
+	return command, command != ""
 }
 
 // unwrapShellCommand strips one `shell -c BODY` layer. It reports false

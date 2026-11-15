@@ -263,6 +263,7 @@ func policyList(workingDir, projectName string, jsonOut bool) int {
 		scope = projectName
 	}
 	fmt.Printf("Effective policy (%s):\n", scope)
+	fmt.Println("  Other named-tool syntax is not enforceable as a named tool: named-tool rules are supported for WebFetch only; command-prefix matching still applies.")
 	if len(eff.Lifts) > 0 {
 		fmt.Println()
 		for _, l := range eff.Lifts {
@@ -333,6 +334,7 @@ func policyTest(command, workingDir, projectName string, jsonOut bool) int {
 			fmt.Printf("ALLOW %q %s (no rule matches).\n", command, scope)
 		}
 	}
+	fmt.Println("  Other named-tool syntax is not enforceable as a named tool: named-tool rules are supported for WebFetch only; command-prefix matching still applies.")
 	return 0
 }
 
