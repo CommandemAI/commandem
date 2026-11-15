@@ -28080,3 +28080,21 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Batch 25 R1 retained its failed Watermark method and generic XCTest deinit wrapper. Content-free instrumentation then reproduced the same foreign-observer refusal in three interleaved runs on ba9f54bbd and three on delivered main e4e2ff52d: every rejected SwiftUI SheetHostingView and its walked owner belonged to the same bounded four-window fixture tree. All six native exits remain 1; bootstrap methods passed, no skips, source unchanged. R1 itself did not record window identity, so none is backfilled. Additive actual-observer receiving then ran three methods: owned-child case failed semantically, truly outside-fixture refusal and bootstrap passed. Only after that RED, change one predicate to use fresh throwing bounded fixture membership before refusing a cross-window node. Matching three controls passed and the outside window stayed refused. Complete class plus bootstrap then passed four methods with one existing named optional render-output skip; the original exact action journal and cleanup assertions passed. No original assertion, 2-second observer budget, 32-window ownership cap, product file or owner data changed. Diagnostics remain content-free. Evidence: /tmp/batch25-main-9le0wyc0/WATERMARK-ATTRIBUTION.md; durable batch25-watermark-six-attribution-1b56t8mf; receiving _jhs6rig, matching ukhjy6ps and final y2p4tdyu runtimes. Full final-batch, Release and delivery remain pending."
     at = "2026-11-15T10:21:30.599048Z"
+
+[[mission]]
+  id = "m-2d7d0694"
+  title = "Close option-row fixture windows after each test"
+  status = "done"
+  note = "Batch 25 final full run rejected a foreign ChatMessageRow hosting view during Watermark interaction. Isolated Watermark passed; the same-process ChatOptionChoices then Watermark control reproduced the exact foreign-view refusal. ChatOptionChoices has retained its visible row windows without teardown since bc83802e6 on November 11, byte-identical on base and candidate. Close and release only fixture-owned windows and assert none survive. Preserve the foreign observer guard, original test bodies and assertions. Evidence: ROW-LEAK-DISCRIMINATION.json in /tmp/batch25-main-9le0wyc0; focused cleanup verification and reduced gates remain pending."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Convicted by same-process controls on unchanged d959 source: Watermark alone passed four methods with one existing optional skip; prefixing all five ChatOptionChoices methods made only Watermark interaction fail, with a foreign ChatMessageRow.frame host. The fixture has been unchanged since November 11 bc83802e6. Track only its created windows and weak hosts, clear renderProbe first, detach/order out/close/release them, and assert no owned survivors after the bounded ordinary drain. Matching ordered pair passed nine methods with the same optional skip; Choices alone passed six including bootstrap; Watermark alone passed four with the same skip. Deliberately omitting the single cleanup call then failed exactly the owned-window and owned-host survivor assertions in the one rendering method. Restore exact passing test SHA e31b5cb7f33ae91b26669340ac2a52d9ce4d9af9180156c74a1713f17d0e906c before commit. Original five bodies/assertions, product code, Watermark foreign guard and time budgets unchanged. Raw full run remains 7877 ordinary methods, 199 skips, one failure; coordinator explicitly accepts reduced follow-up gates instead of a third full run. Expanded preflight, Release and delivery still pending. Evidence: /tmp/batch25-main-9le0wyc0/ROW-CLEANUP-QUALIFIED.json."
+    at = "2026-11-15T11:27:37.756354Z"
+
+[[mission]]
+  id = "m-5c98e75c"
+  title = "Fail the leaking test when a fixture leaves a window open"
+  status = "next"
+  note = "Coordinator request after Batch 25: a suite-level window lifetime guard should attribute retained test windows to their creating test, rather than a later mounted observer. Establish bounded ownership, healthy cleanup and deliberate-survivor controls before implementation; no global close-all cleanup or owner window action. The specific ChatOptionChoices fixture leak is corrected separately; this Mission is the generalized guard, not yet implemented."
+  issue = 0
