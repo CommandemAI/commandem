@@ -100,18 +100,32 @@ func sharedDenied(root string, actions []policy.GrantAction) bool {
 	return false
 }
 
+// sharedCommandRestriction classifies only the existing recognized candidates.
+// A hard-floor match wins across the complete command, even if an earlier
+// candidate is merely elevated. It never rewrites the exact stored action and
+// inherits codexDenyCandidates' best-effort, one-wrapper/segment limitations.
+func sharedCommandRestriction(command string) string {
+	elevated := false
+	for _, candidate := range codexDenyCandidates(command) {
+		if _, floor := MatchFloorTool("Bash", candidate); floor {
+			return "floor"
+		}
+		if _, match := MatchElevatedTool("Bash", candidate); match {
+			elevated = true
+		}
+	}
+	if elevated {
+		return "elevated"
+	}
+	return ""
+}
+
 // grantsRestricted reports whether these actions carry a LIFTABLE or
 // HARD-FLOOR command, whose grant matching must be conversation-only (the
 // standing scopes belong to the disclosed policy paths; see GrantsAllow).
 func grantsRestricted(actions []policy.GrantAction) bool {
 	for _, a := range actions {
-		if a.Kind != "command" {
-			continue
-		}
-		if _, elevated := MatchElevatedTool("Bash", a.Resource); elevated {
-			return true
-		}
-		if _, floor := MatchFloorTool("Bash", a.Resource); floor {
+		if a.Kind == "command" && sharedCommandRestriction(a.Resource) != "" {
 			return true
 		}
 	}
@@ -160,11 +174,13 @@ func generalizeCommandActions(actions []policy.GrantAction, pattern string) []po
 //
 // Pure, so the routing table is unit-pinned (sharedpermissions_test.go).
 func scopedAllowRoute(pattern, scope string) string {
-	if _, hard := MatchFloorTool("Bash", pattern); hard {
+	switch sharedCommandRestriction(pattern) {
+	case "floor":
 		return "alwaysAllow"
-	}
-	if _, elevated := MatchElevatedTool("Bash", pattern); elevated && scope != "session" {
-		return "alwaysAllow"
+	case "elevated":
+		if scope != "session" {
+			return "alwaysAllow"
+		}
 	}
 	return "grant"
 }
@@ -186,7 +202,7 @@ func (g *permGate) rememberPending(o *pendingOffer, scope string) (ChatEvent, er
 		if scope != "session" {
 			return ChatEvent{}, fmt.Errorf("persistent approval temporarily unavailable for this request; choose Allow for this session or Allow once")
 		}
-		_, hard := MatchFloorTool("Bash", o.rawPattern)
+		hard := sharedCommandRestriction(o.rawPattern) == "floor"
 		g.mu.Lock()
 		if hard {
 			g.sessionFloorAllows = append(g.sessionFloorAllows, o.rawPattern)

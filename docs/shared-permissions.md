@@ -15,16 +15,23 @@ The rework also RESTORED the disclosure invariant the donor had regressed:
 the donor routed every scoped Allow into the grant store, which would have
 made a project-scope Allow of a LIFTABLE command (git push / gh / curl /
 wget) a standing floor lift with no `unsafe_allow` entry, no `policy ls`
-visibility and no spawn-time disclosure. Now (`scopedAllowRoute`,
-test-pinned): hard-floor patterns keep the alwaysAllow floor-mode path at
-every scope; liftable patterns keep the disclosed `unsafe_allow` path for
-standing scopes and may only be granted at CONVERSATION scope (the grant
-dies with the chat -- no standing lift exists); ordinary operations become
-exact grants at the chosen scope. The read side enforces the same line:
-`GrantsAllow`'s conversationOnly flag means a standing grant for an
-elevated/floor command -- which the write side never creates, so it could
-only exist hand-forged -- never matches. The Codex bridge refuses standing
-scopes for those commands and names the disclosed path instead.
+visibility and no spawn-time disclosure. `scopedAllowRoute` now classifies
+the raw command, its existing recognized shell-wrapper body and command
+segments together. Any hard-floor candidate wins over elevated candidates.
+Hard-floor session consent stays in the disclosed, memory-only floor cache;
+elevated session consent keeps the existing conversation-grant behavior.
+Project/All projects saves for either restricted class are refused by name
+until the separate standing-approval transaction is available. The exact
+raw action is preserved; classification does not store a stripped inner
+command or introduce a new shell parser.
+
+The same classification restricts ordinary grant matching to conversation
+scope for restricted requests. Older wrapped-command saves can already exist
+in the file, so they must not be described as necessarily hand-forged.
+Legacy session-scoped floor entries and mixed stored records still need the
+separate stored-record filter; this save-time fix does not migrate or delete
+them. Wrapper/segment recognition remains best effort, with the sandbox as
+the execution boundary.
 
 The approval card has one Allow button and a scope dropdown: Once,
 Conversation, Project, All projects. Once is the default. Choosing a scope

@@ -559,7 +559,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// overrides (policyChatWall dropped the floor from argv). Without the arm,
 	// deny outright -- belt over the argv wall.
 	floorNote, isFloor := MatchFloorTool(p.ToolName, bashCommand(p.ToolName, p.ToolInput))
-	if isFloor {
+	// Session consent keeps the exact raw operation even when an existing
+	// candidate reveals the floor. Extend only its cache lookup here; raw
+	// native-floor admission and override enforcement below are unchanged.
+	if isFloor || (p.ToolName == "Bash" && sharedCommandRestriction(bashCommand(p.ToolName, p.ToolInput)) == "floor") {
 		// The human already always-allowed THIS floor command this session
 		// (card -> "Always allow -> This session"). Honor it -- their explicit,
 		// disclosed word outranks the re-prompt. Audited as an override so the
@@ -577,6 +580,8 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				Kind:    "override", Decision: "allow"})
 			return
 		}
+	}
+	if isFloor {
 		// The gate prompts a hard-floor call when EITHER the per-session override
 		// is armed OR the OWNER disclosed the lift in global policy (floor_mode=
 		// "disclosed" + a global unsafe_allow of this entry). A disclosed lift is
