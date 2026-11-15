@@ -23,7 +23,7 @@ import (
 // This fixture sends only synthetic hook payloads. No provider, shell or tool
 // runs. Standard tier makes the real card reachable before its owner decides;
 // changing to a bypass tier after the handler starts would be a fixture race.
-func newRestrictedRouteAuthorityFixture(t *testing.T, command string) *pendingAuthorityFixture {
+func newRestrictedRouteAuthorityFixture(t *testing.T, command string, postures ...sharedApprovalPosture) *pendingAuthorityFixture {
 	t.Helper()
 	home, root := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -58,7 +58,7 @@ func newRestrictedRouteAuthorityFixture(t *testing.T, command string) *pendingAu
 			cards <- e
 			<-release
 		}
-	}, "synthetic-project", false)
+	}, "synthetic-project", false, postures...)
 	if err != nil {
 		t.Fatal(err)
 	}
