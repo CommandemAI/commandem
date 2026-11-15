@@ -82,7 +82,8 @@ enum NamedAnnounceWatch {
                     // interpret this owned continuation as a manual takeover.
                     chat.limitResumeAttemptClaimed(binding: binding, id: record.id)
                 }
-                chat.sendNamedAnnounce(composed(record), automaticReason: record.auto_resume == nil ? .operatorNote : .quotaResume) { succeeded in
+                chat.sendNamedAnnounce(composed(record), automaticReason: record.auto_resume == nil ? .operatorNote : .quotaResume,
+                    observation: AnnounceDeliveryObservation(id: record.id, lane: chat.announceAddress)) { succeeded in
                     Task { await acknowledge(succeeded) }
                 }
             }

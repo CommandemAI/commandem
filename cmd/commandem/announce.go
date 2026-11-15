@@ -447,11 +447,18 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 			status := deliveryStatuses[i]
 			fmt.Printf("  %s  %s  %s%s  id=%s\n", r.ResolvedAt.Format(time.RFC3339), announce.DeliveryStatusLabel(status), r.Project, target, r.ID)
 			fmt.Printf("    %s\n", announce.ReceiptSummary(r))
+			if status.SourceStatus != "available" {
+				fmt.Printf("    Observation source: %s; provider acceptance is unknown.\n", status.SourceStatus)
+			}
 			for _, receiver := range status.Receivers {
 				fmt.Printf("    %s: %s; last stage: %s\n", receiver.Lane, receiver.Label, receiver.LastStage)
 			}
 			if status.Incomplete {
-				fmt.Printf("    Observation is incomplete; %d additional receiver(s) were omitted.\n", status.OverflowCount)
+				if status.OverflowCount > 0 {
+					fmt.Printf("    Observation is incomplete; %d additional receiver(s) were omitted.\n", status.OverflowCount)
+				} else {
+					fmt.Println("    Observation coverage is incomplete; provider acceptance is unknown.")
+				}
 			}
 			for _, waiting := range waitingTabs {
 				if waiting.ID == r.ID && waiting.Project == r.Project && waiting.Name == r.LaneName {

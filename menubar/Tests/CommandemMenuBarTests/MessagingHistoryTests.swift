@@ -13,7 +13,7 @@ final class MessagingHistoryTests: XCTestCase {
     }
     func testDeliveredRowDoesNotInventAcknowledgement() {
         let text = String(MessagingHistory.doc(report([entry()])).characters)
-        XCTAssertTrue(text.contains("Accepted for delivery"))
+        XCTAssertTrue(text.contains("Handed to lane; acceptance unconfirmed"))
         XCTAssertFalse(text.contains("ACK"))
         XCTAssertFalse(text.contains("acknowledged"))
         XCTAssertTrue(text.contains("not recorded"))
