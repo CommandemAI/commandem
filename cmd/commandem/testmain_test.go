@@ -108,6 +108,14 @@ func TestMain(m *testing.M) {
 			}
 		}
 	}
+	// A waited gh invocation can leave a detached telemetry sender writing
+	// into a fixture HOME after cleanup. Disable that writer and inherited
+	// owner-auth overrides, as the e2e base environment does. Tests using an owned
+	// fake may still explicitly set synthetic credentials after TestMain.
+	os.Setenv("GH_TELEMETRY", "0")
+	for _, key := range []string{"GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN", "GH_CONFIG_DIR"} {
+		os.Unsetenv(key)
+	}
 	// Hermetic HOME for the whole package -- the same leak class as GIT_*,
 	// caught the same way (by it happening): tests here call production code
 	// in-process (execVerb), and any verb that touches the registry or state
