@@ -326,7 +326,7 @@ func cmdAnnounceNamed(cmd *cobra.Command, args []string, to, from, fromProject, 
 	} else {
 		fmt.Printf("Stored note %s for @%s, project %q.\n", stored.ID, stored.Name, stored.Project)
 	}
-	fmt.Printf("It waits locally for that tab's live session, expires at %s, and spends one turn if delivered.\n", stored.ExpiresAt.Format(time.RFC3339))
+	fmt.Printf("It waits locally for that tab's live session and expires at %s; provider acceptance is not confirmed here. Inspect announce --history.\n", stored.ExpiresAt.Format(time.RFC3339))
 	fmt.Println("Storage is not delivery. Inspect the content-free outcome with `commandem announce --history`.")
 	return 0
 }

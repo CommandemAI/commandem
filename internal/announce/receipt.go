@@ -353,7 +353,7 @@ func ReceiptSummary(r Receipt) string {
 	case ReasonNamedDeliveryUncertain:
 		return "named delivery acceptance is unconfirmed; the note will not replay automatically"
 	case ReasonLiveLaneAccepted:
-		return fmt.Sprintf("accepted by %d matching live lane(s)", r.MatchingLanes)
+		return fmt.Sprintf("handed off to %d matching live lane(s); acknowledgement unavailable in this routing receipt", r.MatchingLanes)
 	case ReasonPendingNoteSaved:
 		return "no matching live lane; saved as a pending note"
 	case ReasonNoMatchingLiveLane:
