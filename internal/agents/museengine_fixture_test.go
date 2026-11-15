@@ -453,6 +453,9 @@ func runMuseScenario(e scenarioEnv) {
 			"sourceRange": e.rng(), "subject": subject, "taskId": "task-1", "toolCallId": "call-1", "toolName": "synthetic_tool", "turnId": e.turnID,
 			"viewCursor": e.cursor(),
 		}
+		if os.Getenv("COMMANDEM_MUSE_FIXTURE_RECORD_APPROVAL_REQUEST") == "1" {
+			e.record(map[string]any{"event": "approval-request-witness", "method": "approval/request", "id": "srv-" + approvalID, "params": params})
+		}
 		e.serverRequest("srv-"+approvalID, "approval/request", params)
 		e.notify("approval/requested", params) // the real host also sends the fold; the engine must not duplicate the card
 		receipt := false
