@@ -301,6 +301,23 @@ func legacySharedCommandAllowed(root string, actions []policy.GrantAction) bool 
 		return false
 	}
 	eff := policy.EffectiveMerge(policy.LoadGlobal(), policy.LoadProject(root))
-	_, ok := policyAllowMatch(eff, "Bash", command)
-	return ok && !sharedDenied(root, actions)
+	if _, ok := policyAllowMatch(eff, "Bash", command); !ok {
+		return false
+	}
+	// An outer wrapper's configured Allow is not consent to ignore an Ask
+	// or Deny on its recognized inner command. Resolve each candidate with
+	// the same owner specificity and repository constraints as a direct call;
+	// an owner's narrower explicit inner Allow still resolves normally.
+	// The shipped floor remains the caller's separate posture decision.
+	candidates := codexDenyCandidates(command)
+	if len(candidates) == 0 {
+		return false
+	}
+	explicit := explicitPolicyView(eff)
+	for _, candidate := range candidates {
+		if verdict, _ := explicit.Test(candidate); verdict == "ask" || verdict == "deny" {
+			return false
+		}
+	}
+	return !sharedDenied(root, actions)
 }
