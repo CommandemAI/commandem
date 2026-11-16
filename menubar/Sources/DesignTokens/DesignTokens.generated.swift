@@ -34,8 +34,8 @@ public enum DesignTokens {
             public static let darkHex = "10A37F"
         }
         public enum Gemini {
-            public static let lightHex = "1BAF7A"
-            public static let darkHex = "199E70"
+            public static let lightHex = "4285F4"
+            public static let darkHex = "4285F4"
         }
         public enum Antigravity {
             public static let lightHex = "537FC4"

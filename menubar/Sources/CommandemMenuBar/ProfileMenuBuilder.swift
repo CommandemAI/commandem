@@ -82,9 +82,9 @@ struct ProfilePosture: Equatable {
 /// One account's usage as menu text and as speech.
 enum ProfileUsageText {
     /// Fixed order. Local models have no quota and are left out.
-    static let providers = ["claude", "codex", "gemini", "antigravity"]
+    static let providers = ["claude", "codex", "antigravity", "gemini"]
     /// Providers whose default account can be switched.
-    static let switchable: Set<String> = ["claude", "codex", "gemini"]
+    static let switchable: Set<String> = ["claude", "codex", "gemini", "antigravity"]
 
     static func label(_ provider: String) -> String {
         ChatAgentPrefs.label(provider)

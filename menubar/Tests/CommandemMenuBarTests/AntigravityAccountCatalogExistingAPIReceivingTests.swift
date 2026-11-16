@@ -104,6 +104,8 @@ final class AntigravityAccountCatalogExistingAPIReceivingTests: XCTestCase {
 
     func testNamedRefreshRoutesItsAccountAndNeverBorrowsTheDefaultCatalog() async throws {
         let isolation = try ChatTabMenuTestIsolation(); defer { isolation.restore() }
+        AntigravityCatalogState.shared.forget(account: "work-agy")
+        defer { AntigravityCatalogState.shared.forget(account: "work-agy") }
         let f = try Fixture()
         let failuresBefore = testRun?.totalFailureCount ?? 0
         var completed = false
@@ -161,4 +163,17 @@ final class AntigravityAccountCatalogExistingAPIReceivingTests: XCTestCase {
         XCTAssertTrue(calls.allSatisfy(\.auth_canary_absent), "Synthetic wrapper GH_TOKEN must be removed by actual env-i before every fake invocation")
         completed = true
     }
+
+    func testActualExistingAPIReceiverTwiceLeavesNoNamedCatalogueAfterEachReturn() async throws {
+        // Direct calls stay on this real XCTest instance/run, so the original
+        // assertions and owned-fixture receipts still use XCTest's active run.
+        for invocation in 1...2 {
+            try await testNamedRefreshRoutesItsAccountAndNeverBorrowsTheDefaultCatalog()
+            // Observe AFTER the real method's defer has run. Do not clear here:
+            // that would hide the missing cleanup this repetition receives.
+            XCTAssertEqual(ChatProviderModels.baseModels(for: "antigravity", account: "work-agy"),
+                ["default"], "AGY_NAMED_DEFER_CLEANUP_MISSING_AFTER_RETURN invocation=\(invocation)")
+        }
+    }
+
 }
