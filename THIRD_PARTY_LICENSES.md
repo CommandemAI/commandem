@@ -3,8 +3,8 @@
 Commandem ships as two artifacts: a single statically-linked Go binary (the
 CLI) and a native macOS app (the Swift menubar shell). Both bundle the
 third-party code below. Most entries are recorded as permissive (MIT / BSD /
-Apache-2.0), but CodeEditLanguages has an unresolved license entry below.
-This inventory does not establish blanket compatibility or redistribution
+Apache-2.0); the unlicensed CodeEditLanguages and CodeEditSymbols were removed
+on 2026-11-16 (see below). This inventory does not establish blanket compatibility or redistribution
 permission. The versioned dependency lists are `go.mod`/`go.sum` for the CLI
 and `menubar/Package.resolved` for the app; the license entries below record
 prior checks and their limits.
@@ -61,21 +61,31 @@ verified against its own `LICENSE`/`LICENSE.md` file in the fetched checkout:
 | `SwiftTerm` (migueldeicaza/SwiftTerm) | MIT |
 | `CodeEditSourceEditor` (vendored at `menubar/vendor/CodeEditSourceEditor`; a repository-owned pinned copy, see its header comment for why) | MIT |
 | `CodeEditTextView` (pulled in by CodeEditSourceEditor) | MIT |
-| `CodeEditLanguages` (CodeEditApp/CodeEditLanguages) | **No LICENSE file in the upstream repo as of this writing** (confirmed via the GitHub API's license detection and a direct listing of the repo's root files); treat as all-rights-reserved until upstream adds one |
-| `SwiftTreeSitter` (ChimeHQ/SwiftTreeSitter) | BSD-3-Clause |
-| `tree-sitter` (tree-sitter/tree-sitter, SwiftTreeSitter's C library) | MIT |
+| `SwiftTreeSitter` (ChimeHQ/SwiftTreeSitter, now tree-sitter/swift-tree-sitter) 0.25.0, commit 08ef81eb8620617b55b08868126707ad72bf754f | BSD-3-Clause, Copyright (c) 2021, Chime |
+| `tree-sitter` (tree-sitter/tree-sitter, SwiftTreeSitter's C library) 0.25.10, commit da6fe9beb4f7f67beb75914ca8e0d48ae48d6406 | MIT, Copyright (c) 2018-2024 Max Brunsfeld |
+| `tree-sitter-json` (tree-sitter/tree-sitter-json) 0.24.8, commit ee35a6ebefcef0c5c416c0d1ccec7370cfca5a24 | MIT, Copyright (c) 2014 Max Brunsfeld |
+| `tree-sitter-toml` (tree-sitter-grammars/tree-sitter-toml) 0.7.0, commit 64b56832c2cffe41758f28e05c756a3a98d16f41 | MIT, Copyright (c) Ika (ikatyang) |
+| `tree-sitter-markdown` (tree-sitter-grammars/tree-sitter-markdown) 0.5.4, commit 41ff24a6c775492c543b09228aeb98d1cd2b3a0f | MIT, Copyright (c) 2021 Matthias Deiml |
 | `Rearrange` (ChimeHQ/Rearrange) | BSD-3-Clause |
 | `TextFormation` (ChimeHQ/TextFormation) | BSD-3-Clause |
 | `TextStory` (ChimeHQ/TextStory) | BSD-3-Clause |
 | `swift-argument-parser` (apple/swift-argument-parser) | Apache-2.0 |
 | `swift-collections` (apple/swift-collections) | Apache-2.0 |
 
-`CodeEditSymbols` is **not** an external dependency here: the real upstream
-package broke this project's build under Swift 6.3's SwiftPM (see CLAUDE.md's
-"menubar's second Swift dependency" section), so `menubar/vendor/CodeEditSymbols`
-is Commandem's own from-scratch reimplementation of its public API using
-system SF Symbols, covered by Commandem's own MIT license like the rest of
-the app.
+The editor's language layer is `menubar/LanguageSupport` (module
+`CommandemLanguages`), Commandem's own code under Commandem's license. The
+highlight queries it embeds (`LanguageQueries.swift`) are the grammar
+repositories' `queries/` files at the pinned tags, MIT; the one edited query
+(TOML) lists its edits beside it.
+
+**Removed 2026-11-16:** `CodeEditLanguages` (CodeEditApp/CodeEditLanguages
+0.1.20) had no LICENSE file (GitHub API `license: null`, confirmed against the
+repo root) and shipped a prebuilt grammar binary of unreviewable provenance;
+it is no longer a dependency or part of the app. `CodeEditSymbols` is gone too
+(the upstream package also has no licence; the in-repo stand-in was unused).
+`scripts/check_no_codeedit_languages.py` (`make licence-guard`,
+`make licence-guard-app`) fails if either returns to the source tree or the
+packaged app.
 
 ## Apache-2.0 attribution (Swift)
 

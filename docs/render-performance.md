@@ -240,14 +240,16 @@ short extension hint (`"toml"`, `"md"`) for the pathless config editors.
 Three integration facts a future maintainer needs:
 - **Platform is now macOS 14** (`Package.swift`), up from 13 -- the editor
   requires it. The single user is on macOS 26, so this is free.
-- **`vendor/CodeEditSymbols` is a local stub-override.** The upstream
-  `CodeEditSymbols` (pulled transitively for cosmetic git/language icons commandem
-  never shows) ships an asset catalog whose implicit resource handling does NOT
-  generate `Bundle.module` under Swift 6.3's SwiftPM, breaking the build. The
-  stub reimplements the same public API (`Image(symbol:)` + statics) with system
-  SF-Symbol fallbacks, selected via a `.package(path:)` override (same package
-  identity "codeeditsymbols" wins). If upstream fixes the resource declaration,
-  delete the vendor dir + the override.
+- **Languages come from `menubar/LanguageSupport` (module `CommandemLanguages`).**
+  The vendored editor needs a small language type surface (`CodeLanguage`,
+  `TreeSitterLanguage`, `TreeSitterModel`); ours is backed by SwiftTreeSitter and
+  licensed grammar packages (JSON, TOML, Markdown today; see
+  `THIRD_PARTY_LICENSES.md`). The previous language package and the icon
+  stand-in had no licence and were removed 2026-11-16; `make licence-guard`
+  keeps them out. Highlight queries are compiled in as constants, so no bundle
+  or file is read on the render path. A file with no grammar opens as plain
+  text and still jumps to a line. (The editor's text view is CodeEditTextView's
+  own layout engine, not TextKit 1 or 2.)
 - **`build.sh` exports `GIT_CONFIG_*` (safe.bareRepository=all), scoped.** The
   editor deps are fetched from GitHub; a machine with git's
   `safe.bareRepository=explicit` hardening blocks SwiftPM's bare-repo clones on a
