@@ -43,8 +43,13 @@ func TestProfilesAreProviderScopedAndEnvironmentIsolated(t *testing.T) {
 			t.Fatalf("%s root missing from %v", agent, env)
 		}
 	}
-	if _, err := ProviderFor("antigravity"); err == nil || !strings.Contains(err.Error(), "unavailable") {
-		t.Fatalf("Antigravity must fail closed without a documented profile root: %v", err)
+	// Antigravity is now a named-profile provider (HOME replacement); an
+	// unknown agent still fails closed.
+	if p, err := ProviderFor("antigravity"); err != nil || p.Environment != "HOME" {
+		t.Fatalf("Antigravity must resolve to a HOME-replacement provider: %+v %v", p, err)
+	}
+	if _, err := ProviderFor("no-such-agent"); err == nil || !strings.Contains(err.Error(), "unavailable") {
+		t.Fatalf("unknown agent must fail closed: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "codex-accounts", "work", "config.toml")); err != nil {
 		t.Fatal(err)

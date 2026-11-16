@@ -1338,7 +1338,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("account [action] [name]", "Manage native login and account profiles; Grok supports state-profile metadata only.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
-				fs.String("agent", "claude", "Account provider: claude, codex, gemini, or grok (list/add/remove metadata only; native use pending).")
+				fs.String("agent", "claude", "Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (list/add/remove metadata only; native use pending).")
 				fs.Bool("console", false, "With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console.")
 				fs.String("product-family", "", "With privacy: consumer, business/commercial/API, or paid/unpaid API as supported by the provider.")
 				fs.String("attestation", "unknown", "With privacy: unknown, no_training, or training_eligible.")

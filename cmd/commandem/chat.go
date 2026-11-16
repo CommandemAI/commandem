@@ -17,6 +17,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/acpagent"
 	"github.com/CommandemAI/commandem/internal/agentaccount"
 	"github.com/CommandemAI/commandem/internal/agents"
+	"github.com/CommandemAI/commandem/internal/antigravitybin"
 	"github.com/CommandemAI/commandem/internal/chatchecks"
 	"github.com/CommandemAI/commandem/internal/interactionevents"
 	"github.com/CommandemAI/commandem/internal/support"
@@ -176,6 +177,14 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		accountName, agentHome = account.Name, account.RuntimeHome(agentName)
+		if agentName == "antigravity" && agentHome != "" {
+			// Refuse an unsafe managed home (symlink, wrong owner) before any
+			// launch, and repair the git/ssh/gh overlay.
+			if err := antigravitybin.EnsureHome(agentHome); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem:", err)
+				return 1
+			}
+		}
 		accountIdentityHome = account.Home
 		accountSource = chatAuthAccountSource(agentName, account, cmd.Flags().Changed("account"))
 	} else if accountName != "" && accountName != agentaccount.DefaultName {
