@@ -186,10 +186,7 @@ enum OverviewJobCopy {
 enum OverviewDates {
     static func parse(_ text: String?) -> Date? {
         guard let text else { return nil }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: text) { return d }
-        return ISO8601DateFormatter().date(from: text)
+        return SharedLiteralISO8601Dates.parse(text)
     }
 
     /// Start-of-day dates, oldest first, ending with the day containing `now`.

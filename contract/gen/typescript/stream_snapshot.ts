@@ -179,6 +179,12 @@ export interface CommandemStreamSnapshotEventV1 {
     name: string;
     [k: string]: unknown;
   }[];
+  source_availability?: {
+    reason: string;
+    source: string;
+    state: string;
+    [k: string]: unknown;
+  };
   stale?: boolean;
   ts: string;
   [k: string]: unknown;

@@ -47,7 +47,7 @@ case "${PREFIX}" in */) ;; *) PREFIX="${PREFIX}/" ;; esac
 [ -d "${ARCHIVES}" ] || [ "${DRY}" = 1 ] || die "archives directory not found: ${ARCHIVES}"
 if [ "${DRY}" = 0 ]; then
   [ -x "${TOOL}" ] || die "generate_appcast not found at ${TOOL}; run 'swift package resolve' in menubar/ or pass --tool."
-  ls "${ARCHIVES}"/Commandem-*-macos-universal.zip >/dev/null 2>&1 || die "no Commandem-*-macos-universal.zip in ${ARCHIVES}."
+  ls "${ARCHIVES}"/Commandem-*-macos-*.zip >/dev/null 2>&1 || die "no Commandem-*-macos-*.zip in ${ARCHIVES}."
 fi
 
 echo "make-appcast: signs with the EdDSA key in your login Keychain (never read or printed here); uploads nothing."
@@ -56,4 +56,14 @@ printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast
 printf '\n'
 if [ "${DRY}" = 1 ]; then echo "make-appcast: DRY RUN, nothing executed"; exit 0; fi
 "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" "${ARCHIVES}"
+# generate_appcast infers hardware requirements from the app's architecture
+# slices (its --help: "detecting which architecture slices are available") and
+# writes <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+# (Sparkle/SUAppcastItem.h, SUConstants.h in the pinned checkout), so Intel
+# Macs are not offered an arm64-only build. Verify it rather than assume it.
+for z in "${ARCHIVES}"/Commandem-*-macos-arm64.zip; do
+  [ -e "${z}" ] || continue
+  grep -q '<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>' "${ARCHIVES}/appcast.xml" \
+    || echo "make-appcast: WARNING: $(basename "${z}") is arm64-only but appcast.xml has no arm64 hardwareRequirements; do not publish until fixed." >&2
+done
 echo "make-appcast: wrote ${ARCHIVES}/appcast.xml (review it, then upload as a separate owner-approved step)"
