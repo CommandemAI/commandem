@@ -34,6 +34,9 @@ data class StreamSnapshot (
     @SerialName("smart_groups")
     val smartGroups: List<SmartGroup>? = null,
 
+    @SerialName("source_availability")
+    val sourceAvailability: SourceAvailability? = null,
+
     val stale: Boolean? = null,
     val ts: String? = null
 )
@@ -381,4 +384,11 @@ data class SmartGroup (
     val expr: String? = null,
     val matches: List<String>? = null,
     val name: String? = null
+)
+
+@Serializable
+data class SourceAvailability (
+    val reason: String? = null,
+    val source: String? = null,
+    val state: String? = null
 )

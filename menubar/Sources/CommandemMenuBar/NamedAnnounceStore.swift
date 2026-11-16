@@ -282,6 +282,12 @@ enum NamedAnnounceStore {
             // Re-read under the shared CLI/native lock immediately before
             // deletion so a cooperative writer cannot turn it into pending.
             guard try read(name: record.id + ".json", directory: descriptor) == record else { throw Refusal.changed }
+            // Records are archived, never deleted. If the archive append fails
+            // the record stays live (the live cap may be exceeded) and the
+            // failure was already logged by name; try the next record.
+            do { try AnnounceArchive.append(kind: .named, id: record.id, reason: .pruned, record: record,
+                                                directory: AnnounceArchive.directory(forLive: directory)) }
+            catch { continue }
             guard unlinkat(descriptor, record.id + ".json", 0) == 0 else { throw Refusal.io }
             removed = true
         }

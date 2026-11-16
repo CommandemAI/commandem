@@ -118,6 +118,7 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
         case cachedReconnect, unknownFreshness, coldCached, healthyEmpty
         case genuineProjectError, helloCacheRecovery, monitorOnlyError
         case failedReconnect, exitAfterSnapshot
+        case liveIncomplete, statusIncomplete, statusEmpty, invalidAvailability
     }
 
     // These nine are ordinary, mandatory suite tests. Every wrapper creates
@@ -148,6 +149,18 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
     }
     func testChildExitAfterActualSnapshotRetainsSectionsAndExplainsExit() throws {
         try runOwnedCase(.exitAfterSnapshot)
+    }
+    func testTypedIncompletePolarisStreamRetainsCachedMixedSections() throws {
+        try runOwnedCase(.liveIncomplete)
+    }
+    func testTypedIncompletePolarisStatusRetainsCachedMixedSections() throws {
+        try runOwnedCase(.statusIncomplete)
+    }
+    func testActualHealthyEmptyStatusShapeClearsKnownSections() throws {
+        try runOwnedCase(.statusEmpty)
+    }
+    func testPresentUnknownAvailabilityDoesNotBehaveLikeAbsentMetadata() throws {
+        try runOwnedCase(.invalidAvailability)
     }
 
     private func runOwnedCase(_ selected: ReceiverCase) throws {
@@ -285,6 +298,10 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
         case .monitorOnlyError: try receiveMonitorOnlyError()
         case .failedReconnect: try await receiveFailedReconnect()
         case .exitAfterSnapshot: try await receiveExitAfterSnapshot()
+        case .liveIncomplete: try receiveLiveIncomplete()
+        case .statusIncomplete: try await receiveStatusIncomplete()
+        case .statusEmpty: try await receiveStatusEmpty()
+        case .invalidAvailability: try receiveInvalidAvailability()
         }
         try Data(raw.utf8).write(to: root.appendingPathComponent("finished"), options: [.withoutOverwriting])
     }
@@ -318,7 +335,10 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
                                                             defaults: defaults)
             model = CommandemModel(notificationCenter: NotificationCenterStore(defaults: defaults),
                                    synchronizeManifestPreferences: false)
-            stream = CommandemStream(model: model)
+            let diagnosticsURL = root.appendingPathComponent("support/render_storms.log")
+            stream = CommandemStream(model: model, diagnosticsSink: { line in
+                RenderWatch.persistForTesting(line, to: diagnosticsURL)
+            })
             model.streamConnected = true
         }
 
@@ -356,27 +376,27 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
             deliver(SidebarFeedExistingAPIReceivingTests.mixed)
         }
 
-        func installPeer(exit: Int, snapshot: Bool) throws {
+        func installPeer(exit: Int, snapshot: Bool, statusPayload: String? = nil) throws {
             func quote(_ text: String) -> String {
                 "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
             }
             try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(),
                 withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            let payload = "{\"event\":\"snapshot\",\"projects\":" + SidebarFeedExistingAPIReceivingTests.mixed + "}"
+            let payload = statusPayload ?? ("{\"event\":\"snapshot\",\"projects\":" + SidebarFeedExistingAPIReceivingTests.mixed + "}")
             // Shell builtins only, no descendants, blocking reads or providers.
             // The external parent still gives the whole XCTest worker a bound.
             let script = """
             #!/bin/sh
             umask 077
             fixture=\(quote(peer.path))
-            [ "$1" = stream ] || exit 91
+            [ "$1" = \(statusPayload == nil ? "stream" : "status") ] || exit 91
             [ "$HOME" = \(quote(home.path)) ] || exit 92
             [ "$COMMANDEM_SUPPORT_DIR" = \(quote(root.appendingPathComponent("support").path)) ] || exit 93
             printf '%s\\n' "$@" > "$fixture/argv"
             printf admitted > "$fixture/environment-ok"
             trap 'printf closed > "$fixture/closed"' EXIT
             printf '%s\\n' 'owned stderr sentinel' >&2
-            \(snapshot ? "printf '%s\\n' " + quote(payload) : ":")
+            \((snapshot || statusPayload != nil) ? "printf '%s\\n' " + quote(payload) : ":")
             exit \(exit)
             """
             try script.write(to: executable, atomically: true, encoding: .utf8)
@@ -424,10 +444,10 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
             }
         }
 
-        func requirePeerDelivery() throws {
+        func requirePeerDelivery(expectedArgs: [String]? = nil) throws {
             let args = try String(contentsOf: peer.appendingPathComponent("argv"), encoding: .utf8)
                 .split(separator: "\n").map(String.init)
-            XCTAssertEqual(args, CommandemStream.streamArguments)
+            XCTAssertEqual(args, expectedArgs ?? CommandemStream.streamArguments)
             XCTAssertTrue(FileManager.default.fileExists(atPath: peer.appendingPathComponent("environment-ok").path))
             XCTAssertTrue(FileManager.default.fileExists(atPath: peer.appendingPathComponent("closed").path))
         }
@@ -554,5 +574,96 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
         XCTAssertTrue(caption.contains("reconnect"))
         XCTAssertTrue(caption.contains("exit 7"), "Post-output process exit context must survive")
         XCTAssertFalse(caption.contains("owned stderr sentinel"))
+    }
+
+    private static let incomplete = #", "source_availability":{"source":"polaris","state":"incomplete","reason":"fanout_deadline"}"#
+
+    private func receiveLiveIncomplete() throws {
+        let f = try Fixture(); defer { f.close() }
+        f.deliver(Self.mixed, metadata: Self.cached); requireMixed(f)
+        let before = f.model.projects
+        f.deliver(Self.projectError, metadata: Self.incomplete)
+        XCTAssertEqual(f.model.projects, before, "Explicit polaris incompleteness replaced accepted cached rows")
+        requireMixed(f); requireOutOfDate(f)
+        XCTAssertTrue(ConnectionStatusBar.text(for: f.model).lowercased().contains("polaris"), "Footer must identify the actual aggregate source")
+    }
+
+    private func receiveInvalidAvailability() throws {
+        let f = try Fixture(); defer { f.close() }
+        f.seed(); requireMixed(f)
+        f.deliver(Self.projectError, metadata: #", "source_availability":{"source":"polaris","state":"unknown","reason":"fanout_deadline"}"#)
+        requireMixed(f); requireOutOfDate(f)
+        // Existing genuine-error/empty receivers pin absence as not-reported,
+        // retaining the old producer behavior rather than inventing completeness.
+    }
+
+    private func configureStatus(_ f: Fixture, projects: String?, metadata: String = "") throws {
+        for name in ["argv", "closed", "environment-ok"] {
+            let file = f.peer.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+        }
+        let sources = projects.map { "{\"polaris\":" + $0 + "}" } ?? "{}"
+        let payload = "{\"sources\":" + sources + metadata + "}"
+        try f.installPeer(exit: 0, snapshot: false, statusPayload: payload)
+        f.model.commandemPath = f.executable.path
+    }
+
+    private func observeStatus(_ f: Fixture, until predicate: @MainActor () -> Bool) async throws -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while ContinuousClock.now < deadline {
+            if FileManager.default.fileExists(atPath: f.peer.appendingPathComponent("closed").path), predicate() {
+                try f.requirePeerDelivery(expectedArgs: ["status", "--json"])
+                return true
+            }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        // A semantic non-update is not mislabeled instrument-invalid: the
+        // receiver records actual peer delivery and the asserted model state.
+        try f.requirePeerDelivery(expectedArgs: ["status", "--json"])
+        return false
+    }
+
+    private func primeActualStatus(_ f: Fixture) async throws {
+        try configureStatus(f, projects: Self.mixed)
+        f.model.refreshProjectsFromStatus()
+        let admitted = try await observeStatus(f) { f.model.projects.count == 3 }
+        guard admitted else { throw Self.invalid("healthy actual status control never reached model") }
+        requireMixed(f)
+    }
+
+    private func receiveStatusIncomplete() async throws {
+        let f = try Fixture(); defer { f.close() }
+        try await primeActualStatus(f)
+        f.deliver(Self.mixed, metadata: Self.cached)
+        let before = f.model.projects
+        try configureStatus(f, projects: Self.projectError, metadata: Self.incomplete)
+        f.model.refreshProjectsFromStatus()
+        let applied = try await observeStatus(f) {
+            let caption = ConnectionStatusBar.text(for: f.model).lowercased()
+            return f.model.projects != before || (caption.contains("polaris") && (caption.contains("incomplete") || caption.contains("interrupted") || caption.contains("deadline")))
+        }
+        XCTAssertTrue(applied, "Actual status response must produce either its rejected-source status or received rows")
+        XCTAssertEqual(f.model.projects, before, "Interrupted polaris status replaced accepted sections")
+        requireMixed(f); requireOutOfDate(f)
+        XCTAssertTrue(ConnectionStatusBar.text(for: f.model).lowercased().contains("polaris"))
+    }
+
+    private func receiveStatusEmpty() async throws {
+        let f = try Fixture(); defer { f.close() }
+        try await primeActualStatus(f)
+        let actualLegacyShape = Data(#"{"sources":{}}"#.utf8)
+        do {
+            let decoded = try JSONDecoder().decode(StatusProjectsEnvelope.self, from: actualLegacyShape)
+            XCTAssertTrue(decoded.projects.isEmpty)
+        } catch {
+            XCTFail("HEALTHY_EMPTY_STATUS_REFUSED: actual sources:{} must decode as an empty registry")
+        }
+        try configureStatus(f, projects: nil)
+        f.model.refreshProjectsFromStatus()
+        let cleared = try await observeStatus(f) { f.model.projects.isEmpty }
+        try f.capture()
+        XCTAssertTrue(cleared, "Healthy actual empty status must clear prior rows")
+        XCTAssertTrue(f.model.projects.isEmpty)
+        XCTAssertFalse(ConnectionStatusBar.text(for: f.model).lowercased().contains("out of date"))
     }
 }

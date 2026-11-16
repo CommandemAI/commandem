@@ -15,6 +15,7 @@ enum HangSampleCapture {
     struct Exit: Equatable {
         let status: Int32
         let wasSignaled: Bool
+        var timedOut = false
     }
 
     struct Artifact: Equatable {
@@ -53,7 +54,7 @@ enum HangSampleCapture {
                 let output = partial.map {
                     "partialFile=\($0.url.lastPathComponent) bytes=\($0.bytes)"
                 } ?? "no verified nonempty output"
-                return "hang sample failed: exit=\(exit.status) signaled=\(exit.wasSignaled) \(output)"
+                return "hang sample failed: exit=\(exit.status) signaled=\(exit.wasSignaled) timedOut=\(exit.timedOut) \(output)"
             case .failedOutput(let problem):
                 return "hang sample failed: exit=0 output=\(problem)"
             case .verifiedOutput(let artifact, let appended):
@@ -115,7 +116,7 @@ enum HangSampleCapture {
             let onExit: (Exit) -> Void = { exit in
                 guard completion.claim() else { return }
                 let inspection = inspectOutput(at: output)
-                guard !exit.wasSignaled, exit.status == 0 else {
+                guard !exit.wasSignaled, !exit.timedOut, exit.status == 0 else {
                     let partial: Artifact?
                     if case .success(let artifact) = inspection { partial = artifact } else { partial = nil }
                     report(.failedExit(exit, partialOutput: partial))
@@ -187,24 +188,10 @@ enum HangSampleCapture {
 
     private static func launchProcess(_ command: Command, processStarted: (Process) -> Void,
                                       completion: @escaping (Exit) -> Void) throws {
-        let process = Process()
-        process.executableURL = command.executableURL
-        process.arguments = command.arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        // Keep the Process alive until its async receipt without relying on
-        // Foundation's implementation or a caller's observer retaining it.
-        // Break that deliberate cycle on either completion or launch failure.
-        process.terminationHandler = { [process] finished in
-            process.terminationHandler = nil
-            completion(Exit(status: finished.terminationStatus,
-                            wasSignaled: finished.terminationReason == .uncaughtSignal))
+        try HangDiagnosticProcess.launch(executable: command.executableURL, arguments: command.arguments,
+            timeout: 6, processStarted: processStarted) { exit, _ in
+                completion(Exit(status: exit.status, wasSignaled: exit.wasSignaled, timedOut: exit.timedOut))
         }
-        do { try process.run() } catch {
-            process.terminationHandler = nil
-            throw error
-        }
-        processStarted(process)
     }
 
     private static func appendTrailer(_ text: String, to url: URL) throws {
