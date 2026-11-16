@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hardened-runtime entitlements for the PACKAGED app only (see
+         scripts/package-app.sh); local builds do not use this file. Exactly
+         the two capabilities the app uses and the hardened runtime would
+         otherwise block. No com.apple.security.cs.* exceptions: the bundle
+         has no loadable third-party libraries (docs/dev-workflow.md,
+         "Packaging a release"). -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
+</dict>
+</plist>
