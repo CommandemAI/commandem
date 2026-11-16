@@ -17,8 +17,8 @@ enum ProjectSourceAvailability: Equatable, Sendable {
     var caption: String? {
         switch self {
         case .notReported: return nil
-        case .incomplete(let reason): return "\(SourceAvailabilitySource.polaris.rawValue) source incomplete (\(reason.caption))"
-        case .invalid: return "\(SourceAvailabilitySource.polaris.rawValue) availability unreadable"
+        case .incomplete(let reason): return "\(SourceAvailabilitySource.polaris.displayName) source incomplete (\(reason.caption))"
+        case .invalid: return "\(SourceAvailabilitySource.polaris.displayName) availability unreadable"
         }
     }
 

@@ -1,7 +1,6 @@
 package announce
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -128,6 +127,12 @@ func RemoveArchived(id string, reason ArchiveReason) error {
 	return nil
 }
 
+// ArchiveReadWarning reports skipped oversized lines; readable siblings remain available.
+// Byte offsets are zero-based, line numbers one-based. Archive bytes are untouched.
+type ArchiveReadWarning struct{ Messages []string }
+
+func (w *ArchiveReadWarning) Error() string { return strings.Join(w.Messages, "; ") }
+
 // ReadArchive returns every readable archived entry (oldest file first) of the
 // given kinds (all kinds when none given) and the count of corrupt lines it
 // skipped. It never rewrites or removes anything.
@@ -166,27 +171,42 @@ func ReadArchive(kinds ...ArchiveKind) ([]ArchiveEntry, int, error) {
 	sort.Strings(names)
 	var out []ArchiveEntry
 	skipped := 0
+	warnings := &ArchiveReadWarning{}
 	for _, n := range names {
 		b, err := os.ReadFile(filepath.Join(d, n))
 		if err != nil {
 			return out, skipped, err
 		}
-		sc := bufio.NewScanner(bytes.NewReader(b))
-		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-		for sc.Scan() {
-			if len(bytes.TrimSpace(sc.Bytes())) == 0 {
+		for offset, line := 0, 1; offset < len(b); line++ {
+			start := offset
+			end := len(b)
+			if n := bytes.IndexByte(b[offset:], '\n'); n >= 0 {
+				end = offset + n
+			}
+			offset = end
+			if offset < len(b) {
+				offset++
+			}
+			raw := b[start:end]
+			if len(raw) > 4*1024*1024 {
+				skipped++
+				warnings.Messages = append(warnings.Messages, fmt.Sprintf("%s: line %d at byte %d skipped: exceeds 4 MiB archive line limit", filepath.Join(d, n), line, start))
+				continue
+			}
+			if len(bytes.TrimSpace(raw)) == 0 {
 				continue
 			}
 			var e ArchiveEntry
-			if json.Unmarshal(sc.Bytes(), &e) != nil || e.Kind == "" || len(e.Record) == 0 {
+			if json.Unmarshal(raw, &e) != nil || e.Kind == "" || len(e.Record) == 0 {
 				skipped++
 				continue
 			}
 			out = append(out, e)
 		}
-		if err := sc.Err(); err != nil {
-			return out, skipped, fmt.Errorf("read archive %s: %w", filepath.Join(d, n), err)
-		}
 	}
+	if len(warnings.Messages) > 0 {
+		return out, skipped, warnings
+	}
+
 	return out, skipped, nil
 }

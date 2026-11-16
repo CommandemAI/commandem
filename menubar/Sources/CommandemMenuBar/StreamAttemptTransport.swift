@@ -36,7 +36,7 @@ final class StreamAttemptTransport: @unchecked Sendable {
     private var readerRetirementScheduled = false
     private var stdoutFinished = false
     private var stderrFinished = false
-    private var exitWaiters: [CheckedContinuation<Void, Never>] = []
+    private var exitWaiters: [UUID: CheckedContinuation<Bool, Never>] = [:]
 
     init(stdout: FileHandle, stderr: FileHandle, diagnostics: StreamAttemptDiagnostics) throws {
         self.stdout = try Descriptor(stdout)
@@ -67,15 +67,28 @@ final class StreamAttemptTransport: @unchecked Sendable {
     private var hasExited: Bool { lock.lock(); defer { lock.unlock() }; return exited }
     var readsAbandoned: Bool { lock.lock(); defer { lock.unlock() }; return abandonReads }
     func observeExit() {
-        lock.lock(); exited = true; let waiters = exitWaiters; exitWaiters.removeAll(); lock.unlock()
-        waiters.forEach { $0.resume() }
+        lock.lock(); exited = true; let waiters = Array(exitWaiters.values); exitWaiters.removeAll(); lock.unlock()
+        waiters.forEach { $0.resume(returning: true) }
         retireReadersAfterGrace()
     }
-    func waitForExit() async {
+    /// Reader retirement and a signal request do not prove child exit.
+    /// Bound the callback wait so an unresolved original cannot hold reconnect forever.
+    @discardableResult
+    func waitForExit(timeout: TimeInterval = 3) async -> Bool {
         await withCheckedContinuation { continuation in
+            let id = UUID()
             lock.lock()
-            if exited { lock.unlock(); continuation.resume() }
-            else { exitWaiters.append(continuation); lock.unlock() }
+            if exited { lock.unlock(); continuation.resume(returning: true); return }
+            exitWaiters[id] = continuation
+            lock.unlock()
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + max(0, timeout)) { [self] in
+                lock.lock()
+                guard let waiting = exitWaiters.removeValue(forKey: id) else { lock.unlock(); return }
+                let observed = exited
+                lock.unlock()
+                if !observed { diagnostics.record(.exitDeadline, reason: .exitPending) }
+                waiting.resume(returning: observed)
+            }
         }
     }
     func closeUnstarted() { stdout.closeUnstarted(); stderr.closeUnstarted() }

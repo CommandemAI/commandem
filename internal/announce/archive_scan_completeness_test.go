@@ -33,7 +33,7 @@ func TestArchiveOversizedLineNeverReturnsSilentCompleteSuccess(t *testing.T) {
 	} else if !strings.Contains(err.Error(), filepath.Base(path)) {
 		t.Errorf("archive scan failure does not name its file: %v", err)
 	}
-	if len(entries) != 1 || !strings.Contains(string(entries[0].Record), `"id":"before"`) {
+	if len(entries) != 2 || skipped != 1 || !strings.Contains(string(entries[0].Record), `"id":"before"`) || !strings.Contains(string(entries[1].Record), `"id":"after"`) {
 		t.Errorf("prefix evidence before refused oversized line changed: entries=%v", entries)
 	}
 	after, readErr := os.ReadFile(path)

@@ -431,11 +431,16 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 	// are content-free (note text stays in the 0600 archive file).
 	var archivedRows []archivedHistoryRow
 	archivedSkipped := 0
+	var archiveWarnings []string
 	if archived {
 		entries, skipped, aerr := announce.ReadArchive()
 		if aerr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: read announce archive: %v\n", aerr)
-			return 1
+			var partial *announce.ArchiveReadWarning
+			if !errors.As(aerr, &partial) {
+				fmt.Fprintf(os.Stderr, "commandem: read announce archive: %v\n", aerr)
+				return 1
+			}
+			archiveWarnings = partial.Messages
 		}
 		archivedRows, archivedSkipped = archivedHistoryRows(entries), skipped
 	}
@@ -453,11 +458,19 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived 
 		if archived {
 			payload["archived"] = archivedRows
 			payload["archived_skipped"] = archivedSkipped
+			if len(archiveWarnings) > 0 {
+				payload["archived_warnings"] = archiveWarnings
+			}
 		}
 		return emitJSON(payload)
 	}
 	if archived {
-		defer printArchivedHistory(archivedRows, archivedSkipped)
+		defer func() {
+			printArchivedHistory(archivedRows, archivedSkipped)
+			for _, warning := range archiveWarnings {
+				fmt.Printf("  [archive warning] %s\n", warning)
+			}
+		}()
 	}
 	if len(receipts) == 0 && len(deferred) == 0 && !archived {
 		fmt.Println("No announce outcome receipts recorded yet.")

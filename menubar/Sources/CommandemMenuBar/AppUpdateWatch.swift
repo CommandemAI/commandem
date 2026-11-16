@@ -31,11 +31,11 @@ enum AppUpdateWatch {
         // Packaged builds only (the controller is inert without both Sparkle
         // keys): start Sparkle once, here, at app launch and never from a view.
         // Its own consent prompt decides whether automatic checks ever run.
+        UpdaterController.shared.relaunchGuard = AppUpdateRelaunchGuard.shared
         if UpdaterController.shared.start() == false,
            let why = UpdaterController.shared.configuration.diagnostic {
             note("updater not started: \(why)")
         }
-        UpdaterController.shared.relaunchGuard = AppUpdateRelaunchGuard.shared
         // Breadcrumb to a readable file. The user reported "there is no update
         // option" while running an 84-minute-stale build, and the detection
         // logic verifies CORRECT in isolation -- so the failure is somewhere

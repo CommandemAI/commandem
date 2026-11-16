@@ -37,7 +37,7 @@ final class StreamAttemptDiagnostics: @unchecked Sendable {
         case stdoutReaderReturned, stderrReaderReturned, readTaskAwaitFinished
         case runOnceFinished, reconnectScheduled, requesterReturned
         case termRequested, termRefused, termSignalFailed, killRequested, killRefused, killSignalFailed
-        case readerFailed, readerDeadline, watchdogDeferred, stdoutBufferDiscarded
+        case readerFailed, readerDeadline, exitDeadline, watchdogDeferred, stdoutBufferDiscarded
     }
     enum Reason: String, Sendable {
         case none, binaryUnavailable, launchFailed, explicitStop, silence

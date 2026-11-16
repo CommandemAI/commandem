@@ -61,9 +61,26 @@ if [ "${DRY}" = 1 ]; then echo "make-appcast: DRY RUN, nothing executed"; exit 0
 # writes <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
 # (Sparkle/SUAppcastItem.h, SUConstants.h in the pinned checkout), so Intel
 # Macs are not offered an arm64-only build. Verify it rather than assume it.
-for z in "${ARCHIVES}"/Commandem-*-macos-arm64.zip; do
-  [ -e "${z}" ] || continue
-  grep -q '<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>' "${ARCHIVES}/appcast.xml" \
-    || echo "make-appcast: WARNING: $(basename "${z}") is arm64-only but appcast.xml has no arm64 hardwareRequirements; do not publish until fixed." >&2
-done
+python3 - "${ARCHIVES}" <<'PYCODE'
+import pathlib, sys, urllib.parse, xml.etree.ElementTree as ET
+archives = pathlib.Path(sys.argv[1])
+namespace = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+try:
+    root = ET.parse(archives / "appcast.xml").getroot()
+    required = {path.name for path in archives.glob("Commandem-*-macos-arm64.zip")}
+    seen = set()
+    for item in root.iter("item"):
+        for enclosure in item.findall("enclosure"):
+            name = pathlib.PurePosixPath(urllib.parse.unquote(urllib.parse.urlsplit(enclosure.get("url", "")).path)).name
+            if not name.endswith("-macos-arm64.zip"):
+                continue
+            if item.findtext(namespace + "hardwareRequirements", "").strip() != "arm64":
+                raise ValueError(name + " lacks its own arm64 hardwareRequirements")
+            seen.add(name)
+    missing = required - seen
+    if missing:
+        raise ValueError("arm64 enclosure missing: " + ", ".join(sorted(missing)))
+except (OSError, ET.ParseError, ValueError) as error:
+    sys.exit("make-appcast: " + str(error))
+PYCODE
 echo "make-appcast: wrote ${ARCHIVES}/appcast.xml (review it, then upload as a separate owner-approved step)"

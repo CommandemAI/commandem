@@ -286,7 +286,7 @@ enum OperatorNoteAvatar {
         drawCountForTesting += 1
         #endif
         let drawn = draw(s, px: px, dark: dark, level: level, palette: palette)
-        let geminiRing = face(for: s) == .provider(.gemini) && level != .off
+        let geminiRing = face(for: s) == .provider(.gemini) && level.atLeast(.balanced)
         // An exceptional raster allocation failure must not cache the gradient
         // drawing handler. Degrade to the existing prepared monochrome glyph.
         let img = geminiRing ? (AgentIconImages.rasterized(drawn)
@@ -343,7 +343,7 @@ enum OperatorNoteAvatar {
             level: level, background: neutral, neutral: ink) }
         let badgeGlyph = s.providerKind.map { ProviderGlyphPaint.image(for: $0, palette: palette,
             level: level, background: badgeGround, neutral: ink) }
-        let ring = face == .provider(.gemini) && level != .off
+        let ring = face == .provider(.gemini) && level.atLeast(.balanced)
             ? ProviderIdentityPalette.gradientPaint(on: neutral, minimum: 3) : nil
         let providerBounds: CGRect?
         if case let .provider(kind) = face, let glyph {

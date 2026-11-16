@@ -648,7 +648,7 @@ final class ChatTabBarView: NSStackView {
                 if item.filePath != nil { result[item.id] = ChatTabChipView.fileIdentityImage; continue }
                 let kind = AgentIconKind.resolve(item.agent)
                 let identity = ProviderIdentityPalette.identity(named: kind.rawValue)
-                if iconColourLevel == .off || iconColourLevel == .calm || identity == .other {
+                if !iconColourLevel.atLeast(.balanced) || identity == .other {
                     result[item.id] = AgentIconImages.image(for: item)
                 } else {
                     result[item.id] = ProviderGlyphPaint.image(for: kind, palette: palette,

@@ -585,7 +585,7 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
         f.deliver(Self.projectError, metadata: Self.incomplete)
         XCTAssertEqual(f.model.projects, before, "Explicit polaris incompleteness replaced accepted cached rows")
         requireMixed(f); requireOutOfDate(f)
-        XCTAssertTrue(ConnectionStatusBar.text(for: f.model).lowercased().contains("polaris"), "Footer must identify the actual aggregate source")
+        XCTAssertTrue(ConnectionStatusBar.text(for: f.model).lowercased().contains("project status"), "Footer must identify the actual aggregate source")
     }
 
     private func receiveInvalidAvailability() throws {
@@ -640,12 +640,12 @@ final class SidebarFeedExistingAPIReceivingTests: XCTestCase {
         f.model.refreshProjectsFromStatus()
         let applied = try await observeStatus(f) {
             let caption = ConnectionStatusBar.text(for: f.model).lowercased()
-            return f.model.projects != before || (caption.contains("polaris") && (caption.contains("incomplete") || caption.contains("interrupted") || caption.contains("deadline")))
+            return f.model.projects != before || (caption.contains("project status") && (caption.contains("incomplete") || caption.contains("interrupted") || caption.contains("deadline")))
         }
         XCTAssertTrue(applied, "Actual status response must produce either its rejected-source status or received rows")
         XCTAssertEqual(f.model.projects, before, "Interrupted polaris status replaced accepted sections")
         requireMixed(f); requireOutOfDate(f)
-        XCTAssertTrue(ConnectionStatusBar.text(for: f.model).lowercased().contains("polaris"))
+        XCTAssertTrue(ConnectionStatusBar.text(for: f.model).lowercased().contains("project status"))
     }
 
     private func receiveStatusEmpty() async throws {

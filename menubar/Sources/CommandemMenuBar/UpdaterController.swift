@@ -115,7 +115,17 @@ final class UpdaterController: NSObject, ObservableObject, SPUUpdaterDelegate {
     // MARK: SPUUpdaterDelegate
 
     func updater(_ updater: SPUUpdater, willInstallUpdate item: SUAppcastItem) {
-        Task { @MainActor in self.markInstalling() }
+        // Sparkle's delegate is main-thread-only. Keep transition order exact;
+        // a deferred installing task must not run after a terminal callback.
+        MainActor.assumeIsolated { self.markInstalling() }
+    }
+
+    func updater(_ updater: SPUUpdater, didAbortWithError error: Error) {
+        MainActor.assumeIsolated { self.installInProgress = false }
+    }
+
+    func userDidCancelDownload(_ updater: SPUUpdater) {
+        MainActor.assumeIsolated { self.installInProgress = false }
     }
 
     /// Core of `shouldPostponeRelaunchForUpdate`: returns true when Sparkle must
