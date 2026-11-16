@@ -24,6 +24,9 @@ struct MarkdownText: View {
     // are an absolute size ramp -- without this, a 150% chat zoom left h3s
     // SMALLER than body text. 1 everywhere outside chat.
     var scale: CGFloat = 1
+    /// A heading is followed by its content with one line break, not a blank
+    /// line (compact cards). Off everywhere else.
+    var tightHeadings = false
     // Context-menu items attached DIRECTLY to each selectable Text. A
     // selectable Text is AppKit-hosted on macOS and CONSUMES right-clicks
     // (system selection menu when a selection exists, nothing otherwise), so
@@ -69,7 +72,7 @@ struct MarkdownText: View {
         // StackLayout resize loop) is structurally gone with the per-item
         // HStacks themselves.
         return VStack(alignment: .leading, spacing: Space.sm) {
-            ForEach(Array(Self.cachedSegments(text, scale: scale).enumerated()), id: \.offset) { _, seg in
+            ForEach(Array(Self.cachedSegments(text, scale: scale, tightHeadings: tightHeadings).enumerated()), id: \.offset) { _, seg in
                 switch seg {
                 case .text(let a):
                     withMenu(Text(a)
@@ -120,13 +123,15 @@ struct MarkdownText: View {
 
     /// mergeSegments folds consecutive textual blocks into single
     /// AttributedString runs. Pure; unit-pinned by MarkdownSegmentTests.
-    static func mergeSegments(_ blocks: [Block], scale: CGFloat) -> [Segment] {
+    static func mergeSegments(_ blocks: [Block], scale: CGFloat, tightHeadings: Bool = false) -> [Segment] {
         var out: [Segment] = []
         var run = AttributedString()
         var runEmpty = true
+        var afterHeading = false
 
-        func append(_ piece: AttributedString) {
-            if !runEmpty { run += AttributedString("\n\n") }
+        func append(_ piece: AttributedString, heading: Bool = false) {
+            if !runEmpty { run += AttributedString(tightHeadings && afterHeading && !heading ? "\n" : "\n\n") }
+            afterHeading = false
             run += piece
             runEmpty = false
         }
@@ -145,7 +150,8 @@ struct MarkdownText: View {
             case .heading(let level, let s):
                 var a = inlineMarkdown(s)
                 a.font = .system(size: headingSize(level, scale: scale), weight: .bold)
-                append(a)
+                append(a, heading: true)
+                afterHeading = true
             case .list(let items):
                 var a = AttributedString()
                 for (i, it) in items.enumerated() {
@@ -188,15 +194,15 @@ struct MarkdownText: View {
     private static let segmentCacheLock = NSLock()
     private static let segmentCacheLimit = 1000
 
-    static func cachedSegments(_ text: String, scale: CGFloat) -> [Segment] {
-        let key = "\(scale):\(fingerprint(text))"
+    static func cachedSegments(_ text: String, scale: CGFloat, tightHeadings: Bool = false) -> [Segment] {
+        let key = "\(scale):\(tightHeadings ? "t" : ""):\(fingerprint(text))"
         segmentCacheLock.lock()
         if let cached = segmentCache[key] {
             segmentCacheLock.unlock()
             return cached
         }
         segmentCacheLock.unlock()
-        let result = mergeSegments(cachedBlocks(text), scale: scale)
+        let result = mergeSegments(cachedBlocks(text), scale: scale, tightHeadings: tightHeadings)
         segmentCacheLock.lock()
         segmentCache[key] = result
         segmentCacheOrder.append(key)

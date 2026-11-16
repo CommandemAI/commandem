@@ -6858,8 +6858,7 @@ struct ProjectDetailView: View {
             // Agent plan awaiting approval: surface the action at the TOP of the
             // detail so clicking the "needs attention" project shows it
             // immediately, instead of being buried in the Actions tab. "Review"
-            // opens the Actions tab (full agent section + task); "Approve" runs
-            // `commandem approve` directly.
+            // opens the Actions tab, where the review card owns Approve, Edit and Discard.
             if AgentPhase.matches(project.agent?.phase, AgentPhase.needsApproval) {
                 HStack(spacing: 10) {
                     Image(systemName: "checklist").foregroundStyle(StatusPalette.warn).accessibilityHidden(true)
@@ -6870,17 +6869,11 @@ struct ProjectDetailView: View {
                         }
                     }
                     Spacer()
+                    // Approving from here skipped the plan and its revision
+                    // (no --expect-plan). The review card owns Approve now.
                     Button("Review in Control") { state.tab = .actions }
-                        .buttonStyle(.bordered)
-                    Button("Approve & Execute") {
-                        Task {
-                            _ = await model.approveAgentRun(
-                                runID: project.agent?.runID, project: project.name)
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.isApprovingAgentRun(
-                        runID: project.agent?.runID, project: project.name))
+                        .buttonStyle(.borderedProminent)
+                        .help("Read the plan, then approve, edit or discard it.")
                 }
                 .padding(10)
                 .background(StatusPalette.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))

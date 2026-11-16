@@ -40,9 +40,15 @@ extension Snapshot {
             $0.kind = "orchestrate"; $0.agent = "codex"; $0.model = "gpt-5"
             $0.files = PlanReviewFacts.files(inPlan: longPlan)
         }
+        // Only fields Go emits today: no requested_by.
+        let unattended = facts {
+            $0.task = "Rename the Overview tab to Home everywhere in the web client."
+            $0.unattended = true; $0.agent = "claude"; $0.model = "sonnet"
+            $0.files = PlanReviewFacts.files(inPlan: shortPlan)
+        }
         let bare = facts { $0.task = "Look into the flaky sync test" }
         let ok = PlanApprovalUI(canApprove: true)
-        let refused = PlanApprovalUI(canApprove: true, refusal: "isolated worktree: git worktree add failed: branch already exists (retry with --in-place)")
+        let refused = PlanApprovalUI(canApprove: true, refusal: "isolated worktree: git worktree add: exit status 128 (retry with --in-place)")
 
         func card(_ f: PlanReviewFacts, plan: String, run: String, _ ui: PlanApprovalUI) -> AgentPlanCard {
             AgentPlanCard(runID: run, task: f.task, commandemPath: nil, initialPlan: plan,
@@ -52,7 +58,7 @@ extension Snapshot {
         let cases: [(String, AgentPlanCard, CGFloat)] = [
             ("owner-short", card(owner, plan: shortPlan, run: "", ok), 520),
             ("agent-long", card(agent, plan: longPlan, run: "1790283114-aaaa", ok), 760),
-            ("refused", card(owner, plan: shortPlan, run: "", refused), 560),
+            ("refused", card(unattended, plan: shortPlan, run: "", refused), 620),
             ("no-cost-data", card(bare, plan: "Read the test, find the race, add a wait on the event.", run: "1790283114-bbbb", ok), 420),
         ]
         for (name, view, height) in cases {
