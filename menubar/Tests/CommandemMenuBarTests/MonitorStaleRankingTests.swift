@@ -79,7 +79,7 @@ final class MonitorStaleRankingTests: XCTestCase {
         XCTAssertTrue(message.contains("3m old") && message.contains("Runs, Fleet"), message)
         let broken = CommandemMonitor.sourceHealth(errors: [("fleet", "timed out")], staleSources: ["runs"],
                                                    generatedAt: "2026-11-04T12:00:00Z", now: now, title: title)
-        XCTAssertEqual(broken?.banner, "Monitor is partial — Fleet: timed out")
+        XCTAssertEqual(broken?.banner, "All signals is partial — Fleet: timed out")
         XCTAssertNil(CommandemMonitor.sourceHealth(errors: [], staleSources: [],
                                                    generatedAt: "2026-11-04T12:00:00Z", now: now, title: title))
     }
