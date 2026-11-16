@@ -484,8 +484,17 @@ class TranscriptTextView: NSTextView {
         let point = convert(event.locationInWindow, from: nil)
         // A picture or poster has no link of its own; its file gets the same
         // LinkOpen menu (Open, Open With, per-kind default, Reveal in Finder).
-        if let url = LinkOpen.linkURL(at: point, in: self)?.url ?? TranscriptMedia.attachmentURL(at: point, in: self),
-           let linkItems = LinkOpen.menuItems(for: url, route: linkOpenRoute, resolve: linkTargetResolver) {
+        let pictureURL = LinkOpen.linkURL(at: point, in: self) == nil ? TranscriptMedia.attachmentURL(at: point, in: self) : nil
+        if let url = LinkOpen.linkURL(at: point, in: self)?.url ?? pictureURL,
+           var linkItems = LinkOpen.menuItems(for: url, route: linkOpenRoute, resolve: linkTargetResolver) {
+            // Quick Look, for a picture or poster inside the allowed roots only.
+            if let picture = pictureURL,
+               let confined = TranscriptQuickLook.confined(picture, roots: linkOpenRoute?.projectRoots() ?? []) {
+                let item = NSMenuItem(title: "Quick Look", action: #selector(quickLookPicture(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = confined
+                linkItems.insert(item, at: 0)
+            }
             for item in menu.items where LinkOpen.isNativeLinkItem(item) { menu.removeItem(item) }
             for (offset, item) in linkItems.enumerated() {
                 item.representedObject = TranscriptMenuOwnership(retaining: item.representedObject)
@@ -534,8 +543,22 @@ class TranscriptTextView: NSTextView {
         return menu
     }
 
+    @objc func quickLookPicture(_ sender: NSMenuItem) {
+        let url = (sender.representedObject as? TranscriptMenuOwnership)?.retainedRepresentedObject as? URL
+            ?? sender.representedObject as? URL
+        if let url { TranscriptQuickLook.show(url) }
+    }
+
     /// Menu key / Shift-F10 on a link the selection sits in opens the same menu.
     override func keyDown(with event: NSEvent) {
+        // Space on a selected picture or poster is Quick Look, as in Finder.
+        if event.charactersIgnoringModifiers == " ", event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+           let storage = textStorage,
+           let file = TranscriptImage.url(selected: selectedRange(), in: storage),
+           let confined = TranscriptQuickLook.confined(file, roots: linkOpenRoute?.projectRoots() ?? []) {
+            TranscriptQuickLook.show(confined)
+            return
+        }
         if LinkOpen.isMenuKey(event), let link = LinkOpen.keyboardLink(in: self),
            let items = LinkOpen.menuItems(for: link.url, route: linkOpenRoute, resolve: linkTargetResolver) {
             let menu = NSMenu()
