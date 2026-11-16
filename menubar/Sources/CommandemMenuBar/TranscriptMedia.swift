@@ -57,6 +57,9 @@ enum TranscriptMedia {
         case local(LocalFile)
         case remote(URL)
         case none
+        /// A path that has not been checked yet. The build shows a reserved
+        /// box; the check runs off the build and a rebuild swaps it.
+        case pending
     }
 
     // MARK: Resolution and confinement
@@ -80,18 +83,64 @@ enum TranscriptMedia {
         return s[..<colon].allSatisfy { $0.isLetter || $0.isNumber || $0 == "+" || $0 == "." || $0 == "-" }
     }
 
-    /// What a Markdown `src` (or link target) refers to. `root` is the chat's
-    /// project directory; nil (every non-chat surface) resolves nothing.
-    ///
-    /// The path checks (two realpath calls and one lstat) run on the caller
-    /// ONCE per reference: the first time it is seen. After that the answer
-    /// comes from memory, and when it is older than `resolutionTTL` it is
-    /// checked again on a background queue; a changed answer is used by the
-    /// next build. So rebuilding a transcript, however often, does no
-    /// filesystem work on the main thread for references it has seen. (Until
-    /// 2026-11-13 every build past the TTL repeated the checks on main.)
-    static func resolve(_ src: String, root: String?) -> Source {
+    /// Test instrument: called with the path whenever the file system is
+    /// touched (confinement stat or header read), so a test can prove the
+    /// document build touches none.
+    nonisolated(unsafe) static var fileSystemProbe: (@Sendable (String) -> Void)?
+
+    /// Changes when a background check answered a reference. The transcript
+    /// views observe it and carry the value in their style, so one answer
+    /// rebuilds the rows that were showing a reserved box.
+    final class Epoch: ObservableObject {
+        static let shared = Epoch()
+        @Published fileprivate(set) var value = 0
+    }
+    nonisolated(unsafe) private static var epochValue = 0
+    static var epoch: Int { lock.lock(); defer { lock.unlock() }; return epochValue }
+    /// References whose first check is still running. Test instrument.
+    static var pendingResolutionCount: Int { lock.lock(); defer { lock.unlock() }; return refreshing.count }
+
+    private static func bumpEpoch() {
+        lock.lock(); epochValue += 1; let v = epochValue; lock.unlock()
+        DispatchQueue.main.async { Epoch.shared.value = v }
+    }
+
+    /// The part of a reference decided from its text alone: no file system.
+    private enum Decision { case decided(Source), path(String) }
+
+    private static func decide(_ src: String, root: String) -> Decision {
+        let raw = src.trimmingCharacters(in: .whitespaces)
+        let lower = raw.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+            guard let url = URL(string: raw), url.host?.isEmpty == false else { return .decided(.none) }
+            return .decided(.remote(url))
+        }
+        var path: String
+        if lower.hasPrefix("file:") {
+            guard let url = URL(string: raw), let local = FileLinkOpen.localPath(fromMarkdownURL: url) else { return .decided(.none) }
+            path = local
+        } else if hasScheme(raw) {
+            // data:, javascript:, and every other scheme: never a local file.
+            return .decided(.none)
+        } else {
+            path = raw.removingPercentEncoding ?? raw
+        }
+        let base = (root as NSString).expandingTildeInPath
+        if path.hasPrefix("~") { path = (path as NSString).expandingTildeInPath }
+        if !path.hasPrefix("/") { path = (base as NSString).appendingPathComponent(path) }
+        return .path(path)
+    }
+
+    /// What a Markdown `src` (or link target) refers to, for the DOCUMENT
+    /// BUILD: it never touches the file system. A reference decided by its
+    /// text (remote, data:, another scheme) answers at once; a path answers
+    /// from memory, or `.pending` the first time it is seen while the
+    /// confinement stat and header read run on a background queue. That
+    /// answer is used by the next build, which the epoch triggers. An older
+    /// answer is re-checked in the background after `resolutionTTL`.
+    static func resolveForBuild(_ src: String, root: String?) -> Source {
         guard let root, !root.isEmpty else { return .none }
+        if isSnapshotting { return resolve(src, root: root) }
         let memoKey = root + "\u{1}" + src
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
@@ -102,12 +151,33 @@ enum TranscriptMedia {
             if stale { refresh(memoKey, src: src, root: root) }
             return hit.source
         }
+        let starting = !refreshing.contains(memoKey)
+        lock.unlock()
+        switch decide(src, root: root) {
+        case .decided(let source):
+            return source
+        case .path:
+            if starting {
+                lock.lock(); refreshing.insert(memoKey); lock.unlock()
+                refresh(memoKey, src: src, root: root)
+            }
+            return .pending
+        }
+    }
+
+    /// The same answer, checked right here (a background task, a test, the
+    /// one-frame snapshot harness). Never call it from a document build.
+    static func resolve(_ src: String, root: String?) -> Source {
+        guard let root, !root.isEmpty else { return .none }
+        let memoKey = root + "\u{1}" + src
+        lock.lock()
+        if let hit = resolved[memoKey]?.source { lock.unlock(); return hit }
         resolutionsOnCaller += 1
         lock.unlock()
         let source = resolveUncached(src, root: root)
         lock.lock()
         if resolved.count > 512 { resolved.removeAll() }
-        resolved[memoKey] = (source, now)
+        resolved[memoKey] = (source, ProcessInfo.processInfo.systemUptime)
         lock.unlock()
         return source
     }
@@ -122,33 +192,19 @@ enum TranscriptMedia {
             resolutionsInBackground += 1
             lock.unlock()
             if changed {
+                bumpEpoch()
                 DispatchQueue.main.async { NotificationCenter.default.post(name: didChangeResolution, object: nil) }
             }
         }
     }
 
     private static func resolveUncached(_ src: String, root: String) -> Source {
-        let raw = src.trimmingCharacters(in: .whitespaces)
-        let lower = raw.lowercased()
-        if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
-            guard let url = URL(string: raw), url.host?.isEmpty == false else { return .none }
-            return .remote(url)
+        switch decide(src, root: root) {
+        case .decided(let source): return source
+        case .path(let path):
+            guard let file = confined(path, root: (root as NSString).expandingTildeInPath) else { return .none }
+            return .local(file)
         }
-        var path: String
-        if lower.hasPrefix("file:") {
-            guard let url = URL(string: raw), let local = FileLinkOpen.localPath(fromMarkdownURL: url) else { return .none }
-            path = local
-        } else if hasScheme(raw) {
-            // data:, javascript:, and every other scheme: never a local file.
-            return .none
-        } else {
-            path = raw.removingPercentEncoding ?? raw
-        }
-        let base = (root as NSString).expandingTildeInPath
-        if path.hasPrefix("~") { path = (path as NSString).expandingTildeInPath }
-        if !path.hasPrefix("/") { path = (base as NSString).appendingPathComponent(path) }
-        guard let file = confined(path, root: base) else { return .none }
-        return .local(file)
     }
 
     /// `path` as a regular image or video file inside `root`, or nil.
@@ -158,6 +214,7 @@ enum TranscriptMedia {
     /// the path as written, and again after resolving symlinks on both ends,
     /// because a symlink inside the project can point anywhere.
     static func confined(_ path: String, root: String) -> LocalFile? {
+        fileSystemProbe?(path)
         let written = URL(fileURLWithPath: path).standardizedFileURL.path
         guard FileLinkOpen.relativePath(written, under: root) != nil else { return nil }
         let real = URL(fileURLWithPath: written).resolvingSymlinksInPath().path
@@ -315,6 +372,29 @@ enum TranscriptMedia {
             image = TranscriptImage.framed(picture, box: box, frame: look, overlay: overlay)
             settled = picture != nil || facts?.failed == true
         }
+    }
+
+    /// The reserved box for a reference whose file has not been checked yet
+    /// (the document build touches no file). It carries no file, so nothing
+    /// opens from it; the next build, triggered by the epoch, replaces it with
+    /// the picture, or with the text form when the file is refused.
+    final class PendingAttachment: NSTextAttachment {
+        let kind: Kind
+        init(kind: Kind, look: TranscriptImage.Frame) {
+            self.kind = kind
+            super.init(data: nil, ofType: nil)
+            image = TranscriptImage.framed(nil, box: TranscriptMedia.reservedBox, frame: look)
+            bounds = NSRect(origin: .zero, size: TranscriptMedia.reservedBox)
+        }
+        required init?(coder: NSCoder) { nil }
+    }
+
+    private static func pendingBlock(_ kind: Kind, label: String, style: TranscriptDoc.Style) -> NSAttributedString {
+        let look = TranscriptImage.Frame(style: style)
+        let caption = NSAttributedString(string: String(label.prefix(160)), attributes: [
+            .font: look.captionFont, .foregroundColor: look.captionColor,
+        ])
+        return TranscriptImage.block(PendingAttachment(kind: kind, look: look), caption: caption, frame: look)
     }
 
     /// Posted on the main queue with the attachment as object, after its
@@ -681,7 +761,7 @@ enum TranscriptMedia {
     private static func count(_ kind: Kind, in text: NSAttributedString) -> Int {
         var n = 0
         text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
-            if (value as? Attachment)?.kind == kind { n += 1 }
+            if (value as? Attachment)?.kind == kind || (value as? PendingAttachment)?.kind == kind { n += 1 }
         }
         return n
     }
@@ -758,15 +838,9 @@ enum TranscriptMedia {
         let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
         let known = knownFacts(file.key)
         if known?.failed == true { return nil }
-        var size = known?.size ?? TranscriptImage.cached(file.key)?.size
-        if size == nil {
-            size = headerSize(file)
-            if size == nil {
-                // Missing or not an image: remembered, so later builds do not look again.
-                remember(Facts(failure: .undecodable), for: file.key)
-                return nil
-            }
-        }
+        // No header read here: an unknown size keeps the reserved box, and the
+        // bounded background load decides (a refused file shows the tile).
+        let size = known?.size ?? TranscriptImage.cached(file.key)?.size
         return picture(file, caption: TranscriptImage.caption(name: reference.localURL.lastPathComponent,
                                                               bytes: reference.sizeBytes, frame: look),
                        look: look, size: size)
@@ -776,6 +850,7 @@ enum TranscriptMedia {
 
     /// The picture's pixel size from its header, read at most once per file.
     private static func headerSize(_ file: LocalFile) -> NSSize? {
+        fileSystemProbe?(file.url.path)
         lock.lock()
         if let hit = headerSizes[file.key] { lock.unlock(); return hit }
         let read = loader.imagePixels
@@ -824,9 +899,15 @@ enum TranscriptMedia {
     /// `case .image(alt, src)`. False = keep the textual `[image: alt]`.
     static func appendMarkdownImage(alt: String, src: String, into out: NSMutableAttributedString,
                                     style: TranscriptDoc.Style) -> Bool {
-        switch resolve(src, root: style.mediaRoot) {
+        switch resolveForBuild(src, root: style.mediaRoot) {
         case .none:
             return false
+        case .pending:
+            let video = isVideoTarget(src)
+            let kind: Kind = video ? .video : .image
+            guard count(kind, in: out) < (video ? postersPerMessage : imagesPerMessage) else { return false }
+            out.append(pendingBlock(kind, label: alt.isEmpty ? (src as NSString).lastPathComponent : alt, style: style))
+            return true
         case .remote(let url):
             // A link the owner may click. Never fetched.
             let line = NSMutableAttributedString(string: alt.isEmpty ? (url.host ?? url.absoluteString) : alt, attributes: [
@@ -884,17 +965,24 @@ enum TranscriptMedia {
     static func appendProse(_ s: String, into out: NSMutableAttributedString,
                             style: TranscriptDoc.Style, message: UUID?) -> Bool {
         guard style.mediaRoot != nil, mayHoldVideoLink(s) else { return false }
-        enum Part { case text(String), video(LocalFile) }
+        enum Part { case text(String), video(LocalFile), waiting(String) }
         var parts: [Part] = []
         var pending: [String] = []
         var found = false
         for line in s.components(separatedBy: "\n") {
-            if let link = soloLink(line), isVideoTarget(link.target),
-               case .local(let file) = resolve(link.target, root: style.mediaRoot),
-               file.kind == .video {
-                if !pending.isEmpty { parts.append(.text(pending.joined(separator: "\n"))); pending = [] }
-                parts.append(.video(file))
-                found = true
+            if let link = soloLink(line), isVideoTarget(link.target) {
+                switch resolveForBuild(link.target, root: style.mediaRoot) {
+                case .local(let file) where file.kind == .video:
+                    if !pending.isEmpty { parts.append(.text(pending.joined(separator: "\n"))); pending = [] }
+                    parts.append(.video(file))
+                    found = true
+                case .pending:
+                    if !pending.isEmpty { parts.append(.text(pending.joined(separator: "\n"))); pending = [] }
+                    parts.append(.waiting(link.label.isEmpty ? (link.target as NSString).lastPathComponent : link.label))
+                    found = true
+                default:
+                    pending.append(line)
+                }
             } else {
                 pending.append(line)
             }
@@ -909,6 +997,10 @@ enum TranscriptMedia {
                 }
             case .video(let file):
                 appendVideo(file, into: out, style: style)
+            case .waiting(let label):
+                if count(.video, in: out) < postersPerMessage {
+                    out.append(pendingBlock(.video, label: label, style: style))
+                }
             }
         }
         return true

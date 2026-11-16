@@ -57,7 +57,7 @@ final class TranscriptMediaBubbleTests: XCTestCase {
             var style = MediaFixture.style(root: root, colour: .balanced)
             style.apply(look: Snapshot.chatLook(for: preset, colour: .balanced))
             let message = CommandemChat.ChatMessage(role: "assistant", text: body)
-            let doc = TranscriptDoc.build([message], style: style, newMarker: nil)
+            let doc = MediaFixture.build([message], style: style)
             XCTAssertEqual(MediaFixture.media(doc).count, 3, "control: two posters and a picture are in the body")
             let found = bubbles(doc)
             XCTAssertEqual(found.count, 1, "\(preset): one message, one bubble run; got \(found.map(\.range))")

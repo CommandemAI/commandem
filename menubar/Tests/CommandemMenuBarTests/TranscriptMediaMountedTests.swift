@@ -261,7 +261,8 @@ final class TranscriptMediaMountedTests: XCTestCase {
             XCTAssertTrue(pumpUntil { mount.installs > 0 }, "INSTRUMENT_INVALID: the reader must install its document")
             let text = try XCTUnwrap(mount.textViews().first { $0.delegate is TranscriptDocView.Coordinator })
             let storage = try XCTUnwrap(text.textStorage)
-            XCTAssertEqual(media(text).count, 2, "the tool image and the Markdown image are both in the mounted document")
+            XCTAssertTrue(pumpUntil { media(text).count == 2 },
+                          "the tool image and the Markdown image are both in the mounted document (the Markdown one after its background check swaps the reserved box)")
             let first = ChatHistoryViewport.sealNativeBodyReporting(storage)
             XCTAssertNil(first.rejection, "a document with pictures must seal")
             let sealed = try XCTUnwrap(first.sealed)

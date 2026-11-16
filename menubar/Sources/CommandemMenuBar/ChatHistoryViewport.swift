@@ -220,7 +220,8 @@ final class ChatHistoryViewport {
                     copy = color.copy()
                 } else if value is BubbleDecoration || value is BlockDecoration || value is BandDecoration
                             || value is NoteAvatarAttachment
-                            || value is TranscriptImage.Attachment {
+                            || value is TranscriptImage.Attachment
+                            || value is TranscriptMedia.PendingAttachment {
                     // These final types (BandDecoration joined with the chat look) have immutable fields and intentionally
                     // use identity to distinguish adjacent decoration runs. NoteAvatarAttachment (a note sender's
                     // avatar) is set once at creation and kept by identity too; a transcript image attachment is admitted too (file and bounds fixed at build; a late picture draws inside them); any OTHER attachment (a pasted file) still refuses the whole body.
