@@ -37,16 +37,16 @@ final class ProviderOwnerFillReceivingTests: XCTestCase {
         renderer.scale = 2
         renderer.isOpaque = true
         let image = try XCTUnwrap(renderer.cgImage, "INSTRUMENT_INVALID: actual leaf produced no image")
-        let bitmap = NSBitmapImageRep(cgImage: image)
-        guard bitmap.pixelsWide == Int(width * 2), bitmap.pixelsHigh == Int(height * 2) else {
+        let raw = try ProviderRasterReceivingPixels.decode(image)
+        guard raw.width == Int(width * 2), raw.height == Int(height * 2) else {
             XCTFail("INSTRUMENT_INVALID: actual ImageRenderer dimensions differ")
             throw Invalid.dimensions
         }
         var pixels: [Pixel] = []
-        for y in 0..<bitmap.pixelsHigh {
-            for x in 0..<bitmap.pixelsWide {
-                let colour = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
-                pixels.append(.init(r: colour.redComponent, g: colour.greenComponent, b: colour.blueComponent))
+        for y in 0..<raw.height {
+            for x in 0..<raw.width {
+                let colour = raw.rgba(x, y)
+                pixels.append(.init(r: colour.r, g: colour.g, b: colour.b))
             }
         }
         return pixels

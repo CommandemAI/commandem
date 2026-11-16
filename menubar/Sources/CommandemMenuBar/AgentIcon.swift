@@ -190,11 +190,103 @@ enum AgentIconImages {
 
     /// Each prepared image belongs to the bounded shared provider paint cache.
     /// The shared template cache is never recoloured or mutated.
-    static func gradientImage(for kind: AgentIconKind, stops: [NSColor]) -> NSImage? {
+    static func gradientImage(for kind: AgentIconKind, stops: [NSColor], background: NSColor? = nil) -> NSImage? {
         guard kind == .gemini, stops.count >= 2,
               let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
                                         colors: stops.map(\.cgColor) as CFArray, locations: nil) else { return nil }
-        return rasterized(make(kind, gradient: gradient))
+        guard let image = rasterized(make(kind, gradient: gradient)) else { return nil }
+        guard let background else { return image } // Popup material is not an invented solid ground.
+        return fitOpaqueGradientPixels(image, on: background)
+    }
+
+    #if DEBUG
+    struct GradientFitSample {
+        let elapsedNS: UInt64
+        let examined: Int
+        let modified: Int
+        let succeeded: Bool
+    }
+    private(set) static var gradientFitSamplesForTesting: [GradientFitSample] = []
+    private(set) static var gradientFitOperationCountForTesting = 0
+    #endif
+
+    /// ICC-aware decode only at cache creation. colorAt returns a Generic RGB
+    /// NSColor even for our sRGB-tagged bitmap, so usingColorSpace on that
+    /// value would brighten already-correct bytes and fit the wrong pixels.
+    private static func fitOpaqueGradientPixels(_ image: NSImage, on background: NSColor) -> NSImage? {
+        #if DEBUG
+        gradientFitOperationCountForTesting += 1
+        #endif
+        let began = DispatchTime.now().uptimeNanoseconds
+        var examined = 0, modified = 0, succeeded = false
+        defer {
+            #if DEBUG
+            if gradientFitSamplesForTesting.count >= 64 { gradientFitSamplesForTesting.removeFirst() }
+            gradientFitSamplesForTesting.append(.init(elapsedNS: DispatchTime.now().uptimeNanoseconds - began,
+                examined: examined, modified: modified, succeeded: succeeded))
+            #endif
+        }
+        guard let bitmap = image.representations.first as? NSBitmapImageRep,
+              let source = bitmap.cgImage, source.width == 64, source.height == 64,
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: 64 * 64 * 4)
+        let decoded = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: 64, height: 64,
+                bitsPerComponent: 8, bytesPerRow: 64 * 4, space: space,
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+            return true
+        }
+        guard decoded else { return nil }
+        func color(at index: Int) -> NSColor {
+            let alpha = CGFloat(bytes[index + 3]) / 255
+            return NSColor(srgbRed: min(1, CGFloat(bytes[index]) / 255 / alpha),
+                green: min(1, CGFloat(bytes[index + 1]) / 255 / alpha),
+                blue: min(1, CGFloat(bytes[index + 2]) / 255 / alpha), alpha: alpha)
+        }
+        func store(_ color: NSColor, at index: Int) {
+            let rgb = TranscriptContrast.rgb(color)
+            let alphaByte = CGFloat(bytes[index + 3])
+            for (offset, value) in [rgb.r, rgb.g, rgb.b].enumerated() {
+                bytes[index + offset] = UInt8(clamping: Int((min(1, max(0, value)) * alphaByte).rounded()))
+            }
+            // The original alpha byte/mask is never changed.
+        }
+        for index in stride(from: 0, to: bytes.count, by: 4) {
+            guard bytes[index + 3] >= 254 else { continue }
+            examined += 1
+            let original = color(at: index)
+            let ratio = TranscriptContrast.ratio(original, background)
+            guard ratio.isFinite else { return nil }
+            guard ratio < 3 else { continue }
+            var fitted = false
+            for target in [CGFloat(3.02), 3.1, 3.5, 4.6] {
+                store(legible(original, on: background, min: target), at: index)
+                if TranscriptContrast.ratio(color(at: index), background) >= 3 { fitted = true; break }
+            }
+            if !fitted {
+                let extreme = TranscriptContrast.ratio(.black, background) >= TranscriptContrast.ratio(.white, background)
+                    ? NSColor.black : NSColor.white
+                store(extreme, at: index)
+                guard TranscriptContrast.ratio(color(at: index), background) >= 3 else { return nil }
+            }
+            modified += 1
+        }
+        succeeded = true
+        guard modified > 0 else { return image } // Correct light raster stays byte-for-byte untouched.
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let corrected = CGImage(width: 64, height: 64, bitsPerComponent: 8, bitsPerPixel: 32,
+                bytesPerRow: 64 * 4, space: space,
+                bitmapInfo: CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else {
+            succeeded = false; return nil
+        }
+        let result = NSImage(size: image.size)
+        let representation = NSBitmapImageRep(cgImage: corrected)
+        representation.size = image.size
+        result.addRepresentation(representation)
+        result.isTemplate = false
+        return result
     }
 
     private static func make(_ kind: AgentIconKind, noModel: Bool = false, gradient: CGGradient? = nil) -> NSImage {

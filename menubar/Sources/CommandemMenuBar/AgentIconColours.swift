@@ -125,7 +125,7 @@ enum ProviderGlyphPaint {
            let stops = ProviderIdentityPalette.glyphStops(for: ProviderIdentityPalette.identity(named: kind.rawValue)),
            let gradient = AgentIconImages.gradientImage(for: kind, stops: stops.map { seed in
                background.map { legible(seed, on: $0, min: 3) } ?? seed
-           }) {
+           }, background: background) {
             image = gradient
         } else {
             let ink: NSColor

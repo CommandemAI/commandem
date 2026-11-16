@@ -184,6 +184,9 @@ func ReadArchive(kinds ...ArchiveKind) ([]ArchiveEntry, int, error) {
 			}
 			out = append(out, e)
 		}
+		if err := sc.Err(); err != nil {
+			return out, skipped, fmt.Errorf("read archive %s: %w", filepath.Join(d, n), err)
+		}
 	}
 	return out, skipped, nil
 }
