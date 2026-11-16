@@ -397,7 +397,7 @@ struct RootView: View {
     private var regularSidebar: some View {
         NavigationSplitView {
             List {
-                Section("Commandem") {
+                Section {
                     ForEach(MobileRootTab.allCases) { tab in
                         Button {
                             selectRoot(tab)
@@ -423,6 +423,8 @@ struct RootView: View {
                         .accessibilityIdentifier("root.sidebar.\(tab.rawValue)")
                         .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
                     }
+                } header: {
+                    MobileWordmarkView()
                 }
             }
             .navigationTitle("Commandem")
