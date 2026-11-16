@@ -18,9 +18,14 @@ import SwiftUI
 // - A data: URL, a path outside the project, a symlink that leaves it, a
 //   missing file: the textual `[image: alt]` the document always printed.
 //
-// Nothing here reads or decodes a file on the document build. The build does
-// one bounded path resolution per media reference (memoized briefly) and
-// reserves the picture's box; decoding runs on a background task and the
+// Loading is bounded: one file at a time per kind (images and videos on
+// separate lanes), a time limit per file with cancellation, and a byte and
+// pixel cap checked before any decode. A limit that is hit is named in the
+// picture's box and on its file link.
+//
+// Nothing here decodes a file on the document build. The build resolves a
+// media reference's path once, the first time it is seen (later checks run in
+// the background), and reserves the picture's box; decoding runs on a background task and the
 // picture is swapped into the SAME attachment, so the document's text and
 // heights do not change when it arrives.
 enum TranscriptMedia {
@@ -42,6 +47,9 @@ enum TranscriptMedia {
         let size: Int
         let mtime: TimeInterval
         let kind: Kind
+        /// An image's pixel size from its header, read with the path checks
+        /// (no decode), so its box has the right shape before it loads.
+        var pixels: NSSize? = nil
         var key: TranscriptImage.Key { .init(path: url.path, size: size, mtime: mtime) }
     }
 
@@ -55,9 +63,16 @@ enum TranscriptMedia {
 
     private static let lock = NSLock()
     private static var resolved: [String: (source: Source, at: TimeInterval)] = [:]
-    /// How long one resolution is reused. A streaming turn rebuilds the
-    /// document per settled message; this keeps the stat calls flat.
-    static let resolutionTTL: TimeInterval = 3
+    private static var refreshing: Set<String> = []
+    /// After this long a remembered resolution is checked again, in the
+    /// background. Variable for tests.
+    nonisolated(unsafe) static var resolutionTTL: TimeInterval = 3
+    /// Test instruments: path checks run on the caller, and in the background.
+    nonisolated(unsafe) private(set) static var resolutionsOnCaller = 0
+    nonisolated(unsafe) private(set) static var resolutionsInBackground = 0
+    /// Posted on the main queue when a background check changed an answer
+    /// (a file appeared, was replaced, or went away).
+    static let didChangeResolution = Notification.Name("commandem.transcriptMedia.didChangeResolution")
 
     private static func hasScheme(_ s: String) -> Bool {
         guard let colon = s.firstIndex(of: ":"), colon != s.startIndex,
@@ -67,12 +82,27 @@ enum TranscriptMedia {
 
     /// What a Markdown `src` (or link target) refers to. `root` is the chat's
     /// project directory; nil (every non-chat surface) resolves nothing.
+    ///
+    /// The path checks (two realpath calls and one lstat) run on the caller
+    /// ONCE per reference: the first time it is seen. After that the answer
+    /// comes from memory, and when it is older than `resolutionTTL` it is
+    /// checked again on a background queue; a changed answer is used by the
+    /// next build. So rebuilding a transcript, however often, does no
+    /// filesystem work on the main thread for references it has seen. (Until
+    /// 2026-11-13 every build past the TTL repeated the checks on main.)
     static func resolve(_ src: String, root: String?) -> Source {
         guard let root, !root.isEmpty else { return .none }
         let memoKey = root + "\u{1}" + src
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
-        if let hit = resolved[memoKey], now - hit.at < resolutionTTL { lock.unlock(); return hit.source }
+        if let hit = resolved[memoKey] {
+            let stale = now - hit.at >= resolutionTTL && !refreshing.contains(memoKey)
+            if stale { refreshing.insert(memoKey) }
+            lock.unlock()
+            if stale { refresh(memoKey, src: src, root: root) }
+            return hit.source
+        }
+        resolutionsOnCaller += 1
         lock.unlock()
         let source = resolveUncached(src, root: root)
         lock.lock()
@@ -80,6 +110,21 @@ enum TranscriptMedia {
         resolved[memoKey] = (source, now)
         lock.unlock()
         return source
+    }
+
+    private static func refresh(_ memoKey: String, src: String, root: String) {
+        DispatchQueue.global(qos: .utility).async {
+            let source = resolveUncached(src, root: root)
+            lock.lock()
+            let changed = resolved[memoKey]?.source != source
+            resolved[memoKey] = (source, ProcessInfo.processInfo.systemUptime)
+            refreshing.remove(memoKey)
+            resolutionsInBackground += 1
+            lock.unlock()
+            if changed {
+                DispatchQueue.main.async { NotificationCenter.default.post(name: didChangeResolution, object: nil) }
+            }
+        }
     }
 
     private static func resolveUncached(_ src: String, root: String) -> Source {
@@ -125,36 +170,110 @@ enum TranscriptMedia {
         else { return nil }
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: real),
               (attrs[.type] as? FileAttributeType) == .typeRegular else { return nil }
-        return LocalFile(url: URL(fileURLWithPath: real),
-                         size: (attrs[.size] as? NSNumber)?.intValue ?? 0,
-                         mtime: (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0,
-                         kind: kind)
+        var file = LocalFile(url: URL(fileURLWithPath: real),
+                             size: (attrs[.size] as? NSNumber)?.intValue ?? 0,
+                             mtime: (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0,
+                             kind: kind)
+        // Header only, and only under the byte cap. A video's frame size is
+        // not read here (AVFoundation is asynchronous): it reserves 16:9.
+        if kind == .image, file.size <= maximumImageBytes { file.pixels = headerSize(file) }
+        return file
     }
 
     // MARK: What is known about a file after one load
+
+    /// Why a file has no picture.
+    enum Failure: Equatable {
+        /// The decoder refused it: an image keeps `[image: alt]`, a video its link.
+        case undecodable
+        /// It did not load within `loadTimeLimit`. Tried again later.
+        case timedOut
+        /// Over a byte or pixel limit; never decoded.
+        case tooLarge
+
+        /// One line, drawn in the picture's box and added to its file link.
+        var label: String {
+            switch self {
+            case .undecodable: return "No preview"
+            case .timedOut: return "Preview timed out"
+            case .tooLarge: return "Too large to preview"
+            }
+        }
+    }
 
     struct Facts: Equatable {
         /// The decoded thumbnail's pixel size (aspect is what matters).
         var size: NSSize?
         var duration: Double?
-        /// Decoding failed: an image keeps `[image: alt]`, a video its link.
-        var failed = false
+        var failure: Failure?
+        var failed: Bool { failure != nil }
     }
+
+    // MARK: Limits (audit 2026-11-13: loads were unbounded)
+
+    /// How long one file may take. Past it the load is cancelled, its box
+    /// says so, and the lane moves on to the next file. Variable for tests.
+    nonisolated(unsafe) static var loadTimeLimit: TimeInterval = 4
+    /// A timed-out file is tried again after this long (a network volume
+    /// that was asleep), not remembered as failed for the session.
+    static let retryTimedOutAfter: TimeInterval = 30
+    /// An image file larger than this is not decoded.
+    static let maximumImageBytes = 64 << 20
+    /// Width x height. A thumbnail of a large PNG still decodes every pixel,
+    /// so a 30000 x 30000 file written into the project would cost gigabytes.
+    static let maximumPixels = 50_000_000
+    /// A video file larger than this gets no poster (its link remains).
+    static let maximumVideoBytes = 8 << 30
+    /// Loads that timed out but whose decoder has not returned. At this many
+    /// on one lane, new loads on it fail at once instead of piling up threads.
+    static let maximumAbandonedLoads = 2
 
     private static var facts: [TranscriptImage.Key: Facts] = [:]
     private static var factsOrder: [TranscriptImage.Key] = []
+    private static var timedOutAt: [TranscriptImage.Key: TimeInterval] = [:]
     private static let factsLimit = 512
 
     static func knownFacts(_ key: TranscriptImage.Key) -> Facts? {
         lock.lock(); defer { lock.unlock() }
-        return facts[key]
+        guard let known = facts[key] else { return nil }
+        if known.failure == .timedOut,
+           ProcessInfo.processInfo.systemUptime - (timedOutAt[key] ?? 0) > retryTimedOutAfter {
+            facts.removeValue(forKey: key)
+            timedOutAt.removeValue(forKey: key)
+            factsOrder.removeAll { $0 == key }
+            return nil
+        }
+        return known
     }
 
     private static func remember(_ value: Facts, for key: TranscriptImage.Key) {
         lock.lock(); defer { lock.unlock() }
         if facts[key] == nil { factsOrder.append(key) }
         facts[key] = value
-        if factsOrder.count > factsLimit { facts.removeValue(forKey: factsOrder.removeFirst()) }
+        timedOutAt[key] = value.failure == .timedOut ? ProcessInfo.processInfo.systemUptime : nil
+        if factsOrder.count > factsLimit {
+            let old = factsOrder.removeFirst()
+            facts.removeValue(forKey: old)
+            timedOutAt.removeValue(forKey: old)
+        }
+    }
+
+    private static var boxes: [TranscriptImage.Key: NSSize] = [:]
+
+    /// The box first reserved for a file is the box it keeps, so a later
+    /// build never moves the text below it. An image's first box already has
+    /// its shape (header pixel size); a video whose frame size was unknown
+    /// keeps the 16:9 box and its poster is drawn inside it. (Before, the box
+    /// changed from 16:9 to the picture's shape on the first rebuild after
+    /// the load: one layout shift per picture.)
+    private static func reservedBox(for key: TranscriptImage.Key, size: NSSize?) -> NSSize {
+        lock.lock()
+        defer { lock.unlock() }
+        if let kept = boxes[key] { return kept }
+        let made = box(for: size)
+        if boxes.count > 2048 { boxes.removeAll() }
+        boxes[key] = made
+        return made
     }
 
     /// The box a picture of `size` is drawn in: aspect kept, never larger than
@@ -190,7 +309,7 @@ enum TranscriptMedia {
 
         func install(_ picture: NSImage?, facts: Facts?) {
             let overlay: TranscriptImage.Overlay
-            if facts?.failed == true { overlay = .unavailable }
+            if let failure = facts?.failure { overlay = .unavailable(failure.label) }
             else if kind == .video { overlay = .play(duration: facts?.duration.map(TranscriptMedia.clock)) }
             else { overlay = .none }
             image = TranscriptImage.framed(picture, box: box, frame: look, overlay: overlay)
@@ -215,7 +334,10 @@ enum TranscriptMedia {
         init(done: @escaping (NSImage?) -> Void) { self.done = done }
     }
     private static var waiting: [TranscriptImage.Key: [Waiter]] = [:]
-    private static var chain: Task<Void, Never>?
+    /// One serial lane per kind: a hung video must not hold back the images,
+    /// nor the reverse (they shared one chain until 2026-11-13).
+    private static var lanes: [Kind: Task<Void, Never>] = [:]
+    private static var abandoned: [Kind: Int] = [:]
     /// Test seam: loads requested while true are queued, not started.
     nonisolated(unsafe) static var holdsLoadsForTesting = false {
         didSet { if !holdsLoadsForTesting { releaseHeldLoads() } }
@@ -253,33 +375,134 @@ enum TranscriptMedia {
         for file in files { start(file) }
     }
 
-    /// One load at a time, off the main thread: a transcript full of videos
-    /// must not start a decoder per poster at once.
+    /// What a decoder produced. The image is not mutated after this.
+    struct Loaded: @unchecked Sendable {
+        let picture: NSImage
+        var duration: Double? = nil
+    }
+
+    enum Outcome: @unchecked Sendable {
+        case loaded(Loaded)
+        case failed(Failure)
+    }
+
+    /// The decoders. Replaceable in tests (a loader that never finishes, a
+    /// counting decoder); production code only ever uses `live`.
+    struct Loader: @unchecked Sendable {
+        var image: (URL) async -> Outcome
+        var video: (URL) async -> Outcome
+        /// Pixel size from the file's header. No decode.
+        var imagePixels: (URL) -> NSSize?
+
+        static let live = Loader(
+            image: { url in
+                await TranscriptMedia.offPool {
+                    TranscriptImage.decode(url).map { Outcome.loaded(Loaded(picture: $0)) } ?? Outcome.failed(.undecodable)
+                }
+            },
+            video: { await TranscriptMedia.poster(for: $0) },
+            imagePixels: { TranscriptImage.pixelSize(of: $0) })
+    }
+    nonisolated(unsafe) static var loader = Loader.live
+
+    /// Synchronous work on a dispatch thread, not the Swift concurrency pool:
+    /// a read that hangs on a stalled volume must not take a pool thread.
+    static func offPool<T>(_ work: @escaping () -> T) async -> T {
+        await withCheckedContinuation { done in
+            DispatchQueue.global(qos: .utility).async { done.resume(returning: work()) }
+        }
+    }
+
+    /// First of two finishers wins; the other learns that it lost.
+    private final class Race: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done: CheckedContinuation<Outcome, Never>?
+        init(_ done: CheckedContinuation<Outcome, Never>) { self.done = done }
+        func finish(_ outcome: Outcome) -> Bool {
+            lock.lock()
+            let waiting = done
+            done = nil
+            lock.unlock()
+            waiting?.resume(returning: outcome)
+            return waiting != nil
+        }
+    }
+
+    /// One file within the limits. Always returns: over a byte or pixel cap
+    /// nothing is decoded, and a load that outlives `loadTimeLimit` is
+    /// cancelled and left behind.
+    static func boundedLoad(_ file: LocalFile) async -> Outcome {
+        let kind = file.kind, url = file.url
+        guard file.size <= (kind == .image ? maximumImageBytes : maximumVideoBytes) else { return .failed(.tooLarge) }
+        lock.lock()
+        let stuck = abandoned[kind, default: 0]
+        let loader = self.loader
+        let limit = loadTimeLimit
+        lock.unlock()
+        if stuck >= maximumAbandonedLoads { return .failed(.timedOut) }
+        let work = Task.detached(priority: .utility) { () -> Outcome in
+            switch kind {
+            case .image:
+                if let pixels = await offPool({ loader.imagePixels(url) }),
+                   pixels.width * pixels.height > CGFloat(maximumPixels) { return .failed(.tooLarge) }
+                if Task.isCancelled { return .failed(.timedOut) }
+                return await loader.image(url)
+            case .video:
+                return await loader.video(url)
+            }
+        }
+        return await withCheckedContinuation { (done: CheckedContinuation<Outcome, Never>) in
+            let race = Race(done)
+            Task.detached(priority: .utility) {
+                let outcome = await work.value
+                if !race.finish(outcome) {
+                    lock.lock(); abandoned[kind, default: 1] -= 1; lock.unlock()
+                }
+            }
+            Task.detached(priority: .utility) {
+                try? await Task.sleep(nanoseconds: UInt64(max(0.01, limit) * 1_000_000_000))
+                if race.finish(.failed(.timedOut)) {
+                    lock.lock(); abandoned[kind, default: 0] += 1; lock.unlock()
+                    work.cancel()
+                }
+            }
+        }
+    }
+
+    /// Record what one load produced. Returns the picture and the facts.
+    private static func settle(_ file: LocalFile, _ outcome: Outcome) -> (picture: NSImage?, facts: Facts) {
+        var known = Facts()
+        var picture: NSImage?
+        switch outcome {
+        case .loaded(let loaded):
+            picture = loaded.picture
+            known.size = loaded.picture.size
+            known.duration = loaded.duration
+            TranscriptImage.store(loaded.picture, for: file.key)
+        case .failed(let failure):
+            known.failure = failure
+        }
+        remember(known, for: file.key)
+        return (picture, known)
+    }
+
+    /// One load at a time per lane, off the main thread: a transcript full of
+    /// videos must not start a decoder per poster at once.
     private static func start(_ file: LocalFile) {
         lock.lock()
         loadsStarted += 1
-        let previous = chain
-        chain = Task.detached(priority: .utility) {
+        let previous = lanes[file.kind]
+        lanes[file.kind] = Task.detached(priority: .utility) {
             await previous?.value
-            let loaded = await load(file)
-            var known = Facts()
-            if let loaded {
-                known.size = loaded.picture.size
-                known.duration = loaded.duration
-                TranscriptImage.store(loaded.picture, for: file.key)
-            } else {
-                known.failed = true
-            }
-            remember(known, for: file.key)
-            let facts = known
+            let result = settle(file, await boundedLoad(file))
             await MainActor.run {
                 lock.lock()
                 let waiters = waiting.removeValue(forKey: file.key) ?? []
                 lock.unlock()
                 for waiter in waiters {
-                    if let done = waiter.done { done(loaded?.picture); continue }
+                    if let done = waiter.done { done(result.picture); continue }
                     guard let attachment = waiter.attachment else { continue }
-                    attachment.install(loaded?.picture, facts: facts)
+                    attachment.install(result.picture, facts: result.facts)
                     NotificationCenter.default.post(name: didInstall, object: attachment)
                 }
                 NotificationCenter.default.post(name: didFinishLoad, object: file.url.path as NSString)
@@ -288,35 +511,38 @@ enum TranscriptMedia {
         lock.unlock()
     }
 
-    private static func load(_ file: LocalFile) async -> (picture: NSImage, duration: Double?)? {
-        switch file.kind {
-        case .image:
-            return TranscriptImage.decode(file.url).map { ($0, nil) }
-        case .video:
-            return await poster(for: file.url)
-        }
-    }
-
     /// One frame of a video, about a second in, or the first frame the decoder
     /// can give. AVFoundation only: no playback, no audio, no new dependency.
-    static func poster(for url: URL) async -> (picture: NSImage, duration: Double?)? {
+    /// Cancelling the task cancels the asset load and the frame generation.
+    static func poster(for url: URL) async -> Outcome {
         let asset = AVURLAsset(url: url)
-        var seconds: Double?
-        if let duration = try? await asset.load(.duration) {
-            let s = CMTimeGetSeconds(duration)
-            if s.isFinite, s > 0 { seconds = s }
-        }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: TranscriptImage.maxPixelSize, height: TranscriptImage.maxPixelSize)
-        let first = CMTime(seconds: min(1, (seconds ?? 2) / 2), preferredTimescale: 600)
-        for time in [first, .zero] {
-            if let frame = try? await generator.image(at: time) {
-                let cg = frame.image
-                return (NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), seconds)
+        return await withTaskCancellationHandler {
+            var seconds: Double?
+            if let duration = try? await asset.load(.duration) {
+                let s = CMTimeGetSeconds(duration)
+                if s.isFinite, s > 0 { seconds = s }
             }
+            // The frame is decoded at its native size before it is scaled.
+            if let track = try? await asset.loadTracks(withMediaType: .video).first,
+               let natural = try? await track.load(.naturalSize),
+               abs(natural.width * natural.height) > CGFloat(maximumPixels) { return .failed(.tooLarge) }
+            let first = CMTime(seconds: min(1, (seconds ?? 2) / 2), preferredTimescale: 600)
+            for time in [first, .zero] {
+                if Task.isCancelled { return .failed(.timedOut) }
+                if let frame = try? await generator.image(at: time) {
+                    let cg = frame.image
+                    return .loaded(Loaded(picture: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)),
+                                          duration: seconds))
+                }
+            }
+            return .failed(.undecodable)
+        } onCancel: {
+            generator.cancelAllCGImageGeneration()
+            asset.cancelLoading()
         }
-        return nil
     }
 
     /// Harness and test helper: load one file now and wait for it, so a
@@ -324,18 +550,13 @@ enum TranscriptMedia {
     /// called by the app.
     static func loadNowForHarness(_ path: String, root: String) {
         guard case .local(let file) = resolveUncached(path, root: root) else { return }
+        loadNowForHarness(file)
+    }
+
+    private static func loadNowForHarness(_ file: LocalFile) {
         let done = DispatchSemaphore(value: 0)
         Task.detached(priority: .userInitiated) {
-            let loaded = await load(file)
-            var known = Facts()
-            if let loaded {
-                known.size = loaded.picture.size
-                known.duration = loaded.duration
-                TranscriptImage.store(loaded.picture, for: file.key)
-            } else {
-                known.failed = true
-            }
-            remember(known, for: file.key)
+            _ = settle(file, await boundedLoad(file))
             done.signal()
         }
         done.wait()
@@ -394,7 +615,8 @@ enum TranscriptMedia {
 
     static func resetForTesting() {
         lock.lock()
-        resolved.removeAll(); facts.removeAll(); factsOrder.removeAll()
+        resolved.removeAll(); refreshing.removeAll(); facts.removeAll(); factsOrder.removeAll(); timedOutAt.removeAll()
+        abandoned.removeAll(); headerSizes.removeAll(); boxes.removeAll()
         lock.unlock()
     }
 
@@ -418,27 +640,106 @@ enum TranscriptMedia {
         return n
     }
 
-    /// A cheap test for "this message may hold media", used to keep such a
+    /// "This message holds a real media reference", used to keep such a
     /// message out of the text-fragment cache (which must not retain
     /// attachments, and whose key cannot see a file appear or change).
+    ///
+    /// Exact on purpose. The first version matched any `![` and any link plus
+    /// the letters `.mov`, so a message with a link and `.move(` was never
+    /// cached and was rebuilt on every document build. Now: a Markdown image
+    /// block whose source can be a local file, or a link alone on its line
+    /// whose target has a video extension.
     static func mayHoldMedia(_ text: String, style: TranscriptDoc.Style) -> Bool {
-        guard style.mediaRoot != nil else { return false }
-        return text.contains("![") || mayHoldVideoLink(text)
+        guard let root = style.mediaRoot else { return false }
+        // Cheap screen first: most messages have neither marker.
+        guard text.contains("![") || mayHoldVideoLink(text) else { return false }
+        for block in MarkdownText.cachedBlocks(text) {
+            switch block {
+            case .image(_, let src):
+                if rowPresentation(alt: "", src: src, root: root) == .local { return true }
+            case .prose(let prose):
+                guard mayHoldVideoLink(prose) else { continue }
+                for line in prose.components(separatedBy: "\n") {
+                    if let link = soloLink(line), isVideoTarget(link.target) { return true }
+                }
+            default:
+                continue
+            }
+        }
+        return false
     }
 
+    /// A substring screen only; `isVideoTarget` decides.
     private static func mayHoldVideoLink(_ text: String) -> Bool {
         guard text.contains("](") else { return false }
         return videoExtensions.contains { text.range(of: "." + $0, options: .caseInsensitive) != nil }
     }
 
+    /// The link target's own extension is a video's (`a.mov`, `a.MP4?t=3`),
+    /// not merely text that contains one (`notes.movie`, `x.move(to:)`).
+    static func isVideoTarget(_ target: String) -> Bool {
+        var path = target
+        if let cut = path.firstIndex(where: { $0 == "?" || $0 == "#" }) { path = String(path[..<cut]) }
+        return videoExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    /// The snapshot harness renders one frame and exits, so there a missing
+    /// picture is loaded inline (it blocks; the app and the tests never do
+    /// this). A path listed here is left as its placeholder instead.
+    nonisolated(unsafe) static var harnessLeavesPending: Set<String> = []
+
     private static func picture(_ file: LocalFile, caption: NSAttributedString,
-                                look: TranscriptImage.Frame) -> NSAttributedString {
-        let known = knownFacts(file.key)
-        let cached = TranscriptImage.cached(file.key)
-        let attachment = Attachment(file: file, look: look, box: box(for: known?.size ?? cached?.size))
+                                look: TranscriptImage.Frame, size: NSSize? = nil) -> NSAttributedString {
+        var known = knownFacts(file.key)
+        var cached = TranscriptImage.cached(file.key)
+        if cached == nil, known?.failed != true, isSnapshotting, !harnessLeavesPending.contains(file.url.path) {
+            loadNowForHarness(file)
+            known = knownFacts(file.key)
+            cached = TranscriptImage.cached(file.key)
+        }
+        let attachment = Attachment(file: file, look: look,
+                                    box: reservedBox(for: file.key, size: size ?? file.pixels ?? known?.size ?? cached?.size))
         attachment.install(cached, facts: known)
-        if cached == nil, known?.failed != true { request(file, for: attachment) }
+        if cached == nil, known?.failed != true, !isSnapshotting { request(file, for: attachment) }
         return TranscriptImage.block(attachment, caption: caption, frame: look)
+    }
+
+    /// One tool result image for the document, or nil when the file cannot be
+    /// read (the caller prints "Image unavailable"). The build does not decode
+    /// it: the box comes from the header's pixel size, read once and then
+    /// remembered, and the picture arrives on the image lane like any other.
+    static func toolPicture(_ reference: ChatImageReference, look: TranscriptImage.Frame) -> NSAttributedString? {
+        let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
+        let known = knownFacts(file.key)
+        if known?.failed == true { return nil }
+        var size = known?.size ?? TranscriptImage.cached(file.key)?.size
+        if size == nil {
+            size = headerSize(file)
+            if size == nil {
+                // Missing or not an image: remembered, so later builds do not look again.
+                remember(Facts(failure: .undecodable), for: file.key)
+                return nil
+            }
+        }
+        return picture(file, caption: TranscriptImage.caption(name: reference.localURL.lastPathComponent,
+                                                              bytes: reference.sizeBytes, frame: look),
+                       look: look, size: size)
+    }
+
+    private static var headerSizes: [TranscriptImage.Key: NSSize] = [:]
+
+    /// The picture's pixel size from its header, read at most once per file.
+    private static func headerSize(_ file: LocalFile) -> NSSize? {
+        lock.lock()
+        if let hit = headerSizes[file.key] { lock.unlock(); return hit }
+        let read = loader.imagePixels
+        lock.unlock()
+        guard let size = read(file.url) else { return nil }
+        lock.lock()
+        if headerSizes.count > 1024 { headerSizes.removeAll() }
+        headerSizes[file.key] = size
+        lock.unlock()
+        return size
     }
 
     /// A file link line: the name is the link, the size follows in meta.
@@ -451,6 +752,8 @@ enum TranscriptMedia {
         var tail = ""
         if let duration = facts?.duration { tail += " · " + clock(duration) }
         tail += " · " + humanSize(file.size)
+        // A limit, not a broken file: say why there is no picture.
+        if let failure = facts?.failure, failure != .undecodable { tail += " · " + failure.label }
         line.append(NSAttributedString(string: tail, attributes: [.font: font, .foregroundColor: look.captionColor]))
         return line
     }
@@ -495,8 +798,18 @@ enum TranscriptMedia {
                 appendVideo(file, into: out, style: style)
                 return true
             case .image:
-                guard count(.image, in: out) < imagesPerMessage, knownFacts(file.key)?.failed != true else { return false }
+                let known = knownFacts(file.key)
                 let look = TranscriptImage.Frame(style: style)
+                if let failure = known?.failure, failure != .undecodable {
+                    // Over a limit: a labelled file link, not a silent `[image: alt]`.
+                    let line = fileLine(file, facts: known, look: look, font: style.body)
+                    line.append(NSAttributedString(string: "\n"))
+                    line.addAttribute(.paragraphStyle, value: TranscriptDoc.para(spacing: 7),
+                                      range: NSRange(location: 0, length: line.length))
+                    out.append(line)
+                    return true
+                }
+                guard count(.image, in: out) < imagesPerMessage, known?.failed != true else { return false }
                 let label = alt.isEmpty ? file.url.lastPathComponent : alt
                 let caption = NSAttributedString(string: String(label.prefix(160)), attributes: [
                     .font: look.captionFont, .foregroundColor: look.captionColor,
@@ -530,7 +843,8 @@ enum TranscriptMedia {
         var pending: [String] = []
         var found = false
         for line in s.components(separatedBy: "\n") {
-            if let link = soloLink(line), case .local(let file) = resolve(link.target, root: style.mediaRoot),
+            if let link = soloLink(line), isVideoTarget(link.target),
+               case .local(let file) = resolve(link.target, root: style.mediaRoot),
                file.kind == .video {
                 if !pending.isEmpty { parts.append(.text(pending.joined(separator: "\n"))); pending = [] }
                 parts.append(.video(file))
