@@ -152,7 +152,7 @@ final class BoardPaneFindTests: ProjectPaneFindFixture {
         let shown = String(filtered.characters)
         XCTAssertTrue(shown.contains("Distinct Needle"))
         XCTAssertFalse(shown.contains("Unrelated parent"))
-        XCTAssertTrue(shown.contains("Accepted for delivery"))
+        XCTAssertTrue(shown.contains("Handed to lane; acceptance unconfirmed"))
         XCTAssertFalse(shown.contains("Explicit ACK recorded"), "query cannot upgrade a delivery observation")
         XCTAssertTrue(filtered.runs.contains { $0.link == MessagingHistory.recordURL("child") })
         XCTAssertTrue(filtered.runs.contains { $0.link == MessagingHistory.recordURL("parent") },
