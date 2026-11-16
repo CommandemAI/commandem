@@ -186,6 +186,52 @@ final class TranscriptMediaMountedTests: XCTestCase {
         }
     }
 
+    /// The newest messages draw through the live tail's TranscriptFragmentHost,
+    /// not the settled document. It must take the same media root, or the
+    /// newest picture is the text "[image: alt]" while older ones render.
+    @MainActor
+    func testLiveTailFragmentHostRendersMediaLikeSettledRows() throws {
+        try MediaFixture.png(root.appendingPathComponent("docs/shot.png"))
+        let message = CommandemChat.ChatMessage(role: "assistant", text: """
+            Newest picture:
+
+            ![Shot](docs/shot.png)
+
+            Hosted:
+
+            ![Remote](https://example.invalid/a.png)
+
+            Outside:
+
+            ![Secret](../outside/secret.png)
+            """)
+        try withPrivateDefaults { defaults in
+            func host(_ mediaRoot: String?) -> AnyView {
+                AnyView(TranscriptFragmentHost(messages: [message], fontSizeName: "100", fontDesignName: "System",
+                                               single: .init())
+                    .frame(width: 600)
+                    .environment(\.transcriptMediaRoot, mediaRoot).defaultAppStorage(defaults))
+            }
+            let plain = Mount()
+            plain.show(host(nil))
+            XCTAssertTrue(pumpUntil { plain.textViews().contains { $0.string.contains("[image: Shot]") } },
+                          "control: no media root keeps the textual fallback")
+            plain.close()
+
+            let mount = Mount()
+            mount.show(host(root.path))
+            XCTAssertTrue(pumpUntil { mount.textViews().contains { !self.media($0).isEmpty } },
+                          "an in-project image in a tail row must render as a picture")
+            let tv = try XCTUnwrap(mount.textViews().first { !self.media($0).isEmpty })
+            XCTAssertEqual(self.media(tv).count, 1, "only the in-project image is a picture")
+            XCTAssertFalse(tv.string.contains("[image: Shot]"))
+            XCTAssertTrue(tv.string.contains("Remote"), "a remote image is a link labelled with its alt text")
+            XCTAssertFalse(tv.string.contains("[image: Remote]"))
+            XCTAssertTrue(tv.string.contains("[image: Secret]"), "a path outside the project stays text")
+            mount.close()
+        }
+    }
+
     /// Restored history with pictures in the mounted reader: the document
     /// seals, stays sealed when the pictures arrive, and pages (older messages
     /// prepended) without re-requesting what it already shows.
