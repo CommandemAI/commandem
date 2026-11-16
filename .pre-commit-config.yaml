@@ -25,6 +25,7 @@ repos:
         entry: scripts/git-hooks/go-vet-changed.sh
         language: script
         pass_filenames: true
+        require_serial: true
         files: '(\.go$)|(^go\.(mod|sum)$)'
       # Contract drift gate (2026-10-20, triggered by 1aabd256/4a6749c9: a
       # project.Project field addition reached contract.StreamProject
@@ -43,6 +44,7 @@ repos:
         entry: scripts/git-hooks/contract-guard.sh
         language: script
         pass_filenames: true
+        require_serial: true
         files: '(\.go$)|(^go\.(mod|sum)$)'
       # Staged at pre-push, not pre-commit (hooks-audit decision, owner
       # approved): the ~20s warm test run was ~85% of the parallel-session
@@ -50,14 +52,16 @@ repos:
       # (scripts/git-hooks/pre-push delegates to this stage after the roadmap
       # binding passes); a commit is no longer locally proven green -- the
       # disclosed tradeoff. Revert = delete the `stages:` line below.
-      # The `unset` scrubs git's hook-exported repo pins (absolute GIT_DIR
+      # The wrapper scrubs git's hook-exported repo pins (absolute GIT_DIR
       # overrides -C in every fixture git call -- the 2026-08-13 metadata
-      # corruption class; full story in scripts/git-hooks/pre-push).
+      # corruption class; full story in scripts/git-hooks/pre-push) and bounds
+      # package parallelism with the shared COMMANDEM_GO_JOBS/GOFLAGS cap.
       - id: go-test-all
         name: go test ./...
-        entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX; go test -timeout 30m ./...'
-        language: system
+        entry: scripts/git-hooks/go-test-capped.sh
+        language: script
         pass_filenames: false
+        require_serial: true
         types: [go]
         stages: [pre-push]
       - id: go-mod-tidy

@@ -47,9 +47,14 @@
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# Resolve the package budget before discovery or its full-tree fallback. An
+# invalid setting must stop the hook rather than retry with unbounded Go work.
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit $?
+go_jobs="$(python3 "$script_dir/../go_package_jobs.py")" || exit $?
+
 fallback_all() {
     echo "go-vet-changed: $1 -- falling back to go vet ./..." >&2
-    exec go vet ./...
+    exec go vet -p "$go_jobs" ./...
 }
 
 [ "$#" -gt 0 ] || fallback_all "no changed files reported (empty/unknown change set)"
@@ -78,13 +83,13 @@ for f in "${go_files[@]}"; do
         # this is an expected state, not a computation failure.
         continue
     fi
-    pkg="$(go list -f '{{.ImportPath}}' "./$dir" 2>/dev/null)" || fallback_all "could not resolve a package for $f"
+    pkg="$(go list -p "$go_jobs" -f '{{.ImportPath}}' "./$dir" 2>/dev/null)" || fallback_all "could not resolve a package for $f"
     [ -n "$pkg" ] && echo "$pkg" >> "$changed_pkgs"
 done
 sort -u -o "$changed_pkgs" "$changed_pkgs"
 [ -s "$changed_pkgs" ] || fallback_all "no changed file resolved to a package (all were in deleted directories?)"
 
-go list -f '{{.ImportPath}} {{join .Deps " "}}' ./... > "$alldeps" 2>/dev/null \
+go list -p "$go_jobs" -f '{{.ImportPath}} {{join .Deps " "}}' ./... > "$alldeps" 2>/dev/null \
     || fallback_all "go list ./... failed"
 [ -s "$alldeps" ] || fallback_all "go list ./... returned nothing"
 
@@ -103,4 +108,4 @@ sort -u -o "$vet_pkgs" "$vet_pkgs"
 n_vet=$(wc -l < "$vet_pkgs" | tr -d ' ')
 n_all=$(wc -l < "$alldeps" | tr -d ' ')
 echo "go-vet-changed: vetting $n_vet of $n_all package(s)" >&2
-xargs go vet < "$vet_pkgs"
+xargs go vet -p "$go_jobs" < "$vet_pkgs"

@@ -20,6 +20,26 @@ never executes stale logic. `POLARIS_HOOK_DRYRUN=1` prints what it would build.
 **no restart** — keep the app open and it picks up new logic live. Only a
 `menubar/` change needs a relaunch, so batch those and relaunch on your schedule.
 
+## Hook build concurrency
+
+`make hooks` installs the tracked hook sources. The full Go push check,
+commit-time package discovery, vet and contract checks, and CLI installer
+builds use a package concurrency limit of four by default. Set
+`COMMANDEM_GO_JOBS` to a positive integer to select another limit for a quiet
+machine, for example `COMMANDEM_GO_JOBS=8 git push origin main`. A lower
+`GOFLAGS` package limit is preserved. Invalid limits refuse before a hook check or installer compiler build starts.
+The installer still inspects its toolchain and complete input set before build.
+This changes resource use only: failures still block the hook, and a failed
+push check never creates a tested-tree record.
+
+The direct app builder defaults `COMMANDEM_SWIFT_JOBS` to four and rejects an
+invalid value before SwiftPM starts. Existing focused commit checks, full
+native gates and the delivery worker already use two jobs and keep that lower
+limit. Source helpers may work in parallel; run heavy compilers and suites one
+at a time through `commandem slot run` and use the Swift FIFO for native work.
+These limits reduce concurrent compiler work; they do not guarantee that the
+app cannot hang or establish the cause of a past hang.
+
 ## Do ongoing tasks survive rebuilds and restarts?
 
 **Durable state — always.** Everything Commandem tracks is on disk with atomic
