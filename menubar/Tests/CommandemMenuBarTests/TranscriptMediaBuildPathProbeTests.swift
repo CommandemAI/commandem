@@ -91,4 +91,92 @@ final class TranscriptMediaBuildPathProbeTests: XCTestCase {
         _ = out
         XCTAssertEqual(MediaFixture.media(out).count, 1)
     }
+
+    private func waitForAnswers() {
+        let deadline = Date().addingTimeInterval(10)
+        while TranscriptMedia.pendingResolutionCount > 0, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3)) // past the coalescing window
+    }
+
+    /// Twelve references answered in a burst are one epoch change, so a chat
+    /// with many pictures rebuilds once.
+    func testABurstOfAnswersIsOneEpochChange() throws {
+        var markdown = ""
+        for i in 0..<12 {
+            try MediaFixture.png(root.appendingPathComponent("docs/b\(i).png"))
+            markdown += "![b\(i)](docs/b\(i).png)\n\n"
+        }
+        var publishes = 0
+        let sink = TranscriptMedia.Epoch.shared.$value.dropFirst().sink { _ in publishes += 1 }
+        defer { sink.cancel() }
+        let before = TranscriptMedia.epoch
+        for i in 0..<12 { _ = TranscriptMedia.resolveForBuild("docs/b\(i).png", root: root.path) }
+        waitForAnswers()
+        XCTAssertEqual(TranscriptMedia.resolutionsInBackground >= 12, true, "control: all twelve were answered")
+        XCTAssertEqual(publishes, 1, "twelve answers in one burst: exactly one rebuild trigger")
+        XCTAssertEqual(TranscriptMedia.epoch, before + 1)
+    }
+
+    /// Only a message that holds a media reference depends on the epoch.
+    func testAnUnrelatedRowKeepsItsKeyAcrossAMediaAnswer() throws {
+        let plain = CommandemChat.ChatMessage(role: "assistant", text: "Nothing to see here.")
+        let media = CommandemChat.ChatMessage(role: "assistant", text: "![Shot](docs/shot.png)")
+        XCTAssertFalse(TranscriptMedia.epochMatters([plain], root: root.path))
+        XCTAssertTrue(TranscriptMedia.epochMatters([plain, media], root: root.path))
+        XCTAssertFalse(TranscriptMedia.epochMatters([media], root: nil))
+        func style(_ epoch: Int, matters: Bool) -> TranscriptDoc.Style {
+            var s = MediaFixture.style(root: root)
+            s.mediaEpoch = matters ? epoch : 0
+            return s
+        }
+        // A plain row's style, and so its tail-row key, is the same at every epoch.
+        XCTAssertEqual(style(1, matters: TranscriptMedia.epochMatters([plain], root: root.path)),
+                       style(9, matters: TranscriptMedia.epochMatters([plain], root: root.path)))
+        // A media row's style changes with the epoch.
+        XCTAssertNotEqual(style(1, matters: true), style(9, matters: true))
+        // The settled document reuses the cached fragment of a plain message:
+        // its cache key does not read the epoch at all.
+        XCTAssertEqual(TranscriptDoc.fragmentKey(plain, style: style(1, matters: true)),
+                       TranscriptDoc.fragmentKey(plain, style: style(9, matters: true)))
+        let keyA = TranscriptFragmentHost.key([plain], style: style(1, matters: false), expanded: [], expandedRuns: [])
+        let keyB = TranscriptFragmentHost.key([plain], style: style(9, matters: false), expanded: [], expandedRuns: [])
+        XCTAssertEqual(keyA, keyB)
+        let mediaA = TranscriptFragmentHost.key([media], style: style(1, matters: true), expanded: [], expandedRuns: [])
+        let mediaB = TranscriptFragmentHost.key([media], style: style(9, matters: true), expanded: [], expandedRuns: [])
+        XCTAssertNotEqual(mediaA, mediaB, "control: a media row does re-key")
+    }
+
+    /// Once a path's size is known, a rebuild resolves nothing and reserves
+    /// the true box at once.
+    func testASecondBuildDoesNoResolutionAndHasTheFinalLayout() throws {
+        try MediaFixture.png(root.appendingPathComponent("docs/wide.png"), width: 400, height: 300)
+        let style = MediaFixture.style(root: root)
+        let markdown = "![Wide](docs/wide.png)\n"
+        _ = MediaFixture.firstBuild(markdown, style: style)
+        waitForAnswers()
+        let backgroundBefore = TranscriptMedia.resolutionsInBackground
+        let callerBefore = TranscriptMedia.resolutionsOnCaller
+        touched.reset()
+        let second = MediaFixture.firstBuild(markdown, style: style)
+        let attachment = try XCTUnwrap(MediaFixture.media(second).first, "the second build has the real attachment at once")
+        XCTAssertEqual(attachment.bounds.size, NSSize(width: 267, height: 200), "the picture's true box, not the 16:9 reservation")
+        XCTAssertTrue(MediaFixture.attachments(second).allSatisfy { !($0.attachment is TranscriptMedia.PendingAttachment) })
+        XCTAssertEqual(TranscriptMedia.resolutionsInBackground, backgroundBefore)
+        XCTAssertEqual(TranscriptMedia.resolutionsOnCaller, callerBefore)
+        XCTAssertEqual(TranscriptMedia.pendingResolutionCount, 0)
+        XCTAssertTrue(touched.entries.isEmpty, "no file touched: \(touched.entries)")
+    }
+
+    func testTheRememberedSizesDropOnlyTheLeastRecentlyUsed() {
+        let lru = TranscriptMedia.BoundedLRU<Int, Int>(limit: 20)
+        for i in 0..<20 { lru[i] = i }
+        _ = lru[0] // 0 is recent now
+        lru[100] = 100 // over the limit: the oldest tenth goes
+        XCTAssertNotNil(lru[0], "a recently used entry survives")
+        XCTAssertNil(lru[1], "the least recently used entry is dropped")
+        XCTAssertNotNil(lru[100])
+        XCTAssertGreaterThan(lru.count, 15, "never everything")
+    }
 }

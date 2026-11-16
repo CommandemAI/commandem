@@ -3409,10 +3409,10 @@ extension TranscriptDoc.Style {
     }
 
     /// The same style with the project directory local media may render from.
-    func withMediaRoot(_ root: String?) -> TranscriptDoc.Style {
+    func withMediaRoot(_ root: String?, epochMatters: Bool = true) -> TranscriptDoc.Style {
         var s = self
         s.mediaRoot = root
-        s.mediaEpoch = root == nil ? 0 : TranscriptMedia.epoch
+        s.mediaEpoch = root == nil || !epochMatters ? 0 : TranscriptMedia.epoch
         return s
     }
 
@@ -4849,7 +4849,7 @@ struct TranscriptDocView: NSViewRepresentable {
               foldSteps: !historyUnfoldToolRuns,
               longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
             .inProject(rowActions?.projectRoot)
-            .withMediaRoot(mediaRoot)
+            .withMediaRoot(mediaRoot, epochMatters: TranscriptMedia.epochMatters(messages, root: mediaRoot))
     }
 
     /// Created only at this representable's actual write sites. A copied
