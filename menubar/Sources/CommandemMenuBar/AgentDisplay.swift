@@ -15,7 +15,7 @@ enum AgentDisplay {
                         summary: "Anthropic's terminal agent (claude). Claude account or API key."),
         "codex": Entry(label: "Codex",
                        summary: "OpenAI's terminal agent (codex). ChatGPT account or API key."),
-        "gemini": Entry(label: "Gemini CLI",
+        "gemini": Entry(label: "Gemini",
                         summary: "Google's terminal agent (gemini). API key or Google account."),
         "antigravity": Entry(label: "Antigravity",
                              summary: "Google's agent app (agy). Its own sign-in."),

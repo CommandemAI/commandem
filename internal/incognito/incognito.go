@@ -40,7 +40,7 @@ func ProviderSupport(provider string) Support {
 	case "codex":
 		return Support{Provider: provider, Level: "unsupported", Reason: "Codex --ephemeral is single-turn in Commandem's resume-per-turn adapter; its thread cannot be resumed without a persisted session", Evidence: "codex exec --ephemeral help plus resume-per-turn adapter contract"}
 	case "gemini":
-		return Support{Provider: provider, Level: "unsupported", Reason: "Gemini CLI exposes no verified no-history mode for a multi-turn Commandem chat", Evidence: "gemini CLI option inventory and adapter contract"}
+		return Support{Provider: provider, Level: "unsupported", Reason: "Gemini exposes no verified no-history mode for a multi-turn Commandem chat", Evidence: "gemini CLI option inventory and adapter contract"}
 	case "local":
 		return Support{Provider: provider, Level: "unsupported", Reason: "the local adapter currently persists Commandem-owned JSONL to carry multi-turn context", Evidence: "internal/localchat session contract"}
 	case "grok":
