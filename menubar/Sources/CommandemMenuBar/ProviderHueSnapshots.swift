@@ -214,7 +214,7 @@ private enum ProviderHueSampleFixture {
         let items: [ChatTabStrip.Item] = [
             .init(id: 0, title: ChatAgentPrefs.label("claude"), agent: "claude", busy: true, needsYou: true),
             .init(id: 1, title: "Codex", agent: "codex", busy: true),
-            .init(id: 2, title: "Gemini CLI", agent: "gemini", busy: false),
+            .init(id: 2, title: "Gemini", agent: "gemini", busy: false),
             .init(id: 3, title: "Antigravity", agent: "antigravity", busy: false),
             .init(id: 4, title: "GitHub Copilot", agent: "copilot", busy: false),
             .init(id: 5, title: "Custom", agent: "acp:fixture", busy: false),

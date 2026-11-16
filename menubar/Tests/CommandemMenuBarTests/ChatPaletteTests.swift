@@ -145,7 +145,7 @@ final class ChatPaletteTests: XCTestCase {
         let p = TranscriptPalette(inputs(dark: true, status: .standard))
         XCTAssertEqual(p.agent(named: "Claude"), .agentClaude)
         XCTAssertEqual(p.agent(named: "Codex"), .agentCodex)
-        XCTAssertEqual(p.agent(named: "Gemini CLI"), .agentGemini)
+        XCTAssertEqual(p.agent(named: "Gemini"), .agentGemini)
         XCTAssertEqual(p.agent(named: "Local"), .agentOther)
     }
 

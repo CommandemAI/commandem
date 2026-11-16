@@ -1,10 +1,10 @@
-List sessions for a project; --agent selects Claude, Codex, Gemini CLI, or Local; --view tails one.
+List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.
 
 Usage:
   commandem sessions [flags] <pattern>
 
 Flags:
-      --account string        Named account profile for Claude, Codex, or Gemini CLI (empty = default).
+      --account string        Named account profile for Claude, Codex, or Gemini (empty = default).
       --agent string          Session provider: claude, codex, gemini, or local (listing/view only). (default "claude")
       --all                   With --graph: ONE combined graph across every project (all agents); no pattern needed.
       --all-accounts          List sessions across every configured account profile.

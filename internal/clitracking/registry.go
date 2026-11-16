@@ -77,7 +77,7 @@ func RegistryForPlatform(goos, goarch string) []Target {
 	targets := []Target{
 		{ID: "claude", Label: "Claude Code", Binary: "claude", LatestSource: npm("@anthropic-ai/claude-code")},
 		{ID: "codex", Label: "OpenAI Codex", Binary: "codex", LatestSource: npm("@openai/codex")},
-		{ID: "gemini", Label: "Gemini CLI", Binary: "gemini", LatestSource: npm("@google/gemini-cli")},
+		{ID: "gemini", Label: "Gemini", Binary: "gemini", LatestSource: npm("@google/gemini-cli")},
 		{ID: "grok", Label: "Grok Build", Binary: "grok", LatestSource: npm("@xai-official/grok")},
 		{ID: "copilot", Label: "GitHub Copilot CLI", Binary: "copilot", LatestSource: npm("@github/copilot")},
 		{ID: "aider", Label: "Aider", Binary: "aider", LatestSource: LatestSource{Kind: SourcePyPI, URL: "https://pypi.org/pypi/aider-chat/json", Channel: "latest", Package: "aider-chat"}},

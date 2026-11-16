@@ -328,7 +328,7 @@ struct ProviderUsageUnavailable: View {
         case "local":
             return "Local models have no subscription quota. Capacity and limits are controlled by the local model server."
         case "gemini":
-            return "Gemini CLI does not expose a subscription-quota feed through Commandem's current CLI integration. Latest-turn tokens remain visible inside each chat."
+            return "Gemini does not expose a subscription-quota feed through Commandem's current CLI integration. Latest-turn tokens remain visible inside each chat."
         case "antigravity":
             return "Antigravity does not currently expose a subscription-quota feed to Commandem. Latest-turn tokens remain visible inside each chat."
         default:
