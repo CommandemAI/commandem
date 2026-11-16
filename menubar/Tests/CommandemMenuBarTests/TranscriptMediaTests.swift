@@ -35,7 +35,33 @@ enum MediaFixture {
         return style
     }
 
+    /// The document for `markdown`. The build touches no file: a reference
+    /// seen for the first time is a reserved box while its check runs in the
+    /// background. This helper waits for those answers and builds again, which
+    /// is what the app does when the epoch changes. Use `firstBuild` to see
+    /// the reserved boxes.
     static func document(_ markdown: String, style: TranscriptDoc.Style, role: String = "assistant") -> NSAttributedString {
+        let first = firstBuild(markdown, style: style, role: role)
+        _ = first
+        let deadline = Date().addingTimeInterval(10)
+        while TranscriptMedia.pendingResolutionCount > 0, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        return firstBuild(markdown, style: style, role: role)
+    }
+
+    /// A document build for several messages, after any first-seen reference
+    /// has been answered in the background (see `document`).
+    static func build(_ messages: [CommandemChat.ChatMessage], style: TranscriptDoc.Style) -> NSAttributedString {
+        _ = TranscriptDoc.build(messages, style: style, newMarker: nil)
+        let deadline = Date().addingTimeInterval(10)
+        while TranscriptMedia.pendingResolutionCount > 0, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        return TranscriptDoc.build(messages, style: style, newMarker: nil)
+    }
+
+    static func firstBuild(_ markdown: String, style: TranscriptDoc.Style, role: String = "assistant") -> NSAttributedString {
         TranscriptDoc.build([CommandemChat.ChatMessage(role: role, text: markdown)], style: style, newMarker: nil)
     }
 
@@ -295,11 +321,11 @@ final class TranscriptMediaTests: XCTestCase {
     func testAFileThatAppearsLaterIsPickedUpOnTheNextBuild() throws {
         let style = MediaFixture.style(root: root)
         let message = CommandemChat.ChatMessage(role: "assistant", text: "![Report](docs/report.png)")
-        let first = TranscriptDoc.build([message], style: style, newMarker: nil)
+        let first = MediaFixture.build([message], style: style)
         XCTAssertTrue(first.string.contains("[image: Report]"))
         try MediaFixture.png(root.appendingPathComponent("docs/report.png"))
         TranscriptMedia.resetForTesting()
-        let second = TranscriptDoc.build([message], style: style, newMarker: nil)
+        let second = MediaFixture.build([message], style: style)
         XCTAssertEqual(MediaFixture.media(second).count, 1,
                        "a media message is rebuilt, not served from the text-fragment cache")
     }
@@ -374,7 +400,8 @@ final class TranscriptMediaTests: XCTestCase {
         let text = NSMutableAttributedString()
         TranscriptImage.append([reference], to: text, style: vivid)
         let attachment = try XCTUnwrap(MediaFixture.attachments(text).first?.attachment)
-        XCTAssertEqual(attachment.bounds.size, NSSize(width: 320, height: 200), "the thumbnail box is unchanged")
+        XCTAssertEqual(attachment.bounds.size, TranscriptMedia.reservedBox,
+                       "a tool image's first box is the reserved 16:9 one: the build reads no header (the box was the picture's shape before 2026-11-16)")
         let rounded = try corners(of: try XCTUnwrap(attachment.image))
         XCTAssertEqual(rounded.corner, 0, accuracy: 0.01, "the corner is clipped to the look's radius")
         XCTAssertEqual(rounded.centre, 1, accuracy: 0.01)

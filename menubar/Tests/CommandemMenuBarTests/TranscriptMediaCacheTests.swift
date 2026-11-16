@@ -76,7 +76,7 @@ final class TranscriptMediaCacheTests: XCTestCase {
             messages.append(CommandemChat.ChatMessage(role: "assistant", text: lines.joined(separator: "\n\n")))
         }
         let style = MediaFixture.style(root: root)
-        let first = TranscriptDoc.build(messages, style: style, newMarker: nil)
+        let first = MediaFixture.build(messages, style: style)
         XCTAssertEqual(MediaFixture.media(first).count, 40)
         wait(for: waits, timeout: 60)
         XCTAssertTrue(MediaFixture.media(first).allSatisfy(\.settled))
@@ -118,8 +118,8 @@ final class TranscriptMediaCacheTests: XCTestCase {
         // Preserve the failure, then stop before waiting for background-load
         // notifications that a synchronous decode mutation will never emit.
         guard TranscriptImage.decodes == before else { return }
-        XCTAssertTrue(MediaFixture.media(held).allSatisfy { !$0.settled && $0.bounds.size == NSSize(width: 267, height: 200) },
-                      "each placeholder already has the picture's own box (640x480 in 320x200)")
+        XCTAssertTrue(MediaFixture.media(held).allSatisfy { !$0.settled && $0.bounds.size == TranscriptMedia.reservedBox },
+                      "each placeholder is the reserved box: the build reads no header")
         let height = MediaFixture.height(held)
 
         let waits = names.map(finished)

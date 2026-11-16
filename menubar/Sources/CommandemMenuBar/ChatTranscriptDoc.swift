@@ -226,6 +226,8 @@ enum TranscriptDoc {
         /// The chat's project directory (TranscriptMedia): local Markdown
         /// media renders only from inside it. nil on every non-chat surface.
         var mediaRoot: String? = nil
+        /// TranscriptMedia.epoch when the root was set: an answered reference rebuilds the rows that showed a reserved box.
+        var mediaEpoch: Int = 0
         var flat: Bool { bubbleName == "None" }
         /// Headings follow chat zoom (review 14 defect 4: `scale: 1` was
         /// hard-coded, so at 120% the body grew and the headings did not).
@@ -3410,6 +3412,7 @@ extension TranscriptDoc.Style {
     func withMediaRoot(_ root: String?) -> TranscriptDoc.Style {
         var s = self
         s.mediaRoot = root
+        s.mediaEpoch = root == nil ? 0 : TranscriptMedia.epoch
         return s
     }
 
@@ -4749,6 +4752,7 @@ struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.transcriptRowActions) private var rowActions
     /// A landed file index re-keys the notes (NoteFileRefs.Epoch): rare, once per project and refresh.
     @ObservedObject private var fileRefEpoch = NoteFileRefs.Epoch.shared
+    @ObservedObject private var mediaEpoch = TranscriptMedia.Epoch.shared
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
     // Observe the setting here: the enclosing transcript can compare equal

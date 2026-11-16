@@ -67,7 +67,7 @@ final class TranscriptMediaResolutionTests: XCTestCase {
         XCTAssertFalse(TranscriptMedia.isVideoTarget("a/b.mov.txt"))
     }
 
-    func testPathChecksRunOnceOnTheBuildingThreadThenInTheBackground() throws {
+    func testPathChecksNeverRunOnTheBuildingThread() throws {
         TranscriptMedia.resolutionTTL = 0 // every later use counts as stale
         let style = MediaFixture.style(root: root)
         let markdown = "![Report](docs/report.png)"
@@ -76,8 +76,8 @@ final class TranscriptMediaResolutionTests: XCTestCase {
         for _ in 0..<5 {
             XCTAssertTrue(MediaFixture.document(markdown, style: style).string.contains("[image: Report]"))
         }
-        XCTAssertEqual(TranscriptMedia.resolutionsOnCaller, onCaller + 1,
-                       "five builds of one reference: one path check on the building thread")
+        XCTAssertEqual(TranscriptMedia.resolutionsOnCaller, onCaller,
+                       "five builds of one reference: no path check on the building thread (it was one before 2026-11-16)")
         let deadline = Date().addingTimeInterval(10)
         while TranscriptMedia.resolutionsInBackground == inBackground, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
@@ -95,6 +95,6 @@ final class TranscriptMediaResolutionTests: XCTestCase {
         wait(for: [changed], timeout: 10)
         XCTAssertEqual(MediaFixture.media(MediaFixture.document(markdown, style: style)).count, 1,
                        "a file that appears later is picked up without a path check on the building thread")
-        XCTAssertEqual(TranscriptMedia.resolutionsOnCaller, onCaller + 1)
+        XCTAssertEqual(TranscriptMedia.resolutionsOnCaller, onCaller)
     }
 }
