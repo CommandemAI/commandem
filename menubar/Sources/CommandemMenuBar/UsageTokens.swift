@@ -463,12 +463,13 @@ enum UsageFormat {
 
     /// "claude" -> "Claude"; an agent the app does not know keeps its own id.
     static func agent(_ provider: String) -> String {
-        switch provider {
-        case "claude": return "Claude"
-        case "codex": return "Codex"
-        case "gemini": return "Gemini CLI"
-        case "": return "Unknown agent"
-        default: return provider
+        switch ProviderIdentityPalette.Identity(rawValue: provider) {
+        case .claude?: return AgentIconKind.claude.displayName
+        case .codex?: return AgentIconKind.codex.displayName
+        case .gemini?: return AgentIconKind.gemini.displayName
+        case .antigravity?: return AgentIconKind.antigravity.displayName
+        case .copilot?: return AgentIconKind.copilot.displayName
+        default: return provider.isEmpty ? "Unknown agent" : provider
         }
     }
 

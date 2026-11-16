@@ -1926,7 +1926,10 @@ enum RenderWatch {
             lock.lock(); sampleBudget.completeCapture(); lock.unlock()
         }
         let disabled = ProcessInfo.processInfo.commandemEnv("HANG_NO_SAMPLE") == "1"
-        HangPressureSnapshot.request(disabled: disabled) { outcome in
+        HangPressureSnapshot.request(disabled: disabled, deadlineObserved: { event in
+            let line = "pressure request=\(requestID.uuidString) " + event.note
+            log(line); persist(line)
+        }) { outcome in
             let line = "pressure request=\(requestID.uuidString) " + outcome.note
             log(line); persist(line); completion.finish("top")
         }
@@ -1935,6 +1938,10 @@ enum RenderWatch {
             outputDirectory: hangSampleDir,
             disabled: disabled,
             requestID: requestID,
+            deadlineObserved: { event in
+                let line = "sample request=\(requestID.uuidString) " + event.note
+                log(line); persist(line)
+            },
             prune: { pruneHangSamples(FileManager.default) },
             trailer: {
             // SYMBOLICATION TRAILER (the atos fallback for release builds,

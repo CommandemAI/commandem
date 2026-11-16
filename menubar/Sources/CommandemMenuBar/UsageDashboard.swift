@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // The Usage pane's all-agents section: period picker, headline tiles, tokens
@@ -19,6 +20,13 @@ import SwiftUI
 enum UsagePalette {
     static func color(_ agent: String, dark: Bool) -> Color {
         ProviderIdentityPalette.color(agent, dark: dark)
+    }
+    static func fill(_ agent: String, dark: Bool, level: ChatColourLevel,
+                     palette: TranscriptPalette?, background: NSColor? = nil) -> ProviderIdentityPalette.Fill {
+        let resolved = palette ?? TranscriptPalette.current(dark: dark)
+        return ProviderIdentityPalette.fill(agent, dark: dark, level: level,
+            context: resolved.providerSeeds,
+            background: background ?? palette?.background ?? ProviderIdentityPalette.windowGround(dark: dark))
     }
 }
 
@@ -82,6 +90,7 @@ struct UsageDashboard: View {
                     .animation(nil, value: stale)
             }
         }
+        .providerColourPreference()
         .task(id: "\(period.rawValue)|\(project ?? "")|\(reload)") {
             guard fixture == nil else { return }
             await loadLoop()
@@ -334,18 +343,24 @@ struct UsageChartCard: View, Equatable {
                 .font(HomeType.secondary)
             }
         }
+        .providerElevatedFillGround(fallbackOpacity: 0.07)
     }
 }
 
 struct UsageLegend: View, Equatable {
     let agents: [String]
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
+    @Environment(\.providerFillGround) private var providerGround
     static func == (l: Self, r: Self) -> Bool { l.agents == r.agents }
     var body: some View {
+        let palette = providerPalette ?? TranscriptPalette.current(dark: scheme == .dark)
+        let ground = providerGround ?? providerPalette?.background ?? ProviderIdentityPalette.windowGround(dark: scheme == .dark)
         HStack(spacing: Space.md) {
             ForEach(agents, id: \.self) { a in
                 HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 2).fill(UsagePalette.color(a, dark: scheme == .dark))
+                    RoundedRectangle(cornerRadius: 2).fill(UsagePalette.fill(a, dark: scheme == .dark, level: look.colour, palette: palette, background: ground).style)
                         .frame(width: 10, height: 10)
                     Text(UsageFormat.agent(a)).font(HomeType.secondary).foregroundStyle(.primary)
                 }
@@ -364,6 +379,9 @@ struct UsageBarChart: View, Equatable {
     let agents: [String]
     @State private var hover: Int?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
+    @Environment(\.providerFillGround) private var providerGround
 
     static func == (l: Self, r: Self) -> Bool { l.days == r.days && l.agents == r.agents }
 
@@ -372,14 +390,22 @@ struct UsageBarChart: View, Equatable {
     private let topPad: CGFloat = 10
 
     var body: some View {
+        let palette = providerPalette ?? TranscriptPalette.current(dark: scheme == .dark)
+        let ground = providerGround ?? providerPalette?.background ?? ProviderIdentityPalette.windowGround(dark: scheme == .dark)
         let _ = RenderWatch.tick("UsageBarChart")
         let maxTotal = UsageChart.niceMax(days.map(\.total).max() ?? 0)
+        // Prepare once per render/series. The Canvas consumes immutable fills;
+        // gradients are prepared per series; no per-bar image or view layer.
+        let fills = agents.reduce(into: [String: ProviderIdentityPalette.Fill]()) { result, agent in
+            result[agent] = UsagePalette.fill(agent, dark: scheme == .dark,
+                                             level: look.colour, palette: palette, background: ground)
+        }
         GeometryReader { geo in
             let plotW = max(1, geo.size.width - leftAxis)
             let plotH = max(1, geo.size.height - bottomAxis - topPad)
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, size in
-                    draw(&ctx, size: size, plotW: plotW, plotH: plotH, maxTotal: maxTotal)
+                    draw(&ctx, size: size, plotW: plotW, plotH: plotH, maxTotal: maxTotal, fills: fills)
                 }
                 .accessibilityHidden(true)
                 // The hover layer: one transparent surface; the nearest day
@@ -421,7 +447,8 @@ struct UsageBarChart: View, Equatable {
         return "Tokens per day from \(first.label) to \(last.label), \(UsageFormat.tokens(total)) in all. The same numbers are listed under Show the numbers."
     }
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, plotW: CGFloat, plotH: CGFloat, maxTotal: Int64) {
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, plotW: CGFloat, plotH: CGFloat, maxTotal: Int64,
+                      fills: [String: ProviderIdentityPalette.Fill]) {
         let dark = scheme == .dark
         let grid = Color(usageHex: dark ? 0x2C2C2A : 0xE1E0D9)
         let axis = Color(usageHex: dark ? 0x383835 : 0xC3C2B7)
@@ -451,9 +478,10 @@ struct UsageBarChart: View, Equatable {
                 let r: CGFloat = isTop ? min(4, seg.height) : 0
                 let shape = UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: 0,
                                                    bottomTrailingRadius: 0, topTrailingRadius: r)
-                var fill = UsagePalette.color(a, dark: dark)
-                if hover == i { fill = fill.opacity(0.78) }
-                ctx.fill(shape.path(in: seg), with: .color(fill))
+                let fill = fills[a] ?? .neutral
+                var segmentContext = ctx
+                if hover == i { segmentContext.opacity *= 0.78 }
+                segmentContext.fill(shape.path(in: seg), with: fill.shading(in: seg))
                 y = top
             }
         }
@@ -472,13 +500,18 @@ struct UsageReadout: View {
     let day: UsageChartDay
     let agents: [String]
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
+    @Environment(\.providerFillGround) private var providerGround
     var body: some View {
+        let palette = providerPalette ?? TranscriptPalette.current(dark: scheme == .dark)
+        let ground = providerGround ?? providerPalette?.background ?? ProviderIdentityPalette.windowGround(dark: scheme == .dark)
         let _ = RenderWatch.tick("UsageReadout")
         VStack(alignment: .leading, spacing: 3) {
             Text(day.label).font(.system(size: 11, weight: .semibold))
             ForEach(agents.filter { (day.perAgent[$0] ?? 0) > 0 }, id: \.self) { a in
                 HStack(spacing: 6) {
-                    Rectangle().fill(UsagePalette.color(a, dark: scheme == .dark)).frame(width: 10, height: 2)
+                    Rectangle().fill(UsagePalette.fill(a, dark: scheme == .dark, level: look.colour, palette: palette, background: ground).style).frame(width: 10, height: 2)
                     Text(UsageFormat.tokens(day.perAgent[a] ?? 0)).font(.system(size: 11, weight: .semibold).monospacedDigit())
                     Text(UsageFormat.agent(a)).font(.system(size: 11)).foregroundStyle(HomeType.secondaryColor)
                 }

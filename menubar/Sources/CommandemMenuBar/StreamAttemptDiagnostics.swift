@@ -6,6 +6,7 @@ struct StreamAttemptProgress: Sendable, Equatable {
     let requesterID: String
     let attemptID: String
     var stdoutBytes: Int64 = 0
+    var discardedStdoutBytes: Int64 = 0
     var stderrBytes: Int64 = 0
     var parsedLines: Int64 = 0
     var processedLines: Int64 = 0
@@ -35,10 +36,14 @@ final class StreamAttemptDiagnostics: @unchecked Sendable {
         case stopRequested, watchdogTermRequested, stdoutEOF, stderrEOF
         case stdoutReaderReturned, stderrReaderReturned, readTaskAwaitFinished
         case runOnceFinished, reconnectScheduled, requesterReturned
+        case termRequested, termRefused, termSignalFailed, killRequested, killRefused, killSignalFailed
+        case readerFailed, readerDeadline, watchdogDeferred, stdoutBufferDiscarded
     }
     enum Reason: String, Sendable {
         case none, binaryUnavailable, launchFailed, explicitStop, silence
         case exited, signalled, spoke, noOutput
+        case ownershipUnavailable, signalFailed, readFailed, exitPending, mainBackpressure
+        case leaderExitedReaderPending, readerRetirement, unterminatedLine
     }
     private static let queue = DispatchQueue(label: "commandem.stream-diagnostics", qos: .utility)
     private let lock = NSLock()
@@ -64,6 +69,10 @@ final class StreamAttemptDiagnostics: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         progress.stdoutBytes = adding(bytes, to: progress.stdoutBytes)
         lastByte = DispatchTime.now().uptimeNanoseconds
+    }
+    func discardedStdout(_ bytes: Int) {
+        lock.lock(); defer { lock.unlock() }
+        progress.discardedStdoutBytes = adding(bytes, to: progress.discardedStdoutBytes)
     }
     func stderrChunk(_ bytes: Int) {
         lock.lock(); defer { lock.unlock() }
@@ -98,7 +107,7 @@ final class StreamAttemptDiagnostics: @unchecked Sendable {
 
     func record(_ event: Event, reason: Reason = .none, code: Int32? = nil, retryMS: Int64? = nil, processID: Int32? = nil) {
         lock.lock()
-        guard events.count < 16, events.insert(event).inserted else { lock.unlock(); return }
+        guard events.count < 32, events.insert(event).inserted else { lock.unlock(); return }
         switch event {
         case .stdoutEOF: progress.stdoutEOF = true
         case .stderrEOF: progress.stderrEOF = true
@@ -119,7 +128,7 @@ final class StreamAttemptDiagnostics: @unchecked Sendable {
         let sequence = events.count
         let sample = sampledLocked()
         lock.unlock()
-        let line = "STREAM-ATTEMPT requester=\(sample.requesterID) attempt=\(sample.attemptID) pid=\(sample.processID.map(String.init) ?? "unknown") seq=\(sequence) event=\(event.rawValue) reason=\(reason.rawValue) code=\(code.map(String.init) ?? "unknown") retry_ms=\(retryMS.map(String.init) ?? "unknown") elapsed_ms=\(sample.elapsedMS) stdout_bytes=\(sample.stdoutBytes) stderr_bytes=\(sample.stderrBytes) parsed_lines=\(sample.parsedLines) processed_lines=\(sample.processedLines) snapshots=\(sample.decodedSnapshots) byte_age_ms=\(sample.lastByteAgeMS.map(String.init) ?? "unknown") processed_age_ms=\(sample.lastProcessedAgeMS.map(String.init) ?? "unknown")"
+        let line = "STREAM-ATTEMPT requester=\(sample.requesterID) attempt=\(sample.attemptID) pid=\(sample.processID.map(String.init) ?? "unknown") seq=\(sequence) event=\(event.rawValue) reason=\(reason.rawValue) code=\(code.map(String.init) ?? "unknown") retry_ms=\(retryMS.map(String.init) ?? "unknown") elapsed_ms=\(sample.elapsedMS) stdout_bytes=\(sample.stdoutBytes) discarded_stdout_bytes=\(sample.discardedStdoutBytes) stderr_bytes=\(sample.stderrBytes) parsed_lines=\(sample.parsedLines) processed_lines=\(sample.processedLines) snapshots=\(sample.decodedSnapshots) byte_age_ms=\(sample.lastByteAgeMS.map(String.init) ?? "unknown") processed_age_ms=\(sample.lastProcessedAgeMS.map(String.init) ?? "unknown")"
         guard line.utf8.count <= 1024 else { return }
         Self.queue.async { [sink] in sink(line) }
     }

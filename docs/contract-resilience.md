@@ -172,3 +172,36 @@ observed unavailable-since time. Retry, hello and another interruption do not
 advance that time. Legacy absence admits fresh input as before, including
 genuine project errors and healthy empty sources:{} status. Ack/state failures,
 monitor events and independent fleet/review projections retain their meanings.
+
+## Sidebar stream ownership and recovery
+
+The owner observed a reconnecting footer, missing sections and error suggestions
+on every row while the registry and a separately invoked CLI stream remained
+healthy. Owned native fixtures reproduced two ways the app's reader/requester
+could remain pending: a direct child surviving TERM, and a leader exiting while
+a descendant retained stdout. Those reproductions establish the lifecycle gaps;
+they do not convict the cause of that historical owner incident.
+
+Each launch binds its own attempt identity and native child PID, birth, owner
+and parent metadata. Byte liveness is measured off the main actor. When the
+reader is blocked delivering its own line on the main actor, silence killing is
+deferred and logged as backpressure; that is not proof the child is healthy.
+The existing 20-second silence threshold and five-second checks remain.
+
+Stop requests TERM only for the matching child and schedules a fresh identity
+check before KILL after two seconds. Unknown or changed identity refuses the
+signal and records why. Stop or actual leader exit also schedules reader
+retirement after three seconds, including when an inherited writer keeps
+producing bytes. Each reader owns and closes its descriptor; only an actual
+zero-byte read counts as EOF. Retirement and discarded buffered output have
+separate numeric diagnostics. Neither a signal request nor cancellation counts
+as closure: the original requester retains ownership until both reader tasks,
+the watchdog and the actual child exit have been joined.
+
+These are scheduled deadlines, not hard real-time guarantees under starvation.
+An already pending main-actor delivery cannot finish while that actor remains
+hung; denied signals or a missing actual exit receipt also leave closure
+unresolved. The native check and signal are not an atomic kernel capability.
+Stderr is drained with a 4 KiB in-memory tail; persistent `STREAM-ATTEMPT` records
+contain attempt identity, categorical reasons and counts, not raw stderr.
+For stale rows and source interruption semantics, see the preceding section.

@@ -170,6 +170,7 @@ func TestProviderIdentityConsumersHaveNoPrivateHueCopies(t *testing.T) {
 		return string(b)
 	}
 	transcript := read("menubar/Sources/CommandemMenuBar/ChatTranscriptPalette.swift")
+	provider := read("menubar/Sources/CommandemMenuBar/ProviderIdentityPalette.swift")
 	usage := read("menubar/Sources/CommandemMenuBar/UsageDashboard.swift")
 	graph := read("menubar/Sources/CommandemMenuBar/SessionGraphView.swift")
 	for _, literal := range []string{"3987E5", "2A78D6", "D95926", "EB6834", "199E70", "1BAF7A"} {
@@ -179,8 +180,11 @@ func TestProviderIdentityConsumersHaveNoPrivateHueCopies(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(transcript, "DesignTokens.Provider.") {
-		t.Error("transcript does not consume generated provider pairs")
+	if !strings.Contains(provider, "DesignTokens.Provider.") || !strings.Contains(provider, "DesignTokens.ProviderGradient.") {
+		t.Error("shared provider adapter does not consume generated provider pairs and gradients")
+	}
+	if !strings.Contains(transcript, "ProviderIdentityPalette.solidSeed") {
+		t.Error("transcript does not consume the shared generated provider adapter")
 	}
 	if !strings.Contains(usage, "ProviderIdentityPalette") {
 		t.Error("Usage keeps a private provider palette instead of the shared adapter")

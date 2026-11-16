@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-/// Missing keys are unknown, not zero. Native PID/birth/parent metadata only.
+/// Missing keys are unknown, not zero. Native PID/birth/parent and effective-UID metadata only.
 /// No executable path, argv, environment, transcript, persistence or signals.
 enum RelaunchProcessCensus {
     struct Row: Equatable, Sendable {
@@ -89,15 +89,36 @@ enum RelaunchProcessCensus {
                    state: Int32(info.kp_proc.p_stat))
     }
 
+    struct SignalIdentity: Equatable, Sendable {
+        let process: Row
+        let uid: UInt32
+        func matches(_ other: SignalIdentity, expectedUID: UInt32) -> Bool {
+            process.pid > 1 && process.startSeconds > 0
+                && (0..<1_000_000).contains(process.startMicroseconds)
+                && uid == expectedUID && other.uid == expectedUID && process.live && other.process.live
+                && process.sameProcess(as: other.process)
+        }
+    }
+
+    /// Same native PID/birth read as the census, with effective UID for an
+    /// owned diagnostic child's final pre-signal observation. No argv or path.
+    static func signalIdentity(_ pid: Int32) -> SignalIdentity? {
+        guard let info = processMetadata(pid) else { return nil }
+        return SignalIdentity(process: metadata(info), uid: info.kp_eproc.e_ucred.cr_uid)
+    }
+
     private static func identity(_ pid: Int32) -> Row? {
+        processMetadata(pid).map(metadata)
+    }
+
+    private static func processMetadata(_ pid: Int32) -> kinfo_proc? {
         var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
         let code = mib.withUnsafeMutableBufferPointer {
             sysctl($0.baseAddress, UInt32($0.count), &info, &size, nil, 0)
         }
         guard code == 0, size == MemoryLayout<kinfo_proc>.stride else { return nil }
-        let row = metadata(info)
-        return row.pid == pid ? row : nil
+        return info.kp_proc.p_pid == pid ? info : nil
     }
 
     private static func census() -> [Row]? {

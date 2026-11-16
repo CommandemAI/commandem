@@ -23,11 +23,10 @@ final class HangDiagnosticProcessTests: XCTestCase {
         // One direct child is the treatment control; no shell descendants,
         // polling loop or real sample/top/provider command is involved.
         try HangDiagnosticProcess.launch(executable: URL(fileURLWithPath: "/bin/sleep"),
-            arguments: ["30"], timeout: 0.02, processStarted: { child = $0 }) { exit, _ in
+            arguments: ["0.5"], timeout: 0.02, processStarted: { child = $0 }) { exit, _ in
                 result = exit; done.fulfill()
             }
         let owned = try XCTUnwrap(child)
-        addTeardownBlock { if owned.isRunning { kill(owned.processIdentifier, SIGKILL) } }
         await fulfillment(of: [done], timeout: 4)
         XCTAssertTrue(try XCTUnwrap(result).timedOut)
         XCTAssertTrue(try XCTUnwrap(result).wasSignaled)

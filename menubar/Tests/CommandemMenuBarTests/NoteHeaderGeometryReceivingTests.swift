@@ -1,4 +1,6 @@
 import AppKit
+import CryptoKit
+import Darwin
 import XCTest
 @testable import CommandemMenuBar
 
@@ -68,7 +70,7 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
             var result: Result<Void, Error>!
             appearance.performAsCurrentDrawingAppearance {
                 result = Result {
-                    for provider in ["claude", "gemini"] {
+                    for provider in ["claude", "codex", "gemini", "antigravity", "copilot"] {
                         let image = OperatorNoteAvatar.image(for: OperatorNoteSender(provider: provider), px: 30, dark: dark)
                         let actual = try self.metrics(image, dark: dark)
                         let fraction = max(actual.ink.width, actual.ink.height) / actual.side
@@ -135,20 +137,46 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
         }
     }
 
+    func testHeaderFlowControlsDistinguishInlineAndForcedSecondRow() throws {
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12)]
+        let inline = NSAttributedString(string: "NAME  KIND", attributes: attrs)
+        let forced = NSAttributedString(string: "NAME\nKIND", attributes: attrs)
+        let a = try layout(inline, width: 560), b = try layout(forced, width: 560)
+        let an = a.origin(at: try range("NAME", in: inline).location)
+        let ak = a.origin(at: try range("KIND", in: inline).location)
+        let bn = b.origin(at: try range("NAME", in: forced).location)
+        let bk = b.origin(at: try range("KIND", in: forced).location)
+        guard abs(ak.y - an.y) <= 1, ak.x > an.x, bk.y > bn.y + 1 else {
+            XCTFail("INSTRUMENT_INVALID: same-row receiver must reject a forced second row")
+            throw Invalid.controls
+        }
+    }
+
     private let body = "BODYEDGESENTINEL alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega with a second group of wrapping words for the narrow card."
-    private func fragment(queued: Bool, dark: Bool) throws -> NSAttributedString {
-        let address = "gemini@11111111-1111-4111-8111-111111111111"
-        let source = "[operator from @layout-fixture] " + body
+    private func fragments(queued: Bool, dark: Bool, handle: String,
+                           provider: String) throws -> [(String, NSAttributedString)] {
+        let address = provider + "@11111111-1111-4111-8111-111111111111"
+        guard ChatRegistry.shared.runningChat(announceAddress: address) == nil else {
+            XCTFail("INSTRUMENT_INVALID: synthetic sender address collides with a registered chat")
+            throw Invalid.controls
+        }
+        let source = "[operator from " + handle + "] " + body
             + "\n\n(To reply to @layout-fixture only: commandem announce --to @layout-fixture --yes -- Fixture \"<your reply>\"; its current lane address is " + address + ")"
         let card = try XCTUnwrap(OperatorNoteCard.parse(source))
+        let sender = OperatorNoteSender.resolve(card: card, directory: .init(lookupAddress: { _ in nil }))
+        XCTAssertEqual(sender.provider, provider, "HEADER_PROVIDER_DELIVERY: exact supported lane prefix must resolve")
+        XCTAssertEqual(sender.providerKind, AgentIconKind.resolve(provider))
         var message = CommandemChat.ChatMessage(role: "user", text: ChatAutomaticReason.operatorNote.wirePrefix + source,
                                                automaticReason: .operatorNote)
         message.queued = queued
-        var style = TranscriptDoc.Style(bodySize: 14, designName: "System", agentName: "Gemini")
+        var style = TranscriptDoc.Style(bodySize: 14, designName: "System", agentName: ChatAgentPrefs.label(provider))
         style.apply(look: Snapshot.chatLook(for: .conversation, colour: .vivid))
         style.colour = .vivid; style.dark = dark; style.noteLook = .shipped
-        return TranscriptDoc.operatorNoteFragment(card, m: message, style: style, grouped: false, expanded: true,
-                                                   now: message.timestamp.addingTimeInterval(60))
+        let policy = TranscriptDoc.ActionPolicy(canRetry: false, expanded: [message.id], expandedTools: [])
+        let live = TranscriptDoc.messageFragment(message, style: style, grouped: false, rule: false,
+            answerSteps: nil, policy: policy)
+        let settled = TranscriptDoc.buildWithRanges([message], style: style, newMarker: nil, policy: policy).text
+        return [("live", live), ("settled", settled)]
     }
     private func outerBandStart(_ needle: String, text: NSAttributedString) throws -> Int {
         let hit = try range(needle, in: text)
@@ -157,6 +185,42 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
               effective.location != NSNotFound, effective.length > 0 else { throw Invalid.text }
         return effective.location
     }
+    /// Optional originals of the actual production attributed body. Uses only
+    /// this fixture's in-process TextKit view, never a desktop/system capture.
+    private func captureOwned(_ layout: Layout, provider: String, path: String,
+        queued: Bool, dark: Bool, width: CGFloat, fullLabelPresent: Bool,
+        nameX: CGFloat, avatarX: CGFloat, positions: [CGFloat], sealMatches: Bool) throws {
+        guard let raw = ProcessInfo.processInfo.environment["COMMANDEM_NOTE_HEADER_OUTPUT_DIR"] else { return }
+        let directory = URL(fileURLWithPath: raw, isDirectory: true)
+        var info = stat()
+        guard !raw.isEmpty, lstat(directory.path, &info) == 0,
+              (info.st_mode & S_IFMT) == S_IFDIR, info.st_uid == geteuid(),
+              (info.st_mode & 0o077) == 0 else { throw Invalid.image }
+        let height = ceil(layout.manager.usedRect(for: layout.container).maxY) + 12
+        guard height > 0, height <= 2048 else { throw Invalid.layout }
+        layout.textView.frame.size = NSSize(width: width, height: height)
+        layout.textView.drawsBackground = true
+        layout.textView.backgroundColor = TranscriptPalette.current(dark: dark).background
+        layout.textView.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        layout.textView.layoutSubtreeIfNeeded()
+        guard let bitmap = layout.textView.bitmapImageRepForCachingDisplay(in: layout.textView.bounds) else { throw Invalid.image }
+        layout.textView.cacheDisplay(in: layout.textView.bounds, to: bitmap)
+        guard bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0,
+              let png = bitmap.representation(using: .png, properties: [:]) else { throw Invalid.image }
+        let name = "note-header-\(provider)-\(path)-\(queued ? "queued" : "note")-\(Int(width))-\(dark ? "dark" : "light")"
+        try png.write(to: directory.appendingPathComponent(name + ".png"), options: .withoutOverwriting)
+        let receipt: [String: Any] = ["provider": provider, "path": path, "queued": queued,
+            "dark": dark, "width": Double(width), "height": Double(height),
+            "full_supported_provider_label_present": fullLabelPresent,
+            "name_x": Double(nameX), "avatar_x": Double(avatarX),
+            "hanging_positions": positions.map(Double.init), "seal_matches": sealMatches,
+            "source": "production attributed fragment in owned TextKit view; private theme fixture",
+            "png_sha256": SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined()]
+        let data = try JSONSerialization.data(withJSONObject: receipt, options: [.prettyPrinted, .sortedKeys])
+        try data.write(to: directory.appendingPathComponent(name + ".json"), options: .withoutOverwriting)
+        print("NOTE_HEADER_CAPTURE file=\(name).png full_label=\(fullLabelPresent) seal=\(sealMatches)")
+    }
+
     func testNoteAndQueuedCardsKeepHeaderBodyAndActionsOnOneHangingEdgeAtBothWidths() throws {
         let isolation = try ChatTabMenuTestIsolation()
         defer { isolation.restore() }
@@ -169,17 +233,53 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
                 result = Result {
                     try self.controls(width: width)
                     for queued in [false, true] {
-                        let text = try self.fragment(queued: queued, dark: dark)
+                        for provider in ["gemini", "copilot"] {
+                        for handle in ["@n", "@long-layout-fixture-lane-with-a-long-name"] {
+                        for (path, text) in try self.fragments(queued: queued, dark: dark, handle: handle, provider: provider) {
+                        let expectedProviderLabel = AgentIconKind.resolve(provider).displayName
+                        XCTAssertTrue(text.string.contains(expectedProviderLabel),
+                            "HEADER_PROVIDER_LABEL: actual \(provider) note must show full supported label \(expectedProviderLabel)")
+                        let seal = ChatHistoryViewport.sealNativeBodyReporting(text)
+                        let sealed = try XCTUnwrap(seal.sealed, "\(path): \(seal.rejection ?? "")")
+                        XCTAssertTrue(ChatHistoryViewport.nativeBodyMatches(sealed, text), "sealing preserves header geometry")
                         let layout = try self.layout(text, width: width)
-                        let name = try self.range("@layout-fixture", in: text)
+                        let name = try self.range(handle, in: text)
                         let body = try self.range(self.body, in: text)
                         let avatarRange = try self.range("\u{FFFC}", in: text)
                         let avatar = try XCTUnwrap(text.attribute(.attachment, at: avatarRange.location, effectiveRange: nil) as? NoteAvatarAttachment)
                         XCTAssertEqual(avatar.bounds.size, NSSize(width: 30, height: 30))
                         let nameX = layout.origin(at: name.location).x
                         let avatarX = layout.origin(at: avatarRange.location).x
-                        let kindX = layout.origin(at: try self.outerBandStart(queued ? "queued" : "note", text: text)).x
-                        var positions = [nameX, kindX, layout.origin(at: body.location).x]
+                        let nameOrigin = layout.origin(at: name.location)
+                        let kindOrigin = layout.origin(at: try self.outerBandStart(queued ? "queued" : "note", text: text))
+                        if width == 560, handle == "@n" {
+                            XCTAssertEqual(kindOrigin.y, nameOrigin.y, accuracy: 1,
+                                "short metadata fits and must stay on the same header baseline")
+                            XCTAssertGreaterThan(kindOrigin.x, nameX, "kind follows the name on a fitting row")
+                        }
+                        let headerEnd = (text.string as NSString).range(of: "\n",
+                            range: NSRange(location: name.location, length: text.length - name.location)).location
+                        guard headerEnd != NSNotFound else { throw Invalid.text }
+                        let headerGlyphs = layout.manager.glyphRange(forCharacterRange:
+                            NSRange(location: name.location, length: headerEnd - name.location), actualCharacterRange: nil)
+                        var headerLines = 0
+                        layout.manager.enumerateLineFragments(forGlyphRange: headerGlyphs) { _, _, _, glyphs, _ in
+                            let first = max(glyphs.location, headerGlyphs.location)
+                            let character = layout.manager.characterIndexForGlyph(at: first)
+                            XCTAssertEqual(layout.origin(at: character).x, nameX, accuracy: 1,
+                                "each wrapped header line starts at the name edge")
+                            headerLines += 1
+                        }
+                        if width == 260, handle.count > 10 {
+                            XCTAssertGreaterThan(headerLines, 1, "long fixture actually wraps the header")
+                        }
+                        let nameFont = try XCTUnwrap(text.attribute(.font, at: name.location, effectiveRange: nil) as? NSFont)
+                        let avatarBaseline = layout.origin(at: avatarRange.location).y
+                        let avatarCenter = avatarBaseline - avatar.bounds.midY
+                        let nameCenter = nameOrigin.y - nameFont.capHeight / 2
+                        XCTAssertEqual(avatarCenter, nameCenter, accuracy: 1.5,
+                            "avatar optical centre aligns with the first header text row")
+                        var positions = [nameX, layout.origin(at: body.location).x]
                         let bodyGlyphs = layout.manager.glyphRange(forCharacterRange: body, actualCharacterRange: nil)
                         var bodyLines = 0
                         layout.manager.enumerateLineFragments(forGlyphRange: bodyGlyphs) { _, _, _, glyphs, _ in
@@ -199,9 +299,17 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
                             XCTAssertGreaterThan(copy.x, reply.x, "parallel actions retain their reading order")
                             XCTAssertEqual(copy.y, reply.y, accuracy: 1, "parallel actions share one action row")
                         }
-                        print("NOTE_HEADER_EDGE dark=\(dark) width=\(width) queued=\(queued) avatarX=\(avatarX) nameX=\(nameX) positions=\(positions)")
+                        print("NOTE_HEADER_EDGE provider=\(provider) path=\(path) dark=\(dark) width=\(width) queued=\(queued) long=\(handle.count > 10) avatarX=\(avatarX) nameX=\(nameX) positions=\(positions)")
                         XCTAssertGreaterThanOrEqual(nameX - avatarX - 30, 4, "header must reserve a visible avatar/text gap")
-                        XCTAssertTrue(self.shareEdge(positions), "header text, kind/time paragraph, wrapped body and action-row leading edge must hang together")
+                        XCTAssertTrue(self.shareEdge(positions), "header text, wrapped body and action-row leading edge must hang together")
+                        if handle.count > 10 {
+                            try self.captureOwned(layout, provider: provider, path: path,
+                                queued: queued, dark: dark, width: width,
+                                fullLabelPresent: text.string.contains(expectedProviderLabel),
+                                nameX: nameX, avatarX: avatarX, positions: positions,
+                                sealMatches: ChatHistoryViewport.nativeBodyMatches(sealed, text))
+                        }
+                        } } }
                     }
                 }
             }
