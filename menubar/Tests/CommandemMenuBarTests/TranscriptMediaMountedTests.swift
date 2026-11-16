@@ -98,10 +98,47 @@ final class TranscriptMediaMountedTests: XCTestCase {
         try body(defaults)
     }
 
-    private func finished(_ name: String) -> XCTestExpectation {
-        expectation(forNotification: TranscriptMedia.didFinishLoad, object: nil) { note in
-            ((note.object as? NSString).map { $0 as String } ?? "").hasSuffix("/" + name)
+    private func finished(_ file: URL, observed: ((String, Bool) -> Void)? = nil) -> XCTestExpectation {
+        let expectedPath = file.resolvingSymlinksInPath().path
+        return expectation(forNotification: TranscriptMedia.didFinishLoad, object: nil) { note in
+            let path = (note.object as? NSString).map { $0 as String } ?? ""
+            // Match the exact owned source identity, not a basename shared
+            // with a load left over from another fixture.
+            let accepted = URL(fileURLWithPath: path).resolvingSymlinksInPath().path == expectedPath
+            observed?(path, accepted)
+            return accepted
         }
+    }
+
+    /// A delayed load from a different owned fixture can have the same file
+    /// name. It must be observed but must not satisfy this fixture's arrival.
+    /// Posting both notifications is synchronous; no sleep establishes the
+    /// negative result and no actual media load or window is needed here.
+    func testLoadArrivalRejectsUnrelatedSameBasenameBeforeAcceptingExactPath() throws {
+        let expected = root.appendingPathComponent("docs/shot.png").resolvingSymlinksInPath()
+        let unrelated = base.appendingPathComponent("outside/shot.png").resolvingSymlinksInPath()
+        try MediaFixture.png(expected)
+        try MediaFixture.png(unrelated)
+        XCTAssertNotEqual(unrelated.path, expected.path)
+        XCTAssertEqual(unrelated.lastPathComponent, expected.lastPathComponent)
+        var observedPaths: [String] = []
+        var acceptedPaths: [String] = []
+        let arrival = finished(expected) { path, accepted in
+            observedPaths.append(path)
+            if accepted { acceptedPaths.append(path) }
+        }
+        // An erroneous early fulfillment should fail our explicit admission
+        // assertions, rather than create an over-fulfillment instrument error.
+        arrival.assertForOverFulfill = false
+
+        NotificationCenter.default.post(name: TranscriptMedia.didFinishLoad, object: unrelated.path as NSString)
+        XCTAssertEqual(observedPaths, [unrelated.path], "delivery witness: the actual notification predicate saw the unrelated path")
+        XCTAssertTrue(acceptedPaths.isEmpty, "an unrelated fixture with the same basename must not fulfill this arrival")
+
+        NotificationCenter.default.post(name: TranscriptMedia.didFinishLoad, object: expected.path as NSString)
+        XCTAssertEqual(observedPaths, [unrelated.path, expected.path], "the exact path must reach the same predicate after the rejected opposite")
+        XCTAssertEqual(acceptedPaths, [expected.path], "only this fixture's exact owned path may fulfill its arrival")
+        wait(for: [arrival], timeout: 1)
     }
 
     private func media(_ text: NSTextView) -> [TranscriptMedia.Attachment] {
@@ -121,7 +158,8 @@ final class TranscriptMediaMountedTests: XCTestCase {
                     }.environment(\.transcriptMediaRoot, mediaRoot).defaultAppStorage(defaults))
                 }),
                 ("AppKitTranscriptView", { mediaRoot in
-                    AnyView(AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System", newMarker: nil)
+                    AnyView(AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System", newMarker: nil,
+                                                followBottom: false, windowBase: messages.count)
                         .environment(\.transcriptMediaRoot, mediaRoot).defaultAppStorage(defaults))
                 }),
             ]
@@ -129,6 +167,11 @@ final class TranscriptMediaMountedTests: XCTestCase {
                 // Control first: with no media root the same mount renders the text.
                 let plain = Mount()
                 plain.show(renderer.view(nil))
+                if renderer.name == "AppKitTranscriptView" {
+                    XCTAssertTrue(pumpUntil { plain.textViews().contains {
+                        ($0.delegate as? AppKitTranscriptView.Coordinator)?.paintedMessages.count == messages.count
+                    } }, "INSTRUMENT_INVALID: AppKit must paint the explicitly admitted message window")
+                }
                 XCTAssertTrue(pumpUntil { plain.textViews().contains { $0.string.contains("[image: Shot]") } },
                               "\(renderer.name): control, no media root keeps the textual fallback")
                 XCTAssertTrue(plain.textViews().allSatisfy { media($0).isEmpty })
@@ -167,7 +210,7 @@ final class TranscriptMediaMountedTests: XCTestCase {
         try withPrivateDefaults { defaults in
             let mount = Mount()
             defer { mount.close() }
-            let arrivals = [finished("capture.png"), finished("shot.png")]
+            let arrivals = [finished(capture), finished(root.appendingPathComponent("docs/shot.png"))]
             mount.showReader(newest, mediaRoot: root.path, defaults: defaults)
             XCTAssertTrue(pumpUntil { mount.installs > 0 }, "INSTRUMENT_INVALID: the reader must install its document")
             let text = try XCTUnwrap(mount.textViews().first { $0.delegate is TranscriptDocView.Coordinator })
@@ -186,7 +229,7 @@ final class TranscriptMediaMountedTests: XCTestCase {
             // Page: older history is prepended.
             let installs = mount.installs
             let started = TranscriptMedia.loadsStarted
-            let last = finished("old.png")
+            let last = finished(root.appendingPathComponent("docs/old.png"))
             mount.showReader(older + newest, mediaRoot: root.path, defaults: defaults)
             XCTAssertTrue(pumpUntil { mount.installs > installs && (text.textStorage?.string.contains("What did it look like before?") ?? false) },
                           "the paged document is installed in the same reader")

@@ -413,18 +413,36 @@ enum TranscriptMedia {
         }
     }
 
+    // Read-only nil-by-default instrumentation for timeout publication tests.
+    // The callback is synchronous at the exact transition, never a sleep-based
+    // estimate of whether another task probably updated the counter.
+    enum BoundedLoadEventForTesting: Sendable { case willResume, workerAccounted, timeoutFinished }
+    nonisolated(unsafe) static var boundedLoadEventForTesting: (@Sendable (URL, BoundedLoadEventForTesting) -> Void)?
+    static func abandonedLoadCountForTesting(_ kind: Kind) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return abandoned[kind] ?? 0 // observation must not create a dictionary entry
+    }
+
     /// First of two finishers wins; the other learns that it lost.
     private final class Race: @unchecked Sendable {
         private let lock = NSLock()
         private var done: CheckedContinuation<Outcome, Never>?
-        init(_ done: CheckedContinuation<Outcome, Never>) { self.done = done }
-        func finish(_ outcome: Outcome) -> Bool {
+        private let willResume: () -> Void
+        init(_ done: CheckedContinuation<Outcome, Never>, willResume: @escaping () -> Void) {
+            self.done = done; self.willResume = willResume
+        }
+        func finish(_ outcome: Outcome, beforePublish: () -> Void = {}) -> Bool {
             lock.lock()
-            let waiting = done
+            guard let waiting = done else { lock.unlock(); return false }
+            // Account a timeout while this race is still exclusively ours.
+            // Neither a losing worker nor the resumed caller can observe a
+            // timeout win until its abandoned reservation has been published.
+            beforePublish()
             done = nil
             lock.unlock()
-            waiting?.resume(returning: outcome)
-            return waiting != nil
+            willResume()
+            waiting.resume(returning: outcome)
+            return true
         }
     }
 
@@ -438,9 +456,21 @@ enum TranscriptMedia {
         let stuck = abandoned[kind, default: 0]
         let loader = self.loader
         let limit = loadTimeLimit
+        let observe = boundedLoadEventForTesting
         lock.unlock()
         if stuck >= maximumAbandonedLoads { return .failed(.timedOut) }
         let work = Task.detached(priority: .utility) { () -> Outcome in
+            // Treat the reference's byte count as display/cache identity only.
+            // Re-stat the real file inside the timed worker before header/decode:
+            // tool references can have a stale or untrusted sizeBytes value.
+            guard let actualBytes = await offPool({ () -> Int? in
+                guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                      values.isRegularFile == true else { return nil }
+                return values.fileSize
+            }) else { return .failed(.undecodable) }
+            guard actualBytes <= (kind == .image ? maximumImageBytes : maximumVideoBytes) else {
+                return .failed(.tooLarge)
+            }
             switch kind {
             case .image:
                 if let pixels = await offPool({ loader.imagePixels(url) }),
@@ -452,18 +482,21 @@ enum TranscriptMedia {
             }
         }
         return await withCheckedContinuation { (done: CheckedContinuation<Outcome, Never>) in
-            let race = Race(done)
+            let race = Race(done, willResume: { observe?(url, .willResume) })
             Task.detached(priority: .utility) {
                 let outcome = await work.value
                 if !race.finish(outcome) {
                     lock.lock(); abandoned[kind, default: 1] -= 1; lock.unlock()
+                    observe?(url, .workerAccounted)
                 }
             }
             Task.detached(priority: .utility) {
                 try? await Task.sleep(nanoseconds: UInt64(max(0.01, limit) * 1_000_000_000))
-                if race.finish(.failed(.timedOut)) {
+                if race.finish(.failed(.timedOut), beforePublish: {
                     lock.lock(); abandoned[kind, default: 0] += 1; lock.unlock()
+                }) {
                     work.cancel()
+                    observe?(url, .timeoutFinished)
                 }
             }
         }
@@ -606,6 +639,17 @@ enum TranscriptMedia {
         let path = rowPath(src, base: base)
         let source = await Task.detached(priority: .utility) { resolve(path, root: root) }.value
         guard case .local(let file) = source, file.kind == .image else { return nil }
+        if let hit = TranscriptImage.cached(file.key) { return hit }
+        if knownFacts(file.key)?.failed == true { return nil }
+        return await withCheckedContinuation { waiting in
+            request(file, waiter: Waiter(done: { waiting.resume(returning: $0) }))
+        }
+    }
+
+    /// Explicit tool references may live outside the project. Preserve their
+    /// legacy cache key, but share the bounded image lane with Markdown images.
+    static func toolRowPicture(_ reference: ChatImageReference) async -> NSImage? {
+        let file = LocalFile(url: reference.localURL, size: reference.sizeBytes, mtime: 0, kind: .image)
         if let hit = TranscriptImage.cached(file.key) { return hit }
         if knownFacts(file.key)?.failed == true { return nil }
         return await withCheckedContinuation { waiting in

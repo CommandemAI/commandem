@@ -15,6 +15,7 @@ final class TranscriptMediaResolutionTests: XCTestCase {
         TranscriptMedia.resetForTesting()
         TranscriptMedia.holdsLoadsForTesting = true
         priorTTL = TranscriptMedia.resolutionTTL
+        try MediaFixtureProcessHandshake.requireIfRequested()
     }
 
     override func tearDown() {
@@ -48,6 +49,20 @@ final class TranscriptMediaResolutionTests: XCTestCase {
         XCTAssertFalse(TranscriptDoc.fragment(media, style: style) === TranscriptDoc.fragment(media, style: style))
         XCTAssertFalse(TranscriptMedia.mayHoldMedia("![Shot](docs/a.png)", style: MediaFixture.style(root: nil)),
                        "no media root: every message is cached as before")
+        // Tool images have no project media root but still must not enter the
+        // long-lived text-fragment cache. Markdown-only coverage misses this.
+        let imageURL = root.appendingPathComponent("docs/a.png")
+        let bytes = try imageURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        var tool = CommandemChat.ChatMessage(role: "tool", text: "")
+        tool.toolName = "Read"
+        tool.toolResult = "[image]"
+        tool.toolImages = [.init(id: "synthetic-fragment-tool-image", path: imageURL.path,
+                                 mediaType: "image/png", sizeBytes: bytes)]
+        let noRoot = MediaFixture.style(root: nil)
+        let toolFirst = TranscriptDoc.fragment(tool, style: noRoot)
+        let toolNext = TranscriptDoc.fragment(tool, style: noRoot)
+        XCTAssertEqual(MediaFixture.media(toolFirst).count, 1, "control: the actual tool attachment was built")
+        XCTAssertFalse(toolFirst === toolNext, "tool images bypass the text-fragment cache independently of the Markdown root")
         XCTAssertTrue(TranscriptMedia.isVideoTarget("a/b.M4V#t=1"))
         XCTAssertFalse(TranscriptMedia.isVideoTarget("a/b.mov.txt"))
     }
@@ -69,6 +84,9 @@ final class TranscriptMediaResolutionTests: XCTestCase {
         }
         XCTAssertGreaterThan(TranscriptMedia.resolutionsInBackground, inBackground,
                              "control: the later checks do happen, off the building thread")
+        // The assertion above remains RED. Do not add an unrelated second
+        // wait when a disabled-refresh mutation already proved the failure.
+        guard TranscriptMedia.resolutionsInBackground > inBackground else { return }
 
         // The file appears. A background check notices; the build after it shows the picture.
         let changed = expectation(forNotification: TranscriptMedia.didChangeResolution, object: nil)

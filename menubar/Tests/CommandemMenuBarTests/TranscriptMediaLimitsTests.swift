@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import XCTest
 @testable import CommandemMenuBar
 
@@ -33,6 +34,7 @@ final class TranscriptMediaLimitsTests: XCTestCase {
         TranscriptMedia.resetForTesting()
         priorLoader = TranscriptMedia.loader
         priorLimit = TranscriptMedia.loadTimeLimit
+        try MediaFixtureProcessHandshake.requireIfRequested()
     }
 
     override func tearDown() {
@@ -103,35 +105,42 @@ final class TranscriptMediaLimitsTests: XCTestCase {
         XCTAssertFalse(again.string.contains("—"))
     }
 
-    private func crc32(_ bytes: [UInt8]) -> UInt32 {
-        var c: UInt32 = 0xFFFF_FFFF
-        for byte in bytes {
-            c ^= UInt32(byte)
-            for _ in 0..<8 { c = (c & 1) != 0 ? (c >> 1) ^ 0xEDB8_8320 : c >> 1 }
+    /// Valid PNG, not a forged header. One-bit grayscale is only 7.5 MB of
+    /// source pixels at 10000 x 6000, and PNG compression keeps the file small.
+    /// ImageIO itself writes the complete stream; no malformed IDAT is used.
+    private func validHighPixelPNG(_ url: URL) throws {
+        let width = 10_000, height = 6_000
+        let bytesPerRow = (width + 7) / 8
+        let bits = Data(count: bytesPerRow * height)
+        let provider = try XCTUnwrap(CGDataProvider(data: bits as CFData))
+        let image = try XCTUnwrap(CGImage(width: width, height: height,
+            bitsPerComponent: 1, bitsPerPixel: 1, bytesPerRow: bytesPerRow,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(
+            url as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else {
+            XCTFail("valid high-pixel PNG fixture encoding failed")
+            throw CocoaError(.fileWriteUnknown)
         }
-        return ~c
-    }
-
-    /// A PNG that is only a header: it CLAIMS `width` x `height` and holds no pixels.
-    private func headerOnlyPNG(_ url: URL, width: UInt32, height: UInt32) throws {
-        func be(_ v: UInt32) -> [UInt8] { [UInt8(v >> 24), UInt8((v >> 16) & 0xFF), UInt8((v >> 8) & 0xFF), UInt8(v & 0xFF)] }
-        func chunk(_ type: String, _ data: [UInt8]) -> [UInt8] {
-            let body = Array(type.utf8) + data
-            return be(UInt32(data.count)) + body + be(crc32(body))
-        }
-        var bytes: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
-        bytes += chunk("IHDR", be(width) + be(height) + [8, 2, 0, 0, 0])
-        bytes += chunk("IDAT", [0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01])
-        bytes += chunk("IEND", [])
-        try Data(bytes).write(to: url)
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL,
+            [kCGImageSourceShouldCache: false] as CFDictionary))
+        XCTAssertEqual(CGImageSourceGetCount(source), 1)
+        let actual = try XCTUnwrap(TranscriptImage.pixelSize(of: url), "actual ImageIO header must be readable before testing a cap")
+        XCTAssertEqual(actual, NSSize(width: width, height: height))
+        XCTAssertGreaterThan(actual.width * actual.height, CGFloat(TranscriptMedia.maximumPixels))
+        let bytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        XCTAssertLessThan(try XCTUnwrap(bytes), TranscriptMedia.maximumImageBytes,
+                          "this fixture tests pixels, independently of the byte cap")
     }
 
     func testOversizedImagesAreRefusedBeforeAnyDecode() throws {
         let normal = try MediaFixture.png(root.appendingPathComponent("docs/normal.png"))
-        // 30000 x 30000 in the header: 900 megapixels.
+        // A complete valid 60-megapixel PNG, with only 7.5 MB of raw bits.
         let huge = root.appendingPathComponent("docs/huge.png")
-        try headerOnlyPNG(huge, width: 30000, height: 30000)
-        XCTAssertEqual(TranscriptImage.pixelSize(of: huge), NSSize(width: 30000, height: 30000),
+        try validHighPixelPNG(huge)
+        XCTAssertEqual(TranscriptImage.pixelSize(of: huge), NSSize(width: 10000, height: 6000),
                        "control: the header is readable, so the cap is what refuses it")
         // Over the byte cap (a sparse file: no disk is used).
         let heavy = try MediaFixture.png(root.appendingPathComponent("docs/heavy.png"))
@@ -164,4 +173,138 @@ final class TranscriptMediaLimitsTests: XCTestCase {
         XCTAssertEqual((again.attribute(.link, at: name.location, effectiveRange: nil) as? URL)?.lastPathComponent, "huge.png",
                        "the fallback is a labelled file link")
     }
+
+
+    private func localFile(_ src: String) throws -> TranscriptMedia.LocalFile {
+        guard case .local(let file) = TranscriptMedia.resolve(src, root: root.path) else {
+            XCTFail("bounded control file did not resolve: \(src)")
+            throw CocoaError(.fileNoSuchFile)
+        }
+        return file
+    }
+
+    /// The harmful cap-removal controls use bounded fake decoders. The actual
+    /// large PNG's header remains real, but no harmful arm decodes 60M pixels.
+    func testPixelAndByteCapsRefuseBeforeBoundedFakeDecode() async throws {
+        let normal = try MediaFixture.png(root.appendingPathComponent("docs/bounded-normal.png"), width: 8, height: 8)
+        let huge = root.appendingPathComponent("docs/bounded-huge.png")
+        try validHighPixelPNG(huge)
+        let heavy = try MediaFixture.png(root.appendingPathComponent("docs/bounded-heavy.png"), width: 8, height: 8)
+        let handle = try FileHandle(forWritingTo: heavy)
+        try handle.truncate(atOffset: UInt64(TranscriptMedia.maximumImageBytes) + 1024)
+        try handle.close()
+        let decoded = Counter()
+        var loader = TranscriptMedia.Loader.live
+        loader.image = { url in
+            decoded.note(url)
+            return .loaded(TranscriptMedia.Loaded(picture: NSImage(size: NSSize(width: 8, height: 8))))
+        }
+        TranscriptMedia.loader = loader
+        TranscriptMedia.loadTimeLimit = 1
+        for (url, oversized) in [(normal, false), (huge, true), (heavy, true)] {
+            let result = await TranscriptMedia.boundedLoad(try localFile("docs/" + url.lastPathComponent))
+            switch result {
+            case .loaded:
+                XCTAssertFalse(oversized, "oversized fixture reached the fake decoder: \(url.lastPathComponent)")
+            case .failed(let reason):
+                XCTAssertTrue(oversized, "healthy normal control was refused: \(reason)")
+                XCTAssertEqual(reason, .tooLarge)
+            }
+        }
+        XCTAssertEqual(decoded.seen.map(\.lastPathComponent), ["bounded-normal.png"],
+                       "the real pixel/byte preflight must refuse before even a bounded fake decoder")
+    }
+
+    /// A cancellation-ignoring decoder with its OWN independent five-second
+    /// bound. It suspends rather than spinning a cancelled Task.sleep loop.
+    private final class PendingDecoders: @unchecked Sendable {
+        private let lock = NSLock()
+        private var open = false
+        private var pending: [CheckedContinuation<Void, Never>] = []
+        private var enteredCount = 0
+        private var returnedCount = 0
+        private var safetyReleased = false
+        init() {
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 5) { [weak self] in
+                self?.release(safety: true)
+            }
+        }
+        func pause() async {
+            await withCheckedContinuation { continuation in
+                lock.lock()
+                enteredCount += 1
+                if open { lock.unlock(); continuation.resume() }
+                else { pending.append(continuation); lock.unlock() }
+            }
+            lock.lock(); returnedCount += 1; lock.unlock()
+        }
+        func release(safety: Bool = false) {
+            lock.lock()
+            guard !open else { lock.unlock(); return }
+            open = true; safetyReleased = safety
+            let waiting = pending; pending.removeAll()
+            lock.unlock()
+            for continuation in waiting { continuation.resume() }
+        }
+        var state: (entered: Int, returned: Int, safety: Bool) {
+            lock.lock(); defer { lock.unlock() }
+            return (enteredCount, returnedCount, safetyReleased)
+        }
+    }
+
+    func testAbandonedLoadCapRefusesNewDecoderThenRecoversAfterRelease() async throws {
+        let hold = PendingDecoders()
+        defer { hold.release() }
+        let videoCalls = Counter(), imageCalls = Counter()
+        for name in ["stuck-0.mp4", "stuck-1.mp4", "blocked.mp4", "recovery.mp4"] {
+            try Data("bounded fake video".utf8).write(to: root.appendingPathComponent("recordings/" + name))
+        }
+        let image = try MediaFixture.png(root.appendingPathComponent("docs/other-lane.png"), width: 8, height: 8)
+        var loader = TranscriptMedia.Loader.live
+        loader.video = { url in
+            videoCalls.note(url)
+            if url.lastPathComponent.hasPrefix("stuck-") {
+                await hold.pause()
+                return .failed(.undecodable)
+            }
+            return .loaded(TranscriptMedia.Loaded(picture: NSImage(size: NSSize(width: 8, height: 8)), duration: 1))
+        }
+        loader.image = { url in
+            imageCalls.note(url)
+            return .loaded(TranscriptMedia.Loaded(picture: NSImage(size: NSSize(width: 8, height: 8))))
+        }
+        TranscriptMedia.loader = loader
+        TranscriptMedia.loadTimeLimit = 0.2
+        XCTAssertEqual(TranscriptMedia.maximumAbandonedLoads, 2, "two real stuck workers deliver the exact cap")
+        for i in 0..<2 {
+            let outcome = await TranscriptMedia.boundedLoad(try localFile("recordings/stuck-\(i).mp4"))
+            guard case .failed(let reason) = outcome else { XCTFail("stuck decoder did not time out"); return }
+            XCTAssertEqual(reason, .timedOut)
+            // Timeout resumes its caller just before accounting the abandoned
+            // worker. Let that existing asynchronous accounting finish before
+            // judging the admission boundary (no new production test seam).
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertEqual(hold.state.entered, 2, "both control workers actually entered the cancellation-ignoring decoder")
+        XCTAssertEqual(hold.state.returned, 0)
+        let blocked = await TranscriptMedia.boundedLoad(try localFile("recordings/blocked.mp4"))
+        if case .failed(let reason) = blocked { XCTAssertEqual(reason, .timedOut) }
+        else { XCTFail("abandoned cap admitted another decoder") }
+        XCTAssertEqual(videoCalls.seen.map(\.lastPathComponent), ["stuck-0.mp4", "stuck-1.mp4"], "cap refusal must not invoke a third decoder")
+        let otherLane = await TranscriptMedia.boundedLoad(try localFile("docs/" + image.lastPathComponent))
+        if case .loaded = otherLane {} else { XCTFail("a capped video lane must not block a healthy image") }
+        XCTAssertEqual(imageCalls.seen.count, 1)
+        hold.release()
+        var recovered = false
+        for _ in 0..<30 {
+            let outcome = await TranscriptMedia.boundedLoad(try localFile("recordings/recovery.mp4"))
+            if case .loaded = outcome { recovered = true; break }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(recovered, "returning abandoned workers must release lane admission")
+        for _ in 0..<30 where hold.state.returned != 2 { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(hold.state.returned, 2, "both bounded fake workers must return before fixture teardown")
+        XCTAssertFalse(hold.state.safety, "recovery must follow this test's manual release, not the safety deadline")
+    }
+
 }
