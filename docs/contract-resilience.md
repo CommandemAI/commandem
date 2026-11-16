@@ -75,6 +75,23 @@ Older producers omit the new field. Missing or unfamiliar coverage means
 unknown, with no fallback to the legacy status. Consumers retain known positive
 `lanes_at_limit` records with an incomplete-coverage qualifier. An empty list
 with unknown coverage does not establish that no chat is on a limited account.
+## Announce archive: note records are archived, never deleted
+
+Before a record leaves a live announce store it is appended to
+`<support>/announce-archive/` (directory 0700, files 0600): one JSON object per
+line, one file per UTC day and kind (`staged-YYYY-MM-DD.jsonl`,
+`receipts-YYYY-MM-DD.jsonl`). A line is `{archived_at, reason, kind, record}`
+where `record` is the store's own bytes and `reason` is `routed`, `expired`,
+`pruned` or `rotated`. The staged store holds note text, so staged archives do
+too (0600); the receipt store is content-free, so receipt archives are.
+If the append fails the record stays live (a cap may be exceeded) and an error
+naming kind and id is returned. Code never removes archive lines; a corrupt line
+is skipped and counted on read, never rewritten. Hot paths never read the
+archive. `announce --history --archived` (additive `archived` and
+`archived_skipped` JSON keys, content-free) lists it. The app-side delivery
+trace store (cap 500) and the app's receipt and named-history pruning are
+Swift writers and are not covered by the Go archive yet.
+
 ## Per-input announce observations
 
 `announce --history --json` retains the existing schema_version, receipts,

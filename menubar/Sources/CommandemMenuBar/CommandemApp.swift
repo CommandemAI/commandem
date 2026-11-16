@@ -1553,6 +1553,7 @@ struct MenuContent: View {
                       systemImage: "arrow.clockwise.circle")
             }
         }
+        UpdaterMenuItem()  // packaged builds only; see UpdaterController
         // Always-available changelog (opt-in reading; the update banner links
         // it too, but release notes shouldn't vanish between updates).
         Button {
@@ -2207,6 +2208,8 @@ struct CommandemCommands: Commands {
         // Close the current chat/file tab in its focused pane, else the
         // window. The local key monitor uses the same current-window action.
         // App menu: opens the sidebar footer's menu from the keyboard.
+        // Packaged builds only: renders nothing without the Sparkle keys.
+        CommandGroup(after: .appInfo) { UpdaterMenuItem() }
         CommandGroup(after: .appSettings) {
             Button("Accounts and Usage") { run("profileMenu") }
                 .keyboardShortcut("u", modifiers: [.control, .command])

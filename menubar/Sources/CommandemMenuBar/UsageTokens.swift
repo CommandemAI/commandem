@@ -620,7 +620,7 @@ enum UsageTiles {
         return [
             UsageTile(label: "All-agents tokens", value: tokens, note: "Input, cache and output" + basis + "."),
             UsageTile(label: "Cache share", value: cache, note: "Share of all tokens read from the prompt cache."),
-            UsageTile(label: "Runs", value: runsValue, note: runsNote),
+            UsageTile(label: "Agent runs", value: runsValue, note: runsNote),
             UsageTile(label: "Claude list-price estimate", value: cost, note: costNote),
         ]
     }

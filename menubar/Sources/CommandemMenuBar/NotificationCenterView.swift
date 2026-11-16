@@ -702,7 +702,7 @@ struct NotificationCenterView: View {
                 .foregroundStyle(StatusPalette.good)
             Text("No new notifications")
                 .foregroundStyle(.secondary)
-            Text("Cleared work remains available in Approvals, Runs, Monitor, and its owning workspace.")
+            Text("Cleared work remains available in Approvals, Run signals, All signals, and its owning workspace.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)

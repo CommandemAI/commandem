@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Generate appcast.xml for a directory of packaged, notarised archives with
+# Sparkle's `generate_appcast`.
+#
+#   scripts/make-appcast.sh [--dry-run] [--archives DIR] [--tool PATH]
+#                           [--download-url-prefix URL]
+#
+# generate_appcast signs each archive with the EdDSA PRIVATE key that Sparkle's
+# generate_keys stored in the owner's login Keychain (account "ed25519"). This
+# script never reads, prints or passes that key: it does not use --ed-key-file
+# or -s, and it has no flag that could carry one. It writes appcast.xml into
+# the archives directory and uploads nothing. Publishing the archives and the
+# appcast to the owner's site is a separate, owner-approved action.
+#
+# Download URL prefix: --download-url-prefix, else the directory part of
+# COMMANDEM_APPCAST_URL (archives hosted beside the feed). No default URL.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DRY=0
+ARCHIVES="${ROOT}/menubar/.build/appcast"
+TOOL="${COMMANDEM_GENERATE_APPCAST:-${ROOT}/menubar/.build/artifacts/sparkle/Sparkle/bin/generate_appcast}"
+PREFIX=""
+
+die() { echo "make-appcast: $*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --archives) ARCHIVES="${2:?--archives needs a directory}"; shift ;;
+    --tool) TOOL="${2:?--tool needs a path}"; shift ;;
+    --download-url-prefix) PREFIX="${2:?--download-url-prefix needs a URL}"; shift ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) die "unknown argument: $1" ;;
+  esac
+  shift
+done
+
+if [ -z "${PREFIX}" ]; then
+  FEED="${COMMANDEM_APPCAST_URL:-}"
+  [ -n "${FEED}" ] || die "set COMMANDEM_APPCAST_URL or pass --download-url-prefix (where the archives will be hosted)."
+  PREFIX="${FEED%/*}/"
+fi
+case "${PREFIX}" in https://?*) ;; *) die "download URL prefix must be an https URL." ;; esac
+case "${PREFIX}" in */) ;; *) PREFIX="${PREFIX}/" ;; esac
+
+[ -d "${ARCHIVES}" ] || [ "${DRY}" = 1 ] || die "archives directory not found: ${ARCHIVES}"
+if [ "${DRY}" = 0 ]; then
+  [ -x "${TOOL}" ] || die "generate_appcast not found at ${TOOL}; run 'swift package resolve' in menubar/ or pass --tool."
+  ls "${ARCHIVES}"/Commandem-*-macos-universal.zip >/dev/null 2>&1 || die "no Commandem-*-macos-universal.zip in ${ARCHIVES}."
+fi
+
+echo "make-appcast: signs with the EdDSA key in your login Keychain (never read or printed here); uploads nothing."
+printf '+'
+printf ' %q' "${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" "${ARCHIVES}"
+printf '\n'
+if [ "${DRY}" = 1 ]; then echo "make-appcast: DRY RUN, nothing executed"; exit 0; fi
+"${TOOL}" --download-url-prefix "${PREFIX}" -o "${ARCHIVES}/appcast.xml" "${ARCHIVES}"
+echo "make-appcast: wrote ${ARCHIVES}/appcast.xml (review it, then upload as a separate owner-approved step)"

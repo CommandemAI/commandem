@@ -64,6 +64,7 @@ Available Commands:
 
 Flags:
       --all                      Announce to every registered project (in the active workspace).
+      --archived                 With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.
       --as-owner                 Mark the note as sent by you, the owner (header "[operator from the owner]"). Refused from an agent, plugin or chat-tab context. A person at a terminal is marked automatically.
       --draft                    Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.
       --dry-run                  List the target projects; stage nothing.
