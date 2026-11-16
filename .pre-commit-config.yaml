@@ -111,6 +111,16 @@ repos:
         language: system
         pass_filenames: false
         files: ^menubar/GestureSupport/
+      # Licence guard (2026-11-16): CodeEditLanguages and CodeEditSymbols have no
+      # licence and must not be built into or shipped in the app. Greps menubar/
+      # (manifest, resolved pins, vendor, sources, tests, build.sh). The packaged
+      # .app is checked by `make licence-guard-app`.
+      - id: licence-guard
+        name: unlicensed editor packages absent (menubar)
+        entry: python3 -I scripts/check_no_codeedit_languages.py source .
+        language: system
+        pass_filenames: false
+        files: ^menubar/
       # Owner decision 2026-10-15, "Focused tests at commit, full suite at
       # the merge batch": the full `swift test` (~3,300 tests, 10-20 min
       # under load) no longer runs here -- it moved to the merge batch

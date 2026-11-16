@@ -10,13 +10,13 @@ An Xcode-inspired code editor view written in Swift powered by tree-sitter for [
 
 ![banner](preview)
 
-This package includes both `AppKit` and `SwiftUI` components. It also relies on the [`CodeEditLanguages`](https://github.com/CodeEditApp/CodeEditLanguages) for optional syntax highlighting using tree-sitter. 
+This package includes both `AppKit` and `SwiftUI` components. In Commandem it uses the local `CommandemLanguages` module for optional syntax highlighting using tree-sitter.
 
 > **CodeEditSourceEditor is currently in development and it is not ready for production use.** <br> Please check back later for updates on this project. Contributors are welcome as we build out the features mentioned above!
 
 ## Currently Supported Languages
 
-See this issue [CodeEditLanguages#10](https://github.com/CodeEditApp/CodeEditLanguages/issues/10) on `CodeEditLanguages` for more information on supported languages.
+See `menubar/LanguageSupport` for the languages Commandem ships (JSON, TOML and Markdown; everything else is plain text).
 
 ## Dependencies
 

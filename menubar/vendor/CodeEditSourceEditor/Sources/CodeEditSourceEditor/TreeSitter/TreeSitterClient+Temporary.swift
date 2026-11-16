@@ -7,7 +7,7 @@
 
 import AppKit
 import SwiftTreeSitter
-import CodeEditLanguages
+import CommandemLanguages
 
 extension TreeSitterClient {
     static func quickHighlight(
