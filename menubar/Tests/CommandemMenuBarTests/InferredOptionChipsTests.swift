@@ -55,6 +55,13 @@ final class InferredOptionChipsTests: XCTestCase {
         .init(name: "rule-colon-with-cue", text: "Choose the log level to ship:\n\n- info\n- warn\n- error", want: true),
         .init(name: "rule-code-short-item", text: "Which message appeared in the terminal?\n\n- `Linked 14 targets`\n- `error: unresolved symbol foo`\n- `warning: stale index`", want: true),
         .init(name: "rule-intent-then-question", text: "Here are the two designs I sketched. Which do you want built?\n\n- The queue\n- The scheduler", want: true),
+        // Ruling 2026-11-17 additions.
+        .init(name: "r2-imperative-beats-intent-1", text: "The two parsers disagree on trailing commas. Pick one and I'll carry on:\n\n- Accept trailing commas\n- Reject trailing commas", want: true),
+        .init(name: "r2-imperative-beats-intent-2", text: "Choose one and I'll start the migration:\n\n1. Online, with a short lock\n2. Offline, in the maintenance window", want: true),
+        .init(name: "r2-select-cue-1", text: "Both layouts render. Select one of these:\n\n- Compact\n- Spacious", want: true),
+        .init(name: "r2-select-cue-2", text: "Select the screen you ended up on:\n\n- Settings\n- The inbox\n- A blank sheet", want: true),
+        .init(name: "r2-whole-code-item", text: "Which flags did you pass?\n\n- `--force-with-lease --no-verify --quiet`\n- `--dry-run`", want: true),
+        .init(name: "r2-error-strings", text: "Tell me which message you see:\n\n- `Connection refused: localhost:5432`\n- `FATAL: role \"app\" does not exist`", want: true),
     ]
 
     // MARK: negatives
@@ -103,7 +110,10 @@ final class InferredOptionChipsTests: XCTestCase {
         .init(name: "rule-intent-ill", text: "You can choose later. For now I'm going to:\n\n- Draft the notes\n- Tag the build", want: false),
         .init(name: "rule-intent-i-changed", text: "Pick the diff view you like to inspect it. I changed three things:\n\n- The header\n- The footer\n- The margins", want: false),
         .init(name: "rule-cue-two-paragraphs-up", text: "Let me know which you prefer.\n\nThe notes below are only the current state of the branch.\n\n- Parser merged\n- Writer pending", want: false),
-        .init(name: "rule-code-long-item", text: "Which one did you run?\n\n- `go test -p 4 ./internal/store ./internal/chatarchive ./cmd/commandem`\n- `make ci-local`", want: false),
+        .init(name: "rule-code-long-item", text: "Which one did you run?\n\n- `go test -p 4 ./internal/store ./internal/chatarchive ./cmd/commandem ./internal/brief ./internal/policy`\n- `make ci-local`", want: false),
+        .init(name: "r2-summary-beats-earlier-cue", text: "Tell me if I missed anything. The summary of this work:\n\n- Moved the loader\n- Split the tests", want: false),
+        .init(name: "r2-intent-beats-earlier-cue", text: "You can pick the colours later. I'll now do the following:\n\n- Wire the setting\n- Add the test", want: false),
+        .init(name: "r2-findings-after-cue", text: "Please choose how to proceed once you read this. Findings so far:\n\n- The cache is cold\n- The index is stale", want: false),
     ]
 
     // MARK: scoring
@@ -146,6 +156,14 @@ final class InferredOptionChipsTests: XCTestCase {
             return lines.last.flatMap(InferredOptionChips.itemText) != nil
         }
         XCTAssertLessThan(naive.precision, 0.95)
+    }
+
+    /// Each case added for a ruling must be right on its own; the floors alone
+    /// could hide a rule that regresses a single case.
+    func testEveryRulingCaseIsClassifiedCorrectly() {
+        for c in Self.corpus where c.name.hasPrefix("rule-") || c.name.hasPrefix("r2-") {
+            XCTAssertEqual(InferredOptionChips.infer(c.text, role: "assistant") != nil, c.want, c.name)
+        }
     }
 
     func testOnlyAssistantAndFenceWins() {
