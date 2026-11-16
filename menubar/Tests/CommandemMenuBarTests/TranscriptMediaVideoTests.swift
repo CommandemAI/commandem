@@ -89,12 +89,18 @@ final class TranscriptMediaVideoTests: XCTestCase {
         XCTAssertEqual(TranscriptMedia.loadsStarted, started + 1)
     }
 
-    func testOutsideProjectSymlinkEscapeAndRemoteVideosAreNotPosters() throws {
+    /// A remote or out-of-project video is never handed to a decoder. The
+    /// assertion is on the decoder seam: AVURLAsset does not go through
+    /// URLProtocol, so the request recorder the first version of this test
+    /// used could not see the one regression that matters (a remote URL given
+    /// to AVURLAsset) and its "nothing is fetched" line could not fail.
+    func testOutsideProjectSymlinkEscapeAndRemoteVideosNeverReachADecoder() throws {
         let secret = try clip(outside.appendingPathComponent("secret.mp4"))
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("leak.mp4"), withDestinationURL: secret)
-        URLProtocol.registerClass(MediaRequestRecorder.self)
-        defer { URLProtocol.unregisterClass(MediaRequestRecorder.self) }
-        MediaRequestRecorder.seen = []
+        let log = MediaLoadLog()
+        let prior = TranscriptMedia.loader
+        TranscriptMedia.loader = log.recordingLoader()
+        defer { TranscriptMedia.loader = prior }
         let style = MediaFixture.style(root: root)
         let started = TranscriptMedia.loadsStarted
         for src in [secret.path, "../outside/secret.mp4", "leak.mp4", "https://videos.invalid/clip.mp4"] {
@@ -108,9 +114,16 @@ final class TranscriptMediaVideoTests: XCTestCase {
         XCTAssertEqual(link(in: remote, at: "clip")?.absoluteString, "https://videos.invalid/clip.mp4",
                        "a remote video stays a plain link")
         TranscriptMedia.holdsLoadsForTesting = false
-        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        XCTAssertEqual(TranscriptMedia.loadsStarted, started, "no file outside the project is opened")
-        XCTAssertTrue(MediaRequestRecorder.seen.isEmpty, "nothing is fetched")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        XCTAssertEqual(TranscriptMedia.loadsStarted, started, "no load is started for any of them")
+        XCTAssertTrue(log.seen.isEmpty, "no decoder was handed a remote or out-of-project video: \(log.seen)")
+
+        // Control: the same log does see an in-project clip reach the decoder.
+        TranscriptMedia.holdsLoadsForTesting = true
+        let ok = try clip(root.appendingPathComponent("recordings/ok.mp4"), seconds: 1)
+        XCTAssertEqual(MediaFixture.media(MediaFixture.document("[ok.mp4](recordings/ok.mp4)\n", style: style)).count, 1)
+        load(ok)
+        XCTAssertEqual(log.seen.map(\.lastPathComponent), ["ok.mp4"], "the log must see a real load or this test proves nothing")
     }
 
     func testPlaceholderAndPosterHeightsAreEqual() throws {
@@ -128,6 +141,13 @@ final class TranscriptMediaVideoTests: XCTestCase {
         XCTAssertEqual(poster.bounds.size, TranscriptMedia.reservedBox, "the reserved box is not resized")
         XCTAssertEqual(MediaFixture.height(doc), before, "placeholder and final heights are equal")
         XCTAssertEqual(doc.string, text)
+        // The build after the load knows the poster is portrait. It keeps the
+        // box it reserved, so nothing below the poster moves then either.
+        let again = MediaFixture.document("Before.\n\n[tall.mov](recordings/tall.mov)\n\nAfter.\n", style: style)
+        let later = try XCTUnwrap(MediaFixture.media(again).first)
+        XCTAssertTrue(later.settled)
+        XCTAssertEqual(later.bounds.size, TranscriptMedia.reservedBox, "the first box is kept")
+        XCTAssertEqual(MediaFixture.height(again), before, "no layout shift on the rebuild after the load")
     }
 
     func testUndecodableVideoFallsBackToALabelledFileLink() throws {

@@ -19,14 +19,24 @@ import ImageIO
 // attachment's image; the document gains one caption paragraph per picture and
 // no new attribute kind.
 //
-// KNOWN, NOT CHANGED HERE: `thumbnail(_:)` decodes on the caller's thread, and
-// `append` calls it from the document build, so the first build that shows a
-// tool image decodes it (bounded to a 512px thumbnail, then cached) on the
-// build path. Local Markdown media (TranscriptMedia) does not use that path:
-// it reserves the box and decodes on a background task.
+// The document build decodes nothing. `append` reserves each picture's box
+// from the file header (one bounded header read the first time a picture is
+// seen, remembered afterwards) and the decode runs on TranscriptMedia's image
+// lane, exactly as for local Markdown images. `thumbnail(_:)` still decodes on
+// the caller's thread; its one caller is the live tail, on a background task.
+// (Until 2026-11-13 the build decoded every tool image it had not cached.)
+//
+// Cache: least-recently-used within a byte budget, shared by tool images,
+// Markdown images and video posters. A picture that an attachment or a row
+// still shows is also found through a weak table, so rebuilding a transcript
+// with more pictures than the budget holds neither re-decodes nor re-requests
+// what is on screen. (It was 16 entries first-in-first-out: past 16 pictures
+// every rebuild evicted, re-decoded and re-requested.)
 enum TranscriptImage {
     static let maxPixelSize = 512
-    static let cacheLimit = 16 // 16 MiB for 512 x 512 RGBA8 thumbnails
+    /// Sixteen worst-case 512 x 512 RGBA8 thumbnails, counted in bytes so that
+    /// ordinary, smaller thumbnails are kept in greater number.
+    static let cacheByteBudget = 16 << 20
     struct Key: Hashable {
         let path: String
         let size: Int
@@ -36,11 +46,25 @@ enum TranscriptImage {
     }
     private static let lock = NSLock()
     private static var cache: [Key: NSImage] = [:]
+    /// Least recently used first.
     private static var order: [Key] = []
+    private static var costs: [Key: Int] = [:]
+    private static var total = 0
+    private final class Shown {
+        weak var image: NSImage?
+        init(_ image: NSImage) { self.image = image }
+    }
+    /// Every picture handed out that something still retains (an attachment
+    /// in a mounted document, a live row). Weak: it keeps nothing alive.
+    private static var shown: [Key: Shown] = [:]
+    /// Test instrument: thumbnails decoded so far.
+    nonisolated(unsafe) private(set) static var decodes = 0
+    private static let decodeLock = NSLock()
 
-    /// One bounded thumbnail of the file at `url`. No cache and no lock, so it
-    /// is safe on any thread.
+    /// One bounded thumbnail of the file at `url`. No cache and no lock held
+    /// while decoding, so it is safe on any thread.
     static func decode(_ url: URL) -> NSImage? {
+        lock.lock(); decodes += 1; lock.unlock()
         guard let source = CGImageSourceCreateWithURL(url as CFURL,
                 [kCGImageSourceShouldCache: false] as CFDictionary),
               let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -52,32 +76,90 @@ enum TranscriptImage {
         return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 
-    /// A cache read only: never decodes.
+    /// The picture's pixel size from the file's header (orientation applied).
+    /// Reads the header only; nothing is decoded.
+    static func pixelSize(of url: URL) -> NSSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,
+              let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue,
+              width > 0, height > 0 else { return nil }
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        return orientation >= 5 ? NSSize(width: height, height: width) : NSSize(width: width, height: height)
+    }
+
+    /// RGBA8 bytes of a thumbnail (its size is its pixel size).
+    static func cost(_ image: NSImage) -> Int {
+        max(1, Int(image.size.width.rounded(.up)) * Int(image.size.height.rounded(.up)) * 4)
+    }
+
+    /// Caller holds `lock`. Most recently used last; evicts from the front
+    /// until the budget holds (the newest entry always stays).
+    private static func insert(_ image: NSImage, for key: Key) {
+        if cache[key] != nil {
+            total -= costs[key] ?? 0
+            order.removeAll { $0 == key }
+        }
+        let cost = Self.cost(image)
+        cache[key] = image
+        costs[key] = cost
+        total += cost
+        order.append(key)
+        shown[key] = Shown(image)
+        while total > cacheByteBudget, order.count > 1 {
+            let old = order.removeFirst()
+            cache.removeValue(forKey: old)
+            total -= costs.removeValue(forKey: old) ?? 0
+        }
+        if shown.count > 1024 { shown = shown.filter { $0.value.image != nil } }
+    }
+
+    /// A cache read only: never decodes. A hit becomes the most recently used.
     static func cached(_ key: Key) -> NSImage? {
         lock.lock()
         defer { lock.unlock() }
-        return cache[key]
+        if let hit = cache[key] {
+            if order.last != key, let index = order.firstIndex(of: key) {
+                order.remove(at: index)
+                order.append(key)
+            }
+            return hit
+        }
+        // Evicted, but still on screen somewhere: no decode, no new request.
+        if let alive = shown[key]?.image {
+            insert(alive, for: key)
+            return alive
+        }
+        return nil
     }
 
-    /// Shares the one bounded cache (and its memory limit) with tool images.
+    /// Shares the one bounded cache (and its memory budget) with tool images.
     static func store(_ image: NSImage, for key: Key) {
         lock.lock()
         defer { lock.unlock() }
-        if cache[key] == nil { order.append(key) }
-        cache[key] = image
-        if order.count > cacheLimit { cache.removeValue(forKey: order.removeFirst()) }
+        insert(image, for: key)
     }
 
-    static func thumbnail(_ reference: ChatImageReference) -> NSImage? {
-        // Serialize misses too: document and live-tail requests share one decode.
+    /// Bytes the strong cache holds now (test instrument).
+    static var cachedBytes: Int { lock.lock(); defer { lock.unlock() }; return total }
+
+    static func resetCacheForTesting() {
         lock.lock()
-        defer { lock.unlock() }
+        cache.removeAll(); order.removeAll(); costs.removeAll(); shown.removeAll(); total = 0
+        lock.unlock()
+    }
+
+    /// Decodes on the CALLER's thread on a miss: for background callers only
+    /// (the live tail). The document build uses `append`, which never decodes.
+    static func thumbnail(_ reference: ChatImageReference) -> NSImage? {
         let key = Key(path: reference.path, size: reference.sizeBytes)
-        if let hit = cache[key] { return hit }
+        if let hit = cached(key) { return hit }
+        // Serialize misses: two rows asking for one file share one decode.
+        decodeLock.lock()
+        defer { decodeLock.unlock() }
+        if let hit = cached(key) { return hit }
         guard let image = decode(reference.localURL) else { return nil }
-        cache[key] = image
-        order.append(key)
-        if order.count > cacheLimit { cache.removeValue(forKey: order.removeFirst()) }
+        store(image, for: key)
         return image
     }
 
@@ -117,8 +199,8 @@ enum TranscriptImage {
         case none
         /// A play glyph, and the duration once it is known.
         case play(duration: String?)
-        /// The file could not be decoded.
-        case unavailable
+        /// No picture: the one-line reason (undecodable, timed out, too large).
+        case unavailable(String)
     }
 
     /// `picture` inside `box`, clipped to the look's rounded rectangle with a
@@ -148,8 +230,8 @@ enum TranscriptImage {
             switch overlay {
             case .none:
                 break
-            case .unavailable:
-                let text = NSAttributedString(string: "No preview", attributes: [
+            case .unavailable(let reason):
+                let text = NSAttributedString(string: reason, attributes: [
                     .font: frame.captionFont, .foregroundColor: frame.captionColor,
                 ])
                 let size = text.size()
@@ -228,23 +310,17 @@ enum TranscriptImage {
     /// Between a picture and its own caption.
     static let captionGap: CGFloat = 2
 
+    /// Tool result images in the document: a reserved box per picture, the
+    /// decode off the build (TranscriptMedia.toolPicture).
     static func append(_ references: [ChatImageReference], to text: NSMutableAttributedString,
                        style: TranscriptDoc.Style? = nil) {
         let look = Frame(style: style)
         for reference in references.prefix(4) {
-            guard let image = thumbnail(reference) else {
+            guard let picture = TranscriptMedia.toolPicture(reference, look: look) else {
                 text.append(NSAttributedString(string: "[image] Image unavailable\n"))
                 continue
             }
-            let attachment = Attachment(url: reference.localURL)
-            let scale = min(1, min(320 / image.size.width, 200 / image.size.height))
-            let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
-            attachment.image = framed(image, box: size, frame: look)
-            attachment.bounds = NSRect(origin: .zero, size: size)
-            text.append(block(attachment,
-                              caption: caption(name: reference.localURL.lastPathComponent,
-                                               bytes: reference.sizeBytes, frame: look),
-                              frame: look))
+            text.append(picture)
         }
     }
 
