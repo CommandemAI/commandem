@@ -597,7 +597,7 @@ final class ProjectGroupChipBarView: NSStackView {
                                           keyEquivalent: "")
             right.target = self
             right.representedObject = group.title
-            let groupItem = menu.addItem(withTitle: group.title, action: nil, keyEquivalent: "")
+            let groupItem = menu.addItem(withTitle: group.label, action: nil, keyEquivalent: "")
             menu.setSubmenu(groupMenu, for: groupItem)
         }
 
@@ -685,12 +685,12 @@ final class ProjectGroupChipView: NSView, NSDraggingSource {
     static func title(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab,
                       roadmapSub: RoadmapTab, newsUnread: Int) -> String {
         if group.section != nil {
-            return ProjectNewsBadge.chipLabel(group.title, count: newsUnread, isNews: false)
+            return ProjectNewsBadge.chipLabel(group.label, count: newsUnread, isNews: false)
         }
         if group.tabs.count > 1, group.isActive(activeTab, roadmapSub: roadmapSub) {
             return activeTab.displayName
         }
-        return group.title
+        return group.label
     }
 
     init(group: ProjectTabBar.Group, activeTab: ProjectDetailView.Tab, iconsOnly: Bool,

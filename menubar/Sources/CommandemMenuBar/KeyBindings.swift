@@ -255,7 +255,7 @@ struct KBCommandAction: Identifiable, Equatable {
     /// both begin on the Roadmap tab. Ids are `section<Title>`.
     static let sections: [KBCommandAction] = ProjectTabBar.groups.compactMap { group in
         guard let section = group.section else { return nil }
-        return KBCommandAction("section\(section.title)", "Open \(section.title): this project",
+        return KBCommandAction("section\(section.key)", "Open \(section.title): this project",
                                "section:\(ProjectSectionMemory.sectionKey(section))")
     }
 
@@ -305,7 +305,7 @@ enum ToolbarShortcuts {
     /// saved layout (what the bar shows, in its order).
     static func helpSummary(hiddenRaw: String, orderRaw: String) -> String {
         TabLayoutPrefs.visibleGroups(ProjectTabBar.groups, hiddenRaw: hiddenRaw, orderRaw: orderRaw)
-            .prefix(maxGroupDigit).enumerated().map { "\($1.title) ⌘\($0 + 1)" }.joined(separator: ", ")
+            .prefix(maxGroupDigit).enumerated().map { "\($1.label) ⌘\($0 + 1)" }.joined(separator: ", ")
     }
 
     static var helpSummary: String {
