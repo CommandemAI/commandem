@@ -23,6 +23,7 @@ final class AntigravityCatalogByAccountReceiverTests: XCTestCase {
         #!/bin/sh
         case "$*" in
           "clis --catalog --json") printf '%s\\n' '\(decl)' ;;
+          "account --agent antigravity --json list") printf '%s\\n' '{"accounts":[{"name":"default","managed":false},{"name":"agy-paid","managed":true}]}' ;;
           *"--account agy-paid"*) printf '%s\\n' '\(wire(["agy-a", "agy-b", "agy-c"]))' ;;
           *) printf '%s\\n' '\(wire(["agy-a", "agy-b"]))' ;;
         esac
@@ -30,7 +31,12 @@ final class AntigravityCatalogByAccountReceiverTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path.path)
         shim = path.path
     }
-    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+    override func tearDown() {
+        // The catalogue is a process-wide singleton: leave nothing for the next test.
+        ChatProviderModels.markAntigravityCatalogUnavailable()
+        AntigravityCatalogState.shared.forget(account: "agy-paid")
+        try? FileManager.default.removeItem(at: root)
+    }
 
     private func models(_ account: String) -> [String] {
         ChatProviderModels.baseModels(for: "antigravity", account: account)
@@ -71,6 +77,7 @@ final class AntigravityCatalogByAccountReceiverTests: XCTestCase {
             AntigravityCatalogState.shared.forget(account: "agy-paid")
         }
         await ChatProviderModels.refreshCatalogue(agent: "antigravity", account: "default", commandemPath: shim, force: true)
+        let loaded = await AgentAccountProfiles.refreshVerified("antigravity", commandemPath: shim); XCTAssertTrue(loaded)
         let controller = AgentSetupController(
             identity: .init(provider: "antigravity", profile: "agy-paid", commandemPath: shim,
                             scopeKey: "recv", generation: 1, ownerID: "recv"),

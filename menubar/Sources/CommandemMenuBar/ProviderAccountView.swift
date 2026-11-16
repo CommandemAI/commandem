@@ -540,7 +540,7 @@ struct ProviderAccountView: View {
             return
         }
         if provider == "antigravity" {
-            guard ChatProviderModels.acceptAntigravityCatalog(Data(result.output.utf8), ticket: catalogTicket, account: requestedAccount) else {
+            guard let catalogTicket, ChatProviderModels.acceptAntigravityCatalog(Data(result.output.utf8), ticket: catalogTicket, account: requestedAccount) else {
                 status = "Antigravity returned an invalid catalog response. Account status is unconfirmed."
                 return
             }

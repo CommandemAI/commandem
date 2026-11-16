@@ -112,10 +112,14 @@ final class AntigravityCatalogState: ObservableObject {
         currentTicket[account] = nil
     }
 
+#if DEBUG
+    /// Synchronous fixture injection only. Production responses require a
+    /// ticket captured before launching their account-bound subprocess.
     @discardableResult
     func accept(_ data: Data, account: String = "default") -> Bool {
         accept(data, ticket: beginObservation(account: account), account: account)
     }
+#endif
 
     func beginObservation(account: String = "default") -> UInt64 {
         revision &+= 1
@@ -562,11 +566,18 @@ enum ChatProviderModels {
     @MainActor static var antigravityCatalog: AntigravityCatalogState { .shared }
 
     @MainActor @discardableResult
-    static func acceptAntigravityCatalog(_ data: Data, ticket: UInt64? = nil,
+    static func acceptAntigravityCatalog(_ data: Data, ticket: UInt64,
                                          account: String = "default") -> Bool {
-        if let ticket { return antigravityCatalog.accept(data, ticket: ticket, account: account) }
-        return antigravityCatalog.accept(data, account: account)
+        antigravityCatalog.accept(data, ticket: ticket, account: account)
     }
+
+#if DEBUG
+    /// Only synchronous fixtures may inject a response without launching a CLI.
+    @MainActor @discardableResult
+    static func acceptAntigravityCatalog(_ data: Data, account: String = "default") -> Bool {
+        antigravityCatalog.accept(data, account: account)
+    }
+#endif
 
     @MainActor @discardableResult
     static func markAntigravityCatalogUnavailable(ticket: UInt64? = nil,

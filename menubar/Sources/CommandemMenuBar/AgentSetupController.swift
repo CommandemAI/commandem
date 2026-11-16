@@ -121,7 +121,7 @@ final class AgentSetupController {
         case .catalog:
             // This guard is deliberately after the presentation revision and
             // cancellation checks above: retired setup cannot publish globally.
-            guard ChatProviderModels.acceptAntigravityCatalog(Data(output.utf8), ticket: catalogTicket, account: catalogAccount) else {
+            guard let catalogTicket, ChatProviderModels.acceptAntigravityCatalog(Data(output.utf8), ticket: catalogTicket, account: catalogAccount) else {
                 unavailable(kind)
                 return
             }
@@ -167,14 +167,20 @@ final class AgentSetupController {
         case .catalog: providers = ["antigravity"]
         }
         guard providers.contains(identity.provider) else { return false }
-        if case .catalog = kind, identity.profile != "default" { return false }
         // Same ASCII vocabulary and 48-byte bound as Go account registration.
         let bytes = Array(identity.profile.utf8)
         guard (1...48).contains(bytes.count), let first = bytes.first else { return false }
         func alphanumeric(_ byte: UInt8) -> Bool {
             (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
         }
-        return alphanumeric(first) && bytes.allSatisfy { alphanumeric($0) || $0 == 95 || $0 == 46 || $0 == 45 }
+        guard alphanumeric(first), bytes.allSatisfy({ alphanumeric($0) || $0 == 95 || $0 == 46 || $0 == 45 }) else { return false }
+        // A named catalogue check needs a profile the registry still lists.
+        // Until the first successful account read the Go verb is the authority;
+        // after it, a forgotten or unknown name is refused before any subprocess.
+        if case .catalog = kind, identity.profile != "default", AgentAccountProfiles.isLoaded("antigravity") {
+            return AgentAccountProfiles.accounts(for: "antigravity").contains { $0.name == identity.profile }
+        }
+        return true
     }
 
     private static func capture(_ path: String, _ arguments: [String], _ timeout: TimeInterval) async -> Result {

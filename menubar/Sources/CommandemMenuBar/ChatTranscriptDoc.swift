@@ -3933,7 +3933,8 @@ final class BubbleLayoutManager: NSLayoutManager {
                 case .pill:
                     guard let base = self.bubblePath(for: range, in: tc, origin: origin, dx: -4, dy: -1)?.bounds
                     else { return }
-                    let shape = NSBezierPath(roundedRect: base, xRadius: base.height / 2, yRadius: base.height / 2)
+                    let rect = self.pillPaintRect(base, for: range, in: tc, origin: origin)
+                    let shape = NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
                     if let gradient = deco.providerGradient { gradient.draw(in: shape, alpha: deco.alpha) }
                     else { deco.color.withAlphaComponent(deco.alpha).setFill(); shape.fill() }
                 case .hairlineTop:
@@ -4043,6 +4044,35 @@ final class BubbleLayoutManager: NSLayoutManager {
         }
         guard union.width > 1, union.height > 1 else { return nil }
         return union.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: dx, dy: dy)
+    }
+
+    /// A neighbouring 30pt attachment can enlarge the line bounds returned for
+    /// a 10pt kind pill. Clamp that paint only; typography and hanging layout
+    /// stay untouched. Healthy pills and wrapped unions retain their old rect.
+    private func pillPaintRect(_ base: NSRect, for range: NSRange,
+                               in container: NSTextContainer, origin: NSPoint) -> NSRect {
+        guard let storage = textStorage, range.length > 0 else { return base }
+        var fontRange = NSRange()
+        guard let font = storage.attribute(.font, at: range.location, effectiveRange: &fontRange) as? NSFont,
+              NSIntersectionRange(fontRange, range).length == range.length else { return base }
+        let height = ceil(font.ascender - font.descender) + 2
+        guard base.height > height else { return base }
+        // Preserve unusual mixed-baseline bands rather than clipping their ink.
+        var offsetRange = NSRange()
+        let offset = storage.attribute(.baselineOffset, at: range.location, effectiveRange: &offsetRange) as? NSNumber
+        guard NSIntersectionRange(offsetRange, range).length == range.length,
+              (offset?.doubleValue ?? 0) == 0 else { return base }
+        let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        guard glyphs.length > 0 else { return base }
+        var lines = 0
+        enumerateLineFragments(forGlyphRange: glyphs) { _, _, _, lineGlyphs, stop in
+            if NSIntersectionRange(glyphs, lineGlyphs).length > 0 { lines += 1 }
+            if lines > 1 { stop.pointee = true }
+        }
+        guard lines == 1 else { return base }
+        let line = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
+        let baseline = origin.y + line.minY + location(forGlyphAt: glyphs.location).y
+        return NSRect(x: base.minX, y: baseline - font.ascender - 1, width: base.width, height: height)
     }
 
     /// A text-hugging fill path: one rounded rect per visual line, from each

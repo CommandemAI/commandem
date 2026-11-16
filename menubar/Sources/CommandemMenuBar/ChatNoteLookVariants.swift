@@ -347,15 +347,22 @@ extension TranscriptDoc {
         let context: TranscriptPalette.NoteContext = asCard ? .card : (documentLook ? .pane : .soft)
         let providerGradient = sender.isOwner ? nil : ProviderIdentityPalette.decoration(sender.provider ?? "",
             level: style.colour, background: pal.background)
+        func washOpacity(_ context: TranscriptPalette.NoteContext) -> CGFloat {
+            switch context {
+            case .pane: return 0
+            case .soft: return TranscriptRowLook.softAgentAlpha
+            case .card: return TranscriptRowLook.stripeAlpha
+            }
+        }
         func actualBase(_ context: TranscriptPalette.NoteContext) -> NSColor {
             guard providerGradient != nil else { return pal.noteBase(hue, context) }
-            let alpha: CGFloat
-            switch context {
-            case .pane: alpha = 0
-            case .soft: alpha = TranscriptRowLook.softAgentAlpha
-            case .card: alpha = TranscriptRowLook.stripeAlpha
-            }
-            return ProviderIdentityPalette.contrastGround(on: pal.background, fillOpacity: alpha)
+            return ProviderIdentityPalette.contrastGround(on: pal.background, fillOpacity: washOpacity(context))
+        }
+        func actualSingleInk(_ seed: NSColor, over context: TranscriptPalette.NoteContext,
+                             overlay: NSColor?) -> NSColor {
+            guard providerGradient != nil else { return seed }
+            return ProviderIdentityPalette.singleInk(seed, on: pal.background,
+                fillOpacity: washOpacity(context), overlay: overlay)
         }
         let base = actualBase(context)
         let paneBase = actualBase(.pane)
@@ -490,6 +497,16 @@ extension TranscriptDoc {
         // paragraphs, lists, code and file references instead of one block of plain text (owner, 2026-11-13).
         let body = noteBody(shown, style: style, message: m.id, inset: textInset, tail: 12,
                             linkInk: pal.noteInk(.link, on: base))
+        if providerGradient != nil {
+            // Fit only real Gemini file links, after the attributed builder has
+            // supplied their actual inline .backgroundColor (if any).
+            body.enumerateAttributes(in: NSRange(location: 0, length: body.length)) { attributes, range, _ in
+                guard let url = attributes[.link] as? URL, url.host == "fileref",
+                      let ink = attributes[.foregroundColor] as? NSColor else { return }
+                let fitted = actualSingleInk(ink, over: context, overlay: attributes[.backgroundColor] as? NSColor)
+                body.addAttribute(.foregroundColor, value: fitted, range: range)
+            }
+        }
         if cut > 0 {
             body.append(NSAttributedString(string: "\n\(cut) more characters not shown (copy the note for all)", attributes: [
                 .font: timeFont, .foregroundColor: pal.noteInk(.meta, on: base), .paragraphStyle: bodyPara]))
@@ -520,8 +537,10 @@ extension TranscriptDoc {
         let footer = NSMutableAttributedString()
         func button(_ title: String, action: String, tint: TranscriptPalette.Token = .link) {
             let c = pal.noteChip(tint: tint, hue: hue, context: headerContext, alpha: TranscriptPalette.buttonAlpha)
+            let ink = providerGradient == nil ? c.ink : actualSingleInk(c.ink, over: headerContext,
+                overlay: pal.color(tint).withAlphaComponent(TranscriptPalette.buttonAlpha))
             if footer.length > 0 { footer.append(plain("  ", font: timeFont, color: metaInk, para: footPara)) }
-            footer.append(pill(title, ink: c.ink, fill: pal.color(tint), alpha: TranscriptPalette.buttonAlpha,
+            footer.append(pill(title, ink: ink, fill: pal.color(tint), alpha: TranscriptPalette.buttonAlpha,
                                font: buttonFont, para: footPara, link: linkURL(action: action, message: m.id)))
         }
         if NoteLookCaps.shouldFold(parsed.body) {

@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 from unittest import mock
 
-from harbor_probe_shutdown import observe_shutdown, parse_processes, probe_verdict
+from harbor_probe_shutdown import observe_shutdown, parse_processes, probe_verdict, _retire_owned_session, _capture_focus, _DeferredSignals, _run_owned_app
 
 
 ROOT = Path("/private/harbor-fixture/harbor")
@@ -54,6 +54,157 @@ class Fixture:
 
 
 class HarborProbeShutdownTests(unittest.TestCase):
+    def test_original_owned_child_retires_after_capture_failure_and_escalates(self):
+        class Child:
+            pid = 777
+            returncode = None
+            waits = 0
+            def poll(self): return self.returncode
+            def wait(self, timeout):
+                self.waits += 1
+                if self.waits == 1: raise subprocess.TimeoutExpired(["owned fixture"], timeout)
+                self.returncode = -9
+                return self.returncode
+        child = Child()
+        with mock.patch("harbor_probe_shutdown.os.getpgid", return_value=777), \
+             mock.patch("harbor_probe_shutdown.os.getsid", return_value=777), \
+             mock.patch("harbor_probe_shutdown.os.killpg") as signals:
+            result = _retire_owned_session(child)
+        self.assertTrue(result["app_process_closed"], result)
+        self.assertEqual(result["app_exit"], -9)
+        self.assertEqual(result["signals"], [15, 9])
+        self.assertEqual(signals.call_count, 2)
+
+    def test_foreign_group_refuses_signals_and_never_claims_closure(self):
+        child = mock.Mock(pid=777)
+        child.poll.return_value = None
+        with mock.patch("harbor_probe_shutdown.os.getpgid", return_value=999), \
+             mock.patch("harbor_probe_shutdown.os.killpg") as signals:
+            result = _retire_owned_session(child)
+        self.assertFalse(result["app_process_closed"])
+        self.assertIn("signal refused", result["error"])
+        signals.assert_not_called()
+        child.wait.assert_not_called()
+
+    def test_exited_child_is_a_healthy_no_signal_opposite(self):
+        child = mock.Mock(pid=777)
+        child.poll.return_value = 0
+        with mock.patch("harbor_probe_shutdown.os.killpg") as signals:
+            result = _retire_owned_session(child)
+        self.assertTrue(result["app_process_closed"])
+        self.assertEqual(result["signals"], [])
+        signals.assert_not_called()
+
+    def test_existing_capture_geometry_refuses_focus_and_missing_evidence(self):
+        with tempfile.TemporaryDirectory() as raw:
+            output = Path(raw) / "coordination-captures"
+            output.mkdir()
+            for stage in ("plan-before-display", "plan", "build", "review"):
+                (output / (stage + "-geometry.json")).write_text(json.dumps({
+                    "app_active": False, "window_key": False, "window_main": False}))
+            self.assertTrue(_capture_focus(raw)["passed"])
+            (output / "build-geometry.json").write_text(json.dumps({"app_active": True, "window_key": True}))
+            self.assertFalse(_capture_focus(raw)["passed"])
+            (output / "build-geometry.json").unlink()
+            self.assertFalse(_capture_focus(raw)["passed"])
+
+    def test_cancel_before_constructor_returns_and_second_demand_during_wait_still_joins(self):
+        cancellation = _DeferredSignals()
+        class Child:
+            pid = 777
+            returncode = None
+            def poll(self): return self.returncode
+            def wait(self, timeout):
+                cancellation._record(15, None)  # second demand must never throw
+                self.returncode = -15
+                return self.returncode
+        child = Child()
+        def spawn():
+            cancellation._record(2, None)  # real launch callback before assignment
+            return child
+        receive = mock.Mock()
+        with mock.patch("harbor_probe_shutdown.signal.getsignal", return_value=0), \
+             mock.patch("harbor_probe_shutdown.signal.signal") as handlers, \
+             mock.patch("harbor_probe_shutdown.os.getpgid", return_value=777), \
+             mock.patch("harbor_probe_shutdown.os.getsid", return_value=777), \
+             mock.patch("harbor_probe_shutdown.os.killpg") as signals:
+            outcome = _run_owned_app(spawn, receive, cancellation)
+            receive.assert_not_called()
+            self.assertEqual(outcome["retirement"]["cancellation"]["count"], 2)
+            self.assertTrue(outcome["retirement"]["app_process_closed"])
+            self.assertIn("cancel demanded", outcome["error"])
+            self.assertEqual(handlers.call_count, 3, "handlers must remain installed until independent closure")
+            self.assertFalse(cancellation.restore_after_closure(app_closed=True, group_clear=False))
+            self.assertEqual(handlers.call_count, 3)
+            self.assertTrue(cancellation.restore_after_closure(app_closed=True, group_clear=True))
+            self.assertEqual(handlers.call_count, 6)
+            self.assertEqual(signals.call_count, 1)
+
+    def test_constructor_failure_is_unknown_ownership_never_guessed_signal_or_closed(self):
+        cancellation = _DeferredSignals()
+        def spawn():
+            raise OSError("owned synthetic constructor failure")
+        with mock.patch("harbor_probe_shutdown.signal.getsignal", return_value=0), \
+             mock.patch("harbor_probe_shutdown.signal.signal") as handlers, \
+             mock.patch("harbor_probe_shutdown.os.killpg") as signals:
+            outcome = _run_owned_app(spawn, mock.Mock(), cancellation)
+            self.assertIsNone(outcome["child"])
+            self.assertFalse(outcome["retirement"]["app_process_closed"])
+            self.assertEqual(outcome["retirement"]["ownership"], "unknown")
+            self.assertIn("ownership unknown", outcome["error"])
+            self.assertFalse(cancellation.restore_after_closure(app_closed=False, group_clear=True))
+            signals.assert_not_called()
+            self.assertEqual(handlers.call_count, 3)
+
+    def test_nominal_receive_return_cannot_consume_a_late_cancel(self):
+        cancellation = _DeferredSignals()
+        child = mock.Mock(pid=777)
+        child.poll.return_value = 0
+        def receive(_child, demand):
+            demand._record(2, None)  # callback returns normally after demand
+        with mock.patch("harbor_probe_shutdown.signal.getsignal", return_value=0), \
+             mock.patch("harbor_probe_shutdown.signal.signal"), \
+             mock.patch("harbor_probe_shutdown.os.killpg") as signals:
+            outcome = _run_owned_app(lambda: child, receive, cancellation)
+            self.assertTrue(outcome["retirement"]["app_process_closed"])
+            self.assertIn("cancel demanded", outcome["error"])
+            cancellation.restore_after_closure(app_closed=True, group_clear=True)
+            verdict = probe_verdict(0, {"passed": True}, {"passed": True}, cancellation=cancellation)
+        self.assertFalse(verdict["passed"])
+        self.assertEqual(verdict["cancellation"]["count"], 1)
+        self.assertTrue(verdict["simulation_passed"], "actual work result must not be rewritten")
+        self.assertTrue(verdict["shutdown"]["passed"], "actual group receipt must survive refusal")
+        signals.assert_not_called()
+
+    def test_census_or_handler_restoration_cancel_always_refuses_final_nominal_verdict(self):
+        for phase in ("census", "restoration"):
+            with self.subTest(phase=phase):
+                cancellation = _DeferredSignals()
+                child = mock.Mock(pid=777)
+                child.poll.return_value = 0
+                handler_calls = []
+                def set_handler(number, handler):
+                    handler_calls.append((number, handler))
+                    if phase == "restoration" and len(handler_calls) == 6:
+                        cancellation._record(15, None)
+                def read_census():
+                    if phase == "census": cancellation._record(15, None)
+                    return ""
+                with mock.patch("harbor_probe_shutdown.signal.getsignal", return_value=0), \
+                     mock.patch("harbor_probe_shutdown.signal.signal", side_effect=set_handler):
+                    outcome = _run_owned_app(lambda: child, mock.Mock(), cancellation)
+                    self.assertIsNone(outcome["error"], "cancel must arrive strictly after receive/retirement")
+                    self.assertEqual(cancellation.count, 0)
+                    shutdown = observe_shutdown(ROOT, child.pid, read=read_census)
+                    self.assertTrue(shutdown["passed"])
+                    self.assertTrue(cancellation.restore_after_closure(app_closed=True, group_clear=True))
+                    verdict = probe_verdict(0, {"passed": True}, shutdown, cancellation=cancellation)
+                self.assertFalse(verdict["passed"])
+                self.assertEqual(verdict["cancellation"]["count"], 1)
+                self.assertIn("cancellation requested", verdict["error"])
+                self.assertTrue(outcome["retirement"]["app_process_closed"])
+                self.assertTrue(verdict["shutdown"]["passed"])
+
     def test_outer_timeout_records_unknown_closure_and_never_starts_second_theme(self):
         spec = importlib.util.spec_from_file_location("owned_capture", Path(__file__).with_name("capture_harbor_coordination.py"))
         capture = importlib.util.module_from_spec(spec)

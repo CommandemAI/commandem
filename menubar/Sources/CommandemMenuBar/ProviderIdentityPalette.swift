@@ -221,6 +221,77 @@ enum ProviderIdentityPalette {
         contrastBasis(on: background, fillOpacity: fillOpacity).ground
     }
 
+    private struct SingleInkKey: Hashable {
+        let seed: [CGFloat]
+        let ground: [CGFloat]
+        let wash: CGFloat
+        let overlay: [CGFloat]?
+    }
+    private static var singleInks: [SingleInkKey: NSColor] = [:]
+
+    /// A document file link/button accepts one ink, but its background can be
+    /// a whole provider ramp plus an inline fill. Fit once against every actual
+    /// composite; never choose one convenient solid noteBase as its surrogate.
+    static func singleInk(_ seed: NSColor, on background: NSColor, fillOpacity: CGFloat,
+                          overlay: NSColor? = nil) -> NSColor {
+        func channels(_ color: NSColor) -> [CGFloat] {
+            let rgb = TranscriptContrast.rgb(color)
+            return [rgb.r, rgb.g, rgb.b, color.alphaComponent]
+        }
+        let key = SingleInkKey(seed: channels(seed), ground: channels(background),
+            wash: fillOpacity, overlay: overlay.map(channels))
+        rampLock.lock()
+        if let hit = singleInks[key] { rampLock.unlock(); return hit }
+        rampLock.unlock()
+        var grounds: [NSColor]
+        if fillOpacity > 0 {
+            let colors = gradientPaint(on: background, minimum: 3).colors
+            var samples: [NSColor] = []
+            for i in 0..<(colors.count - 1) {
+                for step in 0..<4 {
+                    samples.append(TranscriptContrast.blend(colors[i + 1], over: colors[i], alpha: CGFloat(step) / 4))
+                }
+            }
+            samples.append(colors[colors.count - 1])
+            grounds = samples.map { TranscriptContrast.blend($0, over: background, alpha: fillOpacity) }
+        } else { grounds = [background] }
+        if let overlay {
+            grounds = grounds.map { TranscriptContrast.blend(overlay, over: $0, alpha: overlay.alphaComponent) }
+        }
+        func worst(_ extreme: NSColor) -> NSColor {
+            grounds.min { TranscriptContrast.ratio(extreme, $0) < TranscriptContrast.ratio(extreme, $1) } ?? background
+        }
+        let whiteGround = worst(.white), blackGround = worst(.black)
+        let whiteWins = TranscriptContrast.ratio(.white, whiteGround) > TranscriptContrast.ratio(.black, blackGround)
+        let extreme: NSColor = whiteWins ? .white : .black
+        let fittingGround = whiteWins ? whiteGround : blackGround
+        let target = max(CGFloat(4.6), min(CGFloat(4.7), TranscriptContrast.ratio(extreme, fittingGround)))
+        let luminance = TranscriptContrast.luminance(fittingGround)
+        func meetsTarget(_ color: NSColor) -> Bool {
+            let value = TranscriptContrast.luminance(color)
+            return (whiteWins ? value >= luminance : value <= luminance)
+                && TranscriptContrast.ratio(color, fittingGround) >= target
+        }
+        let rgb = TranscriptContrast.rgb(seed)
+        let base = NSColor(srgbRed: rgb.r, green: rgb.g, blue: rgb.b, alpha: 1)
+        let fitted: NSColor
+        if meetsTarget(base) { fitted = base }
+        else {
+            var low: CGFloat = 0, high: CGFloat = 1
+            for _ in 0..<18 {
+                let amount = (low + high) / 2
+                let color = TranscriptContrast.blend(extreme, over: base, alpha: amount)
+                if meetsTarget(color) { high = amount } else { low = amount }
+            }
+            fitted = TranscriptContrast.blend(extreme, over: base, alpha: high)
+        }
+        rampLock.lock()
+        if singleInks.count >= 64 { singleInks.removeAll(keepingCapacity: true) }
+        singleInks[key] = fitted
+        rampLock.unlock()
+        return fitted
+    }
+
     struct DecorationPaint {
         let wash: GradientPaint
         let rail: GradientPaint
