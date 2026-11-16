@@ -12,6 +12,14 @@ extension EnvironmentValues {
     }
 }
 
+/// Only accepted choice/effort changes publish; render and stream updates do not.
+@MainActor final class ProviderModelCatalogRevision: ObservableObject {
+    static let shared = ProviderModelCatalogRevision()
+    @Published private(set) var value = 0
+    func publish() { value &+= 1 }
+    func restoreForTesting(_ revision: Int) { if value != revision { value = revision } }
+}
+
 /// Passive discovery availability changes only when an accepted refresh starts
 /// or finishes. Settings observes this owner rather than a static Boolean;
 /// failure and successful delivery both leave the same idle state.
@@ -324,8 +332,33 @@ enum ChatProviderModels {
         guard let data = try? Data(contentsOf: home.appendingPathComponent("models_cache.json")) else { return [:] }
         return decodeEfforts(data)
     }()
-    @MainActor private static var codexCatalogs: [String: [String]] = ["default": inheritedCodexModels]
-    @MainActor private static var codexEffortCatalogs: [String: [String: [String]]] = ["default": inheritedCodexEfforts]
+    @MainActor private static var codexCatalogs: [String: [String]] = [:]
+    @MainActor private static var codexEffortCatalogs: [String: [String: [String]]] = [:]
+    @MainActor private static var codexGeneration: UInt64 = 0
+
+    struct CodexFixtureState: Equatable {
+        fileprivate var catalogs: [String: [String]]
+        fileprivate var efforts: [String: [String: [String]]]
+        fileprivate var lastRefresh: [String: Date]
+        fileprivate var refreshing: Set<String>
+        fileprivate var revision: Int
+    }
+    @MainActor static func snapshotCodexForTesting() -> CodexFixtureState {
+        .init(catalogs: codexCatalogs, efforts: codexEffortCatalogs,
+              lastRefresh: lastCodexRefresh, refreshing: codexRefreshInFlight,
+              revision: ProviderModelCatalogRevision.shared.value)
+    }
+    @MainActor static func resetCodexForTesting() {
+        codexGeneration &+= 1
+        codexCatalogs = [:]; codexEffortCatalogs = [:]; lastCodexRefresh = [:]; codexRefreshInFlight = []
+        ProviderModelCatalogRevision.shared.restoreForTesting(0)
+    }
+    @MainActor static func restoreCodexForTesting(_ state: CodexFixtureState) {
+        codexGeneration &+= 1
+        codexCatalogs = state.catalogs; codexEffortCatalogs = state.efforts
+        lastCodexRefresh = state.lastRefresh; codexRefreshInFlight = state.refreshing
+        ProviderModelCatalogRevision.shared.restoreForTesting(state.revision)
+    }
 
     @MainActor static func codexModels(for account: String = "default") -> [String] {
         codexCatalogs[account] ?? []
@@ -416,20 +449,37 @@ enum ChatProviderModels {
     @MainActor static func refreshCodex(commandemPath: String?, account: String = "default",
                                         force: Bool = false) async {
         guard let commandemPath, !codexRefreshInFlight.contains(account) else { return }
-        if !force, let last = lastCodexRefresh[account],
+        if !force, !codexModels(for: account).isEmpty, let last = lastCodexRefresh[account],
            Date().timeIntervalSince(last) < 60 { return }
+        let generation = codexGeneration
         codexRefreshInFlight.insert(account)
-        defer { codexRefreshInFlight.remove(account) }
+        defer { if generation == codexGeneration { codexRefreshInFlight.remove(account) } }
         lastCodexRefresh[account] = Date()
         var args = ["model", "--agent", "codex", "--json"]
         if account != "default", !account.isEmpty { args += ["--account", account] }
         let result = await CommandemExec.capture(commandemPath: commandemPath, args)
-        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)) else { return }
-        struct Wire: Decodable { let efforts: [String: [String]]? }
-        if let wire = try? JSONDecoder().decode(Wire.self, from: Data(result.output.utf8)) {
-            codexEffortCatalogs[account] = wire.efforts ?? [:]
-        }
+        struct Wire: Decodable { let agent: String; let account: String?; let efforts: [String: [String]]? }
+        guard generation == codexGeneration else { return }
+        guard result.ok, let wire = try? JSONDecoder().decode(Wire.self, from: Data(result.output.utf8)),
+              wire.agent == "codex", wire.account == nil || wire.account == account,
+              let fresh = decodeWire(Data(result.output.utf8)), !fresh.isEmpty else { return }
+        let efforts = wire.efforts ?? [:]
+        let changed = codexCatalogs[account] != fresh || codexEffortCatalogs[account] != efforts
+        codexEffortCatalogs[account] = efforts
         codexCatalogs[account] = fresh
+        if changed { ProviderModelCatalogRevision.shared.publish() }
+    }
+
+    /// Launch, composer and the legacy picker use one off-render refresh path.
+    @MainActor static func refreshCatalogue(agent: String, account: String = "default",
+                                            commandemPath: String?, force: Bool = false) async {
+        switch agent {
+        case "claude": await ClaudeModelCatalog.shared.refresh(commandemPath: commandemPath, account: account, force: force)
+        case "codex": await refreshCodex(commandemPath: commandemPath, account: account, force: force)
+        case "local": await refreshLocal(commandemPath: commandemPath)
+        case "antigravity": await refreshAntigravity(commandemPath: commandemPath, force: force)
+        default: break
+        }
     }
 
     @MainActor static var antigravityCatalog: AntigravityCatalogState { .shared }
@@ -464,7 +514,7 @@ enum ChatProviderModels {
             return ["default"] + profile.models
         }
         switch agent {
-        case "claude": return ChatModelPrefs.all
+        case "claude": return ClaudeModelCatalog.choices(account: account)
         case "codex": return ["default"] + codexModels(for: account)
         case "local": return ["default"] + localModels
         case "antigravity": return ["default"] + antigravityCatalog.models
@@ -479,15 +529,17 @@ enum ChatProviderModels {
         let base = AgentModelPreferences.apiProfile(agent: agent, raw: preferencesRaw)
             .map { ["default"] + $0.models }
             ?? baseModels(for: agent, account: account)
-        return AgentModelPreferences.models(agent: agent, base: base,
+        let presented = AgentModelPreferences.models(agent: agent, base: base,
                                      selected: selected, raw: preferencesRaw,
                                      includeHidden: includeHidden)
+        guard agent == "claude" else { return presented }
+        return ClaudeModelCatalog.builtInChoices + presented.filter { !ClaudeModelCatalog.builtInChoices.contains($0) }
     }
 
     static func label(_ model: String, agent: String, preferencesRaw: String? = nil,
-                      discoveredLabel: String? = nil) -> String {
+                      discoveredLabel: String? = nil, account: String = "default") -> String {
         let fallback: String
-        if agent == "claude" { fallback = ChatModelPrefs.label(model) }
+        if agent == "claude" { fallback = ChatModelPrefs.label(model, account: account) }
         else if agent == "antigravity", model != "default", let discoveredLabel { fallback = discoveredLabel }
         else if agent.hasPrefix("api:"), model == "default" { fallback = "Profile default" }
         else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
@@ -552,7 +604,7 @@ struct ChatProviderPicker: View {
                                                                     account: account),
                                   label: { ChatProviderModels.label($0, agent: agent,
                                                                     preferencesRaw: preferencesRaw,
-                                                                    discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[$0] : nil) },
+                                                                    discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[$0] : nil, account: account) },
                                   choicesWhenOpened: {
                                       ChatProviderModels.models(for: agent, selected: model,
                                                                 preferencesRaw: preferencesRaw,
@@ -569,7 +621,7 @@ struct ChatProviderPicker: View {
                                           : !localRefreshAction.canRefresh(commandemPath: commandemPath)
                                   },
                                   onRefreshAction: modelRefreshAction,
-                                  statusWhenOpened: { agent == "antigravity" ? antigravityCatalog.statusText : nil },
+                                  statusWhenOpened: { agent == "antigravity" ? antigravityCatalog.statusText : (agent == "claude" ? claudeCatalog.status(account: account) : nil) },
                                   symbolFor: { agent == "local" && $0 != "default" ? LocalModelBadge.symbolName : nil })
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -614,16 +666,7 @@ struct ChatProviderPicker: View {
                     model = "default"
                 }
             }
-            if agent == "claude" {
-                await claudeCatalog.refresh(commandemPath: commandemPath)
-            } else if agent == "codex" {
-                await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
-                                                      account: account)
-            } else if agent == "local" {
-                await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
-            } else if agent == "antigravity" {
-                await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath)
-            }
+            await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath)
         }
         // Install evidence for the agent list: single-flight, 5-minute TTL,
         // off the render path. The menu only ever reads the cached answer.
@@ -643,7 +686,7 @@ struct ChatProviderPicker: View {
     }
 
     private var supportsCustomModel: Bool {
-        agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
+        agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
     }
 
     @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {
@@ -662,8 +705,8 @@ struct ChatProviderPicker: View {
     }
 
     private func applyCustomModel() {
-        let value = customModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
+        let value = customModel
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         var config = AgentModelPreferences.decode(preferencesRaw)
         var provider = config.providers[agent] ?? .init()
         if !provider.customModels.contains(value) { provider.customModels.append(value) }

@@ -52,12 +52,14 @@ struct ComposerProviderPill: View {
 
     @ObservedObject private var localRefreshAction = LocalCatalogRefreshAction.shared
     @ObservedObject private var antigravityCatalog = AntigravityCatalogState.shared
+    @ObservedObject private var claudeCatalog = ClaudeModelCatalog.shared
+    @ObservedObject private var codexCatalogRevision = ProviderModelCatalogRevision.shared
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
 
     private var supportsCustomModel: Bool {
-        agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
+        agent == "claude" || agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
     }
 
     private var showsProfiles: Bool {
@@ -119,7 +121,9 @@ struct ComposerProviderPill: View {
                      accessibilityLabel: accessibilityDescription,
                      tint: ComposerChip.foreground,
                      density: ControlDensityPrefs.current,
-                     contextItems: contextItems) {
+                     contextItems: contextItems,
+                     onOpen: { Task { await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath) } },
+                     contentRevision: agent == "claude" ? claudeCatalog.revision : (agent == "codex" ? codexCatalogRevision.value : 0)) {
             menuItems()
         }
         .fixedSize()
@@ -129,7 +133,7 @@ struct ComposerProviderPill: View {
                "\nChoose agent, Profile, model, reasoning effort and thinking visibility.\nRight-click for Agents & Models Settings."]
             .filter { !$0.isEmpty }.joined(separator: "\n"))
         .popover(isPresented: $editingModel) { customModelPopover }
-        .task(id: agent + "|" + account) { await syncCatalogs() }
+        .task(id: agent + "|" + account + "|" + (commandemPath ?? "")) { await syncCatalogs() }
         .task(id: commandemPath ?? "") { await AgentInstallCache.shared.refreshIfStale(commandemPath: commandemPath) }
     }
 
@@ -146,15 +150,23 @@ struct ComposerProviderPill: View {
         let choices = ChatProviderModels.models(for: agent, selected: model,
                                                  preferencesRaw: preferencesRaw, account: account)
         for value in choices {
+            let openedAgent = agent
+            let openedAccount = account
             var item = DeferredMenu.Item(
                 title: modelLabel(value),
-                checked: value == model) { model = value }
+                checked: value == model) {
+                    guard agent == openedAgent, (accountSelection?.wrappedValue ?? account) == openedAccount else { return }
+                    model = value
+                }
             if agent == "local", value != "default" {
                 item.symbolName = LocalModelBadge.symbolName
                 item.symbolAccessibilityLabel = LocalModelBadge.accessibilityLabel
                 item.toolTip = LocalModelBadge.tooltip
             }
             items.append(item)
+        }
+        if agent == "claude", let status = claudeCatalog.status(account: account) {
+            items.append(.init(title: status, disabled: true))
         }
         if let effort {
             let admitted = ChatProviderModels.efforts(for: agent, model: model, account: account)
@@ -186,7 +198,7 @@ struct ComposerProviderPill: View {
                                            forKey: ChatAppearancePrefs.showThinkingKey)
         }, toolTip: "Show or hide available thinking updates in all chats. This does not turn model reasoning on or off."))
         if supportsCustomModel {
-            items.append(.init(title: "Enter Custom \(ChatAgentPrefs.label(agent)) Model…") {
+            items.append(.init(title: "Other model…") {
                 beginEditingCustomModel()
             })
         }
@@ -253,8 +265,8 @@ struct ComposerProviderPill: View {
     }
 
     private func applyCustomModel() {
-        let value = customModel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
+        let value = customModel
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         var config = AgentModelPreferences.decode(preferencesRaw)
         var provider = config.providers[agent] ?? .init()
         if !provider.customModels.contains(value) { provider.customModels.append(value) }
@@ -275,18 +287,12 @@ struct ComposerProviderPill: View {
                 model = "default"
             }
         }
-        if agent == "codex" {
-            await ChatProviderModels.refreshCodex(commandemPath: commandemPath, account: account)
-        } else if agent == "local" {
-            await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
-        } else if agent == "antigravity" {
-            await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath)
-        }
+        await ChatProviderModels.refreshCatalogue(agent: agent, account: account, commandemPath: commandemPath)
     }
 
     private func modelLabel(_ value: String) -> String {
         ChatProviderModels.label(value, agent: agent, preferencesRaw: preferencesRaw,
-                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[value] : nil)
+                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[value] : nil, account: account)
     }
 
     @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {

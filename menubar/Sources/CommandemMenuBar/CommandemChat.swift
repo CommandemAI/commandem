@@ -1969,6 +1969,7 @@ final class CommandemChat {
     private(set) var savedHistoryFailure: String?
 #if DEBUG
     @ObservationIgnored var initialHistoryTraceForTesting: ((String) -> Void)?
+    @ObservationIgnored var reconcileTraceForTesting: ((String) -> Void)?
 #endif
     private func traceInitialHistory(_ detail: String) {
         let provider = lastStartArgs.map { ["codex", "claude"].contains($0.agent) ? $0.agent : "other" } ?? "unknown"
@@ -1980,6 +1981,37 @@ final class CommandemChat {
 #endif
         ChatTrace.note(line)
     }
+    /// Content-free attribution for the existing empty-ready diagnostic. Counts
+    /// describe this exact reconcile call; a missing source is not an empty chat.
+    private static func emptyReconcileTrace(project: String, namespace: String, pane: String,
+                                            provider: String, session: String?, generation: Int,
+                                            before: Int, replay: Int, after: Int,
+                                            refusal: String?) -> String {
+        let classification: String
+        if before > 0 {
+            classification = "had_messages_now_empty"
+        } else if refusal != nil {
+            classification = "refused_empty"
+        } else if replay > 0 {
+            classification = "had_replay_now_empty"
+        } else {
+            classification = "legitimate_empty"
+        }
+        return "EMPTY-AFTER-RECONCILE \(project) namespace=\(namespace.debugDescription)"
+            + " pane=\(pane.debugDescription) provider=\(evidenceToken(provider) ?? "unknown")"
+            + " session=\((session ?? "<none>").debugDescription) generation=\(generation)"
+            + " before=\(before) replay=\(replay) after=\(after)"
+            + " refusal=\(refusal ?? "none") classification=\(classification)"
+    }
+#if DEBUG
+    static func emptyReconcileTraceForTesting(namespace: String = "fixture-pane",
+                                              session: String? = "fixture-session",
+                                              before: Int, replay: Int, refusal: String? = nil) -> String {
+        emptyReconcileTrace(project: "Fixture", namespace: namespace, pane: "fixture-object",
+                            provider: "codex", session: session, generation: 3,
+                            before: before, replay: replay, after: 0, refusal: refusal)
+    }
+#endif
     // Local saved display only: never a live session/permission authority.
     @ObservationIgnored private var startupHistoryBinding: (candidate: ChatStartupHistory.Candidate, executable: ChatHistoryExecutableIdentity.Snapshot)?
     var historyCommandemPath: String? { lastStartArgs?.commandemPath ?? startupHistoryBinding?.executable.path }
@@ -6348,8 +6380,10 @@ final class CommandemChat {
             emitEvidence("provider_ready", eventID: sessionEvidenceID,
                          turnID: pendingResend != nil ? turnEvidenceCarry?.id : nil, transition: true)
             timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
+            let displayedBeforeReconcile = messages.count
+            let replayBeforeReconcile = historyBuffer.count
             reconcileHistory()  // one batch, one scroll (honors a cache preload)
-            finishSavedHistoryReplay() // display-only projection; ready drains below stay in order
+            let historyRefusalForTrace = finishSavedHistoryReplay() // display-only; ready drains keep their order
             // Report the OUTCOME, not the fact that we called it. The old
             // line printed unconditionally, so a reconcile that dropped
             // everything still logged "flushed history into messages" -- it
@@ -6358,7 +6392,15 @@ final class CommandemChat {
             if messages.isEmpty {
                 NSLog("commandem-chat: EMPTY transcript after reconcile for %@ (replayed into an empty pane)",
                       traceProject)
-                ChatTrace.note("EMPTY-AFTER-RECONCILE \(traceProject)")
+                let emptyTrace = Self.emptyReconcileTrace(project: traceProject,
+                    namespace: registryPreferenceKey.isEmpty ? registryProject : registryPreferenceKey,
+                    pane: announceLaneID, provider: lastStartArgs?.agent ?? registryAgent,
+                    session: sessionID, generation: generation, before: displayedBeforeReconcile,
+                    replay: replayBeforeReconcile, after: messages.count, refusal: historyRefusalForTrace)
+                ChatTrace.note(emptyTrace)
+#if DEBUG
+                reconcileTraceForTesting?(emptyTrace)
+#endif
             }
             // Drain a queued resend (the flagged-retry flow, a deferred
             // model switch, or an edit-rewind): the proxy just restarted
@@ -7197,11 +7239,11 @@ final class CommandemChat {
         return false
     }
 
-    private func finishSavedHistoryReplay() {
-        guard savedHistory == nil, historyReplay.generation == generation else { return }
+    private func finishSavedHistoryReplay() -> String? {
+        guard savedHistory == nil, historyReplay.generation == generation else { return nil }
         guard let scope = savedHistorySourceScope() else {
             traceInitialHistory("FAILED reason=source_scope_unavailable")
-            return
+            return "source_scope_unavailable"
         }
         do {
             let projection = try historyReplay.finish(generation: generation, scope: scope)
@@ -7210,6 +7252,7 @@ final class CommandemChat {
             savedHistoryFailure = nil
             let conversations = projection.messages.filter { ["user", "assistant"].contains($0.role) }.count
             traceInitialHistory("ADMITTED rows=\(projection.messages.count) conversations=\(conversations) has_more=\(projection.metadata.hasMore)")
+            return nil
         } catch {
             let reason: String
             switch error as? ChatHistoryReplayCohort.Rejection {
@@ -7227,6 +7270,7 @@ final class CommandemChat {
             if savedHistoryFailure == nil {
                 savedHistoryFailure = "Saved history is unavailable for this replay. The live transcript is unchanged."
             }
+            return reason
         }
     }
 

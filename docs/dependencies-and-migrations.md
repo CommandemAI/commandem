@@ -251,4 +251,27 @@ git push origin --tags
 
 After tagging, `commandem version` on a clean checkout reports the new tag, and `commandem version --check` on older installs reports it as available.
 
+## Passive Claude model catalogue cache
 
+The macOS app keeps its last usable Claude model catalogue in the resolved
+Commandem support directory as `claude-models-<account-key>.json`. The key is the
+account name encoded with Base64 and `/` replaced by `_`; it separates accounts,
+not secrets. The JSON has `schema_version = 1`, provider and account identity,
+fetch time, model IDs and observed labels. It contains no authentication tokens
+or permission grants and supplies no authority to run a tool or select an account.
+The five built-in Claude choices remain available without the file.
+
+There is no migration or new dependency. Loading and saving run away from menu
+rendering. A nonblocking per-file lock covers validation and replacement. A save
+uses an exclusive private `0600` temporary file, complete writes, file sync,
+rename and directory sync. A future schema is refused and left unchanged on
+both reads and writes. Invalid current-schema bytes are copied exclusively to
+`<filename>.corrupt-<UUID>` before the invalid original is removed; if preservation
+fails, the operation refuses rather than replacing those bytes. Non-regular,
+symlinked or oversized cache files are refused. These are local recovery rules,
+not a new power-loss guarantee.
+
+A failed, empty or malformed refresh retains the last usable in-memory choices.
+The menu quietly identifies cached choices or a refresh failure. The choice and
+label accessors and menu construction read memory only; app launch and menu-open
+events schedule the shared refresh path asynchronously.

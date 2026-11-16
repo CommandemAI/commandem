@@ -716,6 +716,15 @@ struct CommandemApp: App {
 #if DEBUG
             guard !OperationLiveFixture.active else { return }
 #endif
+            // Saved Claude choices load before unrelated account inspections.
+            await ClaudeModelCatalog.shared.loadPersisted(account: AgentAccountPrefs.global(agent: "claude"))
+            for provider in ["claude", "codex"] {
+                let account = AgentAccountPrefs.global(agent: provider)
+                Task { @MainActor in
+                    await ChatProviderModels.refreshCatalogue(agent: provider, account: account,
+                        commandemPath: dockModel.commandemPath)
+                }
+            }
             for provider in AgentAccountProfiles.supportedProviders {
                 await AgentAccountProfiles.refresh(provider, commandemPath: dockModel.commandemPath)
             }

@@ -915,27 +915,17 @@ enum ChatModelPrefs {
     // itself (the tag) is what's passed to claude. "default" means we
     // pass no --model and let claude choose, so say that rather than
     // showing a bare "default" the user can't interpret.
-    // Fallback labels for an absent local catalog. Catalog labels take precedence.
-    // Historical version each short alias resolved to in the bundled
-    // claude. Shown in the menu so a user can tell WHICH opus/sonnet/haiku they
-    // are on -- several are live at once. Display ONLY: the stored value stays
-    // the alias, so claude keeps resolving the latest. Verified 2026-09-17
-    // against claude 2.1.269 via modelUsage (fable->claude-fable-5-1,
-    // opus->claude-opus-5, sonnet->claude-sonnet-5, haiku->claude-haiku-4-5).
+    // A short alias remains latest; an absent cache cannot claim an old version.
     static let aliasVersion: [String: String] = [
-        "fable": "Fable 5.1",
-        "opus": "Opus 5",
-        "sonnet": "Sonnet 5",
-        "haiku": "Haiku 4.5",
+        "fable": "Fable (latest)", "opus": "Opus (latest)",
+        "sonnet": "Sonnet (latest)", "haiku": "Haiku (latest)",
     ]
-
-    static func label(_ m: String) -> String {
+    static func label(_ m: String, account: String = "default") -> String {
         switch m {
         case "default": return "Claude's default"
         case "claude-fable-5": return "Fable 5 (pinned)"
         default:
-            if let v = ClaudeModelCatalog.label(m) ?? aliasVersion[m] { return v }
-            return m
+            return ClaudeModelCatalog.label(m, account: account) ?? aliasVersion[m] ?? m
         }
     }
     static var defaultModel: String {
