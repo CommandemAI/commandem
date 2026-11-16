@@ -17995,6 +17995,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "2026-10-28 CORRECTION (coordinator review): the prior comment's \"live evidence\" was wrong -- the owner's real mood_updates.log contains the exact fixture project name \"broken\" (MascotMoodUpdateTests' projWithAgentPhase) and a repeating ~52s quiet->offline cadence matching a live-snapshots launch-then-quit cycle. Proven (not inferred): adding a pid/kind/bundle tag to every line (6f5f4280e) and running the new isolation test caught this session's OWN XCTest run writing a real, visible line into the owner's real file (grew 8298->8458 bytes, tagged kind=harness) while MoodLog.log resolved to the identical real path -- RED. Fixed in 49a33c5b9: a diagnostic harness (XCTest, off-screen snapshot, live-snapshots; make soak already redirects via COMMANDEM_SUPPORT_DIR) now writes a pid-scoped tmp file instead -- GREEN, 3/3, real file confirmed unmoved. Re-evaluating ask 3 (does the owner's real app ever log a dock change) honestly: UNPROVEN, not just unverified. Every distinguishable pattern in the historical log (dense sub-second test-coalescing bursts, the \"broken\" fixture name, the live-snapshot-shaped ~52s cadence) matches a harness, and zero lines are tagged kind=app, because the real running process (pid 42538) predates the tagging commit and has not been rebuilt (landing is out of scope here). The fix also only protects THIS branch's own test/live-snapshot runs until it lands on main fleet-wide -- other lanes' concurrent test runs on their own untouched branches will keep writing into the real file regardless. So the real log cannot currently answer \"does the owner's app paint a changing Dock icon\" one way or the other; that question is only answerable once this lands AND the owner's app is rebuilt/relaunched, after which a genuine kind=app line (or its absence over real hours) would be the first trustworthy signal this Mission has had."
     at = "2026-10-28T14:58:11Z"
 
+  [[mission.comment]]
+    text = "2026-11-16 owner: Dock icon still not updating with activity. Convicted from mood_updates.log: the paint pipeline works (each body-onchange is followed by dock applied-*); the mood is pinned at failed(1) by one research-fixture project whose agent phase is permanently failed. standingBearMood (PolarBear.swift:104) ranks any failed phase above approvals, attention, waiting and working with no expiry; 44 log lines, working 0. Ruling for batch 28: failed drives the face only while agent.updated_at is under 10 minutes old; order approvals, waitingInput, fresh failure, working, attention, proud, quiet; 15 s re-evaluation; badge counts unchanged. RED reproduced by the Codex side lane; fix private in batch 28. Not yet verified in the installed app (needs a mood=working line during real work)."
+    at = "2026-11-16T18:13:45Z"
+
 [[mission]]
   id = "m-3a1095a4"
   design = "docs/design-p2-private-demo-cli.md"
@@ -18544,6 +18548,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Source-bound default-TMP controls: unchanged76395 fixture cohort with logical TMP reproduced6top refusals/1healthy; physical TMP22/22 nodes passed. Three fixture setups now EvalSymlinks existing temp roots before deriving paths; all exact observers unchanged. Candidate logicalTMP normal/race22/22 each independently accepted. Missing intended history --before in finite startup operand map caused two cursor-consumption errors plus unchanged inventory failure; baseline14pass/4namedfail then candidate18/18 normal/race. Prior ordinarypush failed raw141 after SSH reset and no fullGo pass; no rollback of automatic-turn fixes. Source repairs private/normalcommit and complete push pending; no live agent, App or permission behavior changes."
     at = "2026-10-29T04:17:06Z"
+
+  [[mission.comment]]
+    text = "2026-11-16 relaunch survival takeover (the Codex main tab is not returning). Private: agent/claude-4-transport-core carries the re-landed kernel, the private-file opener fix 1d6185357, finite lifetime 1d41aeff9, owner-management terminal mapping ae9a3d22d, management CLI 48465d39c (chat --transport-manage=list|status|stop) and the legacy named stop 910c0db40. agent/claude-4-checkpoint-trial merges the stalled lane checkpoint lineage (4b65d2e5b, 4 conflicted files, 94 files), keeps its design records (eee216e5d) and names the stop on the checkpoint path (7a2493214); 262 focused Swift tests green, 35 real-CLI skips. Rollout OFF with a pin that ChatTransportCheckpointConnection.open has no production caller. Not built: quit and close joins, host isolation (the host shares the app session and process group), startup wiring, end-to-end app test. No survival claim."
+    at = "2026-11-16T18:13:49Z"
 
 [[mission]]
   id = "m-e3c0b923"
@@ -27623,6 +27631,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Batch 22 independent review follow-ups: note-authored links now admit only HTTP(S) and indexed in-project file references, including refused-label opposites through table flattening; ordinary message routing is unchanged. New controls were seen red before focused green. Expanded Timeline thinking now uses a scalar-aligned 16K UTF-8 display budget shared by scanner, memo and tail key, names omitted text, and keeps the stored source intact. Unicode and one-megabyte controls were red before the fix; the 11K expansion and legacy look remain qualified separately. Final full native and assembled-window gates are still open; no installation or push claim."
     at = "2026-11-13T22:50:23Z"
 
+  [[mission.comment]]
+    text = "2026-11-16 owner screenshot: one-step Thinking groups show a bar through the dot. Cause: the hairline case in ChatTranscriptDoc.swift filled the whole step block regardless of step count. Private on agent/claude-1-timeline-hairline: 6b586ecca (no line for one step; first dot centre to last dot centre; ends at the last dot when its text wraps) and 1328258c8 (line x from laid-out dot centres, device-pixel snapping). TimelineLineGeometryTests 6/6 after RED; the 2x dark render was viewed by the coordinator. Not checked in the assembled window."
+    at = "2026-11-16T18:13:47Z"
+
 [[mission]]
   id = "m-2bf4cdbf"
   title = "Archived failure summary for the inbox"
@@ -28183,6 +28195,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Evidence before product change: private actual CLI controls passed all three cases. Failed stored git-clean check refuses with named reason and --force hint, keeps planned and never touches fake provider; --force --in-place reaches only the owned fake with reviewed plan and becomes executed; project-as-run-ID refuses separately. This distinguishes causes but cannot attribute historical Quantem click: perf labels have no timestamps/results and action journal has no bound receipt. Actual current component receiver passed two methods, no skips, exactly eight images at700/1100 light/dark. Legacy Actions pane hides stored plan body because AgentStatus carries only task/phase/run ID and run ID is empty; future-ask model/effort pickers appear under the stored task. Queued control shows capped markdown, Copy/expand. No requester/source, stored model/effort, spend, policy or retained decision facts are projected. Pathem executed but no retained approve branch/worktree/receipt proves outcome; current worktrees clean, zero-change cleanup is consistent not proven. No owner plan changed. Reports and before originals /tmp/batch26-plan-approval-_akyabs7 and /tmp/batch26-plan-current-native-7weunmqb/shots. Coordinator approved small refusal+revision-bound discard+readable legacy body+execution record; full review redesign later. No product fix yet."
     at = "2026-11-15T13:46:53Z"
 
+  [[mission.comment]]
+    text = "2026-11-16: owner says the plan review card is lacking on four counts (who asked and why, what it changes and costs, discard or edit, readability). Redesign started on agent/claude-1-plan-review using fields Go already provides; missing fields under reserved files are to be listed, not added."
+    at = "2026-11-16T18:13:48Z"
+
 [[mission]]
   id = "m-45942323"
   title = "Use shared sidebar count badges and project-first captions"
@@ -28317,6 +28333,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   note = "Trigger: owner wants a second Antigravity account; Commandem refused named profiles (shared keyring assumed). Evidence: with HOME replaced, agy 1.5.9 builds a separate state tree under $HOME/.gemini and 'agy models' reports sign-in needed while the real account stays signed in; XDG_CONFIG_HOME has no effect. Mechanism: named profile launches agy with HOME=<managed home> (agent-accounts/antigravity/<name>), git/ssh/gh symlink overlay; default passes no override. Change: account list/add/remove/login, model --account, chat --account (Go only). Confidence: state separation observed; credential/keychain separation UNVERIFIED until the owner tries a real second account. Swift app support is a later unit."
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-11-16: owner asked for GUI support. The app account screen excluded Antigravity (AgentAccountProfiles.supportedProviders). Private on agent/claude-5-agy-accounts-ui: 7b09db5f0 (add, list, select, sign in via the existing Start sign-in button, remove; caveat that sign-in separation is unverified), 51f1d5d26 (Antigravity before Gemini CLI in the default order; saved order untouched), 033d12d6f (model catalogue kept apart per account with a launch-bound ticket; RED 3/3 with a fake CLI). Chat spawn honours the named account (cmd/commandem/chat.go:171-186). Offered to batch 28. Unverified: a real second sign-in and credential separation."
+    at = "2026-11-16T18:13:46Z"
+
 [[mission]]
   id = "m-bbf60f88"
   title = "Bound hook concurrency while the owner uses the app"
@@ -28349,6 +28369,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Final owner decision supersedes prior Gemini solid/violet-only proposals: tint Claude terracotta9F5034light/D89573dark, Codex10A37F, Antigravity537FC4, Copilot8534F3; Gemini fills use ordered4285F4/EA4335/FBBC04/34A853 gradient after confirming Google green from primary source. Additive optional ordered gradient in shared tokens and generator. Gemini solid remains owner choice between4285F4 and9476C5 from two contrast-fitted label/legend render candidates beside Antigravity and Copilot/appaccent; do not choose silently. Grok/local/Cursor/Muse/Goose/Aider untinted. Off monochrome; cached glyph gradients and batched chart drawing, no per-frame shader or per-bar layers. Tab/sidebar/note/usage/SessionGraph share source table. This rides next app unit with sidebar/cache/model grouping, ahead of usage and fixture followups."
     at = "2026-11-16T10:36:49Z"
+
+  [[mission.comment]]
+    text = "2026-11-16 owner decision: Gemini is not a solid. Owner: the Gemini logo uses a smooth gradient blending blue, red, yellow and green. Ruling: smooth gradient on every fill, stroke and SwiftUI text we draw; single-ink surfaces (transcript document ink, 1 px lines, system menus) fall back to Google blue #4285F4 fitted; the violet candidate is dropped; text stops meet 4.6, fills 3:1. The Codex side lane also found its old raster assay read sRGB as Generic RGB and convicted a selected-dark contrast gap (repaired privately). Previews of every Gemini surface are owed before batch 28 gates."
+    at = "2026-11-16T18:13:46Z"
 
 [[mission]]
   id = "m-894ebd8b"
@@ -28473,5 +28497,48 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Bound interrupted stream partial-line buffering without rejecting valid snapshots"
   status = "next"
   note = "Trigger: descriptor-owned stream retirement review found the existing live no-newline accumulator has no size cap. This is inherited behavior, not a new unbounded delivery queue. Define a wire-safe limit from actual snapshot sizes (318 KiB monitor line observed), add discriminating oversized/no-newline and legitimate-large-line controls, and request an explicit cap contract before implementation. Current batch only retires readers on stop or observed exit and records discarded bytes; it does not claim bounded total stream memory."
+  issue = 0
+[[mission]]
+  id = "m-6c68444f"
+  title = "Speed up the gates: trusted tested-tree record, sharded Go gate, sharded snapshot step"
+  status = "next"
+  note = "Trigger: owner 2026-11-16 asked what else speeds building and testing; a timing study found the full Go gate is about 9 min of one serial package, the push hook reruns it, and the snapshot step sat at its 600 s deadline. Private: agent/claude-2-gate-speed (cceafcdc7, 0145d377e, 0f80734d8, audit fixes fe719051b) takes the Go gate 633 s to 296 s (10,996 listed, 10,920 pass, 76 skip, 0 fail); agent/claude-3-snapshot-split (5580d0c6c, f04d8e85e, 1e76006c0, 2a24b1ead) takes the snapshot step 547 s to 138 s for 907 cases. The Codex side lane audited the first version and BLOCKED it (a caller label could stand in for the gate; environment and argv unbound; uncapped and unowned children; count instead of set); all four are fixed RED first. Open: second audit; the 76-entry skip allowlist was seeded from the sharded run itself; three Plan snapshots still vary by a few pixels; a tested-tree record is not a security boundary."
+  campaign = "Solid, installable builds for the public release"
+  issue = 0
+
+[[mission]]
+  id = "m-df8b45f4"
+  title = "Transcript media: inline images, video posters, Open With and Quick Look"
+  status = "next"
+  note = "Trigger: owner 2026-11-16 asked what happened to Open With for images. Open With for links landed 2026-11-13 (69031f3db) without the media half, which was held for two failing tests, clipped captures and decoding on the document build. Private on agent/claude-2-media (796ec6fc5 through 4674e7feb): in-project images inline with captions, remote images as links and never fetched, refused paths as text, posters for local videos, right-click Open, Open With, Reveal in Finder and Quick Look through the existing LinkOpen, newest-message rows included, no file I/O on the document build, answers coalesced (60 rebuilds to 1 on a 2,000-message, 60-image chat), bounded size memo. A header-only PNG that reached the decoder is now refused before decode. 202 focused tests green. Open: make soak before adoption, full suite, Release, assembled window, real Quick Look panel."
+  issue = 0
+
+[[mission]]
+  id = "m-60ac23ff"
+  title = "Uniform chat formatting across agents"
+  status = "next"
+  note = "Trigger: owner 2026-11-16: a Codex message listed choices as plain bullets while Claude choices are tappable; owner wants uniformity across chat agents. Audit at /tmp/uniform-chat/AUDIT.md (14 items). Private on agent/claude-6-uniform-chat: inferred option chips from a trailing choice list (a339c1c05; a tap fills the composer and never sends), Codex bullet glyphs parsed as lists (67e78eb3d), honest unknown-token wording for Antigravity (cbfb7dd69). The detector failed two blind held-out sets (precision 0.923, then recall 0.775) before passing a third: precision 0.957, recall 0.90 on 100 unseen messages against floors 0.95 and 0.85; its self-written corpus scored 1.00 throughout and is not evidence. Open: tool row names and results differ by engine (reserved Go files), plan card exists only for Claude, no live non-Claude session checked."
+  issue = 0
+
+[[mission]]
+  id = "m-e29ee9ff"
+  title = "Tell apart Codex profiles that are the same provider account"
+  status = "next"
+  note = "Trigger: 2026-11-16 both Codex usage rows read the same figure and reset second. Convicted by an identifier-only comparison: the default home and the named profile were signed in as one account after the owner signed the ChatGPT desktop app in. Commandem knows accounts only by profile name, so it showed two independent rows and could suggest switching to an account with no separate headroom. Approved design (Codex side lane ADAPTER-PROPOSAL.md): read the experimental account identifier in memory only, group profiles, show same account as <name>, offer a switch only when identity is positively different and headroom is fresh; unknown never suggests. First unit of batch 29. Not proven: that the installed Codex returns the field at run time."
+  issue = 0
+
+[[mission]]
+  id = "m-acf3a8eb"
+  title = "Announce: notes to a Codex lane mid-turn stay at bytes_written, unconfirmed"
+  status = "next"
+  note = "Trigger: 2026-11-16 from about 16:40 UTC every coordinator note to the Codex side tab recorded last stage bytes_written and 'not confirmed', and the tab kept asking for rulings already sent; earlier the same day mid-turn notes were acknowledged. The lane showed one continuous turn since the 09:32 relaunch. Mechanism not convicted (candidates: steer accepted only between tool calls, a full proxy queue, a lost acknowledgement). Worked around with a digest file the owner pointed the tab at. Wanted: an instrument that says where a note is (queued for next turn, delivered, dropped) and a replay for unconfirmed notes; no guess shipped as a fix."
+  issue = 0
+
+[[mission]]
+  id = "m-216b620f"
+  title = "Replace unlicensed CodeEditLanguages with Neon and SwiftTreeSitter"
+  status = "now"
+  note = "Trigger: 2026-11-16 clean-up scan found CodeEditLanguages (pinned 0.1.20) has no licence; verified upstream the same day (GitHub API license null, no LICENSE file, last push June 2025). The packaged app ships its grammar bundle, so it gates the public download, not only opening the source. CodeEditSymbols stub is also unlicensed with unknown provenance. Owner decision 2026-11-16: move to Neon and SwiftTreeSitter properly. Design and a proving spike are under way on agent/claude-2-neon-editor (licences fetched from upstream, dependency surface measured, language census, staged plan with a Thursday 2026-11-19 fallback of the unlicensed package fully removed). Nothing built for main yet."
+  campaign = "Solid, installable builds for the public release"
   issue = 0
 # <<< commandem roadmap <<<
