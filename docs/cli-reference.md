@@ -2376,7 +2376,7 @@ Manage native login and account profiles; Grok supports state-profile metadata o
 
 | flag | meaning |
 |---|---|
-| `--agent` | Account provider: claude, codex, gemini, or grok (list/add/remove metadata only; native use pending). |
+| `--agent` | Account provider: claude, codex, gemini, antigravity (own HOME per profile; sign-in separation unverified), or grok (list/add/remove metadata only; native use pending). |
 | `--attestation` | With privacy: unknown, no_training, or training_eligible. |
 | `--console` | With login (claude only): sign in with an Anthropic Console account (API-credit billing) via claude auth login --console. |
 | `--json` | Emit machine-readable JSON. |

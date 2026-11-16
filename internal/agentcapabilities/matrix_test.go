@@ -172,12 +172,12 @@ func capabilityAnchors() []anchorCheck {
 			mustContain: `reported := false`,
 		},
 		{
-			name:        "antigravity named-Profile refusal (gates NamedProfiles=Unavailable for antigravity)",
-			file:        "cmd/commandem/account.go",
-			mustContain: `named accounts would share its keyring and are disabled`,
+			name:        "antigravity named profiles replace HOME (gates NamedProfiles=Unknown for antigravity)",
+			file:        "internal/agentaccount/accounts.go",
+			mustContain: `Name: "antigravity", Environment: "HOME", DefaultHome: homeDir,`,
 		},
 		{
-			name:        "privacygate's Unsupported-profile posture gate (gates StrictPrivacy=Unavailable for antigravity/goose)",
+			name:        "privacygate's Unsupported-profile posture gate (gates StrictPrivacy=Unavailable for goose; antigravity stays Unknown for lack of data-use evidence)",
 			file:        "internal/privacygate/gate.go",
 			mustContain: `if !agentaccount.Supports(provider) {`,
 		},

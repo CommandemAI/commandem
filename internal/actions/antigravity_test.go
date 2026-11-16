@@ -129,3 +129,24 @@ func TestMuseSignInIsTheNativeLoginWithNoProfileEnv(t *testing.T) {
 		t.Fatal("a missing muse must be an error, not a guessed command")
 	}
 }
+
+func TestAntigravitySignInCarriesOnlyAnExplicitProfileHome(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_ANTIGRAVITY_BIN", bin)
+	t.Setenv("HOME", t.TempDir())
+	// The default account must not gain an `env HOME=` prefix: it launches
+	// exactly as it always has.
+	def, err := ProviderSignInCommandAt("antigravity", "")
+	if err != nil || def != shellQuote(bin) {
+		t.Fatalf("default sign-in changed: %q %v", def, err)
+	}
+	home := filepath.Join(t.TempDir(), "work")
+	named, err := ProviderSignInCommandAt("antigravity", home)
+	want := "env " + shellQuote("HOME="+home) + " " + shellQuote(bin)
+	if err != nil || named != want {
+		t.Fatalf("named sign-in = %q, want %q (%v)", named, want, err)
+	}
+}

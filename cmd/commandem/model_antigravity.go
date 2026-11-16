@@ -97,10 +97,16 @@ func (b *antigravityCatalogBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func cmdModelAntigravity(jsonOut bool) int {
+func cmdModelAntigravity(jsonOut bool, home string) int {
+	if home != "" {
+		if err := antigravitybin.EnsureHome(home); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := antigravitybin.Command(ctx, "models")
+	cmd := antigravitybin.CommandAt(ctx, home, "models")
 	stdout := antigravityCatalogBuffer{limit: antigravityCatalogMaxBytes}
 	stderr := antigravityCatalogBuffer{limit: antigravityDiagnosticMaxBytes}
 	cmd.Stdout = &stdout

@@ -56,7 +56,7 @@ var claims = map[string]Claim{
 		AccountCheck: Degraded, AccountCheckDetail: "Gemini CLI exposes no noninteractive status command; commandem reads only local profile settings (selectedAuthType / security.auth.selectedType), so sign-in itself stays unverified.",
 	},
 	"antigravity": {
-		SignIn: Supported, SignInDetail: "Launching the antigravity CLI opens its own Google sign-in/consent flow in Terminal; wired via model --agent antigravity --sign-in.",
+		SignIn: Supported, SignInDetail: "Launching the antigravity CLI opens its own Google sign-in/consent flow in Terminal; wired via model --agent antigravity --sign-in, and per named profile via account --agent antigravity login <name> (profile HOME replaced; sign-in separation unverified).",
 		AccountCheck: Degraded, AccountCheckDetail: "No dedicated status command: `model --agent antigravity` (its model-catalog fetch) doubles as an implicit connectivity probe -- a nonzero exit is the only signal, with no explicit logged-in boolean.",
 	},
 	"grok": {
