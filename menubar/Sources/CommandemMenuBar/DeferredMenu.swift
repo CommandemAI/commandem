@@ -96,6 +96,8 @@ struct DeferredMenu: NSViewRepresentable {
     /// deferred menu's measured zero-item closed state.
     let contextItems: (() -> [Item])?
     let items: () -> [Item]
+    var onOpen: (() -> Void)? = nil
+    var contentRevision: Int = 0
     /// Optional REGULAR-density point size for the title form's symbol. nil
     /// keeps the chip's small leading-glyph size (`ComposerChip.symbolSize`);
     /// an icon-only trigger that sits among 18pt row icons passes its base
@@ -133,7 +135,10 @@ struct DeferredMenu: NSViewRepresentable {
          tint: NSColor? = nil, density: String = ControlDensityPrefs.current,
          symbolBaseSize: CGFloat? = nil, symbolWeight: NSFont.Weight = .regular,
          contextItems: (() -> [Item])? = nil,
+         onOpen: (() -> Void)? = nil, contentRevision: Int = 0,
          items: @escaping () -> [Item]) {
+        self.onOpen = onOpen
+        self.contentRevision = contentRevision
         self.symbolBaseSize = symbolBaseSize
         self.symbolWeight = symbolWeight
         self.symbolName = symbolName
@@ -162,7 +167,10 @@ struct DeferredMenu: NSViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(items: items, contextItems: contextItems)
+        let coordinator = Coordinator(items: items, contextItems: contextItems)
+        coordinator.onOpen = onOpen
+        coordinator.contentRevision = contentRevision
+        return coordinator
     }
 
     func makeNSView(context: Context) -> NSButton {
@@ -248,6 +256,8 @@ struct DeferredMenu: NSViewRepresentable {
         // no-change path touches no AppKit property at all.
         context.coordinator.items = items
         context.coordinator.contextItems = contextItems
+        context.coordinator.onOpen = onOpen
+        context.coordinator.refreshOpenMenu(revision: contentRevision)
         if context.coordinator.appliedAccessibilityLabel != accessibilityLabel {
             context.coordinator.appliedAccessibilityLabel = accessibilityLabel
             b.setAccessibilityLabel(accessibilityLabel)
@@ -303,9 +313,12 @@ struct DeferredMenu: NSViewRepresentable {
         }
     }
 
-    @MainActor final class Coordinator: NSObject {
+    @MainActor final class Coordinator: NSObject, NSMenuDelegate {
         var items: () -> [DeferredMenu.Item]
         var contextItems: (() -> [DeferredMenu.Item])?
+        var onOpen: (() -> Void)?
+        var contentRevision = 0
+        private weak var visiblePrimaryMenu: NSMenu?
         // The chrome values ACTUALLY applied to the NSButton, so updateNSView
         // can detect no-change without asking AppKit (see its doc).
         var appliedSymbol: String?
@@ -387,7 +400,31 @@ struct DeferredMenu: NSViewRepresentable {
         /// checked without entering modal menu tracking or moving user windows.
         func makePrimaryMenu() -> NSMenu {
             handlers.removeAll()
-            return build(items())
+            let menu = build(items())
+            menu.delegate = self
+            visiblePrimaryMenu = menu
+            // Event only: callers enqueue asynchronous discovery; this never awaits.
+            onOpen?()
+            return menu
+        }
+
+        func refreshOpenMenu(revision: Int) {
+            guard revision != contentRevision else { return }
+            contentRevision = revision
+            // Closed selectors stay one button: no item construction on updates.
+            guard let menu = visiblePrimaryMenu else { return }
+            handlers.removeAll()
+            let replacement = build(items())
+            menu.removeAllItems()
+            for item in replacement.items {
+                replacement.removeItem(item)
+                menu.addItem(item)
+            }
+            menu.update()
+        }
+
+        func menuDidClose(_ menu: NSMenu) {
+            if visiblePrimaryMenu === menu { visiblePrimaryMenu = nil }
         }
 
         static func popupLocation(buttonFrame: NSRect, menuSize: NSSize,
