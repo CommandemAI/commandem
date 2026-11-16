@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -65,7 +66,12 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: announce --history -n must be zero or greater.")
 			return 2
 		}
-		return showAnnounceHistory(cmd.Context(), historyN, jsonOut)
+		archived, _ := cmd.Flags().GetBool("archived")
+		return showAnnounceHistory(cmd.Context(), historyN, jsonOut, archived)
+	}
+	if archived, _ := cmd.Flags().GetBool("archived"); archived {
+		fmt.Fprintln(os.Stderr, "commandem: announce --archived requires --history.")
+		return 2
 	}
 
 	all, _ := cmd.Flags().GetBool("all")
@@ -378,7 +384,7 @@ func normalizeAnnounceAddress(value string) string {
 // showAnnounceHistory is the cross-process inspection seam: staging happens in
 // the CLI, but only the app can resolve matching live lanes. Its receipts make
 // that later decision visible without retaining the message body.
-func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
+func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool, archived bool) int {
 	receipts, err := announce.ListReceipts(0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: read announce receipts: %v\n", err)
@@ -421,8 +427,20 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 	bindings, _ := announce.ListNames() // Failure produces unavailable identity, not an inferred target.
 	waitingTabs := announceWaitingTabs(receipts, bindings, openTabs)
 	deliveryStatuses, deliverySource := announce.DeliveryStatuses(receipts, now)
+	// Archived records are additive and only read behind --archived; entries
+	// are content-free (note text stays in the 0600 archive file).
+	var archivedRows []archivedHistoryRow
+	archivedSkipped := 0
+	if archived {
+		entries, skipped, aerr := announce.ReadArchive()
+		if aerr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: read announce archive: %v\n", aerr)
+			return 1
+		}
+		archivedRows, archivedSkipped = archivedHistoryRows(entries), skipped
+	}
 	if jsonOut {
-		return emitJSON(map[string]any{
+		payload := map[string]any{
 			"delivery_statuses":       deliveryStatuses,
 			"delivery_source_status":  deliverySource,
 			"waiting_tabs":            waitingTabs,
@@ -431,9 +449,17 @@ func showAnnounceHistory(ctx context.Context, limit int, jsonOut bool) int {
 			"schema_version":          announce.ReceiptSchemaVersion,
 			"receipts":                receipts,
 			"deferred":                deferred,
-		})
+		}
+		if archived {
+			payload["archived"] = archivedRows
+			payload["archived_skipped"] = archivedSkipped
+		}
+		return emitJSON(payload)
 	}
-	if len(receipts) == 0 && len(deferred) == 0 {
+	if archived {
+		defer printArchivedHistory(archivedRows, archivedSkipped)
+	}
+	if len(receipts) == 0 && len(deferred) == 0 && !archived {
 		fmt.Println("No announce outcome receipts recorded yet.")
 		return 0
 	}
@@ -525,4 +551,42 @@ func announceOptions(raw string) []string {
 		}
 	}
 	return out
+}
+
+// archivedHistoryRow is the content-free view of one archived record.
+type archivedHistoryRow struct {
+	ArchivedAt time.Time `json:"archived_at"`
+	Kind       string    `json:"kind"`
+	Reason     string    `json:"reason"`
+	ID         string    `json:"id"`
+	Project    string    `json:"project,omitempty"`
+	Archived   bool      `json:"archived"`
+}
+
+func archivedHistoryRows(entries []announce.ArchiveEntry) []archivedHistoryRow {
+	rows := make([]archivedHistoryRow, 0, len(entries))
+	for _, e := range entries {
+		var meta struct {
+			ID      string `json:"id"`
+			Project string `json:"project"`
+		}
+		_ = json.Unmarshal(e.Record, &meta) // id/project only; never the text
+		rows = append(rows, archivedHistoryRow{ArchivedAt: e.ArchivedAt, Kind: string(e.Kind),
+			Reason: string(e.Reason), ID: meta.ID, Project: meta.Project, Archived: true})
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].ArchivedAt.After(rows[j].ArchivedAt) })
+	return rows
+}
+
+func printArchivedHistory(rows []archivedHistoryRow, skipped int) {
+	fmt.Println("Archived note records (no longer in the live stores):")
+	if len(rows) == 0 {
+		fmt.Println("  none")
+	}
+	for _, r := range rows {
+		fmt.Printf("  [archived] %s  %s/%s  %s  id=%s\n", r.ArchivedAt.Format(time.RFC3339), r.Kind, r.Reason, r.Project, r.ID)
+	}
+	if skipped > 0 {
+		fmt.Printf("  %d corrupt archive line(s) were skipped and left untouched.\n", skipped)
+	}
 }
