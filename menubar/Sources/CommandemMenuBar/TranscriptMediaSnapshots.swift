@@ -275,7 +275,7 @@ extension Snapshot {
             for (scheme, dark) in [("dark", true), ("light", false)] {
                 let name = "37-media-\(variant.slug)-\(scheme)"
                 FileHandle.standardError.write(Data("commandem-snapshot: rendering \(name)\n".utf8))
-                shot(name, into: dir, size: CGSize(width: 760, height: 2200)) {
+                shot(name, into: dir, size: CGSize(width: 760, height: 2800)) {
                     TranscriptMediaFixtureView(messages: messages, values: values, look: look, dark: dark,
                                                defaults: defaults, actions: noop, root: fixture.root.path)
                 }

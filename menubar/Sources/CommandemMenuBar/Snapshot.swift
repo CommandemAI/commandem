@@ -2288,7 +2288,7 @@ enum Snapshot {
             renderMissionsPaneSamples(into: dir)
             return
         }
-        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "transcript-media" {
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "37-media" {
             renderTranscriptMedia(into: dir)
             return
         }
