@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Reports what a best-effort sample request actually did. A process exit
@@ -22,6 +23,11 @@ enum HangSampleCapture {
         let url: URL
         /// Verified sample bytes before any symbolication trailer is appended.
         let bytes: Int64
+        var device: UInt64? = nil
+        var inode: UInt64? = nil
+        // Receipt equality keeps its existing public-in-module meaning; the
+        // reader and append admission check the provenance fields explicitly.
+        static func == (left: Self, right: Self) -> Bool { left.url == right.url && left.bytes == right.bytes }
     }
 
     enum OutputProblem: Error, Equatable {
@@ -86,11 +92,10 @@ enum HangSampleCapture {
                         },
                         launch: ((Command, @escaping (Exit) -> Void) throws -> Void)? = nil,
                         processStarted: (Process) -> Void = { _ in },
+                        deadlineObserved: @escaping (HangDiagnosticProcess.DeadlineEvent) -> Void = { _ in },
                         prune: () -> Void = {},
                         trailer: @escaping () -> String = { "" },
-                        appendTrailer: @escaping (URL, String) throws -> Void = {
-                            try HangSampleCapture.appendTrailer($1, to: $0)
-                        },
+                        appendTrailer: ((URL, String) throws -> Void)? = nil,
                         report: @escaping (Outcome) -> Void) {
         guard !disabled else { report(.disabled); return }
         guard isExecutable(executableURL) else { report(.unavailable); return }
@@ -132,7 +137,11 @@ enum HangSampleCapture {
                     let text = trailer()
                     var appended = false
                     if !text.isEmpty {
-                        do { try appendTrailer(output, text); appended = true } catch { }
+                        do {
+                            if let appendTrailer { try appendTrailer(output, text) }
+                            else { try HangSampleCapture.appendTrailer(text, to: output, artifact: artifact) }
+                            appended = true
+                        } catch { }
                     }
                     report(.verifiedOutput(artifact, trailerAppended: appended))
                 }
@@ -140,7 +149,7 @@ enum HangSampleCapture {
             if let launch {
                 try launch(command, onExit)
             } else {
-                try launchProcess(command, processStarted: processStarted, completion: onExit)
+                try launchProcess(command, processStarted: processStarted, deadlineObserved: deadlineObserved, completion: onExit)
             }
         } catch {
             if completion.claim() { report(.launchFailed(error.localizedDescription)) }
@@ -148,14 +157,18 @@ enum HangSampleCapture {
     }
 
     private static func inspectOutput(at url: URL) -> Result<Artifact, OutputProblem> {
-        let attributes: [FileAttributeKey: Any]
-        do { attributes = try FileManager.default.attributesOfItem(atPath: url.path) } catch {
-            return .failure(classifyOutputReadError(error))
+        let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else {
+            if errno == ELOOP { return .failure(.notRegular) }
+            return .failure(classifyOutputReadError(NSError(domain: NSPOSIXErrorDomain, code: Int(errno))))
         }
-        guard attributes[.type] as? FileAttributeType == .typeRegular else { return .failure(.notRegular) }
-        guard let bytes = attributes[.size] as? NSNumber else { return .failure(.unreadable) }
-        guard bytes.int64Value > 0 else { return .failure(.empty) }
-        return .success(Artifact(url: url, bytes: bytes.int64Value))
+        defer { Darwin.close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { return .failure(.unreadable) }
+        guard info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG) else { return .failure(.notRegular) }
+        guard info.st_uid == geteuid(), info.st_nlink == 1 else { return .failure(.unreadable) }
+        guard info.st_size > 0 else { return .failure(.empty) }
+        return .success(Artifact(url: url, bytes: info.st_size, device: UInt64(info.st_dev), inode: UInt64(info.st_ino)))
     }
 
     /// A denied or failed metadata lookup is not proof that its target is
@@ -187,17 +200,24 @@ enum HangSampleCapture {
     }
 
     private static func launchProcess(_ command: Command, processStarted: (Process) -> Void,
+                                      deadlineObserved: @escaping (HangDiagnosticProcess.DeadlineEvent) -> Void,
                                       completion: @escaping (Exit) -> Void) throws {
         try HangDiagnosticProcess.launch(executable: command.executableURL, arguments: command.arguments,
-            timeout: 6, processStarted: processStarted) { exit, _ in
+            timeout: 6, processStarted: processStarted, deadlineObserved: deadlineObserved) { exit, _ in
                 completion(Exit(status: exit.status, wasSignaled: exit.wasSignaled, timedOut: exit.timedOut))
         }
     }
 
-    private static func appendTrailer(_ text: String, to url: URL) throws {
-        let handle = try FileHandle(forWritingTo: url)
+    private static func appendTrailer(_ text: String, to url: URL, artifact: Artifact) throws {
+        let fd = Darwin.open(url.path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { throw OutputProblem.unreadable }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
-        _ = try handle.seekToEnd()
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_uid == geteuid(), info.st_nlink == 1,
+              artifact.device == UInt64(info.st_dev), artifact.inode == UInt64(info.st_ino),
+              info.st_size == artifact.bytes else { throw OutputProblem.unreadable }
         try handle.write(contentsOf: Data(text.utf8))
     }
 

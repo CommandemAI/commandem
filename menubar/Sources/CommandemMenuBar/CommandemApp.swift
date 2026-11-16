@@ -1353,6 +1353,11 @@ enum ApprovalNotificationRoute {
 // `MenuBarMascotIcon` below.
 struct MenuBarLabel: View {
     let model: CommandemModel
+    // Leaf clock only. Tests may supply a controlled instant/short interval;
+    // production reevaluates off render every 15s and publishes only a change.
+    var moodNow: () -> Date = Date.init
+    var moodRefreshInterval: Duration = .seconds(15)
+    @State private var resolvedMood: BearMood?
     // Tray glyph size in points. The macOS menu bar gives ~22pt of usable
     // height, so that is the ceiling; 18 (the old fixed value) left it reading
     // small against neighbouring apps' icons. Adjustable because "big enough"
@@ -1363,7 +1368,8 @@ struct MenuBarLabel: View {
     }
 
     var body: some View {
-        Label { Text(badgeText(model)) } icon: { menubarIcon }
+        let observedMood = bearMood(model, now: moodNow())
+        Label { Text(badgeText(model)) } icon: { menubarIcon(mood: resolvedMood ?? observedMood) }
             // TRAY layout-pass beacon (field wedge 39): the MenuBarExtra is
             // its own graph -- invisible to every window/pane site.
             .background(LayoutBeaconProbe(counter: .tray))
@@ -1386,22 +1392,36 @@ struct MenuBarLabel: View {
             // line never shows `applied-*`, the mechanism is in MascotDock's
             // own coalescing; if both show up correctly, the remaining
             // mechanism is the status item not repainting a changed image.
-            .onChange(of: bearMood(model)) { _, mood in
-                MoodLog.bodyObserved(mood, contributors: moodContributors(mood, model: model))
-                MascotDock.apply(mood)
+            .onChange(of: observedMood) { _, mood in
+                adoptMood(mood, now: moodNow())
             }
             .onChange(of: notificationCount) { _, count in
                 DockTile.apply(badge: count > 0 ? "\(count)" : nil)
             }
             .onAppear {
-                let mood = bearMood(model)
-                MoodLog.bodyObserved(mood, contributors: moodContributors(mood, model: model))
-                MascotDock.apply(mood)
+                adoptMood(observedMood, now: moodNow(), force: true)
                 DockTile.apply(badge: notificationCount > 0 ? "\(notificationCount)" : nil)
+            }
+            .task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: moodRefreshInterval) }
+                    catch { return }
+                    guard !Task.isCancelled else { return }
+                    let now = moodNow()
+                    adoptMood(bearMood(model, now: now), now: now)
+                }
             }
     }
 
-    private var menubarIcon: some View {
+    @MainActor
+    private func adoptMood(_ mood: BearMood, now: Date, force: Bool = false) {
+        guard force || resolvedMood != mood else { return }
+        if resolvedMood != mood { resolvedMood = mood }
+        MoodLog.bodyObserved(mood, contributors: moodContributors(mood, model: model, now: now))
+        MascotDock.apply(mood)
+    }
+
+    private func menubarIcon(mood: BearMood) -> some View {
         // The mascot's FACE as a monochrome template, its expression following
         // the app state (resting quiet, smiling while agents run, wide-eyed on
         // attention, asleep offline). Adaptive, alerts-only: the template
@@ -1410,7 +1430,6 @@ struct MenuBarLabel: View {
         // chat waiting). A forced color on the ambient path resolves against the
         // APP's scheme, not the menu bar's, so only the un-tinted template
         // adapts correctly. Setting the tray also drives the live Dock icon.
-        let mood = bearMood(model)
         // Clamped to the menu bar's usable height: the drawing is fully
         // proportional (tray form zooms 1.72x around the content center, antenna
         // tip lands at ~1004 of 1024), so a larger canvas scales cleanly and

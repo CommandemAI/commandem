@@ -3,7 +3,7 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class HangPressureSnapshotTests: XCTestCase {
-    func testTopRetainsOnlySecondSampleWhitelistedContentFreeFields() {
+    func testTopRetainsOnlySecondSampleBoundedMetadataFields() {
         let data = Data("""
         Processes: arbitrary header text must not persist
         PID COMMAND %CPU

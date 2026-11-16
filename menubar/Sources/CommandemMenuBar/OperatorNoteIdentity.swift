@@ -233,11 +233,13 @@ struct OperatorNoteSender: Equatable {
     /// For the (nonisolated) document builder: live + avatar on the main
     /// thread, which is where documents are built; elsewhere the offline
     /// header facts only and no avatar, never a crash.
-    nonisolated static func forRender(card: OperatorNoteCard, px: CGFloat) -> (sender: OperatorNoteSender, avatar: NSImage?) {
+    nonisolated static func forRender(card: OperatorNoteCard, px: CGFloat,
+                                      level: ChatColourLevel = .calm,
+                                      providerSeeds: ProviderSeedContext = .production) -> (sender: OperatorNoteSender, avatar: NSImage?) {
         if Thread.isMainThread {
             return MainActor.assumeIsolated {
                 let s = resolve(card: card)
-                return (s, OperatorNoteAvatar.dynamicImage(for: s, px: px))
+                return (s, OperatorNoteAvatar.dynamicImage(for: s, px: px, level: level, providerSeeds: providerSeeds))
             }
         }
         return (resolve(card: card, directory: Directory(lookupAddress: { _ in nil })), nil)
@@ -265,33 +267,49 @@ final class NoteAvatarAttachment: NSTextAttachment {
 @MainActor
 enum OperatorNoteAvatar {
     private static var cache: [String: NSImage] = [:]
+    private static var dynamicCache: [String: NSImage] = [:]
+    // Shape-only normalized bounds; finite provider kinds, independent of tint.
+    // Prepared once on an avatar cache miss, never scanned inside its drawer.
+    private static var providerInkBounds: [AgentIconKind: CGRect] = [:]
     #if DEBUG
     private(set) static var drawCountForTesting = 0
     #endif
 
     /// One fixed-appearance bitmap. Cached.
-    static func image(for s: OperatorNoteSender, px: CGFloat, dark: Bool) -> NSImage {
-        let key = "\(s.cacheToken)|\(px)|\(dark)"
+    static func image(for s: OperatorNoteSender, px: CGFloat, dark: Bool,
+                      level: ChatColourLevel = .calm,
+                      providerSeeds: ProviderSeedContext = .production) -> NSImage {
+        let palette = TranscriptPalette.current(dark: dark, providerSeeds: providerSeeds)
+        let key = "\(s.cacheToken)|\(px)|\(dark)|\(level.rawValue)|\(palette.key)"
         if let hit = cache[key] { return hit }
         #if DEBUG
         drawCountForTesting += 1
         #endif
-        let img = draw(s, px: px, dark: dark)
-        if cache.count > 256 { cache.removeAll() }
+        let img = draw(s, px: px, dark: dark, level: level, palette: palette)
+        if cache.count >= 256 { cache.removeAll() }
         cache[key] = img
         return img
     }
 
     /// Appearance-following image for text attachments and SwiftUI: picks the
     /// cached light/dark bitmap at draw time.
-    static func dynamicImage(for s: OperatorNoteSender, px: CGFloat) -> NSImage {
-        let light = image(for: s, px: px, dark: false)
-        let dark = image(for: s, px: px, dark: true)
-        return NSImage(size: NSSize(width: px, height: px), flipped: false) { rect in
+    static func dynamicImage(for s: OperatorNoteSender, px: CGFloat,
+                             level: ChatColourLevel = .calm,
+                             providerSeeds: ProviderSeedContext = .production) -> NSImage {
+        let light = image(for: s, px: px, dark: false, level: level, providerSeeds: providerSeeds)
+        let dark = image(for: s, px: px, dark: true, level: level, providerSeeds: providerSeeds)
+        let lightKey = TranscriptPalette.current(dark: false, providerSeeds: providerSeeds).key
+        let darkKey = TranscriptPalette.current(dark: true, providerSeeds: providerSeeds).key
+        let key = "\(s.cacheToken)|\(px)|\(level.rawValue)|\(providerSeeds.rawValue)|\(lightKey)|\(darkKey)"
+        if let hit = dynamicCache[key] { return hit }
+        let image = NSImage(size: NSSize(width: px, height: px), flipped: false) { rect in
             let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             (isDark ? dark : light).draw(in: rect)
             return true
         }
+        if dynamicCache.count >= 256 { dynamicCache.removeAll() }
+        dynamicCache[key] = image
+        return image
     }
 
     /// Which face the sender gets (testable without drawing).
@@ -309,11 +327,21 @@ enum OperatorNoteAvatar {
         return .neutral
     }
 
-    private static func draw(_ s: OperatorNoteSender, px: CGFloat, dark: Bool) -> NSImage {
+    private static func draw(_ s: OperatorNoteSender, px: CGFloat, dark: Bool,
+                             level: ChatColourLevel, palette: TranscriptPalette) -> NSImage {
         let face = face(for: s)
-        let glyph = s.providerKind.map { AgentIconImages.image(for: $0) }
         let neutral: NSColor = dark ? NSColor(white: 0.30, alpha: 1) : NSColor(white: 0.80, alpha: 1)
         let ink: NSColor = dark ? .white : NSColor(white: 0.15, alpha: 1)
+        let badgeGround: NSColor = dark ? NSColor(white: 0.14, alpha: 1) : .white
+        // Prepared once at cache miss, never recoloured/allocated in the drawer.
+        let glyph = s.providerKind.map { ProviderGlyphPaint.image(for: $0, palette: palette,
+            level: level, background: neutral, neutral: ink) }
+        let badgeGlyph = s.providerKind.map { ProviderGlyphPaint.image(for: $0, palette: palette,
+            level: level, background: badgeGround, neutral: ink) }
+        let providerBounds: CGRect?
+        if case let .provider(kind) = face, let glyph {
+            providerBounds = opticalBounds(for: kind, image: glyph)
+        } else { providerBounds = nil }
         return NSImage(size: NSSize(width: px, height: px), flipped: false) { rect in
             let disc = rect.insetBy(dx: px * 0.04, dy: px * 0.04)
             switch face {
@@ -327,7 +355,7 @@ enum OperatorNoteAvatar {
                 let r = NSBezierPath(ovalIn: disc.insetBy(dx: ring / 2, dy: ring / 2))
                 r.lineWidth = ring
                 r.stroke()
-                if let glyph { badge(glyph, in: rect, dark: dark, ink: ink) }
+                if let badgeGlyph { badge(badgeGlyph, in: rect, dark: dark) }
             case .owner:
                 let p = s.owner ?? OperatorNoteSender.OwnerProfile()
                 let base: NSColor = p.colorHex.isEmpty ? .controlAccentColor : (NSColor(hex: p.colorHex) ?? .controlAccentColor)
@@ -348,7 +376,14 @@ enum OperatorNoteAvatar {
                 }
             case .provider:
                 neutral.setFill(); NSBezierPath(ovalIn: disc).fill()
-                if let glyph { tinted(glyph, ink).draw(in: disc.insetBy(dx: px * 0.24, dy: px * 0.24)) }
+                if let glyph {
+                    let ink = providerBounds ?? CGRect(x: 1.0 / 16, y: 1.0 / 16, width: 14.0 / 16, height: 14.0 / 16)
+                    let canvasSide = px * 0.60 / max(ink.width, ink.height)
+                    let canvas = NSRect(x: rect.midX - ink.midX * canvasSide,
+                                        y: rect.midY - ink.midY * canvasSide,
+                                        width: canvasSide, height: canvasSide)
+                    glyph.draw(in: canvas)
+                }
             case .neutral:
                 neutral.setFill(); NSBezierPath(ovalIn: disc).fill()
                 symbol("terminal", px: px * 0.46, ink).map { $0.draw(in: centered($0.size, in: rect)) }
@@ -357,14 +392,38 @@ enum OperatorNoteAvatar {
         }
     }
 
-    private static func badge(_ glyph: NSImage, in rect: NSRect, dark: Bool, ink: NSColor) {
+    /// The prepared glyph raster supplies optical bounds even for finite text
+    /// fallbacks (Copilot CP), whose ink does not fill the vector template box.
+    /// Bitmap scan rows run top to bottom; NSImage drawing coordinates run up.
+    private static func opticalBounds(for kind: AgentIconKind, image: NSImage) -> CGRect? {
+        if let cached = providerInkBounds[kind] { return cached }
+        let bitmap = (image.representations.first as? NSBitmapImageRep)
+            ?? image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))
+        guard let bitmap, bitmap.pixelsWide > 0, bitmap.pixelsWide <= 256,
+              bitmap.pixelsHigh > 0, bitmap.pixelsHigh <= 256 else { return nil }
+        var minX = bitmap.pixelsWide, minY = bitmap.pixelsHigh, maxX = -1, maxY = -1
+        for y in 0..<bitmap.pixelsHigh { for x in 0..<bitmap.pixelsWide {
+            guard let color = bitmap.colorAt(x: x, y: y), color.alphaComponent > 0.95 else { continue }
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, y); maxY = max(maxY, y)
+        } }
+        guard maxX >= minX, maxY >= minY else { return nil }
+        let width = CGFloat(bitmap.pixelsWide), height = CGFloat(bitmap.pixelsHigh)
+        let bounds = CGRect(x: CGFloat(minX) / width, y: 1 - CGFloat(maxY + 1) / height,
+                            width: CGFloat(maxX - minX + 1) / width,
+                            height: CGFloat(maxY - minY + 1) / height)
+        providerInkBounds[kind] = bounds
+        return bounds
+    }
+
+    private static func badge(_ glyph: NSImage, in rect: NSRect, dark: Bool) {
         let b = rect.width * 0.46
         let br = NSRect(x: rect.maxX - b, y: rect.minY, width: b, height: b)
         (dark ? NSColor(white: 0.14, alpha: 1) : .white).setFill()
         NSBezierPath(ovalIn: br).fill()
         NSColor(white: dark ? 1 : 0, alpha: 0.25).setStroke()
         let o = NSBezierPath(ovalIn: br.insetBy(dx: 0.25, dy: 0.25)); o.lineWidth = 0.5; o.stroke()
-        tinted(glyph, ink).draw(in: br.insetBy(dx: b * 0.2, dy: b * 0.2))
+        glyph.draw(in: br.insetBy(dx: b * 0.2, dy: b * 0.2))
     }
 
     private static func drawText(_ s: String, size: CGFloat, color: NSColor, in rect: NSRect,
