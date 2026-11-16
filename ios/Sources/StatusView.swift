@@ -91,10 +91,12 @@ struct StatusView: View {
                 }
             }
             .navigationTitle("Commandem")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Project.self) { p in
                 ProjectDetailView(project: p)
             }
             .toolbar {
+                ToolbarItem(placement: .principal) { MobileWordmarkView() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: {
                         Image(systemName: "gearshape")
