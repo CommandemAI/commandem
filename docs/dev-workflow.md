@@ -165,6 +165,55 @@ builds a Universal binary explicitly, independent of the Go toolchain host
 architecture. Do not use an unqualified Intel-host build for distributed helpers.
 
 
+## Packaging a release
+
+A packaged app is a different artifact from a local build. `menubar/build.sh`
+output has no `commandem` inside it (the app looks in `~/go/bin`,
+`/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`), is signed without
+the hardened runtime, and uses `--timestamp=none`. None of that changes for
+local builds. Packaging runs on a finished app and never edits it.
+
+Steps (owner machine, primary checkout, main HEAD):
+
+1. `./menubar/build.sh release` builds `menubar/.build/Commandem.app`
+   (heavy: run it under `commandem slot run`; it does not install).
+2. `make package` (add `PACKAGE_ARGS=--dry-run` to print every command and
+   run none). `scripts/package-app.sh` copies the app to
+   `menubar/.build/package/stage`, builds a universal (arm64 + x86_64)
+   `commandem`, embeds it at `Contents/Helpers/commandem`, signs that nested
+   binary first, then signs the bundle with `--options runtime`, `--timestamp`
+   and `menubar/Resources/Commandem.entitlements`, runs
+   `codesign --verify --deep --strict` and `/usr/sbin/spctl -a -vv`, and writes
+   `Commandem-<version>-macos-universal.zip` plus a `.sha256`. The identity
+   comes from `menubar/signing-identity.sh` (`COMMANDEM_CODESIGN_IDENTITY` or the
+   keychain); ad-hoc is refused. `spctl` reports rejected until notarisation.
+3. `COMMANDEM_NOTARIZE_APPROVED=1 COMMANDEM_NOTARY_PROFILE=<profile> make notarize`
+   submits the zip with `notarytool`, staples the staged app, re-zips and
+   rewrites the checksum. It is the only step that contacts Apple and it
+   refuses without the approval variable. The first real notarisation needs the
+   owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
+
+Entitlements are the minimum the hardened runtime needs for features that work
+today: `device.audio-input` (dictation) and `automation.apple-events`
+(Terminal automation, notification fallback). No `cs.*` exceptions: the bundle
+holds no loadable third-party libraries.
+
+Not automated, and not yet true:
+
+- The app does not look inside its own bundle for the CLI. Until the lookup
+  change (bundled `Contents/Helpers/commandem` first, then the existing
+  locations) ships, an embedded binary is present but unused, and a clean Mac
+  shows "commandem binary not found". The specification is recorded in the
+  release package Mission.
+- There is no update channel. "Relaunch to update" reacts to a replaced bundle
+  on disk only; a packaged user must download a new zip by hand.
+- Version numbers: the zip name uses `CFBundleShortVersionString` from
+  `menubar/Resources/Info.plist` (currently 0.1.0) unless `--version` is given.
+- A hardened-runtime build has not been run through the app's features
+  (dictation, Terminal automation, nested git/agents) on a clean Mac.
+- Distribution (upload, a download page, a Gatekeeper check on a second Mac)
+  is not part of this script.
+
 ## CLI conventions
 
 The ~80-verb surface stays predictable because these rules hold; a new
