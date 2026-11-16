@@ -140,7 +140,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         s.dark = colorScheme == .dark
         s.accentName = accentName
         s.mediaRoot = mediaRoot
-        s.mediaEpoch = mediaRoot == nil ? 0 : TranscriptMedia.epoch
+        s.mediaEpoch = TranscriptMedia.epochMatters(messages, root: mediaRoot) ? TranscriptMedia.epoch : 0
         _ = themeGeneration
         return s
     }

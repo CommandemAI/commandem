@@ -63,10 +63,14 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
-        .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
+        let base = TranscriptDoc.Style.chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName)
             .inProject(rowActions?.projectRoot)
-            .withMediaRoot(mediaRoot)
+            .withMediaRoot(mediaRoot, epochMatters: false)
+        // Only a row that holds a media reference depends on the epoch; every
+        // other row keeps its key when a picture is answered.
+        guard messages.contains(where: { TranscriptMedia.mayHoldMedia($0.text, style: base) }) else { return base }
+        return base.withMediaRoot(mediaRoot)
     }
 
     @MainActor
