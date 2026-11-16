@@ -32,6 +32,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/experiment"
 	"github.com/Scarcrux/commandem/internal/gitro"
 	"github.com/Scarcrux/commandem/internal/log"
+	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -1062,6 +1063,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkPolarisManifest(c.WorkingDir),
 		checkRoadmap(c.WorkingDir),
 		checkRoadmapCurrency(c.WorkingDir),
+		checkPolicyReadable(c.WorkingDir),
 		checkPreCommitHooks(c.WorkingDir),
 		checkRoadmapPushBinding(c.WorkingDir, posture),
 		checkMemoryCaptureHook(c.WorkingDir, posture),
@@ -1086,6 +1088,29 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		}
 	}
 	return hp
+}
+
+// checkPolicyReadable flags a policy source that exists but cannot be read or
+// parsed: the owner policy.toml (global) or the project commandem.toml
+// [policy] table. A missing file is the shipped default and passes.
+//
+// Trigger: Mission m-3926f58e. Evidence: an unreadable source makes dispatch
+// refuse (policy.Effective.ReadError), but no health check named the file, so
+// the owner saw a refusal with no finding to repair. Mechanism: the read error
+// lives only on the dispatch path. Change: surface the same loader's error
+// here, deterministically (no model output), naming file and repair.
+func checkPolicyReadable(workingDir string) Result {
+	r := Result{Name: "policy_readable"}
+	errs := policy.EffectiveFor(workingDir).ReadErrors
+	if len(errs) == 0 {
+		r.Status = StatusPass
+		r.Message = "policy sources readable (a missing file means the shipped default)"
+		return r
+	}
+	r.Status = StatusFail
+	r.Message = "policy unavailable, dispatch is refused until repaired: " + strings.Join(errs, "; ")
+	r.FixHint = "repair the named file, or move it aside (moving the owner policy.toml aside restores shipped defaults)"
+	return r
 }
 
 func checkResearchReproducibility(workingDir string) []Result {
