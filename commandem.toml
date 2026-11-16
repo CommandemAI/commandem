@@ -28417,6 +28417,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Combined review-fix matching FAILED honestly:149 native executed,146 passed,2known child-entry skips,1stale ProviderNeutralWaiting expectation (waitingInput vs attention). AllA-Inewreceivers passed;23Python and43Go matching passed. Coordinator approved only correcting that Dock test, preserving attention count and attention-only opposite; no separate rerun. Corrected method added to final151-class preflight and fullsuite. Actual guardian KILL EPERM row preceded independently asserted renderer+guardian reap/group absence; no unclosed group inferred. Proceed normalcheckpoint thenone finalgatephase withprivateGoHOME+COMMANDEM_HOME/cappedjobs/rawskipcensus."
     at = "2026-11-16T23:17:06Z"
 
+  [[mission.comment]]
+    text = "Final Go attempt1 naturalFAIL retained:10922pass17fail75skip; build/vet passed and all owned groups closed. Ten mode-fixture failures came from callerumask077, six Week failures from global background optout; product unchanged. Stale webdistCSS/gzip was a real generated-artifact omission after reviewedtokensCSS change: TestWebClientDistInSync RED20733vs21071CSSbytes/4602vs4672gzip; repo go generate ./web/... now regenerates ONLYthose2files toexactexpected sizes. Coordinator approved nextcaller childumask022, no globalWeekoptout, privatebin onlyhash-pinned publicgopls/precommit/osvscanner whileHOME/supportprivate, onefreshfullGo. No testassertions weakened, no freshfullrun yet."
+    at = "2026-11-16T23:55:09Z"
+
 [[mission]]
   id = "m-5503d453"
   title = "Codex fleet usage: bind each account row to its own home"
@@ -28498,6 +28502,7 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: descriptor-owned stream retirement review found the existing live no-newline accumulator has no size cap. This is inherited behavior, not a new unbounded delivery queue. Define a wire-safe limit from actual snapshot sizes (318 KiB monitor line observed), add discriminating oversized/no-newline and legitimate-large-line controls, and request an explicit cap contract before implementation. Current batch only retires readers on stop or observed exit and records discarded bytes; it does not claim bounded total stream memory."
   issue = 0
+
 [[mission]]
   id = "m-6c68444f"
   title = "Speed up the gates: trusted tested-tree record, sharded Go gate, sharded snapshot step"
