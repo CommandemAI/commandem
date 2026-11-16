@@ -7,7 +7,7 @@
 
 import Foundation
 import CodeEditTextView
-import CodeEditLanguages
+import CommandemLanguages
 import SwiftTreeSitter
 import OSLog
 
