@@ -11,6 +11,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("ProjectOverviewModel.swift", "Claude only: about "), // Dollars exist only for the Claude sessions (Codex has no price table); the tile must say so.
         ("ProjectOverviewModel.swift", "The legacy tokens total covers Claude main sessions only"), // Names why the old total is not used.
         ("AgentSetupObservation.swift", "claude auth status --json"), // Exact Go-owned setup probe provenance, not display copy; changing the wire token would reject valid observations.
+        ("ClaudeModelCatalog.swift", "claude-models-<interpolation>.json"), // Exact account-keyed passive cache filename, not provider display copy; matched exactly and never in a UI constructor below.
         ("AgentBuilderSheet.swift", "Sets which engine this agent is routed to. Create always writes a Claude file now; "), // Genuinely Claude-specific today: agents --create always compiles the Claude target regardless of the chosen engine (CLAUDE.md's "agents --create" doc: "+ its compiled claude target, legacy --create parity"); other engines only land from Compile. Not selected-agent display copy.
         ("PrivateDemoLaunch.swift", "CLAUDE_CONFIG_DIR"), // Exact Claude runtime environment binding for its empty private config root; never displayed as selected-agent copy.
         ("SeededDemoWorkspace.swift", "CLAUDE_CONFIG_DIR"), // Exact runtime key binding the empty private Claude config root; not selected-agent UI wording.
@@ -119,6 +120,10 @@ final class AgentCopyGuardTests: XCTestCase {
             guard hit.isCopyCandidate else { return false }
             return !allowed.contains { entry in
                 guard entry.file == file else { return false }
+                if entry.file == "ClaudeModelCatalog.swift",
+                   entry.substring == "claude-models-<interpolation>.json" {
+                    return !hit.directUI && hit.text == entry.substring
+                }
                 // A bare provider-name exception must not allow all future
                 // sentences naming that provider in the same file.
                 return ["Claude", "claude", "claude.ai", "Claude Desktop", "CLAUDE_CONFIG_DIR"].contains(entry.substring)
@@ -129,6 +134,16 @@ final class AgentCopyGuardTests: XCTestCase {
     }
 
     func testSetupProbeExceptionDoesNotPermitUnrelatedProviderCopy() {
+        XCTAssertTrue(Self.violations(#"let cache = directory.appendingPathComponent("claude-models-\(key).json")"#,
+                                      file: "ClaudeModelCatalog.swift").isEmpty)
+        XCTAssertFalse(Self.violations(#"Text("Reconnect Claude now")"#,
+                                       file: "ClaudeModelCatalog.swift").isEmpty)
+        XCTAssertFalse(Self.violations(#"Text("claude-models-\(key).json")"#,
+                                       file: "ClaudeModelCatalog.swift").isEmpty)
+        XCTAssertFalse(Self.violations(#"let copy = "Use claude-models-\(key).json with Claude""#,
+                                       file: "ClaudeModelCatalog.swift").isEmpty)
+        XCTAssertFalse(Self.violations(#"let cache = "claude-models-\(key).json""#,
+                                       file: "OtherView.swift").isEmpty)
         XCTAssertTrue(Self.violations(#"let probe = "claude auth status --json""#,
                                       file: "AgentSetupObservation.swift").isEmpty)
         XCTAssertFalse(Self.violations(#"Text("Reconnect Claude now")"#,
