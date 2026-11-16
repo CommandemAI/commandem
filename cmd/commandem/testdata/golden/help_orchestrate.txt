@@ -1,5 +1,5 @@
 Bounded parallel fan-out: run independent sub-tasks concurrently, each an
-isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal
+isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal
 ACROSS projects with --all/--group/--tag.
 
 Related verbs: `conduct` runs the SAME dispatch machinery (worktrees,
@@ -30,7 +30,7 @@ Flags:
       --max-turns int          Per-sub-task hard cap on continuation turns. (default 25)
       --mission string         Attach a durable roadmap Mission reference (<project>@m-xxxxxxxx, or the legacy <project>#<n> alias) to every worker run and receipt; requires exactly one selected project and its current Mission.
       --model string           Model override (empty = role binding).
-      --name string            Name this swarm (shown by queue/kill --swarm; default derives from the goal).
+      --name string            Name this squadron (shown by queue/kill --swarm; default derives from the goal).
       --no-mission             Say this run has no roadmap Mission (recorded as an explicit none, not as unknown). Exclusive with --mission; without either, the launch warns and proceeds unless require_mission is on.
       --on-limit string        This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.
       --projects string        Cross-project: broadcast --goal to this explicit comma-separated project list (the app's Pinned broadcast passes its pinned set here).
