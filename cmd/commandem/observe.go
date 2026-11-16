@@ -994,11 +994,17 @@ func cmdObserve(cmd *cobra.Command, args []string) int {
 			failures++
 		}
 	}
-	fmt.Printf("Monitor: %d signals from %d sources", len(snapshot.Signals), len(snapshot.Sources))
-	if failures > 0 {
-		fmt.Printf(" (%d source failures)", failures)
-	}
-	fmt.Println(".")
+	fmt.Println(observeSummaryLine(len(snapshot.Signals), len(snapshot.Sources), failures))
 	fmt.Println("Use `commandem observe --json` for the complete operational snapshot.")
 	return 0
+}
+
+// observeSummaryLine is the one-line human summary. The live screen is the
+// Bridge; the verb name `observe` and its JSON keys are unchanged.
+func observeSummaryLine(signals, sources, failures int) string {
+	line := fmt.Sprintf("Bridge: %d signals from %d sources", signals, sources)
+	if failures > 0 {
+		line += fmt.Sprintf(" (%d source failures)", failures)
+	}
+	return line + "."
 }

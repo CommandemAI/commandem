@@ -524,7 +524,7 @@ commandem monitor [<pat>]       # synthetic HTTP checks: a [[check]] array
                               #   --watch, --interval 60s, --history. Down
                               #   (3+ consecutive) enters attention.
                               #   State in monitor.json.
-commandem observe --json       # versioned Monitor workspace snapshot over
+commandem observe --json       # versioned Bridge snapshot over
                               #   runs, approvals, fleet nodes, provider
                               #   capacity, HTTP/project health, current
                               #   notifications, and receipts. Collectors run

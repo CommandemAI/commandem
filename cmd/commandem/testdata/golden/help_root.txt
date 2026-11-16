@@ -45,7 +45,7 @@ Status & observation:
   log                    Tail the most recent log file for a project.
   metrics                Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.
   monitor                HTTP health checks against projects with health_url configured.
-  observe                Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.
+  observe                Concurrent operational snapshot for the Bridge: runs, approvals, fleet, capacity, health, notifications, and receipts.
   plan                   Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.
   pressure               Machine compute pressure: load, memory, heaviest processes (attributed to projects). The "why is it laggy?" answer.
   privacy                Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.
@@ -121,7 +121,7 @@ Agent runtime:
   model                  Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).
   nudge                  Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.
   op                     Propose, authorize, dispatch, and track a quota-sized, dependency-ordered OPERATION of roadmap work (Mission 850).
-  orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.
+  orchestrate            Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a squadron). Or broadcast one --goal ACROSS projects with --all/--group/--tag/--theater.
   policy                 Fleet policy: editable never/ask-first/allowed command rules across every repo + agent. All tiers editable (incl. floor lifts via unsafe-allow); lifts are disclosed, never silent. `grants` lists the human-approved exact-operation grants the approval cards save (shared across compatible agents).
   post-commit            Capture a lesson from the latest git commit (runs as a .git/hooks/post-commit script).
   pr                     Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.
@@ -136,7 +136,7 @@ Agent runtime:
   saturate               Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.
   skills                 List .claude/skills across projects + user level; `skills new <name> [<pattern>]` scaffolds a SKILL.md + eval.toml; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
-  swarm                  Inspect and control a bounded swarm of worker runs.
+  swarm                  Inspect and control a bounded squadron of worker runs.
   tell                   Post a note to another project on the message board (pull-based; never triggers a run).
   transition             Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome and relationship feedback.
 
