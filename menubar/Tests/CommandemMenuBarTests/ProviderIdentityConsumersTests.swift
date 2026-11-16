@@ -18,7 +18,7 @@ final class ProviderIdentityConsumersTests: XCTestCase {
             ("Codex", "codex", DesignTokens.Provider.Codex.lightHex, DesignTokens.Provider.Codex.darkHex),
             ("gpt", "codex", DesignTokens.Provider.Codex.lightHex, DesignTokens.Provider.Codex.darkHex),
             ("openai", "codex", DesignTokens.Provider.Codex.lightHex, DesignTokens.Provider.Codex.darkHex),
-            ("Gemini CLI", "gemini", DesignTokens.Provider.Gemini.lightHex, DesignTokens.Provider.Gemini.darkHex),
+            ("Gemini", "gemini", DesignTokens.Provider.Gemini.lightHex, DesignTokens.Provider.Gemini.darkHex),
             ("Antigravity", "antigravity", DesignTokens.Provider.Antigravity.lightHex, DesignTokens.Provider.Antigravity.darkHex),
             ("Copilot", "copilot", DesignTokens.Provider.Copilot.lightHex, DesignTokens.Provider.Copilot.darkHex),
             ("Grok", "other", DesignTokens.Provider.Other.lightHex, DesignTokens.Provider.Other.darkHex),

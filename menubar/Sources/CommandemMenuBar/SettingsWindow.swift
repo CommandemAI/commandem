@@ -606,7 +606,7 @@ struct SettingsWindowView: View {
                           systemImage: "checkmark.shield")
                         .font(.caption).foregroundStyle(.green)
                 }
-                Text("Codex, Gemini CLI, and other provider adapters remain unavailable for Incognito until their artifact inventory and purge behavior are verified. Unsupported starts are blocked, never downgraded silently. Privacy receipts retain decisions without prompt or response content.")
+                Text("Codex, Gemini, and other provider adapters remain unavailable for Incognito until their artifact inventory and purge behavior are verified. Unsupported starts are blocked, never downgraded silently. Privacy receipts retain decisions without prompt or response content.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
