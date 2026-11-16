@@ -175,6 +175,44 @@ final class TranscriptMediaLimitsTests: XCTestCase {
     }
 
 
+    /// A PNG that is only a signature and an IHDR chunk declaring 60000 x
+    /// 60000. ImageIO reports no size for it, so the declared header is what
+    /// must refuse it, and a header-less non-image must not be decoded either.
+    func testHeaderOnlyPNGIsRefusedByDeclaredSizeBeforeDecode() throws {
+        func word(_ v: UInt32) -> [UInt8] { [UInt8(v >> 24), UInt8((v >> 16) & 255), UInt8((v >> 8) & 255), UInt8(v & 255)] }
+        let ihdr: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + word(13) + Array("IHDR".utf8)
+            + word(60_000) + word(60_000) + [8, 6, 0, 0, 0] + word(0)
+        let forged = root.appendingPathComponent("docs/forged.png")
+        try Data(ihdr).write(to: forged)
+        let junk = root.appendingPathComponent("docs/junk.png")
+        try Data("not a picture at all".utf8).write(to: junk)
+        XCTAssertNil(TranscriptImage.pixelSize(of: forged), "control: ImageIO alone sees no size, so the header read is what refuses")
+        XCTAssertEqual(TranscriptImage.declaredPixelSize(of: forged), NSSize(width: 60_000, height: 60_000))
+        XCTAssertNil(TranscriptImage.declaredPixelSize(of: junk))
+
+        let decoded = Counter()
+        var loader = TranscriptMedia.Loader.live
+        loader.image = { url in decoded.note(url); return await TranscriptMedia.Loader.live.image(url) }
+        TranscriptMedia.loader = loader
+        let outcomeForged = try XCTUnwrap(boundedOutcome("docs/forged.png"))
+        let outcomeJunk = try XCTUnwrap(boundedOutcome("docs/junk.png"))
+        guard case .failed(let a) = outcomeForged, case .failed(let b) = outcomeJunk else {
+            return XCTFail("both files must be refused: \(outcomeForged) \(outcomeJunk)")
+        }
+        XCTAssertEqual(a, .tooLarge)
+        XCTAssertEqual(b, .undecodable)
+        XCTAssertTrue(decoded.seen.isEmpty, "neither file reached the decoder: \(decoded.seen)")
+    }
+
+    private func boundedOutcome(_ src: String) throws -> TranscriptMedia.Outcome? {
+        let file = try localFile(src)
+        let done = expectation(description: "bounded \(src)")
+        var result: TranscriptMedia.Outcome?
+        Task { result = await TranscriptMedia.boundedLoad(file); done.fulfill() }
+        wait(for: [done], timeout: 20)
+        return result
+    }
+
     private func localFile(_ src: String) throws -> TranscriptMedia.LocalFile {
         guard case .local(let file) = TranscriptMedia.resolve(src, root: root.path) else {
             XCTFail("bounded control file did not resolve: \(src)")
