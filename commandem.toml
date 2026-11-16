@@ -28356,4 +28356,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Shipped: fleet Codex reads use StorageProfiles homes; snapshot source_home; tests TestFleetCodex* (RED seen first)."
     at = "2026-11-16T11:11:51Z"
+
+[[mission]]
+  id = "m-a378e55e"
+  title = "Stress test: own and reap the sleep children it leaks"
+  status = "done"
+  note = "Trigger: six sleep 100000 processes alive after full go test runs. Mechanism: localShell timeout kills the shell but not its child. Change: test-only tracker with a PID/start-time recording sleep wrapper and a verified bounded cleanup."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Shipped test-only tracker; RED showed a surviving backgrounded sleep detected, GREEN x3 leaves none. internal/harnesstest/scenarios_b.go:194 also uses sleep 100000 (not touched)."
+    at = "2026-11-16T11:17:39Z"
 # <<< commandem roadmap <<<
