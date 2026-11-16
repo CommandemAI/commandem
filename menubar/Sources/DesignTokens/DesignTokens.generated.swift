@@ -30,16 +30,30 @@ public enum DesignTokens {
             public static let darkHex = "D89573"
         }
         public enum Codex {
-            public static let lightHex = "4B4B4B"
-            public static let darkHex = "BFBFBF"
+            public static let lightHex = "10A37F"
+            public static let darkHex = "10A37F"
         }
         public enum Gemini {
             public static let lightHex = "1BAF7A"
             public static let darkHex = "199E70"
         }
+        public enum Antigravity {
+            public static let lightHex = "537FC4"
+            public static let darkHex = "537FC4"
+        }
+        public enum Copilot {
+            public static let lightHex = "8534F3"
+            public static let darkHex = "8534F3"
+        }
         public enum Other {
             public static let lightHex = "A6A49E"
             public static let darkHex = "6B6963"
+        }
+    }
+
+    public enum ProviderGradient {
+        public enum Gemini {
+            public static let stopHexes = ["4285F4", "EA4335", "FBBC04", "34A853"]
         }
     }
 
