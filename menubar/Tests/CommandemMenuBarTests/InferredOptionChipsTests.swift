@@ -47,6 +47,14 @@ final class InferredOptionChipsTests: XCTestCase {
         .init(name: "report-2", text: "Which of these describes the problem?\n\n- It is slow to open\n- It crashes on open\n- It opens but shows nothing", want: true),
         .init(name: "six-items", text: "Which area should I look at first?\n\n- Chat\n- Plan\n- Bridge\n- Review\n- Settings\n- Log", want: true),
         .init(name: "trailing-blank", text: "Which do you want?\n\n- First choice\n- Second choice\n\n\n", want: true),
+        // Ruling 2026-11-16 additions (synthetic, written for each rule).
+        .init(name: "rule-cue-report-back", text: "Report back with what the console prints after the restart:\n\n- Nothing\n- A timeout line\n- A stack trace", want: true),
+        .init(name: "rule-cue-up-to-you", text: "Either layout is fine with me, so it is up to you:\n\n- Two columns\n- A single column", want: true),
+        .init(name: "rule-cue-your-call", text: "That is your call on the retention period:\n\n- 7 days\n- 30 days\n- 90 days", want: true),
+        .init(name: "rule-cue-tell-me-which", text: "Tell me which mirror you used:\n\n- The EU mirror\n- The US mirror", want: true),
+        .init(name: "rule-colon-with-cue", text: "Choose the log level to ship:\n\n- info\n- warn\n- error", want: true),
+        .init(name: "rule-code-short-item", text: "Which message appeared in the terminal?\n\n- `Linked 14 targets`\n- `error: unresolved symbol foo`\n- `warning: stale index`", want: true),
+        .init(name: "rule-intent-then-question", text: "Here are the two designs I sketched. Which do you want built?\n\n- The queue\n- The scheduler", want: true),
     ]
 
     // MARK: negatives
@@ -89,6 +97,13 @@ final class InferredOptionChipsTests: XCTestCase {
         .init(name: "numbered-results", text: "Results:\n\n1. Baseline: 120 ms\n2. With cache: 40 ms\n3. With cache and batching: 25 ms", want: false),
         .init(name: "cue-in-body-list-is-report", text: "I looked at which files changed in the last release.\n\n- cmd/commandem/main.go\n- internal/store/write.go", want: false),
         .init(name: "wrapped-item", text: "Which do you want?\n\n- A long first choice that\n  wraps onto a second line\n- Second", want: false),
+        .init(name: "rule-colon-you-no-cue", text: "To try this on your machine:\n\n- Pull the branch\n- Run the app\n- Open the sidebar", want: false),
+        .init(name: "rule-intent-with-cue-1", text: "I considered a few options and rejected these:\n\n- A global lock\n- A retry queue\n- A second cache", want: false),
+        .init(name: "rule-intent-with-cue-2", text: "I'll pick the safest path, so here is what I will do:\n\n- Add the guard\n- Add the test", want: false),
+        .init(name: "rule-intent-ill", text: "You can choose later. For now I'm going to:\n\n- Draft the notes\n- Tag the build", want: false),
+        .init(name: "rule-intent-i-changed", text: "Pick the diff view you like to inspect it. I changed three things:\n\n- The header\n- The footer\n- The margins", want: false),
+        .init(name: "rule-cue-two-paragraphs-up", text: "Let me know which you prefer.\n\nThe notes below are only the current state of the branch.\n\n- Parser merged\n- Writer pending", want: false),
+        .init(name: "rule-code-long-item", text: "Which one did you run?\n\n- `go test -p 4 ./internal/store ./internal/chatarchive ./cmd/commandem`\n- `make ci-local`", want: false),
     ]
 
     // MARK: scoring
