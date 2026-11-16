@@ -124,10 +124,11 @@ final class ControlPaneTests: XCTestCase {
     func testPlanAndApproveStillReachableInsideControl() throws {
         let pane = try source("ControlPane.swift")
         let window = try source("CommandemWindow.swift")
-        for kept in ["Agent plan and review", "Approve & Execute", "AgentPlanCard(", "runApprove(", "runAsk()",
+        for kept in ["Agent plan and review", "AgentPlanCard(", "onApprove:", "runApprove(", "runAsk()",
                      "Review diff", "Evaluate codebase", "runGemini("] {
             XCTAssertTrue(pane.contains(kept), "Control must keep: \(kept)")
         }
+        XCTAssertTrue(try source("AgentPlanCard.swift").contains("Approve & Execute"), "the card owns the Approve button")
         XCTAssertTrue(window.contains("Button(\"Review in Control\") { state.tab = .actions }"))
         XCTAssertFalse(window.contains("Review in Actions"))
         XCTAssertTrue(window.contains("agent: project.agent, model: model"))
