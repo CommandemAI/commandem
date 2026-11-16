@@ -21,6 +21,8 @@ import subprocess
 import sys
 import tempfile
 
+from go_package_jobs import resolve_package_jobs
+
 SCHEMA = 1
 TARGET = "./cmd/commandem"
 FILE_FIELDS = ("GoFiles", "CgoFiles", "CompiledGoFiles", "CFiles", "CXXFiles",
@@ -564,7 +566,12 @@ def install(repo, destination, mode, diagnostic=None):
                 inputs, env = diagnostic.capture(repo, arch, stage="install-initial")
                 diagnostic.prepare("install-build-and-metadata", arch, inputs)
                 path = folder / arch
-                command([inputs["go"], "build", "-mod=readonly", "-buildvcs=true", "-ldflags",
+                # Package concurrency changes resource use, not artifact inputs.
+                # Respect the selected toolchain's supported lower GOFLAGS cap
+                # without adding this invocation's override to the receipt.
+                jobs_env = dict(env, GOFLAGS=inputs["build_env"]["GOFLAGS"])
+                jobs = resolve_package_jobs(jobs_env)
+                command([inputs["go"], "build", "-p", str(jobs), "-mod=readonly", "-buildvcs=true", "-ldflags",
                          "-X main.version=" + before["version"], "-o", path, TARGET], repo, env)
                 info = build_info(inputs["go"], path, repo)
                 check_info(info, inputs, before, arch)

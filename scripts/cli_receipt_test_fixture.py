@@ -30,7 +30,8 @@ def prepare(case, install=True):
         path = repo / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(value)
-    shutil.copyfile(ROOT / "scripts/cli-install-receipt.py", repo / "scripts/cli-install-receipt.py")
+    for name in ("cli-install-receipt.py", "go_package_jobs.py"):
+        shutil.copyfile(ROOT / "scripts" / name, repo / "scripts" / name)
     configuration = folder / "fake-go.json"
     configuration.write_text(json.dumps({"repo": str(repo), "toolchain": str(toolchain),
                                          "modules": str(modules), "calls": str(folder / "fake-calls.jsonl")}))
