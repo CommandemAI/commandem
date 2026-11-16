@@ -989,8 +989,12 @@ struct MarkdownText: View {
         let indent = min(leading / 2, 4)
         let s = raw.trimmingCharacters(in: .whitespaces)
         // Bullet: -, *, + then a space.
-        if let f = s.first, "-*+".contains(f),
-           s.dropFirst().first == " " {
+        // Codex writes "\u{2022} " bullets (and "\u{25E6}" / "\u{2023}" for nested ones). A line
+        // holding a second bullet glyph ("\u{2022} a \u{2022} b") is prose, not two items.
+        let glyphBullets: Set<Character> = ["\u{2022}", "\u{25E6}", "\u{2023}"]
+        if let f = s.first, "-*+".contains(f) || glyphBullets.contains(f),
+           s.dropFirst().first == " ",
+           !(glyphBullets.contains(f) && s.dropFirst(2).contains(where: { glyphBullets.contains($0) })) {
             return ListItem(
                 marker: "•",
                 body: String(s.dropFirst(2)),
