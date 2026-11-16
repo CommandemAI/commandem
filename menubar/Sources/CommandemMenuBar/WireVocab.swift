@@ -52,6 +52,13 @@ enum AgentPhase: String, CaseIterable {
 
 enum SourceAvailabilitySource: String, CaseIterable, Decodable, Sendable {
     case polaris
+
+    /// Presentation is independent of the stable source identifier on the wire.
+    var displayName: String {
+        switch self {
+        case .polaris: return "Project status"
+        }
+    }
 }
 
 enum SourceAvailabilityState: String, CaseIterable, Decodable, Sendable {

@@ -314,7 +314,7 @@ enum ProviderIdentityPalette {
     static func textFill(_ name: String, dark: Bool, level: ChatColourLevel,
                          background: NSColor, fillOpacity: CGFloat = 0,
                          normal: Color = .primary) -> Fill {
-        guard level != .off, identity(named: name) == .gemini else { return .solid(normal) }
+        guard level.atLeast(.balanced), identity(named: name) == .gemini else { return .solid(normal) }
         return .gradient(gradientPaint(on: background, minimum: 4.6, fillOpacity: fillOpacity).gradient)
     }
 
@@ -356,7 +356,7 @@ private struct ProviderColourPreference: ViewModifier {
     @Environment(\.transcriptLook) private var inherited
     func body(content: Content) -> some View {
         var look = inherited
-        look.colour = ChatColourLevel(rawValue: raw) ?? .chatDefault
+        look.colour = ChatColourLevel.parse(raw)
         return content.environment(\.transcriptLook, look)
     }
 }

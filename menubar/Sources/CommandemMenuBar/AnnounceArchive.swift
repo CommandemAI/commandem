@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 // Note records are never deleted; they are archived. Before a record leaves a
-// live app store (named notes, outcome receipts, delivery traces) it is appended
+// live app store (staged and named notes, outcome receipts, delivery traces) it is appended
 // as one JSON line to the same archive the Go side writes:
 //   <support>/announce-archive/<kind>-<UTC day>.jsonl   (dir 0700, file 0600)
 // Line shape (internal/announce/archive.go ArchiveEntry):
@@ -12,7 +12,7 @@ import Foundation
 // Every call here runs on the store's existing background path; nothing reads an
 // archive file, and nothing ever removes one.
 enum AnnounceArchive {
-    enum Kind: String, CaseIterable { case named, receipts, trace }
+    enum Kind: String, CaseIterable { case staged, named, receipts, trace }
     enum Reason: String, CaseIterable { case routed, expired, pruned, rotated }
     enum Failure: Error { case directory, open, write, encode }
 
