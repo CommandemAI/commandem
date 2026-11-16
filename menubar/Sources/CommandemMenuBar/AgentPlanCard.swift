@@ -27,6 +27,9 @@ struct AgentPlanCard: View, Equatable {
 
     @State private var facts: PlanReviewFacts?
     @State private var whyExpanded = false
+    @State private var refusalDetails = false
+    /// The plan as the card shows it (leading Plan heading dropped, headings demoted); computed when the plan is set, never per render.
+    @State private var rendered = ""
     @State private var plan: String? = nil
     @State private var loadFailed = false
     @State private var expanded = false
@@ -56,6 +59,7 @@ struct AgentPlanCard: View, Equatable {
         self.onReadable = onReadable
         self.onDiscarded = onDiscarded
         _plan = State(initialValue: initialPlan)
+        _rendered = State(initialValue: initialPlan.map(PlanReviewFacts.cardMarkdown) ?? "")
         _expanded = State(initialValue: expanded)
         _revision = State(initialValue: initialRevision)
         _validatedReadable = State(initialValue: initialPlan?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
@@ -68,6 +72,8 @@ struct AgentPlanCard: View, Equatable {
     }
 
     /// Longest title shown; the full task is one click away in the tooltip.
+    /// Widest the card grows; wider panes leave the rest empty.
+    static let maxWidth: CGFloat = 640
     static let titleCap = 140
     /// Lines of plan shown while collapsed.
     static let previewLines = 12
@@ -140,9 +146,9 @@ struct AgentPlanCard: View, Equatable {
 
     @ViewBuilder private var reviewBody: some View {
         let f = facts ?? { var x = PlanReviewFacts(); x.task = task; x.project = project; return x }()
-        VStack(alignment: .leading, spacing: Space.sm) {
+        VStack(alignment: .leading, spacing: Space.md) {
             Label("Plan ready for review", systemImage: "checklist")
-                .font(.callout.weight(.semibold))
+                .font(.system(size: 15, weight: .semibold))
             Text(f.headerLine)
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -154,16 +160,17 @@ struct AgentPlanCard: View, Equatable {
                 }
             }
             actionRow
-            if let refusal = approval?.refusal, !refusal.isEmpty {
-                Text("Approval refused: " + String(refusal.prefix(500)))
-                    .font(.caption).foregroundStyle(StatusPalette.bad)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            }
+            if let raw = approval?.refusal, !raw.isEmpty { refusalView(raw) }
             if let discardOutcome, discardOutcome != Self.discardedText {
                 Text(String(discardOutcome.prefix(500))).font(.caption).foregroundStyle(StatusPalette.bad)
                     .textSelection(.enabled)
             }
         }
+        .padding(Space.md)
+        .frame(maxWidth: Self.maxWidth, alignment: .leading)
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.055),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md).stroke(Color.secondary.opacity(0.25), lineWidth: 0.5))
         .task(id: Self.identity(runID, project, task, commandemPath)) { await load() }
         .alert("Discard the stored plan for \(project ?? "this project")?", isPresented: $confirmDiscard) {
             Button("Cancel", role: .cancel) {}
@@ -175,18 +182,37 @@ struct AgentPlanCard: View, Equatable {
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            sectionLabel(title)
             content()
         }
     }
 
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title.uppercased()).font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private func refusalView(_ raw: String) -> some View {
+        let e = PlanRefusal.explain(String(raw.prefix(500)))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(e.sentence).font(.caption).foregroundStyle(StatusPalette.bad)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            if e.known {
+                Button(refusalDetails ? "Hide details" : "Details") { refusalDetails.toggle() }
+                    .buttonStyle(.link).font(.caption)
+                if refusalDetails {
+                    Text(String(raw.prefix(500))).font(.system(.caption2, design: .monospaced))
+                        .foregroundStyle(.secondary).textSelection(.enabled)
+                }
+            }
+        }
+        .help(String(raw.prefix(500)))
+    }
+
     @ViewBuilder private func whyRow(_ f: PlanReviewFacts) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                Text("Why").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Text(whyExpanded ? f.whyFull : f.why).font(.callout)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            }
+            sectionLabel("Why")
+            Text(whyExpanded ? f.whyFull : f.why).font(.callout)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             if f.whyHasMore {
                 Button(whyExpanded ? "Show less" : "Show full request") { whyExpanded.toggle() }
                     .buttonStyle(.link).font(.caption)
@@ -198,19 +224,24 @@ struct AgentPlanCard: View, Equatable {
         let hasPlan = validatedReadable
         HStack(spacing: Space.sm) {
             if let approval, let onApprove {
+                // Primary action: prominent style and the default (Return) key.
                 Button("Approve & Execute", action: onApprove)
                     .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(!approval.canApprove || approval.busy || !hasPlan)
             }
             if let onEdit, let plan, hasPlan {
                 Button("Edit in chat") { onEdit(PlanReviewFacts.editDraft(task: task, plan: plan)) }
+                    .buttonStyle(.bordered)
                     .help("Opens the plan in this project's chat composer so you can revise and send it. Nothing is sent for you.")
             }
+            Spacer(minLength: Space.lg)
             if runID.isEmpty, project != nil, revision != nil {
                 Button("Discard plan", role: .destructive) { confirmDiscard = true }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(StatusPalette.bad)
                     .disabled(discarding)
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -221,19 +252,19 @@ struct AgentPlanCard: View, Equatable {
                 // display cap -- NOT a nested ScrollView with .frame(maxHeight:),
                 // the content-probe wedge class NestedScrollGuardTests forbids
                 // (two field freezes, 2026-08-10).
-                MarkdownText(text: Self.display(plan: plan))
+                MarkdownText(text: Self.display(plan: rendered), scale: 0.85, tightHeadings: true)
                     .linkOpenRouted()
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             } else {
-                MarkdownText(text: Self.preview(plan: Self.display(plan: plan)).text)
+                MarkdownText(text: Self.preview(plan: Self.display(plan: rendered)).text, scale: 0.85, tightHeadings: true)
                     .linkOpenRouted()
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: Space.sm) {
-                if expanded || Self.preview(plan: plan).truncated || plan.count > Self.displayCap {
+                if expanded || Self.preview(plan: rendered).truncated || rendered.count > Self.displayCap {
                     Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
                 }
                 Button("Copy plan") {
@@ -272,7 +303,7 @@ struct AgentPlanCard: View, Equatable {
         guard !Task.isCancelled else { return }
         let identity = Self.identity(runID, project, task, commandemPath)
         if loadedIdentity != identity {
-            plan = nil; facts = nil; revision = nil; validatedReadable = false; discardOutcome = nil
+            plan = nil; rendered = ""; facts = nil; revision = nil; validatedReadable = false; discardOutcome = nil
             loadedIdentity = identity
         }
         if plan != nil {
@@ -289,6 +320,7 @@ struct AgentPlanCard: View, Equatable {
             if r.ok, let data = r.output.data(using: .utf8),
                let preview = try? JSONDecoder().decode(StoredPreview.self, from: data) {
                 plan = preview.plan.plan
+                rendered = PlanReviewFacts.cardMarkdown(preview.plan.plan)
                 facts = PlanReviewFacts.decode(r.output, project: project, plan: preview.plan.plan)
                 revision = preview.plan.revision
                 validatedReadable = preview.plan.readable && AgentPhase(rawValue: preview.plan.phase) == .planned
@@ -300,6 +332,7 @@ struct AgentPlanCard: View, Equatable {
             guard !Task.isCancelled, loadedIdentity == identity else { return }
             if r.ok, let p = Self.decodePlan(r.output) {
                 plan = p
+                rendered = PlanReviewFacts.cardMarkdown(p)
                 facts = PlanReviewFacts.decode(r.output, project: project, plan: p)
                 validatedReadable = !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 onReadable?(validatedReadable, nil)
