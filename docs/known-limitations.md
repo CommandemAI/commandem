@@ -109,6 +109,27 @@ miss.
 
 ## Agent sign-in and account verification
 
+- **Antigravity named accounts: state is separate, sign-in separation is
+  unverified (2026-11-15).** `commandem account --agent antigravity add <name>`
+  gives the profile its own `HOME`; agy keeps everything under
+  `$HOME/.gemini/{antigravity-cli,config}` and has no config-dir flag
+  (observed on agy 1.5.9: with another `HOME`, `agy models` reported "Please
+  sign in" while the real account stayed signed in). Conversations, settings
+  and logs are therefore separate. agy stores its token keyring-first with a
+  file fallback, and it is NOT known whether a sign-in made under a replaced
+  `HOME` stays apart from the default account's, because no second real
+  account has been used. Until that check is done, do not rely on credential
+  separation. The default (unnamed) account is untouched and passes no
+  override. A managed home links only `.gitconfig`, `.ssh`, `.config/gh` and
+  `.config/git` back to the real home (symlinks, when those exist; nothing is
+  copied; a real file already in the managed home is never replaced), so
+  git, ssh and gh inside agy keep working; everything else under the real home
+  (npm and other tool caches, shell dotfiles, other `.config` entries) is not
+  carried over. Writes through a linked `.ssh` or `.config/gh` land in the real
+  home. `account status` and `logout` are not available for Antigravity (no
+  native status or logout command), and no data-use posture is asserted for it.
+  Dispatch paths other than chat, model and login repair the overlay only
+  best-effort and do not refuse an unsafe managed home.
 - **Not every agent CLI has a status/whoami command, and commandem never
   invents one it can't verify.** (2026-10-30, owner audit: "do we not have
   sign-in support and verification processes for all supported agents?")

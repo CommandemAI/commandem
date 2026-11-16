@@ -13,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
@@ -76,11 +77,7 @@ func cmdLegacyClaudeAccount(args []string, asJSON, console bool) int {
 
 func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON bool) int {
 	if !agentaccount.Supports(agent) {
-		if agent == "antigravity" {
-			fmt.Fprintln(os.Stderr, "commandem: Antigravity does not document an isolated profile root; named accounts would share its keyring and are disabled")
-		} else {
-			fmt.Fprintf(os.Stderr, "commandem: account profiles are unavailable for --agent %s (supported: claude, codex, gemini; grok state-profile metadata only)\n", agent)
-		}
+		fmt.Fprintf(os.Stderr, "commandem: account profiles are unavailable for --agent %s (supported: claude, codex, gemini, antigravity; grok state-profile metadata only)\n", agent)
 		return 2
 	}
 	sub := "list"
@@ -190,6 +187,12 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			fmt.Printf("commandem: prepared Grok state profile %q; native use is qualification-pending.\n", p.Name)
 			return 0
 		}
+		if agent == "antigravity" {
+			fmt.Printf("commandem: created Antigravity account %q (own HOME, so its conversations, settings and logs are separate).\n"+
+				"Sign-in separation is unverified: Antigravity stores its token keyring-first, and it is not yet known whether a sign-in under this home stays apart from your default account. Check with a second real account before relying on it.\n"+
+				"Sign in with `commandem account --agent antigravity login %s`.\n", p.Name, p.Name)
+			return 0
+		}
 		fmt.Printf("commandem: created isolated %s account %q; sign in with `commandem account --agent %s login %s`.\n", agent, p.Name, agent, p.Name)
 		return 0
 	case "remove":
@@ -217,6 +220,12 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 			return 1
 		}
 		if sub == "login" {
+			if agent == "antigravity" && p.RuntimeHome(agent) != "" {
+				if err := antigravitybin.EnsureHome(p.RuntimeHome(agent)); err != nil {
+					fmt.Fprintln(os.Stderr, "commandem:", err)
+					return 1
+				}
+			}
 			if agent == "claude" {
 				agents.InvalidateClaudeWindowShape(p.Name)
 			}
@@ -240,6 +249,9 @@ func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON boo
 				agents.InvalidateClaudeWindowShape(p.Name)
 			}
 			return code
+		case "antigravity":
+			fmt.Fprintln(os.Stderr, "commandem: Antigravity logout is interactive and has no native command here; launch this profile with login and sign out inside agy")
+			return 2
 		default:
 			fmt.Fprintln(os.Stderr, "commandem: Gemini logout is interactive; launch this profile and use its /auth or /logout command")
 			return 2

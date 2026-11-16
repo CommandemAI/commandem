@@ -28297,4 +28297,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Owner screenshot shows an off-centre provider glyph, header metadata at different indents, and a third body edge. Queue only after reliable model menu, batch 27 and usage-limit banner. Use the shared provider icon in a 30-point avatar with about 60-percent optically centred glyph. Name, secondary provider, kind and time share a centred row; narrow wrapping aligns with the name. Body and Reply/Copy actions share that hanging text edge with equal side padding. Settled document and live tail must agree, rail retained, decoration covered by sealNativeBody. RED geometry checks for avatar/header centre and equal text edges; narrow/wide light/dark note/queued renders with long names and provider labels. Archive: reboot-20261114/owner-screenshots/note-card-header-alignment-window-20261115.png."
   issue = 0
+[[mission]]
+  id = "m-f931e2a3"
+  title = "Second Antigravity account (named profiles via HOME)"
+  status = "now"
+  note = "Trigger: owner wants a second Antigravity account; Commandem refused named profiles (shared keyring assumed). Evidence: with HOME replaced, agy 1.5.9 builds a separate state tree under $HOME/.gemini and 'agy models' reports sign-in needed while the real account stays signed in; XDG_CONFIG_HOME has no effect. Mechanism: named profile launches agy with HOME=<managed home> (agent-accounts/antigravity/<name>), git/ssh/gh symlink overlay; default passes no override. Change: account list/add/remove/login, model --account, chat --account (Go only). Confidence: state separation observed; credential/keychain separation UNVERIFIED until the owner tries a real second account. Swift app support is a later unit."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -33,6 +33,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/actions"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/llm"
@@ -49,7 +50,7 @@ import (
 func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int {
 	switch agent {
 	case "antigravity":
-		return cmdModelAntigravity(jsonOut)
+		return cmdModelAntigravity(jsonOut, account.RuntimeHome("antigravity"))
 	case "codex":
 		cat, err := codexsrc.ModelsAt(account.Home)
 		if err != nil {
@@ -292,6 +293,12 @@ func cmdModel(cmd *cobra.Command, args []string) int {
 	if signIn {
 		if agentFlag == "claude" {
 			agents.InvalidateClaudeWindowShape(account.Name)
+		}
+		if agentFlag == "antigravity" && account.RuntimeHome(agentFlag) != "" {
+			if err := antigravitybin.EnsureHome(account.RuntimeHome(agentFlag)); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem:", err)
+				return 1
+			}
 		}
 		embedded, _ := cmd.Flags().GetBool("embedded")
 		if embedded {

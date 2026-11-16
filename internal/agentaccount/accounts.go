@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -90,6 +91,10 @@ func (p Profile) RuntimeHome(agent string) string {
 	}
 	// Grok's default root is always a concrete directory (GROK_HOME or
 	// ~/.grok), and the adapter requires one, so deliver it.
+	if provider.Name == "antigravity" {
+		// HOME is always set; the default passes no override at all.
+		return ""
+	}
 	if provider.Name != "grok" && strings.TrimSpace(os.Getenv(provider.Environment)) == "" {
 		return ""
 	}
@@ -202,6 +207,13 @@ var providers = map[string]Provider{
 	"claude": {
 		Name: "claude", Environment: "CLAUDE_CONFIG_DIR", DefaultHome: envOrDefault("CLAUDE_CONFIG_DIR", ".claude"),
 		ManagedHome: func(name string) string { return support.Path("agent-accounts", "claude", name) },
+	},
+	"antigravity": {
+		// agy has no config-dir flag or variable; it keeps its state under
+		// $HOME/.gemini, so a named profile replaces HOME. The default passes no
+		// override. Sign-in separation is unverified (see docs).
+		Name: "antigravity", Environment: "HOME", DefaultHome: homeDir,
+		ManagedHome: func(name string) string { return support.Path("agent-accounts", "antigravity", name) },
 	},
 	"gemini": {
 		Name: "gemini", Environment: "GEMINI_CLI_HOME",
@@ -329,6 +341,8 @@ func StorageProfiles(agent string) ([]Profile, error) {
 	case "gemini":
 		// Gemini's explicit profile root is a replacement user home; its
 		// readers append .gemini themselves.
+	case "antigravity":
+		// The default root is the real user home (HOME is replaced per profile).
 	default:
 		return nil, fmt.Errorf("isolated account profiles are unavailable for agent %q", agent)
 	}
@@ -449,6 +463,11 @@ func Add(agent, name string) (Profile, error) {
 		}
 		if p.Name == "gemini" {
 			if err := os.MkdirAll(filepath.Join(home, ".gemini"), 0700); err != nil {
+				return err
+			}
+		}
+		if p.Name == "antigravity" {
+			if err := antigravitybin.EnsureHome(home); err != nil {
 				return err
 			}
 		}

@@ -225,7 +225,7 @@ The earlier catalog-text-only boundary left a user-visible gap: successful nativ
 
 The installed `agy 1.4.7` refused a models JSON-output flag but returned exact tab-separated model IDs and labels. A bounded, whole-catalog TSV decoder now supplies additive `models`, `model_labels` and `catalog_status` fields alongside unchanged `catalog_text`. Unknown formats remain inspectable and yield no guessed selectors. The shared app catalog supplies Settings and both composer model selectors; explicit setup and account checks publish through the same request-order guard. The setup screen shows discovered names and IDs without changing the selected model or treating a catalog as an authentication certificate.
 
-See [Antigravity model discovery after sign-in](antigravity-model-catalog.md) for the observed format, failure states and verification limits. Native sign-in, permissions, archive support and named-account isolation retain their earlier contracts.
+See [Antigravity model discovery after sign-in](antigravity-model-catalog.md) for the observed format, failure states and verification limits. Native sign-in, permissions and archive support retain their earlier contracts. Named accounts are described in the next section.
 
 
 ## External approval interfaces reviewed 2026-10-26
@@ -570,3 +570,34 @@ not comprehensively mediated. Whether agy reloads a changed hook file during a
 turn or subagent launch remains unverified; there was no new live-provider turn.
 The native response to hook-executable failure or malformed stdout also remains
 unverified. These checks reduce known admission gaps, not prove confinement.
+
+## Named accounts (2026-11-15)
+
+Earlier text here, and `account --agent antigravity`, refused named profiles
+because they "would share its keyring". That refusal is replaced by an
+honest, narrower contract:
+
+- Mechanism: a named profile launches agy with `HOME` replaced by its managed
+  home, `<support>/agent-accounts/antigravity/<name>` (mode 0700). agy has no
+  config-dir flag or variable (`XDG_CONFIG_HOME` has no effect); it keeps its
+  state under `$HOME/.gemini/{antigravity-cli,config}`. The default account
+  passes no override and behaves as before.
+- Observed (agy 1.5.9): with another `HOME`, agy created a complete separate
+  state tree and `agy models` reported "Please sign in to view available
+  models" while the real account stayed signed in.
+- Not verified: whether a sign-in under a replaced `HOME` writes to a shared
+  keychain entry. agy stores its token keyring-first with a file fallback, and
+  macOS keychain access is per user, not per `HOME`. Credential separation is
+  unverified until a real second account is tried; `account add` says so.
+- Overlay: because replacing `HOME` also moves what agy's child tools read,
+  `add` (and each chat, model and login launch) links `.gitconfig`, `.ssh`,
+  `.config/gh` and `.config/git` from the real home into the managed home, when
+  they exist. Symlinks only, never copies; an existing non-symlink in the
+  managed home is never followed or overwritten; a managed home that is a
+  symlink or not owned by the user is refused. Not overlaid: every other path
+  under the real home.
+- `login <name>` only opens agy's own sign-in in Terminal with that `HOME`;
+  Commandem never completes or automates it. `status` and `logout` return a
+  named "not available" message.
+- Capabilities: the matrix grades NamedProfiles Unknown for antigravity, and no
+  data-use posture is asserted.

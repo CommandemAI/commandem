@@ -417,7 +417,7 @@ func RunProviderSignInWith(provider, profileHome string, opts SignInOptions) int
 		case "gemini":
 			env = geminibin.EnvAt(bin, profileHome)
 		case "antigravity":
-			env = antigravitybin.Env(bin)
+			env = antigravitybin.EnvAt(bin, profileHome)
 		case "grok":
 			// Grok has no inherited default root (unlike claude/codex/gemini,
 			// whose EnvAt always resolves). Without an explicit account/
@@ -469,6 +469,11 @@ func ProviderSignInCommandWith(provider, profileHome string, opts SignInOptions)
 	}
 	if provider == "grok" {
 		profileKey = "GROK_HOME"
+	}
+	if provider == "antigravity" && profileHome != "" {
+		// HOME is replaced only for a named profile; the default launches
+		// exactly as before, with no `env HOME=` prefix.
+		profileKey = "HOME"
 	}
 	profileValue := os.Getenv(profileKey)
 	if profileHome != "" {

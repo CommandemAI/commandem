@@ -65,6 +65,12 @@ func Env(bin string) []string {
 }
 
 func Command(ctx context.Context, args ...string) *exec.Cmd {
+	return CommandAt(ctx, "", args...)
+}
+
+// CommandAt runs agy under a named profile's home; an empty home is the
+// default account and leaves the environment exactly as Command always did.
+func CommandAt(ctx context.Context, home string, args ...string) *exec.Cmd {
 	bin := Path()
 	if bin == "" {
 		cmd := exec.CommandContext(ctx, "agy", args...)
@@ -72,6 +78,6 @@ func Command(ctx context.Context, args ...string) *exec.Cmd {
 		return cmd
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = Env(bin)
+	cmd.Env = EnvAt(bin, home)
 	return cmd
 }

@@ -24,6 +24,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/acpagent"
 	"github.com/Scarcrux/commandem/internal/agentspec"
+	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/chathistorywire"
 	"github.com/Scarcrux/commandem/internal/cliupdate"
 	"github.com/Scarcrux/commandem/internal/codexbin"
@@ -986,6 +987,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if agent.Name() == "gemini" && opts.AgentHome != "" {
 		cmd.Env = geminibin.EnvAt(cmd.Path, opts.AgentHome)
+	}
+	if agent.Name() == "antigravity" && opts.AgentHome != "" {
+		cmd.Env = antigravitybin.EnvAt(cmd.Path, opts.AgentHome)
 	}
 	if agent.Name() == "gemini" && GeminiKeyReady() {
 		// A configured API key must select the key route even when the user's
