@@ -28345,4 +28345,15 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Final owner decision supersedes prior Gemini solid/violet-only proposals: tint Claude terracotta9F5034light/D89573dark, Codex10A37F, Antigravity537FC4, Copilot8534F3; Gemini fills use ordered4285F4/EA4335/FBBC04/34A853 gradient after confirming Google green from primary source. Additive optional ordered gradient in shared tokens and generator. Gemini solid remains owner choice between4285F4 and9476C5 from two contrast-fitted label/legend render candidates beside Antigravity and Copilot/appaccent; do not choose silently. Grok/local/Cursor/Muse/Goose/Aider untinted. Off monochrome; cached glyph gradients and batched chart drawing, no per-frame shader or per-bar layers. Tab/sidebar/note/usage/SessionGraph share source table. This rides next app unit with sidebar/cache/model grouping, ahead of usage and fixture followups."
     at = "2026-11-16T10:36:49Z"
+
+[[mission]]
+  id = "m-5503d453"
+  title = "Codex fleet usage: bind each account row to its own home"
+  status = "done"
+  note = "Trigger: usage --fleet showed default and named Codex accounts at one figure while default is exhausted. Evidence: inherited CODEX_HOME resolved default to the named home. Change: fleet reads use explicit storage homes; cache records source_home; mismatched or provenance-less default entries read as unknown."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Shipped: fleet Codex reads use StorageProfiles homes; snapshot source_home; tests TestFleetCodex* (RED seen first)."
+    at = "2026-11-16T11:11:51Z"
 # <<< commandem roadmap <<<

@@ -114,6 +114,11 @@ type fleetCodexAccount struct {
 	Name   string
 	Report *agents.CodexQuotaReport
 	Source string
+	// Home is the concrete Codex home Report was read from (or, for a row with
+	// no report, the home this account is bound to). It is stored beside the
+	// cached figure so a row labelled with one account can never silently show
+	// another account's quota.
+	Home string
 }
 type fleetGeminiAccount struct {
 	Name   string
@@ -606,6 +611,38 @@ func fleetProfiles(agent string) []agentaccount.Profile {
 	return []agentaccount.Profile{{Name: agentaccount.DefaultName}}
 }
 
+// fleetCodexProfiles lists Codex accounts by physical storage home. The default
+// account is the real default Codex home, never an inherited CODEX_HOME: when
+// commandem runs inside a named account's tab, List would resolve "default" to
+// that named home and the fleet would label the named account's quota as the
+// default's. Launch and default-selection semantics (List, RuntimeHome) are
+// unchanged; only this read-side enumeration is explicit.
+func fleetCodexProfiles() []agentaccount.Profile {
+	if profiles, err := agentaccount.StorageProfiles("codex"); err == nil && len(profiles) > 0 {
+		return profiles
+	}
+	return fleetCodexProfiles()
+}
+
+func fleetHomeKey(home string) string {
+	if home == "" {
+		return ""
+	}
+	return filepath.Clean(home)
+}
+
+// fleetCodexReportBound reports whether a cached figure may be served for the
+// account bound to home. A recorded source home must match. A figure with no
+// recorded home predates provenance: it is trusted only for a named account
+// (whose home is fixed by its name) and never for "default", whose home the
+// old resolver took from the inherited environment.
+func fleetCodexReportBound(name, bound, recorded string) bool {
+	if recorded == "" {
+		return !strings.EqualFold(name, agentaccount.DefaultName)
+	}
+	return fleetHomeKey(recorded) == fleetHomeKey(bound)
+}
+
 func readCodexFleetAccounts(parent context.Context, profiles []agentaccount.Profile) []fleetCodexAccount {
 	rows := make([]fleetCodexAccount, len(profiles))
 	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
@@ -613,7 +650,7 @@ func readCodexFleetAccounts(parent context.Context, profiles []agentaccount.Prof
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
 	for i, profile := range profiles {
-		rows[i] = fleetCodexAccount{Name: profile.Name, Source: "not logged in; use the account sign-in action"}
+		rows[i] = fleetCodexAccount{Name: profile.Name, Home: profile.Home, Source: "not logged in; use the account sign-in action"}
 		// Codex subscription auth is file-backed for Commandem-managed homes.
 		// Presence is enough to decide whether a read-only RPC is worth starting;
 		// credential contents never cross this boundary.
@@ -633,7 +670,7 @@ func readCodexFleetAccounts(parent context.Context, profiles []agentaccount.Prof
 				rows[index].Source = "quota read timed out"
 				return
 			}
-			report, err := agents.ReadCodexQuotaAt(ctx, selected.RuntimeHome("codex"))
+			report, err := agents.ReadCodexQuotaAt(ctx, selected.Home)
 			if err != nil {
 				rows[index].Source = "quota unavailable; check Codex sign-in"
 				return
@@ -692,9 +729,9 @@ func readFleetUsageWith(ctx context.Context, now time.Time, cacheOnly, noProbe b
 	}
 	var codexAccounts []fleetCodexAccount
 	if noProbe {
-		codexAccounts = loadFleetCodexSnapshot(fleetProfiles("codex"))
+		codexAccounts = loadFleetCodexSnapshot(fleetCodexProfiles())
 	} else {
-		codexAccounts = readCodexFleetAccounts(ctx, fleetProfiles("codex"))
+		codexAccounts = readCodexFleetAccounts(ctx, fleetCodexProfiles())
 		saveFleetCodexSnapshot(codexAccounts, now)
 	}
 	geminiProfiles := fleetProfiles("gemini")
@@ -797,6 +834,10 @@ type fleetCodexSnapshot struct {
 type fleetCodexSnapshotAccount struct {
 	Name   string                   `json:"name"`
 	Report *agents.CodexQuotaReport `json:"report,omitempty"`
+	// SourceHome is the Codex home Report was read from. Added after schema 1
+	// shipped (additive; absent in older files, which are then not trusted for
+	// the default account).
+	SourceHome string `json:"source_home,omitempty"`
 }
 
 func fleetCodexSnapshotPath() string { return support.Path("usage_fleet_codex.json") }
@@ -824,18 +865,22 @@ func saveFleetCodexSnapshot(accounts []fleetCodexAccount, now time.Time) {
 	if !writable {
 		return
 	}
-	last := map[string]*agents.CodexQuotaReport{}
+	last := map[string]fleetCodexSnapshotAccount{}
 	for _, a := range previous.Accounts {
-		last[a.Name] = a.Report
+		last[a.Name] = a
 	}
 	next := fleetCodexSnapshot{SchemaVersion: fleetCodexSnapshotVersion, WrittenAt: now.UTC(), Accounts: []fleetCodexSnapshotAccount{}}
 	for _, a := range accounts {
-		report := a.Report
+		report, home := a.Report, a.Home
 		if report == nil {
-			report = last[a.Name]
+			// A failed probe keeps the last known figure only if it was read
+			// from the home this account is bound to now.
+			if prev := last[a.Name]; prev.Report != nil && fleetCodexReportBound(a.Name, a.Home, prev.SourceHome) {
+				report, home = prev.Report, a.Home
+			}
 		}
 		if report != nil {
-			next.Accounts = append(next.Accounts, fleetCodexSnapshotAccount{Name: a.Name, Report: report})
+			next.Accounts = append(next.Accounts, fleetCodexSnapshotAccount{Name: a.Name, Report: report, SourceHome: home})
 		}
 	}
 	if len(next.Accounts) == 0 && len(previous.Accounts) == 0 {
@@ -855,14 +900,23 @@ func loadFleetCodexSnapshot(profiles []agentaccount.Profile) []fleetCodexAccount
 			snapshot = fleetCodexSnapshot{}
 		}
 	}
-	saved := map[string]*agents.CodexQuotaReport{}
+	saved := map[string]fleetCodexSnapshotAccount{}
 	for _, a := range snapshot.Accounts {
-		saved[a.Name] = a.Report
+		saved[a.Name] = a
 	}
 	rows := make([]fleetCodexAccount, len(profiles))
 	for i, profile := range profiles {
-		rows[i] = fleetCodexAccount{Name: profile.Name, Report: saved[profile.Name],
+		rows[i] = fleetCodexAccount{Name: profile.Name, Home: profile.Home,
 			Source: "no cached Codex quota; `commandem usage --fleet` refreshes it"}
+		// A figure recorded against a different home (or, for default, with no
+		// recorded home) is unknown until a probing run refreshes it.
+		if c, ok := saved[profile.Name]; ok && c.Report != nil {
+			if fleetCodexReportBound(profile.Name, profile.Home, c.SourceHome) {
+				rows[i].Report = c.Report
+			} else {
+				rows[i].Source = "cached Codex quota was read from another account home; `commandem usage --fleet` refreshes it"
+			}
+		}
 	}
 	return rows
 }
