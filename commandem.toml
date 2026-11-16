@@ -28320,13 +28320,17 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
 [[mission]]
   id = "m-bbf60f88"
   title = "Bound hook concurrency while the owner uses the app"
-  status = "now"
+  status = "done"
   note = "Owner-approved tooling unit before sidebar work. Evidence: batch 27 ordinary push ran go test -timeout 30m ./... with no -p cap or GOFLAGS/GOMAXPROCS override; private qualification used -p 4. Default hook package parallelism to 4 with an explicit quiet-machine environment override; check commit Go/Swift load paths and preserve failure behavior and tested-tree recording. Audit retained hook windows against the named weekend HANGs; no recorded completed overlap was found and untimed phases remain unknown, so do not claim retrospective causation. RED first through owned fake Go/Swift entrypoints; no real provider or owner support state. Update docs/dev-workflow.md and keep all tests/builds serial."
   issue = 0
 
   [[mission.comment]]
     text = "Existing-entry controls RED on unchanged source (10 failing, 3 healthy methods). Treatment passes all13matching; pure6, Swift fake17 and complete receipt56 compatibility tests pass. Plain capped build/vet/full Go:10911 passed74skipped0failed, no new App HANG. One exact owned stress-fixture sleep was kernel birth/cwd/group verified and terminated after raw test exit0; six older sleeps untouched. Fixture cleanup stays separate. Independent source reviews found no blocker; timing evidence finds no retained completed-hook overlap with supplied HANG windows, untimed phases unknown. Normal commit, admission and ordinary push remain pending."
     at = "2026-11-16T10:36:48Z"
+
+  [[mission.comment]]
+    text = "Delivered and ordinarily pushed at c1cc0afc2. Direct origin/main match; actual pushGo argv-p4, automatic tested-tree memo, rebuilt App stamp and persistent signature verified; unchanged CLI21599 input receipt valid. Own lease released, no installer or owner relaunch. Raw private/full push fixture residuals each owned one stress sleep and exact cleanup retained; six older processes preserved. No newAppHANG during gates/push. Durable archive hook-cap-c1cc0afc2."
+    at = "2026-11-16T10:52:32Z"
 
 [[mission]]
   id = "m-35767681"
@@ -28345,4 +28349,19 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Final owner decision supersedes prior Gemini solid/violet-only proposals: tint Claude terracotta9F5034light/D89573dark, Codex10A37F, Antigravity537FC4, Copilot8534F3; Gemini fills use ordered4285F4/EA4335/FBBC04/34A853 gradient after confirming Google green from primary source. Additive optional ordered gradient in shared tokens and generator. Gemini solid remains owner choice between4285F4 and9476C5 from two contrast-fitted label/legend render candidates beside Antigravity and Copilot/appaccent; do not choose silently. Grok/local/Cursor/Muse/Goose/Aider untinted. Off monochrome; cached glyph gradients and batched chart drawing, no per-frame shader or per-bar layers. Tab/sidebar/note/usage/SessionGraph share source table. This rides next app unit with sidebar/cache/model grouping, ahead of usage and fixture followups."
     at = "2026-11-16T10:36:49Z"
+
+[[mission]]
+  id = "m-894ebd8b"
+  title = "Keep sidebar state through stream outages and finish reliable composer presentation"
+  status = "now"
+  note = "Owner-critical: reconnecting sidebar appeared to lose projects while registry/CLI were intact. Source leads: byte liveness stamped on main actor, no TERM escalation, cached/incomplete snapshots can replace admitted projects and global fanout timeout injects errors on all rows; incident trigger unconvicted, instrument it content-free. RED real mixed-section snapshot/cached overwrite and finite fake-child controls, retain cold-cache/fresh-empty/genuine-error opposites. Add owned attempt/reconnect reasons, last-known sections and stable out-of-date time; validate delayed-main and TERM/pipe-EOF lifetime before changes. Same app unit: live-in-process catalogue outranks disk regardless timestamps, reject future disk; Claude Latest/Pinned unique menu rows and stored-value selection; approved shared five-provider hues/gradient/Off with Gemini solid chosen only after both rendered candidates. Full Go/native/preflight/fullSwift/snapshot/Release gates serialized capped, app HANG/load watch; exact source/files reported before edits."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Owner now requires one large batch28 gate set/install: each unit private RED/GREEN/focused/commit, then sidebar reconnect/resilience, cacheprecedence, groupedClaude menu, 5-provider hues/Gemini gradient, usage-limit banner, note-card header, plus readySonnetSwiftbundlelookup/archive/old-name units. Add releaseblocker canonical bundledCLI lookup Contents/Helpers/commandem before external candidates; 4resolversdelegate, dev/demo behavior pinned. New read-only hangreport /tmp/app-hangs/FINDINGS.md supports but doesnotconvict saturation; 347messagechat/streamsnapshotnotimplicated. Instrument HANG evenSTARVED with boundedtop/waitclassification; reuseISOformatters overviewmodel/footer/commits; move SidebarTree isWorkbench URL/lstat offrender toderivedrowmetadata. NamedAnnounce scan/archiving, Codexusage and stressfixture cleanup now belongcoordinatorSonnetlanes, no duplicateedits here. Model/cache firstnative14pass5semanticRED1clockinvalid; one-shot2ms sameprocessbarrier restoresvalidlaterRED. Sidebar first9parents invalidprivateHOMEaliasstringguard, nowstrictPOSIX/devinode/lstat same-owned/tmpalias pendingprobe. Providerdata4RED1healthy; generateddata+packagegreen. Nativefocusedmatching currentlycompiling withjobs4 andHANG/loadwatch."
+    at = "2026-11-16T11:25:27Z"
+
+  [[mission.comment]]
+    text = "Private checkpoint: model/cache treatment now passes36focused methods including publication/no-closed-menu-work, timestamp-only no-publication, literal Other-model-ID collision and actual stored selection; final8component PNGs produced, prior8visuallyinspected and comparison recorded. Initialclocktie and sidebarlaunchadmission invalidsamples remainretained; fixedwith2ms one-processbarrier/strictprivateinode aliasguards, not relabelled. Sidebaractual6semanticRED3healthy1namedhelper skip nowconvicts cache/unknown replacement and missingstale/exitcontext; bundledlookupactual2RED5healthy. No production sidebar/lookup appliedyet. ProviderGo data/generator16tests pass, Swift consumers/contrast/Off and Gemini solidchoice stillpending. Allworkstaysprivate foronebatch28gate/install."
+    at = "2026-11-16T12:25:58Z"
 # <<< commandem roadmap <<<

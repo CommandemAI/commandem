@@ -48,12 +48,24 @@ namespace Commandem.DesignTokens
     {
         public const string ClaudeLight = "#9F5034";
         public const string ClaudeDark = "#D89573";
-        public const string CodexLight = "#4B4B4B";
-        public const string CodexDark = "#BFBFBF";
+        public const string CodexLight = "#10A37F";
+        public const string CodexDark = "#10A37F";
         public const string GeminiLight = "#1BAF7A";
         public const string GeminiDark = "#199E70";
+        public const string AntigravityLight = "#537FC4";
+        public const string AntigravityDark = "#537FC4";
+        public const string CopilotLight = "#8534F3";
+        public const string CopilotDark = "#8534F3";
         public const string OtherLight = "#A6A49E";
         public const string OtherDark = "#6B6963";
+    }
+
+    public static class ProviderGradient
+    {
+        public static class Gemini
+        {
+            public static System.Collections.Generic.IReadOnlyList<string> StopHexes { get; } = System.Array.AsReadOnly(new[] { "#4285F4", "#EA4335", "#FBBC04", "#34A853" });
+        }
     }
 
     public static class Neutral
