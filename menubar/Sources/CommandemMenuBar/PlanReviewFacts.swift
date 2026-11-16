@@ -45,9 +45,14 @@ struct PlanReviewFacts: Equatable {
         case "automation": return "Asked by automation"
         default: break
         }
-        if let kind, kind == "conduct" || kind == "orchestrate" { return "Asked by an agent run (fleet dispatch)" }
-        if let originSignal, !originSignal.isEmpty { return "Asked by automation (health signal)" }
-        if unattended { return "Asked by an unattended agent run" }
+        if let originSignal, !originSignal.isEmpty {
+            let words = originSignal.replacingOccurrences(of: "-", with: " ").replacingOccurrences(of: "_", with: " ")
+            return "Started by automation reacting to \(words)"
+        }
+        if let kind, kind == "conduct" || kind == "orchestrate" {
+            return "Started by \(kind == "conduct" ? "a" : "an") \(kind) run across projects"
+        }
+        if unattended { return "Started by an unattended run" }
         return "Asker not recorded"
     }
 
@@ -165,6 +170,39 @@ struct PlanReviewFacts: Equatable {
         return "Revise this plan before it runs. My change:\n\n\nOriginal request:\n\(ask)\n\nCurrent plan:\n\(plan)"
     }
 
+    // MARK: card markdown
+
+    /// The plan as the card renders it: a leading heading that only repeats
+    /// "Plan" is dropped and the remaining headings drop two levels (capped
+    /// at 6), so the card title stays the largest text. Fenced code is left
+    /// alone. Runs once per plan change, not per render.
+    static func cardMarkdown(_ plan: String) -> String {
+        var lines = plan.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        if let first = lines.first, let h = headingText(first),
+           ["plan", "the plan", "proposed plan", "implementation plan"].contains(h.lowercased()) {
+            lines.removeFirst()
+            while let n = lines.first, n.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() }
+        }
+        var inFence = false
+        for i in lines.indices {
+            let t = lines[i].trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("```") { inFence.toggle(); continue }
+            guard !inFence, t.hasPrefix("#") else { continue }
+            let hashes = t.prefix { $0 == "#" }.count
+            guard hashes <= 6, t.dropFirst(hashes).first == " " else { continue }
+            lines[i] = String(repeating: "#", count: min(6, hashes + 2)) + t.dropFirst(hashes)
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func headingText(_ line: String) -> String? {
+        let t = line.trimmingCharacters(in: .whitespaces)
+        let hashes = t.prefix { $0 == "#" }.count
+        guard (1...6).contains(hashes), t.dropFirst(hashes).first == " " else { return nil }
+        return t.dropFirst(hashes).trimmingCharacters(in: .whitespaces)
+    }
+
     // MARK: decoding
 
     private struct Wire: Decodable {
@@ -221,4 +259,34 @@ struct PlanApprovalUI: Equatable {
     var busy = false
     var completed = false
     var refusal: String?
+}
+
+/// Plain-words refusal text for the card. Mapped only from strings Go
+/// really emits (verified in cmd/commandem/verbs.go and agentq.go); anything
+/// else shows the raw reason. The raw text is always kept for Details.
+enum PlanRefusal {
+    static func explain(_ raw: String) -> (sentence: String, known: Bool) {
+        let r = raw.lowercased()
+        // verbs.go:1994 and :2000, agentq.go:263 (worktree creation failed)
+        if r.contains("isolated worktree") {
+            return ("Could not start: the isolated branch could not be created. Discard this plan, or retry from the terminal with --in-place.", true)
+        }
+        // verbs.go:1949 (stale revision)
+        if r.contains("plan revision changed") || r.contains("stale reviewed plan revision") {
+            return ("Could not start: the plan changed since you opened it. Reload the stored plan, then approve again.", true)
+        }
+        // verbs.go:1670 (project checks failing)
+        if r.contains("has failing checks") {
+            return ("Could not start: this project has failing checks. Fix them, then approve again.", true)
+        }
+        // verbs.go:1981 (claim refused)
+        if r.contains("approval claim refused") {
+            return ("Could not start: this plan was already claimed by another approval. Reload the stored plan.", true)
+        }
+        // verbs.go:1968
+        if r.contains("caller identity is unavailable") {
+            return ("Could not start: the app could not identify this process to the runner. Try again.", true)
+        }
+        return ("Could not start: " + raw, false)
+    }
 }

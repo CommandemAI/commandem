@@ -7,10 +7,12 @@ final class PlanReviewFactsTests: XCTestCase {
     func testAskerUsesOnlyRecordedFacts() {
         var f = PlanReviewFacts()
         XCTAssertEqual(f.askerPhrase, "Asker not recorded")
+        f.unattended = true
+        XCTAssertEqual(f.askerPhrase, "Started by an unattended run")
         f.kind = "orchestrate"
-        XCTAssertEqual(f.askerPhrase, "Asked by an agent run (fleet dispatch)")
-        f.kind = nil; f.originSignal = "checks-failing"
-        XCTAssertEqual(f.askerPhrase, "Asked by automation (health signal)")
+        XCTAssertEqual(f.askerPhrase, "Started by an orchestrate run across projects")
+        f.kind = nil; f.unattended = false; f.originSignal = "checks-failing"
+        XCTAssertEqual(f.askerPhrase, "Started by automation reacting to checks failing")
         f.originSignal = nil; f.requestedBy = "owner"; f.requestedFrom = "Textem chat"
         XCTAssertEqual(f.askerPhrase, "Asked by you from the Textem chat")
     }
@@ -65,5 +67,35 @@ final class PlanReviewFactsTests: XCTestCase {
                                  approval: PlanApprovalUI(canApprove: true), onApprove: {})
         XCTAssertNil(open.decidedLine)
         XCTAssertNotEqual(done, open, "approval state must reach the equatable card")
+    }
+
+    func testLeadingPlanHeadingIsStrippedAndOthersDemotedTwoLevels() {
+        let md = PlanReviewFacts.cardMarkdown("# Plan\n\n## Changes\n1. a\n```\n# not a heading\n```\n### Deep")
+        XCTAssertFalse(md.hasPrefix("# Plan"))
+        XCTAssertTrue(md.contains("#### Changes"))
+        XCTAssertTrue(md.contains("# not a heading"), "fenced code is untouched")
+        XCTAssertTrue(md.contains("##### Deep"))
+        XCTAssertEqual(PlanReviewFacts.cardMarkdown("## Proposed plan\ntext"), "text")
+        XCTAssertTrue(PlanReviewFacts.cardMarkdown("# Retire polling\nx").hasPrefix("### Retire polling"))
+    }
+
+    func testRefusalsAreMappedOnlyFromKnownGoStrings() {
+        XCTAssertTrue(PlanRefusal.explain("isolated worktree: git worktree add: exit 128 (retry with --in-place)").sentence
+            .hasPrefix("Could not start: the isolated branch"))
+        XCTAssertTrue(PlanRefusal.explain("plan revision changed; reload the stored plan before approving.").sentence.contains("changed"))
+        XCTAssertTrue(PlanRefusal.explain("proj has failing checks: build").sentence.contains("failing checks"))
+        let unknown = PlanRefusal.explain("weird provider outage")
+        XCTAssertEqual(unknown.sentence, "Could not start: weird provider outage")
+        XCTAssertFalse(unknown.known)
+    }
+
+    func testBannerDoesNotApproveWithoutReview() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/CommandemMenuBar/CommandemWindow.swift")
+        let src = try String(contentsOf: url, encoding: .utf8)
+        let start = try XCTUnwrap(src.range(of: "Agent plan awaiting approval"))
+        let banner = String(src[start.lowerBound...].prefix(1_200))
+        XCTAssertFalse(banner.contains("approveAgentRun("), "the banner must open the review card, not approve with no plan revision")
+        XCTAssertTrue(banner.contains("Review in Control"))
     }
 }
