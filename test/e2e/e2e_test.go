@@ -3460,3 +3460,57 @@ func TestRecoveryInboxFlagFirstOrderingSkipsLegacyMigration(t *testing.T) {
 		t.Fatal("recovery-inbox dispatch must never trigger the legacy migration")
 	}
 }
+
+// healthPolicyResult returns the policy_readable result for one project from
+// `health --json`, plus the exit code.
+func healthPolicyResult(t *testing.T, c *cli, project string) (map[string]any, int) {
+	t.Helper()
+	// --check scopes the display, so the exit code reflects this check alone
+	// (a bare fixture fails other hygiene checks and always exits 1).
+	out, _, code := c.run("health", project, "--check", "policy_readable", "--json")
+	var v struct {
+		Health []struct {
+			Checks []map[string]any `json:"checks"`
+		} `json:"projects"`
+	}
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("health --json not valid JSON: %v\n%s", err, out)
+	}
+	for _, hp := range v.Health {
+		for _, ch := range hp.Checks {
+			if ch["name"] == "policy_readable" {
+				return ch, code
+			}
+		}
+	}
+	t.Fatalf("no policy_readable check in health output:\n%s", out)
+	return nil, code
+}
+
+func TestHealthPolicyReadable(t *testing.T) {
+	t.Parallel()
+	c := newCLI(t)
+	dir := c.gitRepo("alpha")
+	if ch, code := healthPolicyResult(t, c, "alpha"); ch["status"] != "pass" || code != 0 {
+		t.Fatalf("readable policy must pass with exit 0: exit %d, %v", code, ch)
+	}
+	// An owner policy file that exists but does not parse is flagged, with the
+	// file and the repair in the message, and health exits non-zero.
+	writeF(t, supportPath(c.home, "policy.toml"), "not = = toml\n")
+	ch, code := healthPolicyResult(t, c, "alpha")
+	if ch["status"] != "fail" || code != 1 || !strings.Contains(fmt.Sprint(ch["message"]), "policy.toml") {
+		t.Fatalf("malformed owner policy: exit %d, %v", code, ch)
+	}
+	// Moving it aside restores the shipped default and a pass.
+	if err := os.Remove(supportPath(c.home, "policy.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if ch, _ := healthPolicyResult(t, c, "alpha"); ch["status"] != "pass" {
+		t.Fatalf("missing owner policy is the default and must pass: %v", ch)
+	}
+	// A malformed project manifest is flagged too.
+	writeF(t, filepath.Join(dir, "commandem.toml"), "name = \n[[")
+	if ch, _ := healthPolicyResult(t, c, "alpha"); ch["status"] != "fail" || !strings.Contains(fmt.Sprint(ch["message"]), "commandem.toml") {
+		t.Fatalf("malformed project manifest: %v", ch)
+	}
+}
