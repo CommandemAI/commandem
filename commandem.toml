@@ -28373,5 +28373,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Archive note records instead of deleting (Go side)"
   status = "now"
   note = "Owner: \"notes are deleted? shouldn't they be archived\". Go sites: announce.Remove, pruneReceipts. Archive in announce-archive/, announce --history --archived. Swift writers (receipt prune, trace cap 500, NamedAnnounceStore 512) pending."
+
+[[mission]]
+  id = "m-1c0a0a8d"
+  title = "Release package: embed CLI, hardened runtime, notarise (m-867a0072)"
+  status = "next"
+  note = "Trigger: packaged release. Evidence: app bundle has no commandem binary; flags=0x0; --timestamp=none. Done on agent/claude-5-release-package: scripts/package-app.sh, make package/notarize, entitlements, dry-run test with 4 mutants, README claims corrected, docs. Open: Swift lookup of Contents/Helpers/commandem (spec in /tmp/sonnet-wave1/claude-5-FACTS.md), update channel, real signed build and owner-approved notarisation."
   issue = 0
 # <<< commandem roadmap <<<
