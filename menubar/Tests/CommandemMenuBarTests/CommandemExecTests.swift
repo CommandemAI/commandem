@@ -2,6 +2,50 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class CommandemExecTests: XCTestCase {
+    private struct OwnedCLIPaths {
+        let root, bundle, helper, developer, resourcesCopy: URL
+        var home: String { root.appendingPathComponent("home").path }
+    }
+
+    private func ownedCLIPaths() throws -> OwnedCLIPaths {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("bundled-cli-owned-" + UUID().uuidString)
+        let bundle = root.appendingPathComponent("Owned Commandem.app", isDirectory: true)
+        let helper = bundle.appendingPathComponent("Contents/Helpers/commandem")
+        let developer = root.appendingPathComponent("home/go/bin/commandem")
+        let resourcesCopy = bundle.appendingPathComponent("Contents/Resources/commandem")
+        for directory in [root, helper.deletingLastPathComponent(), developer.deletingLastPathComponent(), resourcesCopy.deletingLastPathComponent()] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        for file in [helper, developer, resourcesCopy] {
+            try Data("#!/bin/sh\nexit 73\n".utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        }
+        return OwnedCLIPaths(root: root, bundle: bundle, helper: helper, developer: developer, resourcesCopy: resourcesCopy)
+    }
+
+    func testPackagedCLIInjectedOwnedBundleUsesTheExecutableInHelpersBeforeDeveloperCopy() throws {
+        let fixture = try ownedCLIPaths()
+        let resolved = CommandemExec.commandemBinaryPath(home: fixture.home, environment: [:], bundleURL: fixture.bundle)
+        XCTAssertEqual(resolved, fixture.helper.path)
+        // No executable is launched: this receiver exercises the real default
+        // executable predicate on owned files, including a bundle path with spaces.
+    }
+
+    func testPackagedCLIInjectedBundleMissingHelperKeepsOwnedDeveloperFallback() throws {
+        let fixture = try ownedCLIPaths()
+        try FileManager.default.removeItem(at: fixture.helper)
+        let resolved = CommandemExec.commandemBinaryPath(home: fixture.home, environment: [:], bundleURL: fixture.bundle)
+        XCTAssertEqual(resolved, fixture.developer.path, "a Resources copy must not masquerade as the Helpers executable")
+    }
+
+    func testPackagedCLIInjectedBundleNonExecutableHelperKeepsOwnedDeveloperFallback() throws {
+        let fixture = try ownedCLIPaths()
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fixture.helper.path)
+        let resolved = CommandemExec.commandemBinaryPath(home: fixture.home, environment: [:], bundleURL: fixture.bundle)
+        XCTAssertEqual(resolved, fixture.developer.path)
+    }
+
     // Existing resolver API only: pretend named candidates are executable;
     // never inspect/create a real app bundle or start a subprocess here.
     func testPackagedCLIBundledCopyOutranksDeveloperInstall() {

@@ -39,8 +39,8 @@ import Foundation
 //     only diagnosis) went to a discarded pipe. Now `runOnce` returns
 //     true only if at least one line ARRIVED (so a crash-looping
 //     child backs off 2s -> 30s like a spawn failure), and stderr is
-//     drained into a bounded tail that is surfaced in model.lastError
-//     when the child dies without ever emitting output. Draining also
+//     drained into a bounded tail; UI context uses numeric exit/signal cause
+//     regardless of whether output arrived. Draining also
 //     fixes a subtler wedge: the old un-read stderr Pipe let a chatty
 //     child block forever on a full 64KB pipe buffer.
 @MainActor
@@ -60,6 +60,11 @@ final class CommandemStream {
     // across the runOnce suspension at `await readTask.value`; @MainActor
     // isolation serializes access (they interleave only at await points).
     private var currentProcess: Process?
+    // A retained attempt witness lets finite lifecycle controls distinguish
+    // cancellation/TERM requests from actual reader and requester returns.
+    private(set) var attemptDiagnostics: StreamAttemptDiagnostics?
+    private let diagnosticsSink: StreamAttemptDiagnostics.Sink
+    var requesterCompletion: Task<Void, Never>? { task }
 
     // Notification-episode state. notifiedEpisode = projects already
     // alerted for their CURRENT attention episode; cleared per project
@@ -106,8 +111,13 @@ final class CommandemStream {
     private static let rearmCooldown: Double = 600   // 10 min sustained leave re-arms
     private static let staleThreshold: Double = 20   // 20s of silence == stalled
 
-    init(model: CommandemModel) {
+    init(model: CommandemModel, diagnosticsSink: StreamAttemptDiagnostics.Sink? = nil) {
         self.model = model
+        if let diagnosticsSink {
+            self.diagnosticsSink = diagnosticsSink
+        } else {
+            self.diagnosticsSink = { line in RenderWatch.persistFromAnyThread(line) }
+        }
     }
 
     deinit {
@@ -123,6 +133,8 @@ final class CommandemStream {
     }
 
     func stop() {
+        attemptDiagnostics?.record(.stopRequested, reason: .explicitStop)
+        model.markProjectFeedUnavailable(.stopRequested)
         task?.cancel()
         task = nil
         // Terminate the child so its stdout EOFs: the detached reader is
@@ -154,18 +166,32 @@ final class CommandemStream {
     }
 
     private func runLoop() async {
+        let requesterID = UUID()
+        var lastAttempt: StreamAttemptDiagnostics?
+        defer { lastAttempt?.record(.requesterReturned) }
         while !Task.isCancelled {
-            let connected = await runOnce()
+            let diagnostics = StreamAttemptDiagnostics(requesterID: requesterID, sink: diagnosticsSink)
+            lastAttempt = diagnostics
+            attemptDiagnostics = diagnostics
+            let connected = await runOnce(diagnostics: diagnostics)
             reconnectDelay = CommandemStream.nextReconnectDelay(current: reconnectDelay, connected: connected)
+            if !Task.isCancelled {
+                diagnostics.record(.reconnectScheduled, reason: connected ? .spoke : .noOutput,
+                                   retryMS: Int64(reconnectDelay / 1_000_000))
+            }
             try? await Task.sleep(nanoseconds: reconnectDelay)
         }
     }
 
     @discardableResult
-    private func runOnce() async -> Bool {
+    private func runOnce(diagnostics: StreamAttemptDiagnostics) async -> Bool {
+        diagnostics.record(.attemptStarted)
+        defer { diagnostics.record(.runOnceFinished) }
         guard let commandem = findCommandem() else {
+            diagnostics.record(.binaryMissing, reason: .binaryUnavailable)
+            model.markProjectFeedUnavailable(.binaryMissing)
             model.lastError =
-                "commandem binary not found in ~/go/bin, /usr/local/bin, or /opt/homebrew/bin."
+                "commandem binary not found in the app bundle at Contents/Helpers/commandem, ~/go/bin, /opt/homebrew/bin, /usr/local/bin, or ~/.local/bin."
             model.streamConnected = false
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             return false
@@ -198,19 +224,28 @@ final class CommandemStream {
         let outPipe = Pipe()
         process.standardOutput = outPipe
         // stderr is DRAINED (never left un-read: a full 64KB pipe buffer
-        // would block a chatty child forever) into a bounded tail, kept
-        // only for the exited-without-output diagnosis below.
+        // would block a chatty child forever). Preserve the existing bounded
+        // drain/join behavior; raw stderr is never presented or persisted.
         let errPipe = Pipe()
         process.standardError = errPipe
+        process.terminationHandler = { ended in
+            diagnostics.record(.processExited,
+                reason: ended.terminationReason == .uncaughtSignal ? .signalled : .exited,
+                code: ended.terminationStatus)
+        }
 
         do {
             try process.run()
         } catch {
-            model.lastError = "spawn failed: \(error.localizedDescription)"
+            diagnostics.record(.spawnFailed, reason: .launchFailed,
+                               code: Int32(clamping: (error as NSError).code))
+            model.markProjectFeedUnavailable(.spawnFailed)
+            model.lastError = "commandem stream could not start; retrying"
             model.streamConnected = false
             return false
         }
         currentProcess = process
+        diagnostics.record(.spawned, processID: process.processIdentifier)
         model.streamConnected = true
         model.lastError = nil
 
@@ -227,23 +262,22 @@ final class CommandemStream {
         lastLineAt = Date()
         receivedLineThisRun = false
 
-        // Bounded stderr tail drain (off-main). Keeps the last 4KB so a
-        // startup crash's reason survives to the diagnosis below without
-        // ever holding a whole runaway stderr in memory.
+        // Bounded stderr drain (off-main). The retained 4KB tail never enters
+        // UI/diagnostics; counts and actual EOF/task return are separate facts.
         let errTask = Task.detached { () -> String in
+            defer { diagnostics.record(.stderrReaderReturned) }
             let h = errPipe.fileHandleForReading
             var tail = Data()
             while true {
                 let chunk = h.availableData
-                if chunk.isEmpty { break }  // EOF
+                if chunk.isEmpty { diagnostics.record(.stderrEOF); break }
+                diagnostics.stderrChunk(chunk.count)
                 tail.append(chunk)
                 if tail.count > 4096 {
                     tail.removeFirst(tail.count - 4096)
                 }
             }
-            // Native, like every other subprocess decode -- this tail lands in
-            // model.lastError, which views read. See CommandemExec.nativeText
-            // for why a bridged string in a view value is a freeze.
+            // Preserve the old bounded drain return without presenting its text.
             return CommandemExec.nativeText(tail)
         }
 
@@ -263,6 +297,8 @@ final class CommandemStream {
                 if Task.isCancelled { return }
                 guard let self else { return }
                 if Date().timeIntervalSince(self.lastLineAt) > Self.staleThreshold {
+                    diagnostics.record(.watchdogTermRequested, reason: .silence)
+                    self.model.markProjectFeedUnavailable(.streamSilence)
                     self.model.lastError = "stream stalled (no output in \(Int(Self.staleThreshold))s); reconnecting"
                     self.model.streamConnected = false
                     process.terminate()
@@ -277,11 +313,13 @@ final class CommandemStream {
         // above mutates model.lastError on its own main hop; the
         // per-line state writes here go through MainActor.run.
         let readTask = Task.detached { [weak self] in
+            defer { diagnostics.record(.stdoutReaderReturned) }
             let h = outPipe.fileHandleForReading
             var buffer = Data()
             while !Task.isCancelled {
                 let chunk = h.availableData
-                if chunk.isEmpty { break }  // EOF
+                if chunk.isEmpty { diagnostics.record(.stdoutEOF); break }
+                diagnostics.stdoutChunk(chunk.count)
                 buffer.append(chunk)
                 // Cursor + one compaction per chunk (NOT removeSubrange per line,
                 // which is an O(remaining) memmove per line -- quadratic; it pinned
@@ -291,6 +329,7 @@ final class CommandemStream {
                     let lineData = Data(buffer[cursor..<nl])
                     cursor = buffer.index(after: nl)
                     if lineData.isEmpty { continue }
+                    diagnostics.parsedLine()
                     await MainActor.run { [weak self] in
                         guard let self else { return }
                         // ANY line proves the child is alive (liveness),
@@ -299,13 +338,15 @@ final class CommandemStream {
                         // separately via model.lastError.
                         self.lastLineAt = Date()
                         self.receivedLineThisRun = true
-                        self.handle(line: lineData)
+                        diagnostics.processedLine()
+                        self.handle(line: lineData, diagnostics: diagnostics)
                     }
                 }
                 if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
             }
         }
         await readTask.value
+        diagnostics.record(.readTaskAwaitFinished)
         // EOF may land mid-run of monitor_delta lines with no trailing
         // non-monitor_delta line to trigger the flush above; apply whatever
         // is still pending rather than silently dropping it.
@@ -315,19 +356,21 @@ final class CommandemStream {
         process.waitUntilExit()
         currentProcess = nil
         model.streamConnected = false
+        let code = process.terminationStatus
+        let signalExit = process.terminationReason == .uncaughtSignal
+        model.markProjectFeedUnavailable(signalExit ? .signalled(code) : .exited(code))
+        let detail = signalExit ? "signal \(code)" : "exit \(code)"
         // "Connected" for backoff purposes means the child actually SPOKE.
         // A spawn-then-instant-exit (robustness #4) returns false so the
         // reconnect delay grows to the 30s cap instead of resetting to a
-        // 2s spawn-die loop -- and its stderr tail (the only diagnosis a
-        // crashing child leaves) is surfaced instead of discarded.
+        // 2s spawn-die loop. Exit context is retained independently of output.
         if !receivedLineThisRun {
-            let tail = await errTask.value
-            let detail = tail.isEmpty
-                ? "exit \(process.terminationStatus)"
-                : tail.split(separator: "\n").last.map(String.init) ?? tail
+            // Keep the same drain/join behavior; raw stderr is never UI copy.
+            _ = await errTask.value
             model.lastError = "commandem stream exited without output (\(detail)); retrying"
             return false
         }
+        model.lastError = "commandem stream ended (\(detail)); retrying"
         errTask.cancel()
         return true
     }
@@ -366,7 +409,7 @@ final class CommandemStream {
         if model.lastError?.hasPrefix("monitor delta ") == true { model.lastError = nil }
     }
 
-    func handle(line data: Data) {
+    func handle(line data: Data, diagnostics: StreamAttemptDiagnostics? = nil) {
         // Envelope failing to decode == a genuinely unknown transport
         // line: skip for forward-compat. A KNOWN event whose typed
         // payload then fails is a real problem, handled per-case.
@@ -385,6 +428,7 @@ final class CommandemStream {
         }
         switch env.event {
         case "hello":
+            // A transport greeting cannot establish project-source recovery.
             model.lastError = nil
             // Turn the hello schema_version from decorative into a
             // diagnostic: if the Go stream is newer than the version this
@@ -400,7 +444,10 @@ final class CommandemStream {
         case "snapshot":
             do {
                 let snap = try JSONDecoder().decode(SnapshotPayload.self, from: data)
-                if snap.stale == false, !LiveSoak.ownsProjects { observePendingPlans(snap.projects) }
+                let receivedAt = Date()
+                diagnostics?.decodedSnapshot()
+                let admitsFreshProjectEffects = snap.stale == false && !snap.sourceAvailability.blocksProjectEffects
+                if admitsFreshProjectEffects, !LiveSoak.ownsProjects { observePendingPlans(snap.projects) }
                 var changed = false
                 // Only reassign (and trigger the full SwiftUI re-diff +
                 // didSet bucket recompute) when the decoded state actually
@@ -413,11 +460,12 @@ final class CommandemStream {
                 // also assign here would delete that project every few
                 // seconds, so the pinned pane would thrash between mounted
                 // and empty instead of holding the composition under test.
-                if snap.projects != model.projects, !LiveSoak.ownsProjects {
-                    model.projects = snap.projects
-                    changed = true
+                if !LiveSoak.ownsProjects {
+                    changed = model.acceptProjectSnapshot(snap.projects, stale: snap.stale,
+                                                          sourceTime: snap.asOf, now: receivedAt,
+                                                          availability: snap.sourceAvailability)
                 }
-                if snap.stale == false, !LiveSoak.enabled, !SeededDemoWorkspace.active {
+                if admitsFreshProjectEffects, !LiveSoak.enabled, !SeededDemoWorkspace.active {
                     ChatRegistry.shared.restoreRetainedHistoryOnLaunch(model: model)
                     LiveChatRelaunchRecovery.active?.resume(model: model)
                 }
@@ -436,6 +484,13 @@ final class CommandemStream {
                 // ones instead of clearing the error. Guard the write: an
                 // unconditional `= nil` still fires objectWillChange.
                 var warnings: [String] = []
+                switch snap.sourceAvailability {
+                case .incomplete(let reason):
+                    warnings.append("\(SourceAvailabilitySource.polaris.rawValue) source incomplete (\(reason.caption))")
+                case .invalid:
+                    warnings.append("\(SourceAvailabilitySource.polaris.rawValue) availability unreadable")
+                case .notReported: break
+                }
                 if snap.dropped > 0 {
                     warnings.append("snapshot: dropped \(snap.dropped) malformed project(s) (schema drift?)")
                 }
@@ -458,24 +513,23 @@ final class CommandemStream {
                 // per-tick `Date()` invalidated the WHOLE window every few
                 // seconds -- the engine behind the update-storm. An unchanged
                 // keepalive tick now causes ZERO re-renders.
-                if snap.stale != false {
-                    // Cached data carries its source time, never receipt time.
-                    // Unknown metadata must not retain an apparently fresh stamp.
-                    if model.lastUpdated != snap.asOf { model.lastUpdated = snap.asOf }
-                } else if changed {
-                    model.lastUpdated = Date()
+                if admitsFreshProjectEffects, changed, model.lastUpdated != receivedAt {
+                    model.lastUpdated = receivedAt
                 }
             } catch {
+                model.markProjectFeedUnavailable(.snapshotDecodeFailed)
                 // Schema drift between Go and this decoder: surface it
                 // instead of silently blanking the project list.
                 let msg = "snapshot decode failed: \(error)"
                 if model.lastError != msg { model.lastError = msg }
             }
         case "attention_enter":
+            guard !model.projectSourceAvailability.blocksProjectEffects else { return }
             if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
                 enterAttention(payload.project)
             }
         case "attention_leave":
+            guard !model.projectSourceAvailability.blocksProjectEffects else { return }
             if let payload = try? JSONDecoder().decode(ProjectPayload.self, from: data) {
                 leaveAttention(payload.project)
             }
@@ -630,6 +684,7 @@ private struct StreamEnvelope: Decodable {
 
 private struct SnapshotPayload: Decodable {
     let projects: [CommandemProject]
+    let sourceAvailability: ProjectSourceAvailability
     // How many array elements failed to decode (schema drift on a single
     // project). Surfaced as a soft error; the good projects still render.
     let dropped: Int
@@ -652,6 +707,7 @@ private struct SnapshotPayload: Decodable {
     private static let plainTime = ISO8601DateFormatter()
 
     enum CodingKeys: String, CodingKey {
+        case sourceAvailability = "source_availability"
         case projects
         case fleetAttention = "fleet_attention"
         case reviewTotal = "review_total"
@@ -663,6 +719,7 @@ private struct SnapshotPayload: Decodable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         var arr = try c.nestedUnkeyedContainer(forKey: .projects)
         (projects, dropped) = try decodeLossyArray(CommandemProject.self, from: &arr)
+        sourceAvailability = ProjectSourceAvailability.decode(from: c, forKey: .sourceAvailability)
         fleetAttention = (try? c.decodeIfPresent([FleetAttnItem].self,
                                                  forKey: .fleetAttention)) ?? []
         let count = try? c.decodeIfPresent(Int.self, forKey: .reviewTotal)

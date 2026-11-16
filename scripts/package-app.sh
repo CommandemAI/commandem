@@ -101,13 +101,30 @@ build_number_of() {
   printf '%s\n' "${n}"
 }
 
+# The artifact name states what the APP executable is, read from the binary
+# (never assumed): arm64 only -> "arm64"; arm64 + x86_64 -> "universal". The
+# embedded CLI and Sparkle are universal and do not change the name.
+LIPO="${COMMANDEM_PACKAGE_LIPO:-lipo}"
+archs_of() {
+  local exe="$1/Contents/MacOS/Commandem"
+  [ -f "${exe}" ] || die "app executable not found: ${exe}"
+  "${LIPO}" -archs "${exe}" 2>/dev/null || true
+}
+arch_label_of() {
+  local archs
+  archs="$(archs_of "$1")"
+  case " ${archs} " in *" arm64 "*) ;; *) die "app executable architectures '${archs}' do not include arm64; the release is Apple silicon only." ;; esac
+  case " ${archs} " in *" x86_64 "*) echo universal ;; *) echo arm64 ;; esac
+}
+
 # ---------------------------------------------------------------- notarize --
 if [ "${NOTARIZE}" = 1 ]; then
   [ -d "${STAGED_APP}" ] || [ "${DRY}" = 1 ] || die "no staged app at ${STAGED_APP}; run the package step first."
   SRC_FOR_VERSION="${STAGED_APP}"; [ -d "${SRC_FOR_VERSION}" ] || SRC_FOR_VERSION="${APP}"
   V="$(version_of "${SRC_FOR_VERSION}")"
   B="$(build_number_of)"
-  ZIP="${OUT}/Commandem-${V}-b${B}-macos-universal.zip"
+  ARCH_LABEL="$(arch_label_of "${SRC_FOR_VERSION}")"
+  ZIP="${OUT}/Commandem-${V}-b${B}-macos-${ARCH_LABEL}.zip"
   echo "package-app: NOTARIZE would upload to Apple:"
   echo "  file:    ${ZIP}"
   [ -f "${ZIP}" ] && echo "  size:    $(wc -c < "${ZIP}" | tr -d ' ') bytes" || echo "  size:    (zip not present yet)"
@@ -153,7 +170,10 @@ SPARKLE_FW_REL="Contents/Frameworks/Sparkle.framework"
 
 V="$(version_of "${APP}")"
 B="$(build_number_of)"
-ZIP="${OUT}/Commandem-${V}-b${B}-macos-universal.zip"
+ARCH_LABEL="$(arch_label_of "${APP}")"
+ARCHS_SEEN="$(archs_of "${APP}")"
+ZIP="${OUT}/Commandem-${V}-b${B}-macos-${ARCH_LABEL}.zip"
+echo "package-app: app executable architectures: ${ARCHS_SEEN} (artifact name: ${ARCH_LABEL}); embedded CLI and Sparkle are universal"
 echo "package-app: version ${V} build ${B}; identity ${IDENTITY} (selector only; the certificate label is not printed)"
 echo "package-app: updater feed ${FEED_URL}; public key (not secret) ${SPARKLE_KEY}"
 [ "${DRY}" = 1 ] && echo "package-app: DRY RUN, nothing below is executed"

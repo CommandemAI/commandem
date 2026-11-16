@@ -29,13 +29,15 @@ ENTITLEMENTS = '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n'
 
 
 class PackageAppTests(unittest.TestCase):
-    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None):
+    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64"):
         with tempfile.TemporaryDirectory(prefix="cm-package-") as folder:
             tmp = Path(folder)
             app = tmp / "Commandem.app"
             (app / "Contents/MacOS").mkdir(parents=True)
             (app / "Contents/Info.plist").write_text(PLIST)
-            (app / "Contents/MacOS/Commandem").write_text("x")
+            (app / "Contents/MacOS/Commandem").write_text(app_archs)
+            (tmp / "lipo.sh").write_text('#!/bin/sh\ncat "$2"\n')
+            (tmp / "lipo.sh").chmod(0o755)
             fw = app / "Contents/Frameworks/Sparkle.framework/Versions/B"
             for rel in ("XPCServices/Installer.xpc", "XPCServices/Downloader.xpc", "Updater.app"):
                 (fw / rel).mkdir(parents=True)
@@ -47,6 +49,7 @@ class PackageAppTests(unittest.TestCase):
                 "PATH": "/usr/bin:/bin",
                 "HOME": str(tmp), "LANG": "C", "LC_ALL": "C",
                 "COMMANDEM_PACKAGE_IDENTITY_LIB": str(tmp / "ident.sh"),
+                "COMMANDEM_PACKAGE_LIPO": str(tmp / "lipo.sh"),
             }
             if not no_sparkle_env:
                 env.update(SPARKLE_ENV)
@@ -93,7 +96,7 @@ class PackageAppTests(unittest.TestCase):
         self.assertTrue(any("GOARCH=arm64" in c for c in cmds))
         self.assertTrue(any("GOARCH=amd64" in c for c in cmds))
         self.assertIn("/usr/sbin/spctl -a -vv", p.stdout)
-        self.assertIn("Commandem-9.8.7-b4242-macos-universal.zip", p.stdout)
+        self.assertIn("Commandem-9.8.7-b4242-macos-arm64.zip", p.stdout)
         self.assertIn("shasum -a 256", p.stdout)
 
     def test_sparkle_helpers_signed_before_framework_before_app(self):
@@ -143,6 +146,21 @@ class PackageAppTests(unittest.TestCase):
             p = self.run_script("--dry-run", "--build-number", bad)
             self.assertNotEqual(p.returncode, 0, bad)
             self.assertIn("build number", p.stderr)
+
+    def test_artifact_name_follows_the_app_executable_architectures(self):
+        for archs, label in (("arm64", "arm64"), ("arm64 x86_64", "universal"), ("x86_64 arm64", "universal")):
+            p = self.run_script("--dry-run", app_archs=archs)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn(f"Commandem-9.8.7-b4242-macos-{label}.zip", p.stdout)
+            other = "universal" if label == "arm64" else "arm64"
+            self.assertNotIn(f"-macos-{other}.zip", p.stdout)
+            self.assertIn(f"app executable architectures: {archs}", p.stdout)
+
+    def test_app_executable_without_arm64_is_refused(self):
+        for archs in ("x86_64", ""):
+            p = self.run_script("--dry-run", app_archs=archs)
+            self.assertNotEqual(p.returncode, 0, archs)
+            self.assertIn("arm64", p.stderr)
 
     def test_shallow_clone_cannot_supply_a_build_number(self):
         def git(cwd, *a):

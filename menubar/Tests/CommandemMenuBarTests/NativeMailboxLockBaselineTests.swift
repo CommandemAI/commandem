@@ -19,16 +19,19 @@ final class NativeMailboxLockBaselineTests: XCTestCase {
             return String(cString: base)
         }
         let path = try XCTUnwrap(createdPath, "NATIVE_BASELINE_INSTRUMENT_INVALID private mkdir")
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        guard let resolved = realpath(path, nil) else {
+        let root = URL(fileURLWithPath: path, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("announce_named", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        guard let resolved = realpath(directory.path, nil) else {
             return XCTFail("NATIVE_BASELINE_INSTRUMENT_INVALID physical path")
         }
         defer { free(resolved) }
-        XCTAssertEqual(String(cString: resolved), path,
+        XCTAssertEqual(String(cString: resolved), directory.path,
                        "NATIVE_BASELINE_INSTRUMENT_INVALID fixture alias")
         var metadata = stat()
-        XCTAssertEqual(lstat(path, &metadata), 0)
+        XCTAssertEqual(lstat(directory.path, &metadata), 0)
         XCTAssertEqual(metadata.st_mode & mode_t(S_IFMT), mode_t(S_IFDIR))
         XCTAssertEqual(metadata.st_mode & mode_t(0o7777), mode_t(0o700))
         XCTAssertEqual(metadata.st_uid, geteuid())
@@ -80,7 +83,7 @@ final class NativeMailboxLockBaselineTests: XCTestCase {
         // recorder, future type or test-only replacement lock is referenced.
         try NamedAnnounceStore.pruneHistory(directory: directory)
 
-        let names = try FileManager.default.contentsOfDirectory(atPath: path)
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
         XCTAssertEqual(names.filter { $0.hasPrefix("history-") }.count, NamedAnnounceStore.maxHistory)
         XCTAssertFalse(names.contains("history-0.json"), "oldest terminal must be pruned")
         XCTAssertTrue(names.contains("history-\(NamedAnnounceStore.maxHistory).json"))

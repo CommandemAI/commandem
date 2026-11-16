@@ -617,11 +617,17 @@ func fleetProfiles(agent string) []agentaccount.Profile {
 // that named home and the fleet would label the named account's quota as the
 // default's. Launch and default-selection semantics (List, RuntimeHome) are
 // unchanged; only this read-side enumeration is explicit.
-func fleetCodexProfiles() []agentaccount.Profile {
-	if profiles, err := agentaccount.StorageProfiles("codex"); err == nil && len(profiles) > 0 {
-		return profiles
+// The producer is private and passed explicitly so an otherwise unreachable
+// empty result can be delivered by a bounded control without a global hook.
+func fleetCodexProfiles(source func() ([]agentaccount.Profile, error)) ([]agentaccount.Profile, error) {
+	profiles, err := source()
+	if err != nil {
+		return nil, err
 	}
-	return fleetCodexProfiles()
+	if len(profiles) == 0 {
+		return nil, fmt.Errorf("no profiles returned")
+	}
+	return profiles, nil
 }
 
 func fleetHomeKey(home string) string {
@@ -717,6 +723,13 @@ func readFleetUsageMode(ctx context.Context, now time.Time, cacheOnly bool) flee
 }
 
 func readFleetUsageWith(ctx context.Context, now time.Time, cacheOnly, noProbe bool) fleetUsageReport {
+	return readFleetUsageWithCodexSource(ctx, now, cacheOnly, noProbe, func() ([]agentaccount.Profile, error) {
+		return agentaccount.StorageProfiles("codex")
+	})
+}
+
+func readFleetUsageWithCodexSource(ctx context.Context, now time.Time, cacheOnly, noProbe bool,
+	source func() ([]agentaccount.Profile, error)) fleetUsageReport {
 	receipts, err := agents.RecentReceiptsStrict(0)
 	claudeProfiles := fleetProfiles("claude")
 	claudeAccounts := make([]fleetClaudeAccount, 0, len(claudeProfiles))
@@ -727,11 +740,17 @@ func readFleetUsageWith(ctx context.Context, now time.Time, cacheOnly, noProbe b
 			Shape: agents.LoadWindowShape(profile.Name, now),
 		})
 	}
+	codexProfiles, profileErr := fleetCodexProfiles(source)
 	var codexAccounts []fleetCodexAccount
-	if noProbe {
-		codexAccounts = loadFleetCodexSnapshot(fleetCodexProfiles())
+	if profileErr != nil {
+		// No reliable enumeration means no reliable home or quota evidence.
+		// Preserve the existing row shape and do not load, probe or save quota.
+		codexAccounts = []fleetCodexAccount{{Name: agentaccount.DefaultName,
+			Source: "Codex account profiles unavailable: " + profileErr.Error()}}
+	} else if noProbe {
+		codexAccounts = loadFleetCodexSnapshot(codexProfiles)
 	} else {
-		codexAccounts = readCodexFleetAccounts(ctx, fleetCodexProfiles())
+		codexAccounts = readCodexFleetAccounts(ctx, codexProfiles)
 		saveFleetCodexSnapshot(codexAccounts, now)
 	}
 	geminiProfiles := fleetProfiles("gemini")

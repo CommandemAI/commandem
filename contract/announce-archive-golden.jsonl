@@ -1,0 +1,1 @@
+{"archived_at":"2026-11-01T00:00:00.500Z","kind":"receipts","reason":"pruned","record":{"draft_requested":false,"id":"golden-1","matching_lanes":0,"outcome":"skipped","project":"Fixture","reason":"no_matching_live_lane","resolved_at":"2026-11-01T00:00:01.000Z","schema_version":1,"staged_at":"2026-11-01T00:00:00.000Z"}}

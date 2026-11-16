@@ -25,7 +25,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
             ["name":"QuietPinned", "working_dir":"/fixture/QuietPinned"],
         ]
         let data = try JSONSerialization.data(withJSONObject: ["event":"snapshot", "stale":false, "projects":rows])
-        CommandemStream(model: model).handle(line: data)
+        CommandemStream(model: model, diagnosticsSink: { _ in }).handle(line: data)
         guard model.projects.count == 4 else { return XCTFail("INSTRUMENT_INVALID: actual project snapshot was not delivered") }
         model.needsYouStore.source = .next([
             .init(id:"scope:a1", source:"fixture", kind:"attention", project:"Alpha", reason:"Alpha decision"),
@@ -248,7 +248,7 @@ final class NeedsYouScopedProjectProjectionTests: XCTestCase {
                 "projects": [["name": "Alpha", "working_dir": "/fixture/Alpha",
                                "bucket": AttentionBucket.attention.rawValue, "suggest": "Review the fixture change"]]]
             let data = try JSONSerialization.data(withJSONObject: snapshot)
-            CommandemStream(model: model).handle(line: data)
+            CommandemStream(model: model, diagnosticsSink: { _ in }).handle(line: data)
             model.needsYouStore.source = .loading
             guard model.attentionProjects.map(\.name) == ["Alpha"],
                   !model.needsYou.isKnown, model.needsYou.items.count == 1 else {

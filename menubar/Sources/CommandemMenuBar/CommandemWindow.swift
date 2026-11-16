@@ -843,7 +843,7 @@ struct CommandemWindowView: View {
         // group skipped it -- tag mode even gave workbenches their own
         // "agent-worktree" section (found 2026-09-24).
         out = out.filter {
-            !SidebarTree.rowHidden($0, among: model.projects, search: search,
+            !model.sidebarTreeProjection.rowHidden($0, search: search,
                                   showInfra: sidebarShowInfra,
                                   expandedParents: expandedWorkbenchParents)
         }
@@ -881,7 +881,7 @@ struct CommandemWindowView: View {
         let sorted = seen.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         if sorted != cachedGroups { cachedGroups = sorted }
 
-        let counts = SidebarWorkbenchCounts.compute(model.projects)
+        let counts = model.sidebarTreeProjection.counts
         if counts != cachedWorkbenchCounts { cachedWorkbenchCounts = counts }
     }
 
@@ -4754,7 +4754,7 @@ struct CommandemWindowView: View {
             // the search override never applies here) -- including a parent
             // the user expanded in the full sidebar, so switching to the
             // compact rail mid-session doesn't re-hide what was just shown.
-            if SidebarTree.rowHidden(p, among: model.projects, search: "",
+            if model.sidebarTreeProjection.rowHidden(p, search: "",
                                      showInfra: sidebarShowInfra,
                                      expandedParents: expandedWorkbenchParents) { return nil }
             return p
@@ -4830,7 +4830,7 @@ struct CommandemWindowView: View {
         // SidebarTree's "PARENT BADGE, revisited" comment -- and its context
         // menu still opens one directly.
         let rows = projects.filter {
-            !SidebarTree.rowHidden($0, among: model.projects, search: search,
+            !model.sidebarTreeProjection.rowHidden($0, search: search,
                                   showInfra: sidebarShowInfra,
                                   expandedParents: expandedWorkbenchParents)
         }
@@ -7360,7 +7360,18 @@ struct ConnectionStatusBar: View {
     /// must already be a view that SHOULD re-render on a stream tick -- do not
     /// call this from a large body (that is the storm this leaf exists to end).
     static func text(for model: CommandemModel) -> String {
-        if !model.streamConnected { return "reconnecting…" }
+        if let since = model.projectFeedUnavailableSince {
+            let retry = model.streamConnected ? "" : " · reconnecting"
+            var reasons: [String] = []
+            if let source = model.projectSourceAvailability.caption { reasons.append(source) }
+            if let issue = model.projectFeedIssue?.caption, !reasons.contains(issue) { reasons.append(issue) }
+            let reason = reasons.isEmpty ? "" : " · " + reasons.joined(separator: " · ")
+            let status = model.hasProjectFeedSnapshot || !model.projects.isEmpty ? "Status out of date" : "Status unavailable"
+            return "\(status) since \(connectionTimeFmt.string(from: since))" + retry + reason
+        }
+        if !model.streamConnected {
+            return model.projectFeedIssue.map { "reconnecting · " + $0.caption } ?? "reconnecting…"
+        }
         if let t = model.lastUpdated {
             return "connected · updated \(connectionTimeFmt.string(from: t))"
         }
@@ -7371,9 +7382,10 @@ struct ConnectionStatusBar: View {
         let _ = RenderWatch.tick("ConnectionStatusBar")
         HStack(spacing: 6) {
             Circle()
-                .fill(model.streamConnected ? StatusPalette.good : StatusPalette.warn)
+                .fill(model.streamConnected && model.projectFeedUnavailableSince == nil
+                      ? StatusPalette.good : StatusPalette.warn)
                 .frame(width: 7, height: 7)
-                .accessibilityLabel(model.streamConnected ? "Connected" : "Reconnecting")
+                .accessibilityLabel(Self.text(for: model))
             Text(Self.text(for: model))
                 .font(.caption2).foregroundStyle(.secondary)
             Spacer()

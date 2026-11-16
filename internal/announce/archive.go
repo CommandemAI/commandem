@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -32,6 +31,7 @@ type ArchiveKind string
 
 const (
 	ArchiveStaged   ArchiveKind = "staged"
+	ArchiveNamed    ArchiveKind = "named" // written by the app's named-note store
 	ArchiveReceipts ArchiveKind = "receipts"
 	ArchiveTrace    ArchiveKind = "trace"
 )
@@ -95,14 +95,10 @@ func archiveRaw(kind ArchiveKind, id string, reason ArchiveReason, raw []byte, n
 	if err != nil {
 		return fail(err)
 	}
-	dir := filepath.Dir(p)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := support.GuardTestWrite(p); err != nil {
 		return fail(err)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return fail(err)
-	}
-	if err := store.AppendLine(p, append(line, '\n'), 0o600); err != nil {
+	if err := appendArchiveLine(filepath.Dir(p), filepath.Base(p), append(line, '\n')); err != nil {
 		return fail(err)
 	}
 	return nil

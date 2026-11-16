@@ -189,7 +189,12 @@ Steps (owner machine, primary checkout, main HEAD):
    `--options runtime` and `--timestamp`, the bundle also with
    `menubar/Resources/Commandem.entitlements`, runs
    `codesign --verify --deep --strict` and `/usr/sbin/spctl -a -vv`, and writes
-   `Commandem-<version>-b<build>-macos-universal.zip` plus a `.sha256`. The
+   `Commandem-<version>-b<build>-macos-<arch>.zip` plus a `.sha256`. `<arch>` is read
+   from `lipo -archs` on the app executable (`Contents/MacOS/Commandem`): `arm64`
+   for Apple silicon only, `universal` only when the executable holds both
+   arm64 and x86_64; an executable without arm64 is refused. The embedded CLI
+   and Sparkle are universal and do not change the name. The detected
+   architectures are printed. The
    identity comes from `menubar/signing-identity.sh`
    (`COMMANDEM_CODESIGN_IDENTITY` or the keychain); ad-hoc is refused. `spctl`
    reports rejected until notarisation.
@@ -205,6 +210,29 @@ today: `device.audio-input` (dictation) and `automation.apple-events`
 embedded framework is Sparkle, re-signed with the app's own identity so library
 validation accepts it. Sparkle needs no entitlements for a non-sandboxed app,
 and none of the sandbox ones are used.
+
+### Architecture: Apple silicon first
+
+Owner decision, 2026-11-16: "Apple silicon only for now; rename the package to
+say so; we can release an untested mac version too if time allows." The first
+release is Apple silicon only, so `menubar/build.sh` output (arm64 executable)
+packages as `...-macos-arm64.zip`. `generate_appcast` infers the architecture
+from the archive's slices and writes
+`<sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>`
+(`menubar/.build/checkouts/Sparkle/Sparkle/SUAppcastItem.h` and `SUConstants.h`;
+`generate_appcast --help`: "infers the minimum system OS and hardware
+requirements ... detecting which architecture slices are available"), so Intel
+Macs are not offered it. `scripts/make-appcast.sh` warns if an arm64 archive's
+appcast entry lacks that element; check the generated `appcast.xml` yourself.
+
+Optional, only if time allows: an Intel-inclusive build. Nothing below is
+implemented. `menubar/build.sh` would have to build the app executable for both
+architectures (SwiftPM `--arch arm64 --arch x86_64`, which needs the output path
+and the `.build/<config>` lookups, including Sparkle.framework's, revisited) and
+`verify-architectures.py` is called with the default `--arch arm64` check only.
+It roughly doubles compile time. Such a build has not run on Intel hardware: it
+is UNTESTED there and its release notes must say so. The packaging script would
+then name it `-macos-universal` by itself, since the name follows the binary.
 
 ### Updates (Sparkle 2)
 

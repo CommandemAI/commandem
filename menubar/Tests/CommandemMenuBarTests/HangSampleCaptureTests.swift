@@ -124,7 +124,8 @@ final class HangSampleCaptureTests: XCTestCase {
     func testNonzeroAndSignaledExitKeepPartialOutputWithoutSuccessOrTrailer() throws {
         let exits = [HangSampleCapture.Exit(status: 1, wasSignaled: false),
                      HangSampleCapture.Exit(status: 9, wasSignaled: true),
-                     HangSampleCapture.Exit(status: 0, wasSignaled: true)]
+                     HangSampleCapture.Exit(status: 0, wasSignaled: true),
+                     HangSampleCapture.Exit(status: 0, wasSignaled: false, timedOut: true)]
         for exit in exits {
             let invocation = Invocation()
             invocation.request(in: try directory())

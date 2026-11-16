@@ -274,7 +274,7 @@ enum Snapshot {
         let model = CommandemModel(
             notificationCenter: NotificationCenterStore(defaults: ReviewQueueFixtureDefaults()),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
-        let stream = CommandemStream(model: model)
+        let stream = CommandemStream(model: model, diagnosticsSink: { _ in })
         var event: [String: Any] = [
             "event": "snapshot",
             "projects": [
@@ -367,7 +367,7 @@ enum Snapshot {
             if index < 2 { row["pending_approvals"] = index == 0 ? 2 : 1 }
             return row
         }
-        let stream = CommandemStream(model: model)
+        let stream = CommandemStream(model: model, diagnosticsSink: { _ in })
         let snapshot: [String: Any] = [
             "event": "snapshot", "projects": projects, "review_total": 7,
         ]
@@ -9861,7 +9861,7 @@ extension Snapshot {
         let model = CommandemModel(
             notificationCenter: NotificationCenterStore(defaults: ReviewQueueFixtureDefaults()),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
-        let stream = CommandemStream(model: model)
+        let stream = CommandemStream(model: model, diagnosticsSink: { _ in })
         let event: [String: Any] = ["event": "snapshot", "projects": rows, "review_total": 0]
         stream.handle(line: try! JSONSerialization.data(withJSONObject: event))
         model.streamConnected = true
