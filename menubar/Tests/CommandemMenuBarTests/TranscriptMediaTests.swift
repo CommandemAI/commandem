@@ -114,6 +114,7 @@ final class TranscriptMediaTests: XCTestCase {
         base = try MediaFixture.project()
         TranscriptMedia.resetForTesting()
         TranscriptMedia.holdsLoadsForTesting = true
+        try MediaFixtureProcessHandshake.requireIfRequested()
     }
 
     override func tearDown() {

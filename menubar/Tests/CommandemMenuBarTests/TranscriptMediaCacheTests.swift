@@ -14,6 +14,7 @@ final class TranscriptMediaCacheTests: XCTestCase {
         TranscriptMedia.resetForTesting()
         TranscriptImage.resetCacheForTesting()
         TranscriptMedia.holdsLoadsForTesting = false
+        try MediaFixtureProcessHandshake.requireIfRequested()
     }
 
     override func tearDown() {
@@ -43,6 +44,24 @@ final class TranscriptMediaCacheTests: XCTestCase {
         return [built[built.count - 1]]
     }
 
+    /// Measure the actual decoded image costs through the same lookup used by
+    /// a rebuild, not the display-box area or an assumed decoder dimension.
+    /// Only Ints escape each lookup; this helper adds no image retention.
+    private func assertMountedImagesExceedTheStrongBudget(_ document: NSAttributedString,
+                                                         count: Int, file: StaticString = #filePath,
+                                                         line: UInt = #line) {
+        let costs = MediaFixture.media(document).compactMap { attachment in
+            TranscriptImage.cached(attachment.key).map { TranscriptImage.cost($0) }
+        }
+        print("MEDIA_CACHE_FIXTURE discovered=\(costs.count) expected=\(count) decoded_cost_bytes=\(costs.reduce(0, +)) strong_bytes=\(TranscriptImage.cachedBytes) budget_bytes=\(TranscriptImage.cacheByteBudget)")
+        XCTAssertEqual(costs.count, count, "all actually mounted decoded pictures remain discoverable", file: file, line: line)
+        if costs.count == count {
+            XCTAssertGreaterThan(costs.reduce(0, +), TranscriptImage.cacheByteBudget,
+                                 "INSTRUMENT_INVALID: the actual thumbnails must exceed the strong budget", file: file, line: line)
+        }
+        XCTAssertLessThanOrEqual(TranscriptImage.cachedBytes, TranscriptImage.cacheByteBudget, file: file, line: line)
+    }
+
     func testFortyMarkdownPicturesDoNotThrashOnRebuild() throws {
         var messages: [CommandemChat.ChatMessage] = []
         var waits: [XCTestExpectation] = []
@@ -61,10 +80,9 @@ final class TranscriptMediaCacheTests: XCTestCase {
         XCTAssertEqual(MediaFixture.media(first).count, 40)
         wait(for: waits, timeout: 60)
         XCTAssertTrue(MediaFixture.media(first).allSatisfy(\.settled))
-        // Control: forty of these do not fit the strong cache, so anything
-        // that survives a rebuild without a load is the cache design working.
-        XCTAssertGreaterThan(40 * 512 * 384 * 4, TranscriptImage.cacheByteBudget)
-        XCTAssertLessThanOrEqual(TranscriptImage.cachedBytes, TranscriptImage.cacheByteBudget, "the budget holds")
+        // Runtime fixture witness: actual thumbnail costs exceed the budget;
+        // continued discoverability therefore cannot be only strong-cache hits.
+        assertMountedImagesExceedTheStrongBudget(first, count: 40)
 
         let started = TranscriptMedia.loadsStarted, decodes = TranscriptImage.decodes
         let last = try XCTUnwrap(rebuilds(messages, style: style, keeping: first).last)
@@ -97,6 +115,9 @@ final class TranscriptMediaCacheTests: XCTestCase {
         let held = TranscriptDoc.build(messages, style: style, newMarker: nil)
         XCTAssertEqual(MediaFixture.media(held).count, 40)
         XCTAssertEqual(TranscriptImage.decodes, before, "a tool image is not decoded on the document build")
+        // Preserve the failure, then stop before waiting for background-load
+        // notifications that a synchronous decode mutation will never emit.
+        guard TranscriptImage.decodes == before else { return }
         XCTAssertTrue(MediaFixture.media(held).allSatisfy { !$0.settled && $0.bounds.size == NSSize(width: 267, height: 200) },
                       "each placeholder already has the picture's own box (640x480 in 320x200)")
         let height = MediaFixture.height(held)
@@ -107,6 +128,7 @@ final class TranscriptMediaCacheTests: XCTestCase {
         XCTAssertTrue(MediaFixture.media(held).allSatisfy(\.settled), "the pictures are installed into the same attachments")
         XCTAssertEqual(MediaFixture.height(held), height, "nothing moves when they arrive")
         XCTAssertEqual(TranscriptImage.decodes, before + 40, "control: the counter sees the background decodes")
+        assertMountedImagesExceedTheStrongBudget(held, count: 40)
 
         let started = TranscriptMedia.loadsStarted
         let last = try XCTUnwrap(rebuilds(messages, style: style, keeping: held).last)
