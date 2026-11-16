@@ -772,7 +772,9 @@ struct ChatMessageRow: View, Equatable {
                                                 bottom: Space.sm * look.densityScale, trailing: Space.md))
                             .modifier(UserFillModifier(look: rowLook, colour: userColour))
                     } else {
-                        MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
+                        MarkdownText(text: (isLong && !toolExpanded) ? shown
+                                        : InferredOptionChips.rewrite(shown, role: role),
+                                     scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) },
                                      options: ChatOptionActions(
                                         load: actions.copyToComposer,

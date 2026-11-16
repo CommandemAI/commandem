@@ -1269,6 +1269,35 @@ enum Snapshot {
         }
     }
 
+    /// Uniform chat formatting: a Codex-style message ending in a bare bullet
+    /// list (no fence) shows the SAME chips as a Claude message with an
+    /// ```options fence, in the settled-document renderer, light and dark.
+    static func renderInferredOptionChipsSample(into dir: String) {
+        let noop = ChatRowActions(
+            copy: { _ in }, reply: { _ in }, editRewind: { _ in },
+            copyToComposer: { _ in }, resend: { _ in }, retry: {},
+            toggleTool: { _ in }, openFile: { _ in })
+        let msgs = [
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Claude style. Which of these matches what you see?\n\n```options\nPhone Wi-Fi is off; Mac pane is open\nI can't do that right now\nThe pane disappeared\n```\n"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Codex style. Which of these matches what you see?\n\n\u{2022} Phone Wi-Fi is off; Mac pane is open\n\u{2022} I can't do that right now\n\u{2022} The pane disappeared"),
+            CommandemChat.ChatMessage(role: "assistant",
+                text: "Status summary, not a choice:\n\n\u{2022} Tests pass\n\u{2022} Roadmap updated"),
+        ]
+        for (suffix, dark) in [("light", false), ("dark", true)] {
+            TranscriptDoc.resetCopyPayloads()
+            TranscriptDoc.clearOptionChecks()
+            shot("inferred-chips-\(suffix)", into: dir, size: CGSize(width: 560, height: 520)) {
+                AppKitTranscriptView(messages: msgs, fontSizeName: "100", fontDesignName: "System",
+                                     newMarker: nil, actions: noop, canRetry: false,
+                                     windowBase: msgs.count, onShowAllHistory: {})
+                    .frame(height: 500)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
+        }
+    }
+
     static func renderOptionsMultiComposerSample(into dir: String) {
         let trace = { (name: String) in
             FileHandle.standardError.write(
@@ -2280,6 +2309,10 @@ enum Snapshot {
 
     static func renderAll(into dir: String) {
 #if DEBUG
+        if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
+            renderInferredOptionChipsSample(into: dir)
+            return
+        }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {
             renderStoredPlanReviewCurrent(into: dir)
             return
@@ -2317,6 +2350,7 @@ enum Snapshot {
         renderOptionsMultiComposerSample(into: dir)
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
+        renderInferredOptionChipsSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)
