@@ -225,12 +225,19 @@ final class AgentIconColourReceivingTests: XCTestCase {
         }
     }
 
-    func testCalmAndOffKeepActualNativeMarksNeutral() throws {
+    func testOffAndOtherCalmMarksStayNeutralWhileGeminiKeepsItsCachedGradient() throws {
         for dark in [false, true] { for level in [ChatColourLevel.calm, .off] {
             try withHost(dark: dark, level: level, items: providers) { _, _, bar, ground, accent in
                 for item in self.providers {
-                    let chip = try XCTUnwrap(bar.chipView(for: item.id)), tint = try XCTUnwrap(try self.identityView(chip).contentTintColor)
+                    let chip = try XCTUnwrap(bar.chipView(for: item.id))
                     let bg = self.backdrop(selected: item.id == 0, ground: ground, accent: accent)
+                    if level == .calm && item.agent == "gemini" {
+                        XCTAssertNil(try self.identityView(chip).contentTintColor)
+                        try self.assertNativeGradient(chip, background: bg, dark: dark,
+                            level: level, accent: accent, selected: item.id == 0)
+                        continue
+                    }
+                    let tint = try XCTUnwrap(try self.identityView(chip).contentTintColor)
                     let neutral = self.painted(NSColor.secondaryLabelColor, on: bg)
                     let expected = legible(neutral, on: bg, min: 3)
                     XCTAssertLessThan(self.distance(self.painted(tint, on: bg), expected), 0.025)

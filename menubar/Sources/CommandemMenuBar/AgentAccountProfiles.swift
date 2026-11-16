@@ -99,7 +99,7 @@ enum AgentAccountProfiles {
     }
     private struct Envelope: Decodable { let accounts: [Account] }
     /// Stable display order shared by Profile pickers and quick-access menus.
-    static let supportedProviders = ["claude", "codex", "gemini"]
+    static let supportedProviders = ["claude", "codex", "antigravity", "gemini"]
     private static let supported = Set(supportedProviders)
 
     @MainActor private static var cache: [String: [Account]] = [:]
@@ -188,6 +188,7 @@ enum AgentAccountProfiles {
             ["account", "--agent", provider, "remove", name])
         guard result.ok else { return result.combined.trimmingCharacters(in: .whitespacesAndNewlines) }
         await refresh(provider, commandemPath: commandemPath)
+        if provider == "antigravity" { AntigravityCatalogState.shared.forget(account: name) }
         AgentAccountPrefs.removeReferences(to: name, agent: provider)
         WorkModeStore.replaceAccountReferences(provider: provider, account: name)
         return nil

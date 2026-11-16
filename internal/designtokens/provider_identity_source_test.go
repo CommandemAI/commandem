@@ -93,7 +93,7 @@ func TestProviderIdentityTableIsFiniteAndKeepsUnchangedSeeds(t *testing.T) {
 		}
 	}
 	for id, pairs := range map[string]map[string]string{
-		"gemini": {"light": "1BAF7A", "dark": "199E70"},
+		"gemini": {"light": "4285F4", "dark": "4285F4"},
 		"other":  {"light": "A6A49E", "dark": "6B6963"},
 	} {
 		pair, ok := raw[id].(map[string]any)

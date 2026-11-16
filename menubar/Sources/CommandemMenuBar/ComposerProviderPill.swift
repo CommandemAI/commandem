@@ -230,9 +230,9 @@ struct ComposerProviderPill: View {
                 _ = localRefreshAction.refresh(commandemPath: commandemPath)
             })
         } else if agent == "antigravity" {
-            items.append(.init(title: antigravityCatalog.statusText, disabled: true))
-            items.append(.init(title: "Refresh models", disabled: antigravityCatalog.isRefreshing || commandemPath == nil) {
-                Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, force: true) }
+            items.append(.init(title: antigravityCatalog.statusText(for: account), disabled: true))
+            items.append(.init(title: "Refresh models", disabled: antigravityCatalog.isRefreshing(for: account) || commandemPath == nil) {
+                Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: account, force: true) }
             })
         }
         if canHandoff, let onHandoff {
@@ -314,7 +314,7 @@ struct ComposerProviderPill: View {
 
     private func modelLabel(_ value: String) -> String {
         ChatProviderModels.label(value, agent: agent, preferencesRaw: preferencesRaw,
-                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[value] : nil, account: account)
+                                 discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels(for: account)[value] : nil, account: account)
     }
 
     @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {

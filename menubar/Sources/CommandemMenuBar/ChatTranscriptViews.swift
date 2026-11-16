@@ -793,8 +793,11 @@ struct ChatMessageRow: View, Equatable {
                     if let palette, look.colour.atLeast(.balanced), !rowLook.lane.bubbled, !isSystem,
                        !(isUser && rowLook.user != .plain) {
                         RoundedRectangle(cornerRadius: 1.5)
-                            .fill(isUser ? palette.swiftUI(.you).opacity(0.9)
-                                         : palette.swiftUI(palette.agent(named: agentName)).opacity(0.55))
+                            .fill(isUser ? AnyShapeStyle(palette.swiftUI(.you).opacity(0.9))
+                                : ProviderIdentityPalette.identity(named: agentName) == .gemini
+                                    ? ProviderIdentityPalette.fill("gemini", dark: palette.dark,
+                                        level: look.colour, background: palette.background).style
+                                    : AnyShapeStyle(palette.swiftUI(palette.agent(named: agentName)).opacity(0.55)))
                             .frame(width: 3)
                             .offset(x: -8)
                     }
@@ -853,16 +856,23 @@ struct ChatMessageRow: View, Equatable {
 
     /// Sender name ink: the palette's `you` / per-engine hue at Calm and up
     /// (AA, solved per appearance), else the original accent / primary.
-    private func senderInk(isUser: Bool, isSystem: Bool) -> Color {
-        guard let palette, look.colour != .off, !isSystem else { return isUser ? Color.accentColor : Color.primary }
-        return isUser ? palette.swiftUI(.you) : palette.swiftUI(palette.agent(named: agentName))
+    private func senderInk(isUser: Bool, isSystem: Bool) -> AnyShapeStyle {
+        guard let palette, look.colour != .off, !isSystem else { return AnyShapeStyle(isUser ? Color.accentColor : Color.primary) }
+        let normal = isUser ? palette.swiftUI(.you) : palette.swiftUI(palette.agent(named: agentName))
+        return isUser ? AnyShapeStyle(normal) : ProviderIdentityPalette.textFill(agentName, dark: palette.dark,
+            level: look.colour, background: palette.background, normal: normal).style
     }
 
-    private func senderDot(isUser: Bool, isSystem: Bool, userColour: Color?) -> Color {
+    private func senderDot(isUser: Bool, isSystem: Bool, userColour: Color?) -> AnyShapeStyle {
         guard let palette, look.colour != .off, !isSystem else {
-            return isUser ? (userColour ?? Color.accentColor) : Color.secondary
+            return AnyShapeStyle(isUser ? (userColour ?? Color.accentColor) : Color.secondary)
         }
-        return isUser ? (userColour ?? palette.swiftUI(.you)) : palette.swiftUI(palette.agent(named: agentName))
+        if isUser { return AnyShapeStyle(userColour ?? palette.swiftUI(.you)) }
+        guard ProviderIdentityPalette.identity(named: agentName) == .gemini else {
+            return AnyShapeStyle(palette.swiftUI(palette.agent(named: agentName)))
+        }
+        return ProviderIdentityPalette.fill("gemini", dark: palette.dark,
+            level: look.colour, background: palette.background).style
     }
 
     /// Metadata ink at AA contrast. `.secondary` is 5.7:1 on dark but 3.98:1 on
@@ -1195,6 +1205,16 @@ struct ChatStreamingBubble: View, Equatable {
         return palette.swiftUI(palette.agent(named: agent))
     }
 
+    private func liveSenderStyle(normal: Color, text: Bool) -> AnyShapeStyle {
+        let prior = Self.senderColour(palette, look: look, agent: agentName) ?? normal
+        guard let palette, look.colour != .off,
+              ProviderIdentityPalette.identity(named: agentName) == .gemini else { return AnyShapeStyle(prior) }
+        return text ? ProviderIdentityPalette.textFill(agentName, dark: palette.dark,
+            level: look.colour, background: palette.background, normal: prior).style
+            : ProviderIdentityPalette.fill("gemini", dark: palette.dark, level: look.colour,
+                background: palette.background).style
+    }
+
     var body: some View {
         let size = ChatAppearancePrefs.size(fontSizeName)
         let chatFont = look.font(size: size,
@@ -1206,10 +1226,10 @@ struct ChatStreamingBubble: View, Equatable {
                     HStack(spacing: 4) {
                         Text("\u{25CF}")
                             .font(.system(size: max(size - 5, 7)))
-                            .foregroundStyle(Self.senderColour(palette, look: look, agent: agentName) ?? Color(nsColor: .systemGray))
+                            .foregroundStyle(liveSenderStyle(normal: Color(nsColor: .systemGray), text: false))
                         Text(agentName)
                             .font(.system(size: max(size - 2, 10), weight: .semibold))
-                            .foregroundStyle(Self.senderColour(palette, look: look, agent: agentName) ?? Color(nsColor: .labelColor))
+                            .foregroundStyle(liveSenderStyle(normal: Color(nsColor: .labelColor), text: true))
                     }
                     .accessibilityHidden(true)
                 }

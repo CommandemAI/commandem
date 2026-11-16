@@ -306,7 +306,9 @@ struct SessionGraphSourceBadge: View {
         if let s = source, !s.isEmpty,
            s != "claude" || (account != nil && account != "default") {
             Text(account.flatMap { $0 == "default" ? nil : "\(s) · \($0)" } ?? s)
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2)
+                .foregroundStyle(ProviderIdentityPalette.textFill(s, dark: scheme == .dark,
+                    level: look.colour, background: ground, fillOpacity: 0.18, normal: .secondary).style)
                 .padding(.horizontal, Space.xs).padding(.vertical, 1)
                 .background { Capsule().fill(ProviderIdentityPalette.fill(s, dark: scheme == .dark,
                     level: look.colour, context: palette.providerSeeds,

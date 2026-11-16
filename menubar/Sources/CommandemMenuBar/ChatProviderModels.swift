@@ -36,87 +36,161 @@ final class AntigravityCatalogState: ObservableObject {
     enum State: Equatable { case notChecked, available, empty, unrecognized, unavailable }
     typealias Runner = @MainActor (String?, [String]) async -> CommandemExec.Result
     static let shared = AntigravityCatalogState()
+    static let defaultAccount = "default"
 
+    /// One account's last-good discovery. A named profile can have a different
+    /// plan (and so a different model list) from the default account.
+    private struct Entry {
+        var models: [String] = []
+        var labels: [String: String] = [:]
+        var catalogText = ""
+        var state: State = .notChecked
+        var isRefreshing = false
+    }
+
+    // The default account keeps its original published properties, so every
+    // existing observer and test sees byte-for-byte the same behaviour.
     @Published private(set) var models: [String] = []
     @Published private(set) var labels: [String: String] = [:]
     @Published private(set) var catalogText = ""
     @Published private(set) var state: State = .notChecked
     @Published private(set) var isRefreshing = false
-    private var lastRefresh: Date?
+    /// Named profiles only. Removing a profile drops only its own entry.
+    @Published private var named: [String: Entry] = [:]
+    private var lastRefresh: [String: Date] = [:]
+    /// One counter for every account, so a ticket issued for one account can
+    /// never equal the current ticket of another.
     private var revision: UInt64 = 0
+    private var currentTicket: [String: UInt64] = [:]
 
-    var statusText: String {
-        if isRefreshing { return "Refreshing Antigravity models…" }
-        switch state {
+    private func key(_ account: String) -> String { account.isEmpty ? Self.defaultAccount : account }
+    private func read(_ account: String) -> Entry {
+        let account = key(account)
+        if account == Self.defaultAccount {
+            return Entry(models: models, labels: labels, catalogText: catalogText,
+                         state: state, isRefreshing: isRefreshing)
+        }
+        return named[account] ?? Entry()
+    }
+    private func write(_ account: String, _ entry: Entry) {
+        let account = key(account)
+        if account == Self.defaultAccount {
+            models = entry.models; labels = entry.labels; catalogText = entry.catalogText
+            state = entry.state; isRefreshing = entry.isRefreshing
+        } else {
+            named[account] = entry
+        }
+    }
+
+    func models(for account: String) -> [String] { read(account).models }
+    func labels(for account: String) -> [String: String] { read(account).labels }
+    func catalogText(for account: String) -> String { read(account).catalogText }
+    func state(for account: String) -> State { read(account).state }
+    func isRefreshing(for account: String) -> Bool { read(account).isRefreshing }
+
+    var statusText: String { statusText(for: Self.defaultAccount) }
+
+    func statusText(for account: String) -> String {
+        let entry = read(account)
+        if entry.isRefreshing { return "Refreshing Antigravity models…" }
+        switch entry.state {
         case .notChecked: return "Refresh models to check Antigravity’s available choices."
-        case .available: return "Antigravity returned \(models.count) model choices."
+        case .available: return "Antigravity returned \(entry.models.count) model choices."
         case .empty: return "Antigravity returned no model choices. Check sign-in, then refresh."
         case .unrecognized: return "Antigravity’s catalog format was not recognized. View it in Account & sign-in."
         case .unavailable: return "Could not refresh models. Check sign-in, then try Refresh models."
         }
     }
 
-    @discardableResult
-    func accept(_ data: Data) -> Bool {
-        accept(data, ticket: beginObservation())
+    /// Forgetting a named profile drops only that profile's catalogue. A
+    /// response still in flight for it can no longer be accepted.
+    func forget(account: String) {
+        let account = key(account)
+        guard account != Self.defaultAccount else { return }
+        named[account] = nil
+        lastRefresh[account] = nil
+        currentTicket[account] = nil
     }
 
-    func beginObservation() -> UInt64 {
+    @discardableResult
+    func accept(_ data: Data, account: String = "default") -> Bool {
+        accept(data, ticket: beginObservation(account: account), account: account)
+    }
+
+    func beginObservation(account: String = "default") -> UInt64 {
         revision &+= 1
+        currentTicket[key(account)] = revision
         return revision
     }
 
-    func isCurrent(_ ticket: UInt64) -> Bool { ticket == revision }
-
-    @discardableResult
-    func accept(_ data: Data, ticket: UInt64) -> Bool {
-        guard isCurrent(ticket) else { return false }
-        return apply(data)
+    func isCurrent(_ ticket: UInt64, account: String = "default") -> Bool {
+        currentTicket[key(account)] == ticket
     }
 
     @discardableResult
-    func markUnavailable(ticket: UInt64? = nil) -> Bool {
-        let ticket = ticket ?? beginObservation()
-        guard isCurrent(ticket) else { return false }
-        clear(.unavailable)
+    func accept(_ data: Data, ticket: UInt64, account: String = "default") -> Bool {
+        guard isCurrent(ticket, account: account) else { return false }
+        return apply(data, account: account)
+    }
+
+    @discardableResult
+    func markUnavailable(ticket: UInt64? = nil, account: String = "default") -> Bool {
+        let ticket = ticket ?? beginObservation(account: account)
+        guard isCurrent(ticket, account: account) else { return false }
+        clear(.unavailable, account: account)
         return true
     }
 
-    func refresh(commandemPath: String?, force: Bool = false, runner: Runner? = nil) async {
-        guard !isRefreshing else { return }
-        guard let commandemPath, !commandemPath.isEmpty else { markUnavailable(); return }
-        if !force, let lastRefresh, Date().timeIntervalSince(lastRefresh) < 60 { return }
-        isRefreshing = true
-        defer { isRefreshing = false }
-        lastRefresh = Date()
-        let ticket = beginObservation()
+    func refresh(commandemPath: String?, account: String = "default", force: Bool = false,
+                 runner: Runner? = nil) async {
+        let account = key(account)
+        guard !read(account).isRefreshing else { return }
+        guard let commandemPath, !commandemPath.isEmpty else { markUnavailable(account: account); return }
+        if !force, let last = lastRefresh[account], Date().timeIntervalSince(last) < 60 { return }
+        var entry = read(account)
+        entry.isRefreshing = true
+        write(account, entry)
+        defer {
+            if account == Self.defaultAccount || named[account] != nil {
+                var done = read(account)
+                done.isRefreshing = false
+                write(account, done)
+            }
+        }
+        lastRefresh[account] = Date()
+        let ticket = beginObservation(account: account)
         let capture: Runner = runner ?? { path, arguments in
             await CommandemExec.capture(commandemPath: path, arguments, timeout: 35)
         }
         let declaration = await capture(commandemPath, ["clis", "--catalog", "--json"])
-        guard isCurrent(ticket) else { return }
-        guard !Task.isCancelled else { clear(.unavailable); return }
+        guard isCurrent(ticket, account: account) else { return }
+        guard !Task.isCancelled else { clear(.unavailable, account: account); return }
         guard declaration.ok,
-              let arguments = AgentCatalogDiscovery.arguments(
+              var arguments = AgentCatalogDiscovery.arguments(
                 from: Data(declaration.output.utf8), selectedID: "antigravity") else {
-            clear(.unavailable)
+            clear(.unavailable, account: account)
             return
         }
+        // The declared shape is validated first; a named profile then adds only
+        // the flag the Go verb already accepts.
+        if account != Self.defaultAccount { arguments += ["--account", account] }
         let result = await capture(commandemPath, arguments)
-        guard isCurrent(ticket) else { return }
-        guard !Task.isCancelled else { clear(.unavailable); return }
-        guard result.ok else { clear(.unavailable); return }
-        _ = apply(Data(result.output.utf8))
+        guard isCurrent(ticket, account: account) else { return }
+        guard !Task.isCancelled else { clear(.unavailable, account: account); return }
+        guard result.ok else { clear(.unavailable, account: account); return }
+        _ = apply(Data(result.output.utf8), account: account)
     }
 
-    private func clear(_ value: State) {
-        models = []
-        labels = [:]
-        catalogText = ""
-        state = value
+    private func clear(_ value: State, account: String) {
+        var entry = read(account)
+        entry.models = []
+        entry.labels = [:]
+        entry.catalogText = ""
+        entry.state = value
+        write(account, entry)
     }
 
-    private func apply(_ data: Data) -> Bool {
+    private func apply(_ data: Data, account: String) -> Bool {
         struct Wire: Decodable {
             let agent: String
             let models: [String]?
@@ -127,16 +201,18 @@ final class AntigravityCatalogState: ObservableObject {
         guard data.count <= 1_048_576,
               let wire = try? JSONDecoder().decode(Wire.self, from: data),
               wire.agent == "antigravity" else {
-            clear(.unavailable)
+            clear(.unavailable, account: account)
             return false
         }
+        var entry = read(account)
         // An older CLI exposes vendor text only. Keep it inspectable, but do
         // not guess selectors by parsing a table a second time in the shell.
         if wire.models == nil, wire.catalog_status == nil {
-            models = []
-            labels = [:]
-            catalogText = wire.catalog_text
-            state = .unrecognized
+            entry.models = []
+            entry.labels = [:]
+            entry.catalogText = wire.catalog_text
+            entry.state = .unrecognized
+            write(account, entry)
             return true
         }
         guard let freshModels = wire.models, freshModels.count <= 256,
@@ -147,7 +223,7 @@ final class AntigravityCatalogState: ObservableObject {
                   && !$0.value.isEmpty && $0.value.utf8.count <= 256
                   && $0.value.trimmingCharacters(in: .whitespacesAndNewlines) == $0.value
                   && !$0.value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) }) else {
-            clear(.unavailable)
+            clear(.unavailable, account: account)
             return false
         }
         let next: State
@@ -156,15 +232,16 @@ final class AntigravityCatalogState: ObservableObject {
         case .some("empty") where freshModels.isEmpty: next = .empty
         case .some("unrecognized") where freshModels.isEmpty: next = .unrecognized
         default:
-            clear(.unavailable)
+            clear(.unavailable, account: account)
             return false
         }
         var freshLabels: [String: String] = [:]
         for model in freshModels { freshLabels[model] = wire.model_labels?[model] }
-        models = freshModels
-        labels = freshLabels
-        catalogText = wire.catalog_text
-        state = next
+        entry.models = freshModels
+        entry.labels = freshLabels
+        entry.catalogText = wire.catalog_text
+        entry.state = next
+        write(account, entry)
         return true
     }
 }
@@ -477,7 +554,7 @@ enum ChatProviderModels {
         case "claude": await ClaudeModelCatalog.shared.refresh(commandemPath: commandemPath, account: account, force: force)
         case "codex": await refreshCodex(commandemPath: commandemPath, account: account, force: force)
         case "local": await refreshLocal(commandemPath: commandemPath)
-        case "antigravity": await refreshAntigravity(commandemPath: commandemPath, force: force)
+        case "antigravity": await refreshAntigravity(commandemPath: commandemPath, account: account, force: force)
         default: break
         }
     }
@@ -485,27 +562,32 @@ enum ChatProviderModels {
     @MainActor static var antigravityCatalog: AntigravityCatalogState { .shared }
 
     @MainActor @discardableResult
-    static func acceptAntigravityCatalog(_ data: Data, ticket: UInt64? = nil) -> Bool {
-        if let ticket { return antigravityCatalog.accept(data, ticket: ticket) }
-        return antigravityCatalog.accept(data)
+    static func acceptAntigravityCatalog(_ data: Data, ticket: UInt64? = nil,
+                                         account: String = "default") -> Bool {
+        if let ticket { return antigravityCatalog.accept(data, ticket: ticket, account: account) }
+        return antigravityCatalog.accept(data, account: account)
     }
 
     @MainActor @discardableResult
-    static func markAntigravityCatalogUnavailable(ticket: UInt64? = nil) -> Bool {
-        antigravityCatalog.markUnavailable(ticket: ticket)
+    static func markAntigravityCatalogUnavailable(ticket: UInt64? = nil,
+                                                  account: String = "default") -> Bool {
+        antigravityCatalog.markUnavailable(ticket: ticket, account: account)
     }
 
-    @MainActor static func beginAntigravityCatalogObservation() -> UInt64 {
-        antigravityCatalog.beginObservation()
+    @MainActor static func beginAntigravityCatalogObservation(account: String = "default") -> UInt64 {
+        antigravityCatalog.beginObservation(account: account)
     }
 
-    @MainActor static func isCurrentAntigravityCatalogObservation(_ ticket: UInt64) -> Bool {
-        antigravityCatalog.isCurrent(ticket)
+    @MainActor static func isCurrentAntigravityCatalogObservation(_ ticket: UInt64,
+                                                                  account: String = "default") -> Bool {
+        antigravityCatalog.isCurrent(ticket, account: account)
     }
 
-    @MainActor static func refreshAntigravity(commandemPath: String?, force: Bool = false,
+    @MainActor static func refreshAntigravity(commandemPath: String?, account: String = "default",
+                                             force: Bool = false,
                                              runner: AntigravityCatalogState.Runner? = nil) async {
-        await antigravityCatalog.refresh(commandemPath: commandemPath, force: force, runner: runner)
+        await antigravityCatalog.refresh(commandemPath: commandemPath, account: account,
+                                         force: force, runner: runner)
     }
 
     @MainActor
@@ -517,7 +599,7 @@ enum ChatProviderModels {
         case "claude": return ClaudeModelCatalog.choices(account: account)
         case "codex": return ["default"] + codexModels(for: account)
         case "local": return ["default"] + localModels
-        case "antigravity": return ["default"] + antigravityCatalog.models
+        case "antigravity": return ["default"] + antigravityCatalog.models(for: account)
         default: return ["default"]
         }
     }
@@ -604,7 +686,7 @@ struct ChatProviderPicker: View {
                                                                     account: account),
                                   label: { ChatProviderModels.label($0, agent: agent,
                                                                     preferencesRaw: preferencesRaw,
-                                                                    discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels[$0] : nil, account: account) },
+                                                                    discoveredLabel: agent == "antigravity" ? antigravityCatalog.labels(for: account)[$0] : nil, account: account) },
                                   choicesWhenOpened: {
                                       ChatProviderModels.models(for: agent, selected: model,
                                                                 preferencesRaw: preferencesRaw,
@@ -617,11 +699,11 @@ struct ChatProviderPicker: View {
                                   onSettingsAction: onOpenSettings,
                                   refreshActionTitle: (agent == "local" || agent == "antigravity") ? "Refresh models" : nil,
                                   refreshDisabledWhenOpened: {
-                                      agent == "antigravity" ? antigravityCatalog.isRefreshing || commandemPath == nil
+                                      agent == "antigravity" ? antigravityCatalog.isRefreshing(for: account) || commandemPath == nil
                                           : !localRefreshAction.canRefresh(commandemPath: commandemPath)
                                   },
                                   onRefreshAction: modelRefreshAction,
-                                  statusWhenOpened: { agent == "antigravity" ? antigravityCatalog.statusText : (agent == "claude" ? claudeCatalog.status(account: account) : nil) },
+                                  statusWhenOpened: { agent == "antigravity" ? antigravityCatalog.statusText(for: account) : (agent == "claude" ? claudeCatalog.status(account: account) : nil) },
                                   symbolFor: { agent == "local" && $0 != "default" ? LocalModelBadge.symbolName : nil })
                 .popover(isPresented: $editingModel) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -680,7 +762,7 @@ struct ChatProviderPicker: View {
             return { _ = localRefreshAction.refresh(commandemPath: commandemPath) }
         }
         if agent == "antigravity" {
-            return { Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, force: true) } }
+            return { Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: account, force: true) } }
         }
         return nil
     }

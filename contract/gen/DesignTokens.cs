@@ -50,8 +50,8 @@ namespace Commandem.DesignTokens
         public const string ClaudeDark = "#D89573";
         public const string CodexLight = "#10A37F";
         public const string CodexDark = "#10A37F";
-        public const string GeminiLight = "#1BAF7A";
-        public const string GeminiDark = "#199E70";
+        public const string GeminiLight = "#4285F4";
+        public const string GeminiDark = "#4285F4";
         public const string AntigravityLight = "#537FC4";
         public const string AntigravityDark = "#537FC4";
         public const string CopilotLight = "#8534F3";

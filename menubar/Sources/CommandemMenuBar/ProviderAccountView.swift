@@ -53,6 +53,12 @@ struct ProviderAccountView: View {
     }
 
 #if DEBUG
+    /// Inert account-profile rendering for snapshots: a named profile selected.
+    init(accountFixtureProvider provider: String, accounts: [String], selected: String) {
+        self.init(provider: provider, account: selected, commandemPath: nil)
+        _accounts = State(initialValue: accounts.map { .init(name: $0, managed: $0 != "default") })
+        isCatalogFixture = true
+    }
     /// Inert ready-state rendering only. It never starts a terminal, looks up
     /// an owner session or publishes the fixture into the shared model store.
     init(antigravityCatalogFixture catalogText: String) {
@@ -77,6 +83,14 @@ struct ProviderAccountView: View {
             args += ["--account", account]
         }
         return args
+    }
+    /// Honest caveat shown beside the add control; nil when there is none.
+    static func addCaveat(_ provider: String) -> String? {
+        provider == "antigravity" ? "Sign-in separation between Antigravity profiles is unverified." : nil
+    }
+    /// Whether the privacy-posture editor applies to this provider's profiles.
+    static func tracksPrivacy(_ provider: String) -> Bool {
+        !AgentAccountProfiles.productFamilies(for: provider).isEmpty
     }
     static func instructions(_ provider: String) -> String {
         if provider == "antigravity" {
@@ -170,14 +184,24 @@ struct ProviderAccountView: View {
                             }
                         }
                     }
-                    Text("Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory.")
+                    if let caveat = Self.addCaveat(provider) {
+                        Text(caveat).font(.caption).foregroundStyle(.orange)
+                            .accessibilityIdentifier("provider.account.caveat")
+                    }
+                    Text(provider == "antigravity"
+                         ? "Selected: \(selectedAccount). Conversations, settings, and logs stay in the profile's own home. Forgetting a profile preserves its directory."
+                         : "Selected: \(selectedAccount). Authentication, sessions, settings, and provider metadata stay isolated. Forgetting a profile preserves its vendor-owned directory.")
                         .font(.caption).foregroundStyle(.secondary)
                         .accessibilityIdentifier("provider.account.selected")
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
                 profileRoutingSection
                 promptReviewSection
-                privacySection
+                if Self.tracksPrivacy(provider) { privacySection }
+                else {
+                    Text("Data-use posture is not tracked for \(ChatAgentPrefs.label(provider)) profiles.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
@@ -242,6 +266,9 @@ struct ProviderAccountView: View {
             busy = false
         }
         .task {
+#if DEBUG
+            guard !isCatalogFixture else { return }
+#endif
             guard AgentAccountProfiles.supports(provider) else { return }
             await AgentAccountProfiles.refresh(provider, commandemPath: commandemPath)
             accounts = AgentAccountProfiles.accounts(for: provider)
@@ -498,30 +525,30 @@ struct ProviderAccountView: View {
         checkRevision &+= 1
         let ticket = checkRevision
         let requestedAccount = selectedAccount
-        let catalogTicket = provider == "antigravity" ? ChatProviderModels.beginAntigravityCatalogObservation() : nil
+        let catalogTicket = provider == "antigravity" ? ChatProviderModels.beginAntigravityCatalogObservation(account: requestedAccount) : nil
         busy = true
         defer { if ticket == checkRevision { busy = false } }
         let result = await checkRunner(commandemPath, Self.checkArguments(provider, account: requestedAccount))
         guard !Task.isCancelled, ticket == checkRevision, selectedAccount == requestedAccount else { return }
         if let catalogTicket,
-           !ChatProviderModels.isCurrentAntigravityCatalogObservation(catalogTicket) { return }
+           !ChatProviderModels.isCurrentAntigravityCatalogObservation(catalogTicket, account: requestedAccount) { return }
         connected = false
         catalog = ""
         guard result.ok else {
-            if provider == "antigravity" { ChatProviderModels.markAntigravityCatalogUnavailable(ticket: catalogTicket) }
+            if provider == "antigravity" { ChatProviderModels.markAntigravityCatalogUnavailable(ticket: catalogTicket, account: requestedAccount) }
             status = Self.connectionFailure(result.combined)
             return
         }
         if provider == "antigravity" {
-            guard ChatProviderModels.acceptAntigravityCatalog(Data(result.output.utf8), ticket: catalogTicket) else {
+            guard ChatProviderModels.acceptAntigravityCatalog(Data(result.output.utf8), ticket: catalogTicket, account: requestedAccount) else {
                 status = "Antigravity returned an invalid catalog response. Account status is unconfirmed."
                 return
             }
             let accepted = ChatProviderModels.antigravityCatalog
-            catalog = accepted.catalogText
-            switch accepted.state {
+            catalog = accepted.catalogText(for: requestedAccount)
+            switch accepted.state(for: requestedAccount) {
             case .available:
-                status = "Antigravity returned \(accepted.models.count) models. They are now available in the chat model picker."
+                status = "Antigravity returned \(accepted.models(for: requestedAccount).count) models. They are now available in the chat model picker."
                 terminalExpanded = false
             case .empty:
                 status = "Antigravity returned an empty model catalog. Keep the provider default or check again."

@@ -285,7 +285,12 @@ enum OperatorNoteAvatar {
         #if DEBUG
         drawCountForTesting += 1
         #endif
-        let img = draw(s, px: px, dark: dark, level: level, palette: palette)
+        let drawn = draw(s, px: px, dark: dark, level: level, palette: palette)
+        let geminiRing = face(for: s) == .provider(.gemini) && level != .off
+        // An exceptional raster allocation failure must not cache the gradient
+        // drawing handler. Degrade to the existing prepared monochrome glyph.
+        let img = geminiRing ? (AgentIconImages.rasterized(drawn)
+            ?? AgentIconImages.paintedImage(for: .gemini, ink: palette.color(.agentGemini))) : drawn
         if cache.count >= 256 { cache.removeAll() }
         cache[key] = img
         return img
@@ -338,6 +343,8 @@ enum OperatorNoteAvatar {
             level: level, background: neutral, neutral: ink) }
         let badgeGlyph = s.providerKind.map { ProviderGlyphPaint.image(for: $0, palette: palette,
             level: level, background: badgeGround, neutral: ink) }
+        let ring = face == .provider(.gemini) && level != .off
+            ? ProviderIdentityPalette.gradientPaint(on: neutral, minimum: 3) : nil
         let providerBounds: CGRect?
         if case let .provider(kind) = face, let glyph {
             providerBounds = opticalBounds(for: kind, image: glyph)
@@ -376,6 +383,12 @@ enum OperatorNoteAvatar {
                 }
             case .provider:
                 neutral.setFill(); NSBezierPath(ovalIn: disc).fill()
+                if let ring {
+                    let annulus = NSBezierPath(ovalIn: disc)
+                    annulus.appendOval(in: disc.insetBy(dx: px * 0.07, dy: px * 0.07))
+                    annulus.windingRule = .evenOdd
+                    ring.draw(in: annulus)
+                }
                 if let glyph {
                     let ink = providerBounds ?? CGRect(x: 1.0 / 16, y: 1.0 / 16, width: 14.0 / 16, height: 14.0 / 16)
                     let canvasSide = px * 0.60 / max(ink.width, ink.height)

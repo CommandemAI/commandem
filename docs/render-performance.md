@@ -1,11 +1,38 @@
 # macOS menubar shell, render-performance doctrine and diagnostics
 
-Provider gradient glyphs are immutable cached 64-pixel bitmaps. Contrast fitting
-runs only when a cache entry is created, against the supplied solid host ground.
-The sRGB raster is decoded through its ICC profile; only opaque pixels below the
-3:1 glyph contrast floor are corrected. Passing pixels and the alpha mask stay
-unchanged. Repeated drawing performs no fitting. A material with no known solid
-ground does not acquire an invented background or a contrast guarantee.
+Provider identity comes from `contract/tokens.json` and its generated clients.
+Gemini uses a continuous left-to-right blue–red–yellow–green gradient, including
+SwiftUI provider text, glyphs, chart bars, legend marks, avatar rings and drawn
+provider rails. Each narrow rail spans the full gradient within its own bounds.
+Colour level Off remains monochrome; the other providers retain their existing
+policies. The green stop is [Google Green 500, `#34A853`](https://partnermarketinghub.withgoogle.com/brands/android-enterprise/visual-identity/color-palette/);
+the four-stop order is the owner's chosen Gemini treatment, not a claim that
+Google specifies that gradient.
+
+Fit provider text to 4.6:1 and opaque identity fills, glyphs and rails to 3:1 on
+the actual host ground, including selected-dark states. Text above a translucent
+provider capsule uses its actual composite ground. Low-alpha card, capsule and
+pill washes are decorative backgrounds, not 3:1 identity marks. Never invent an
+opaque ground or a contrast guarantee for an unknown material. The Gemini usage
+hover panel paints its already-resolved host ground inside its existing bounds
+so its gradient text has a known ground.
+
+Single-ink surfaces use the Google-blue seed `#4285F4` through the existing ink
+fitter: attributed transcript text and sender-dot glyphs, one-pixel timeline
+hairlines, and native system-menu representations that accept only one ink.
+Keep the transcript in one attributed document; do not add per-run views to draw
+gradient text.
+
+Gradient fitting prepares a bounded immutable sRGB ramp for each exact ground
+and contrast role, choosing one common light/dark direction against the least
+favourable actual background. Provider gradient glyphs and provider-only Gemini
+avatars become cached 64-pixel bitmaps before display. The glyph raster is
+decoded through its ICC profile; only opaque pixels below the 3:1 floor are
+corrected, preserving passing pixels and the alpha mask. Repeated drawing does
+no fitting or gradient allocation. An exceptional avatar raster allocation
+failure caches the existing monochrome glyph rather than a gradient drawing
+handler. Usage bars remain in the existing single Canvas, with prepared gradient
+shading and no layer per bar or per frame.
 
 > Moved verbatim from the root CLAUDE.md (original line ranges: 673,801 2346,2666). Unedited; see STALE.md.
 

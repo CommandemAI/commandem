@@ -113,11 +113,138 @@ enum ProviderIdentityPalette {
         guard level != .off, let identity = Identity(rawValue: name), identity != .other else { return .neutral }
         if identity == .gemini {
             guard let background else { return .gradient(geminiGradient) }
-            let fitted = geminiStops.map { legible($0, on: background, min: 3) }
-            return .gradient(Gradient(colors: fitted.map { Color(nsColor: $0) }))
+            return .gradient(gradientPaint(on: background, minimum: 3).gradient)
         }
         guard let seed = solidSeed(identity, dark: dark, context: context) else { return .neutral }
         return .solid(Color(nsColor: background.map { legible(seed, on: $0, min: 3) } ?? seed))
+    }
+
+    /// Immutable sRGB paint, prepared once per exact ground/contrast role. All
+    /// consumers use a continuous left-to-right ramp, including a narrow rail
+    /// (its own bounds, not the first three points of a card-wide ramp).
+    final class GradientPaint {
+        let colors: [NSColor]
+        let gradient: Gradient
+        private let native: CGGradient?
+        init(colors: [NSColor]) {
+            self.colors = colors
+            gradient = Gradient(colors: colors.map { Color(nsColor: $0) })
+            native = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                colors: colors.map(\.cgColor) as CFArray, locations: nil)
+        }
+        func draw(in path: NSBezierPath, alpha: CGFloat = 1) {
+            guard let native, let context = NSGraphicsContext.current?.cgContext else { return }
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            context.setAlpha(alpha)
+            let b = path.bounds
+            context.drawLinearGradient(native, start: CGPoint(x: b.minX, y: b.midY),
+                end: CGPoint(x: b.maxX, y: b.midY), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
+    private struct RampKey: Hashable {
+        let ground: [CGFloat]
+        let minimum: CGFloat
+        let wash: CGFloat
+    }
+    private static let rampLock = NSLock()
+    private static var ramps: [RampKey: GradientPaint] = [:]
+
+    /// Sampling before fitting prevents a dark midpoint between independently
+    /// lightened stops. One common black/white direction preserves hue order;
+    /// the small safety margin covers 8-bit raster quantisation.
+    static func gradientPaint(on background: NSColor, minimum: CGFloat,
+                              fillOpacity: CGFloat = 0) -> GradientPaint {
+        let rgb = TranscriptContrast.rgb(background)
+        let key = RampKey(ground: [rgb.r, rgb.g, rgb.b], minimum: minimum, wash: fillOpacity)
+        rampLock.lock()
+        if let hit = ramps[key] { rampLock.unlock(); return hit }
+        rampLock.unlock()
+        let samples = (0...64).map { i -> NSColor in
+            let t = CGFloat(i) * CGFloat(geminiStops.count - 1) / 64
+            let index = min(geminiStops.count - 2, Int(t))
+            return TranscriptContrast.blend(geminiStops[index + 1], over: geminiStops[index], alpha: t - CGFloat(index))
+        }
+        let basis = contrastBasis(on: background, fillOpacity: fillOpacity)
+        let whiteWins = basis.whiteWins
+        let extreme = basis.extreme
+        let fittingGround = basis.ground
+        // Never lower the requested minimum. If a custom ground cannot attain
+        // it even with black/white, the strict receiver reports that failure.
+        let target = max(minimum, min(minimum + 0.10, TranscriptContrast.ratio(extreme, fittingGround)))
+        let groundLuminance = TranscriptContrast.luminance(fittingGround)
+        func meetsTarget(_ color: NSColor) -> Bool {
+            let luminance = TranscriptContrast.luminance(color)
+            let sameSide = whiteWins ? luminance >= groundLuminance : luminance <= groundLuminance
+            return sameSide && TranscriptContrast.ratio(color, fittingGround) >= target
+        }
+        let fitted = samples.map { seed -> NSColor in
+            if meetsTarget(seed) { return seed }
+            var low: CGFloat = 0, high: CGFloat = 1
+            for _ in 0..<18 {
+                let amount = (low + high) / 2
+                let color = TranscriptContrast.blend(extreme, over: seed, alpha: amount)
+                if meetsTarget(color) { high = amount } else { low = amount }
+            }
+            return TranscriptContrast.blend(extreme, over: seed, alpha: high)
+        }
+        let paint = GradientPaint(colors: fitted)
+        rampLock.lock()
+        if ramps.count >= 64 { ramps.removeAll(keepingCapacity: true) }
+        ramps[key] = paint
+        rampLock.unlock()
+        return paint
+    }
+
+    /// Choose one common ink side by its WORST contrast over all actual
+    /// backplate colours. A dark wash on a midtone pane can make white the
+    /// right text choice even when the bare pane slightly favoured black.
+    private static func contrastBasis(on background: NSColor, fillOpacity: CGFloat)
+        -> (ground: NSColor, extreme: NSColor, whiteWins: Bool) {
+        let grounds: [NSColor]
+        if fillOpacity > 0 {
+            grounds = gradientPaint(on: background, minimum: 3).colors.map {
+                TranscriptContrast.blend($0, over: background, alpha: fillOpacity)
+            }
+        } else { grounds = [background] }
+        func worst(_ extreme: NSColor) -> NSColor {
+            grounds.min { TranscriptContrast.ratio(extreme, $0) < TranscriptContrast.ratio(extreme, $1) } ?? background
+        }
+        let whiteGround = worst(.white), blackGround = worst(.black)
+        let whiteWins = TranscriptContrast.ratio(.white, whiteGround) > TranscriptContrast.ratio(.black, blackGround)
+        return whiteWins ? (whiteGround, .white, true) : (blackGround, .black, false)
+    }
+
+    /// Document text remains one fitted blue ink; no per-run gradient views.
+    static func contrastGround(on background: NSColor, fillOpacity: CGFloat) -> NSColor {
+        contrastBasis(on: background, fillOpacity: fillOpacity).ground
+    }
+
+    struct DecorationPaint {
+        let wash: GradientPaint
+        let rail: GradientPaint
+        let paintsWash: Bool
+    }
+    static func decoration(_ name: String, level: ChatColourLevel, background: NSColor, paintsWash: Bool = true) -> DecorationPaint? {
+        guard level != .off, identity(named: name) == .gemini else { return nil }
+        return DecorationPaint(wash: gradientPaint(on: background, minimum: 3),
+            rail: gradientPaint(on: background, minimum: 3,
+                fillOpacity: max(TranscriptRowLook.stripeAlpha, TranscriptRowLook.softAgentAlpha)), paintsWash: paintsWash)
+    }
+
+    static func fittedGradientStops(on background: NSColor, minimum: CGFloat = 3) -> [NSColor] {
+        gradientPaint(on: background, minimum: minimum).colors
+    }
+
+    /// Only Gemini changes normal label ink. Off and every other provider keep
+    /// their existing semantic text. System/document single-ink leaves instead
+    /// use the generated Google-blue seed through their ordinary ink fitter.
+    static func textFill(_ name: String, dark: Bool, level: ChatColourLevel,
+                         background: NSColor, fillOpacity: CGFloat = 0,
+                         normal: Color = .primary) -> Fill {
+        guard level != .off, identity(named: name) == .gemini else { return .solid(normal) }
+        return .gradient(gradientPaint(on: background, minimum: 4.6, fillOpacity: fillOpacity).gradient)
     }
 
     /// Resolve the same opaque theme surface or semantic fallback the host paints.

@@ -61,6 +61,8 @@ final class AgentSetupController {
             unavailable(kind)
             return
         }
+        // The setup identity names the profile whose catalogue this check owns.
+        let catalogAccount = identity.profile.isEmpty ? "default" : identity.profile
         let arguments: [String]
         switch kind {
         case .profile:
@@ -69,10 +71,10 @@ final class AgentSetupController {
         case .dependencies:
             arguments = ["doctor", "--deps", "--json"]
         case .catalog:
-            arguments = ["model", "--agent", "antigravity", "--json"]
+            arguments = ["model", "--agent", "antigravity", "--json"] + (catalogAccount == "default" ? [] : ["--account", catalogAccount])
         }
         let catalogTicket: UInt64?
-        if case .catalog = kind { catalogTicket = ChatProviderModels.beginAntigravityCatalogObservation() }
+        if case .catalog = kind { catalogTicket = ChatProviderModels.beginAntigravityCatalogObservation(account: catalogAccount) }
         else { catalogTicket = nil }
         busy = true
         errorMessage = nil
@@ -93,9 +95,9 @@ final class AgentSetupController {
         busy = false
         guard !Task.isCancelled else { return }
         if let catalogTicket,
-           !ChatProviderModels.isCurrentAntigravityCatalogObservation(catalogTicket) { return }
+           !ChatProviderModels.isCurrentAntigravityCatalogObservation(catalogTicket, account: catalogAccount) { return }
         guard result.exitCode == 0, let output = result.stdout else {
-            if case .catalog = kind { ChatProviderModels.markAntigravityCatalogUnavailable(ticket: catalogTicket) }
+            if case .catalog = kind { ChatProviderModels.markAntigravityCatalogUnavailable(ticket: catalogTicket, account: catalogAccount) }
             unavailable(kind)
             return
         }
@@ -119,15 +121,15 @@ final class AgentSetupController {
         case .catalog:
             // This guard is deliberately after the presentation revision and
             // cancellation checks above: retired setup cannot publish globally.
-            guard ChatProviderModels.acceptAntigravityCatalog(Data(output.utf8), ticket: catalogTicket) else {
+            guard ChatProviderModels.acceptAntigravityCatalog(Data(output.utf8), ticket: catalogTicket, account: catalogAccount) else {
                 unavailable(kind)
                 return
             }
             let catalog = ChatProviderModels.antigravityCatalog
-            switch catalog.state {
+            switch catalog.state(for: catalogAccount) {
             case .available:
                 snapshot.catalog = .available
-                catalogNotice = "\(catalog.models.count) Antigravity models are available in the model picker."
+                catalogNotice = "\(catalog.models(for: catalogAccount).count) Antigravity models are available in the model picker."
             case .empty:
                 snapshot.catalog = .unavailable
                 catalogNotice = "Antigravity returned an empty model catalog. Keep the provider default or check again."

@@ -163,7 +163,7 @@ enum AgentIconImages {
     /// Resolve drawing handlers once into a fixed raster before cache insertion.
     /// A retained provider image contains one bitmap representation, so repeated
     /// glyph paints only blit pixels rather than executing a gradient handler.
-    private static func rasterized(_ drawing: NSImage) -> NSImage? {
+    static func rasterized(_ drawing: NSImage) -> NSImage? {
         let pixels = 64
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let raster = CGContext(data: nil, width: pixels, height: pixels,

@@ -362,7 +362,9 @@ struct UsageLegend: View, Equatable {
                 HStack(spacing: 5) {
                     RoundedRectangle(cornerRadius: 2).fill(UsagePalette.fill(a, dark: scheme == .dark, level: look.colour, palette: palette, background: ground).style)
                         .frame(width: 10, height: 10)
-                    Text(UsageFormat.agent(a)).font(HomeType.secondary).foregroundStyle(.primary)
+                    Text(UsageFormat.agent(a)).font(HomeType.secondary)
+                        .foregroundStyle(ProviderIdentityPalette.textFill(a, dark: scheme == .dark,
+                            level: look.colour, background: ground).style)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -513,7 +515,9 @@ struct UsageReadout: View {
                 HStack(spacing: 6) {
                     Rectangle().fill(UsagePalette.fill(a, dark: scheme == .dark, level: look.colour, palette: palette, background: ground).style).frame(width: 10, height: 2)
                     Text(UsageFormat.tokens(day.perAgent[a] ?? 0)).font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    Text(UsageFormat.agent(a)).font(.system(size: 11)).foregroundStyle(HomeType.secondaryColor)
+                    Text(UsageFormat.agent(a)).font(.system(size: 11))
+                        .foregroundStyle(ProviderIdentityPalette.textFill(a, dark: scheme == .dark,
+                            level: look.colour, background: ground, normal: HomeType.secondaryColor).style)
                 }
             }
             if day.total == 0 {
@@ -527,7 +531,15 @@ struct UsageReadout: View {
         }
         .padding(8)
         .frame(width: 168, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.sm))
+        .background {
+            // A gradient text contrast claim needs an actual ground. Keep the
+            // existing hover bounds and material for all other readouts.
+            if look.colour != .off && agents.contains("gemini") {
+                RoundedRectangle(cornerRadius: Radius.sm).fill(Color(nsColor: ground))
+            } else {
+                RoundedRectangle(cornerRadius: Radius.sm).fill(.regularMaterial)
+            }
+        }
         .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(Color.secondary.opacity(0.2), lineWidth: 1))
     }
 }

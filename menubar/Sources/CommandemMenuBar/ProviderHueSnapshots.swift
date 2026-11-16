@@ -17,7 +17,7 @@ extension Snapshot {
         }
         guard let candidate = ProcessInfo.processInfo.environment["COMMANDEM_PROVIDER_HUE_SAMPLE"],
               candidate == "a" || candidate == "b" else { return }
-        let providerSeeds: ProviderSeedContext = candidate == "a" ? .geminiBluePreview : .geminiVioletPreview
+        let providerSeeds: ProviderSeedContext = .production // Owner chose the gradient; A/B solids are retired.
         let suite = "provider-hue-sample-" + UUID().uuidString
         guard let defaults = ScratchDefaults(suiteName: suite) else { return }
         let priorDefaults = TestPrefsOverride.active
@@ -73,7 +73,7 @@ private struct ProviderHueComponentSheet: View {
         let agents = ProviderHueMeasurement.identities
         let look = ProviderHueSampleFixture.look
         VStack(alignment: .leading, spacing: 14) {
-            Text("Provider identity sample \(candidate.uppercased()) · Vivid · \(dark ? "dark" : "light")")
+            Text("Provider identity: smooth Gemini gradient · Vivid · \(dark ? "dark" : "light")")
                 .font(.title2.bold())
             Text("Synthetic component fixtures. No provider usage or assembled-window claim.")
                 .font(.caption).foregroundStyle(.secondary)
@@ -81,22 +81,27 @@ private struct ProviderHueComponentSheet: View {
             ForEach(0..<agents.count, id: \.self) { selected in
                 ProviderHueNativeStrip(selected: selected, dark: dark, providerSeeds: providerSeeds).frame(height: 36)
             }
-            Text("Representative solid labels: Gemini candidate beside both neighbours").font(.headline)
+            Text("Provider labels and fills beside both neighbours").font(.headline)
             HStack(spacing: 20) {
                 ForEach(["gemini", "antigravity", "copilot"], id: \.self) { id in
-                    Text(UsageFormat.agent(id)).foregroundStyle(Color(nsColor: palette.color(palette.agent(named: id))))
+                    Text(UsageFormat.agent(id)).foregroundStyle(ProviderIdentityPalette.textFill(id, dark: dark,
+                        level: .vivid, background: palette.background,
+                        normal: Color(nsColor: palette.color(palette.agent(named: id)))).style)
                 }
             }.font(.body.bold())
             HStack(spacing: 20) {
                 ForEach(["gemini", "antigravity", "copilot"], id: \.self) { id in
                     HStack(spacing: 6) {
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(nsColor: palette.color(palette.agent(named: id)))).frame(width: 14, height: 14)
-                        Text(UsageFormat.agent(id)).foregroundStyle(Color(nsColor: palette.color(palette.agent(named: id))))
+                            .fill(ProviderIdentityPalette.fill(id, dark: dark, level: .vivid,
+                                background: palette.background).style).frame(width: 14, height: 14)
+                        Text(UsageFormat.agent(id)).foregroundStyle(ProviderIdentityPalette.textFill(id, dark: dark,
+                        level: .vivid, background: palette.background,
+                        normal: Color(nsColor: palette.color(palette.agent(named: id)))).style)
                     }
                 }
             }.font(.caption)
-            Text("Solid comparison only. The actual glyph/bar/legend fills below keep Gemini's four-stop gradient.")
+            Text("Gemini uses a continuous blue-red-yellow-green gradient. Document ink and system-menu single ink use fitted Google blue.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 20) {
                 Text("Codex identity").foregroundStyle(Color(nsColor: palette.color(.agentCodex)))
@@ -400,13 +405,15 @@ enum ProviderHueMeasurement {
                       let decoration = document.attribute(TranscriptDoc.bubbleAttr, at: range.location, effectiveRange: nil) as? BubbleDecoration else { throw Invalid.document }
                 let bodyGround: NSColor
                 if decoration.treatment == .soft {
-                    bodyGround = TranscriptContrast.blend(decoration.fill, over: pane, alpha: TranscriptRowLook.softAgentAlpha)
+                    bodyGround = decoration.providerGradient?.paintsWash == true
+                        ? ProviderIdentityPalette.contrastGround(on: pane, fillOpacity: TranscriptRowLook.softAgentAlpha)
+                        : TranscriptContrast.blend(decoration.fill, over: pane, alpha: TranscriptRowLook.softAgentAlpha)
                 } else if decoration.fill.alphaComponent == 0 { bodyGround = pane }
                 else { throw Invalid.document } // Never guess another decoration's paint model.
                 references[name] = colour
                 statusRows.append(["word": word, "actual_builder_ink_rgba": channels(colour),
                     "body_ground_from_actual_decoration_rgba": channels(bodyGround),
-                    "ground_basis": "actual builder BubbleDecoration + the production softAgentAlpha draw constant",
+                    "ground_basis": "actual builder BubbleDecoration + production softAgentAlpha; least favourable gradient composite where present",
                     "contrast_on_body_ground": Double(TranscriptContrast.ratio(colour, bodyGround)),
                     "contrast_on_pane_ground": Double(TranscriptContrast.ratio(colour, pane))])
             }
@@ -456,12 +463,12 @@ enum ProviderHueMeasurement {
             "provider_seed_context": providerSeeds.rawValue,
             "effective_provider_seeds": ProviderHueSampleFixture.seeds(context: providerSeeds),
             "gemini_gradient_stops": DesignTokens.ProviderGradient.Gemini.stopHexes,
-            "gemini_production_solid_selection": "unchanged; pending owner preview choice",
+            "gemini_production_identity": "smooth left-to-right gradient; Google blue only on single-ink surfaces",
             "actual_native_rows": try native(dark: dark, ground: ground, providerSeeds: providerSeeds), "actual_document_rows": rows,
             "candidate_collisions": actual, "independent_control_collisions": rejected,
             "comparison_policy": "finite provider/reference pairs; equality of rounded8-bit sRGB channels only, not perceptual certification",
             "reference_rgba": references.mapValues(channels),
-            "representative_solid_comparison": solidRows,
+            "single_ink_fallback_measurements": solidRows,
             "additional_reference_inks": [
                 "verified_chart_rgba": channels(verifiedInk),
                 "verified_chart_ground_rgba": channels(overview.card),
@@ -508,11 +515,11 @@ extension Snapshot {
         // Independent receiving contract, not another production hue table.
         guard seeds == ["claude": ["light": "9F5034", "dark": "D89573"],
                         "codex": ["light": "10A37F", "dark": "10A37F"],
-                        "gemini": ["light": "1BAF7A", "dark": "199E70"],
+                        "gemini": ["light": "4285F4", "dark": "4285F4"],
                         "antigravity": ["light": "537FC4", "dark": "537FC4"],
                         "copilot": ["light": "8534F3", "dark": "8534F3"],
                         "other": ["light": "untinted", "dark": "untinted"]] else {
-            FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: compiled seeds do not match settled provider contract plus unchanged pending Gemini solid\n".utf8))
+            FileHandle.standardError.write(Data("PROVIDER_HUE_MATRIX_REFUSED: compiled seeds do not match settled provider contract and Google-blue single-ink fallback\n".utf8))
             return
         }
         for level in ChatColourLevel.allCases {
@@ -564,7 +571,7 @@ extension Snapshot {
             }
         }
         let data: [String: Any] = [
-            "schema_version": 1, "result": "registered_inputs_only_not_a_render_verdict", "candidate": "production_unchanged_gemini_solid",
+            "schema_version": 1, "result": "registered_inputs_only_not_a_render_verdict", "candidate": "production_gemini_gradient_blue_fallback",
             "compiled_provider_seeds": seeds, "fixture_messages": fixture,
             "document_level_delivery": deliveredDocumentLevels,
             "off_document_policy": "Legacy typed renderer input only; selectable chat levels are Calm, Balanced and Vivid. Stored Off still normalizes to the chat default.",
@@ -572,7 +579,11 @@ extension Snapshot {
             "images": ProviderHueFinalMatrixCatalog.entries.map { ["name": $0.name, "logical_width": $0.width, "logical_height": $0.height] },
             "reuse": "56 badge-sidebar/badge-tabs component images from the SAME source/binary, captured separately",
             "native_status_prerequisite": "shared standard status rule and actual native receiving cohort green; old purple dots are not accepted",
-            "usage_graph_policy": "Off is monochrome; other levels retain shared provider fills with Gemini ordered gradient. Labels retain series identity.",
+            "usage_graph_policy": "Off is monochrome; Gemini fills and SwiftUI labels use the continuous left-to-right blue-red-yellow-green gradient. Text fits at 4.6:1, marks at 3:1 on their actual known grounds.",
+            "single_ink_fallbacks": ["attributed transcript text", "1px timeline hairlines", "system-menu single ink"],
+            "decorative_wash_policy": "Translucent card washes keep existing low alpha; their final contrast is not claimed as a 3:1 identity mark. Opaque rails fit against their composite grounds.",
+            "gradient_direction": "left-to-right on every surface, including each narrow rail's own bounds",
+            "readout_ground": "Gemini hover labels use the same explicit provider host ground within the unchanged panel bounds; other readouts retain regularMaterial",
             "claim": "Actual synthetic component renderers; not an assembled window, provider verification or visual acceptance",
         ]
         do {

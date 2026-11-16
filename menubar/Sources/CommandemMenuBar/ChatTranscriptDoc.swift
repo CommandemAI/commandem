@@ -150,8 +150,28 @@ enum TranscriptDoc {
     /// Interior text padding. Pane-relative lane width and side placement
     /// belong to TranscriptBubbleTextContainer, not a fixed opposite gutter.
     static let bubbleInset: CGFloat = 12
-    /// x of the timeline hairline from the bubble path's leading edge (9pt outset plus the dot's centre).
-    static let timelineLineInset: CGFloat = 12.5
+    /// Where a timeline dot's ink is centred, measured from its own origin (an advance box that starts at 0).
+    static func timelineDotInkCentre(_ dot: Unicode.Scalar, font: NSFont) -> CGFloat {
+        var glyph = CGGlyph(0)
+        var unit = UniChar(dot.value)
+        guard CTFontGetGlyphsForCharacters(font, &unit, &glyph, 1) else { return 0 }
+        var ink = CGRect.zero
+        CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyph, &ink, 1)
+        return ink.midX
+    }
+
+    /// Every timeline dot is centred on one x: the latest step's 9pt dot is the reference, and each smaller
+    /// bullet (and the "N more" row's dot) starts that much further right on its first line. The text still
+    /// starts at the tab stop and wraps at the head indent, so the indent of the text does not change.
+    static func timelineDotPara(_ base: NSParagraphStyle, dot: Unicode.Scalar, font: NSFont) -> NSParagraphStyle {
+        let target = timelineDotInkCentre("\u{25CF}", font: NSFont.systemFont(ofSize: 9))
+        let shift = max(0, target - timelineDotInkCentre(dot, font: font))
+        guard shift > 0, let p = base.mutableCopy() as? NSMutableParagraphStyle else { return base }
+        p.firstLineHeadIndent = base.firstLineHeadIndent + shift
+        return p
+    }
+    /// The dots a timeline step list starts its paragraphs with: latest, earlier, and the "N more" row's.
+    static let timelineDotScalars: Set<Unicode.Scalar> = ["\u{25CF}", "\u{2022}", "\u{00B7}"]
 
     /// The pref palette, mirrored from ChatAppearancePrefs.color (SwiftUI
     /// side). Kept in the same order so the Settings picker maps 1:1.
@@ -888,7 +908,11 @@ enum TranscriptDoc {
                                                                  intrinsicTextWidth: intrinsicWidth,
                                                                  treatment: rowLook.agentSoft ? .soft : .legacy,
                                                                  rail: (pal != nil && style.colour.atLeast(.balanced) && documentLook)
-                                                                     ? pal!.color(pal!.agent(named: style.agentName)).withAlphaComponent(0.55) : nil),
+                                                                     ? pal!.color(pal!.agent(named: style.agentName)).withAlphaComponent(0.55) : nil,
+                                                                 providerGradient: pal.flatMap {
+                                                                     ProviderIdentityPalette.decoration(style.agentName,
+                                                                         level: style.colour, background: $0.background, paintsWash: false)
+                                                                 }),
                                          range: bodyRange)
                 }
                 // Re-align every paragraph AND constrain the bubble's width to
@@ -3446,11 +3470,15 @@ final class BubbleDecoration: NSObject {
     let treatment: Treatment
     /// A 3pt sender rail drawn beside the turn (review 14), nil = none.
     let rail: NSColor?
+    /// Immutable cached paints; text remains in this single attributed document.
+    let providerGradient: ProviderIdentityPalette.DecorationPaint?
     init(fill: NSColor, isUser: Bool, messageID: UUID? = nil, foldable: Bool = false,
          long: Bool = false, longUserStyle: LongUserBubbleStyle = .block,
-         intrinsicTextWidth: CGFloat? = nil, treatment: Treatment = .legacy, rail: NSColor? = nil) {
+         intrinsicTextWidth: CGFloat? = nil, treatment: Treatment = .legacy, rail: NSColor? = nil,
+         providerGradient: ProviderIdentityPalette.DecorationPaint? = nil) {
         self.treatment = treatment
         self.rail = rail
+        self.providerGradient = providerGradient
         self.fill = fill
         self.isUser = isUser
         self.messageID = messageID
@@ -3523,12 +3551,15 @@ final class BandDecoration: NSObject {
     /// A `.line` band of a table: the table's width, so the header and zebra bands are one strip across
     /// every column instead of ending where that row's text ends. nil = hug the line's text.
     let span: CGFloat?
-    init(kind: Kind, color: NSColor, alpha: CGFloat, isHeader: Bool = false, span: CGFloat? = nil) {
+    let providerGradient: ProviderIdentityPalette.GradientPaint?
+    init(kind: Kind, color: NSColor, alpha: CGFloat, isHeader: Bool = false, span: CGFloat? = nil,
+         providerGradient: ProviderIdentityPalette.GradientPaint? = nil) {
         self.kind = kind
         self.color = color
         self.alpha = alpha
         self.isHeader = isHeader
         self.span = span
+        self.providerGradient = providerGradient
     }
 }
 
@@ -3796,11 +3827,12 @@ final class BubbleLayoutManager: NSLayoutManager {
                 // enumeration; paint only.
                 if let rail = deco.rail {
                     let b = path.bounds
-                    rail.setFill()
-                    NSBezierPath(roundedRect: NSRect(x: b.minX - 8, y: b.minY, width: 3, height: b.height),
-                                 xRadius: 1.5, yRadius: 1.5).fill()
+                    let shape = NSBezierPath(roundedRect: NSRect(x: b.minX - 8, y: b.minY, width: 3, height: b.height),
+                                             xRadius: 1.5, yRadius: 1.5)
+                    if let gradient = deco.providerGradient { gradient.rail.draw(in: shape) }
+                    else { rail.setFill(); shape.fill() }
                 }
-                self.drawBubble(path, deco: deco)
+                self.drawBubble(path, deco: deco, range: range, origin: origin)
             }
 
             // Pass 2: inner blocks (a SEPARATE key, so a code fence inside a
@@ -3901,8 +3933,9 @@ final class BubbleLayoutManager: NSLayoutManager {
                 case .pill:
                     guard let base = self.bubblePath(for: range, in: tc, origin: origin, dx: -4, dy: -1)?.bounds
                     else { return }
-                    deco.color.withAlphaComponent(deco.alpha).setFill()
-                    NSBezierPath(roundedRect: base, xRadius: base.height / 2, yRadius: base.height / 2).fill()
+                    let shape = NSBezierPath(roundedRect: base, xRadius: base.height / 2, yRadius: base.height / 2)
+                    if let gradient = deco.providerGradient { gradient.draw(in: shape, alpha: deco.alpha) }
+                    else { deco.color.withAlphaComponent(deco.alpha).setFill(); shape.fill() }
                 case .hairlineTop:
                     // Once per exchange, never above the first turn. Inset to
                     // the text column, one device-pixel thick.
@@ -4060,10 +4093,92 @@ final class BubbleLayoutManager: NSLayoutManager {
         return path
     }
 
-    private func drawBubble(_ path: NSBezierPath, deco: BubbleDecoration) {
+    /// Pure: the vertical extent of the timeline line, from the first dot's centre to the last dot's centre.
+    /// One dot (or none) has no line. Dot centres are in any one coordinate space; the result is in it too.
+    static func timelineLineSpan(dotCentres: [CGFloat]) -> (top: CGFloat, bottom: CGFloat)? {
+        guard dotCentres.count >= 2, let top = dotCentres.min(), let bottom = dotCentres.max() else { return nil }
+        return (top, bottom)
+    }
+
+    /// The backing scale of the context being drawn into (1 when there is none).
+    static func deviceScale() -> CGFloat {
+        guard let ctx = NSGraphicsContext.current else { return 1 }
+        return max(1, abs(ctx.cgContext.convertToDeviceSpace(CGSize(width: 1, height: 1)).width))
+    }
+
+    /// The left edge of the 1pt line so it covers whole device pixels and stays within one device pixel of
+    /// `centre`. A 1pt line is `scale` device pixels wide, so it starts on a pixel boundary.
+    static func snappedLineX(centre: CGFloat, scale: CGFloat) -> CGFloat {
+        let s = max(scale, 1)
+        return ((centre - 0.5) * s).rounded() / s
+    }
+
+    /// The timeline line for a `.hairline` run (the step list below a "Thinking" header): 1pt wide, through
+    /// the centre of every dot (their glyph centres share one x), from the first dot's centre to the last
+    /// dot's centre, or nil when there is one step. Each step is one paragraph that starts with its dot, so a
+    /// wrapped step contributes its first line only. `scale` is the backing scale at draw time. Reads layout
+    /// the draw pass already ran; no new layout is forced.
+    func timelineLineRect(for range: NSRange, origin: NSPoint, scale: CGFloat) -> NSRect? {
+        guard let storage = textStorage, range.length > 0, NSMaxRange(range) <= storage.length else { return nil }
+        let text = storage.string as NSString
+        var ys: [CGFloat] = [], xs: [CGFloat] = []
+        var at = range.location
+        while at < NSMaxRange(range) {
+            let para = text.paragraphRange(for: NSRange(location: at, length: 0))
+            defer { at = max(NSMaxRange(para), at + 1) }
+            guard let dot = text.substring(with: NSRange(location: para.location, length: 1)).unicodeScalars.first,
+                  TranscriptDoc.timelineDotScalars.contains(dot),
+                  let font = storage.attribute(.font, at: para.location, effectiveRange: nil) as? NSFont
+            else { continue }
+            var glyph = CGGlyph(0)
+            var unit = UniChar(dot.value)
+            guard CTFontGetGlyphsForCharacters(font, &unit, &glyph, 1) else { continue }
+            var ink = CGRect.zero
+            CTFontGetBoundingRectsForGlyphs(font, .horizontal, &glyph, &ink, 1)
+            let g = glyphIndexForCharacter(at: para.location)
+            let frag = lineFragmentRect(forGlyphAt: g, effectiveRange: nil)
+            let pen = location(forGlyphAt: g)
+            // The font's y axis points up from the baseline; the document's points down.
+            ys.append(frag.minY + pen.y - ink.midY + origin.y)
+            xs.append(frag.minX + pen.x + ink.midX + origin.x)
+        }
+        guard let span = Self.timelineLineSpan(dotCentres: ys), !xs.isEmpty else { return nil }
+        let centre = xs.reduce(0, +) / CGFloat(xs.count)
+        return NSRect(x: Self.snappedLineX(centre: centre, scale: scale), y: span.top, width: 1,
+                      height: span.bottom - span.top)
+    }
+
+    private func drawBubble(_ path: NSBezierPath, deco: BubbleDecoration, range: NSRange, origin: NSPoint) {
         // Clear decorations retain hover/action targeting without painting a fill.
         // Skip before blending a gradient: blending clear with white creates a fill.
         guard deco.fill.alphaComponent > 0 else { return }
+        if let gradient = deco.providerGradient {
+            let b = path.bounds
+            switch deco.treatment {
+            case .soft, .tint:
+                guard gradient.paintsWash else { break }
+                let alpha = deco.treatment == .soft ? TranscriptRowLook.softAgentAlpha : TranscriptRowLook.tintAlpha
+                gradient.wash.draw(in: NSBezierPath(roundedRect: b, xRadius: bubbleRadius, yRadius: bubbleRadius), alpha: alpha)
+                return
+            case .accentCard, .accentLine:
+                let shape = NSBezierPath(roundedRect: b, xRadius: min(bubbleRadius, b.height / 2), yRadius: min(bubbleRadius, b.height / 2))
+                // A decorative wash is intentionally translucent, not a claimed
+                // 3:1 mark. The opaque identity rail fits its composite ground.
+                gradient.wash.draw(in: shape, alpha: deco.treatment == .accentCard ? TranscriptRowLook.stripeAlpha : 0.05)
+                NSGraphicsContext.saveGraphicsState()
+                shape.addClip()
+                gradient.rail.draw(in: NSBezierPath(rect: NSRect(x: b.minX, y: b.minY, width: 3, height: b.height)))
+                NSGraphicsContext.restoreGraphicsState()
+                return
+            case .stripe, .rule:
+                if deco.treatment == .stripe {
+                    gradient.wash.draw(in: NSBezierPath(roundedRect: b, xRadius: 6, yRadius: 6), alpha: TranscriptRowLook.stripeAlpha)
+                }
+                gradient.rail.draw(in: NSBezierPath(roundedRect: NSRect(x: b.minX, y: b.minY, width: 3, height: b.height), xRadius: 1.5, yRadius: 1.5))
+                return
+            case .legacy, .hairline: break // 1px document hairlines keep fitted blue ink.
+            }
+        }
         switch deco.treatment {
         case .legacy: break
         case .tint:
@@ -4091,9 +4206,8 @@ final class BubbleLayoutManager: NSLayoutManager {
             return
         case .hairline:
             // Timeline: a 1pt vertical line through the step dots, drawn behind the text.
-            let b = path.bounds
             deco.fill.withAlphaComponent(0.55).setFill()
-            NSRect(x: b.minX + TranscriptDoc.timelineLineInset, y: b.minY + 7, width: 1, height: max(0, b.height - 14)).fill()
+            if let line = timelineLineRect(for: range, origin: origin, scale: Self.deviceScale()) { line.fill() }
             return
         case .stripe, .rule:
             let b = path.bounds

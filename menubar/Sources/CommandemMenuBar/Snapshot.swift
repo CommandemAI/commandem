@@ -3426,6 +3426,15 @@ enum Snapshot {
                 "fixture-flash-high\tFixture Flash (High)\nfixture-pro\tFixture Pro\nfixture-fast\tFixture Fast")
                 .background(Color(nsColor: .windowBackgroundColor))
         }
+        for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            trace("26j-antigravity-account-profile-\(suffix)")
+            shot("26j-antigravity-account-profile-\(suffix)", into: dir, size: CGSize(width: 600, height: 820)) {
+                ProviderAccountView(accountFixtureProvider: "antigravity",
+                                    accounts: ["default", "work-agy"], selected: "work-agy")
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+            }
+        }
         let antigravityFixture = AntigravityCatalogState()
         _ = antigravityFixture.accept(Data(#"{"agent":"antigravity","models":["fixture-flash-high","fixture-pro","fixture-fast"],"model_labels":{"fixture-flash-high":"Fixture Flash (High)","fixture-pro":"Fixture Pro","fixture-fast":"Fixture Fast"},"catalog_status":"available","catalog_text":"Synthetic model catalog"}"#.utf8))
         trace("26i-antigravity-setup-models")
