@@ -1,6 +1,7 @@
+import Darwin
 import Foundation
 
-/// Bounded, content-free pressure context. Raw top output is never persisted.
+/// Bounded PID/executable-name/CPU pressure metadata. Raw top output is never persisted.
 enum HangPressureSnapshot {
     struct Row: Equatable { let pid: Int32; let executable: String; let cpu: Double }
     enum Outcome: Equatable {
@@ -30,7 +31,7 @@ enum HangPressureSnapshot {
             let fields = line.split(whereSeparator: \.isWhitespace)
             if fields == ["PID", "COMMAND", "%CPU"] { samples += 1; rows = []; continue }
             // top(1) documents the first CPU sample as invalid. Retain only
-            // whitelisted rows from the last, subsequent observation.
+            // character-filtered executable-name rows from the last, subsequent observation.
             guard samples >= 2, fields.count == 3, let pid = Int32(fields[0]), pid > 0,
                   let cpu = Double(fields[2]), cpu.isFinite, cpu >= 0, cpu <= 100_000,
                   !fields[1].isEmpty, fields[1].count <= 64,
@@ -42,12 +43,13 @@ enum HangPressureSnapshot {
 
     static func request(disabled: Bool, executable: URL = URL(fileURLWithPath: "/usr/bin/top"),
                         isExecutable: (URL) -> Bool = { FileManager.default.isExecutableFile(atPath: $0.path) },
+                        deadlineObserved: @escaping (HangDiagnosticProcess.DeadlineEvent) -> Void = { _ in },
                         report: @escaping (Outcome) -> Void) {
         guard !disabled else { report(.disabled); return }
         guard isExecutable(executable) else { report(.unavailable); return }
         do {
             try HangDiagnosticProcess.launch(executable: executable, arguments: arguments,
-                timeout: 3, outputLimit: byteLimit) { exit, data in
+                timeout: 3, outputLimit: byteLimit, deadlineObserved: deadlineObserved) { exit, data in
                     if exit.timedOut { report(.timedOut) }
                     else if exit.wasSignaled || exit.status != 0 { report(.failed(exit.status)) }
                     else { report(parse(data)) }
@@ -61,7 +63,8 @@ enum HangPressureSnapshot {
         guard let start = lines.firstIndex(where: { $0.contains("com.apple.main-thread") }) else { return .unknown }
         var main: [String] = [], ended = false
         for line in lines.dropFirst(start + 1) {
-            if line.range(of: #"^\s*[0-9]*\s*Thread[_ ]"#, options: .regularExpression) != nil { ended = true; break }
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("Binary Images:")
+                || line.range(of: #"^\s*[0-9]*\s*Thread[_ ]"#, options: .regularExpression) != nil { ended = true; break }
             main.append(line)
         }
         if truncated && !ended { return .unknown }
@@ -76,8 +79,14 @@ enum HangPressureSnapshot {
     }
 
     static func mainWait(in artifact: HangSampleCapture.Artifact) -> MainWait {
-        guard let handle = try? FileHandle(forReadingFrom: artifact.url) else { return .unknown }
+        let fd = Darwin.open(artifact.url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return .unknown }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
+        var info = stat()
+        guard artifact.bytes > 0, fstat(fd, &info) == 0, info.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+              info.st_uid == geteuid(), info.st_nlink == 1, info.st_size >= artifact.bytes,
+              artifact.device == UInt64(info.st_dev), artifact.inode == UInt64(info.st_ino) else { return .unknown }
         let cap = 262_144
         guard let data = try? handle.read(upToCount: min(cap, Int(clamping: artifact.bytes))),
               let text = String(data: data, encoding: .utf8) else { return .unknown }

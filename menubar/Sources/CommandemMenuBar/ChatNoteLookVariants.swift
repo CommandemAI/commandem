@@ -32,7 +32,7 @@ enum NoteLookVariant: String, CaseIterable {
     /// N3: status notes collapse to one banner line; note and handoff kinds get the card.
     case dispatch
     /// The owner's choice (2026-11-13): Dispatch, with the chat's bubble radius, width and leading inset,
-    /// a rounded accent, two-line headers with the 30pt avatar. The default.
+    /// a rounded accent and one wrapping header in a hanging 30pt-avatar layout. The default.
     case shipped
 }
 
@@ -254,7 +254,7 @@ extension TranscriptPalette {
     }
 
     /// Hue tokens a sender can take: the engine hues, the owner, and the neutral agent.
-    static let noteHueTokens: [Token] = [.agentClaude, .agentCodex, .agentGemini, .agentOther, .you]
+    static let noteHueTokens: [Token] = [.agentClaude, .agentCodex, .agentGemini, .agentAntigravity, .agentCopilot, .agentOther, .you]
 
     /// Thinking text on the pane: the latest step in ink, earlier steps in meta, labels in the agent hue.
     func thinkSwatches(hue: Token) -> [NoteSwatch] {
@@ -325,12 +325,16 @@ extension TranscriptDoc {
         let documentLook = style.documentLook
         let shippedNote = variant == .shipped
         let side = shippedNote ? OperatorNoteAvatar.cardSide : max(18, style.bodySize + 4)
-        let (sender, avatarImage) = OperatorNoteSender.forRender(card: card, px: side)
+        let (sender, avatarImage) = OperatorNoteSender.forRender(card: card, px: side,
+            level: style.colour, providerSeeds: style.providerSeeds)
         let parsed = OperatorNoteKind.classify(card.message)
         let kind = parsed.kind
         let pending = m.queued
         let hue: TranscriptPalette.Token = sender.isOwner ? .you : pal.agent(named: sender.provider ?? "")
-        let agentLabel: String? = sender.provider.map { ChatAgentPrefs.label($0) }
+        let agentLabel: String? = sender.provider.map { provider in
+            let kind = AgentIconKind.resolve(provider)
+            return kind == .copilot ? kind.displayName : ChatAgentPrefs.label(provider)
+        }
         let timeText = OperatorNoteCard.relativeStamp(m.timestamp, now: now)
 
         // Dispatch: status notes are one banner line until opened.
@@ -347,12 +351,18 @@ extension TranscriptDoc {
         let inset: CGFloat = (asCard || !documentLook) ? bubbleInset : 0
         let headerContext: TranscriptPalette.NoteContext = asCard ? .card : .pane
         let headerBase = pal.noteBase(hue, headerContext)
+        let textInset = shippedNote ? inset + side + 6 : inset
         let headPara = para(before: grouped ? 8 : rowLook.turnGap, spacing: asCard ? 4 : 6,
                             indent: asCard ? inset : 0, tail: asCard ? -12 : 0)
-        // Shipped cards: line one is avatar, name and agent; line two (aligned under the name) holds the kind
-        // chip and the time, so the 30pt avatar does not stretch the chip pills.
-        let chipPara: NSParagraphStyle = shippedNote
-            ? para(before: 0, spacing: 4, indent: inset + side + 6, tail: -12) : headPara
+            .mutableCopy() as! NSMutableParagraphStyle
+        if shippedNote {
+            // The first line owns the avatar column. All continuation lines and the
+            // body/footer own the text column; metadata wraps only when it must.
+            headPara.firstLineHeadIndent = avatarImage == nil ? textInset : inset
+            headPara.headIndent = textInset
+            headPara.tabStops = [NSTextTab(textAlignment: .left, location: textInset, options: [:])]
+        }
+        let chipPara: NSParagraphStyle = headPara
         let nameInk = pal.noteInk(hue, on: headerBase)
         let metaInk = pal.noteInk(.meta, on: headerBase)
 
@@ -360,7 +370,8 @@ extension TranscriptDoc {
 
         func avatarRun() {
             guard let avatarImage else { return }
-            let attachment = NoteAvatarAttachment(image: avatarImage, side: side, baseline: -(side * 0.24))
+            let baseline = shippedNote ? (small.capHeight - side) / 2 : -(side * 0.24)
+            let attachment = NoteAvatarAttachment(image: avatarImage, side: side, baseline: baseline)
             let run = NSMutableAttributedString(attachment: attachment)
             run.addAttribute(.paragraphStyle, value: headPara, range: NSRange(location: 0, length: run.length))
             out.append(run)
@@ -368,7 +379,8 @@ extension TranscriptDoc {
         func nameRun() {
             var attrs: [NSAttributedString.Key: Any] = [.font: small, .foregroundColor: nameInk, .paragraphStyle: headPara]
             if sender.tab != nil { attrs[.link] = linkURL(action: "notetab", message: m.id) }
-            out.append(NSAttributedString(string: "\u{2009}" + sender.title, attributes: attrs))
+            let separator = shippedNote ? (avatarImage == nil ? "" : "\t") : "\u{2009}"
+            out.append(NSAttributedString(string: separator + sender.title, attributes: attrs))
         }
         func chip(_ title: String, token: TranscriptPalette.Token, over: TranscriptPalette.NoteContext) {
             let c = pal.noteChip(tint: token, hue: hue, context: over)
@@ -422,9 +434,7 @@ extension TranscriptDoc {
         avatarRun()
         nameRun()
         if let agentLabel, asCard {
-            out.append(plain("  " + agentLabel + (shippedNote ? "\n" : ""), font: timeFont, color: metaInk, para: headPara))
-        } else if shippedNote {
-            out.append(plain("\n", font: timeFont, color: metaInk, para: headPara))
+            out.append(plain("  " + agentLabel, font: timeFont, color: metaInk, para: headPara))
         }
         if pending {
             // Held by the proxy until the agent's turn ends (the transcript's own word for it).
@@ -448,12 +458,12 @@ extension TranscriptDoc {
         }
         let bodyPara = NSMutableParagraphStyle()
         bodyPara.paragraphSpacing = 6
-        bodyPara.headIndent = inset
-        bodyPara.firstLineHeadIndent = inset
+        bodyPara.headIndent = textInset
+        bodyPara.firstLineHeadIndent = textInset
         bodyPara.tailIndent = -12
         // The body goes through the SAME markdown builder as a message, so a structured note reads as
         // paragraphs, lists, code and file references instead of one block of plain text (owner, 2026-11-13).
-        let body = noteBody(shown, style: style, message: m.id, inset: inset, tail: 12,
+        let body = noteBody(shown, style: style, message: m.id, inset: textInset, tail: 12,
                             linkInk: pal.noteInk(.link, on: base))
         if cut > 0 {
             body.append(NSAttributedString(string: "\n\(cut) more characters not shown (copy the note for all)", attributes: [
@@ -481,7 +491,7 @@ extension TranscriptDoc {
         out.append(NSAttributedString(string: "\n"))
 
         // ---- footer: fold link, then real buttons ----
-        let footPara = para(before: 3, spacing: 2, indent: inset, tail: -12)
+        let footPara = para(before: 3, spacing: 2, indent: textInset, tail: -12)
         let footer = NSMutableAttributedString()
         func button(_ title: String, action: String, tint: TranscriptPalette.Token = .link) {
             let c = pal.noteChip(tint: tint, hue: hue, context: headerContext, alpha: TranscriptPalette.buttonAlpha)
@@ -522,7 +532,7 @@ extension TranscriptDoc {
             if let l = card.laneInstructions { detail += "\nLane instructions: \(l)" }
             out.append(NSAttributedString(string: detail + "\n", attributes: [
                 .font: mono, .foregroundColor: pal.noteInk(.meta, on: paneBase),
-                .paragraphStyle: para(before: 2, spacing: 2, indent: inset)]))
+                .paragraphStyle: para(before: 2, spacing: 2, indent: textInset)]))
         }
         return out
     }

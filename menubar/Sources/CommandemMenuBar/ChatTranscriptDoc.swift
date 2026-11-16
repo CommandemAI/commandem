@@ -222,6 +222,7 @@ enum TranscriptDoc {
         /// rides the fragment key, so a light/dark, theme, accent or status
         /// palette change rebuilds fragments instead of serving stale colours.
         var dark: Bool = true
+        var providerSeeds: ProviderSeedContext = .production
         var accentName: String = "system"
         var flat: Bool { bubbleName == "None" }
         /// Headings follow chat zoom (review 14 defect 4: `scale: 1` was
@@ -232,11 +233,11 @@ enum TranscriptDoc {
             colour == .off ? 1 : bodySize / ChatAppearancePrefs.basePointSize
         }
         /// Tokens for this style. A dictionary lookup (cached by palette key).
-        var palette: TranscriptPalette { TranscriptPalette.current(dark: dark, accentName: accentName) }
+        var palette: TranscriptPalette { TranscriptPalette.current(dark: dark, accentName: accentName, providerSeeds: providerSeeds) }
         /// Identity of the palette inputs, for cache keys. Cheap (no palette build).
         var paletteKey: String {
             TranscriptPalette.makeKey(.init(dark: dark, accent: TranscriptPalette.accent(named: accentName, dark: dark),
-                                            status: StatusPalette.style, theme: ThemeStore.current))
+                                            status: StatusPalette.style, theme: ThemeStore.current, providerSeeds: providerSeeds))
         }
 
         var body: NSFont {
@@ -3380,7 +3381,8 @@ extension TranscriptDoc.Style {
     static func chat(fontSizeName: String, designName: String, bubbleName: String, agentName: String,
                      look: TranscriptLookPrefs.Values, dark: Bool, accentName: String,
                      foldSteps: Bool = true,
-                     longUserStyle: LongUserBubbleStyle = .current) -> TranscriptDoc.Style {
+                     longUserStyle: LongUserBubbleStyle = .current,
+                     providerSeeds: ProviderSeedContext = .production) -> TranscriptDoc.Style {
         var s = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName),
               designName: designName,
               bubbleName: bubbleName,
@@ -3393,6 +3395,7 @@ extension TranscriptDoc.Style {
         s.apply(look: look)
         s.dark = dark
         s.accentName = accentName
+        s.providerSeeds = providerSeeds
         return s
     }
 
@@ -4721,6 +4724,7 @@ final class HoverTextView: TranscriptTextView {
 /// come from a per-width cache over layoutManager.usedRect -- the cheap
 /// sizeThatFits that made the FilesPane editor immune to the wedge class.
 struct TranscriptDocView: NSViewRepresentable {
+    @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.chatAgentName) private var agentName
     @Environment(\.openChatAppearanceSettings) private var openChatAppearanceSettings
     @Environment(\.chatHistoryContextMenuRoutes) private var chatHistoryContextMenuRoutes
@@ -4825,7 +4829,8 @@ struct TranscriptDocView: NSViewRepresentable {
         .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
               foldSteps: !historyUnfoldToolRuns,
-              longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
+              longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block,
+              providerSeeds: providerPalette?.providerSeeds ?? .production)
             .inProject(rowActions?.projectRoot)
     }
 

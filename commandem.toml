@@ -28369,6 +28369,10 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
     text = "Private batch28 progress: exact reviewed dependencies assembled at44ed5c438. Archive app correctedpair5eae18a59+03f97cb99 plusarm64package53e543d4d applied; six capfixture paths nested. BothSwift andGo archivedirectory/leafsymlink controls convicted escape; descriptorrelative guards applied, Swiftmatching20 andGopackage190pass2namedhelperskip0fail. Originalsidebar9parentsnowGREEN. Newtypedpolaris availability fourSwiftRED andactualGoaggregateRED withhealthy/cacheopposites; grantreceived, additiveproducer/decoder treatmentapplied, clients/gatematchingpending. Threehotpathguards andSTARVEDsamplerequestRED, treatmentappliedpendingmatching. Profileenumeration recursivefallback convicted bytwo actualStorageProfileserrorcases andone explicitlyinjectedempty; physicaldefaultcachedoppositehealthy. Refusalappliedpendingmatching, no guessedhome/no cacheprobe. Firstlifecyclehealthy sampleINVALIDbeforearm: Foundationnewprocessgroupdiffersfromguardian. Ownedprearmjoinfixturecorrectionaccepted, recoverypolicyUNCHANGEDuntilpositive/adversecontrols. Provider4consumerRED validatedwithgradient/solidopposites; v3painttreatmentnotappliedyet. MoodtimestampalreadyGo.updated_at, coorruledfreshnessonly/noackfield; baseline11nativecontrols prepared. Banner/notegeometry existingAPIreceivers prepared. Newhook speedtips NOT adopted pendingtrustreview. Oneheavylock+slot prioritymarkeronlywhilequeued/running; threehelperssourceonly. Allprivate, nofinalGo/fullSwift/Release/installclaim."
     at = "2026-11-16T14:00:00Z"
 
+  [[mission.comment]]
+    text = "Batch 28 private checkpoint 304c28171 passed normal hooks. Focused core sample retained as 69 passed, 14 failed, 1 helper skipped; corrected nominal mood/lifecycle matching later passed 34 methods. Three real stream cases are now convicted: ignored TERM, an exited leader holding silent stdout, and a continuously writing inherited stdout all left the original requester unjoined; exact fixture cleanup closed the registered peers. Banner now has valid existing-view RED for account attribution, reset hint and Usage action. Strict gradient raster receivers caught a private device-RGB conversion regression; applying explicit sRGB before any further paint fitting. Core treatments are private and unqualified until focused matching/renders, full Go, native gates and Release. Codex identity-qualified switching is batch 29 only; batch 28 banner has text, Usage and Dismiss."
+    at = "2026-11-16T15:33:39Z"
+
 [[mission]]
   id = "m-5503d453"
   title = "Codex fleet usage: bind each account row to its own home"
@@ -28442,5 +28446,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   title = "Refuse gate receipts whose claimed command differs from the executed gate"
   status = "next"
   note = "Read-onlyreview ofproposedgate-speed0145d377e finds callercontrolled --as label canattesttrue asfullGo; cceaf base alsoomitsGoFlags/envclosure andflattensargv. Allspeedtipsunadopted. Privatebare reporeproductionprepared, unrun. Requireactualexecutionlineage/env/testcounts/failurecleanup beforetrustedmemo. Noownermemoswritten."
+  issue = 0
+
+[[mission]]
+  id = "m-a2f73a3f"
+  title = "Bound interrupted stream partial-line buffering without rejecting valid snapshots"
+  status = "next"
+  note = "Trigger: descriptor-owned stream retirement review found the existing live no-newline accumulator has no size cap. This is inherited behavior, not a new unbounded delivery queue. Define a wire-safe limit from actual snapshot sizes (318 KiB monitor line observed), add discriminating oversized/no-newline and legitimate-large-line controls, and request an explicit cap contract before implementation. Current batch only retires readers on stop or observed exit and records discarded bytes; it does not claim bounded total stream memory."
   issue = 0
 # <<< commandem roadmap <<<

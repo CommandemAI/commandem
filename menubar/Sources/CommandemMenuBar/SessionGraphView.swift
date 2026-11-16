@@ -116,6 +116,7 @@ struct SessionGraphView: View {
             Divider()
             content
         }
+        .providerColourPreference()
         .task(id: project) {
             if preview == nil { await load() }
         }
@@ -218,6 +219,7 @@ struct SessionGraphView: View {
     // cross-agent graph (claude + codex + gemini) is legible at a glance.
     private func sourceBadge(_ source: String?, account: String?) -> some View {
         SessionGraphSourceBadge(source: source, account: account)
+            .providerElevatedFillGround(fallbackOpacity: 0.06)
     }
 
     private func displayTitle(_ n: SessionGraphNode) -> String {
@@ -289,19 +291,26 @@ enum SessionGraphCache {
 }
 
 /// Small identity leaf; owning the appearance here avoids a root-window
-/// subscription. The optional Off policy is a separate unit, not implied here.
+/// subscription. Off is neutral; labels remain the non-colour identity channel.
 struct SessionGraphSourceBadge: View {
     let source: String?
     let account: String?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
+    @Environment(\.providerFillGround) private var providerGround
 
     var body: some View {
+        let palette = providerPalette ?? TranscriptPalette.current(dark: scheme == .dark)
+        let ground = providerGround ?? providerPalette?.background ?? ProviderIdentityPalette.windowGround(dark: scheme == .dark)
         if let s = source, !s.isEmpty,
            s != "claude" || (account != nil && account != "default") {
             Text(account.flatMap { $0 == "default" ? nil : "\(s) · \($0)" } ?? s)
                 .font(.caption2).foregroundStyle(.secondary)
                 .padding(.horizontal, Space.xs).padding(.vertical, 1)
-                .background(ProviderIdentityPalette.color(s, dark: scheme == .dark).opacity(0.18), in: Capsule())
+                .background { Capsule().fill(ProviderIdentityPalette.fill(s, dark: scheme == .dark,
+                    level: look.colour, context: palette.providerSeeds,
+                    background: ground).style).opacity(0.18) }
         }
     }
 }

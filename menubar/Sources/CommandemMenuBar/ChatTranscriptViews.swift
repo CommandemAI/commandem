@@ -1644,6 +1644,7 @@ struct ChatTranscriptView: View, Equatable {
         var style = TranscriptDoc.Style(bodySize: ChatAppearancePrefs.size(fontSizeName), designName: fontDesignName,
                                         bubbleName: bubbleColorName)
         style.apply(look: look)
+        style.providerSeeds = palette?.providerSeeds ?? .production
         return style
     }
 

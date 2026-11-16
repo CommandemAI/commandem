@@ -1510,10 +1510,14 @@ struct AgentStatus: Codable, Hashable {
     // 15b runtime: queued|planning|awaiting-approval|executing|done|killed
     let phase: String?
     let runID: String?  // set for runtime AgentRuns -> `approve --run`
+    // Already emitted by Go: runtime terminal statuses use EndedAt; legacy
+    // tasks use State.UpdatedAt. Missing/zero stamps are not fresh failures.
+    var updatedAt: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case task, phase
         case runID = "run_id"
+        case updatedAt = "updated_at"
     }
 }
 

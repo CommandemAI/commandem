@@ -40,6 +40,7 @@ struct ChatTabBarHost: View {
     var tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil
     var tabNameIdentity: ((Int) -> [Data]?)? = nil
     var nameCopyFeedback: ((String) -> Void)? = nil
+    var providerSeeds: ProviderSeedContext = .production
 
     // Theming (design doc's "Theming" section): resolved exactly the way
     // `TerminalPane` resolves its own AppKit-surface accent -- the one
@@ -85,7 +86,7 @@ struct ChatTabBarHost: View {
                                  onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
                                  hoverSnapshot: hoverSnapshot, hoverScope: hoverScope,
                                  tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
-                                 nameCopyFeedback: nameCopyFeedback)
+                                 nameCopyFeedback: nameCopyFeedback, providerSeeds: providerSeeds)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
     }
@@ -117,6 +118,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
     var tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil
     var tabNameIdentity: ((Int) -> [Data]?)? = nil
     var nameCopyFeedback: ((String) -> Void)? = nil
+    var providerSeeds: ProviderSeedContext = .production
 
     func makeNSView(context: Context) -> ChatTabBarContainerView { ChatTabBarContainerView() }
 
@@ -133,7 +135,7 @@ private struct ChatTabBarRepresentable: NSViewRepresentable {
                   onMove: onMove, onMoveToOtherPane: onMoveToOtherPane, moveAction: moveAction,
                   hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly,
                   tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
-                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel, statusStyle: statusStyle)
+                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel, statusStyle: statusStyle, providerSeeds: providerSeeds)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChatTabBarContainerView, context: Context) -> CGSize? {
@@ -281,14 +283,15 @@ final class ChatTabBarContainerView: NSView {
                tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil,
                tabNameIdentity: ((Int) -> [Data]?)? = nil,
                nameCopyFeedback: ((String) -> Void)? = nil,
-               colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard) {
+               colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard,
+               providerSeeds: ProviderSeedContext = .production) {
         onAddCallback = onAdd
         bar.apply(items: items, selected: selected, paneKey: paneKey, accent: accent, style: style,
                   dark: dark, canStartDrag: canStartDrag, onSelect: onSelect, onClose: onClose,
                   closable: closable, onMove: onMove, onMoveToOtherPane: onMoveToOtherPane,
                   moveAction: moveAction, hoverSnapshot: hoverSnapshot, hoverScope: hoverScope, iconsOnly: iconsOnly,
                   tabNameLookup: tabNameLookup, tabNameIdentity: tabNameIdentity,
-                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel, statusStyle: statusStyle)
+                                 nameCopyFeedback: nameCopyFeedback, colourLevel: colourLevel, statusStyle: statusStyle, providerSeeds: providerSeeds)
         reflow()
     }
 
@@ -431,6 +434,10 @@ final class ChatTabBarContainerView: NSView {
     /// any visible chip would (`scrollSelectedChipIntoView`, unchanged).
     private func makeOverflowMenu(for hidden: [ChatTabChipView]) -> NSMenu {
         let menu = NSMenu()
+        // Standard AppKit menu appearance/material, independent of custom
+        // chip chrome. No popup or selected background is sampled here.
+        menu.appearance = effectiveAppearance
+        let images = bar.overflowIdentityImages(for: hidden.map(\.item), appearance: menu.effectiveAppearance)
         for chip in hidden {
             // Same short caption as the strip even when its title is visually
             // hidden. Working is separate text, never a replacement agent mark.
@@ -438,8 +445,7 @@ final class ChatTabBarContainerView: NSView {
             let title = caption + (chip.item.busy ? " — Working" : "")
             let item = menu.addItem(withTitle: title,
                                     action: #selector(overflowItemSelected(_:)), keyEquivalent: "")
-            item.image = chip.item.filePath == nil
-                ? AgentIconImages.image(for: chip.item) : ChatTabChipView.fileIdentityImage
+            item.image = images[chip.item.id]
             item.toolTip = chip.item.helpText
             item.target = self
             item.representedObject = chip.item.id
@@ -542,6 +548,7 @@ final class ChatTabBarView: NSStackView {
     private var style: ToolbarChromeStyle = .glass
     private var dark = false
     private var iconColourLevel: ChatColourLevel = .calm
+    private var providerSeeds: ProviderSeedContext = .production
     private var iconColours: AgentIconColours?
     private var statusColours: NativeIconStatusColours?
     // Both exist from init (never conditionally allocated/deallocated on a
@@ -628,6 +635,30 @@ final class ChatTabBarView: NSStackView {
 
     var hasMoveToOtherPane: Bool { onMoveToOtherPaneCallback != nil }
 
+    /// Normal standard-menu images. AppKit's menu material has no public solid
+    /// NSColor ground; prepared originals keep raw provider stops, while
+    /// Off/Calm and untinted fallbacks retain AppKit's standard template path.
+    func overflowIdentityImages(for items: [ChatTabStrip.Item], appearance: NSAppearance) -> [Int: NSImage] {
+        var result: [Int: NSImage] = [:]
+        appearance.performAsCurrentDrawingAppearance {
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let palette = TranscriptPalette(.init(dark: dark, accent: .controlAccentColor,
+                status: .standard, theme: nil, providerSeeds: providerSeeds))
+            for item in items {
+                if item.filePath != nil { result[item.id] = ChatTabChipView.fileIdentityImage; continue }
+                let kind = AgentIconKind.resolve(item.agent)
+                let identity = ProviderIdentityPalette.identity(named: kind.rawValue)
+                if iconColourLevel == .off || iconColourLevel == .calm || identity == .other {
+                    result[item.id] = AgentIconImages.image(for: item)
+                } else {
+                    result[item.id] = ProviderGlyphPaint.image(for: kind, palette: palette,
+                        level: iconColourLevel, background: nil, neutral: .labelColor)
+                }
+            }
+        }
+        return result
+    }
+
     /// Note: no `onAdd` parameter -- the "+" button lives on the owning
     /// `ChatTabBarContainerView` now, not inside this stack view, so this
     /// class has no add-button concern at all (see that type's doc comment).
@@ -642,7 +673,8 @@ final class ChatTabBarView: NSStackView {
                tabNameLookup: ((Int) async -> ChatTabNameLookup?)? = nil,
                tabNameIdentity: ((Int) -> [Data]?)? = nil,
                nameCopyFeedback: ((String) -> Void)? = nil,
-               colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard) {
+               colourLevel: ChatColourLevel = .calm, statusStyle: StatusPaletteStyle = .standard,
+               providerSeeds: ProviderSeedContext = .production) {
         onSelectCallback = onSelect
         onCloseCallback = onClose
         closableCheck = closable
@@ -678,9 +710,10 @@ final class ChatTabBarView: NSStackView {
         glassTrack.update(accent: accent, dark: dark)
         let badgeLevelChanged = iconColourLevel != colourLevel
         iconColourLevel = colourLevel
+        self.providerSeeds = providerSeeds
         // While a style change waits for mouseUp, solve against the style
         // of the still-mounted chips, not the requested replacement style.
-        let resolvedIconColours = AgentIconColours.resolve(level: colourLevel, style: self.style, dark: dark, accent: accent)
+        let resolvedIconColours = AgentIconColours.resolve(level: colourLevel, style: self.style, dark: dark, accent: accent, providerSeeds: providerSeeds)
         let iconColoursChanged = iconColours !== resolvedIconColours
         iconColours = resolvedIconColours
         let resolvedStatusColours = NativeIconStatusColours.resolve(style: statusStyle, theme: ThemeStore.current, dark: dark)
@@ -758,7 +791,7 @@ final class ChatTabBarView: NSStackView {
         glassTrack.isHidden = style != .glass
         if style == .glass { glassTrack.update(accent: accent, dark: dark) }
         hairline.isHidden = style != .underline
-        iconColours = AgentIconColours.resolve(level: iconColourLevel, style: style, dark: dark, accent: accent)
+        iconColours = AgentIconColours.resolve(level: iconColourLevel, style: style, dark: dark, accent: accent, providerSeeds: providerSeeds)
         for item in items {
             let chip = ChatTabChipView(item: item, selected: item.id == selectedID,
                                         closable: closableCheck(item), paneKey: paneKey,
@@ -1058,6 +1091,30 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         return iconColours?.ink(for: AgentIconKind.resolve(item.agent), selected: selected) ?? .secondaryLabelColor
     }
 
+    private func applyIdentityPaint(selected: Bool) {
+        guard item.filePath == nil else {
+            identityImageView.contentTintColor = .secondaryLabelColor
+            return
+        }
+        if let roleID = item.roleID {
+            identityImageView.image = OperatorNoteAvatar.dynamicImage(
+                for: OperatorNoteSender(provider: item.agent, roleID: roleID), px: 20,
+                level: badgeColourLevel, providerSeeds: iconColours?.providerSeeds ?? .production)
+            identityImageView.contentTintColor = nil
+            return
+        }
+        let kind = AgentIconKind.resolve(item.agent)
+        if let image = iconColours?.gradientImage(for: kind, selected: selected) {
+            identityImageView.image = image
+            identityImageView.contentTintColor = nil
+        } else {
+            // Only Gemini changes its prepared/template representation.
+            // Other cached marks retain the existing selection-only tint path.
+            if kind == .gemini { identityImageView.image = AgentIconImages.image(for: item) }
+            identityImageView.contentTintColor = identityInk(selected: selected)
+        }
+    }
+
     fileprivate func applySelection(_ selected: Bool, accent: NSColor, iconColours: AgentIconColours? = nil, badgeColourLevel: ChatColourLevel? = nil, statusColours: NativeIconStatusColours? = nil) {
         if let badgeColourLevel { self.badgeColourLevel = badgeColourLevel }
         if let statusColours { self.statusColours = statusColours }
@@ -1065,7 +1122,7 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         selectedForAppearance = selected
         titleField.font = .systemFont(ofSize: 12, weight: selected ? .medium : .regular)
         titleField.textColor = selected ? .labelColor : .secondaryLabelColor
-        identityImageView.contentTintColor = identityInk(selected: selected)
+        applyIdentityPaint(selected: selected)
         let fill = ToolbarChromeChip.fill(selected: selected, style: style, accent: accent)
         let workspace = NSWorkspace.shared
         let track = ChromePalette.resolve(theme: ThemeStore.current, dark: badgeDark,
@@ -1098,13 +1155,14 @@ final class ChatTabChipView: NSView, NSDraggingSource, NSMenuDelegate {
         let isChat = item.filePath == nil
         let hidesTitle = iconsOnly && isChat
         identityImageView.image = isChat
-            ? item.roleID.map { OperatorNoteAvatar.dynamicImage(for: OperatorNoteSender(provider: item.agent, roleID: $0), px: 20) }
+            ? item.roleID.map { OperatorNoteAvatar.dynamicImage(for: OperatorNoteSender(provider: item.agent, roleID: $0), px: 20,
+                    level: badgeColourLevel, providerSeeds: iconColours?.providerSeeds ?? .production) }
                 ?? AgentIconImages.image(for: item)
             : Self.fileIdentityImage
         identityImageView.setAccessibilityElement(false)
         workingIndicatorView.setAccessibilityElement(false)
         identityImageView.imageScaling = .scaleProportionallyUpOrDown
-        identityImageView.contentTintColor = identityInk(selected: selectedForAppearance)
+        applyIdentityPaint(selected: selectedForAppearance)
         identityImageView.translatesAutoresizingMaskIntoConstraints = false
         identityImageView.setContentHuggingPriority(.required, for: .horizontal)
         addSubview(identityImageView)

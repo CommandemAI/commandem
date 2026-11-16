@@ -56,10 +56,9 @@ final class CommandemStream {
 
     private let model: CommandemModel
     private var task: Task<Void, Never>?
-    // The live `commandem stream` child, so stop() can terminate it. Held
-    // across the runOnce suspension at `await readTask.value`; @MainActor
-    // isolation serializes access (they interleave only at await points).
-    private var currentProcess: Process?
+    // Immutable per-launch ownership; stop never reads a replacement child's
+    // PID or shared liveness clock from a later attempt.
+    private var currentAttempt: StreamAttemptTransport?
     // A retained attempt witness lets finite lifecycle controls distinguish
     // cancellation/TERM requests from actual reader and requester returns.
     private(set) var attemptDiagnostics: StreamAttemptDiagnostics?
@@ -92,24 +91,8 @@ final class CommandemStream {
     // CommandemChat already uses for live tool/message events.
     private var pendingMonitorDeltas: [CommandemMonitor.Delta] = []
 
-    // Whether the CURRENT child emitted at least one stdout line. This is
-    // what "connected" means for backoff purposes: a child that spawns and
-    // dies before saying anything is a failed connect (see robustness #4),
-    // not a success that resets the reconnect delay.
-    private var receivedLineThisRun = false
-
-    // Wall-clock of the last line of ANY kind received from the child.
-    // The watchdog gates on liveness (bytes flowing), NOT on snapshot
-    // decode success: the Go stream emits `error` events (no snapshot)
-    // every tick during a source outage, and a schema-drift snapshot
-    // fails to decode - in both cases the child is alive and emitting,
-    // so keying the watchdog on decoded snapshots alone would kill a
-    // healthy child every ~staleThreshold seconds (a respawn storm in
-    // exactly the degraded conditions where stability matters most).
-    private var lastLineAt = Date()
-
     private static let rearmCooldown: Double = 600   // 10 min sustained leave re-arms
-    private static let staleThreshold: Double = 20   // 20s of silence == stalled
+    nonisolated private static let staleThreshold: Double = 20   // 20s of silence == stalled
 
     init(model: CommandemModel, diagnosticsSink: StreamAttemptDiagnostics.Sink? = nil) {
         self.model = model
@@ -129,6 +112,7 @@ final class CommandemStream {
         guard task == nil else { return }
         task = Task { [weak self] in
             await self?.runLoop()
+            self?.task = nil
         }
     }
 
@@ -136,16 +120,9 @@ final class CommandemStream {
         attemptDiagnostics?.record(.stopRequested, reason: .explicitStop)
         model.markProjectFeedUnavailable(.stopRequested)
         task?.cancel()
-        task = nil
-        // Terminate the child so its stdout EOFs: the detached reader is
-        // blocked in a synchronous availableData that Task cancellation
-        // can't interrupt, and runOnce's `await readTask.value` only
-        // resumes once that read returns. SIGTERM -> `commandem stream`
-        // exits -> pipe EOF -> reader breaks -> runOnce returns -> the
-        // cancelled runLoop exits. (terminate, not close-handle: a clean
-        // EOF avoids the availableData-on-closed-fd NSException.)
-        currentProcess?.terminate()
-        currentProcess = nil
+        // Do not publish an idle requester until the cancelled original has
+        // actually joined. A restart cannot overlap a retiring attempt.
+        currentAttempt?.requestStop()
         for t in rearmTasks.values { t.cancel() }
         rearmTasks.removeAll()
     }
@@ -228,15 +205,36 @@ final class CommandemStream {
         // drain/join behavior; raw stderr is never presented or persisted.
         let errPipe = Pipe()
         process.standardError = errPipe
+        func closeOriginalPipeHandles() {
+            for handle in [outPipe.fileHandleForReading, outPipe.fileHandleForWriting,
+                           errPipe.fileHandleForReading, errPipe.fileHandleForWriting] { try? handle.close() }
+        }
+        let attempt: StreamAttemptTransport
+        do {
+            attempt = try StreamAttemptTransport(stdout: outPipe.fileHandleForReading,
+                stderr: errPipe.fileHandleForReading, diagnostics: diagnostics)
+        } catch {
+            closeOriginalPipeHandles()
+            diagnostics.record(.spawnFailed, reason: .launchFailed, code: Int32(clamping: (error as NSError).code))
+            model.markProjectFeedUnavailable(.spawnFailed)
+            model.lastError = "commandem stream readers could not start; retrying"
+            model.streamConnected = false
+            return false
+        }
         process.terminationHandler = { ended in
+            ended.terminationHandler = nil
             diagnostics.record(.processExited,
                 reason: ended.terminationReason == .uncaughtSignal ? .signalled : .exited,
                 code: ended.terminationStatus)
+            attempt.observeExit()
         }
 
         do {
             try process.run()
         } catch {
+            process.terminationHandler = nil
+            attempt.closeUnstarted()
+            closeOriginalPipeHandles()
             diagnostics.record(.spawnFailed, reason: .launchFailed,
                                code: Int32(clamping: (error as NSError).code))
             model.markProjectFeedUnavailable(.spawnFailed)
@@ -244,7 +242,12 @@ final class CommandemStream {
             model.streamConnected = false
             return false
         }
-        currentProcess = process
+        try? outPipe.fileHandleForReading.close()
+        try? errPipe.fileHandleForReading.close()
+        try? outPipe.fileHandleForWriting.close()
+        try? errPipe.fileHandleForWriting.close()
+        attempt.bind(pid: process.processIdentifier)
+        currentAttempt = attempt
         diagnostics.record(.spawned, processID: process.processIdentifier)
         model.streamConnected = true
         model.lastError = nil
@@ -259,120 +262,111 @@ final class CommandemStream {
         notifiedPlans.removeAll()
         for t in rearmTasks.values { t.cancel() }
         rearmTasks.removeAll()
-        lastLineAt = Date()
-        receivedLineThisRun = false
-
-        // Bounded stderr drain (off-main). The retained 4KB tail never enters
-        // UI/diagnostics; counts and actual EOF/task return are separate facts.
-        let errTask = Task.detached { () -> String in
-            defer { diagnostics.record(.stderrReaderReturned) }
-            let h = errPipe.fileHandleForReading
-            var tail = Data()
-            while true {
-                let chunk = h.availableData
-                if chunk.isEmpty { diagnostics.record(.stderrEOF); break }
-                diagnostics.stderrChunk(chunk.count)
-                tail.append(chunk)
-                if tail.count > 4096 {
-                    tail.removeFirst(tail.count - 4096)
+        // Keep existing ordered one-line-at-a-time delivery, without an
+        // unbounded queue. Byte receipt is stamped off main. A line blocked
+        // on our MainActor is explicit backpressure, not child silence.
+        let readTask = Task.detached { [weak self] in
+            var buffer = Data()
+            defer {
+                if !buffer.isEmpty { diagnostics.discardedStdout(buffer.count) }
+                if diagnostics.snapshot().discardedStdoutBytes > 0 {
+                    diagnostics.record(.stdoutBufferDiscarded,
+                        reason: attempt.readsAbandoned || attempt.isStopping ? .readerRetirement : .unterminatedLine)
                 }
+                diagnostics.record(.stdoutReaderReturned)
             }
-            // Preserve the old bounded drain return without presenting its text.
+            await attempt.drainStdout { chunk in
+                if Task.isCancelled || attempt.isStopping || attempt.readsAbandoned {
+                    diagnostics.discardedStdout(buffer.count + chunk.count)
+                    buffer.removeAll(keepingCapacity: false)
+                    return
+                }
+                buffer.append(chunk)
+                var cursor = buffer.startIndex
+                while let newline = buffer[cursor...].firstIndex(of: 0x0A) {
+                    let start = cursor
+                    let line = Data(buffer[cursor..<newline]); cursor = buffer.index(after: newline)
+                    if line.isEmpty { continue }
+                    if Task.isCancelled || attempt.isStopping || attempt.readsAbandoned {
+                        diagnostics.discardedStdout(buffer.distance(from: start, to: buffer.endIndex))
+                        buffer.removeAll(keepingCapacity: false)
+                        return
+                    }
+                    diagnostics.parsedLine()
+                    let delivered = await attempt.withLineDelivery {
+                        await MainActor.run { [weak self] () -> Bool in
+                            guard let self, self.currentAttempt === attempt,
+                                  !attempt.isStopping, !attempt.readsAbandoned else { return false }
+                            diagnostics.processedLine()
+                            self.handle(line: line, diagnostics: diagnostics)
+                            return true
+                        }
+                    }
+                    if !delivered { diagnostics.discardedStdout(line.count + 1) }
+                }
+                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
+            }
+        }
+        let errTask = Task.detached {
+            defer { diagnostics.record(.stderrReaderReturned) }
+            var tail = Data()
+            await attempt.drainStderr { chunk in
+                tail.append(chunk)
+                if tail.count > 4096 { tail.removeFirst(tail.count - 4096) }
+            }
+            // Raw stderr stays bounded in memory and is never persisted/UI.
             return CommandemExec.nativeText(tail)
         }
-
-        // Watchdog: if the child goes silent without EOF, terminate it
-        // so the read loop ends and runLoop respawns.
-        let watchdog = Task { [weak self, process] in
+        let watchdog = Task.detached { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
-                // Mission m-95821360: `Task.sleep` can return (either by
-                // completing or by throwing CancellationError, which `try?`
-                // swallows) right as the task is cancelled -- e.g. the stream
-                // reconnects or the app quits while this sleep is in flight.
-                // Without re-checking here, a cancelled watchdog still ran one
-                // more staleness check against `self`'s instance state after
-                // its owning loop believed it was gone. Re-check immediately
-                // after the sleep, before touching any state.
-                if Task.isCancelled { return }
-                guard let self else { return }
-                if Date().timeIntervalSince(self.lastLineAt) > Self.staleThreshold {
+                do { try await Task.sleep(nanoseconds: 5_000_000_000) }
+                catch { return }
+                guard !Task.isCancelled else { return }
+                let progress = diagnostics.snapshot()
+                let silence = progress.lastByteAgeMS ?? progress.elapsedMS
+                if silence > Int64(Self.staleThreshold * 1000) {
+                    if attempt.isDeliveringLine {
+                        diagnostics.record(.watchdogDeferred, reason: .mainBackpressure)
+                        continue
+                    }
                     diagnostics.record(.watchdogTermRequested, reason: .silence)
-                    self.model.markProjectFeedUnavailable(.streamSilence)
-                    self.model.lastError = "stream stalled (no output in \(Int(Self.staleThreshold))s); reconnecting"
-                    self.model.streamConnected = false
-                    process.terminate()
+                    attempt.requestStop()
+                    await MainActor.run { [weak self] in
+                        guard !Task.isCancelled, let self, self.currentAttempt === attempt else { return }
+                        self.model.markProjectFeedUnavailable(.streamSilence)
+                        self.model.lastError = "stream stalled (no output in \(Int(Self.staleThreshold))s); reconnecting"
+                        self.model.streamConnected = false
+                    }
                     return
                 }
             }
         }
         defer { watchdog.cancel() }
-
-        // Reader on a DETACHED task: byte->line accumulator off main
-        // actor (same fix as CommandemChat / CommandemLog). The watchdog
-        // above mutates model.lastError on its own main hop; the
-        // per-line state writes here go through MainActor.run.
-        let readTask = Task.detached { [weak self] in
-            defer { diagnostics.record(.stdoutReaderReturned) }
-            let h = outPipe.fileHandleForReading
-            var buffer = Data()
-            while !Task.isCancelled {
-                let chunk = h.availableData
-                if chunk.isEmpty { diagnostics.record(.stdoutEOF); break }
-                diagnostics.stdoutChunk(chunk.count)
-                buffer.append(chunk)
-                // Cursor + one compaction per chunk (NOT removeSubrange per line,
-                // which is an O(remaining) memmove per line -- quadratic; it pinned
-                // a core grinding chat-resume replays. See CommandemChat's reader.)
-                var cursor = buffer.startIndex
-                while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
-                    let lineData = Data(buffer[cursor..<nl])
-                    cursor = buffer.index(after: nl)
-                    if lineData.isEmpty { continue }
-                    diagnostics.parsedLine()
-                    await MainActor.run { [weak self] in
-                        guard let self else { return }
-                        // ANY line proves the child is alive (liveness),
-                        // even a forward-compat unknown line or an
-                        // `error` event. Decode correctness is surfaced
-                        // separately via model.lastError.
-                        self.lastLineAt = Date()
-                        self.receivedLineThisRun = true
-                        diagnostics.processedLine()
-                        self.handle(line: lineData, diagnostics: diagnostics)
-                    }
-                }
-                if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
-            }
-        }
-        await readTask.value
+        await withTaskCancellationHandler(operation: {
+            await readTask.value
+        }, onCancel: {
+            attempt.requestStop(); readTask.cancel()
+        })
         diagnostics.record(.readTaskAwaitFinished)
-        // EOF may land mid-run of monitor_delta lines with no trailing
-        // non-monitor_delta line to trigger the flush above; apply whatever
-        // is still pending rather than silently dropping it.
+        watchdog.cancel()
+        await watchdog.value
+        // EOF and cancellation both request exact-child closure. Reader
+        // return, pipe EOF, and actual child exit remain separate witnesses.
+        attempt.requestStop()
+        _ = await errTask.value
+        await attempt.waitForExit()
         flushMonitorDeltas()
-
-        process.terminate()
-        process.waitUntilExit()
-        currentProcess = nil
+        if currentAttempt === attempt { currentAttempt = nil }
         model.streamConnected = false
         let code = process.terminationStatus
         let signalExit = process.terminationReason == .uncaughtSignal
         model.markProjectFeedUnavailable(signalExit ? .signalled(code) : .exited(code))
         let detail = signalExit ? "signal \(code)" : "exit \(code)"
-        // "Connected" for backoff purposes means the child actually SPOKE.
-        // A spawn-then-instant-exit (robustness #4) returns false so the
-        // reconnect delay grows to the 30s cap instead of resetting to a
-        // 2s spawn-die loop. Exit context is retained independently of output.
-        if !receivedLineThisRun {
-            // Keep the same drain/join behavior; raw stderr is never UI copy.
-            _ = await errTask.value
-            model.lastError = "commandem stream exited without output (\(detail)); retrying"
-            return false
-        }
-        model.lastError = "commandem stream ended (\(detail)); retrying"
-        errTask.cancel()
-        return true
+        let receivedLine = diagnostics.snapshot().parsedLines > 0
+        model.lastError = receivedLine
+            ? "commandem stream ended (\(detail)); retrying"
+            : "commandem stream exited without output (\(detail)); retrying"
+        return receivedLine
     }
 
     // handledEvents is the set of stream event names the switch below

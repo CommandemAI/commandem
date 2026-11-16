@@ -268,6 +268,7 @@ struct MentionSuggestionList: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .providerColourPreference()
     }
 }
 
@@ -279,7 +280,7 @@ struct MentionSuggestionRow: View, Equatable {
         HStack(spacing: 6) {
             Group {
                 if entry.kind == .tab || !entry.agent.isEmpty {
-                    AgentIcon(agentIdentifier: entry.agent, size: 14)
+                    AgentIcon(agentIdentifier: entry.agent, size: 14, background: .windowBackgroundColor)
                 } else {
                     Image(systemName: "at").font(.system(size: 11, weight: .medium))
                 }

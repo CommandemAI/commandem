@@ -3,11 +3,11 @@ import Foundation
 import XCTest
 @testable import CommandemMenuBar
 
-// UNRUN draft. Apply only with the reviewed observation instrument, before
-// lifecycle policy treatment. Every ordinary parent owns a fresh native child.
+// Source-only ownership correction. Preserve Foundation child process groups.
+// Grade healthy, wrong-birth and byte controls before resistance cases.
 @MainActor
 final class SidebarStreamLifecycleReceivingTests: XCTestCase {
-    private enum Case: String { case healthy, wrongBirth, byteObservation, ignoreTerm, heldStdout }
+    private enum Case: String { case healthy, wrongBirth, byteObservation, ignoreTerm, heldStdout, busyHeldStdout }
     private static func invalid(_ field: String) -> NSError {
         NSError(domain: "SidebarLifecycleInstrument", code: 1,
                 userInfo: [NSLocalizedDescriptionKey: "INSTRUMENT_INVALID field=" + field])
@@ -18,14 +18,19 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         var passed = false, closed = false
         defer {
-            if passed && closed {
-                print("SIDEBAR_LIFECYCLE_PASS case=\(selected.rawValue) owned_group_match=true closed=true")
+            let peersClosed: Bool
+            do { peersClosed = try Self.closeOwnedPeers(root) }
+            catch { peersClosed = false; XCTFail("INSTRUMENT_INVALID owned_peer_cleanup=" + error.localizedDescription) }
+            if passed && closed && peersClosed {
+                print("SIDEBAR_LIFECYCLE_PASS case=\(selected.rawValue) renderer_group_match=true registered_peers_closed=true closed=true")
                 if let raw = try? Self.readData(root.appendingPathComponent("requester-state.json"), maximum: 8192),
                    let text = String(data: raw, encoding: .utf8) { print("SIDEBAR_LIFECYCLE_STATE " + text) }
                 if let raw = try? Self.readData(root.appendingPathComponent("qualification.json"), maximum: 8192),
                    let text = String(data: raw, encoding: .utf8) { print("SIDEBAR_LIFECYCLE_QUALIFICATION " + text) }
                 if let raw = try? Self.readData(root.appendingPathComponent("byte-control.json"), maximum: 8192),
                    let text = String(data: raw, encoding: .utf8) { print("SIDEBAR_LIFECYCLE_BYTES " + text) }
+                if let raw = try? Self.readData(root.appendingPathComponent("parent-cleanup.json"), maximum: 8192),
+                   let text = String(data: raw, encoding: .utf8) { print("SIDEBAR_LIFECYCLE_CLEANUP " + text) }
                 try? FileManager.default.removeItem(at: root)
             }
             else { print("SIDEBAR_LIFECYCLE_RETAINED case=\(selected.rawValue) root=\(root.path)") }
@@ -46,6 +51,7 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         switch selected {
         case .ignoreTerm: role = "ignore_term"
         case .heldStdout: role = "held_stdout"
+        case .busyHeldStdout: role = "busy_held_stdout"
         case .byteObservation: role = "byte_observation"
         case .healthy, .wrongBirth: role = "healthy_term"
         }
@@ -89,7 +95,7 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
         let actualGroup = try XCTUnwrap(lifetime["renderer_process_group"] as? NSNumber).int32Value
         guard expectedGroup > 0, actualGroup > 0 else { throw Self.invalid("actual_owned_group_receipt") }
         XCTAssertEqual(expectedGroup, actualGroup,
-                       "The actual outer cleanup must own the exact admitted peer group")
+                       "The outer cleanup owns the renderer group; peers retain their native groups")
         passed = closed && result.receipt.outcome == "child_exit" && result.watchdogStatus == 0
             && result.receipt.renderer_returncode == 0 && entry == selected.rawValue && finished == selected.rawValue
             && expectedGroup == actualGroup
@@ -99,6 +105,7 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
     func test02WrongGuardianBirthRefusesBeforeTermResistance() throws { try parent(.wrongBirth) }
     func test04WatchdogTermIgnoringPeerRequiresActualJoin() throws { try parent(.ignoreTerm) }
     func test05ExitedLeaderWithHeldStdoutRequiresActualJoin() throws { try parent(.heldStdout) }
+    func test06ExitedLeaderWithContinuouslyWritingStdoutRequiresBoundedReaderRetirement() throws { try parent(.busyHeldStdout) }
 
     func test03OffMainByteReceiptPrecedesMainActorProcessing() throws { try parent(.byteObservation) }
 
@@ -134,9 +141,93 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
               env["TMPDIR"] == path + "/tmp", env["PATH"] == "/usr/bin:/bin" else { throw invalid("foundation_environment_binding") }
         return URL(fileURLWithPath: path)
     }
+    private static func expectedPeer(_ record: [String: Any]) throws -> RelaunchProcessCensus.SignalIdentity {
+        let peer = try XCTUnwrap(record["peer_after"] as? [String: Any])
+        let pid = try XCTUnwrap(peer["pid"] as? NSNumber).int32Value
+        let uid = try XCTUnwrap(peer["uid"] as? NSNumber).uint32Value
+        let sec = try XCTUnwrap(peer["birth_sec"] as? NSNumber).int64Value
+        let usec = try XCTUnwrap(peer["birth_usec"] as? NSNumber).int64Value
+        guard pid > 1, uid == geteuid(), sec > 0, (0..<1_000_000).contains(usec) else { throw invalid("registered_identity") }
+        return .init(process: .init(pid: pid, ppid: 0, startSeconds: sec, startMicroseconds: usec, state: 1), uid: uid)
+    }
+    private static func admissions(_ root: URL) throws -> [String] {
+        let files = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        guard files.count <= 40 else { throw invalid("fixture_file_bound") }
+        return files.filter { $0.hasPrefix("group-admission.") && $0.hasSuffix(".json") }.sorted()
+    }
+    /// The actual Foundation owner independently checks kernel birth and UID
+    /// before the fake installs any TERM handler. No group is changed.
+    private static func permitOwnedPeers(_ root: URL) throws {
+        for name in try admissions(root) {
+            let record = try readObject(root.appendingPathComponent(name))
+            let expected = try expectedPeer(record)
+            let target = root.appendingPathComponent("arm-permit.\(expected.process.pid).json")
+            if FileManager.default.fileExists(atPath: target.path) { continue }
+            guard let actual = RelaunchProcessCensus.signalIdentity(expected.process.pid),
+                  expected.matches(actual, expectedUID: geteuid()) else { throw invalid("prearm_native_identity_unknown_or_mismatch") }
+            let parent = try XCTUnwrap(record["parent"] as? [String: Any])
+            let recordedParent = try XCTUnwrap(parent["pid"] as? NSNumber).int32Value
+            // Direct peer's recorded parent is this XCTest. A holder may be
+            // a child of an already independently admitted peer, never a guess.
+            let knownParent = recordedParent == ProcessInfo.processInfo.processIdentifier
+                || FileManager.default.fileExists(atPath: root.appendingPathComponent("arm-permit.\(recordedParent).json").path)
+            guard actual.process.ppid == recordedParent, knownParent else { throw invalid("prearm_native_parent_mismatch") }
+            let peer = try XCTUnwrap(record["peer_after"] as? [String: Any])
+            let permit: [String: Any] = ["peer": peer, "native_parent_checked": true]
+            try JSONSerialization.data(withJSONObject: permit, options: [.sortedKeys])
+                .write(to: target, options: [.withoutOverwriting])
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        }
+    }
+    /// Runs from the ordinary parent after its owned XCTest worker has exited,
+    /// including assertion/throw failure. Only pre-registered exact identities
+    /// can be signalled. No killpg, descendant scan or guessed PID is used.
+    private static func closeOwnedPeers(_ root: URL) throws -> Bool {
+        var facts: [[String: Any]] = []
+        var allClosed = true
+        for name in try admissions(root) {
+            let expected = try expectedPeer(readObject(root.appendingPathComponent(name)))
+            let pid = expected.process.pid
+            var signalRequested = false, failure: String?
+            if let actual = RelaunchProcessCensus.signalIdentity(pid) {
+                if actual.uid != expected.uid || !actual.process.sameProcess(as: expected.process) {
+                    failure = "identity_mismatch_no_signal"
+                } else if actual.process.live {
+                    if expected.matches(actual, expectedUID: geteuid()) {
+                        if Darwin.kill(pid, SIGKILL) == 0 { signalRequested = true }
+                        else { failure = "signal_failed_errno_\(errno)" }
+                    } else { failure = "identity_unknown_no_signal" }
+                }
+            } else if Darwin.kill(pid, 0) == 0 || errno != ESRCH { failure = "identity_unknown_no_signal" }
+            var absentOrZombie = false
+            let end = ProcessInfo.processInfo.systemUptime + 3
+            repeat {
+                if let actual = RelaunchProcessCensus.signalIdentity(pid) {
+                    if actual.uid != expected.uid || !actual.process.sameProcess(as: expected.process) {
+                        failure = "identity_changed_no_further_signal"; break
+                    }
+                    if !actual.process.live { absentOrZombie = true; break }
+                } else if Darwin.kill(pid, 0) != 0 && errno == ESRCH { absentOrZombie = true; break }
+                if failure != nil { break }
+                usleep(20_000)
+            } while ProcessInfo.processInfo.systemUptime < end
+            if !absentOrZombie || failure != nil { allClosed = false }
+            facts.append(["pid": pid, "birth_sec": expected.process.startSeconds,
+                          "birth_usec": expected.process.startMicroseconds,
+                          "signal_requested": signalRequested, "absent_or_zombie": absentOrZombie,
+                          "failure": failure ?? (absentOrZombie ? "none" : "exit_observation_deadline")])
+        }
+        let cleanup: [String: Any] = ["all_registered_peers_closed": allClosed, "peers": facts]
+        let raw = try JSONSerialization.data(withJSONObject: cleanup, options: [.sortedKeys])
+        let file = root.appendingPathComponent("parent-cleanup.json")
+        try raw.write(to: file, options: [.atomic]); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        if !allClosed { XCTFail("INSTRUMENT_INVALID registered_peer_cleanup_unresolved") }
+        return allClosed
+    }
+
     private static func events(_ root: URL) throws -> [[String: Any]] {
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
-        guard names.count <= 32 else { throw invalid("fixture_file_bound") }
+        guard names.count <= 40 else { throw invalid("fixture_file_bound") }
         var result: [[String: Any]] = []
         for name in names where name.hasPrefix("peer.") || name.hasPrefix("holder.") {
             let raw = try readData(root.appendingPathComponent(name))
@@ -225,18 +316,18 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
             XCTAssertEqual(refusal["reason"] as? String, "owned_parent_or_guardian_identity_mismatch")
             XCTAssertEqual(refusal["guardian_birth_matches"] as? Bool, false)
             XCTAssertEqual(refusal["parent_birth_matches"] as? Bool, true)
-            XCTAssertEqual(refusal["join_attempted"] as? Bool, false)
-            XCTAssertEqual(refusal["join_performed"] as? Bool, false)
+            XCTAssertEqual(refusal["group_change_attempted"] as? Bool, false)
+            XCTAssertEqual(refusal["group_change_performed"] as? Bool, false)
             XCTAssertEqual(refusal["armed"] as? Bool, false)
             XCTAssertEqual(refusal["watchdog_birth_matches"] as? Bool, true)
             XCTAssertEqual(refusal["same_owned_uid"] as? Bool, true)
             XCTAssertEqual(refusal["same_owned_session"] as? Bool, true)
             let admittedFiles = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("group-admission.") }
-            XCTAssertTrue(admittedFiles.isEmpty, "Wrong birth must refuse before joining the owned group")
+            XCTAssertTrue(admittedFiles.isEmpty, "Wrong birth must refuse before parent permit or handler arming")
             try Self.qualification(root, ["case": selected.rawValue,
                 "reason": refusal["reason"] ?? NSNull(),
-                "join_attempted": refusal["join_attempted"] ?? NSNull(),
-                "join_performed": refusal["join_performed"] ?? NSNull(),
+                "group_change_attempted": refusal["group_change_attempted"] ?? NSNull(),
+                "group_change_performed": refusal["group_change_performed"] ?? NSNull(),
                 "armed": refusal["armed"] ?? NSNull(),
                 "guardian_birth_matches": refusal["guardian_birth_matches"] ?? NSNull(),
                 "parent_birth_matches": refusal["parent_birth_matches"] ?? NSNull(),
@@ -250,6 +341,7 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
             XCTAssertTrue(returned)
         } else {
             let ready = try await Self.wait(seconds: 3) {
+                try Self.permitOwnedPeers(root)
                 let records = try Self.events(root)
                 return model.projects.map(\.name) == ["lifecycle-attention", "lifecycle-active", "lifecycle-idle"]
                     && stream.attemptDiagnostics?.snapshot().decodedSnapshots == 1
@@ -260,14 +352,14 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
             guard !admittedFiles.isEmpty else { throw Self.invalid("kernel_group_admission_missing") }
             for name in admittedFiles {
                 let admitted = try Self.readObject(root.appendingPathComponent(name))
-                XCTAssertEqual(admitted["identity_validated_before_join"] as? Bool, true)
-                XCTAssertEqual(admitted["post_join_verified"] as? Bool, true)
-                XCTAssertEqual(admitted["armed_before_join"] as? Bool, false)
+                XCTAssertEqual(admitted["identity_validated_before_arm"] as? Bool, true)
+                XCTAssertEqual(admitted["native_group_preserved"] as? Bool, true)
+                XCTAssertEqual(admitted["armed_before_admission"] as? Bool, false)
                 let peer = try XCTUnwrap(admitted["peer_after"] as? [String: Any])
-                let guardian = try XCTUnwrap(admitted["guardian"] as? [String: Any])
-                let group = try XCTUnwrap(guardian["pid"] as? NSNumber).int32Value
-                XCTAssertGreaterThan(group, 0)
-                XCTAssertEqual((peer["pgid"] as? NSNumber)?.int32Value, group)
+                let before = try XCTUnwrap(admitted["peer_before"] as? [String: Any])
+                XCTAssertEqual((peer["pgid"] as? NSNumber)?.int32Value, (before["pgid"] as? NSNumber)?.int32Value)
+                XCTAssertEqual(admitted["group_change_attempted"] as? Bool, false)
+                XCTAssertEqual(admitted["group_change_performed"] as? Bool, false)
             }
             if selected == .healthy || selected == .byteObservation {
                 XCTAssertEqual(admittedFiles.count, 1)
@@ -277,11 +369,45 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
                 XCTAssertEqual(armedEvents.count, 1)
                 let armed = try XCTUnwrap(armedEvents.first)
                 let armedAt = try XCTUnwrap(armed["monotonic_ns"] as? NSNumber).uint64Value
-                XCTAssertGreaterThan(armedAt, admittedAt, "Actual handler arming must follow the kernel group-admission receipt")
+                XCTAssertGreaterThan(armedAt, admittedAt, "Actual handler arming must follow native identity admission and parent permit")
             }
-            if selected == .heldStdout {
-                let ended = try await Self.wait(seconds: 3) { attempt.snapshot().processExited && attempt.snapshot().exitCode == 7 }
+            if selected == .heldStdout || selected == .busyHeldStdout {
+                let ended = try await Self.wait(seconds: 3) { try Self.permitOwnedPeers(root); return attempt.snapshot().processExited && attempt.snapshot().exitCode == 7 }
                 guard ended, (try Self.events(root)).contains(where: { $0["event"] as? String == "leader_exiting" && $0["holder_ready"] as? Bool == true }) else { throw Self.invalid("actual_leader_exit_and_holder") }
+            }
+            if selected == .busyHeldStdout {
+                guard (try Self.events(root)).contains(where: { $0["event"] as? String == "busy_writer_started" }) else {
+                    throw Self.invalid("actual_busy_holder_not_started")
+                }
+                let before = attempt.snapshot()
+                let bytesObserved = try await Self.wait(seconds: 1) { attempt.snapshot().stdoutBytes >= before.stdoutBytes + 16_384 }
+                guard bytesObserved else { throw Self.invalid("actual_busy_holder_bytes_not_received") }
+                // Existing API: no new production symbol can make this RED.
+                // Natural leader exit must retire even a continuously readable
+                // inherited pipe. A silent-only timeout control misses this.
+                let readersReturned = try await Self.wait(seconds: 5) {
+                    let value = attempt.snapshot()
+                    return value.stdoutReaderReturned && value.stderrReaderReturned && value.readTaskAwaitFinished
+                }
+                let progress = attempt.snapshot()
+                if readersReturned, (progress.lastByteAgeMS ?? Int64.max) >= 100 {
+                    throw Self.invalid("busy_writer_gap_or_receiver_observation_delay")
+                }
+                XCTAssertTrue(readersReturned, "BUSY_INHERITED_WRITER_NOT_RETIRED")
+                XCTAssertFalse(progress.stdoutEOF, "Reader retirement is not pipe EOF")
+                XCTAssertEqual(progress.decodedSnapshots, 1)
+                XCTAssertEqual(model.projects.map(\.name), ["lifecycle-attention", "lifecycle-active", "lifecycle-idle"])
+                try Self.qualification(root, ["case": selected.rawValue,
+                    "actual_leader_exit7": progress.processExited && progress.exitCode == 7,
+                    "actual_busy_writer_bytes_received": bytesObserved,
+                    "bytes_before": before.stdoutBytes, "bytes_after": progress.stdoutBytes,
+                    "stdout_eof": progress.stdoutEOF, "reader_tasks_returned": readersReturned])
+                stream.stop()
+                let returned = try await Self.joined(original, seconds: 5)
+                try Self.record(root, case: selected, progress: attempt.snapshot(), joined: returned)
+                XCTAssertTrue(returned, "BUSY_WRITER_REQUESTER_NOT_JOINED")
+                try Data(raw.utf8).write(to: root.appendingPathComponent("finished"), options: [.withoutOverwriting])
+                return
             }
             if selected == .byteObservation {
                 let awaiting = try await Self.wait(seconds: 2) { try Self.events(root).contains { $0["event"] as? String == "awaiting_byte_trigger" } }
@@ -306,7 +432,9 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
                 XCTAssertGreaterThan(held.stdoutBytes, before.stdoutBytes, "Actual off-main byte receipt was not observed")
                 XCTAssertGreaterThan(held.parsedLines, before.parsedLines)
                 XCTAssertEqual(held.processedLines, before.processedLines, "The controlled MainActor hold did not discriminate processing")
-                XCTAssertLessThan(held.lastByteAgeMS ?? Int64.max, 800)
+                XCTAssertLessThanOrEqual(held.lastByteAgeMS ?? Int64.max,
+                    held.elapsedMS - before.elapsedMS + 1,
+                    "byte age must fall within this same-process measured hold interval; one millisecond covers truncation")
                 let processed = try await Self.wait(seconds: 1) { attempt.snapshot().processedLines > before.processedLines }
                 XCTAssertTrue(processed, "MainActor processing must resume after the held interval")
                 let records = try Self.events(root)
@@ -319,12 +447,28 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
                 try JSONSerialization.data(withJSONObject: facts, options: [.sortedKeys]).write(to: file)
                 try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
             }
-            if selected == .ignoreTerm || selected == .heldStdout {
+            if selected == .ignoreTerm {
                 let fired = try await Self.wait(seconds: 28) { attempt.snapshot().watchdogTermRequested }
                 guard fired else { throw Self.invalid("watchdog_delivery_unconvicted") }
-                if selected == .ignoreTerm {
-                    guard (try Self.events(root)).contains(where: { $0["event"] as? String == "term_received" && $0["survives"] as? Bool == true }) else { throw Self.invalid("actual_term_delivery_missing") }
+                let delivered = try await Self.wait(seconds: 1) {
+                    try Self.events(root).contains { $0["event"] as? String == "term_received" && $0["survives"] as? Bool == true }
                 }
+                guard delivered else { throw Self.invalid("actual_term_delivery_missing") }
+            }
+            if selected == .heldStdout {
+                let retired = try await Self.wait(seconds: 5) {
+                    let value = attempt.snapshot()
+                    return value.processExited && value.stdoutReaderReturned && value.stderrReaderReturned && value.readTaskAwaitFinished
+                }
+                let value = attempt.snapshot()
+                XCTAssertTrue(retired, "EXITED_LEADER_READER_NOT_RETIRED")
+                XCTAssertEqual(value.exitCode, 7)
+                XCTAssertFalse(value.stdoutEOF, "Retirement of an inherited writer is not EOF")
+                XCTAssertFalse(value.watchdogTermRequested, "Actual leader exit should retire without waiting for the silence watchdog")
+                try Self.qualification(root, ["case": selected.rawValue,
+                    "actual_leader_exit7": value.processExited && value.exitCode == 7,
+                    "reader_tasks_returned": retired, "stdout_eof": value.stdoutEOF,
+                    "watchdog_term_requested": value.watchdogTermRequested])
             }
             stream.stop()
             let returned = try await Self.joined(original, seconds: 5)
@@ -336,25 +480,30 @@ final class SidebarStreamLifecycleReceivingTests: XCTestCase {
             if selected == .healthy || selected == .byteObservation {
                 let actualEvents = try Self.events(root)
                 guard actualEvents.contains(where: { $0["event"] as? String == "term_received" && $0["survives"] as? Bool == false }) else {
-                    throw Self.invalid("actual_Process_terminate_did_not_reach_joined_peer")
+                    throw Self.invalid("actual_TERM_delivery_missing_native_group")
                 }
                 let admission = try Self.readObject(root.appendingPathComponent(try XCTUnwrap(admittedFiles.first)))
                 try Self.qualification(root, ["case": selected.rawValue,
-                    "identity_validated_before_join": admission["identity_validated_before_join"] ?? NSNull(),
-                    "post_join_verified": admission["post_join_verified"] ?? NSNull(),
-                    "join_attempted": admission["join_attempted"] ?? NSNull(),
-                    "join_performed": admission["join_performed"] ?? NSNull(),
-                    "armed_before_join": admission["armed_before_join"] ?? NSNull(),
+                    "identity_validated_before_arm": admission["identity_validated_before_arm"] ?? NSNull(),
+                    "native_group_preserved": admission["native_group_preserved"] ?? NSNull(),
+                    "group_change_attempted": admission["group_change_attempted"] ?? NSNull(),
+                    "group_change_performed": admission["group_change_performed"] ?? NSNull(),
+                    "armed_before_admission": admission["armed_before_admission"] ?? NSNull(),
                     "actual_TERM_received": actualEvents.contains { $0["event"] as? String == "term_received" && $0["survives"] as? Bool == false },
                     "actual_exit_after_TERM": actualEvents.contains { $0["event"] as? String == "exit_after_term" },
-                    "actual_Process_exit0": progress.processExited && progress.exitCode == 0,
+                    "actual_child_exit0": progress.processExited && progress.exitCode == 0,
                     "requester_value_returned": returned])
             }
             XCTAssertTrue(returned, "REQUESTER_NOT_JOINED: TERM/cancel/disconnected is not completion")
             XCTAssertTrue(progress.processExited)
             // An inherited writer may still be open when our reader is
             // deliberately cancelled. Completion must not fabricate EOF.
-            if selected != .heldStdout { XCTAssertTrue(progress.stdoutEOF) }
+            if selected == .heldStdout { XCTAssertFalse(progress.stdoutEOF) }
+            else { XCTAssertTrue(progress.stdoutEOF) }
+            if selected == .ignoreTerm {
+                XCTAssertTrue(progress.signalled, "TERM-resistant owned direct child must actually exit by signal")
+                XCTAssertEqual(progress.exitCode, SIGKILL, "The finite KILL escalation must be observed, not just requested")
+            }
             XCTAssertTrue(progress.stderrEOF)
             XCTAssertTrue(progress.stdoutReaderReturned); XCTAssertTrue(progress.stderrReaderReturned)
             XCTAssertTrue(progress.readTaskAwaitFinished); XCTAssertTrue(progress.runOnceFinished)
@@ -490,7 +639,7 @@ def admit():
     config = read_private(root / "config.json")
     if set(config) != {"case", "xctest", "bundle", "selection"}:
         raise Invalid("configuration_keys")
-    if config["case"] not in ("healthy_term", "ignore_term", "held_stdout", "byte_observation"):
+    if config["case"] not in ("healthy_term", "ignore_term", "held_stdout", "busy_held_stdout", "byte_observation"):
         raise Invalid("configuration_case")
     if config["selection"] != "CommandemMenuBarTests.SidebarStreamLifecycleReceivingTests/testOwnedLifecycleChildEntry":
         raise Invalid("configuration_selection")
@@ -518,62 +667,47 @@ def adopt(root, expected_parent=None):
     guardian = identity(launch["guardian"]["pid"])
     watchdog = identity(launch["watchdog"]["pid"])
     expected_parent = launch["renderer"] if expected_parent is None else expected_parent
-    join_attempted = False
-    join_performed = False
 
     def refuse(reason, **facts):
         write_exclusive(root / ("ownership-refused." + str(os.getpid()) + ".json"),
                         {"reason": reason, "armed": False,
-                         "join_attempted": join_attempted, "join_performed": join_performed,
+                         "group_change_attempted": False, "group_change_performed": False,
                          "guardian_birth_matches": same_process(guardian, launch["guardian"]),
                          "parent_birth_matches": same_process(parent, expected_parent),
                          "watchdog_birth_matches": same_process(watchdog, launch["watchdog"]),
-                         "peer_group_matches": current["pgid"] == guardian["pid"],
                          "same_owned_uid": current["uid"] == parent["uid"] == guardian["uid"] == watchdog["uid"] == os.geteuid(),
                          "same_owned_session": current["sid"] == parent["sid"] == guardian["sid"] == watchdog["sid"] == launch["renderer"]["sid"],
                          "peer": current, **facts})
         raise Invalid(reason)
 
-    # Birth/parent/session/UID must be qualified BEFORE any group change.
-    # The wrong-birth opposite cannot reach setpgid or install a handler.
     if not (same_process(parent, expected_parent)
             and same_process(guardian, launch["guardian"])
             and same_process(watchdog, launch["watchdog"])
             and current["uid"] == parent["uid"] == guardian["uid"] == watchdog["uid"] == os.geteuid()
             and current["sid"] == parent["sid"] == guardian["sid"] == watchdog["sid"] == launch["renderer"]["sid"]
-            and guardian["pgid"] == guardian["pid"] == parent["pgid"]
-            and guardian["ppid"] == watchdog["pid"]):
+            and guardian["pgid"] == guardian["pid"] and guardian["ppid"] == watchdog["pid"]):
         refuse("owned_parent_or_guardian_identity_mismatch")
-    before = current
-    if current["pgid"] != guardian["pid"]:
-        # Actual Foundation launch gave this owned fake peer a singleton group.
-        # Move ONLY self, never another PID, into the retained owned guardian.
-        if current["pgid"] != current["pid"]:
-            refuse("unexpected_prejoin_peer_group")
-        join_attempted = True
-        try:
-            os.setpgid(0, guardian["pid"])
-            join_performed = True
-        except OSError as error:
-            refuse("owned_group_join_failed", join_errno=error.errno)
-    current = identity(os.getpid())
-    after_parent = identity(os.getppid())
-    after_guardian = identity(guardian["pid"])
-    after_watchdog = identity(watchdog["pid"])
-    if not (same_process(current, before) and same_process(after_parent, parent)
-            and same_process(after_guardian, guardian) and same_process(after_watchdog, watchdog)
-            and current["pgid"] == after_parent["pgid"] == after_guardian["pgid"] == guardian["pid"]
-            and current["sid"] == after_parent["sid"] == after_guardian["sid"] == after_watchdog["sid"] == before["sid"]
-            and current["uid"] == after_parent["uid"] == after_guardian["uid"] == after_watchdog["uid"] == os.geteuid()
-            and after_guardian["ppid"] == watchdog["pid"]):
-        refuse("owned_group_postjoin_verification_failed")
+    # Foundation may launch the direct peer in its own group. Preserve it:
+    # moving it would change Process.terminate semantics under measurement.
     write_exclusive(root / ("group-admission." + str(os.getpid()) + ".json"),
-                    {"identity_validated_before_join": True, "post_join_verified": True,
+                    {"identity_validated_before_arm": True, "native_group_preserved": True,
                      "monotonic_ns": time.monotonic_ns(),
-                     "join_attempted": join_attempted, "join_performed": join_performed,
-                     "armed_before_join": False, "peer_before": before, "peer_after": current,
-                     "parent": after_parent, "guardian": after_guardian, "watchdog": after_watchdog})
-    return current, after_guardian
+                     "group_change_attempted": False, "group_change_performed": False,
+                     "armed_before_admission": False, "peer_before": current, "peer_after": current,
+                     "parent": parent, "guardian": guardian, "watchdog": watchdog})
+    deadline = time.monotonic() + 2.5
+    permit_path = root / ("arm-permit." + str(os.getpid()) + ".json")
+    while not permit_path.exists() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    if not permit_path.exists():
+        refuse("native_parent_permit_deadline")
+    permit = read_private(permit_path)
+    after = identity(os.getpid())
+    if not (permit.get("native_parent_checked") is True
+            and same_process(permit["peer"], current) and same_process(after, current)
+            and after["pgid"] == current["pgid"]):
+        refuse("native_parent_permit_mismatch")
+    return current, guardian
 
 
 def arm(journal, survives_term):
@@ -592,9 +726,9 @@ def arm(journal, survives_term):
             os._exit(0)
 
     signal.signal(signal.SIGALRM, deadline)
-    signal.setitimer(signal.ITIMER_REAL, 60.0)
+    signal.setitimer(signal.ITIMER_REAL, 45.0)
     signal.signal(signal.SIGTERM, term)
-    journal.event("term_armed", survives=survives_term, safety_deadline_seconds=60)
+    journal.event("term_armed", survives=survives_term, safety_deadline_seconds=45)
 
 
 def block():
@@ -611,7 +745,7 @@ def emit_snapshot():
         raise Invalid("snapshot_short_write")
 
 
-def held_stdout(root, leader, journal):
+def held_stdout(root, leader, journal, busy=False):
     read_ack, write_ack = os.pipe()
     holder_pid = os.fork()
     if holder_pid == 0:
@@ -627,6 +761,15 @@ def held_stdout(root, leader, journal):
         if os.write(write_ack, b"R") != 1:
             raise Invalid("holder_readiness_short_write")
         os.close(write_ack)
+        if busy:
+            child_journal.event("busy_writer_started", chunk_bytes=4096, interval_ms=10, maximum_seconds=35)
+            end = time.monotonic() + 35.0
+            payload = b"x" * 4096  # Deliberately unfinished line; no extra event semantics.
+            while time.monotonic() < end:
+                if os.write(1, payload) != len(payload):
+                    raise Invalid("busy_writer_short_write")
+                time.sleep(0.01)
+            child_journal.event("busy_writer_bound_reached")
         block()
         os._exit(99)
     os.close(write_ack)
@@ -643,12 +786,12 @@ def peer(root, config):
     journal = Journal(root, "peer")
     current, guardian = adopt(root)
     journal.event("ownership_validated", identity=current, guardian=guardian)
-    if config["case"] == "held_stdout":
+    if config["case"] in ("held_stdout", "busy_held_stdout"):
         # Install only a finite self-bound; no TERM-surviving behavior here.
         arm(journal, survives_term=False)
         emit_snapshot()
         journal.event("snapshot_written", complete_lines=1)
-        held_stdout(root, current, journal)
+        held_stdout(root, current, journal, busy=config["case"] == "busy_held_stdout")
     arm(journal, survives_term=config["case"] == "ignore_term")
     emit_snapshot()
     journal.event("snapshot_written", complete_lines=1)

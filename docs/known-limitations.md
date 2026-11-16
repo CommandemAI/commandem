@@ -917,3 +917,21 @@ unverified. These checks reduce known admission gaps, not prove confinement.
   enforcement (Mission `m-19e2a7ca`). Native operations that bypass approval
   mediation are not covered. Existing chats keep their launched gate code
   until their process restarts after a CLI update.
+
+## Sidebar stream recovery
+
+- **Reader retirement does not imply EOF or hard wall-clock closure.**
+  (2026-11-16) The reader closes its own descriptor after an abandoned attempt
+  or exited leader, including an inherited writer that stays busy. EOF is
+  reported only from an actual zero-byte read; buffered output discarded at
+  retirement is counted. Actual reader, watchdog and child-exit receipts are
+  still required. A permanently hung MainActor can delay a pending line's
+  return, and signal refusal or missing exit receipt leaves ownership pending.
+- **An unfinished stream line still has no byte cap.** (2026-11-16)
+  The bounded read chunk is not a bound on the accumulated NDJSON line. A live
+  producer that never emits a newline can grow that buffer while keeping byte
+  liveness fresh. This is an inherited limit; the lifecycle treatment adds no
+  unbounded line queue and no new cap. A separate Mission must choose and test
+  a limit that still accepts the observed monitor snapshots of at least
+  318 KiB, with a named refusal and retained stale rows rather than truncated
+  JSON or fabricated project errors.
