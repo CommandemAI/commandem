@@ -21,21 +21,31 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
             let point = manager.location(forGlyphAt: glyph)
             return CGPoint(x: line.minX + point.x, y: line.minY + point.y)
         }
+        /// Ask TextKit for the actual attachment glyph's display rectangle.
+        /// Its location is not the neighbouring text glyph's baseline.
+        func attachmentFrame(at character: Int) -> CGRect {
+            let glyphs = manager.glyphRange(forCharacterRange:
+                NSRange(location: character, length: 1), actualCharacterRange: nil)
+            return manager.boundingRect(forGlyphRange: glyphs, in: container)
+        }
     }
     private func metrics(_ image: NSImage, dark: Bool) throws -> AvatarMetrics {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
         guard bitmap.pixelsWide > 0, bitmap.pixelsWide <= 256, bitmap.pixelsHigh > 0,
               bitmap.pixelsHigh <= 256, image.size == NSSize(width: 30, height: 30) else { throw Invalid.image }
+        // Honor the raster's ICC profile once. NSBitmapImageRep.colorAt
+        // incorrectly tags these sRGB bytes as Generic RGB on this SDK.
+        let pixels = try ProviderRasterReceivingPixels.decode(try XCTUnwrap(bitmap.cgImage))
         let ground: CGFloat = dark ? 0.30 : 0.80
         var bounds: CGRect?
-        for y in 0..<bitmap.pixelsHigh { for x in 0..<bitmap.pixelsWide {
-            guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.alphaComponent > 0.995 else { continue }
-            let c = TranscriptContrast.rgb(color)
+        for y in 0..<pixels.height { for x in 0..<pixels.width {
+            let c = pixels.rgba(x, y)
+            guard c.a > 0.995 else { continue }
             let distance = max(abs(c.r - ground), max(abs(c.g - ground), abs(c.b - ground)))
             guard distance > 0.15 else { continue }
-            let point = CGRect(x: CGFloat(x) * 30 / CGFloat(bitmap.pixelsWide),
-                               y: CGFloat(y) * 30 / CGFloat(bitmap.pixelsHigh),
-                               width: 30 / CGFloat(bitmap.pixelsWide), height: 30 / CGFloat(bitmap.pixelsHigh))
+            let point = CGRect(x: CGFloat(x) * 30 / CGFloat(pixels.width),
+                               y: CGFloat(y) * 30 / CGFloat(pixels.height),
+                               width: 30 / CGFloat(pixels.width), height: 30 / CGFloat(pixels.height))
             bounds = bounds.map { $0.union(point) } ?? point
         } }
         guard let bounds, !bounds.isEmpty else { throw Invalid.image }
@@ -137,6 +147,53 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
         }
     }
 
+    private func attachmentAlignmentControls(width: CGFloat, dark: Bool) throws {
+        let font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.firstLineHeadIndent = 12; paragraph.headIndent = 48
+        paragraph.tabStops = [NSTextTab(textAlignment: .left, location: 48, options: [:])]
+        func actual(_ shift: CGFloat, side: CGFloat = 30) throws -> (frame: CGRect, cap: CGFloat, legacy: CGFloat, physical: NSSize) {
+            let attachment = NoteAvatarAttachment(image: referenceAvatar(side: 18, dark: dark),
+                side: side, baseline: (font.capHeight - side) / 2 + shift)
+            let text = NSMutableAttributedString(attachment: attachment)
+            text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: 1))
+            text.append(NSAttributedString(string: "\tHEADER", attributes: [.font: font, .paragraphStyle: paragraph]))
+            let mounted = try layout(text, width: width)
+            let name = try range("HEADER", in: text)
+            let frame = mounted.attachmentFrame(at: 0)
+            let cap = mounted.origin(at: name.location).y - font.capHeight / 2
+            let legacy = mounted.origin(at: 0).y - attachment.bounds.midY
+            return (frame, cap, legacy, attachment.bounds.size)
+        }
+        let good = try actual(0), shifted = try actual(6), oversized = try actual(0, side: 36)
+        print("NOTE_ATTACHMENT_CONTROL width=\(width) dark=\(dark) good_frame=\(good.frame) good_cap=\(good.cap) shifted_frame=\(shifted.frame) shifted_cap=\(shifted.cap) legacy_good_center=\(good.legacy)")
+        print("NOTE_ATTACHMENT_SIZE_CONTROL good_physical=\(good.physical) shifted_physical=\(shifted.physical) oversized_physical=\(oversized.physical) oversized_frame=\(oversized.frame)")
+        guard good.physical == NSSize(width: 30, height: 30),
+              shifted.physical == NSSize(width: 30, height: 30),
+              oversized.physical != NSSize(width: 30, height: 30),
+              oversized.frame.width > good.frame.width + 4,
+              abs(good.frame.midY - good.cap) <= 1.5,
+              abs(shifted.frame.midY - shifted.cap) >= 4.5,
+              abs(good.legacy - good.cap) > 1.5 else {
+            XCTFail("INSTRUMENT_INVALID: actual typed attachment good/shifted controls must discriminate; glyph location cannot be treated as common baseline")
+            throw Invalid.controls
+        }
+    }
+
+    func testTypedAttachmentBaselineReceiverAcceptsCenteredAndRejectsShiftedActualLayout() throws {
+        let isolation = try ChatTabMenuTestIsolation(); defer { isolation.restore() }
+        for dark in [false, true] {
+            let appearance = try XCTUnwrap(NSAppearance(named: dark ? .darkAqua : .aqua))
+            var result: Result<Void, Error>!
+            appearance.performAsCurrentDrawingAppearance {
+                result = Result { for width: CGFloat in [260, 560] {
+                    try self.attachmentAlignmentControls(width: width, dark: dark)
+                } }
+            }
+            try result.get()
+        }
+    }
+
     func testHeaderFlowControlsDistinguishInlineAndForcedSecondRow() throws {
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12)]
         let inline = NSAttributedString(string: "NAME  KIND", attributes: attrs)
@@ -232,6 +289,7 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
             appearance.performAsCurrentDrawingAppearance {
                 result = Result {
                     try self.controls(width: width)
+                    try self.attachmentAlignmentControls(width: width, dark: dark)
                     for queued in [false, true] {
                         for provider in ["gemini", "copilot"] {
                         for handle in ["@n", "@long-layout-fixture-lane-with-a-long-name"] {
@@ -274,11 +332,16 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
                             XCTAssertGreaterThan(headerLines, 1, "long fixture actually wraps the header")
                         }
                         let nameFont = try XCTUnwrap(text.attribute(.font, at: name.location, effectiveRange: nil) as? NSFont)
-                        let avatarBaseline = layout.origin(at: avatarRange.location).y
-                        let avatarCenter = avatarBaseline - avatar.bounds.midY
+                        let avatarFrame = layout.attachmentFrame(at: avatarRange.location)
+                        let avatarCenter = avatarFrame.midY
                         let nameCenter = nameOrigin.y - nameFont.capHeight / 2
+                        // TextKit's enclosing glyph rectangle can include
+                        // line padding (32pt here). Physical attachment size
+                        // is asserted exactly above on avatar.bounds.size;
+                        // this enclosing rectangle supplies its centre only.
                         XCTAssertEqual(avatarCenter, nameCenter, accuracy: 1.5,
-                            "avatar optical centre aligns with the first header text row")
+                            "actual avatar draw rectangle centres on the first header cap row")
+                        print("NOTE_ATTACHMENT_BASELINE provider=\(provider) path=\(path) avatar_frame=\(avatarFrame) cap_center=\(nameCenter) attachment_glyph_location=\(layout.origin(at: avatarRange.location)) bounds_origin=\(avatar.bounds.origin)")
                         var positions = [nameX, layout.origin(at: body.location).x]
                         let bodyGlyphs = layout.manager.glyphRange(forCharacterRange: body, actualCharacterRange: nil)
                         var bodyLines = 0

@@ -86,7 +86,9 @@ version_of() {
 # every tag; a package uses the total commit count on the current history.
 build_number_of() {
   local n="${BUILD_NUMBER}"
-  if [ -z "${n}" ] && [ -f "${STAGED_APP}/Contents/Info.plist" ]; then
+  # Packaging creates a NEW stage, so an old stage cannot supply its number.
+  # Notarisation instead consumes the existing staged artifact verbatim.
+  if [ -z "${n}" ] && [ "${NOTARIZE}" = 1 ] && [ -f "${STAGED_APP}/Contents/Info.plist" ]; then
     n="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${STAGED_APP}/Contents/Info.plist" 2>/dev/null || true)"
   fi
   if [ -z "${n}" ]; then

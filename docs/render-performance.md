@@ -1,5 +1,12 @@
 # macOS menubar shell, render-performance doctrine and diagnostics
 
+Provider gradient glyphs are immutable cached 64-pixel bitmaps. Contrast fitting
+runs only when a cache entry is created, against the supplied solid host ground.
+The sRGB raster is decoded through its ICC profile; only opaque pixels below the
+3:1 glyph contrast floor are corrected. Passing pixels and the alpha mask stay
+unchanged. Repeated drawing performs no fitting. A material with no known solid
+ground does not acquire an invented background or a contrast guarantee.
+
 > Moved verbatim from the root CLAUDE.md (original line ranges: 673,801 2346,2666). Unedited; see STALE.md.
 
 Diagnostic env var: **POLARIS_CHAT_TIMING=1** turns on per-phase
