@@ -18,7 +18,15 @@ struct AgentPlanCard: View, Equatable {
     let project: String?
     let onReadable: ((Bool, String?) -> Void)?
     let onDiscarded: (() -> Void)?
+    /// Approval state owned by the parent; nil hides the Approve button
+    /// (read-only previews). Closures are not part of ==.
+    let approval: PlanApprovalUI?
+    let onApprove: (() -> Void)?
+    /// Hands the plan text to the project's chat composer (never auto-sent).
+    let onEdit: ((String) -> Void)?
 
+    @State private var facts: PlanReviewFacts?
+    @State private var whyExpanded = false
     @State private var plan: String? = nil
     @State private var loadFailed = false
     @State private var expanded = false
@@ -34,7 +42,13 @@ struct AgentPlanCard: View, Equatable {
     init(runID: String, task: String, commandemPath: String?,
          initialPlan: String? = nil, expanded: Bool = false, initialRevision: String? = nil,
          project: String? = nil, onReadable: ((Bool, String?) -> Void)? = nil,
-         onDiscarded: (() -> Void)? = nil) {
+         onDiscarded: (() -> Void)? = nil,
+         initialFacts: PlanReviewFacts? = nil, approval: PlanApprovalUI? = nil,
+         onApprove: (() -> Void)? = nil, onEdit: ((String) -> Void)? = nil) {
+        self.approval = approval
+        self.onApprove = onApprove
+        self.onEdit = onEdit
+        _facts = State(initialValue: initialFacts)
         self.runID = runID
         self.task = task
         self.commandemPath = commandemPath
@@ -50,12 +64,13 @@ struct AgentPlanCard: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.runID == b.runID && a.task == b.task && a.commandemPath == b.commandemPath && a.project == b.project
+            && a.approval == b.approval
     }
 
     /// Longest title shown; the full task is one click away in the tooltip.
     static let titleCap = 140
     /// Lines of plan shown while collapsed.
-    static let previewLines = 8
+    static let previewLines = 12
     /// Most plan text laid out when expanded (the Go side already caps what
     /// it stores at 64KB; this bounds what one layout pass has to measure).
     static let displayCap = 12_000
@@ -105,19 +120,48 @@ struct AgentPlanCard: View, Equatable {
         return w.run.plan ?? ""
     }
 
+    /// A decided card collapses to one line and offers no actions, so an
+    /// approved or discarded plan cannot be acted on twice.
+    var decidedLine: String? {
+        if approval?.completed == true { return "Approved. The run started; review it when it finishes." }
+        if discardOutcome == Self.discardedText { return "Discarded. Nothing executed; the request and plan are kept." }
+        return nil
+    }
+    static let discardedText = "Discarded. Nothing executed; the request and plan are kept."
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            Label(Self.title(task: task), systemImage: "checklist")
+        if let decided = decidedLine {
+            Label(decided, systemImage: "checkmark.circle")
+                .font(.callout).foregroundStyle(.secondary)
+        } else {
+            reviewBody
+        }
+    }
+
+    @ViewBuilder private var reviewBody: some View {
+        let f = facts ?? { var x = PlanReviewFacts(); x.task = task; x.project = project; return x }()
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Label("Plan ready for review", systemImage: "checklist")
                 .font(.callout.weight(.semibold))
-                .lineLimit(2)
-                .help(task)
-            planBody
-            if runID.isEmpty, project != nil, revision != nil {
-                Button("Discard plan", role: .destructive) { confirmDiscard = true }
-                    .disabled(discarding || discardOutcome == "Discarded. Nothing executed; the request and plan are kept.")
+            Text(f.headerLine)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            whyRow(f)
+            section("What it would do") { planBody }
+            section("What it costs and touches") {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(f.touchLines, id: \.self) { Text($0).font(.caption).fixedSize(horizontal: false, vertical: true) }
+                }
             }
-            if let discardOutcome {
-                Text(String(discardOutcome.prefix(500))).font(.caption).textSelection(.enabled)
+            actionRow
+            if let refusal = approval?.refusal, !refusal.isEmpty {
+                Text("Approval refused: " + String(refusal.prefix(500)))
+                    .font(.caption).foregroundStyle(StatusPalette.bad)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            if let discardOutcome, discardOutcome != Self.discardedText {
+                Text(String(discardOutcome.prefix(500))).font(.caption).foregroundStyle(StatusPalette.bad)
+                    .textSelection(.enabled)
             }
         }
         .task(id: Self.identity(runID, project, task, commandemPath)) { await load() }
@@ -126,6 +170,47 @@ struct AgentPlanCard: View, Equatable {
             Button("Discard plan", role: .destructive) { Task { await discard() } }
         } message: {
             Text("The request and plan are kept. Nothing executes.")
+        }
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            content()
+        }
+    }
+
+    @ViewBuilder private func whyRow(_ f: PlanReviewFacts) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                Text("Why").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(whyExpanded ? f.whyFull : f.why).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+            if f.whyHasMore {
+                Button(whyExpanded ? "Show less" : "Show full request") { whyExpanded.toggle() }
+                    .buttonStyle(.link).font(.caption)
+            }
+        }
+    }
+
+    @ViewBuilder private var actionRow: some View {
+        let hasPlan = validatedReadable
+        HStack(spacing: Space.sm) {
+            if let approval, let onApprove {
+                Button("Approve & Execute", action: onApprove)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!approval.canApprove || approval.busy || !hasPlan)
+            }
+            if let onEdit, let plan, hasPlan {
+                Button("Edit in chat") { onEdit(PlanReviewFacts.editDraft(task: task, plan: plan)) }
+                    .help("Opens the plan in this project's chat composer so you can revise and send it. Nothing is sent for you.")
+            }
+            if runID.isEmpty, project != nil, revision != nil {
+                Button("Discard plan", role: .destructive) { confirmDiscard = true }
+                    .disabled(discarding)
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -142,17 +227,14 @@ struct AgentPlanCard: View, Equatable {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             } else {
-                // Rendered as markdown like the expanded view (raw `#`/`##`
-                // and backticks read as noise); 8 lines is cheap to lay out.
                 MarkdownText(text: Self.preview(plan: Self.display(plan: plan)).text)
                     .linkOpenRouted()
                     .font(.callout)
-                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: Space.sm) {
                 if expanded || Self.preview(plan: plan).truncated || plan.count > Self.displayCap {
-                    Button(expanded ? "Collapse plan" : "Show full plan") { expanded.toggle() }
+                    Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
                 }
                 Button("Copy plan") {
                     NSPasteboard.general.clearContents()
@@ -190,7 +272,7 @@ struct AgentPlanCard: View, Equatable {
         guard !Task.isCancelled else { return }
         let identity = Self.identity(runID, project, task, commandemPath)
         if loadedIdentity != identity {
-            plan = nil; revision = nil; validatedReadable = false; discardOutcome = nil
+            plan = nil; facts = nil; revision = nil; validatedReadable = false; discardOutcome = nil
             loadedIdentity = identity
         }
         if plan != nil {
@@ -207,6 +289,7 @@ struct AgentPlanCard: View, Equatable {
             if r.ok, let data = r.output.data(using: .utf8),
                let preview = try? JSONDecoder().decode(StoredPreview.self, from: data) {
                 plan = preview.plan.plan
+                facts = PlanReviewFacts.decode(r.output, project: project, plan: preview.plan.plan)
                 revision = preview.plan.revision
                 validatedReadable = preview.plan.readable && AgentPhase(rawValue: preview.plan.phase) == .planned
                 onReadable?(validatedReadable, revision)
@@ -217,6 +300,7 @@ struct AgentPlanCard: View, Equatable {
             guard !Task.isCancelled, loadedIdentity == identity else { return }
             if r.ok, let p = Self.decodePlan(r.output) {
                 plan = p
+                facts = PlanReviewFacts.decode(r.output, project: project, plan: p)
                 validatedReadable = !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 onReadable?(validatedReadable, nil)
             } else { loadFailed = true }
@@ -231,7 +315,7 @@ struct AgentPlanCard: View, Equatable {
             ["approve", "--discard", "--yes", "--expect-plan", revision, project])
         if result.ok {
             validatedReadable = false; self.revision = nil
-            discardOutcome = "Discarded. Nothing executed; the request and plan are kept."
+            discardOutcome = Self.discardedText
             onReadable?(false, nil)
             onDiscarded?()
         } else {
