@@ -30,7 +30,11 @@ struct TranscriptMediaFixture {
         } catch { return nil }
         guard writeImage(to: fixture.root.appendingPathComponent("docs/dashboard.png"), width: 1280, height: 800, hue: 0.58),
               writeImage(to: fixture.root.appendingPathComponent("docs/mobile.png"), width: 600, height: 900, hue: 0.08),
-              writeImage(to: base.appendingPathComponent("transient/tool-capture.png"), width: 1024, height: 640, hue: 0.36)
+              writeImage(to: base.appendingPathComponent("transient/tool-capture.png"), width: 1024, height: 640, hue: 0.36),
+              // Near white: on the white Page look only the hairline border shows where it ends.
+              writeImage(to: fixture.root.appendingPathComponent("docs/receipt.png"), width: 900, height: 420, hue: 0.6, pale: true),
+              // Never loaded by the harness: the sheet shows the reserved box too.
+              writeImage(to: fixture.root.appendingPathComponent("docs/pending.png"), width: 1200, height: 500, hue: 0.75)
         else { fixture.remove(); return nil }
         // Two short generated clips (landscape mp4, portrait mov) and a file
         // that only claims to be a video. A machine with no encoder still
@@ -77,8 +81,12 @@ struct TranscriptMediaFixture {
                                        space: CGColorSpaceCreateDeviceRGB(),
                                        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
                                            | CGBitmapInfo.byteOrder32Little.rawValue) {
+                // The bar starts well inside the frame. The poster is the
+                // clip's first keyframe (frame 0), and with the bar at x = 0
+                // every poster on the sheet showed a dark strip on its left
+                // edge that was the fixture, not the frame.
                 draw(in: context, width: CGFloat(width), height: CGFloat(height), hue: hue,
-                     progress: CGFloat(frame) / CGFloat(max(1, total)))
+                     progress: 0.3 + 0.5 * CGFloat(frame) / CGFloat(max(1, total)))
             }
             CVPixelBufferUnlockBaseAddress(buffer, [])
             guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: fps)) else {
@@ -96,11 +104,22 @@ struct TranscriptMediaFixture {
 
     /// A drawn stand-in for a screenshot: a tinted page with a header and bars.
     @discardableResult
-    static func writeImage(to url: URL, width: Int, height: Int, hue: CGFloat) -> Bool {
+    static func writeImage(to url: URL, width: Int, height: Int, hue: CGFloat, pale: Bool = false) -> Bool {
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
-        draw(in: context, width: CGFloat(width), height: CGFloat(height), hue: hue, progress: 0.6)
+        if pale {
+            // A white page with a few faint lines of "text".
+            context.setFillColor(CGColor(gray: 0.995, alpha: 1))
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+            for row in 0..<5 {
+                context.fill(CGRect(x: CGFloat(width) * 0.08, y: CGFloat(height) * (0.78 - CGFloat(row) * 0.15),
+                                    width: CGFloat(width) * (0.7 - 0.09 * CGFloat(row)), height: CGFloat(height) * 0.05))
+            }
+        } else {
+            draw(in: context, width: CGFloat(width), height: CGFloat(height), hue: hue, progress: 0.6)
+        }
         guard let image = context.makeImage(),
               let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
         else { return false }
@@ -157,6 +176,12 @@ extension Snapshot {
 
                 ![Mobile layout](docs/mobile.png)
 
+                The receipt is a nearly white page, and the export is still loading:
+
+                ![Receipt](docs/receipt.png)
+
+                ![Export preview](docs/pending.png)
+
                 The reference design is hosted, so it is a link and is not fetched:
 
                 ![Design reference](https://example.com/design/reference.png)
@@ -208,12 +233,6 @@ extension Snapshot {
         return messages
     }
 
-    /// Files to load before a shot, so it shows pictures and not placeholders.
-    static func transcriptMediaPreloads() -> [String] {
-        ["docs/dashboard.png", "docs/mobile.png",
-         "recordings/walkthrough.mp4", "recordings/portrait.mov", "recordings/broken.mp4"]
-    }
-
     static let transcriptMediaSnapshotNames: [String] = {
         var names: [String] = []
         for slug in ["default", "page", "conversation", "console"] {
@@ -233,7 +252,13 @@ extension Snapshot {
         }
         guard let fixture = TranscriptMediaFixture.make() else { return }
         defer { fixture.remove() }
-        for path in transcriptMediaPreloads() { TranscriptMedia.loadNowForHarness(path, root: fixture.root.path) }
+        // The harness loads a missing picture inline (TranscriptMedia.picture).
+        // One file is left out on purpose, so the sheet shows a reserved box
+        // that is still waiting, not only finished pictures.
+        TranscriptMedia.harnessLeavesPending = [
+            fixture.root.appendingPathComponent("docs/pending.png").resolvingSymlinksInPath().path,
+        ]
+        defer { TranscriptMedia.harnessLeavesPending = [] }
         let messages = transcriptMediaMessages(fixture)
         let noop = ChatRowActions(
             copy: { _ in }, reply: { _ in }, editRewind: { _ in },

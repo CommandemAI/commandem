@@ -79,6 +79,22 @@ final class MediaRequestRecorder: URLProtocol {
     override func stopLoading() {}
 }
 
+/// Records every URL a decoder is handed, when installed in `TranscriptMedia.loader`.
+final class MediaLoadLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    func note(_ url: URL) { lock.lock(); urls.append(url); lock.unlock() }
+    var seen: [URL] { lock.lock(); defer { lock.unlock() }; return urls }
+
+    /// The live decoders, with every call recorded here first.
+    func recordingLoader() -> TranscriptMedia.Loader {
+        var loader = TranscriptMedia.Loader.live
+        loader.image = { url in self.note(url); return await TranscriptMedia.Loader.live.image(url) }
+        loader.video = { url in self.note(url); return await TranscriptMedia.Loader.live.video(url) }
+        return loader
+    }
+}
+
 /// Records the rects TextKit asks the view to repaint (an invalidated
 /// character range arrives here), so a repaint is observed without a screen.
 final class RepaintRecordingTextView: TranscriptTextView {
@@ -252,7 +268,8 @@ final class TranscriptMediaTests: XCTestCase {
         XCTAssertFalse(attachment.settled, "the build shows a placeholder, it does not decode")
         XCTAssertNil(TranscriptImage.cached(attachment.key), "nothing was decoded on the build")
         XCTAssertEqual(TranscriptMedia.loadsStarted, started, "the load is deferred, not run inline")
-        XCTAssertEqual(attachment.bounds.size, TranscriptMedia.reservedBox)
+        XCTAssertEqual(attachment.bounds.size, NSSize(width: 267, height: 200),
+                       "the box already has the picture's shape, from the file header (400x300 in 320x200)")
         XCTAssertNotNil(attachment.image, "the placeholder is drawn")
         let before = MediaFixture.height(doc)
         let text = doc.string
@@ -260,7 +277,7 @@ final class TranscriptMediaTests: XCTestCase {
         load(shot)
         XCTAssertTrue(attachment.settled, "the picture is installed into the SAME attachment")
         XCTAssertNotNil(TranscriptImage.cached(attachment.key))
-        XCTAssertEqual(attachment.bounds.size, TranscriptMedia.reservedBox, "installing the picture never resizes it")
+        XCTAssertEqual(attachment.bounds.size, NSSize(width: 267, height: 200), "installing the picture never resizes it")
         XCTAssertEqual(MediaFixture.height(doc), before, "placeholder and final heights are equal")
         XCTAssertEqual(doc.string, text, "no text changes when the picture arrives")
 
@@ -269,7 +286,8 @@ final class TranscriptMediaTests: XCTestCase {
         let again = MediaFixture.document("Before.\n\n![Login](docs/shot.png)\n\nAfter.\n", style: style)
         let known = try XCTUnwrap(MediaFixture.media(again).first)
         XCTAssertTrue(known.settled)
-        XCTAssertEqual(known.bounds.size, NSSize(width: 267, height: 200), "400x300 inside the 320x200 thumbnail box")
+        XCTAssertEqual(known.bounds.size, NSSize(width: 267, height: 200), "the same box on every later build")
+        XCTAssertEqual(MediaFixture.height(again), before, "a rebuild after the load moves nothing")
         XCTAssertEqual(TranscriptMedia.loadsStarted, started + 1)
     }
 
@@ -341,6 +359,17 @@ final class TranscriptMediaTests: XCTestCase {
         // Colour off: the system separator.
         XCTAssertEqual(TranscriptImage.Frame(style: MediaFixture.style(root: nil)).border, NSColor.separatorColor)
 
+        // The build never decodes: the first append reserves the box and asks
+        // for the thumbnail, which the image lane then delivers.
+        let warm = NSMutableAttributedString()
+        TranscriptImage.append([reference], to: warm, style: vivid)
+        XCTAssertEqual((MediaFixture.attachments(warm).first?.attachment as? TranscriptMedia.Attachment)?.settled, false)
+        let arrived = expectation(forNotification: TranscriptMedia.didFinishLoad, object: nil) { note in
+            ((note.object as? NSString).map { $0 as String } ?? "").hasSuffix("/tool-result.png")
+        }
+        TranscriptMedia.holdsLoadsForTesting = false
+        wait(for: [arrived], timeout: 20)
+
         let text = NSMutableAttributedString()
         TranscriptImage.append([reference], to: text, style: vivid)
         let attachment = try XCTUnwrap(MediaFixture.attachments(text).first?.attachment)
@@ -378,5 +407,29 @@ final class TranscriptMediaTests: XCTestCase {
         XCTAssertNil(seal.rejection, "an image attachment must not refuse the native body seal")
         let sealed = try XCTUnwrap(seal.sealed)
         XCTAssertTrue(ChatHistoryViewport.nativeBodyMatches(sealed, doc))
+    }
+
+    /// The audit's contact sheet showed the Markdown caption dimmer than the
+    /// tool caption in the same look. Both captions are one unit of chrome.
+    func testMarkdownAndToolCaptionsShareOneColourAndFont() throws {
+        let file = try MediaFixture.png(base.appendingPathComponent("tool-capture.png"))
+        try MediaFixture.png(root.appendingPathComponent("docs/shot.png"))
+        var tool = CommandemChat.ChatMessage(role: "tool", text: "")
+        tool.toolName = "Read"
+        tool.toolResult = "[image]"
+        tool.toolImages = [ChatImageReference(id: "t", path: file.path, mediaType: "image/png", sizeBytes: 10)]
+        let reply = CommandemChat.ChatMessage(role: "assistant", text: "Here it is.\n\n![Dashboard after the change](docs/shot.png)\n")
+        for colour in [ChatColourLevel.off, .balanced] {
+            let doc = TranscriptDoc.build([tool, reply], style: MediaFixture.style(root: root, colour: colour), newMarker: nil)
+            let text = doc.string as NSString
+            let toolCaption = text.range(of: "tool-capture.png")
+            let markdownCaption = text.range(of: "Dashboard after the change")
+            XCTAssertNotEqual(toolCaption.location, NSNotFound)
+            XCTAssertNotEqual(markdownCaption.location, NSNotFound)
+            func ink(_ range: NSRange) -> NSColor? { doc.attribute(.foregroundColor, at: range.location, effectiveRange: nil) as? NSColor }
+            func font(_ range: NSRange) -> NSFont? { doc.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont }
+            XCTAssertEqual(ink(markdownCaption), ink(toolCaption), "colour \(colour): one caption colour")
+            XCTAssertEqual(font(markdownCaption), font(toolCaption), "colour \(colour): one caption font")
+        }
     }
 }
