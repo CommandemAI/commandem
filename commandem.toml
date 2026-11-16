@@ -28405,4 +28405,12 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   status = "next"
   note = "Trigger: 2026-11-16 from about 16:40 UTC every coordinator note to the Codex side tab recorded last stage bytes_written and 'not confirmed', and the tab kept asking for rulings already sent; earlier the same day mid-turn notes were acknowledged. The lane showed one continuous turn since the 09:32 relaunch. Mechanism not convicted (candidates: steer accepted only between tool calls, a full proxy queue, a lost acknowledgement). Worked around with a digest file the owner pointed the tab at. Wanted: an instrument that says where a note is (queued for next turn, delivered, dropped) and a replay for unconfirmed notes; no guess shipped as a fix."
   issue = 0
+
+[[mission]]
+  id = "m-216b620f"
+  title = "Replace unlicensed CodeEditLanguages with Neon and SwiftTreeSitter"
+  status = "now"
+  note = "Trigger: 2026-11-16 clean-up scan found CodeEditLanguages (pinned 0.1.20) has no licence; verified upstream the same day (GitHub API license null, no LICENSE file, last push June 2025). The packaged app ships its grammar bundle, so it gates the public download, not only opening the source. CodeEditSymbols stub is also unlicensed with unknown provenance. Owner decision 2026-11-16: move to Neon and SwiftTreeSitter properly. Design and a proving spike are under way on agent/claude-2-neon-editor (licences fetched from upstream, dependency surface measured, language census, staged plan with a Thursday 2026-11-19 fallback of the unlicensed package fully removed). Nothing built for main yet."
+  campaign = "Solid, installable builds for the public release"
+  issue = 0
 # <<< commandem roadmap <<<
