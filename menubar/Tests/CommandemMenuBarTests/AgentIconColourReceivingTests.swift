@@ -130,9 +130,7 @@ final class AgentIconColourReceivingTests: XCTestCase {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
         guard bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0,
               bitmap.pixelsWide <= 128, bitmap.pixelsHigh <= 128 else { throw Invalid.glyph }
-        return (0..<bitmap.pixelsHigh).flatMap { y in
-            (0..<bitmap.pixelsWide).compactMap { x in bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) }
-        }.filter { $0.alphaComponent > 0.995 }
+        return try ProviderRasterReceivingPixels.colors(bitmap, alpha: 0.995)
     }
     private func hue(_ color: NSColor) -> CGFloat? {
         let c = TranscriptContrast.rgb(color), top = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b))

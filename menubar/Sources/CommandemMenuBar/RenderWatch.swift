@@ -1737,16 +1737,10 @@ enum RenderWatch {
         return "\(names) can read this app's UI and may be adding to it."
     }
 
-    /// Where the Go CLI lives. The app already execs it everywhere else; this
-    /// mirrors that resolution without pulling in the model layer (the sampler
-    /// is a static and must not touch main-actor state).
+    /// Use the same bundled-first lookup as the stream and launch path. The
+    /// canonical resolver does not read model or main-actor state.
     private static func commandemBinaryPath() -> String? {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        for c in ["\(home)/go/bin/commandem", "/usr/local/bin/commandem", "/opt/homebrew/bin/commandem"]
-        where FileManager.default.isExecutableFile(atPath: c) {
-            return c
-        }
-        return nil
+        CommandemExec.commandemBinaryPath()
     }
 
     /// Threshold above which a post-remount main-thread gap is persisted.

@@ -29,7 +29,7 @@ ENTITLEMENTS = '<?xml version="1.0"?><plist version="1.0"><dict/></plist>\n'
 
 
 class PackageAppTests(unittest.TestCase):
-    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64"):
+    def run_script(self, *args, identity=IDENT_OK, env_extra=None, no_sparkle_env=False, script=None, app_archs="arm64", staged_build=None, inferred_build=None):
         with tempfile.TemporaryDirectory(prefix="cm-package-") as folder:
             tmp = Path(folder)
             app = tmp / "Commandem.app"
@@ -54,11 +54,30 @@ class PackageAppTests(unittest.TestCase):
             if not no_sparkle_env:
                 env.update(SPARKLE_ENV)
             env.update(env_extra or {})
+            if staged_build is not None:
+                staged = tmp / "out/stage/Commandem.app"
+                (staged / "Contents/MacOS").mkdir(parents=True)
+                staged_plist = PLIST.replace("</dict>", f"<key>CFBundleVersion</key><string>{staged_build}</string></dict>")
+                (staged / "Contents/Info.plist").write_text(staged_plist)
+                (staged / "Contents/MacOS/Commandem").write_text(app_archs)
+            if inferred_build is not None:
+                fakebin = tmp / "bin"
+                fakebin.mkdir()
+                fakegit = fakebin / "git"
+                fakegit.write_text('#!/bin/sh\ncase "$*" in\n*rev-parse*) echo false ;;\n*rev-list*) echo ' + str(inferred_build) + ' ;;\n*describe*) echo fixture ;;\n*) exit 97 ;;\nesac\n')
+                fakegit.chmod(0o755)
+                env["PATH"] = str(fakebin) + ":" + env["PATH"]
+            def output_state():
+                return {str(p.relative_to(tmp / "out")): p.read_bytes()
+                        for p in (tmp / "out").rglob("*") if p.is_file()}
+            before_output = output_state()
             argv = ["/bin/bash", str(script or SCRIPT),
                     "--app", str(app), "--out", str(tmp / "out"),
                     "--entitlements", str(tmp / "e.entitlements"), *args]
             p = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=30)
-            self.assertFalse((tmp / "out").exists(), "dry run must not create output")
+            self.assertEqual(output_state(), before_output, "dry run must not create or change output")
+            if staged_build is None:
+                self.assertFalse((tmp / "out").exists(), "dry run must not create output")
             return p
 
     def commands(self, p):
@@ -189,6 +208,33 @@ class PackageAppTests(unittest.TestCase):
                     self.assertNotEqual(p.returncode, 0)
                     self.assertIn("shallow", p.stderr)
                     self.assertNotIn("codesign --force", p.stdout)
+
+    def test_default_package_number_ignores_a_prior_staged_release(self):
+        p = self.run_script("--dry-run", staged_build=4241, inferred_build=4243,
+                            env_extra={"COMMANDEM_BUILD_NUMBER": ""})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("version 9.8.7 build 4243;", p.stdout)
+        self.assertIn("Commandem-9.8.7-b4243-macos-arm64.zip", p.stdout)
+        self.assertNotIn("Commandem-9.8.7-b4241-macos-arm64.zip", p.stdout)
+
+    def test_explicit_package_number_wins_over_both_staged_and_inferred(self):
+        p = self.run_script("--dry-run", "--build-number", "5252",
+                            staged_build=4241, inferred_build=4243,
+                            env_extra={"COMMANDEM_BUILD_NUMBER": ""})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("version 9.8.7 build 5252;", p.stdout)
+        self.assertIn("Commandem-9.8.7-b5252-macos-arm64.zip", p.stdout)
+
+    def test_notarize_uses_the_existing_staged_number_without_reinferring(self):
+        p = self.run_script("--notarize", "--dry-run", "--version", "9.8.7",
+                            staged_build=4241, inferred_build=4243,
+                            env_extra={"COMMANDEM_BUILD_NUMBER": "",
+                                       "COMMANDEM_NOTARIZE_APPROVED": "1",
+                                       "COMMANDEM_NOTARY_PROFILE": "fixture"})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("Commandem-9.8.7-b4241-macos-arm64.zip", p.stdout)
+        self.assertNotIn("Commandem-9.8.7-b4243-macos-arm64.zip", p.stdout)
+        self.assertIn("+ xcrun notarytool submit", p.stdout)
 
     def test_missing_embedded_sparkle_framework_refused(self):
         with tempfile.TemporaryDirectory(prefix="cm-package-nofw-") as folder:

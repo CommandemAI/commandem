@@ -2,6 +2,32 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class CommandemExecTests: XCTestCase {
+    func testEveryProductionCLIResolverDelegatesToCanonicalBundledFirstLookup() throws {
+        let menubar = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let sourceRoot = menubar.appendingPathComponent("Sources/CommandemMenuBar", isDirectory: true)
+        let resolvers = [
+            ("RenderWatch.swift", "private static func commandemBinaryPath() -> String? {"),
+            ("ChatTransportAdoption.swift", "static func resolveCommandemPathForLaunch() -> String? {"),
+            ("CommandemStream.swift", "private func findCommandem() -> URL? {")
+        ]
+        for (file, signature) in resolvers {
+            let source = try String(contentsOf: sourceRoot.appendingPathComponent(file), encoding: .utf8)
+            guard let start = source.range(of: signature),
+                  let end = source.range(of: "\n    }", range: start.upperBound..<source.endIndex) else {
+                XCTFail("RESOLVER_INVENTORY_INVALID missing resolver body in \(file)")
+                continue
+            }
+            let body = String(source[start.upperBound..<end.lowerBound])
+            XCTAssertTrue(body.contains("CommandemExec.commandemBinaryPath()"),
+                          "\(file) must use the canonical bundled-first resolver")
+            for copiedFallback in ["go/bin", "homebrew/bin", "isExecutableFile"] {
+                XCTAssertFalse(body.contains(copiedFallback),
+                               "\(file) keeps a private external-only CLI resolver")
+            }
+        }
+    }
+
     private struct OwnedCLIPaths {
         let root, bundle, helper, developer, resourcesCopy: URL
         var home: String { root.appendingPathComponent("home").path }

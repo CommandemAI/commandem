@@ -207,6 +207,7 @@ import XCTest
         let project = "usage-banner-" + UUID().uuidString
         AgentAccountPrefs.set("spare", agent: "codex", for: project)
         let driver = Driver()
+        driver.chat.registryAgent = "codex"
         driver.chat.setLastStartArgsForTesting(project: project, agent: "codex", account: "spare")
         let deliveredError = errorMessage ?? raw
         driver.chat.busy = midTurn

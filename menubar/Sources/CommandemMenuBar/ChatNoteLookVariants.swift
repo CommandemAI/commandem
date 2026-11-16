@@ -330,7 +330,10 @@ extension TranscriptDoc {
         let parsed = OperatorNoteKind.classify(card.message)
         let kind = parsed.kind
         let pending = m.queued
-        let hue: TranscriptPalette.Token = sender.isOwner ? .you : pal.agent(named: sender.provider ?? "")
+        // Off keeps provider notes on the same normal-ink/card route as an
+        // untinted sender. Owner identity and semantic status chips stay separate.
+        let hue: TranscriptPalette.Token = sender.isOwner ? .you
+            : (style.colour == .off ? .agentOther : pal.agent(named: sender.provider ?? ""))
         let agentLabel: String? = sender.provider.map { provider in
             let kind = AgentIconKind.resolve(provider)
             return kind == .copilot ? kind.displayName : ChatAgentPrefs.label(provider)

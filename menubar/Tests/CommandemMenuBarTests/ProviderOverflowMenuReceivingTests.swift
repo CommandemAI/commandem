@@ -24,9 +24,7 @@ final class ProviderOverflowMenuReceivingTests: XCTestCase {
         context.cgContext.clear(NSRect(x: 0, y: 0, width: 64, height: 64))
         image.draw(in: NSRect(x: 0, y: 0, width: 64, height: 64))
         NSGraphicsContext.restoreGraphicsState()
-        let result = (0..<64).flatMap { y in (0..<64).compactMap { x in
-            bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
-        } }.filter { $0.alphaComponent > 0.995 }
+        let result = try ProviderRasterReceivingPixels.colors(bitmap, alpha: 0.995)
         guard result.count > 4 else { throw Invalid.raster }
         return result
     }
