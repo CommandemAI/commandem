@@ -65,7 +65,7 @@ enum TranscriptMedia {
     // MARK: Resolution and confinement
 
     private static let lock = NSLock()
-    private static var resolved: [String: (source: Source, at: TimeInterval)] = [:]
+    private static let resolved = BoundedLRU<String, (source: Source, at: TimeInterval)>(limit: 2048)
     private static var refreshing: Set<String> = []
     /// After this long a remembered resolution is checked again, in the
     /// background. Variable for tests.
@@ -100,9 +100,50 @@ enum TranscriptMedia {
     /// References whose first check is still running. Test instrument.
     static var pendingResolutionCount: Int { lock.lock(); defer { lock.unlock() }; return refreshing.count }
 
+    nonisolated(unsafe) private static var epochScheduled = false
+    /// How long answers are gathered into one epoch change.
+    static let epochCoalesceWindow: TimeInterval = 0.05
+
+    /// Answers that arrive within one window make ONE epoch change, so a chat
+    /// with many pictures rebuilds once, not once per picture.
     private static func bumpEpoch() {
-        lock.lock(); epochValue += 1; let v = epochValue; lock.unlock()
-        DispatchQueue.main.async { Epoch.shared.value = v }
+        lock.lock()
+        if epochScheduled { lock.unlock(); return }
+        epochScheduled = true
+        lock.unlock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + epochCoalesceWindow) {
+            lock.lock(); epochValue += 1; epochScheduled = false; let v = epochValue; lock.unlock()
+            Epoch.shared.value = v
+        }
+    }
+
+    /// A small least-recently-used map, used under TranscriptMedia's lock.
+    /// Remembers what a file's size and box were, so a rebuild or a reopened
+    /// chat reserves the true box at once. Over its limit it drops the
+    /// least recently used tenth, never everything.
+    final class BoundedLRU<Key: Hashable, Value>: @unchecked Sendable {
+        private var items: [Key: (value: Value, tick: UInt64)] = [:]
+        private var clock: UInt64 = 0
+        let limit: Int
+        init(limit: Int) { self.limit = limit }
+        var count: Int { items.count }
+        subscript(key: Key) -> Value? {
+            get {
+                guard var hit = items[key] else { return nil }
+                clock += 1; hit.tick = clock; items[key] = hit
+                return hit.value
+            }
+            set {
+                guard let newValue else { items.removeValue(forKey: key); return }
+                clock += 1
+                items[key] = (newValue, clock)
+                if items.count > limit {
+                    let drop = items.sorted { $0.value.tick < $1.value.tick }.prefix(max(1, limit / 10)).map(\.key)
+                    for k in drop { items.removeValue(forKey: k) }
+                }
+            }
+        }
+        func removeAll() { items.removeAll() }
     }
 
     /// The part of a reference decided from its text alone: no file system.
@@ -176,7 +217,6 @@ enum TranscriptMedia {
         lock.unlock()
         let source = resolveUncached(src, root: root)
         lock.lock()
-        if resolved.count > 512 { resolved.removeAll() }
         resolved[memoKey] = (source, ProcessInfo.processInfo.systemUptime)
         lock.unlock()
         return source
@@ -315,7 +355,7 @@ enum TranscriptMedia {
         }
     }
 
-    private static var boxes: [TranscriptImage.Key: NSSize] = [:]
+    private static let boxes = BoundedLRU<TranscriptImage.Key, NSSize>(limit: 4096)
 
     /// The box first reserved for a file is the box it keeps, so a later
     /// build never moves the text below it. An image's first box already has
@@ -328,7 +368,6 @@ enum TranscriptMedia {
         defer { lock.unlock() }
         if let kept = boxes[key] { return kept }
         let made = box(for: size)
-        if boxes.count > 2048 { boxes.removeAll() }
         boxes[key] = made
         return made
     }
@@ -776,7 +815,19 @@ enum TranscriptMedia {
     /// block whose source can be a local file, or a link alone on its line
     /// whose target has a video extension.
     static func mayHoldMedia(_ text: String, style: TranscriptDoc.Style) -> Bool {
-        guard let root = style.mediaRoot else { return false }
+        mayHoldMedia(text, root: style.mediaRoot)
+    }
+
+    /// Does the epoch matter to this set of messages? Only a chat that holds a
+    /// media reference depends on it; the epoch is global, so without this a
+    /// picture answered in one chat would rebuild every other chat.
+    static func epochMatters(_ messages: [CommandemChat.ChatMessage], root: String?) -> Bool {
+        guard let root, !root.isEmpty else { return false }
+        return messages.contains { mayHoldMedia($0.text, root: root) }
+    }
+
+    static func mayHoldMedia(_ text: String, root: String?) -> Bool {
+        guard let root else { return false }
         // Cheap screen first: most messages have neither marker.
         guard text.contains("![") || mayHoldVideoLink(text) else { return false }
         for block in MarkdownText.cachedBlocks(text) {
@@ -846,7 +897,7 @@ enum TranscriptMedia {
                        look: look, size: size)
     }
 
-    private static var headerSizes: [TranscriptImage.Key: NSSize] = [:]
+    private static let headerSizes = BoundedLRU<TranscriptImage.Key, NSSize>(limit: 2048)
 
     /// The picture's pixel size from its header, read at most once per file.
     private static func headerSize(_ file: LocalFile) -> NSSize? {
@@ -857,7 +908,6 @@ enum TranscriptMedia {
         lock.unlock()
         guard let size = read(file.url) else { return nil }
         lock.lock()
-        if headerSizes.count > 1024 { headerSizes.removeAll() }
         headerSizes[file.key] = size
         lock.unlock()
         return size

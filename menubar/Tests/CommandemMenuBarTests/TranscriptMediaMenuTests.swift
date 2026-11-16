@@ -96,6 +96,27 @@ final class TranscriptQuickLookTests: XCTestCase {
         XCTAssertNil(source.previewPanel(nil, previewItemAt: 1))
     }
 
+    func testSpaceOnASelectedPictureIsQuickLookAndOnlyWhenConfined() throws {
+        let inside = dir.appendingPathComponent("shot.png")
+        try Data([1]).write(to: inside)
+        let secret = outside.appendingPathComponent("secret.png")
+        try Data([1]).write(to: secret)
+        var shown: [URL] = []
+        TranscriptQuickLook.present = { shown.append($0) }
+        func space(_ view: NSView, _ window: NSWindow) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+                isARepeat: false, keyCode: 49))
+        }
+        for file in [inside, secret] {
+            let (view, window, _) = try mountPicture(file)
+            view.linkOpenRoute = LinkOpen.Route(openFile: { _, _ in }, projectRoots: { [self.dir.path] })
+            view.setSelectedRange(NSRange(location: ("caption line\n" as NSString).length, length: 1))
+            view.keyDown(with: try space(view, window))
+        }
+        XCTAssertEqual(shown.map(\.lastPathComponent), ["shot.png"], "Space previews only the confined picture")
+    }
+
     func testMenuOffersQuickLookOnlyForAConfinedPicture() throws {
         let inside = dir.appendingPathComponent("shot.png")
         try Data([1]).write(to: inside)
