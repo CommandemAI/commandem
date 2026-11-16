@@ -263,17 +263,43 @@ final class ComposerEffortSliderTests: XCTestCase {
     }
 
     func testNativeSliderKeepsFakeCatalogModelAndProfileRestrictions() async throws {
+        let saved = ChatProviderModels.snapshotCodexForTesting()
+        ChatProviderModels.resetCodexForTesting()
+        defer { ChatProviderModels.restoreCodexForTesting(saved) }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("composer-effort-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let shim = root.appendingPathComponent("fake-commandem")
+        let argvRecord = root.appendingPathComponent("argv.tsv")
+        let responseRecord = root.appendingPathComponent("responses.jsonl")
+        let replyMode = root.appendingPathComponent("reply-mode")
+        let quotedArgv = "'" + argvRecord.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let quotedResponses = "'" + responseRecord.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let quotedMode = "'" + replyMode.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        try "normal\n".write(to: replyMode, atomically: true, encoding: .utf8)
         try """
         #!/bin/sh
-        case "$*" in
-          *-second*) printf '%s\n' '{"models":["target","other"],"efforts":{"target":["ultra"],"other":["ultra","high"]}}' ;;
-          *-defaultonly*) printf '%s\n' '{"models":["target"],"efforts":{"target":[]}}' ;;
-          *) printf '%s\n' '{"models":["target","other"],"efforts":{"target":["low"],"other":["low","high"]}}' ;;
+        [ "$#" -eq 6 ] && [ "$1" = model ] && [ "$2" = --agent ] && [ "$3" = codex ] && [ "$4" = --json ] && [ "$5" = --account ] || exit 41
+        printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "$@" >> \(quotedArgv)
+        account="$6"
+        response_agent=codex
+        response_account="$account"
+        IFS= read -r mode < \(quotedMode) || exit 42
+        case "$mode" in
+          wrong-provider) response_agent=claude ;;
+          wrong-account) response_account=owned-wrong-account ;;
+          normal) ;;
+          *) exit 43 ;;
         esac
+        case "$account" in
+          *-second) payload='"models":["target","other"],"efforts":{"target":["ultra"],"other":["ultra","high"]}' ;;
+          *-defaultonly) payload='"models":["target"],"efforts":{"target":[]}' ;;
+          *) payload='"models":["target","other"],"efforts":{"target":["low"],"other":["low","high"]}' ;;
+        esac
+        if [ "$mode" != normal ]; then payload='"models":["owned-rejected-model"],"efforts":{"target":["ultra"]}'; fi
+        response=$(printf '{"agent":"%s","account":"%s",%s}' "$response_agent" "$response_account" "$payload")
+        printf '%s\\n' "$response" >> \(quotedResponses)
+        printf '%s\\n' "$response"
         """.write(to: shim, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: shim.path)
         let token = UUID().uuidString
@@ -301,6 +327,26 @@ final class ComposerEffortSliderTests: XCTestCase {
                 }
             }
         }
+        for mode in ["wrong-provider", "wrong-account"] {
+            try (mode + "\n").write(to: replyMode, atomically: true, encoding: .utf8)
+            await ChatProviderModels.refreshCodex(commandemPath: shim.path, account: first, force: true)
+            XCTAssertEqual(ChatProviderModels.codexModels(for: first), ["target", "other"])
+            XCTAssertEqual(ChatProviderModels.efforts(for: "codex", model: "target", account: first), ["default", "low"],
+                           "a reply for another provider or account must keep the last admitted model restrictions")
+        }
+        let requests = try String(contentsOf: argvRecord, encoding: .utf8).split(separator: "\n").map {
+            $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+        }
+        XCTAssertEqual(requests, [first, second, defaultOnly, first, first].map {
+            ["model", "--agent", "codex", "--json", "--account", $0]
+        }, "the actual owned CLI must receive the selected provider and each exact account")
+        let responses = try String(contentsOf: responseRecord, encoding: .utf8).split(separator: "\n").map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+        }
+        XCTAssertEqual(responses.compactMap { $0["agent"] as? String }, ["codex", "codex", "codex", "claude", "codex"])
+        XCTAssertEqual(responses.compactMap { $0["account"] as? String }, [first, second, defaultOnly, first, "owned-wrong-account"])
+        XCTAssertEqual(responses.compactMap { $0["models"] as? [String] },
+                       [["target", "other"], ["target", "other"], ["target"], ["owned-rejected-model"], ["owned-rejected-model"]])
     }
 
     func testCustomMenuViewDoesNotExistUntilTheNativeMenuIsBuilt() throws {

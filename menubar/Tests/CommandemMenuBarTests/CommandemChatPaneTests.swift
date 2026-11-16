@@ -156,9 +156,8 @@ final class CommandemChatPaneTests: XCTestCase {
     }
 
     func testChatModelPrefsKeepPinnedFableSelectionVerbatim() {
-        // Picker choices now come from the Go catalog (ClaudeModelCatalogTests
-        // pins that the bare `fable` alias is not injected). A pref stored with
-        // the pinned full id must still round-trip and keep its label.
+        // Built-in aliases remain available before discovery. A preference
+        // stored with the pinned full id must still round-trip and keep its label.
         let p = projName()
         defer { defaults.removeObject(forKey: "commandem.chatModel.\(p)") }
         ChatModelPrefs.setModel("claude-fable-5", for: p)
@@ -166,13 +165,21 @@ final class CommandemChatPaneTests: XCTestCase {
         XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "Fable 5 (pinned)")
     }
 
-    func testChatModelPrefsLabel() {
+    @MainActor func testChatModelPrefsLabel() {
+        let catalogue = ClaudeModelCatalog.shared, saved = ClaudeModelCatalog.shared.snapshotForTesting()
+        catalogue.resetForTesting(directory: nil)
+        defer { catalogue.restoreForTesting(saved) }
         // The picker shows a friendly name; the tag (passed to claude)
-        // stays the raw value.
+        // stays the raw value. Unobserved aliases cannot claim a version.
         XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "Fable 5 (pinned)")
-        XCTAssertEqual(ChatModelPrefs.label("fable"), "Fable 5.1")
-        XCTAssertEqual(ChatModelPrefs.label("opus"), "Opus 5")  // alias shows its exact version
+        XCTAssertEqual(ChatModelPrefs.label("fable"), "Fable (latest)")
+        XCTAssertEqual(ChatModelPrefs.label("opus"), "Opus (latest)")
         // "default" (no --model flag) is shown spelled-out, never a bare "default".
+        XCTAssertEqual(ChatModelPrefs.label("default"), "Claude's default")
+        XCTAssertTrue(catalogue.accept(Data(#"{"alias_targets":{"fable":{"id":"owned-fable-current","name":"Owned Fable current"},"opus":{"id":"owned-opus-current","name":"Owned Opus current"}}}"#.utf8)))
+        XCTAssertEqual(ChatModelPrefs.label("fable"), "Owned Fable current")
+        XCTAssertEqual(ChatModelPrefs.label("opus"), "Owned Opus current")
+        XCTAssertEqual(ChatModelPrefs.label("claude-fable-5"), "Fable 5 (pinned)")
         XCTAssertEqual(ChatModelPrefs.label("default"), "Claude's default")
     }
 

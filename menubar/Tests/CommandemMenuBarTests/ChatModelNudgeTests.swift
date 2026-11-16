@@ -175,16 +175,29 @@ final class ChatModelNudgeTests: XCTestCase {
 
     // MARK: - Suggestion presentation
 
-    func testSuggestionMessageAndButtonForBothAxes() {
+    @MainActor func testSuggestionMessageAndButtonForBothAxes() {
+        let catalogue = ClaudeModelCatalog.shared, saved = ClaudeModelCatalog.shared.snapshotForTesting()
+        catalogue.resetForTesting(directory: nil)
+        defer { catalogue.restoreForTesting(saved) }
         let s = ChatModelNudge.Suggestion(model: "haiku", effort: "low", tier: "trivial")
-        XCTAssertEqual(s.message, "This looks trivial — Haiku 4.5 at low effort would be faster")
-        XCTAssertEqual(s.buttonTitle, "Use Haiku 4.5 · low")
+        // With no observed target, the owner-approved alias contract says latest.
+        XCTAssertEqual(s.message, "This looks trivial — Haiku (Latest) at low effort would be faster")
+        XCTAssertEqual(s.buttonTitle, "Use Haiku (Latest) · low")
+        XCTAssertTrue(catalogue.accept(Data(#"{"alias_targets":{"haiku":{"id":"owned-haiku-current","name":"Owned Haiku"}}}"#.utf8)))
+        XCTAssertEqual(s.message, "This looks trivial — Owned Haiku at low effort would be faster")
+        XCTAssertEqual(s.buttonTitle, "Use Owned Haiku · low")
     }
 
-    func testSuggestionMessageAndButtonForModelOnly() {
+    @MainActor func testSuggestionMessageAndButtonForModelOnly() {
+        let catalogue = ClaudeModelCatalog.shared, saved = ClaudeModelCatalog.shared.snapshotForTesting()
+        catalogue.resetForTesting(directory: nil)
+        defer { catalogue.restoreForTesting(saved) }
         let s = ChatModelNudge.Suggestion(model: "sonnet", effort: nil, tier: "moderate")
-        XCTAssertEqual(s.message, "This looks routine — Sonnet 5 would be faster")
-        XCTAssertEqual(s.buttonTitle, "Use Sonnet 5")
+        XCTAssertEqual(s.message, "This looks routine — Sonnet (Latest) would be faster")
+        XCTAssertEqual(s.buttonTitle, "Use Sonnet (Latest)")
+        XCTAssertTrue(catalogue.accept(Data(#"{"alias_targets":{"sonnet":{"id":"owned-sonnet-current","name":"Owned Sonnet"}}}"#.utf8)))
+        XCTAssertEqual(s.message, "This looks routine — Owned Sonnet would be faster")
+        XCTAssertEqual(s.buttonTitle, "Use Owned Sonnet")
     }
 
     func testSuggestionMessageAndButtonForEffortOnly() {
