@@ -292,6 +292,7 @@ final class ChatHeaderUsageHoverTests: XCTestCase {
         chat.connected = true
         chat.promptTokens = 999
         chat.outputTokens = 42
+        chat.tokenUsageReported = true  // counts are only shown when the engine reported them
         chat.contextWindow = 200_000
         let mounted = mount(ChatHeaderTelemetry(chat: chat, compact: true, agent: "gemini"))
         defer { mounted.close() }

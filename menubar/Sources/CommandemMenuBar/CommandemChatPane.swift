@@ -1086,7 +1086,8 @@ struct ChatPaneView: View {
                                 tokensReported: chat.tokenUsageReported,
                                 account: agentAccount, model: model)
         } else {
-            Text("\(ChatAgentPrefs.label(chatAgent)): \(chat.promptTokens) in · \(chat.outputTokens) out")
+            Text(ChatHeaderTelemetry.otherAgentTokenLine(agent: chatAgent, input: chat.promptTokens,
+                                                         output: chat.outputTokens, reported: chat.tokenUsageReported))
                 .font(.caption2).foregroundStyle(.secondary)
                 .help("Tokens reported for the latest turn. Subscription quota is not available from this chat connection.")
         }
