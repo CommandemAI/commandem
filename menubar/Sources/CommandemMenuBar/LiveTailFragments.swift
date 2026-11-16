@@ -27,6 +27,8 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     @Environment(\.transcriptLook) private var look
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.transcriptRowActions) private var rowActions
+    /// The chat's project directory: local Markdown media renders only from inside it (TranscriptMedia).
+    @Environment(\.transcriptMediaRoot) private var mediaRoot
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
     /// A landed file index re-keys the notes (NoteFileRefs.Epoch).
@@ -63,6 +65,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         .chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName)
             .inProject(rowActions?.projectRoot)
+            .withMediaRoot(mediaRoot)
     }
 
     @MainActor
