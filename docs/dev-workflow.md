@@ -165,6 +165,123 @@ builds a Universal binary explicitly, independent of the Go toolchain host
 architecture. Do not use an unqualified Intel-host build for distributed helpers.
 
 
+## Packaging a release
+
+A packaged app is a different artifact from a local build. `menubar/build.sh`
+output has no `commandem` inside it (the app looks in `~/go/bin`,
+`/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`), is signed without
+the hardened runtime, and uses `--timestamp=none`. None of that changes for
+local builds. Packaging runs on a finished app and never edits it.
+
+Steps (owner machine, primary checkout, main HEAD):
+
+1. `./menubar/build.sh release` builds `menubar/.build/Commandem.app`
+   (heavy: run it under `commandem slot run`; it does not install).
+2. `make package` (add `PACKAGE_ARGS=--dry-run` to print every command and
+   run none). It needs `COMMANDEM_APPCAST_URL` and
+   `COMMANDEM_SPARKLE_PUBLIC_KEY` (see "Updates" below) and refuses, naming
+   the variable, if either is missing. `scripts/package-app.sh` copies the app
+   to `menubar/.build/package/stage`, builds a universal (arm64 + x86_64)
+   `commandem`, embeds it at `Contents/Helpers/commandem`, writes `SUFeedURL`,
+   `SUPublicEDKey` and `CFBundleVersion` into the staged Info.plist, signs
+   inside-out (the CLI binary; Sparkle's XPC services, `Autoupdate` and
+   `Updater.app`; `Sparkle.framework`; then the bundle) each with
+   `--options runtime` and `--timestamp`, the bundle also with
+   `menubar/Resources/Commandem.entitlements`, runs
+   `codesign --verify --deep --strict` and `/usr/sbin/spctl -a -vv`, and writes
+   `Commandem-<version>-b<build>-macos-universal.zip` plus a `.sha256`. The
+   identity comes from `menubar/signing-identity.sh`
+   (`COMMANDEM_CODESIGN_IDENTITY` or the keychain); ad-hoc is refused. `spctl`
+   reports rejected until notarisation.
+3. `COMMANDEM_NOTARIZE_APPROVED=1 COMMANDEM_NOTARY_PROFILE=<profile> make notarize`
+   submits the zip with `notarytool`, staples the staged app, re-zips and
+   rewrites the checksum. It is the only step that contacts Apple and it
+   refuses without the approval variable. The first real notarisation needs the
+   owner's explicit approval; run it with `PACKAGE_ARGS=--dry-run` first.
+
+Entitlements are the minimum the hardened runtime needs for features that work
+today: `device.audio-input` (dictation) and `automation.apple-events`
+(Terminal automation, notification fallback). No `cs.*` exceptions: the only
+embedded framework is Sparkle, re-signed with the app's own identity so library
+validation accepts it. Sparkle needs no entitlements for a non-sandboxed app,
+and none of the sandbox ones are used.
+
+### Updates (Sparkle 2)
+
+Packaged builds check an appcast the owner hosts; developer builds never do.
+The updater exists only when Info.plist has both `SUFeedURL` and
+`SUPublicEDKey`; `menubar/build.sh` embeds the framework (the binary links it)
+but never writes those keys, so a local build has no updater, no network check
+and no "Check for Updates..." item. Automatic checks follow Sparkle's own
+consent prompt; nothing here enables them silently.
+
+Version scheme. Sparkle compares `CFBundleVersion`. `build.sh` stamps
+`CFBundleShortVersionString` from the nearest tag (the 0.1.0 in
+`menubar/Resources/Info.plist` is the fallback) and `CFBundleVersion` as
+commits since that tag, which RESETS at every tag, so a developer build number
+is not a valid Sparkle version. A package therefore overwrites `CFBundleVersion`
+with a monotonic build number: `--build-number N`, else
+`COMMANDEM_BUILD_NUMBER`, else `git rev-list --count HEAD` (trunk-based history,
+so it only grows). Non-numeric, zero or zero-padded values are refused. The
+developer stamp fields other tools read (`CommandemGitCommit` etc.) are not
+touched.
+
+Owner-only steps, in order (this tooling never does 3 to 6 for you):
+
+1. Once: `menubar/.build/artifacts/sparkle/Sparkle/bin/generate_keys`. It stores
+   the private EdDSA key in your login Keychain and prints the public key.
+   Never copy the private key anywhere. (`generate_keys -x file` exports it; do
+   not.)
+2. `export COMMANDEM_SPARKLE_PUBLIC_KEY=<printed public key>` and
+   `export COMMANDEM_APPCAST_URL=https://<your site>/<path>/appcast.xml`. The
+   appcast and the zips live under that same directory (the download URL
+   prefix defaults to the feed's directory). No default exists in the repo.
+3. `./menubar/build.sh release`, `make package`, then, with approval,
+   `COMMANDEM_NOTARIZE_APPROVED=1 COMMANDEM_NOTARY_PROFILE=<profile> make notarize`.
+4. Copy the notarised zip into `menubar/.build/appcast/` (keep earlier
+   releases there so the feed keeps its history), then
+   `make appcast APPCAST_ARGS=--dry-run` and `make appcast`.
+   `scripts/make-appcast.sh` runs Sparkle's `generate_appcast`, which signs
+   with the Keychain key; the script never reads, prints or passes the key and
+   uploads nothing.
+5. Review `menubar/.build/appcast/appcast.xml`.
+6. Upload the zip and `appcast.xml` to your site. Uploading and publishing are
+   separate, owner-approved actions outside this tooling.
+
+Double prompt. In a packaged build Sparkle's install-and-relaunch is the update
+path. `AppUpdateWatch` ignores the bundle-changed signal while Sparkle reports
+it is installing (`UpdaterController.installInProgress`), so the developer
+"Relaunch to update" banner does not announce the same change. Sparkle's
+relaunch is postponed (`shouldPostponeRelaunchForUpdate`) until the same
+admission check and chat pause as the developer "Relaunch to update" button
+(`AppUpdateWatch.relaunchForUpdate`) completes; a declined or refused guard
+leaves the relaunch postponed. Packaging also refuses a shallow clone when the
+build number would come from `git rev-list --count`.
+
+Developer builds embed `Sparkle.framework` (about 2.9 MB, 85 files, universal)
+under `Contents/Frameworks` because the binary links it dynamically; there is no
+way to skip it without a launch crash. It is re-signed by build.sh's existing
+`codesign --force --deep --timestamp=none` step.
+
+Not automated, and not yet true:
+
+- The app does not look inside its own bundle for the CLI. Until the lookup
+  change (bundled `Contents/Helpers/commandem` first, then the existing
+  locations) ships, an embedded binary is present but unused, and a clean Mac
+  shows "commandem binary not found". The specification is recorded in the
+  release package Mission.
+- The update channel is built but has not run end to end: no real key pair,
+  appcast, notarised archive or signed-helper launch has been exercised.
+  "Relaunch to update" still reacts to a replaced bundle on disk only (the
+  developer path). The Sparkle relaunch guard is tested with fakes only.
+- Version numbers: the zip name uses `CFBundleShortVersionString` from
+  `menubar/Resources/Info.plist` (currently 0.1.0) unless `--version` is given,
+  plus `-b<build>` (see Updates).
+- A hardened-runtime build has not been run through the app's features
+  (dictation, Terminal automation, nested git/agents) on a clean Mac.
+- Distribution (upload, a download page, a Gatekeeper check on a second Mac)
+  is not part of this script.
+
 ## CLI conventions
 
 The ~80-verb surface stays predictable because these rules hold; a new

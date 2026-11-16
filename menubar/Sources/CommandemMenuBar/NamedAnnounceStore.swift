@@ -206,11 +206,23 @@ enum NamedAnnounceStore {
         }
     }
 
+    // Test-visible number of full directory reads performed by pending().
+    nonisolated(unsafe) private static var pendingScanTotal = 0
+    static var pendingScanCount: Int { scanLock.lock(); defer { scanLock.unlock() }; return pendingScanTotal }
+
+    // Cheap change signal for the drain tick: one open + fstat, no directory read.
+    static func directorySignature(directory: URL = dir) -> DirectorySignature? {
+        guard let descriptor = try? openDirectory(directory) else { return nil }
+        defer { Darwin.close(descriptor) }
+        return DirectorySignature(descriptor)
+    }
+
     // Only an existing private store is observed. The app never scaffolds a
     // store just to check whether a CLI note arrived.
     static func pending(directory: URL = dir, now: Date = Date()) throws -> [NamedAnnounceRecord] {
         let descriptor = try openDirectory(directory)
         defer { Darwin.close(descriptor) }
+        scanLock.lock(); pendingScanTotal += 1; scanLock.unlock()
         let records = try readRecords(in: descriptor).filter { $0.outcome == .stored }
         let pendingCount = records.filter { now < ($0.expiryDate ?? .distantPast) }.count
         guard pendingCount <= maxPending else { throw Refusal.unsafeDirectory }
