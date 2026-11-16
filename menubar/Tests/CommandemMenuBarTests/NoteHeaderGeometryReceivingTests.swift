@@ -29,7 +29,7 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
             return manager.boundingRect(forGlyphRange: glyphs, in: container)
         }
     }
-    private func metrics(_ image: NSImage, dark: Bool) throws -> AvatarMetrics {
+    private func metrics(_ image: NSImage, dark: Bool, excludingProviderRing: Bool = false) throws -> AvatarMetrics {
         let bitmap = try XCTUnwrap(NSBitmapImageRep(data: try XCTUnwrap(image.tiffRepresentation)))
         guard bitmap.pixelsWide > 0, bitmap.pixelsWide <= 256, bitmap.pixelsHigh > 0,
               bitmap.pixelsHigh <= 256, image.size == NSSize(width: 30, height: 30) else { throw Invalid.image }
@@ -39,6 +39,15 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
         let ground: CGFloat = dark ? 0.30 : 0.80
         var bounds: CGRect?
         for y in 0..<pixels.height { for x in 0..<pixels.width {
+            // Decoration is not optical glyph ink. Gemini's 30pt ring has
+            // inner radius11.7 (15 - 1.2 - 2.1). A fixed11.2pt central
+            // circle leaves a0.5pt AA margin even at the coarsest30px raster.
+            // It preserves the18pt glyph's full horizontal/vertical extent.
+            if excludingProviderRing {
+                let dx = (CGFloat(x) + 0.5) * 30 / CGFloat(pixels.width) - 15
+                let dy = (CGFloat(y) + 0.5) * 30 / CGFloat(pixels.height) - 15
+                guard dx * dx + dy * dy <= 11.2 * 11.2 else { continue }
+            }
             let c = pixels.rgba(x, y)
             guard c.a > 0.995 else { continue }
             let distance = max(abs(c.r - ground), max(abs(c.g - ground), abs(c.b - ground)))
@@ -57,32 +66,54 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
             && abs(value.ink.midX - value.side / 2) <= 0.75
             && abs(value.ink.midY - value.side / 2) <= 0.75
     }
-    private func referenceAvatar(side: CGFloat, shift: CGFloat = 0, dark: Bool) -> NSImage {
+    private func referenceAvatar(side: CGFloat, shift: CGFloat = 0, dark: Bool, providerRing: Bool = false) -> NSImage {
         NSImage(size: NSSize(width: 30, height: 30), flipped: false) { rect in
             NSColor(white: dark ? 0.30 : 0.80, alpha: 1).setFill()
             NSBezierPath(ovalIn: rect.insetBy(dx: 1.2, dy: 1.2)).fill()
+            if providerRing {
+                // Every known geometry control carries the same real ring;
+                // the fixed aperture excludes the real centre glyph only.
+                NSGraphicsContext.saveGraphicsState()
+                let outside = NSBezierPath(rect: rect)
+                outside.appendOval(in: rect.insetBy(dx: 3.8, dy: 3.8))
+                outside.windingRule = .evenOdd
+                outside.addClip()
+                OperatorNoteAvatar.image(for: OperatorNoteSender(provider: "gemini"),
+                    px: 30, dark: dark, level: .vivid).draw(in: rect)
+                NSGraphicsContext.restoreGraphicsState()
+            }
             (dark ? NSColor.white : NSColor(white: 0.15, alpha: 1)).setFill()
             NSRect(x: (30 - side) / 2 + shift, y: (30 - side) / 2, width: side, height: side).fill()
             return true
+        }
+    }
+    private func ringedOpticalControls(dark: Bool) throws {
+        func accepts(_ side: CGFloat, shift: CGFloat = 0) -> Bool {
+            let image = referenceAvatar(side: side, shift: shift, dark: dark, providerRing: true)
+            guard let value = try? metrics(image, dark: dark, excludingProviderRing: true) else { return false }
+            return admitted(value)
+        }
+        guard accepts(18), !accepts(12), !accepts(18, shift: 3), !accepts(24), !accepts(0) else {
+            XCTFail("INSTRUMENT_INVALID: ringed18pt good,12pt small,+3pt shifted,24pt oversized and ring-only controls must discriminate")
+            throw Invalid.controls
         }
     }
     func testThirtyPointProviderAvatarHasCenteredApproximatelySixtyPercentGlyph() throws {
         let isolation = try ChatTabMenuTestIsolation()
         defer { isolation.restore() }
         for dark in [false, true] {
-            guard try admitted(metrics(referenceAvatar(side: 18, dark: dark), dark: dark)),
-                  try !admitted(metrics(referenceAvatar(side: 12, dark: dark), dark: dark)),
-                  try !admitted(metrics(referenceAvatar(side: 18, shift: 3, dark: dark), dark: dark)) else {
-                XCTFail("INSTRUMENT_INVALID: centered60%, small40% and shifted controls must discriminate")
-                throw Invalid.controls
-            }
+            try ringedOpticalControls(dark: dark)
             let appearance = try XCTUnwrap(NSAppearance(named: dark ? .darkAqua : .aqua))
             var result: Result<Void, Error>!
             appearance.performAsCurrentDrawingAppearance {
                 result = Result {
                     for provider in ["claude", "codex", "gemini", "antigravity", "copilot"] {
                         let image = OperatorNoteAvatar.image(for: OperatorNoteSender(provider: provider), px: 30, dark: dark)
-                        let actual = try self.metrics(image, dark: dark)
+                        let raw = try self.metrics(image, dark: dark)
+                        let actual = try self.metrics(image, dark: dark, excludingProviderRing: provider == "gemini")
+                        if provider == "gemini" {
+                            print("NOTE_HEADER_RING_PORT dark=\(dark) raw_ink=\(raw.ink) glyph_ink=\(actual.ink) fixed_aperture_radius=11.2")
+                        }
                         let fraction = max(actual.ink.width, actual.ink.height) / actual.side
                         print("NOTE_HEADER_AVATAR provider=\(provider) dark=\(dark) ink=\(actual.ink) fraction=\(fraction)")
                         XCTAssertTrue(self.admitted(actual), "30pt avatar must contain centered ~18pt optical glyph, not only an enlarged empty disc")
@@ -135,9 +166,7 @@ final class NoteHeaderGeometryReceivingTests: XCTestCase {
     }
     func testIndependentGeometryControlsDiscriminateAtBothWidthsAndAppearances() throws {
         for dark in [false, true] {
-            XCTAssertTrue(try admitted(metrics(referenceAvatar(side: 18, dark: dark), dark: dark)))
-            XCTAssertFalse(try admitted(metrics(referenceAvatar(side: 12, dark: dark), dark: dark)))
-            XCTAssertFalse(try admitted(metrics(referenceAvatar(side: 18, shift: 3, dark: dark), dark: dark)))
+            try ringedOpticalControls(dark: dark)
             let appearance = try XCTUnwrap(NSAppearance(named: dark ? .darkAqua : .aqua))
             var result: Result<Void, Error>!
             appearance.performAsCurrentDrawingAppearance {

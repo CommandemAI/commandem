@@ -34,7 +34,7 @@ final class AgentIconColours {
         selected = inks(selected: true)
         unselected = inks(selected: false)
         @MainActor func gradient(selected: Bool) -> NSImage? {
-            guard level != .off, level != .calm else { return nil }
+            guard level != .off else { return nil }
             let fill = ToolbarChromeChip.fill(selected: selected, style: style, accent: accent)
             let background = TranscriptContrast.blend(fill, over: ground, alpha: fill.alphaComponent)
             return ProviderGlyphPaint.image(for: .gemini, palette: palette,
@@ -121,11 +121,9 @@ enum ProviderGlyphPaint {
                       background: background.map(rgba), neutral: rgba(neutral))
         if let hit = cache[key] { return hit }
         let image: NSImage
-        if level != .calm, level != .off,
+        if level != .off,
            let stops = ProviderIdentityPalette.glyphStops(for: ProviderIdentityPalette.identity(named: kind.rawValue)),
-           let gradient = AgentIconImages.gradientImage(for: kind, stops: stops.map { seed in
-               background.map { legible(seed, on: $0, min: 3) } ?? seed
-           }, background: background) {
+           let gradient = AgentIconImages.gradientImage(for: kind, stops: background.map { ProviderIdentityPalette.fittedGradientStops(on: $0) } ?? stops, background: background) {
             image = gradient
         } else {
             let ink: NSColor

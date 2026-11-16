@@ -285,10 +285,11 @@ extension TranscriptPalette {
 extension TranscriptDoc {
     /// A tinted pill with its own text colour. `link` makes it a real button run.
     private static func pill(_ title: String, ink: NSColor, fill tint: NSColor, alpha: CGFloat, font: NSFont,
-                             para: NSParagraphStyle, link: URL? = nil) -> NSAttributedString {
+                             para: NSParagraphStyle, link: URL? = nil,
+                             providerGradient: ProviderIdentityPalette.GradientPaint? = nil) -> NSAttributedString {
         var attrs: [NSAttributedString.Key: Any] = [
             .font: font, .foregroundColor: ink, .paragraphStyle: para,
-            bandAttr: BandDecoration(kind: .pill, color: tint, alpha: alpha),
+            bandAttr: BandDecoration(kind: .pill, color: tint, alpha: alpha, providerGradient: providerGradient),
         ]
         if let link { attrs[.link] = link }
         return NSAttributedString(string: "\u{00A0}" + title + "\u{00A0}", attributes: attrs)
@@ -344,8 +345,20 @@ extension TranscriptDoc {
         let isBanner = (variant == .dispatch || shippedNote) && kind == .status && !expanded && !pending
         let asCard = variant == .card || variant == .dispatch || shippedNote
         let context: TranscriptPalette.NoteContext = asCard ? .card : (documentLook ? .pane : .soft)
-        let base = pal.noteBase(hue, context)
-        let paneBase = pal.noteBase(hue, .pane)
+        let providerGradient = sender.isOwner ? nil : ProviderIdentityPalette.decoration(sender.provider ?? "",
+            level: style.colour, background: pal.background)
+        func actualBase(_ context: TranscriptPalette.NoteContext) -> NSColor {
+            guard providerGradient != nil else { return pal.noteBase(hue, context) }
+            let alpha: CGFloat
+            switch context {
+            case .pane: alpha = 0
+            case .soft: alpha = TranscriptRowLook.softAgentAlpha
+            case .card: alpha = TranscriptRowLook.stripeAlpha
+            }
+            return ProviderIdentityPalette.contrastGround(on: pal.background, fillOpacity: alpha)
+        }
+        let base = actualBase(context)
+        let paneBase = actualBase(.pane)
 
         let small = NSFont.systemFont(ofSize: max(style.bodySize - 2, 10), weight: .semibold)
         let timeFont = NSFont.systemFont(ofSize: max(style.bodySize - 3, 9))
@@ -353,7 +366,7 @@ extension TranscriptDoc {
         let buttonFont = NSFont.systemFont(ofSize: max(style.bodySize - 3, 10), weight: .semibold)
         let inset: CGFloat = (asCard || !documentLook) ? bubbleInset : 0
         let headerContext: TranscriptPalette.NoteContext = asCard ? .card : .pane
-        let headerBase = pal.noteBase(hue, headerContext)
+        let headerBase = actualBase(headerContext)
         let textInset = shippedNote ? inset + side + 6 : inset
         let headPara = para(before: grouped ? 8 : rowLook.turnGap, spacing: asCard ? 4 : 6,
                             indent: asCard ? inset : 0, tail: asCard ? -12 : 0)
@@ -387,9 +400,18 @@ extension TranscriptDoc {
         }
         func chip(_ title: String, token: TranscriptPalette.Token, over: TranscriptPalette.NoteContext) {
             let c = pal.noteChip(tint: token, hue: hue, context: over)
+            let providerPill = token == hue && providerGradient != nil
+            let ink: NSColor
+            if providerGradient != nil {
+                let pillGround = providerPill
+                    ? ProviderIdentityPalette.contrastGround(on: actualBase(over), fillOpacity: TranscriptPalette.chipAlpha)
+                    : TranscriptContrast.blend(pal.color(token), over: actualBase(over), alpha: TranscriptPalette.chipAlpha)
+                ink = pal.noteInk(token, on: pillGround)
+            } else { ink = c.ink }
             out.append(plain(shippedNote && out.length > 0 && out.string.hasSuffix("\n") ? "" : "  ", font: timeFont, color: metaInk, para: chipPara))
-            out.append(pill(title, ink: c.ink, fill: pal.color(token), alpha: TranscriptPalette.chipAlpha,
-                            font: chipFont, para: chipPara))
+            out.append(pill(title, ink: ink, fill: pal.color(token), alpha: TranscriptPalette.chipAlpha,
+                            font: chipFont, para: chipPara,
+                            providerGradient: providerPill ? ProviderIdentityPalette.gradientPaint(on: actualBase(over), minimum: 3) : nil))
         }
 
         // ---- the banner (N3, status, closed): one line, one decoration ----
@@ -425,7 +447,7 @@ extension TranscriptDoc {
             line.append(b("  \u{25BE} Expand", font: buttonFont, color: pal.noteInk(.link, on: bannerBase), link: toggle))
             line.addAttribute(bubbleAttr,
                 value: BubbleDecoration(fill: pal.color(hue), isUser: false, messageID: m.id, foldable: false,
-                                        treatment: shippedNote ? .accentLine : .rule),
+                                        treatment: shippedNote ? .accentLine : .rule, providerGradient: providerGradient),
                 range: NSRange(location: 0, length: line.length))
             out.append(line)
             out.append(NSAttributedString(string: "\n"))
@@ -482,12 +504,12 @@ extension TranscriptDoc {
         let bodyDeco: BubbleDecoration
         if asCard {
             bodyDeco = BubbleDecoration(fill: pal.color(hue), isUser: false, messageID: m.id,
-                                        foldable: NoteLookCaps.shouldFold(parsed.body), treatment: .stripe)
+                                        foldable: NoteLookCaps.shouldFold(parsed.body), treatment: .stripe, providerGradient: providerGradient)
         } else {
             bodyDeco = BubbleDecoration(fill: pal.color(hue), isUser: false, messageID: m.id,
                                         foldable: NoteLookCaps.shouldFold(parsed.body),
                                         intrinsicTextWidth: intrinsic,
-                                        treatment: documentLook ? .rule : .soft)
+                                        treatment: documentLook ? .rule : .soft, providerGradient: providerGradient)
         }
         if !asCard { body.addAttribute(bubbleAttr, value: bodyDeco, range: NSRange(location: 0, length: body.length)) }
         out.append(body)
@@ -522,7 +544,7 @@ extension TranscriptDoc {
             out.addAttribute(bubbleAttr, value: bodyDeco_card(hue: pal.color(hue), id: m.id,
                                                               foldable: NoteLookCaps.shouldFold(parsed.body),
                                                               widthHint: documentLook ? nil : max(ceil(body.size().width), 300),
-                                                              shipped: shippedNote),
+                                                              shipped: shippedNote, providerGradient: providerGradient),
                              range: NSRange(location: cardStart, length: end - cardStart))
         } else {
             out.append(footer)
@@ -541,9 +563,10 @@ extension TranscriptDoc {
     }
 
     private static func bodyDeco_card(hue: NSColor, id: UUID, foldable: Bool, widthHint: CGFloat?,
-                                      shipped: Bool) -> BubbleDecoration {
+                                      shipped: Bool, providerGradient: ProviderIdentityPalette.DecorationPaint? = nil) -> BubbleDecoration {
         BubbleDecoration(fill: hue, isUser: false, messageID: id, foldable: foldable,
-                         intrinsicTextWidth: shipped ? widthHint : nil, treatment: shipped ? .accentCard : .stripe)
+                         intrinsicTextWidth: shipped ? widthHint : nil, treatment: shipped ? .accentCard : .stripe,
+                         providerGradient: providerGradient)
     }
 }
 
@@ -897,12 +920,15 @@ extension TranscriptDoc {
         stepPara.headIndent = 18
         stepPara.tailIndent = -12
         stepPara.tabStops = [NSTextTab(textAlignment: .left, location: 18, options: [:])]
+        // The paragraph style the next piece carries: a step's own, with its dot centred on the shared line.
+        var curPara: NSParagraphStyle = stepPara
         func add(_ s: String, font: NSFont, color: NSColor, link: URL? = nil) {
-            var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: stepPara]
+            var a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: curPara]
             if let link { a[.link] = link }
             list.append(NSAttributedString(string: s, attributes: a))
         }
         if hidden > 0 {
+            curPara = timelineDotPara(stepPara, dot: "\u{00B7}", font: textFont)
             add("\u{00B7}\t", font: textFont, color: meta)
             if !open {
                 add("\(hidden) more", font: linkFont, color: linkInk, link: toggle)
@@ -916,6 +942,8 @@ extension TranscriptDoc {
         }
         for (i, step) in drawn.enumerated() {
             let isLast = i == drawn.count - 1
+            curPara = timelineDotPara(stepPara, dot: isLast ? "\u{25CF}" : "\u{2022}",
+                                      font: NSFont.systemFont(ofSize: isLast ? 9 : 6))
             add(isLast ? "\u{25CF}" : "\u{2022}", font: NSFont.systemFont(ofSize: isLast ? 9 : 6), color: isLast ? labelInk : meta)
             add("\t", font: textFont, color: meta)
             let font = isLast ? strongFont : textFont
@@ -1236,7 +1264,9 @@ extension TranscriptDoc {
             if list.length > 0 {
                 let range = NSRange(location: 0, length: max(0, list.length - 1))
                 list.addAttribute(bubbleAttr, value: BubbleDecoration(fill: pal.color(hue), isUser: false, messageID: nil,
-                                                                      treatment: .rule), range: range)
+                                                                      treatment: .rule,
+                                                                      providerGradient: ProviderIdentityPalette.decoration(style.agentName,
+                                                                          level: style.colour, background: pal.background)), range: range)
                 out.append(list)
             }
             if let t = tail(shown: shownRecords, para: listPara) { out.append(t) }
@@ -1262,20 +1292,23 @@ extension TranscriptDoc {
             stepPara.tabStops = [NSTextTab(textAlignment: .left, location: 18, options: [:])]
             if !saved, steps.count > shown.count {
                 list.append(NSAttributedString(string: "\u{00B7}\t\(steps.count - shown.count) more\n", attributes: [
-                    .font: textFont, .foregroundColor: meta, .paragraphStyle: stepPara]))
+                    .font: textFont, .foregroundColor: meta,
+                    .paragraphStyle: timelineDotPara(stepPara, dot: "\u{00B7}", font: textFont)]))
             }
             for (i, step) in shown.enumerated() {
                 let isLast = i == shown.count - 1
+                let rowPara = timelineDotPara(stepPara, dot: isLast ? "\u{25CF}" : "\u{2022}",
+                                               font: NSFont.systemFont(ofSize: isLast ? 9 : 6))
                 list.append(NSAttributedString(string: isLast ? "\u{25CF}" : "\u{2022}", attributes: [
                     .font: NSFont.systemFont(ofSize: isLast ? 9 : 6), .foregroundColor: isLast ? labelInk : meta,
-                    .paragraphStyle: stepPara]))
-                list.append(NSAttributedString(string: "\t", attributes: [.paragraphStyle: stepPara]))
+                    .paragraphStyle: rowPara]))
+                list.append(NSAttributedString(string: "\t", attributes: [.paragraphStyle: rowPara]))
                 for (j, e) in step.enumerated() {
                     if j > 0 { list.append(NSAttributedString(string: " \u{00B7} ", attributes: [
-                        .font: textFont, .foregroundColor: meta, .paragraphStyle: stepPara])) }
-                    list.append(entry(e, emphasised: isLast, para: stepPara))
+                        .font: textFont, .foregroundColor: meta, .paragraphStyle: rowPara])) }
+                    list.append(entry(e, emphasised: isLast, para: rowPara))
                 }
-                list.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: stepPara]))
+                list.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: rowPara]))
             }
             let range = NSRange(location: 0, length: max(0, list.length - 1))
             list.addAttribute(bubbleAttr, value: BubbleDecoration(fill: pal.color(hue), isUser: false, messageID: nil,
