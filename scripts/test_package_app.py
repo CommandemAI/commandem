@@ -302,6 +302,43 @@ class MakeAppcastTests(unittest.TestCase):
                                    "--tool", "/fixture/bin/generate_appcast", *args],
                                   env=env, capture_output=True, text=True, timeout=30)
 
+    def run_generated_feed(self, items, archives):
+        with tempfile.TemporaryDirectory(prefix="cm-appcast-items-") as folder:
+            root = Path(folder)
+            for name in archives:
+                (root / name).write_bytes(b"owned fake archive")
+            feed = root / "fixture.xml"
+            feed.write_text('<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>' + items + '</channel></rss>')
+            tool = root / "fake-appcast"
+            tool.write_text('#!/bin/sh\ncp "$FAKE_FEED" "$4"\n')
+            tool.chmod(0o700)
+            return subprocess.run(["/bin/bash", str(APPCAST), "--archives", str(root),
+                                   "--tool", str(tool), "--download-url-prefix", "https://example.invalid/"],
+                                  env={"PATH": "/usr/bin:/bin", "HOME": str(root), "FAKE_FEED": str(feed)},
+                                  capture_output=True, text=True, timeout=30)
+
+    def test_arm64_requirement_is_required_on_each_enclosure_item(self):
+        names = ["Commandem-1-macos-arm64.zip", "Commandem-2-macos-arm64.zip"]
+        items = '<item><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><enclosure url="https://example.invalid/' + names[0] + '"/></item>'
+        items += '<item><enclosure url="https://example.invalid/' + names[1] + '"/></item>'
+        result = self.run_generated_feed(items, names)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(names[1], result.stderr)
+
+    def test_arm64_requirement_missing_is_failure(self):
+        name = "Commandem-1-macos-arm64.zip"
+        result = self.run_generated_feed('<item><enclosure url="https://example.invalid/' + name + '"/></item>', [name])
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(name, result.stderr)
+
+    def test_arm64_requirement_valid_and_universal_opposite(self):
+        arm = "Commandem-1-macos-arm64.zip"
+        universal = "Commandem-2-macos-universal.zip"
+        items = '<item><sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements><enclosure url="https://example.invalid/' + arm + '"/></item>'
+        items += '<item><enclosure url="https://example.invalid/' + universal + '"/></item>'
+        result = self.run_generated_feed(items, [arm, universal])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_dry_run_prints_command_without_private_key_arguments(self):
         p = self.run_appcast(env_extra={"COMMANDEM_APPCAST_URL": FEED})
         self.assertEqual(p.returncode, 0, p.stderr)

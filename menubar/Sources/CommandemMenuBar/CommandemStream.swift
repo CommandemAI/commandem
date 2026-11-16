@@ -354,15 +354,22 @@ final class CommandemStream {
         // return, pipe EOF, and actual child exit remain separate witnesses.
         attempt.requestStop()
         _ = await errTask.value
-        await attempt.waitForExit()
+        let exitObserved = await attempt.waitForExit()
         flushMonitorDeltas()
         if currentAttempt === attempt { currentAttempt = nil }
         model.streamConnected = false
+        let receivedLine = diagnostics.snapshot().parsedLines > 0
+        guard exitObserved else {
+            // Do not ask Foundation for terminationStatus while exit remains unobserved.
+            // The old attempt retains only its own signal/diagnostic binding.
+            model.markProjectFeedUnavailable(.exitPending)
+            model.lastError = "commandem stream exit unconfirmed after stop; retrying"
+            return receivedLine
+        }
         let code = process.terminationStatus
         let signalExit = process.terminationReason == .uncaughtSignal
         model.markProjectFeedUnavailable(signalExit ? .signalled(code) : .exited(code))
         let detail = signalExit ? "signal \(code)" : "exit \(code)"
-        let receivedLine = diagnostics.snapshot().parsedLines > 0
         model.lastError = receivedLine
             ? "commandem stream ended (\(detail)); retrying"
             : "commandem stream exited without output (\(detail)); retrying"
@@ -480,9 +487,9 @@ final class CommandemStream {
                 var warnings: [String] = []
                 switch snap.sourceAvailability {
                 case .incomplete(let reason):
-                    warnings.append("\(SourceAvailabilitySource.polaris.rawValue) source incomplete (\(reason.caption))")
+                    warnings.append("\(SourceAvailabilitySource.polaris.displayName) source incomplete (\(reason.caption))")
                 case .invalid:
-                    warnings.append("\(SourceAvailabilitySource.polaris.rawValue) availability unreadable")
+                    warnings.append("\(SourceAvailabilitySource.polaris.displayName) availability unreadable")
                 case .notReported: break
                 }
                 if snap.dropped > 0 {

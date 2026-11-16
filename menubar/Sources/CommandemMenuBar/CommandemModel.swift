@@ -466,14 +466,14 @@ final class CommandemModel {
     // availability from project errors: fresh genuine errors stay actionable.
     enum ProjectFeedIssue: Equatable {
         case cached, unknownFreshness, stopRequested, binaryMissing, spawnFailed
-        case snapshotDecodeFailed, statusUnavailable, streamSilence
+        case snapshotDecodeFailed, statusUnavailable, streamSilence, exitPending
         case exited(Int32), signalled(Int32)
         case sourceIncomplete(SourceAvailabilityReason), sourceAvailabilityUnreadable
 
         var caption: String {
             switch self {
-            case .sourceIncomplete(let reason): return "\(SourceAvailabilitySource.polaris.rawValue) source incomplete (\(reason.caption))"
-            case .sourceAvailabilityUnreadable: return "\(SourceAvailabilitySource.polaris.rawValue) availability unreadable"
+            case .sourceIncomplete(let reason): return "\(SourceAvailabilitySource.polaris.displayName) source incomplete (\(reason.caption))"
+            case .sourceAvailabilityUnreadable: return "\(SourceAvailabilitySource.polaris.displayName) availability unreadable"
             case .cached: return "cached source"
             case .unknownFreshness: return "freshness unavailable"
             case .stopRequested: return "stream stop requested"
@@ -482,6 +482,7 @@ final class CommandemModel {
             case .snapshotDecodeFailed: return "snapshot unreadable"
             case .statusUnavailable: return "status refresh failed"
             case .streamSilence: return "stream silent"
+            case .exitPending: return "stream exit unconfirmed"
             case .exited(let code): return "exit \(code)"
             case .signalled(let signal): return "signal \(signal)"
             }
