@@ -76,17 +76,15 @@ if [ "${DO_INSTALL}" = "install" ]; then
   fi
 fi
 
-# Optional per-invocation SwiftPM concurrency cap. Keep a nonempty argument
-# array for Bash 3.2 nounset compatibility; unset/empty retains legacy argv.
-SWIFT_BUILD_ARGS=(build -c "${CONFIG}")
-if [ -n "${COMMANDEM_SWIFT_JOBS:-}" ]; then
-  # Decimal digits with at least one nonzero digit; no arithmetic or evaluation.
-  if ! [[ "${COMMANDEM_SWIFT_JOBS}" =~ ^0*[1-9][0-9]*$ ]]; then
-    echo "build.sh: COMMANDEM_SWIFT_JOBS must be a positive decimal integer." >&2
-    exit 1
-  fi
-  SWIFT_BUILD_ARGS+=(--jobs "${COMMANDEM_SWIFT_JOBS}")
+# Bound direct builds as well as hook builds. A positive explicit override lets
+# the owner choose a quieter or larger budget for this machine. Validate as
+# decimal text without arithmetic or evaluation (including overflow).
+SWIFT_JOBS="${COMMANDEM_SWIFT_JOBS:-4}"
+if ! [[ "${SWIFT_JOBS}" =~ ^0*[1-9][0-9]*$ ]]; then
+  echo "build.sh: COMMANDEM_SWIFT_JOBS must be a positive decimal integer." >&2
+  exit 1
 fi
+SWIFT_BUILD_ARGS=(build -c "${CONFIG}" --jobs "${SWIFT_JOBS}")
 
 echo "Building (config=${CONFIG})..."
 # Keep the compiler and linker matched to the selected Xcode SDK. A bare

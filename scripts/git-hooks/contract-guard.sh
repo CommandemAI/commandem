@@ -42,6 +42,11 @@
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_PREFIX
 
+# Resolve once before graph discovery or its conservative drift-gate fallback.
+# A bad budget is a configuration error, not a reason to launch uncapped Go.
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)" || exit $?
+go_jobs="$(python3 "$script_dir/../go_package_jobs.py")" || exit $?
+
 regenerate_help() {
     cat >&2 <<'EOF'
 contract-guard: a contract schema/client artifact is out of sync with the
@@ -60,7 +65,7 @@ EOF
 run_checks() {
     echo "contract-guard: $1 -- running the contract drift gate" >&2
     status=0
-    go test -count=1 -run 'InSync' ./internal/contract/... || status=1
+    go test -p "$go_jobs" -count=1 -run 'InSync' ./internal/contract/... || status=1
     python3 scripts/check_contract_clients.py || status=1
     if [ "$status" -ne 0 ]; then
         regenerate_help
@@ -91,7 +96,7 @@ done
 depset="$(mktemp "${TMPDIR:-/tmp}/commandem-contract-deps.XXXXXX")" || run_checks "mktemp failed"
 trap 'rm -f "$depset"' EXIT
 
-go list -deps ./internal/contract/gen 2>/dev/null \
+go list -p "$go_jobs" -deps ./internal/contract/gen 2>/dev/null \
     | grep '^github.com/Scarcrux/commandem/' > "$depset"
 [ -s "$depset" ] || run_checks "could not resolve the contract generator's dependency graph"
 sort -u -o "$depset" "$depset"
@@ -99,7 +104,7 @@ sort -u -o "$depset" "$depset"
 for f in "${go_files[@]}"; do
     dir="$(dirname -- "$f")"
     [ -d "$dir" ] || continue
-    pkg="$(go list -f '{{.ImportPath}}' "./$dir" 2>/dev/null)" || run_checks "could not resolve a package for $f"
+    pkg="$(go list -p "$go_jobs" -f '{{.ImportPath}}' "./$dir" 2>/dev/null)" || run_checks "could not resolve a package for $f"
     [ -n "$pkg" ] || continue
     if grep -qx "$pkg" "$depset"; then
         run_checks "$f (package $pkg) is in the contract generator's type graph"

@@ -45,7 +45,7 @@ else:
 @unittest.skipUnless(os.name == "posix" and Path("/bin/bash").is_file(),
                      "the macOS build script requires Bash and POSIX process groups")
 class MenubarBuildJobsTests(unittest.TestCase):
-    def run_case(self, value=None, config="release", kind="legacy"):
+    def run_case(self, value=None, config="release", kind="default"):
         with tempfile.TemporaryDirectory(prefix="cm-build-jobs-") as folder:
             arm = Path(folder)
             context = arm / "context"
@@ -113,8 +113,8 @@ class MenubarBuildJobsTests(unittest.TestCase):
             guard = [part.decode() for part in guard_file.read_bytes().split(b"\0")[:-1]] if guard_file.exists() else []
             git_file = arm / "git.jsonl"
             git = [json.loads(line) for line in git_file.read_text().splitlines()] if git_file.exists() else []
-            if kind in ("legacy", "jobs"):
-                expected = ["build", "-c", config] + (["--jobs", value] if kind == "jobs" else [])
+            if kind in ("default", "jobs"):
+                expected = ["build", "-c", config, "--jobs", value if kind == "jobs" else "4"]
                 self.assertEqual(child.returncode, SENTINEL, err)
                 self.assertEqual(len(swift), 1)
                 self.assertEqual(swift[0]["argv"], expected)
@@ -135,7 +135,7 @@ class MenubarBuildJobsTests(unittest.TestCase):
                         ["rev-parse", "--path-format=absolute", "--git-common-dir"],
                     ])
 
-    def test_unset_preserves_release_arguments(self):
+    def test_unset_defaults_to_four_release_jobs(self):
         self.run_case()
 
     def test_two_jobs_forwarded_as_fixed_argument_pair(self):
@@ -150,14 +150,17 @@ class MenubarBuildJobsTests(unittest.TestCase):
     def test_nonnumeric_refused_before_swift(self):
         self.run_case("not-a-number", kind="invalid")
 
-    def test_empty_preserves_release_arguments(self):
+    def test_empty_defaults_to_four_release_jobs(self):
         self.run_case("")
 
-    def test_unset_preserves_debug_arguments(self):
+    def test_unset_defaults_to_four_debug_jobs(self):
         self.run_case(config="debug")
 
     def test_two_jobs_preserves_debug_configuration(self):
         self.run_case("2", config="debug", kind="jobs")
+
+    def test_larger_quiet_machine_override_is_forwarded(self):
+        self.run_case("8", kind="jobs")
 
     def test_leading_zero_value_is_one_literal_argument(self):
         self.run_case("0002", kind="jobs")
