@@ -401,7 +401,7 @@ enum TranscriptMedia {
                 }
             },
             video: { await TranscriptMedia.poster(for: $0) },
-            imagePixels: { TranscriptImage.pixelSize(of: $0) })
+            imagePixels: { TranscriptImage.declaredPixelSize(of: $0) })
     }
     nonisolated(unsafe) static var loader = Loader.live
 
@@ -473,8 +473,10 @@ enum TranscriptMedia {
             }
             switch kind {
             case .image:
-                if let pixels = await offPool({ loader.imagePixels(url) }),
-                   pixels.width * pixels.height > CGFloat(maximumPixels) { return .failed(.tooLarge) }
+                // Fail closed: a file that declares no size (header only, or
+                // truncated) is not decoded, and an oversized one is refused.
+                guard let pixels = await offPool({ loader.imagePixels(url) }) else { return .failed(.undecodable) }
+                if pixels.width * pixels.height > CGFloat(maximumPixels) { return .failed(.tooLarge) }
                 if Task.isCancelled { return .failed(.timedOut) }
                 return await loader.image(url)
             case .video:
@@ -921,6 +923,26 @@ enum TranscriptMedia {
               let attachment = text.attribute(.attachment, at: range.location, effectiveRange: nil) as? Attachment,
               attachment.kind == .video else { return nil }
         return attachment.url
+    }
+
+    /// The file behind the inline picture or poster under `point` (view
+    /// coordinates), for the context menu. The picture itself carries no
+    /// `.link` (only its caption does), so a right-click on it would offer
+    /// nothing; this finds the attachment with the same glyph geometry
+    /// LinkOpen.linkURL uses. Reads layout only, never a file.
+    @MainActor
+    static func attachmentURL(at point: NSPoint, in tv: NSTextView) -> URL? {
+        guard let lm = tv.layoutManager, let tc = tv.textContainer, let storage = tv.textStorage,
+              storage.length > 0, lm.numberOfGlyphs > 0 else { return nil }
+        let origin = tv.textContainerOrigin
+        let p = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        var fraction: CGFloat = 0
+        let glyph = lm.glyphIndex(for: p, in: tc, fractionOfDistanceThroughGlyph: &fraction)
+        guard glyph < lm.numberOfGlyphs,
+              lm.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: tc).contains(p) else { return nil }
+        let index = lm.characterIndexForGlyph(at: glyph)
+        guard index < storage.length else { return nil }
+        return (storage.attribute(.attachment, at: index, effectiveRange: nil) as? TranscriptImage.Attachment)?.url
     }
 
     /// Through LinkOpen, so Open With and the per-kind default apply. Never

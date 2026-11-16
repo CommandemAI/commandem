@@ -88,6 +88,28 @@ enum TranscriptImage {
         return orientation >= 5 ? NSSize(width: height, height: width) : NSSize(width: width, height: height)
     }
 
+    /// The size the FILE declares, before any decode. ImageIO first; when it
+    /// reports nothing (a PNG that is only a signature and an IHDR chunk, or
+    /// a truncated stream) the PNG header itself is read: 8 byte signature,
+    /// then the IHDR chunk whose first two big-endian words are width and
+    /// height. 33 bytes at most are read. nil means the file declares no
+    /// size, and a caller treats that as "do not decode".
+    static func declaredPixelSize(of url: URL) -> NSSize? {
+        if let size = pixelSize(of: url) { return size }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 24), head.count == 24 else { return nil }
+        let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        let bytes = [UInt8](head)
+        guard Array(bytes[0..<8]) == signature, Array(bytes[12..<16]) == Array("IHDR".utf8) else { return nil }
+        func word(_ at: Int) -> Double {
+            Double(UInt32(bytes[at]) << 24 | UInt32(bytes[at + 1]) << 16 | UInt32(bytes[at + 2]) << 8 | UInt32(bytes[at + 3]))
+        }
+        let width = word(16), height = word(20)
+        guard width > 0, height > 0 else { return nil }
+        return NSSize(width: width, height: height)
+    }
+
     /// RGBA8 bytes of a thumbnail (its size is its pixel size).
     static func cost(_ image: NSImage) -> Int {
         max(1, Int(image.size.width.rounded(.up)) * Int(image.size.height.rounded(.up)) * 4)
@@ -460,8 +482,10 @@ class TranscriptTextView: NSTextView {
         // A right-click ON a link leads with the Open With menu; AppKit's own
         // Open Link / Copy Link rows are dropped because ours replace them.
         let point = convert(event.locationInWindow, from: nil)
-        if let hit = LinkOpen.linkURL(at: point, in: self),
-           let linkItems = LinkOpen.menuItems(for: hit.url, route: linkOpenRoute, resolve: linkTargetResolver) {
+        // A picture or poster has no link of its own; its file gets the same
+        // LinkOpen menu (Open, Open With, per-kind default, Reveal in Finder).
+        if let url = LinkOpen.linkURL(at: point, in: self)?.url ?? TranscriptMedia.attachmentURL(at: point, in: self),
+           let linkItems = LinkOpen.menuItems(for: url, route: linkOpenRoute, resolve: linkTargetResolver) {
             for item in menu.items where LinkOpen.isNativeLinkItem(item) { menu.removeItem(item) }
             for (offset, item) in linkItems.enumerated() {
                 item.representedObject = TranscriptMenuOwnership(retaining: item.representedObject)
