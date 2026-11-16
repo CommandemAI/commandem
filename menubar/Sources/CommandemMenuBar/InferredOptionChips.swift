@@ -64,7 +64,7 @@ enum InferredOptionChips {
         while j >= 0, lines[j].trimmingCharacters(in: .whitespaces).isEmpty { j -= 1 }
         while j >= 0, !lines[j].trimmingCharacters(in: .whitespaces).isEmpty { para.insert(lines[j], at: 0); j -= 1 }
         let lead = para.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        guard asksForChoice(lead: lead, whole: text) else { return nil }
+        guard asksForChoice(lead: lead) else { return nil }
 
         var head = lines
         while let l = head.last, l.trimmingCharacters(in: .whitespaces).isEmpty { head.removeLast() }
@@ -86,6 +86,7 @@ enum InferredOptionChips {
     /// item reads as a command or path being reported, not a choice. Short
     /// spans (`fetchAll`) are fine: agents backtick option names.
     private static func hasLongCodeSpan(_ item: String) -> Bool {
+        if item.count <= 40 { return false }
         var longest = 0
         let parts = item.components(separatedBy: "`")
         guard parts.count >= 3 else { return false }
@@ -94,21 +95,26 @@ enum InferredOptionChips {
     }
 
     private static let reportWords = "changed|changes|found|updated|added|fixed|ran|created|made|completed|summary|finished|touched|checked|observations"
-    private static let strongCue = "choose|pick|let me know|tell me|should i|do you want|would you like|which (?:one|of|do|should|would|option|approach|direction|do)|confirm|your call"
+    private static let strongCue = "choose|pick|let me know|tell me|should i|do you want|would you like|which (?:one|of|do|should|would|option|approach|direction|do)|confirm|your call|report back|up to you|let me know which|tell me which|which of these"
     private static let leadCue = strongCue + "|options?|prefer|decide|decision|how should|what should|what would|what do"
+    /// First-person agent intent or a changelog lead-in: a hard negative even
+    /// when a choice cue is present ("I considered a few options:").
+    private static let intent = "i'm going to|i am going to|i will|i'll|here is|here are|i changed|i considered|i've|i have (?:changed|added|made|updated)"
 
-    /// The lead paragraph asks (ends "?", carries a choice cue, or ends ":" while
-    /// addressing the owner with no report wording), or the message as a whole
-    /// carries a strong choice cue.
-    static func asksForChoice(lead: String, whole: String) -> Bool {
+    /// Only the paragraph directly above the list is read. It asks when it
+    /// ends "?" or carries a choice cue, unless its last sentence states what
+    /// the agent itself did or will do. A colon alone never qualifies.
+    static func asksForChoice(lead: String) -> Bool {
         let l = lead.lowercased()
         func has(_ pattern: String, in s: String) -> Bool {
             s.range(of: "\\b(?:\(pattern))\\b", options: .regularExpression) != nil
         }
+        let lastSentence = l.components(separatedBy: CharacterSet(charactersIn: ".?!"))
+            .map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? l
+        let lastWithMark = l.hasSuffix("?") ? "" : lastSentence
+        if has(intent, in: lastWithMark) { return false }
         if has(reportWords, in: l) && !l.hasSuffix("?") && !has(strongCue, in: l) { return false }
         if l.hasSuffix("?") { return true }
-        if has(leadCue, in: l) { return true }
-        if l.hasSuffix(":"), has("you|your|we|us", in: l) { return true }
-        return has(strongCue, in: whole.lowercased()) && !has(reportWords, in: l)
+        return has(leadCue, in: l)
     }
 }
