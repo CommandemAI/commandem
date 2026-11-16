@@ -542,6 +542,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "Skip the cost/blast-radius confirmation.")
 				fs.Bool("json", false, "Emit staged records, history or the lane ledger snapshot as JSON (machine mode; no interactive confirm).")
 				fs.Bool("history", false, "Show durable stored/delivered/uncertain/drafted/skipped/expired outcomes without message bodies; stage nothing.")
+				fs.Bool("archived", false, "With --history: also list archived (routed, expired or pruned) note records, marked as archived; content-free.")
 				fs.Bool("lanes", false, "Inspect the persisted chat lane ledger snapshot; not verified live. Accepts only --json; stages nothing.")
 				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
 				fs.String("to", "", "Deliver to this provider (claude, codex, ...), one exact live provider@UUID, or store locally for permanent @name (seven-day expiry).")

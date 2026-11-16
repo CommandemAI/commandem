@@ -31,6 +31,7 @@ package announce
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -144,10 +145,12 @@ func Write(r Record) error {
 	return store.WriteAtomic(p, data, 0o600)
 }
 
-// Remove unlinks a record by id. Missing is not an error.
+// Remove archives (reason "routed") and then unlinks a record by id. Missing
+// is not an error. If the archive append fails the record stays staged and the
+// named failure is written to stderr; use RemoveArchived to receive the error.
 func Remove(id string) {
-	if p := recordPath(id); p != "" {
-		_ = os.Remove(p)
+	if err := RemoveArchived(id, ArchiveRouted); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 	}
 }
 

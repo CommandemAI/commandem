@@ -28367,4 +28367,11 @@ evidence = ["docs/swebench-matplotlib-three-image-preflight-results.md: all twel
   [[mission.comment]]
     text = "Shipped test-only tracker; RED showed a surviving backgrounded sleep detected, GREEN x3 leaves none. internal/harnesstest/scenarios_b.go:194 also uses sleep 100000 (not touched)."
     at = "2026-11-16T11:17:39Z"
+
+[[mission]]
+  id = "m-955d5e60"
+  title = "Archive note records instead of deleting (Go side)"
+  status = "now"
+  note = "Owner: \"notes are deleted? shouldn't they be archived\". Go sites: announce.Remove, pruneReceipts. Archive in announce-archive/, announce --history --archived. Swift writers (receipt prune, trace cap 500, NamedAnnounceStore 512) pending."
+  issue = 0
 # <<< commandem roadmap <<<
