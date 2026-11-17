@@ -268,7 +268,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 			summary := buildStatusSummaryJSON(
 				nil, &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}},
 				time.Now(), attentionDecayHours(), true, reviewQueueTotal(ctx))
-			out, err := wrapStatusJSON(nil, nil, nil, nil, accountsNeedYouItems(), summary)
+			out, err := wrapStatusJSONWithAvailability(nil, nil, nil, nil, accountsNeedYouItems(), summary, snap.SourceAvailability)
 			if err == nil {
 				fmt.Println(string(out))
 			}
@@ -316,7 +316,7 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 		jsonProjects := annotateCheckAcks(projects, state, jsonNow)
 		summary := buildStatusSummaryJSON(
 			jsonProjects, state, jsonNow, attentionDecayHours(), stateAvailable, reviewQueueTotal(ctx))
-		out, err := wrapStatusJSON(jsonProjects, snap.GitData, snap.GHData, fleetAttn, accountsNeedYou, summary)
+		out, err := wrapStatusJSONWithAvailability(jsonProjects, snap.GitData, snap.GHData, fleetAttn, accountsNeedYou, summary, snap.SourceAvailability)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -714,6 +714,14 @@ func wrapStatusJSON(
 	return wrapSourcesJSONWithFleetAndSummary(projects, gitData, ghData, fleetAttn, accountsNeedYou, &summary)
 }
 
+func wrapStatusJSONWithAvailability(
+	projects []project.Project, gitData map[string]project.GitStatus, ghData map[string]project.GHStatus,
+	fleetAttn []fleetAttnItem, accountsNeedYou []accountsNeedYouItem, summary statusSummaryJSON,
+	availability *contract.SourceAvailability,
+) ([]byte, error) {
+	return wrapSourcesJSONWithAvailability(projects, gitData, ghData, fleetAttn, accountsNeedYou, &summary, availability)
+}
+
 func wrapSourcesJSONWithFleetAndSummary(
 	projects []project.Project,
 	gitData map[string]project.GitStatus,
@@ -721,6 +729,14 @@ func wrapSourcesJSONWithFleetAndSummary(
 	fleetAttn []fleetAttnItem,
 	accountsNeedYou []accountsNeedYouItem,
 	summary *statusSummaryJSON,
+) ([]byte, error) {
+	return wrapSourcesJSONWithAvailability(projects, gitData, ghData, fleetAttn, accountsNeedYou, summary, nil)
+}
+
+func wrapSourcesJSONWithAvailability(
+	projects []project.Project, gitData map[string]project.GitStatus, ghData map[string]project.GHStatus,
+	fleetAttn []fleetAttnItem, accountsNeedYou []accountsNeedYouItem, summary *statusSummaryJSON,
+	availability *contract.SourceAvailability,
 ) ([]byte, error) {
 	sources := map[string]any{}
 	if len(projects) > 0 {
@@ -733,6 +749,9 @@ func wrapSourcesJSONWithFleetAndSummary(
 		sources["gh"] = ghData
 	}
 	top := map[string]any{"sources": sources}
+	if availability != nil {
+		top["source_availability"] = availability
+	}
 	if summary != nil {
 		top["summary"] = *summary
 	}
@@ -1203,8 +1222,8 @@ func streamConnOptionsAlerts(ctx context.Context, w io.Writer, interval time.Dur
 	now := time.Now()
 	var st streamState
 	initBytes := marshalProjectsWithBucket(snap.Projects, state, now)
-	st.snapSig = snapshotSig(initBytes, snap.Offline)
-	enc.SnapshotOffline(json.RawMessage(initBytes), snap.Offline)
+	st.snapSig = snapshotSourceSig(initBytes, snap.Offline, snap.SourceAvailability)
+	enc.SnapshotWithAvailability(json.RawMessage(initBytes), snap.Offline, nil, nil, snap.SourceAvailability)
 	st.snapAt = now
 	if err := enc.Err(); err != nil {
 		return err
@@ -1214,7 +1233,11 @@ func streamConnOptionsAlerts(ctx context.Context, w io.Writer, interval time.Dur
 		// broken state file disabled acknowledgement/snooze filtering.
 		enc.Error(fmt.Sprintf("state load failed; acks/snoozes disabled until fixed: %v", serr))
 	}
-	st.attention = attentionSet(snap.Projects, state, now)
+	if snap.SourceAvailability == nil {
+		st.attention = attentionSet(snap.Projects, state, now)
+	} else {
+		st.awaitingProjectBaseline = true
+	}
 	st.apprSig = emitApprovals(enc, "") // initial inbox snapshot
 	if deployAlerts {
 		st.deploys = &deployalert.Poller{Channel: deployalert.ChannelDesktop}
@@ -1283,18 +1306,19 @@ const snapshotKeepalive = 15 * time.Second
 // last attention set and the approvals/snapshot dedup signatures plus
 // the time of the last snapshot emit (for the keepalive floor).
 type streamState struct {
-	attention       map[string]struct{}
-	apprSig         string
-	snapSig         string
-	snapAt          time.Time
-	fleetItems      []fleetAttnItem // cached fleet/surface attention (throttled pull)
-	fleetSig        string
-	fleetAt         time.Time
-	reviewTotal     int // cached reviewQueueTotal (throttled pull, see reviewPullInterval)
-	reviewAt        time.Time
-	monitorSnapshot *observeSnapshot
-	monitorAt       time.Time
-	deploys         *deployalert.Poller // new failed deploy receipts (desktop channel, persisted claims)
+	awaitingProjectBaseline bool // an interrupted initial fetch cannot seed attention
+	attention               map[string]struct{}
+	apprSig                 string
+	snapSig                 string
+	snapAt                  time.Time
+	fleetItems              []fleetAttnItem // cached fleet/surface attention (throttled pull)
+	fleetSig                string
+	fleetAt                 time.Time
+	reviewTotal             int // cached reviewQueueTotal (throttled pull, see reviewPullInterval)
+	reviewAt                time.Time
+	monitorSnapshot         *observeSnapshot
+	monitorAt               time.Time
+	deploys                 *deployalert.Poller // new failed deploy receipts (desktop channel, persisted claims)
 }
 
 // reviewPullInterval throttles the stream's review-queue recomputation the
@@ -1399,6 +1423,17 @@ func snapshotSig(projBytes []byte, offline bool) string {
 	return sig
 }
 
+// Include observed availability so recovery emits even with identical rows.
+// nil preserves the legacy signature and means not reported.
+func snapshotSourceSig(projBytes []byte, offline bool, availability *contract.SourceAvailability) string {
+	sig := snapshotSig(projBytes, offline)
+	if availability == nil {
+		return sig
+	}
+	report, _ := json.Marshal(availability)
+	return sig + "\x00source_availability:" + string(report)
+}
+
 // shouldEmitSnapshot is the per-tick dedup decision: emit when the
 // snapshot changed, or when the keepalive floor has elapsed since the
 // last emit (so an idle stream still sends a line inside the watchdog
@@ -1476,7 +1511,7 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 	sgBytes, _ := json.Marshal(sgItems)
 	sgSig := string(sgBytes)
 	reviewSig := strconv.Itoa(st.reviewTotal)
-	if sig := snapshotSig(projBytes, next.Offline) + "|" + st.fleetSig + "|" + sgSig + "|" + reviewSig; shouldEmitSnapshot(sig, st, now) {
+	if sig := snapshotSourceSig(projBytes, next.Offline, next.SourceAvailability) + "|" + st.fleetSig + "|" + sgSig + "|" + reviewSig; shouldEmitSnapshot(sig, st, now) {
 		var fleet any
 		if len(st.fleetItems) > 0 {
 			fleet = st.fleetItems
@@ -1485,19 +1520,26 @@ func streamTickOptionsFull(ctx context.Context, enc *stream.Encoder, st streamSt
 		if len(sgItems) > 0 {
 			groups = sgItems
 		}
-		enc.SnapshotWithReview(json.RawMessage(projBytes), next.Offline, fleet, groups, st.reviewTotal)
+		enc.SnapshotWithReviewAndAvailability(json.RawMessage(projBytes), next.Offline, fleet, groups, st.reviewTotal, next.SourceAvailability)
 		st.snapSig = sig
 		st.snapAt = now
 	}
-	cur := attentionSet(next.Projects, state, now)
-	enters, leaves := stream.Diff(st.attention, cur)
-	for _, name := range enters {
-		enc.AttentionEnter(name)
+	// Observed interruption is not a project attention transition. Preserve
+	// the established baseline, or seed silently after an interrupted start.
+	if next.SourceAvailability == nil {
+		cur := attentionSet(next.Projects, state, now)
+		if !st.awaitingProjectBaseline {
+			enters, leaves := stream.Diff(st.attention, cur)
+			for _, name := range enters {
+				enc.AttentionEnter(name)
+			}
+			for _, name := range leaves {
+				enc.AttentionLeave(name)
+			}
+		}
+		st.attention = cur
+		st.awaitingProjectBaseline = false
 	}
-	for _, name := range leaves {
-		enc.AttentionLeave(name)
-	}
-	st.attention = cur
 	st.apprSig = emitApprovals(enc, st.apprSig)
 	if st.deploys != nil {
 		emitDeployFailures(enc, st.deploys)

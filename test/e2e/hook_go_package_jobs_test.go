@@ -84,6 +84,15 @@ func pushJobsNewFixture(t *testing.T) pushJobsFixture {
 		}
 	}
 	fake := `#!/bin/sh
+if [ "${1:-}" = env ]; then
+  case "${2:-}" in
+    GOCACHE) printf '%s\n' "${GOCACHE:-$HOME/go-cache}" ;;
+    GOMODCACHE) printf '%s\n' "${GOMODCACHE:-$HOME/go-mod-cache}" ;;
+    GOPATH) printf '%s\n' "${GOPATH:-$HOME/go-path}" ;;
+    *) exit 91 ;;
+  esac
+  exit 0
+fi
 printf '%s\n' "$@" > "$COMMANDEM_HOOK_GO_ARGV"
 printf 'GIT_DIR=%s\nGIT_WORK_TREE=%s\nGIT_INDEX_FILE=%s\nGIT_OBJECT_DIRECTORY=%s\nGIT_COMMON_DIR=%s\nGIT_PREFIX=%s\n' "${GIT_DIR+x}" "${GIT_WORK_TREE+x}" "${GIT_INDEX_FILE+x}" "${GIT_OBJECT_DIRECTORY+x}" "${GIT_COMMON_DIR+x}" "${GIT_PREFIX+x}" > "$COMMANDEM_HOOK_GO_PINS"
 printf '%s' "${GOFLAGS-}" > "$COMMANDEM_HOOK_GO_FLAGS"

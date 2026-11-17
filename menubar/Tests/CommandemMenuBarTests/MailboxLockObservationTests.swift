@@ -236,13 +236,16 @@ final class MailboxLockObservationIntegrationTests: XCTestCase {
             guard let base = buffer.baseAddress, mkdtemp(base) != nil else { return nil }
             return String(cString: base)
         })
-        let directory = URL(fileURLWithPath: path, isDirectory: true)
-        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
-        guard let resolved = realpath(path, nil) else { throw NamedAnnounceStore.Refusal.unsafeDirectory }
+        let root = URL(fileURLWithPath: path, isDirectory: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: root) }
+        let directory = root.appendingPathComponent("announce_named", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        guard let resolved = realpath(directory.path, nil) else { throw NamedAnnounceStore.Refusal.unsafeDirectory }
         defer { free(resolved) }
-        XCTAssertEqual(String(cString: resolved), path)
+        XCTAssertEqual(String(cString: resolved), directory.path)
         var attributes = stat()
-        XCTAssertEqual(lstat(path, &attributes), 0)
+        XCTAssertEqual(lstat(directory.path, &attributes), 0)
         XCTAssertEqual(attributes.st_mode & mode_t(S_IFMT), mode_t(S_IFDIR))
         XCTAssertEqual(attributes.st_mode & mode_t(0o7777), mode_t(0o700))
         XCTAssertEqual(attributes.st_uid, geteuid())
