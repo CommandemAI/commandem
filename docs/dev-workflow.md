@@ -7,6 +7,15 @@ forces a relaunch, and what survives either.
 
 ## What a change forces
 
+Go test hooks and Make test targets share `scripts/git-hooks/go-test-capped.sh`.
+It resolves Go caches before moving `HOME`, then supplies private home and
+support directories for the whole test run, with a four-package default cap.
+Raw writes through the support resolver are refused before reaching the
+startup owner's state, even when they do not use the store guards. This is a
+lexical guard, not a sandbox against literal paths or symlink aliases.
+Tests retain an ordinary `022` umask; the private
+home and support roots remain `0700`. Test failures still fail the hook.
+
 | Change | Rebuild (post-commit hook does this) | App relaunch? |
 |---|---|---|
 | **Go / CLI** (`cmd/`, `internal/`, `go.mod`) | `make install` → universal `~/go/bin/polaris` | **No.** The menubar execs `~/go/bin/polaris` fresh on every action, so the next action runs the new code. |
