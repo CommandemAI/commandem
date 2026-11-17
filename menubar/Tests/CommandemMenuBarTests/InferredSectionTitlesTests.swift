@@ -12,20 +12,20 @@ final class InferredSectionTitlesTests: XCTestCase {
     static let filler = "The change touches several files across the project and each file follows the same simple pattern. The first part reads the input and validates it before anything else happens. The second part transforms the values and writes them into a small cache that other parts can read later. The last part reports what it did so that a person can follow the trail afterwards. None of this changes the public behaviour, and the existing tests continue to describe the contract. The team can review the pieces one at a time because each piece stands alone and carries its own small test. Reviewers can run the same checks locally, compare the output with the previous run, and confirm that nothing else moved while they were looking at it."
 
     static let positives: [Case] = [
-        .init(name: "codex-1", text: "Summary:\n\nI moved the parser into its own package.\n\nChanges:\n\n- Split the file\n- Updated imports\n\nVerification:\n\n- Ran the focused tests", titles: ["Summary", "Changes", "Verification"]),
-        .init(name: "codex-2", text: "What changed:\n- Renamed the helper\n- Removed the dead flag\n\nWhat I checked:\n- Build passes\n- Tests pass", titles: ["What changed", "What I checked"]),
-        .init(name: "codex-3", text: "Findings:\n\nThe cache never expires, which explains the growth.\n\nNext steps:\n\n1. Add an expiry\n2. Add a test", titles: ["Findings", "Next steps"]),
-        .init(name: "codex-4", text: "Result:\n\nThe build is green on the branch.\n\nFiles touched:\n\n- a.go\n- b.go\n\nRisks:\n\nThe migration is not reversible.", titles: ["Result", "Files touched", "Risks"]),
-        .init(name: "codex-5", text: "Root cause:\n\nThe lock is held across the network call.\n\nFix:\n\nRelease the lock before sending.", titles: ["Root cause", "Fix"]),
-        .init(name: "codex-6", text: "Implemented the detector.\n\nBehavior:\n\n- Reads the lead paragraph\n- Ignores streaming rows\n\nTests:\n\n- Added a corpus", titles: ["Behavior", "Tests"]),
-        .init(name: "codex-7", text: "Current state:\n\nThe branch is ahead of main by two commits.\n\nNot verified:\n\n- The live window\n- The soak run", titles: ["Current state", "Not verified"]),
-        .init(name: "codex-8", text: "Status:\n\nDone.\n\nNotes for review:\n\nThe diff is small and mechanical.", titles: ["Status", "Notes for review"]),
-        .init(name: "codex-9", text: "Plan:\n- Write the test\n- Make it pass\n\nOpen questions:\n- None", titles: ["Plan", "Open questions"]),
-        .init(name: "codex-10", text: "Problem:\n\nSaving a draft drops the cursor position.\n\nCause:\n\nThe text is replaced on every rebuild.\n\nResult:\n\nThe cursor now stays in place.", titles: ["Problem", "Cause", "Result"]),
-        .init(name: "codex-11", text: "Done in two steps.\n\nWhat I ran:\n\n- go build\n- go vet\n\nWhat passed:\n\n- All of it", titles: ["What I ran", "What passed"]),
-        .init(name: "codex-12", text: "Review:\n\nThe change is correct and small.\n\nFollow-ups:\n\n- Document the flag", titles: ["Review", "Follow-ups"]),
-        .init(name: "codex-13", text: "Setup:\n\nInstall the tool first.\n\nUsage:\n\nRun it from the repo root.\n\nOutput:\n\nA JSON file in the temp directory.", titles: ["Setup", "Usage", "Output"]),
-        .init(name: "codex-14", text: "Decision needed:\n\nThe two layouts both work and differ only in spacing.\n\nRecommendation:\n\nKeep the compact one.", titles: ["Decision needed", "Recommendation"]),
+        .init(name: "codex-1", text: "**Summary**\n\nI moved the parser into its own package.\n\n**Changes**\n\n- Split the file\n- Updated imports\n\n**Verification**\n\n- Ran the focused tests", titles: ["Summary", "Changes", "Verification"]),
+        .init(name: "codex-2", text: "**What changed**\n- Renamed the helper\n- Removed the dead flag\n\n**What I checked**\n- Build passes\n- Tests pass", titles: ["What changed", "What I checked"]),
+        .init(name: "codex-3", text: "**Findings**\n\nThe cache never expires, which explains the growth.\n\n**Next steps**\n\n1. Add an expiry\n2. Add a test", titles: ["Findings", "Next steps"]),
+        .init(name: "codex-4", text: "**Result**\n\nThe build is green on the branch.\n\n**Files touched**\n\n- a.go\n- b.go\n\n**Risks**\n\nThe migration is not reversible.", titles: ["Result", "Files touched", "Risks"]),
+        .init(name: "codex-5", text: "**Root cause**\n\nThe lock is held across the network call.\n\n**Fix**\n\nRelease the lock before sending.", titles: ["Root cause", "Fix"]),
+        .init(name: "codex-6", text: "Implemented the detector.\n\n**Behavior**\n\n- Reads the lead paragraph\n- Ignores streaming rows\n\n**Tests**\n\n- Added a corpus", titles: ["Behavior", "Tests"]),
+        .init(name: "codex-7", text: "**Current state**\n\nThe branch is ahead of main by two commits.\n\n**Not verified**\n\n- The live window\n- The soak run", titles: ["Current state", "Not verified"]),
+        .init(name: "codex-8", text: "**Status**\n\nDone.\n\n**Notes for review**\n\nThe diff is small and mechanical.", titles: ["Status", "Notes for review"]),
+        .init(name: "codex-9", text: "**Plan**\n- Write the test\n- Make it pass\n\n**Open questions**\n- None", titles: ["Plan", "Open questions"]),
+        .init(name: "codex-10", text: "**Problem**\n\nSaving a draft drops the cursor position.\n\n**Cause**\n\nThe text is replaced on every rebuild.\n\n**Result**\n\nThe cursor now stays in place.", titles: ["Problem", "Cause", "Result"]),
+        .init(name: "codex-11", text: "Done in two steps.\n\n**What I ran**\n\n- go build\n- go vet\n\n**What passed**\n\n- All of it", titles: ["What I ran", "What passed"]),
+        .init(name: "codex-12", text: "**Review**\n\nThe change is correct and small.\n\n**Follow-ups**\n\n- Document the flag", titles: ["Review", "Follow-ups"]),
+        .init(name: "codex-13", text: "**Setup**\n\nInstall the tool first.\n\n**Usage**\n\nRun it from the repo root.\n\n**Output**\n\nA JSON file in the temp directory.", titles: ["Setup", "Usage", "Output"]),
+        .init(name: "codex-14", text: "**Decision needed**\n\nThe two layouts both work and differ only in spacing.\n\n**Recommendation**\n\nKeep the compact one.", titles: ["Decision needed", "Recommendation"]),
         .init(name: "claude-bold-1", text: "**Summary**\n\nThe crash came from a nil map write.\n\n**Fix**\n\nInitialise the map in the constructor.\n\n**Verification**\n\nThe regression test fails before and passes after.", titles: ["Summary", "Fix", "Verification"]),
         .init(name: "claude-bold-2", text: "**What I found:**\n\nTwo files share the same cache key.\n\n**What I changed:**\n\nThe key now includes the account.", titles: ["What I found", "What I changed"]),
         .init(name: "claude-bold-3", text: "**Plan**\n\n1. Reproduce\n2. Fix\n3. Test\n\n**Risks**\n\n- A rename touches many files", titles: ["Plan", "Risks"]),
@@ -33,39 +33,39 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "claude-bold-5", text: "**Result**\n- Green\n\n**Caveats**\n- Not run live", titles: ["Result", "Caveats"]),
         .init(name: "gemini-1", text: "**Analysis**\n\nLatency is dominated by disk reads.\n\n**Recommendation**\n\nAdd a read cache.\n\n**Next Steps**\n\n* Prototype the cache\n* Measure again", titles: ["Analysis", "Recommendation", "Next Steps"]),
         .init(name: "gemini-2", text: "**Overview**\n\nThe module has three parts.\n\n**Details**\n\nEach part owns one file.", titles: ["Overview", "Details"]),
-        .init(name: "gemini-3", text: "Key Findings:\n\n* Memory use is stable\n* No leaks were found\n\nConclusion:\n\nThe service is healthy.", titles: ["Key Findings", "Conclusion"]),
+        .init(name: "gemini-3", text: "**Key Findings**\n\n* Memory use is stable\n* No leaks were found\n\n**Conclusion**\n\nThe service is healthy.", titles: ["Key Findings", "Conclusion"]),
         .init(name: "gemini-4", text: "**Goal**\n\nShip the release notes.\n\n**Steps Taken**\n\n* Drafted the notes\n* Checked the links\n\n**Outcome**\n\nReady for review.", titles: ["Goal", "Steps Taken", "Outcome"]),
-        .init(name: "gemini-5", text: "Background:\n\nThe feature flag was added last week.\n\nProposal:\n\nRemove the flag and keep the new path.", titles: ["Background", "Proposal"]),
-        .init(name: "agy-1", text: "Task Summary:\n\nUpdated the schema and regenerated the fixtures.\n\nChanges Made:\n\n- Added a column\n- Regenerated fixtures", titles: ["Task Summary", "Changes Made"]),
+        .init(name: "gemini-5", text: "**Background**\n\nThe feature flag was added last week.\n\n**Proposal**\n\nRemove the flag and keep the new path.", titles: ["Background", "Proposal"]),
+        .init(name: "agy-1", text: "**Task Summary**\n\nUpdated the schema and regenerated the fixtures.\n\n**Changes Made**\n\n- Added a column\n- Regenerated fixtures", titles: ["Task Summary", "Changes Made"]),
         .init(name: "agy-2", text: "**Walkthrough**\n\nOpen the file and find the loader.\n\n**Validation**\n\nRun the focused tests.", titles: ["Walkthrough", "Validation"]),
-        .init(name: "agy-3", text: "Implementation:\n\nThe loader now streams the file.\n\nTesting:\n\nA new case covers an empty file.\n\nNotes:\n\nNo behavior change for small files.", titles: ["Implementation", "Testing", "Notes"]),
+        .init(name: "agy-3", text: "**Implementation**\n\nThe loader now streams the file.\n\n**Testing**\n\nA new case covers an empty file.\n\n**Notes**\n\nNo behavior change for small files.", titles: ["Implementation", "Testing", "Notes"]),
         .init(name: "agy-4", text: "**Issue**\n\nThe button is clipped on small widths.\n\n**Resolution**\n\nAllow the label to wrap.", titles: ["Issue", "Resolution"]),
-        .init(name: "agy-5", text: "Observations:\n\n- The header is fine\n- The footer overlaps\n\nProposed fix:\n\nAdd bottom padding.", titles: ["Observations", "Proposed fix"]),
-        .init(name: "mixed-1", text: "Summary:\n\nShort answer: yes.\n\n**Details**\n\nThe flag is read once at launch.", titles: ["Summary", "Details"]),
-        .init(name: "mixed-2", text: "Overview:\n\nThree options exist.\n\nOption A:\n\nKeep the file.\n\nOption B:\n\nSplit the file.", titles: ["Overview", "Option A", "Option B"]),
-        .init(name: "mixed-3", text: "Observed behavior:\n\nThe list jumps when the keyboard opens.\n\nExpected behavior:\n\nThe list stays put.\n\nReproduction:\n\n1. Open the sheet\n2. Focus the field", titles: ["Observed behavior", "Expected behavior", "Reproduction"]),
-        .init(name: "mixed-4", text: "Before:\n\nThe loop retried forever.\n\nAfter:\n\nThe loop stops after three tries.", titles: ["Before", "After"]),
-        .init(name: "mixed-5", text: "Pros:\n\n- Simple\n- Fast\n\nCons:\n\n- Less flexible", titles: ["Pros", "Cons"]),
-        .init(name: "mixed-6", text: "Architecture:\n\nOne service and one queue.\n\nData flow:\n\nRequests enter the queue and are drained in order.\n\nFailure handling:\n\nA dead letter queue holds failures.", titles: ["Architecture", "Data flow", "Failure handling"]),
-        .init(name: "mixed-7", text: "Step 1\n\nRead the config.\n\nStep 2:\n\nWrite the cache.\n\nStep 3:\n\nVerify the output.", titles: ["Step 2", "Step 3"]),
+        .init(name: "agy-5", text: "**Observations**\n\n- The header is fine\n- The footer overlaps\n\n**Proposed fix**\n\nAdd bottom padding.", titles: ["Observations", "Proposed fix"]),
+        .init(name: "mixed-1", text: "**Summary**\n\nShort answer: yes.\n\n**Details**\n\nThe flag is read once at launch.", titles: ["Summary", "Details"]),
+        .init(name: "mixed-2", text: "**Overview**\n\nThree options exist.\n\n**Option A**\n\nKeep the file.\n\n**Option B**\n\nSplit the file.", titles: ["Overview", "Option A", "Option B"]),
+        .init(name: "mixed-3", text: "**Observed behavior**\n\nThe list jumps when the keyboard opens.\n\n**Expected behavior**\n\nThe list stays put.\n\n**Reproduction**\n\n1. Open the sheet\n2. Focus the field", titles: ["Observed behavior", "Expected behavior", "Reproduction"]),
+        .init(name: "mixed-4", text: "**Before**\n\nThe loop retried forever.\n\n**After**\n\nThe loop stops after three tries.", titles: ["Before", "After"]),
+        .init(name: "mixed-5", text: "**Pros**\n\n- Simple\n- Fast\n\n**Cons**\n\n- Less flexible", titles: ["Pros", "Cons"]),
+        .init(name: "mixed-6", text: "**Architecture**\n\nOne service and one queue.\n\n**Data flow**\n\nRequests enter the queue and are drained in order.\n\n**Failure handling**\n\nA dead letter queue holds failures.", titles: ["Architecture", "Data flow", "Failure handling"]),
+        .init(name: "mixed-7", text: "Step 1\n\nRead the config.\n\n**Step 2**\n\nWrite the cache.\n\n**Step 3**\n\nVerify the output.", titles: ["Step 2", "Step 3"]),
         .init(name: "mixed-8", text: "**Bug**\n\nA race between close and flush.\n\n**Fix**\n\nTake the lock first.\n\n**Test**\n\nA stress case with 200 iterations.", titles: ["Bug", "Fix", "Test"]),
-        .init(name: "mixed-9", text: "Install:\n\nCopy the binary.\n\nConfigure:\n\nSet the token in the environment.\n\nRun:\n\nStart the service.", titles: ["Install", "Configure", "Run"]),
-        .init(name: "mixed-10", text: "TL;DR:\n\nSafe to merge.\n\nDetails:\n\nThe diff touches one file.", titles: ["Details"]),
-        .init(name: "long-single-1", text: "Summary:\n\n" + InferredSectionTitlesTests.filler + "", titles: ["Summary"]),
+        .init(name: "mixed-9", text: "**Install**\n\nCopy the binary.\n\n**Configure**\n\nSet the token in the environment.\n\n**Run**\n\nStart the service.", titles: ["Install", "Configure", "Run"]),
+        .init(name: "mixed-10", text: "TL;DR:\n\nSafe to merge.\n\n**Details**\n\nThe diff touches one file.", titles: ["Details"]),
+        .init(name: "long-single-1", text: "**Summary**\n\n" + InferredSectionTitlesTests.filler + "", titles: ["Summary"]),
         .init(name: "long-single-2", text: "**Findings**\n\n" + InferredSectionTitlesTests.filler + "", titles: ["Findings"]),
-        .init(name: "long-single-3", text: "Details:\n\n" + InferredSectionTitlesTests.filler + "\n\nThat is all.", titles: ["Details"]),
-        .init(name: "direct-1", text: "Cause:\nThe lock is held across the network call.\n\nFix:\nRelease the lock before sending.", titles: ["Cause", "Fix"]),
+        .init(name: "long-single-3", text: "**Details**\n\n" + InferredSectionTitlesTests.filler + "\n\nThat is all.", titles: ["Details"]),
+        .init(name: "direct-1", text: "**Cause**\nThe lock is held across the network call.\n\n**Fix**\nRelease the lock before sending.", titles: ["Cause", "Fix"]),
         .init(name: "direct-2", text: "**Context**\nThe flag is read once at launch.\n\n**Change**\nRead it on every request.\n\n**Test**\nAdded a case.", titles: ["Context", "Change", "Test"]),
-        .init(name: "direct-3", text: "Overview:\nThree parts.\n\nDetails:\n- One\n- Two", titles: ["Overview", "Details"]),
-        .init(name: "pack-1", text: "Cause:\nThe handler never closed the stream.\nFix:\nClose it in a defer.\nTests:\nAdded a leak check.", titles: ["Cause", "Fix", "Tests"]),
+        .init(name: "direct-3", text: "**Overview**\nThree parts.\n\n**Details**\n- One\n- Two", titles: ["Overview", "Details"]),
+        .init(name: "pack-1", text: "**Cause**\nThe handler never closed the stream.\n**Fix**\nClose it in a defer.\n**Tests**\nAdded a leak check.", titles: ["Cause", "Fix", "Tests"]),
         .init(name: "pack-2", text: "**Problem**\nThe import is slow.\n**Cause**\nIt reads one row at a time.\n**Fix**\nBatch the reads.\n**Result**\nFour times faster.", titles: ["Problem", "Cause", "Fix", "Result"]),
-        .init(name: "pack-3", text: "Goal:\nShip the report.\nApproach:\n- Draft it\n- Review it\nOutcome:\nShipped on time.", titles: ["Goal", "Approach", "Outcome"]),
-        .init(name: "num-1", text: "Step 1: Install the tool\nRun the installer.\n\nStep 2: Configure it\nSet the token.\n\nStep 3: Run it\nStart the service.", titles: ["Step 1: Install the tool", "Step 2: Configure it", "Step 3: Run it"]),
-        .init(name: "num-2", text: "Part 1: The setup\n\nOne paragraph here.\n\nPart 2: The result\n\nAnother paragraph here.", titles: ["Part 1: The setup", "Part 2: The result"]),
+        .init(name: "pack-3", text: "**Goal**\nShip the report.\n**Approach**\n- Draft it\n- Review it\n**Outcome**\nShipped on time.", titles: ["Goal", "Approach", "Outcome"]),
+        .init(name: "num-1", text: "**Step 1: Install the tool**\nRun the installer.\n\n**Step 2: Configure it**\nSet the token.\n\n**Step 3: Run it**\nStart the service.", titles: ["Step 1: Install the tool", "Step 2: Configure it", "Step 3: Run it"]),
+        .init(name: "num-2", text: "**Part 1: The setup**\n\nOne paragraph here.\n\n**Part 2: The result**\n\nAnother paragraph here.", titles: ["Part 1: The setup", "Part 2: The result"]),
         .init(name: "num-3", text: "**Phase 1: Plan**\nDraft the outline.\n\n**Phase 2: Build**\nWrite the code.", titles: ["Phase 1: Plan", "Phase 2: Build"]),
         .init(name: "paren-1", text: "**Findings (high confidence)**\nThe loop leaks.\n\n**Findings (low confidence)**\nThe cache may leak too.", titles: ["Findings (high confidence)", "Findings (low confidence)"]),
-        .init(name: "paren-2", text: "Cons (for the proposal):\n\n- Costly\n\nPros (for the proposal):\n\n- Simple", titles: ["Cons (for the proposal)", "Pros (for the proposal)"]),
-        .init(name: "real-mixed-1", text: "Required steps:\n\n1. One\n2. Two\n\nA simple approach is:\n\n- Write the test\n\nImportant limits:\n\n- Cost\n- Time", titles: ["Required steps", "Important limits"]),
+        .init(name: "paren-2", text: "**Cons (for the proposal)**\n\n- Costly\n\n**Pros (for the proposal)**\n\n- Simple", titles: ["Cons (for the proposal)", "Pros (for the proposal)"]),
+        .init(name: "real-mixed-1", text: "**Required steps**\n\n1. One\n2. Two\n\nA simple approach is:\n\n- Write the test\n\n**Important limits**\n\n- Cost\n- Time", titles: ["Required steps", "Important limits"]),
     ]
 
     static let negatives: [Case] = [
@@ -132,6 +132,11 @@ final class InferredSectionTitlesTests: XCTestCase {
         .init(name: "real-lead-modal", text: "Our next steps should be:\n\n- Draft it\n- Review it\n\nThe options become:\n\n- A\n- B", titles: []),
         .init(name: "real-lead-imperative", text: "Take each module in turn and check its imports:\n\n- Loader\n\nRun the focused tests against every module:\n\n- Writer", titles: []),
         .init(name: "real-lead-long", text: "Existing controls that already cover this path in the suite:\n\n- Loader\n\nRemaining gaps in the reviewed path today:\n\n- Writer", titles: []),
+        .init(name: "plain-prep", text: "For experiments:\n\n- Alpha\n- Beta\n\nFor additional practice material:\n\n- Gamma", titles: []),
+        .init(name: "plain-subject-verb", text: "The notes confirm:\n\n- Alpha\n\nA few points matter:\n\n- Beta", titles: []),
+        .init(name: "plain-curly", text: "I’d keep our setup centered on:\n\n- Alpha\n\nHere’s what I’d change:\n\n- Beta", titles: []),
+        .init(name: "plain-form-removed", text: "Summary:\n\nOne file changed.\n\nResult:\n\nGreen.\n\nRisks:\n\nNone.", titles: []),
+        .init(name: "plain-numbered-removed", text: "Step 1: Install the tool\n\nRun it.\n\nStep 2: Configure it\n\nSet it.", titles: []),
     ]
 
     static let corpus: [Case] = positives + negatives
@@ -182,13 +187,13 @@ final class InferredSectionTitlesTests: XCTestCase {
     }
 
     func testDirectProseTitlesNeedTwoCandidates() {
-        for c in Self.corpus where c.name.hasPrefix("direct") || c.name.hasPrefix("real-") || c.name.hasPrefix("pack") || c.name.hasPrefix("num") || c.name.hasPrefix("paren") || c.name.hasPrefix("fence") || c.name.hasPrefix("long-note") {
+        for c in Self.corpus where c.name.hasPrefix("direct") || c.name.hasPrefix("plain-") || c.name.hasPrefix("real-") || c.name.hasPrefix("pack") || c.name.hasPrefix("num") || c.name.hasPrefix("paren") || c.name.hasPrefix("fence") || c.name.hasPrefix("long-note") {
             XCTAssertEqual(real(c.text), c.titles, c.name)
         }
     }
 
     func testRewriteProducesHeadingsAndLeavesOtherRolesAlone() {
-        let t = "Summary:\n\nOne file.\n\n**Result**\n\nGreen."
+        let t = "**Summary**\n\nOne file.\n\n**Result**\n\nGreen."
         XCTAssertEqual(InferredSectionTitles.rewrite(t, role: "assistant"), "## Summary\n\nOne file.\n\n## Result\n\nGreen.")
         XCTAssertEqual(InferredSectionTitles.rewrite(t, role: "user"), t)
         let md = "## Already\n\nbody\n\n## Also\n\nbody"
@@ -196,7 +201,7 @@ final class InferredSectionTitlesTests: XCTestCase {
     }
 
     func testRewrittenTitlesParseAsHeadings() {
-        let t = InferredSectionTitles.rewrite("Summary:\n\nOne file.\n\nResult:\n\nGreen.", role: "assistant")
+        let t = InferredSectionTitles.rewrite("**Summary**\n\nOne file.\n\n**Result**\n\nGreen.", role: "assistant")
         let heads = MarkdownText.parseBlocksUncapped(from: t).compactMap { b -> String? in
             if case .heading(_, let s) = b { return s }; return nil }
         XCTAssertEqual(heads, ["Summary", "Result"])
