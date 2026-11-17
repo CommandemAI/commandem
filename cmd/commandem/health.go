@@ -221,9 +221,23 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	// --check) path is byte-for-byte unchanged.
 	displayResults := filterProjectsByCheck(projectResults, onlySet)
 
+	// Owner-wide checks run once, not per project. --check scopes them too.
+	var fleet []health.Result
+	for _, c := range health.FleetChecks() {
+		if len(onlySet) == 0 || onlySet[c.Name] {
+			fleet = append(fleet, c)
+		}
+	}
+
 	// Count totals.
 	totalChecks := 0
 	anyFail := false
+	for _, c := range fleet {
+		totalChecks++
+		if c.Status != health.StatusPass {
+			anyFail = true
+		}
+	}
 	for _, hp := range displayResults {
 		totalChecks += hp.Total
 		if hp.Passed < hp.Total {
@@ -244,6 +258,7 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(map[string]any{
 			"projects":  displayResults,
+			"fleet":     fleet,
 			"owner_eye": ownerEye,
 		}); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: encode json: %v\n", err)
@@ -261,6 +276,14 @@ func cmdHealth(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("commandem: health audit%s -- %d project(s), %d checks\n\n",
 		scopeNote, len(displayResults), totalChecks)
+	if len(fleet) > 0 {
+		fmt.Printf("  %-28s\n", "all projects")
+		for _, c := range fleet {
+			glyph := colorizeGlyph(glyphFor(string(c.Status)), string(c.Status))
+			fmt.Printf("    %s %s\n", glyph, checkLabel(c))
+		}
+		fmt.Println()
+	}
 	for _, hp := range displayResults {
 		fmt.Printf("  %-28s %d/%d pass\n", hp.ProjectName, hp.Passed, hp.Total)
 		for _, c := range hp.Checks {
