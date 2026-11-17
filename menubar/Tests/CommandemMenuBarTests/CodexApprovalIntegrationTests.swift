@@ -57,6 +57,7 @@ final class CodexApprovalIntegrationTests: XCTestCase {
         export HOME=\(q(root.path))
         export CODEX_HOME=\(q(root.appendingPathComponent("codex").path))
         export COMMANDEM_HOME=\(q(root.appendingPathComponent("state").path))
+        export COMMANDEM_SUPPORT_DIR=\(q(root.appendingPathComponent("state").path))
         export COMMANDEM_CODEX_BIN=\(q(vendor.path))
         unset COMMANDEM_AGENT_RUN
         exec \(q(cli)) "$@"

@@ -61,7 +61,7 @@ struct AppTestDriverConfiguration {
         }
         try directory(root)
         for (key, child) in [("HOME", "home"), ("CFFIXED_USER_HOME", "home"),
-                             ("COMMANDEM_HOME", "state"), ("COMMANDEM_SUPPORT_DIR", "support")] {
+                             ("COMMANDEM_HOME", "state"), ("COMMANDEM_SUPPORT_DIR", "state")] {
             let url = root.appendingPathComponent(child, isDirectory: true)
             guard env[key] == url.path else { throw Refusal.environmentMismatch }
             try directory(url)
