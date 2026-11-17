@@ -51,7 +51,7 @@ final class EditorLanguageTests: XCTestCase {
     }
 
     func testEveryShippedLanguageHasGrammarQueryAndComments() throws {
-        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml, .html, .rust])
+        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown, .go, .swift, .python, .javascript, .jsx, .typescript, .tsx, .yaml, .html, .rust, .bash, .css])
         for language in CodeLanguage.allLanguages {
             XCTAssertNotNil(language.language, language.tsName)
             XCTAssertNotNil(TreeSitterModel.shared.query(for: language.id), language.tsName)

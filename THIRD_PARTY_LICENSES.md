@@ -74,6 +74,8 @@ verified against its own `LICENSE`/`LICENSE.md` file in the fetched checkout:
 | `tree-sitter-yaml` (tree-sitter-grammars/tree-sitter-yaml) 0.7.2, commit 7708026449bed86239b1cd5bce6e3c34dbca6415 | MIT, Copyright (c) 2024 tree-sitter-grammars contributors; (c) 2019-2021 Ika |
 | `tree-sitter-html` (tree-sitter/tree-sitter-html) 0.23.2, commit 5a5ca8551a179998360b4a4ca2c0f366a35acc03 | MIT, Copyright (c) 2014 Max Brunsfeld |
 | `tree-sitter-rust` (tree-sitter/tree-sitter-rust) 0.24.2, commit 77a3747266f4d621d0757825e6b11edcbf991ca5 | MIT, Copyright (c) 2017 Maxim Sokolov |
+| `tree-sitter-bash` (tree-sitter/tree-sitter-bash) 0.25.1, commit a06c2e4415e9bc0346c6b86d401879ffb44058f7 | MIT, Copyright (c) 2017 Max Brunsfeld |
+| `tree-sitter-css` (tree-sitter/tree-sitter-css) 0.25.0, commit dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f | MIT, Copyright (c) 2018 Max Brunsfeld |
 | `Rearrange` (ChimeHQ/Rearrange) | BSD-3-Clause |
 | `TextFormation` (ChimeHQ/TextFormation) | BSD-3-Clause |
 | `TextStory` (ChimeHQ/TextStory) | BSD-3-Clause |

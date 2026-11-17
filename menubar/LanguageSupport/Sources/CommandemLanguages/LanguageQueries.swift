@@ -21,7 +21,9 @@ enum LanguageQueries {
         case .yaml: return CaptureAliases.normalize(yamlHighlights)
         case .html: return CaptureAliases.normalize(htmlHighlights)
         case .rust: return CaptureAliases.normalize(rustHighlights)
-        case .markdownInline, .bash, .css, .ruby, .jsdoc, .plainText:
+        case .bash: return CaptureAliases.normalize(bashHighlights)
+        case .css: return CaptureAliases.normalize(cssHighlights)
+        case .markdownInline, .ruby, .jsdoc, .plainText:
             return nil
         }
     }

@@ -14,7 +14,9 @@ final class EditorStage2LanguageTests: XCTestCase {
         ("typescript", "a.ts", "// c\nfunction f(): string { return \"x\" }\n", ["keyword", "string", "comment"]),
         ("yaml", "a.yaml", "# c\nkey: \"x\"\nlist:\n  - 1\n", ["comment", "string", "property"]),
         ("html", "a.html", "<!-- c -->\n<div class=\"a\">x</div>\n", ["comment", "tag", "string"]),
-        ("rust", "a.rs", "// c\nfn main() { let s = \"x\"; }\n", ["keyword", "string", "comment"])
+        ("rust", "a.rs", "// c\nfn main() { let s = \"x\"; }\n", ["keyword", "string", "comment"]),
+        ("bash", "a.sh", "# c\nif [ -f x ]; then echo \"y\"; fi\n", ["keyword", "string", "comment"]),
+        ("css", "a.css", "/* c */\n@media screen { a { color: \"x\"; } }\n", ["comment", "string", "property"])
     ]
 
     /// The color family of a capture the editor recognizes, or nil.
