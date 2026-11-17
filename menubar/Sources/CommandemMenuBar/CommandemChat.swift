@@ -5675,6 +5675,7 @@ final class CommandemChat {
         var autoFailed: Bool       // an automatic fallback already ran this turn
         var named = false          // an unclassified error that merely names a catalogue model (manual only)
         var account = "default"   // labels follow the chat's account
+        var requested: String?     // a selector the provider does not recognize (never resent)
     }
     /// Set when the turn ended on a per-model limit that needs the owner.
     var modelLimit: ModelLimitState?
@@ -5696,6 +5697,34 @@ final class CommandemChat {
     /// turn, a new owner message, or the owner's own retry.
     @ObservationIgnored private var modelFallbackUsedThisTurn = false
     @ObservationIgnored private var modelLimitRestartTask: Task<Void, Never>?
+    /// Selectors a provider told us this chat's account does not have. Never
+    /// offered and never resent for this chat.
+    @ObservationIgnored private(set) var unrecognizedModels: Set<String> = []
+    /// id to display label for the provider's catalogue. Injectable for tests.
+    @ObservationIgnored var modelLabelSource: @MainActor (_ agent: String, _ account: String) -> [String: String] = { agent, account in
+        agent == "antigravity" ? ChatProviderModels.antigravityCatalog.labels(for: account) : [:]
+    }
+
+    /// The provider rejected the selector and listed what it offers: map the
+    /// listed labels back to catalogue ids and offer those, manual only.
+    private func invalidModelSelectionState(raw: String) -> ModelLimitState? {
+        guard let args = lastStartArgs,
+              let invalid = ChatCapacityError.invalidModelSelection(raw) else { return nil }
+        let account = args.account.isEmpty ? "default" : args.account
+        let catalogue = modelLadderSource(args.agent, args.model, account).filter { $0 != "default" }
+        let labels = modelLabelSource(args.agent, account)
+        let bad = invalid.requested ?? args.model
+        unrecognizedModels.insert(bad)
+        var choices: [String] = []
+        for listed in invalid.available {
+            let want = listed.lowercased()
+            if let id = catalogue.first(where: { $0.lowercased() == want || labels[$0]?.lowercased() == want }),
+               !unrecognizedModels.contains(id), !choices.contains(id) { choices.append(id) }
+        }
+        return ModelLimitState(model: labels[bad] ?? bad, detail: ChatCapacityError.sanitized(raw),
+                               current: args.model, primary: nil, others: choices, autoFailed: false,
+                               named: true, account: account, requested: bad)
+    }
 
     /// What the effective quota rule says for this project: its action and the
     /// `model:` links of its fallback chain, in order. `account:` and `agent:`
@@ -5837,7 +5866,7 @@ final class CommandemChat {
         commitLive()
         let refusedIndex = modelLimitRefusedID.flatMap { id in messages.lastIndex(where: { $0.id == id }) }
             ?? messages.lastIndex(where: { $0.role == "user" && !$0.queued })
-        guard let args = lastStartArgs, target != args.model,
+        guard let args = lastStartArgs, target != args.model, !unrecognizedModels.contains(target),
               let index = refusedIndex,
               !messages[index].text.isEmpty else { return false }
         modelLimitRefusedID = nil
@@ -5888,7 +5917,9 @@ final class CommandemChat {
     }
 
     static func modelNoticeName(_ model: String, agent: String = "claude", account: String) -> String {
-        ChatProviderModels.label(model, agent: agent, account: account.isEmpty ? "default" : account)
+        let account = account.isEmpty ? "default" : account
+        return ChatProviderModels.label(model, agent: agent, discoveredLabel: agent == "antigravity"
+                ? ChatProviderModels.antigravityCatalog.labels(for: account)[model] : nil, account: account)
             .replacingOccurrences(of: " (latest)", with: "")
     }
 
@@ -7091,7 +7122,8 @@ final class CommandemChat {
                 enterQuotaHold(kind: kind, raw: raw, midTurn: midTurn)
                 break  // NOT advanceQueue: nothing may drain into the limit
             }
-            if let named = namedModelError(raw: raw) { modelLimit = named }
+            if let invalid = invalidModelSelectionState(raw: raw) { modelLimit = invalid }
+            else if let named = namedModelError(raw: raw) { modelLimit = named }
             lastError = ChatCapacityError.message(raw)
             loading = false
             streamingBuf = ""; thinkingBuf = ""; flushRender()

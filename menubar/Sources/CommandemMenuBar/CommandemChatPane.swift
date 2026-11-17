@@ -1278,7 +1278,7 @@ struct ChatPaneView: View {
                 let capacity = chat.lastError.map(ChatCapacityError.isModelCapacity) ?? false
                 let limited = chat.modelLimit
                 item = .init(id: id, kind: capacity || limited != nil ? .modelCapacity : .chatError,
-                    title: limited.map { $0.named ? "\($0.model) could not answer" : "\($0.model) limit reached" }
+                    title: limited.map { $0.requested != nil ? "\($0.model) is not available" : ($0.named ? "\($0.model) could not answer" : "\($0.model) limit reached") }
                         ?? (capacity ? "Model temporarily at capacity" : "Chat needs your attention"),
                     primaryActionTitle: "Review", hasDetails: true,
                     hasAvailableDetailAction: true)

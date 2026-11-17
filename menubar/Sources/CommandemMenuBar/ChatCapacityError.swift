@@ -46,6 +46,43 @@ enum ChatCapacityError {
         "account", "monthly", "quota", "request", "requests", "concurrency", "context",
     ]
 
+    /// A provider that rejects a model selector it does not recognize and lists
+    /// what it does offer. Seen from Antigravity (owner, 2026-11-17, a saved
+    /// Gemini 4 selection the account lacks): "invalid model selection (--model
+    /// "gemini-4-argon-medium" ...): model ... is not recognized ... Available
+    /// models: Gemini 3.8 Flash (High) ... GPT-OSS 120B (Medium)". Resending the
+    /// same selector can never work, so this is its own kind of refusal.
+    struct InvalidModelSelection: Equatable {
+        let requested: String?
+        /// Display labels as the provider listed them, in its order.
+        let available: [String]
+    }
+
+    static func invalidModelSelection(_ raw: String) -> InvalidModelSelection? {
+        let cleaned = sanitized(raw)
+        let lower = cleaned.lowercased()
+        guard lower.contains("invalid model selection"), lower.contains("not recognized") else { return nil }
+        var requested: String?
+        if let r = cleaned.range(of: #"--model\s+"([^"]{1,200})""#, options: .regularExpression) {
+            let piece = String(cleaned[r])
+            if let q1 = piece.firstIndex(of: "\""), let q2 = piece.lastIndex(of: "\""), q1 < q2 {
+                requested = String(piece[piece.index(after: q1)..<q2])
+            }
+        }
+        var available: [String] = []
+        if let marker = lower.range(of: "available models:") {
+            let tail = String(cleaned[marker.upperBound...])
+            for entry in tail.split(whereSeparator: { $0 == "\n" || $0 == "," || $0 == ";" }) {
+                var label = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+                while let first = label.first, "-*\u{2022}".contains(first) { label.removeFirst(); label = label.trimmingCharacters(in: .whitespaces) }
+                if label.hasSuffix(".") { label.removeLast() }
+                if !label.isEmpty, label.count <= 80, !available.contains(label) { available.append(label) }
+                if available.count >= 64 { break }
+            }
+        }
+        return InvalidModelSelection(requested: requested, available: available)
+    }
+
     // Claude only. Gemini and Antigravity per-model refusals are UNCLASSIFIED
     // pending a real captured error: the repo holds only account-level wording
     // ("Individual quota reached", RESOURCE_EXHAUSTED) and an owner-seen product

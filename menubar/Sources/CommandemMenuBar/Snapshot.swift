@@ -1498,6 +1498,18 @@ enum Snapshot {
                     .padding(8)
                     .preferredColorScheme(dark ? .dark : .light)
             }
+            shot("chat-model-invalid-banner-\(suffix)", into: dir, size: CGSize(width: 900, height: 92)) {
+                ChatModelLimitBanner(
+                    limit: CommandemChat.ModelLimitState(
+                        model: "gemini-4-argon-medium",
+                        detail: "invalid model selection: model is not recognized",
+                        current: "gemini-4-argon-medium", primary: nil,
+                        others: ["gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium", "gemini-3-8-pro"],
+                        autoFailed: false, named: true, account: "default", requested: "gemini-4-argon-medium"),
+                    agent: "antigravity", onRetry: { _ in }, onUsage: {})
+                    .padding(8)
+                    .preferredColorScheme(dark ? .dark : .light)
+            }
             shot("chat-model-limit-notice-\(suffix)", into: dir, size: CGSize(width: 640, height: 200)) {
                 AppKitTranscriptView(messages: messages, fontSizeName: "100", fontDesignName: "System",
                                      newMarker: nil, actions: noop, canRetry: false,

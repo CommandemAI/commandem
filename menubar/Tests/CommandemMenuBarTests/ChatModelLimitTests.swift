@@ -56,6 +56,34 @@ final class ChatModelLimitClassifierTests: XCTestCase {
     }
 }
 
+/// Antigravity rejecting a selector it does not know. The text below is
+/// reconstructed from the owner's report (2026-11-17): the first and last listed
+/// models and the --model value are theirs; the middle entry and the separators
+/// are assumptions, so the parser is also tested with newline-separated lists.
+final class ChatInvalidModelSelectionClassifierTests: XCTestCase {
+    static let text = #"invalid model selection (--model "gemini-4-argon-medium" ...): model "gemini-4-argon-medium" is not recognized. Available models: Gemini 3.8 Flash (High), Gemini 3.8 Flash (Low), GPT-OSS 120B (Medium)"#
+
+    func testParsesTheRequestedSelectorAndTheListedModels() {
+        let found = ChatCapacityError.invalidModelSelection(Self.text)
+        XCTAssertEqual(found?.requested, "gemini-4-argon-medium")
+        XCTAssertEqual(found?.available, ["Gemini 3.8 Flash (High)", "Gemini 3.8 Flash (Low)", "GPT-OSS 120B (Medium)"])
+    }
+
+    func testNewlineListsParseToo() {
+        let raw = "invalid model selection (--model \"x-1\"): model is not recognized.\nAvailable models:\n- Gemini 3.8 Flash (High)\n- GPT-OSS 120B (Medium)"
+        XCTAssertEqual(ChatCapacityError.invalidModelSelection(raw)?.available, ["Gemini 3.8 Flash (High)", "GPT-OSS 120B (Medium)"])
+    }
+
+    func testOtherErrorsAreNotInvalidSelections() {
+        for raw in ["Selected model is at capacity", "You've reached your Fable limit.", "model is not recognized by this tool",
+                    "invalid model selection but nothing else", "Individual quota reached. Resets in 3h"] {
+            XCTAssertNil(ChatCapacityError.invalidModelSelection(raw), raw)
+        }
+        XCTAssertNil(ChatCapacityError.kind(Self.text), "not an account quota")
+        XCTAssertNil(ChatCapacityError.modelLimit(Self.text), "not a per-model limit")
+    }
+}
+
 final class ChatModelFallbackLadderTests: XCTestCase {
     private let catalogue = ["default", "opus", "fable", "sonnet", "haiku"]
 
@@ -215,7 +243,8 @@ final class ChatModelLimitChatTests: XCTestCase {
     }
 
     private func start(mode: String, limited: [String], shape: String = "error",
-                       model: String = "fable", autoFallback: Bool = true) async throws -> CommandemChat {
+                       model: String = "fable", autoFallback: Bool = true,
+                       agent: String = "claude") async throws -> CommandemChat {
         try mode.write(to: root.appendingPathComponent("mode"), atomically: true, encoding: .utf8)
         try (" " + limited.joined(separator: " ") + " ").write(to: root.appendingPathComponent("limited"), atomically: true, encoding: .utf8)
         try shape.write(to: root.appendingPathComponent("shape"), atomically: true, encoding: .utf8)
@@ -224,7 +253,7 @@ final class ChatModelLimitChatTests: XCTestCase {
         chats.append(chat)
         chat.modelLadderSource = { _, _, _ in ["default", "opus", "fable", "sonnet", "haiku"] }
         chat.start(commandemPath: script.path, project: "synthetic-limit-project", mode: "default",
-                   resume: nil, model: model, agent: "claude", account: "default", privacyMode: .standard)
+                   resume: nil, model: model, agent: agent, account: "default", privacyMode: .standard)
         try await waitFor("chat ready") { chat.isRunning && chat.connected && !chat.loading }
         return chat
     }
@@ -412,6 +441,26 @@ final class ChatModelLimitChatTests: XCTestCase {
         let named = CommandemChat.ModelLimitState(model: "Fable", detail: "", current: "fable",
             primary: "opus", others: [], autoFailed: false, account: "work")
         XCTAssertEqual(named.account, "work")
+    }
+
+    func testUnrecognizedAntigravityModelOffersTheListedModelsAndIsNeverResent() async throws {
+        let chat = try await start(mode: "models", limited: [], model: "gemini-4-argon-medium", agent: "antigravity")
+        chat.modelLadderSource = { _, _, _ in ["default", "gemini-4-argon-medium", "gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium"] }
+        chat.modelLabelSource = { _, _ in
+            ["gemini-3-8-flash-high": "Gemini 3.8 Flash (High)", "gemini-3-8-flash-low": "Gemini 3.8 Flash (Low)",
+             "gpt-oss-120b-medium": "GPT-OSS 120B (Medium)"]
+        }
+        chat.sendOwnerMessage("hello")
+        try await waitFor("first turn sent") { self.frames().count == 1 }
+        chat.handle(Data(try JSONSerialization.data(withJSONObject: ["event": "error", "message": ChatInvalidModelSelectionClassifierTests.text])))
+        let state = try XCTUnwrap(chat.modelLimit)
+        XCTAssertEqual(state.requested, "gemini-4-argon-medium")
+        XCTAssertEqual(state.others, ["gemini-3-8-flash-high", "gemini-3-8-flash-low", "gpt-oss-120b-medium"])
+        XCTAssertNil(state.primary, "never an automatic choice")
+        XCTAssertFalse(chat.retryAfterModelLimit(on: "gemini-4-argon-medium"), "the model the account lacks is never resent")
+        XCTAssertTrue(chat.retryAfterModelLimit(on: "gemini-3-8-flash-high"))
+        try await waitFor("resent on the chosen model") { self.lines("spawns.log").last == "gemini-3-8-flash-high" && self.frames().count == 2 }
+        XCTAssertEqual(userBubbles(chat, "hello"), 1)
     }
 
     func testFallbackPreferenceDefaultsOnAndIsWrittenOnlyWhenToggled() {
