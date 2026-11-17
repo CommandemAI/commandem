@@ -406,14 +406,16 @@ final class RelaunchProductionJoinTests: XCTestCase {
         }
     }
 
-    func testUnknownNativeTreeUsesRealEntryCensusAndCancelablePresenter() async throws {
+    /// No recorded idle baseline and no observed turn: nothing proves work and nothing can be lost, so the
+    /// real entry census proceeds without a prompt. Positive evidence (a new child after a baseline) still
+    /// prompts; see testNewGrandchildAfterRecordedIdleBaselinePromptsThroughRealPresenter.
+    func testUnknownNativeTreeWithNoTurnHistoryProceedsWithoutPrompt() async throws {
         try await withFixture { fixture, chat in
             XCTAssertFalse(chat.busy)
             AppUpdateWatch.relaunch()
-            let alert = try await ownedAlert(fixture)
-            XCTAssertTrue(alert.informativeText.contains("Running work could not be determined."))
-            XCTAssertEqual(fixture.launches, 0)
-            try await cancel(alert, fixture: fixture)
+            let admitted = try await wait { fixture.launches == 1 }
+            XCTAssertTrue(admitted)
+            XCTAssertNil(AppUpdateWatch.activeRelaunchConfirmationForTesting)
         }
     }
     func testRecordedIdleWrapperNativePrimaryAndResidentHelperDoNotPrompt() async throws {
@@ -458,7 +460,7 @@ final class RelaunchProductionJoinTests: XCTestCase {
                 "SEMANTIC_RED: only the independently delivered new grandchild is work")
             AppUpdateWatch.relaunch()
             let alert = try await ownedAlert(fixture)
-            XCTAssertFalse(alert.informativeText.contains("Running work could not be determined."))
+            XCTAssertFalse(alert.informativeText.contains("could not tell whether these are busy."))
             XCTAssertTrue(fixture.process.isRunning)
             XCTAssertEqual(fixture.launches, 0)
             try await cancel(alert, fixture: fixture)
