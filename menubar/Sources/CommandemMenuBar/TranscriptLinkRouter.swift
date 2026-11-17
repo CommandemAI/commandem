@@ -43,6 +43,25 @@ enum TranscriptLinkRouter {
         /// Redraw the host's text (a copy checkmark, a ticked option).
         var rebuild: (() -> Void)?
         var flash: ((String) -> Void)?
+        /// The chat's project roots, clicked project first; read only on a click (relative links).
+        var projectRoots: (() -> [String])?
+    }
+
+    /// A relative file link ("deliverables/A.pdf") resolves against the chat's project roots, on click only,
+    /// then takes the same route as an absolute file link. nil = not a relative file link.
+    static func relativeLink(_ url: URL, openPath: ((String) -> Void)?, flash: ((String) -> Void)?,
+                             projectRoots: (() -> [String])?) -> Bool? {
+        switch LinkOpen.resolveRelative(url, roots: projectRoots?() ?? []) {
+        case .file(let path):
+            if let openPath { openPath(path) }
+            else { (flash ?? LinkOpen.system.notice)("This view cannot open files.") }
+            return true
+        case .refused(let reason):
+            (flash ?? LinkOpen.system.notice)(reason)
+            return true
+        case .notRelative:
+            return nil
+        }
     }
 
     /// The ONE function for a link that is not a document action. A confined note file reference
@@ -72,6 +91,8 @@ enum TranscriptLinkRouter {
     static func clicked(_ link: Any, sinks: Sinks) -> Bool {
         // Normalize the two AppKit link representations once; invalid values are consumed.
         guard let url = LinkOpen.clickedURL(link) else { return true }
+        if let taken = relativeLink(url, openPath: sinks.openPath, flash: sinks.flash,
+                                    projectRoots: sinks.projectRoots) { return taken }
 
         // A roadmap reference in prose ("mission 4"): the pane shows the Roadmap tab.
         if let ref = TranscriptDoc.parseRoadmapRef(url) {
