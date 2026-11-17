@@ -113,18 +113,18 @@ final class LimitRuleModelTests: XCTestCase {
     }
 
     func testPreviewWait() {
-        XCTAssertEqual(preview("wait"), "When a provider runs out: wait up to 6 hours for the reset, then stop.")
+        XCTAssertEqual(preview("wait"), "When a provider runs out during a queued or autopilot run: wait up to 6 hours for the reset, then stop.")
         XCTAssertEqual(preview("wait", wait: "1h", then: "queue"),
-                       "When a provider runs out: wait up to 1 hour for the reset, then return the work to the queue.")
+                       "When a provider runs out during a queued or autopilot run: wait up to 1 hour for the reset, then return the work to the queue.")
         XCTAssertEqual(preview("wait", wait: "90m"),
-                       "When a provider runs out: wait up to 90m for the reset, then stop.")
+                       "When a provider runs out during a queued or autopilot run: wait up to 90m for the reset, then stop.")
     }
 
     func testPreviewFailoverNamesEachLinkInOrder() {
         XCTAssertEqual(preview("failover", links: ["model:opus", "model:sonnet", "account:work"]),
-                       "When a provider runs out: try opus, then sonnet, then the work account, then stop.")
+                       "When a provider runs out during a queued or autopilot run: try opus, then sonnet, then the work account, then stop.")
         XCTAssertEqual(preview("failover"),
-                       "When a provider runs out: try the fallback chain (none set yet), then stop.")
+                       "When a provider runs out during a queued or autopilot run: try the fallback chain (none set yet), then stop.")
     }
 
     func testPreviewUsesSuppliedLabels() {
@@ -133,19 +133,34 @@ final class LimitRuleModelTests: XCTestCase {
         let text = LimitRuleModel.preview(onExhausted: "failover", waitMax: "6h", then: "stop",
                                           links: FallbackRow.rows(from: ["model:opus"]), windows: [],
                                           labels: labels)
-        XCTAssertEqual(text, "When a provider runs out: try Opus, then stop.")
+        XCTAssertEqual(text, "When a provider runs out during a queued or autopilot run: try Opus, then stop.")
     }
 
     func testPreviewQueueStopAndInherit() {
-        XCTAssertEqual(preview("queue"), "When a provider runs out: return the work to the queue.")
-        XCTAssertEqual(preview("stop"), "When a provider runs out: stop.")
-        XCTAssertEqual(preview(""), "When a provider runs out: follow the rule inherited from all projects.")
+        XCTAssertEqual(preview("queue"), "When a provider runs out during a queued or autopilot run: return the work to the queue.")
+        XCTAssertEqual(preview("stop"), "When a provider runs out during a queued or autopilot run: stop.")
+        XCTAssertEqual(preview(""), "When a provider runs out during a queued or autopilot run: follow the rule inherited from all projects.")
     }
 
     func testPreviewMentionsWindowOverrides() {
         XCTAssertEqual(preview("wait", windows: ["seven_day": "stop", "five_hour": "wait"]),
-                       "When a provider runs out: wait up to 6 hours for the reset, then stop; "
+                       "When a provider runs out during a queued or autopilot run: wait up to 6 hours for the reset, then stop; "
                        + "for the 5-hour limit, wait for the reset; for the 7-day limit, stop.")
+    }
+
+    // limits.failover is read by autopilot, runner and launch only; chats
+    // ignore it (dispatch_account.go:623 resolveLimitFallbacks), so no text may
+    // imply a chat uses the rule.
+    func testNoTextImpliesChatsUseTheRule() throws {
+        XCTAssertTrue(LimitRuleModel.chatNote.contains("not chats"))
+        XCTAssertTrue(LimitRuleModel.chatNote.contains("queued and autopilot"))
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/CommandemMenuBar")
+        for file in ["CommandemManifestForm.swift", "LimitSettings.swift"] {
+            let src = try String(contentsOf: dir.appendingPathComponent(file), encoding: .utf8)
+            XCTAssertFalse(src.contains("chat/session"), file)
+            XCTAssertFalse(src.contains("a chat or one dispatch"), file)
+        }
     }
 
     func testPreviewHasNoEmDash() {

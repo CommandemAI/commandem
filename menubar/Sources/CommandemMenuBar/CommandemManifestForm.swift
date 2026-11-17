@@ -187,7 +187,7 @@ struct CommandemManifestForm: View {
 								Text("Off").tag("false")
 							}
 						}
-						Text("Precedence is chat/session > project > all projects > built-in. The resolved rule is frozen before a provider starts; identity switches are receipted.")
+						Text("Precedence is one dispatch > project > all projects > built-in. The rule applies to queued and autopilot runs, not chats. The resolved rule is frozen before a provider starts; identity switches are receipted.")
 							.font(.caption).foregroundStyle(.secondary)
                     }
                     Section("Privacy") {

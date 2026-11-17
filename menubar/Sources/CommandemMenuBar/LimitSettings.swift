@@ -52,7 +52,7 @@ struct LimitSettingsSection: View {
                         .buttonStyle(.borderedProminent)
                         .disabled(saving)
                 }
-                Text("Project Config may override these defaults, and a chat or one dispatch may override that project. The effective rule is pinned before launch and shown by `commandem limits`.")
+                Text("Project Config may override these defaults, and one dispatch may override that project. The effective rule is pinned before launch and shown by `commandem limits`.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
