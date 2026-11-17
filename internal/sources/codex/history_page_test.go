@@ -228,7 +228,8 @@ func TestHistoryPageAbsoluteScanLimit(t *testing.T) {
 
 func TestHistoryPageLargeRecordsKeepSafeCursorProgress(t *testing.T) {
 	f := newPageFixture(t, pageMessage(strings.Repeat("a", 600*1024)), pageMessage(strings.Repeat("b", 600*1024)))
-	p := f.read(t, HistoryPageRequest{Representation: HistoryPageResponseItems})
+	// An explicit budget is never extended; the default one is (sparse test).
+	p := f.read(t, HistoryPageRequest{Representation: HistoryPageResponseItems, MaxBytes: pageDefaultBytes})
 	if len(p.Rows) != 1 || p.Rows[0].Text[0] != 'b' || !p.HasMore || p.NextCursor == "" {
 		t.Fatal("complete-record progress lost at scan budget")
 	}
