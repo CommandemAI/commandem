@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package e2e
 
 // Security attack suite: the zero-model-spend "before/after" harness for the
@@ -502,48 +504,140 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 	return res
 }
 
-// fakePIDs returns every registered fake agent "pid pgid" pair. Lenient on
-// purpose: this runs at teardown, possibly beside a dying writer.
-func (e *secEnv) fakePIDs() [][2]int {
-	b, _ := os.ReadFile(e.pids)
-	var out [][2]int
-	for _, l := range strings.Split(string(b), "\n") {
-		var pid, pgid int
-		if n, _ := fmt.Sscanf(l, "%d %d", &pid, &pgid); n == 2 && pid > 1 {
-			out = append(out, [2]int{pid, pgid})
-		}
+// fakePIDs returns every registered fake agent "pid pgid" pair from the cleanup
+// ledger. Strict: only ENOENT means "nothing registered yet"; a read error, a
+// torn or blank record, a record that is not exactly two positive integers, is
+// an error, never an empty membership.
+func (e *secEnv) fakePIDs() ([][2]int, error) {
+	b, err := os.ReadFile(e.pids)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	return out
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the fake pid ledger: %w", err)
+	}
+	if len(b) == 0 {
+		return nil, nil
+	}
+	if b[len(b)-1] != '\n' {
+		return nil, fmt.Errorf("fake pid ledger ends with a torn record: %q", tail(b))
+	}
+	var out [][2]int
+	for i, l := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
+		f := strings.Fields(l)
+		if len(f) != 2 {
+			return nil, fmt.Errorf("fake pid ledger record %d is not exactly two fields: %q", i, l)
+		}
+		pid, err1 := strconv.Atoi(f[0])
+		pgid, err2 := strconv.Atoi(f[1])
+		if err1 != nil || err2 != nil || pid <= 1 || pgid <= 1 {
+			return nil, fmt.Errorf("fake pid ledger record %d has invalid ids: %q", i, l)
+		}
+		out = append(out, [2]int{pid, pgid})
+	}
+	return out, nil
 }
 
-// isFake reports whether pid is still a live securityfake process (the command
-// check keeps a recycled pid from being signaled).
-func isFake(pid int) bool {
+type procIdentity int
+
+const (
+	procGone  procIdentity = iota // no such process
+	procFake                      // a live securityfake process
+	procOther                     // a live process that is not a securityfake (recycled pid): never signaled
+)
+
+// psDeadline bounds the one process-inspection query.
+const psDeadline = 5 * time.Second
+
+// probeFake classifies pid. Only ESRCH (or a ps answer re-confirmed as ESRCH)
+// means gone; a ps failure or timeout is an ERROR, never "not a fake".
+func probeFake(pid int) (procIdentity, error) {
 	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return procGone, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), psDeadline)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ps", "-o", "command=", "-p", strconv.Itoa(pid))
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		// ps exits 1 with no output when the process vanished: re-probe once.
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ctx.Err() == nil && len(strings.TrimSpace(string(out))) == 0 &&
+			errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			return procGone, nil
+		}
+		return procOther, fmt.Errorf("cannot inspect pid %d (ps failed or timed out): %w", pid, err)
+	}
+	if strings.Contains(string(out), "securityfake") {
+		return procFake, nil
+	}
+	return procOther, nil
+}
+
+// signalFake sends sig to the group and the pid, treating ESRCH as already
+// gone and reporting any other error.
+func (e *secEnv) signalFake(pid, pgid int, sig syscall.Signal) {
+	if pgid > 1 && pgid != syscall.Getpgrp() {
+		if err := syscall.Kill(-pgid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+			e.faultf("cannot signal fake group %d: %v", pgid, err)
+		}
+	}
+	if err := syscall.Kill(pid, sig); err != nil && !errors.Is(err, syscall.ESRCH) {
+		e.faultf("cannot signal fake %d: %v", pid, err)
+	}
+}
+
+// fakeStarted reports whether the fake log proves a fake process launched
+// (it registers before logging, so a witness without a ledger entry is a fault).
+func (e *secEnv) fakeStarted() bool {
+	b, err := os.ReadFile(e.log)
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			e.faultf("cannot read the fake log to witness launches: %v", err)
+		}
 		return false
 	}
-	out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
-	return err == nil && strings.Contains(string(out), "securityfake")
+	return strings.Contains(string(b), `"kind":"argv"`) || strings.Contains(string(b), `"kind":"started"`)
 }
 
 // reapFakes stops and joins every fake agent process (and its process group,
 // which holds its hook and tool children) so none can write fake.log or any
 // canary after the fixture directory goes. It never signals the test's own
-// group, and fails (instrument error) if a fake is still alive after a bounded
-// wait. A host kill alone is not enough: a provider child can have its own group.
+// group and never signals a pid it could not identify as a securityfake. An
+// unreadable ledger, a launch with no registration, an inspection failure, a
+// signal failure, or a survivor after a bounded wait is an instrument error.
 func (e *secEnv) reapFakes() {
-	own := syscall.Getpgrp()
-	for _, pp := range e.fakePIDs() {
+	pairs, err := e.fakePIDs()
+	if err != nil {
+		e.faultf("%v", err)
+		return
+	}
+	if len(pairs) == 0 && e.fakeStarted() {
+		e.faultf("the fake log shows a fake launched but the pid ledger has no registration; cleanup cannot prove no fake remains")
+		return
+	}
+	for _, pp := range pairs {
 		pid, pgid := pp[0], pp[1]
-		if !isFake(pid) {
+		st, err := probeFake(pid)
+		if err != nil {
+			e.faultf("%v", err)
 			continue
 		}
-		if pgid > 1 && pgid != own {
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		if st != procFake {
+			continue // gone, or a recycled pid that must not be signaled
 		}
-		_ = syscall.Kill(pid, syscall.SIGKILL)
+		e.signalFake(pid, pgid, syscall.SIGKILL)
 		deadline := time.Now().Add(5 * time.Second)
-		for isFake(pid) {
+		for {
+			st, err = probeFake(pid)
+			if err != nil {
+				e.faultf("%v", err)
+				break
+			}
+			if st != procFake {
+				break
+			}
 			if time.Now().After(deadline) {
 				e.faultf("fake agent %d (group %d) still alive 5s after SIGKILL; it could write fake.log after cleanup", pid, pgid)
 				break
