@@ -1,7 +1,69 @@
 import AppKit
 import CommandemLanguages
 import CodeEditSourceEditor
+import CodeEditTextView
 import SwiftUI
+
+/// Moves the editor to a requested line, exactly once per request.
+///
+/// The editor's own state binding applies a cursor position only at mount (an
+/// upstream fault: it compares the state with itself), and the text view's
+/// scrollSelectionToVisible does nothing for a bare caret. So an explicit jump
+/// (a clicked file link or check finding, Cmd-L) goes through the controller:
+/// set the caret, then center its line. Line heights are estimates until laid
+/// out, so the scroll is re-settled on the next two run loop turns; a newer
+/// request supersedes the pending passes. Nothing re-applies an old request, so
+/// a theme change or refresh after the user scrolls away never jumps back.
+final class EditorJumper: TextViewCoordinator {
+    private weak var controller: TextViewController?
+    private var pendingLine: Int?
+    private var generation = 0
+
+    func prepareCoordinator(controller: TextViewController) {
+        self.controller = controller
+        // The text view is not loaded yet while the controller is being built;
+        // apply a held request on the next turn.
+        if pendingLine != nil {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let line = self.pendingLine else { return }
+                self.pendingLine = nil
+                self.jump(toLine: line)
+            }
+        }
+    }
+
+    func destroy() {
+        controller = nil
+        generation += 1
+    }
+
+    /// A request before the editor exists is held and applied once it does.
+    func jump(toLine line: Int) {
+        guard let controller, controller.textView != nil else { pendingLine = line; return }
+        generation += 1
+        let mine = generation
+        controller.setCursorPositions([CursorPosition(line: line, column: 1)])
+        Self.centerCaret(controller)
+        for delay in [0.0, 0.15] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak controller] in
+                guard let self, let controller, self.generation == mine else { return }
+                Self.centerCaret(controller)
+            }
+        }
+    }
+
+    private static func centerCaret(_ controller: TextViewController) {
+        guard let textView = controller.textView, let scrollView = controller.scrollView,
+              let offset = textView.selectionManager.textSelections.first?.range.location else { return }
+        textView.layoutManager.layoutLines()
+        guard let rect = textView.layoutManager.rectForOffset(offset) else { return }
+        let clip = scrollView.contentView
+        let maxY = max(0, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height)
+        let targetY = min(max(0, rect.midY - clip.bounds.height / 2), maxY)
+        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: targetY))
+        scrollView.reflectScrolledClipView(clip)
+    }
+}
 
 // CommandemSourceEditor is the app's REAL code editor: a themed wrapper around
 // CodeEditSourceEditor (TextKit2 + tree-sitter), replacing the plain-NSTextView
@@ -34,6 +96,7 @@ struct CommandemSourceEditor: View {
     @AppStorage(ChatAppearancePrefs.sizeKey) private var chatFontSize = "100"
 
     @State private var editorState = SourceEditorState()
+    @State private var jumper = EditorJumper()
     // Go-to-line prompt state (Cmd-L). See goToLineField / jumpToLine.
     @State private var showGoToLine = false
     @State private var goToLineInput = ""
@@ -82,7 +145,8 @@ struct CommandemSourceEditor: View {
                 // where it aids navigation.
                 peripherals: .init(showMinimap: fileURL != nil)
             ),
-            state: $editorState
+            state: $editorState,
+            coordinators: [jumper]
         )
         // Public SwiftUI focus tracking on this representable is a prototype,
         // not a proven native CodeEdit blur bridge. Candidate controls must
@@ -151,14 +215,14 @@ struct CommandemSourceEditor: View {
     // (see resolveGoToLine); unusable input leaves the caret alone.
     private func consumeExternalJump() {
         guard let b = jumpLine, let line = b.wrappedValue else { return }
-        editorState.cursorPositions = [CursorPosition(line: line, column: 1)]
+        jumper.jump(toLine: line)
         b.wrappedValue = nil
     }
 
     private func jumpToLine() {
         defer { showGoToLine = false }
         guard let line = EditorLineOps.resolveGoToLine(text, input: goToLineInput) else { return }
-        editorState.cursorPositions = [CursorPosition(line: line, column: 1)]
+        jumper.jump(toLine: line)
     }
 
     private enum LineOp { case duplicate, moveUp, moveDown }
