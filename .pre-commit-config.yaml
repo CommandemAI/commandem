@@ -117,7 +117,7 @@ repos:
       # .app is checked by `make licence-guard-app`.
       - id: licence-guard
         name: unlicensed editor packages absent (menubar)
-        entry: python3 -I scripts/check_no_codeedit_languages.py source .
+        entry: bash -c 'python3 -I scripts/check_no_codeedit_languages.py source . && python3 -I scripts/check_grammar_probe_files.py'
         language: system
         pass_filenames: false
         files: ^menubar/

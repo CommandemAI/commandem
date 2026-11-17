@@ -1,28 +1,36 @@
 import Foundation
 import SwiftTreeSitter
+import TreeSitterGo
 import TreeSitterJSON
 import TreeSitterMarkdown
+import TreeSitterPython
+import TreeSitterSwift
 import TreeSitterTOML
 
 /// Identifier of a language layer. `rawValue` is the name tree-sitter injection
 /// queries use (`injection.language`), so `TreeSitterLanguage(rawValue:)` maps
 /// an injected name to a layer.
 ///
-/// Cases with no grammar here (html, javascript, jsx, typescript, tsx, python,
-/// ruby, jsdoc) are identifiers the vendored editor refers to by name (its tag
-/// filter, Python and Ruby indenters, JSDoc capture handling); they stay plain
-/// text until their grammars are added.
+/// Cases with no grammar here are identifiers the vendored editor refers to by
+/// name (its tag filter, Python and Ruby indenters, JSDoc capture handling); they
+/// stay plain text until their grammars are added.
 public enum TreeSitterLanguage: String, Sendable, CaseIterable {
     case json
     case toml
     case markdown
     case markdownInline = "markdown_inline"
-    case html
+    case go
+    case swift
+    case python
     case javascript
-    case jsx
     case typescript
     case tsx
-    case python
+    case yaml
+    case html
+    case rust
+    case bash
+    case css
+    case jsx
     case ruby
     case jsdoc
     case plainText
@@ -50,7 +58,10 @@ public struct CodeLanguage: Hashable, Sendable {
         case .json: return Language(tree_sitter_json())
         case .toml: return Language(tree_sitter_toml())
         case .markdown: return Language(tree_sitter_markdown())
-        case .markdownInline, .html, .javascript, .jsx, .typescript, .tsx, .python, .ruby, .jsdoc, .plainText:
+        case .go: return Language(tree_sitter_go())
+        case .swift: return Language(tree_sitter_swift())
+        case .python: return Language(tree_sitter_python())
+        case .markdownInline, .javascript, .typescript, .tsx, .yaml, .html, .rust, .bash, .css, .jsx, .ruby, .jsdoc, .plainText:
             return nil
         }
     }
@@ -79,16 +90,17 @@ public extension CodeLanguage {
         id: .markdown, tsName: "markdown",
         extensions: ["md", "mkd", "mkdn", "mdwn", "mdown", "markdown"],
         lineComment: "[comment]: #", additionalHighlights: ["injections"])
-
-    // Identifiers only (no grammar yet); see TreeSitterLanguage.
-    static let html = CodeLanguage(id: .html, tsName: "html")
-    static let javascript = CodeLanguage(id: .javascript, tsName: "javascript")
-    static let jsx = CodeLanguage(id: .jsx, tsName: "jsx")
-    static let typescript = CodeLanguage(id: .typescript, tsName: "typescript")
-    static let tsx = CodeLanguage(id: .tsx, tsName: "tsx")
+    static let go = CodeLanguage(id: .go, tsName: "go", extensions: ["go"], lineComment: "//", rangeComment: ("/*", "*/"))
+    static let swift = CodeLanguage(id: .swift, tsName: "swift", extensions: ["swift"], lineComment: "//", rangeComment: ("/*", "*/"))
+    static let python = CodeLanguage(id: .python, tsName: "python", extensions: ["py", "pyi", "pyw"], lineComment: "#")
+    static let html = CodeLanguage(id: .html, tsName: "html")  // identifier only; no grammar yet
+    static let javascript = CodeLanguage(id: .javascript, tsName: "javascript")  // identifier only; no grammar yet
+    static let jsx = CodeLanguage(id: .jsx, tsName: "jsx")  // identifier only; no grammar yet
+    static let typescript = CodeLanguage(id: .typescript, tsName: "typescript")  // identifier only; no grammar yet
+    static let tsx = CodeLanguage(id: .tsx, tsName: "tsx")  // identifier only; no grammar yet
 
     /// Languages that have a grammar.
-    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown]
+    static let allLanguages: [CodeLanguage] = [.json, .toml, .markdown, .go, .swift, .python]
 
     /// The language for a file URL, chosen by extension. Unknown extensions get
     /// plain text. (Shebang and modeline sniffing are not done; the parameters

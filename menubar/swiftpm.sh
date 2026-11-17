@@ -6,6 +6,11 @@ set -euo pipefail
 
 ARGS=("$@")
 PACKAGE_DIR="$(cd "$(dirname "$0")" && pwd)"
+# Always run SwiftPM from the package directory. Several tree-sitter grammar
+# packages probe for their scanner with a path relative to the working
+# directory (see src/scanner.c and LanguageSupport/README.md); started from
+# anywhere else that probe is false and the link fails.
+cd "${PACKAGE_DIR}"
 DEVELOPER_PATH="$(/usr/bin/xcode-select -p)"
 DEFAULT_METAL="${DEVELOPER_PATH}/Toolchains/XcodeDefault.xctoolchain/usr/bin/metal"
 

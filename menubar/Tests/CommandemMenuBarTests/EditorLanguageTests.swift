@@ -1,5 +1,5 @@
 import XCTest
-import CommandemLanguages
+@testable import CommandemLanguages
 import SwiftTreeSitter
 
 // The editor's language layer (menubar/LanguageSupport): detection by file
@@ -42,7 +42,7 @@ final class EditorLanguageTests: XCTestCase {
     }
 
     func testUnshippedAndExtensionlessFilesFallBackToPlainText() {
-        for name in ["main.go", "app.py", "view.swift", "page.html", "Makefile", "Dockerfile", "LICENSE", "x.unknown"] {
+        for name in ["page.html", "Makefile", "Dockerfile", "LICENSE", "x.unknown"] {
             let language = detect(name)
             XCTAssertEqual(language, .default, name)
             XCTAssertNil(language.language, "plain text has no grammar: \(name)")
@@ -51,7 +51,7 @@ final class EditorLanguageTests: XCTestCase {
     }
 
     func testEveryShippedLanguageHasGrammarQueryAndComments() throws {
-        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown])
+        XCTAssertEqual(Set(CodeLanguage.allLanguages.map(\.id)), [.json, .toml, .markdown, .go, .swift, .python])
         for language in CodeLanguage.allLanguages {
             XCTAssertNotNil(language.language, language.tsName)
             XCTAssertNotNil(TreeSitterModel.shared.query(for: language.id), language.tsName)
@@ -94,6 +94,23 @@ final class EditorLanguageTests: XCTestCase {
             XCTAssertNil(language.language, language.tsName)
         }
         XCTAssertEqual(TreeSitterLanguage(rawValue: "markdown_inline"), .markdownInline)
-        XCTAssertNil(TreeSitterLanguage(rawValue: "go"), "go has no grammar until stage 2")
+        XCTAssertEqual(TreeSitterLanguage(rawValue: "go"), .go)
+    }
+
+    func testCaptureAliasesMapUpstreamNamesAndLeaveStringsAndCommentsAlone() {
+        let query = """
+        ; @function.call in a comment stays
+        (call function: (identifier) @function.call)
+        ("@media" @keyword.import)
+        ((string) @string.regexp (#match? @string.regexp "@attribute"))
+        (a) @injection.content (b) @local.scope (c) @punctuation.bracket
+        """
+        let out = CaptureAliases.normalize(query)
+        XCTAssertTrue(out.contains("; @function.call in a comment stays"))
+        XCTAssertTrue(out.contains("(identifier) @function)"), out)
+        XCTAssertTrue(out.contains("\"@media\" @include"), out)
+        XCTAssertTrue(out.contains("@string (#match? @string \"@attribute\""), out)
+        XCTAssertTrue(out.contains("@injection.content") && out.contains("@local.scope"))
+        XCTAssertTrue(out.contains("@punctuation.bracket"), "unmapped names are left alone")
     }
 }
