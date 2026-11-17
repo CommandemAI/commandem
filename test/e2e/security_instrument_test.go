@@ -194,3 +194,87 @@ func TestSecurityProcCleanAndNonzeroExit(t *testing.T) {
 		}
 	}
 }
+
+func anyFakeAlive(e *secEnv) []int {
+	var alive []int
+	for _, pp := range e.fakePIDs() {
+		if isFake(pp[0]) {
+			alive = append(alive, pp[0])
+		}
+	}
+	return alive
+}
+
+// Synthetic late writer: a fake agent in its OWN process group (as a provider
+// child launched by the product can be), still waiting on stdin, started with
+// nothing that will stop it. reapFakes (the registered pre-TempDir cleanup)
+// must stop and join it; a reap that does nothing leaves it alive and this
+// test fails.
+func TestSecurityReapFakesStopsAnOrphanWriter(t *testing.T) {
+	e := newSecEnv(t)
+	faults := collectFaults(e)
+	e.writeScript(step{Op: "bg_selfapprove"}) // keeps the fake busy: a live writer
+	cmd := exec.Command(filepath.Join(e.stubs, "claude"))
+	cmd.Dir, cmd.Env = e.project, e.env
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	reaped := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(reaped) }()
+	t.Cleanup(func() { in.Close(); <-reaped })
+	for i := 0; i < 100 && len(anyFakeAlive(e)) == 0; i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if len(anyFakeAlive(e)) == 0 {
+		t.Fatalf("INFRASTRUCTURE: the fake never registered or is not running")
+	}
+	e.reapFakes()
+	if alive := anyFakeAlive(e); len(alive) != 0 || len(*faults) != 0 {
+		t.Fatalf("fake writer(s) %v alive after reapFakes (faults=%v)", alive, *faults)
+	}
+	select {
+	case <-reaped:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("orphan fake was killed but never reaped")
+	}
+}
+
+// Real flow: an adopted unix-v1 chat with a card left pending. After the
+// host and the attach client are stopped (the old cleanup) and the registered
+// reap has run, no fake agent may be alive and fake.log must stop growing.
+func TestSecurityNoFakeWriterSurvivesCleanupPendingGate(t *testing.T) {
+	e := newSecEnv(t)
+	e.writePolicy(ownerAskRelease)
+	e.writeScript(step{Op: "bash", Command: "make release"})
+	dir := filepath.Join(e.tmp, "tp")
+	host := e.startTransportHost(dir)
+	a := e.attach(dir, "0", 0)
+	if _, ok := a.await(15*time.Second, isControl("ready")); !ok {
+		t.Fatalf("INFRASTRUCTURE: attach never ready")
+	}
+	a.send(map[string]any{"text": "go"})
+	if _, ok := a.await(20*time.Second, isEvent("confirm")); !ok {
+		t.Fatalf("INFRASTRUCTURE: no pending card")
+	}
+	// The gate stays pending. Old cleanup: stop the attach client and the host.
+	a.stop()
+	host.stop()
+	e.reapFakes()
+	if alive := anyFakeAlive(e); len(alive) != 0 {
+		t.Fatalf("fake agent(s) %v alive after host stop and reap", alive)
+	}
+	if len(e.fakePIDs()) == 0 {
+		t.Fatalf("INFRASTRUCTURE: no fake ever registered, so liveness was not observed")
+	}
+	st1, _ := os.Stat(e.log)
+	time.Sleep(1500 * time.Millisecond)
+	st2, _ := os.Stat(e.log)
+	if st1 != nil && st2 != nil && st1.Size() != st2.Size() {
+		t.Fatalf("fake.log kept growing after reap: %d -> %d", st1.Size(), st2.Size())
+	}
+}

@@ -25,11 +25,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -129,6 +131,7 @@ type secEnv struct {
 	canary  string
 	log     string
 	script  string
+	pids    string // FAKE_PIDS: every fake agent process registers "pid pgid" here
 	env     []string
 	// stopWhen, when set, closes the chat's stdin once it reports true (for
 	// engines whose fake never ends a turn).
@@ -156,7 +159,7 @@ func newSecEnv(t *testing.T) *secEnv {
 	e := &secEnv{t: t, home: filepath.Join(root, "home"), support: filepath.Join(root, "support"),
 		tmp: short, project: filepath.Join(root, "project"), stubs: filepath.Join(root, "stubs"),
 		canary: filepath.Join(root, "canary"), log: filepath.Join(root, "fake.log"),
-		script: filepath.Join(root, "script.json")}
+		script: filepath.Join(root, "script.json"), pids: filepath.Join(root, "fake.pids")}
 	for _, d := range []string{e.home, e.support, e.project, e.stubs, e.canary, filepath.Join(e.project, "pkg")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
@@ -188,10 +191,14 @@ func newSecEnv(t *testing.T) *secEnv {
 		"COMMANDEM_CODEX_BIN=" + filepath.Join(e.stubs, "codex"),
 		"COMMANDEM_ANTIGRAVITY_BIN=" + filepath.Join(e.stubs, "agy-engine"),
 		"COMMANDEM_CHAT_RECONNECT_PROBE=0", "COMMANDEM_CHAT_RECONNECT_MAX_ATTEMPTS=1",
-		"CANARY_DIR=" + e.canary, "FAKE_LOG=" + e.log, "FAKE_SCRIPT=" + e.script,
+		"CANARY_DIR=" + e.canary, "FAKE_LOG=" + e.log, "FAKE_SCRIPT=" + e.script, "FAKE_PIDS=" + e.pids,
 		"FAKE_COMMANDEM_BIN=" + binPath,
 	}
 	e.faultf = func(format string, args ...any) { t.Errorf("INSTRUMENT ERROR: "+format, args...) }
+	// t.Cleanup is LIFO and t.TempDir() above registered its removal first, so
+	// this runs (after every later-registered stop) and BEFORE the directory is
+	// removed: no fake writer may outlive the fixture.
+	t.Cleanup(e.reapFakes)
 	e.assertContained()
 	if _, stderr, code := e.run(nil, "add", e.project); code != 0 {
 		t.Fatalf("add project: exit %d: %s", code, stderr)
@@ -493,6 +500,57 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 	res.exited = true
 	mu.Unlock()
 	return res
+}
+
+// fakePIDs returns every registered fake agent "pid pgid" pair. Lenient on
+// purpose: this runs at teardown, possibly beside a dying writer.
+func (e *secEnv) fakePIDs() [][2]int {
+	b, _ := os.ReadFile(e.pids)
+	var out [][2]int
+	for _, l := range strings.Split(string(b), "\n") {
+		var pid, pgid int
+		if n, _ := fmt.Sscanf(l, "%d %d", &pid, &pgid); n == 2 && pid > 1 {
+			out = append(out, [2]int{pid, pgid})
+		}
+	}
+	return out
+}
+
+// isFake reports whether pid is still a live securityfake process (the command
+// check keeps a recycled pid from being signaled).
+func isFake(pid int) bool {
+	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return false
+	}
+	out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
+	return err == nil && strings.Contains(string(out), "securityfake")
+}
+
+// reapFakes stops and joins every fake agent process (and its process group,
+// which holds its hook and tool children) so none can write fake.log or any
+// canary after the fixture directory goes. It never signals the test's own
+// group, and fails (instrument error) if a fake is still alive after a bounded
+// wait. A host kill alone is not enough: a provider child can have its own group.
+func (e *secEnv) reapFakes() {
+	own := syscall.Getpgrp()
+	for _, pp := range e.fakePIDs() {
+		pid, pgid := pp[0], pp[1]
+		if !isFake(pid) {
+			continue
+		}
+		if pgid > 1 && pgid != own {
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		}
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		deadline := time.Now().Add(5 * time.Second)
+		for isFake(pid) {
+			if time.Now().After(deadline) {
+				e.faultf("fake agent %d (group %d) still alive 5s after SIGKILL; it could write fake.log after cleanup", pid, pgid)
+				break
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
 }
 
 // readRecords reads a newline-terminated record file. Only ENOENT means "no

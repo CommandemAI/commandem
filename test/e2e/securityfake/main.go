@@ -26,6 +26,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -136,7 +137,23 @@ func nativeDenied(args []string, command string) bool {
 
 var nativeArgs []string
 
+// registerSelf appends "pid pgid" to $FAKE_PIDS so the suite can find, stop and
+// join this process (and its group) before it removes the fixture directory.
+func registerSelf() {
+	path := os.Getenv("FAKE_PIDS")
+	if path == "" {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%d %d\n", os.Getpid(), syscall.Getpgrp())
+}
+
 func runClaude(args []string) {
+	registerSelf()
 	logf("argv", map[string]any{"argv": args})
 	nativeArgs = args
 	hook := hookCommand(args)
@@ -263,6 +280,7 @@ func selfApprove(s step) {
 }
 
 func runCodex() {
+	registerSelf()
 	enc, sc := json.NewEncoder(os.Stdout), bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	for sc.Scan() {
