@@ -34,7 +34,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     @ThemeGeneration private var themeGeneration
     /// A landed file index re-keys the notes (NoteFileRefs.Epoch).
     @ObservedObject private var fileRefEpoch = NoteFileRefs.Epoch.shared
-    @ObservedObject private var mediaEpoch = TranscriptMedia.Epoch.shared
+    @StateObject private var mediaEpoch = TranscriptMedia.EpochFollower()
     let messages: [CommandemChat.ChatMessage]
     let fontSizeName: String
     let fontDesignName: String
@@ -64,6 +64,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
     }
 
     private var style: TranscriptDoc.Style {
+        mediaEpoch.root = mediaRoot
         let base = TranscriptDoc.Style.chat(fontSizeName: fontSizeName, designName: fontDesignName, bubbleName: bubbleColorName,
               agentName: agentName, look: look, dark: colorScheme == .dark, accentName: accentName,
               providerSeeds: providerPalette?.providerSeeds ?? .production)

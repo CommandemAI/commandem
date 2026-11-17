@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import SwiftUI
+import Combine
 
 // Local media in the settled transcript (owner-approved 2026-11-13): a Markdown
 // image, and a video poster, whose target is a file INSIDE the chat's project.
@@ -94,7 +95,33 @@ enum TranscriptMedia {
     final class Epoch: ObservableObject {
         static let shared = Epoch()
         @Published fileprivate(set) var value = 0
+        /// The media roots whose answers landed in the latest change.
+        let changedRoots = PassthroughSubject<Set<String>, Never>()
     }
+
+    /// One media root's own epoch. A style carries this, not the global one,
+    /// so an answer for one project's pictures does not re-key another's chats.
+    nonisolated(unsafe) private static var rootEpochs: [String: Int] = [:]
+    static func epoch(forRoot root: String?) -> Int {
+        guard let root else { return 0 }
+        lock.lock(); defer { lock.unlock() }
+        return rootEpochs[root] ?? 0
+    }
+
+    /// Held by a transcript view in place of observing the global epoch: it
+    /// wakes its view only when an answer lands for the view's own root.
+    /// `root` is set from the view's body; it is not published.
+    final class EpochFollower: ObservableObject {
+        var root: String?
+        private var token: AnyCancellable?
+        init() {
+            token = Epoch.shared.changedRoots.sink { [weak self] roots in
+                guard let self, let root = self.root, roots.contains(root) else { return }
+                self.objectWillChange.send()
+            }
+        }
+    }
+    nonisolated(unsafe) private static var pendingRoots = Set<String>()
     nonisolated(unsafe) private static var epochValue = 0
     static var epoch: Int { lock.lock(); defer { lock.unlock() }; return epochValue }
     /// References whose first check is still running. Test instrument.
@@ -113,10 +140,11 @@ enum TranscriptMedia {
     /// than this after the first answer.
     static let epochCoalesceCap: TimeInterval = 0.5
 
-    private static func bumpEpoch() {
+    private static func bumpEpoch(root: String) {
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
         lastBump = now
+        pendingRoots.insert(root)
         if epochScheduled { lock.unlock(); return }
         epochScheduled = true
         firstBump = now
@@ -131,8 +159,12 @@ enum TranscriptMedia {
             let quiet = now - lastBump >= epochCoalesceWindow
             let capped = now - firstBump >= epochCoalesceCap
             if !quiet && !capped { lock.unlock(); fireEpochWhenQuiet(); return }
-            epochValue += 1; epochScheduled = false; let v = epochValue; lock.unlock()
+            epochValue += 1; epochScheduled = false; let v = epochValue
+            let roots = pendingRoots; pendingRoots = []
+            for root in roots { rootEpochs[root, default: 0] += 1 }
+            lock.unlock()
             Epoch.shared.value = v
+            Epoch.shared.changedRoots.send(roots)
         }
     }
 
@@ -261,7 +293,7 @@ enum TranscriptMedia {
             resolutionsInBackground += 1
             lock.unlock()
             if changed {
-                bumpEpoch()
+                bumpEpoch(root: root)
                 DispatchQueue.main.async { NotificationCenter.default.post(name: didChangeResolution, object: nil) }
             }
         }
@@ -817,6 +849,7 @@ enum TranscriptMedia {
         lock.lock()
         resolved.removeAll(); refreshing.removeAll(); facts.removeAll(); factsOrder.removeAll(); timedOutAt.removeAll()
         abandoned.removeAll(); headerSizes.removeAll(); boxes.removeAll()
+        holdMemo.removeAll(); holdMemoOrder.removeAll(); rootEpochs.removeAll()
         lock.unlock()
     }
 
@@ -861,10 +894,50 @@ enum TranscriptMedia {
         return messages.contains { mayHoldMedia($0.text, root: root) }
     }
 
+    /// Full (past the cheap screen) evaluations. Test instrument.
+    nonisolated(unsafe) static var mayHoldEvaluations = 0
+
+    /// Which segments of one SwiftUI Markdown document are pictures past the
+    /// per-document cap. They keep their label and never decode, so one long
+    /// message cannot hold an unbounded number of thumbnails.
+    static func imageOverCap(in segments: [MarkdownText.Segment]) -> Set<Int> {
+        var shown = 0
+        var over = Set<Int>()
+        for (index, segment) in segments.enumerated() {
+            guard case .image = segment else { continue }
+            if shown < imagesPerMessage { shown += 1 } else { over.insert(index) }
+        }
+        return over
+    }
+
+    /// The memo for `mayHoldMedia`: a message's answer for one root, computed
+    /// once. Keys are text plus root; bounded, the oldest tenth dropped.
+    nonisolated(unsafe) private static var holdMemo: [String: Bool] = [:]
+    nonisolated(unsafe) private static var holdMemoOrder: [String] = []
+    static let holdMemoLimit = 2048
+
     static func mayHoldMedia(_ text: String, root: String?) -> Bool {
         guard let root else { return false }
         // Cheap screen first: most messages have neither marker.
         guard text.contains("![") || mayHoldVideoLink(text) else { return false }
+        let memoKey = root + "\u{1}" + text
+        lock.lock()
+        if let hit = holdMemo[memoKey] { lock.unlock(); return hit }
+        mayHoldEvaluations += 1
+        lock.unlock()
+        let answer = scanForMedia(text, root: root)
+        lock.lock()
+        if holdMemo.count >= holdMemoLimit {
+            let drop = holdMemoOrder.prefix(holdMemoLimit / 10)
+            for key in drop { holdMemo.removeValue(forKey: key) }
+            holdMemoOrder.removeFirst(drop.count)
+        }
+        if holdMemo.updateValue(answer, forKey: memoKey) == nil { holdMemoOrder.append(memoKey) }
+        lock.unlock()
+        return answer
+    }
+
+    private static func scanForMedia(_ text: String, root: String) -> Bool {
         for block in MarkdownText.cachedBlocks(text) {
             switch block {
             case .image(_, let src):
