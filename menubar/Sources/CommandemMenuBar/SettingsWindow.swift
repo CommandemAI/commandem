@@ -1398,7 +1398,7 @@ struct SettingsWindowView: View {
             }
             Text(current?.detail ?? "Custom: your mode and Guarded auto behavior settings do not match one of the three choices.")
                 .font(.caption).foregroundStyle(.secondary)
-            Text("Applies to new chats of Claude only. Other agents keep their own settings, or the shared Guarded auto behavior above.")
+            Text("Applies to new chats of \(ChatAgentPrefs.label("claude")) only. Other agents keep their own settings, or the shared Guarded auto behavior above.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
