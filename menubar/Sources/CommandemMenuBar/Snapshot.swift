@@ -2343,7 +2343,6 @@ enum Snapshot {
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "inferred-chips" {
             renderInferredOptionChipsSample(into: dir)
-        renderInferredSectionTitlesSample(into: dir)
             return
         }
         if ProcessInfo.processInfo.environment["COMMANDEM_SNAPSHOT_ONLY"] == "stored-plan-review-current" {
@@ -2384,6 +2383,7 @@ enum Snapshot {
         renderMentionSuggestionSamples(into: dir)
         renderShortChatOptionsSample(into: dir)
         renderInferredOptionChipsSample(into: dir)
+        renderInferredSectionTitlesSample(into: dir)
         renderUserBubbleCodeSample(into: dir)
         renderOperatorNoteCards(into: dir)
         renderChatLookCohort(into: dir)

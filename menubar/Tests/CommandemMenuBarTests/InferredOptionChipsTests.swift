@@ -62,6 +62,8 @@ final class InferredOptionChipsTests: XCTestCase {
         .init(name: "r2-select-cue-2", text: "Select the screen you ended up on:\n\n- Settings\n- The inbox\n- A blank sheet", want: true),
         .init(name: "r2-whole-code-item", text: "Which flags did you pass?\n\n- `--force-with-lease --no-verify --quiet`\n- `--dry-run`", want: true),
         .init(name: "r2-error-strings", text: "Tell me which message you see:\n\n- `Connection refused: localhost:5432`\n- `FATAL: role \"app\" does not exist`", want: true),
+        .init(name: "r3-ask-last-sentence", text: "Two layouts fit the screen. Which do you prefer?\n\n- Wide\n- Narrow", want: true),
+        .init(name: "r3-prefer-ask", text: "Tell me what you prefer for the empty state:\n\n- An illustration\n- Plain text", want: true),
     ]
 
     // MARK: negatives
@@ -114,6 +116,13 @@ final class InferredOptionChipsTests: XCTestCase {
         .init(name: "r2-summary-beats-earlier-cue", text: "Tell me if I missed anything. The summary of this work:\n\n- Moved the loader\n- Split the tests", want: false),
         .init(name: "r2-intent-beats-earlier-cue", text: "You can pick the colours later. I'll now do the following:\n\n- Wire the setting\n- Add the test", want: false),
         .init(name: "r2-findings-after-cue", text: "Please choose how to proceed once you read this. Findings so far:\n\n- The cache is cold\n- The index is stale", want: false),
+        .init(name: "r3-options-statement", text: "The build options now live in two files:\n\n- config/build.yaml\n- config/release.yaml", want: false),
+        .init(name: "r3-why-question-1", text: "Why did the sync fail?\n\n- The token had expired\n- The server returned a 502", want: false),
+        .init(name: "r3-why-question-2", text: "What went wrong with the upload?\n\n- A timeout on the first chunk\n- A retry that reused the old id", want: false),
+        .init(name: "r3-where-question", text: "Where does the config get read?\n\n- At launch\n- On every request", want: false),
+        .init(name: "r3-select-statement", text: "The select list was reordered:\n\n- Recent first\n- Alphabetical after", want: false),
+        .init(name: "r3-prefer-statement", text: "These settings prefer the local cache:\n\n- Profile\n- Theme", want: false),
+        .init(name: "r3-cue-earlier-sentence", text: "Pick whichever you like later. The files below changed:\n\n- a.go\n- b.go", want: false),
     ]
 
     // MARK: scoring
@@ -161,7 +170,7 @@ final class InferredOptionChipsTests: XCTestCase {
     /// Each case added for a ruling must be right on its own; the floors alone
     /// could hide a rule that regresses a single case.
     func testEveryRulingCaseIsClassifiedCorrectly() {
-        for c in Self.corpus where c.name.hasPrefix("rule-") || c.name.hasPrefix("r2-") {
+        for c in Self.corpus where c.name.hasPrefix("rule-") || c.name.hasPrefix("r2-") || c.name.hasPrefix("r3-") {
             XCTAssertEqual(InferredOptionChips.infer(c.text, role: "assistant") != nil, c.want, c.name)
         }
     }

@@ -45,7 +45,7 @@ enum ContinuationHalt: String {
     static func classify(_ tail: String) -> ContinuationHalt? {
         let raw = tail.trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.isEmpty { return nil }
-        if raw.contains("```options") { return .options }
+        if raw.contains("```options") || InferredOptionChips.infer(raw, role: "assistant") != nil { return .options }
         let low = raw.lowercased()
         if donePhrases.contains(where: low.contains) { return .donePhrase }
         if decisionPhrases.contains(where: low.contains) || endsWithQuestion(raw) {

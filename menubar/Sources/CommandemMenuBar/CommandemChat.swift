@@ -3406,7 +3406,7 @@ final class CommandemChat {
         guard let raw = lastAssistant?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else { return nil }
         // (1) The agent asked for a decision.
-        if raw.contains("```options") { return .awaitingDecision }
+        if raw.contains("```options") || InferredOptionChips.infer(raw, role: "assistant") != nil { return .awaitingDecision }
         let low = raw.lowercased()
         // (2) Declarations that nothing remains. High-specificity only.
         let done = [

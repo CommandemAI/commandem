@@ -873,7 +873,9 @@ enum TranscriptDoc {
             let bodyBuf = NSMutableAttributedString()
             appendMarkdown(shown, into: bodyBuf, style: style, message: m.id,
                            allowsInferredCallouts: m.role == "assistant")
-            if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil {
+            // Never beside the message's own inferred chips: two chip blocks would compete.
+            if m.role == "assistant", ChatTierRouting.escalationQuestion(m.text) != nil,
+               InferredOptionChips.infer(displayText, role: m.role) == nil {
                 bodyBuf.append(optionChips("Summon super", style: style, multi: false))
             }
             // Exclude trailing newlines so the bubble hugs its last line

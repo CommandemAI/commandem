@@ -83,8 +83,8 @@ enum InferredOptionChips {
     }
 
     private static let reportWords = "changed|changes|found|updated|added|fixed|ran|created|made|completed|summary|finished|touched|checked|observations|findings"
-    private static let strongCue = "choose|pick|let me know|tell me|should i|do you want|would you like|which (?:one|of|do|should|would|option|approach|direction|do)|select|confirm|your call|report back|up to you|let me know which|tell me which|which of these"
-    private static let leadCue = strongCue + "|options?|prefer|decide|decision|how should|what should|what would|what do"
+    private static let strongCue = "choose|pick|let me know|tell me|should i|do you want|would you like|which (?:one|of|do|should|would|option|approach|direction|do)|select (?:one|which|the|an?|from|between)|confirm|your call|report back|up to you|let me know which|tell me which|which of these"
+    private static let leadCue = strongCue + "|you prefer|decide (?:which|between|how)|choose between|how should|what should|what would|what do"
     private static let imperativeCue = "pick one|choose one|select one|tell me which|which should i|which (?:one|of these)"
     /// First-person agent intent or a changelog lead-in: a hard negative even
     /// when a choice cue is present ("I considered a few options:").
@@ -100,7 +100,11 @@ enum InferredOptionChips {
         }
         let lastSentence = l.components(separatedBy: CharacterSet(charactersIn: ".?!"))
             .map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? l
-        if l.hasSuffix("?") { return true }
+        // A why / what-happened question is answered by the list, not chosen from.
+        if l.hasSuffix("?") {
+            return lastSentence.range(of: "^(?:why|how come|how did|what happened|what went wrong|what caused|what is|what's|what are|where|when|who)\\b",
+                                      options: .regularExpression) == nil
+        }
         // An imperative ask addressed to the owner in the LAST sentence beats
         // agent-intent wording in that same sentence ("pick one and I'll go on").
         if has(imperativeCue, in: lastSentence) { return true }
@@ -108,6 +112,6 @@ enum InferredOptionChips {
         // wins over a cue in an earlier sentence.
         if has(intent, in: lastSentence) { return false }
         if has(reportWords, in: lastSentence) && !has(leadCue, in: lastSentence) { return false }
-        return has(leadCue, in: l)
+        return has(leadCue, in: lastSentence)
     }
 }
