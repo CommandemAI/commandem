@@ -14,7 +14,7 @@ import (
 // InspectionPath, this deliberately never falls back to a legacy directory.
 func CurrentDir() string {
 	if root := homeOverride(); root != "" {
-		return root
+		return guardTestResolvedPath(root)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
@@ -22,16 +22,16 @@ func CurrentDir() string {
 	}
 	switch runtime.GOOS {
 	case "darwin":
-		return filepath.Join(home, "Library", "Application Support", dirName)
+		return guardTestResolvedPath(filepath.Join(home, "Library", "Application Support", dirName))
 	case "windows":
 		if h := testHomeOverride(); h != "" {
-			return filepath.Join(h, ".local", "share", dirName)
+			return guardTestResolvedPath(filepath.Join(h, ".local", "share", dirName))
 		}
-		return windowsStateDir(home, os.Getenv("LOCALAPPDATA"))
+		return guardTestResolvedPath(windowsStateDir(home, os.Getenv("LOCALAPPDATA")))
 	default:
 		if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
-			return filepath.Join(xdg, dirName)
+			return guardTestResolvedPath(filepath.Join(xdg, dirName))
 		}
-		return filepath.Join(home, ".local", "share", dirName)
+		return guardTestResolvedPath(filepath.Join(home, ".local", "share", dirName))
 	}
 }

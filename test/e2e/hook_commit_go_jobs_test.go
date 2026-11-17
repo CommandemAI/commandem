@@ -46,6 +46,12 @@ func commitGoJobsRunHook(t *testing.T, hook string, changed []string, extra map[
 	fake := `#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]
+if args[:1] == ['env']:
+    defaults = {'GOCACHE': 'go-cache', 'GOMODCACHE': 'go-mod-cache', 'GOPATH': 'go-path'}
+    if len(args) != 2 or args[1] not in defaults:
+        raise SystemExit('INSTRUMENT_INVALID: unexpected owned Go env query')
+    print(os.environ.get(args[1]) or os.path.join(os.environ['HOME'], defaults[args[1]]))
+    raise SystemExit(0)
 with open(os.environ['COMMANDEM_OWNED_GO_LOG'], 'a') as out:
     out.write(json.dumps(args) + '\n')
 if not args or args[0] not in ('list', 'vet', 'test'):
