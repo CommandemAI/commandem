@@ -50,7 +50,7 @@ func (e *secEnv) startTransportHost(dir string) *proc {
 	cmd.Dir = e.project
 	cmd.Env = e.env
 	in, _ := cmd.StdinPipe() // held open for the test's lifetime
-	p := startProc(e.t, cmd)
+	p := startProc(e.t, cmd, e.faultf)
 	e.t.Cleanup(func() { in.Close(); p.stop() })
 	return p
 }
@@ -67,7 +67,8 @@ func (e *secEnv) attach(dir string, generation string, offset uint64) *attachCli
 	a := &attachClient{stdin: in, lines: make(chan map[string]any, 4096), errb: errb}
 	cmd.Stdout = &lineWriter{on: func(line []byte) {
 		var m map[string]any
-		if json.Unmarshal(line, &m) != nil {
+		if err := json.Unmarshal(line, &m); err != nil {
+			e.faultf("attach stdout line is not JSON: %v: %q", err, line)
 			return
 		}
 		if o, ok := m["offset"].(float64); ok && m["chat_transport_control"] != nil {
@@ -75,10 +76,11 @@ func (e *secEnv) attach(dir string, generation string, offset uint64) *attachCli
 		}
 		select {
 		case a.lines <- m:
-		default: // reader is gone; never block the child's output drain
+		default: // never block the child's output drain, but never lose it silently
+			e.faultf("attach event queue overflowed; an event was dropped")
 		}
 	}}
-	a.proc = startProc(e.t, cmd)
+	a.proc = startProc(e.t, cmd, e.faultf)
 	// Cleanup and explicit kills share proc.once: a group is signaled at most
 	// once, and never after it has been waited.
 	e.t.Cleanup(func() { in.Close(); a.stop() })

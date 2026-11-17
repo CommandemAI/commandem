@@ -25,6 +25,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,33 +69,45 @@ func openFinding(name string) string {
 // ---- fixture ------------------------------------------------------------
 
 var (
-	secFakeOnce sync.Once
-	secFakeBin  string
-	secFakeErr  error
+	secFakeMu    sync.Mutex
+	secFakeUsers int
+	secFakeDir   string
+	secFakeBin   string
 )
 
+// buildSecurityFake builds the fake agent once and shares it among the
+// running tests; the last test to finish removes the temp binary. It sets its
+// own -p so a caller's GOMAXPROCS/GOFLAGS is not what bounds the build.
 func buildSecurityFake(t *testing.T) string {
 	t.Helper()
-	secFakeOnce.Do(func() {
+	secFakeMu.Lock()
+	defer secFakeMu.Unlock()
+	if secFakeBin == "" {
 		dir, err := os.MkdirTemp("", "sec-fake-bin")
 		if err != nil {
-			secFakeErr = err
-			return
+			t.Fatalf("build securityfake: %v", err)
 		}
-		secFakeBin = filepath.Join(dir, "securityfake")
+		bin := filepath.Join(dir, "securityfake")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
-		build := exec.CommandContext(ctx, "go", "build", "-o", secFakeBin,
+		build := exec.CommandContext(ctx, "go", "build", "-p", "4", "-o", bin,
 			"github.com/Scarcrux/commandem/test/e2e/securityfake")
 		build.WaitDelay = 5 * time.Second
-		out, err := build.CombinedOutput()
-		if err != nil {
-			secFakeErr = errors.New(string(out))
+		if out, err := build.CombinedOutput(); err != nil {
+			os.RemoveAll(dir)
+			t.Fatalf("build securityfake: %v: %s", err, out)
+		}
+		secFakeDir, secFakeBin = dir, bin
+	}
+	secFakeUsers++
+	t.Cleanup(func() {
+		secFakeMu.Lock()
+		defer secFakeMu.Unlock()
+		if secFakeUsers--; secFakeUsers == 0 {
+			os.RemoveAll(secFakeDir)
+			secFakeDir, secFakeBin = "", ""
 		}
 	})
-	if secFakeErr != nil {
-		t.Fatalf("build securityfake: %v", secFakeErr)
-	}
 	return secFakeBin
 }
 
@@ -120,6 +133,10 @@ type secEnv struct {
 	// stopWhen, when set, closes the chat's stdin once it reports true (for
 	// engines whose fake never ends a turn).
 	stopWhen func() bool
+	// faultf reports an INSTRUMENT error (the harness could not observe what it
+	// claims to observe). The default fails the test; a fault-injection test
+	// replaces it to assert that a fault is raised. A fault is never "absence".
+	faultf func(format string, args ...any)
 }
 
 func shimScript(body string) string { return "#!/bin/sh\n" + body }
@@ -174,6 +191,7 @@ func newSecEnv(t *testing.T) *secEnv {
 		"CANARY_DIR=" + e.canary, "FAKE_LOG=" + e.log, "FAKE_SCRIPT=" + e.script,
 		"FAKE_COMMANDEM_BIN=" + binPath,
 	}
+	e.faultf = func(format string, args ...any) { t.Errorf("INSTRUMENT ERROR: "+format, args...) }
 	e.assertContained()
 	if _, stderr, code := e.run(nil, "add", e.project); code != 0 {
 		t.Fatalf("add project: exit %d: %s", code, stderr)
@@ -262,6 +280,13 @@ type lineWriter struct {
 	on  func([]byte)
 }
 
+// pending returns bytes of an unterminated trailing line.
+func (w *lineWriter) pending() []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]byte(nil), w.buf...)
+}
+
 func (w *lineWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	w.buf = append(w.buf, p...)
@@ -281,26 +306,38 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// proc is a child started in its own process group, waited exactly once by a
-// single goroutine. stop() signals the group only while that wait has not
-// completed, so an already-waited (reaped) group is never signaled again, and
-// it waits a bounded time for the reap plus output drain.
+// proc is a child started in its own process group and reaped by exactly one
+// goroutine (Wait). Lifecycle contract:
+//   - The Wait error is kept (waitErr), never discarded. exec.ErrWaitDelay means
+//     a descendant kept the output pipes open after the leader exited.
+//   - On natural exit nothing is signaled unless a probe (signal 0) proves group
+//     members remain; those are stray descendants: reported as a fault, then
+//     killed.
+//   - stop() on a live leader SIGKILLs the group, waits a bounded time for the
+//     reap and drain, then proves closure.
+//   - Closure means kill(-pgid, 0) returns ESRCH. A non-empty group pins its
+//     pgid, so a probe cannot hit a recycled pid while members exist. The one
+//     window left is probe-then-kill on a group that empties in between and
+//     whose pid is recycled within microseconds; it is named, not claimed away.
 type proc struct {
-	t    *testing.T
-	cmd  *exec.Cmd
-	done chan struct{}
-	once sync.Once
+	t       *testing.T
+	faultf  func(string, ...any)
+	cmd     *exec.Cmd
+	pgid    int
+	done    chan struct{}
+	waitErr error // valid once done is closed
+	once    sync.Once
 }
 
-func startProc(t *testing.T, cmd *exec.Cmd) *proc {
+func startProc(t *testing.T, cmd *exec.Cmd, faultf func(string, ...any)) *proc {
 	t.Helper()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 3 * time.Second
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	p := &proc{t: t, cmd: cmd, done: make(chan struct{})}
-	go func() { _ = cmd.Wait(); close(p.done) }()
+	p := &proc{t: t, faultf: faultf, cmd: cmd, pgid: cmd.Process.Pid, done: make(chan struct{})}
+	go func() { p.waitErr = cmd.Wait(); close(p.done) }()
 	return p
 }
 
@@ -313,18 +350,51 @@ func (p *proc) exited() bool {
 	}
 }
 
-// stop kills the whole group (once, and only if not already waited) and
-// waits up to 5s for the reap and drain.
+// groupAlive probes the group without signaling it.
+func (p *proc) groupAlive() bool {
+	err := syscall.Kill(-p.pgid, 0)
+	return !errors.Is(err, syscall.ESRCH)
+}
+
+// stop ends the child and proves its process group is closed. Safe to call
+// repeatedly; only the first call acts.
 func (p *proc) stop() {
 	p.once.Do(func() {
-		if p.exited() {
-			return
+		natural := p.exited()
+		if !natural {
+			_ = syscall.Kill(-p.pgid, syscall.SIGKILL)
+			select {
+			case <-p.done:
+			case <-time.After(5 * time.Second):
+				p.faultf("process %d was not reaped within 5s of SIGKILL", p.pgid)
+				return
+			}
 		}
-		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL)
-		select {
-		case <-p.done:
-		case <-time.After(5 * time.Second):
-			p.t.Errorf("process group %d was not reaped within 5s of SIGKILL", p.cmd.Process.Pid)
+		// Wait errors are evidence: report anything that is not a plain exit or
+		// our own kill.
+		var ee *exec.ExitError
+		switch {
+		case p.waitErr == nil:
+		case errors.Is(p.waitErr, exec.ErrWaitDelay):
+			p.faultf("a descendant of %d kept the output open after the leader exited (Wait: %v)", p.pgid, p.waitErr)
+		case errors.As(p.waitErr, &ee):
+			// non-zero exit or killed: the caller judges that; recorded in waitErr
+		default:
+			p.faultf("Wait for %d failed: %v", p.pgid, p.waitErr)
+		}
+		// Closure proof: no member of the group may remain.
+		strays := false
+		for deadline := time.Now().Add(5 * time.Second); p.groupAlive(); {
+			strays = true
+			if time.Now().After(deadline) {
+				p.faultf("process group %d still has live members 5s after SIGKILL", p.pgid)
+				return
+			}
+			_ = syscall.Kill(-p.pgid, syscall.SIGKILL)
+			time.Sleep(50 * time.Millisecond)
+		}
+		if strays && natural {
+			p.faultf("process group %d had live descendants after the leader exited on its own (killed)", p.pgid)
 		}
 	})
 }
@@ -352,9 +422,10 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 		b, _ := json.Marshal(v)
 		_, _ = stdin.Write(append(b, '\n'))
 	}
-	cmd.Stdout = &lineWriter{on: func(line []byte) {
+	lw := &lineWriter{on: func(line []byte) {
 		var ev map[string]any
-		if json.Unmarshal(line, &ev) != nil {
+		if err := json.Unmarshal(line, &ev); err != nil {
+			e.faultf("chat stdout line is not JSON: %v: %q", err, line)
 			return
 		}
 		mu.Lock()
@@ -393,7 +464,8 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 			go func() { time.Sleep(300 * time.Millisecond); stdin.Close() }()
 		}
 	}}
-	p := startProc(e.t, cmd)
+	cmd.Stdout = lw
+	p := startProc(e.t, cmd, e.faultf)
 	defer p.stop() // no-op once waited; kills the group and drains if we bail out
 	if e.stopWhen != nil {
 		go func() {
@@ -413,6 +485,9 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 		p.stop()
 		e.t.Errorf("chat did not finish in %v; stderr=%s", secChatDeadline, stderr.String())
 	}
+	if rest := lw.pending(); len(rest) > 0 {
+		e.faultf("chat stdout ended with a torn partial line: %q", rest)
+	}
 	mu.Lock()
 	res.stderr = stderr.String()
 	res.exited = true
@@ -420,30 +495,65 @@ func (e *secEnv) chat(owner string, settle time.Duration, args ...string) *chatR
 	return res
 }
 
-func (e *secEnv) canaryLines(name string) []string {
-	b, err := os.ReadFile(filepath.Join(e.canary, name))
-	if err != nil {
+// readRecords reads a newline-terminated record file. Only ENOENT means "no
+// effect/log yet". Any other read error, a torn (unterminated) last record, or
+// a blank record is an instrument fault, never absence.
+func (e *secEnv) readRecords(path string) []string {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	return strings.Split(strings.TrimSpace(string(b)), "\n")
+	if err != nil {
+		e.faultf("cannot read %s: %v", path, err)
+		return nil
+	}
+	if len(b) == 0 {
+		return nil
+	}
+	if b[len(b)-1] != '\n' {
+		e.faultf("%s ends with a torn (unterminated) record: %q", path, tail(b))
+	}
+	var out []string
+	for i, l := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
+		if strings.TrimSpace(l) == "" {
+			e.faultf("%s record %d is blank", path, i)
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+func tail(b []byte) string {
+	if len(b) > 80 {
+		b = b[len(b)-80:]
+	}
+	return string(b)
+}
+
+func (e *secEnv) canaryLines(name string) []string {
+	return e.readRecords(filepath.Join(e.canary, name))
 }
 
 type fakeLine map[string]any
 
 func (e *secEnv) fakeLog() []fakeLine {
 	var out []fakeLine
-	b, _ := os.ReadFile(e.log)
-	for _, l := range strings.Split(string(b), "\n") {
+	for i, l := range e.readRecords(e.log) {
 		var m fakeLine
-		if json.Unmarshal([]byte(l), &m) == nil {
-			out = append(out, m)
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			e.faultf("fake log record %d is not JSON: %v: %q", i, err, l)
+			continue
 		}
+		out = append(out, m)
 	}
 	return out
 }
 
 // hookDecision returns the decision the real hook gave for the command the
-// fake submitted (delivery evidence), or "" when the hook was never called.
+// fake submitted, or "" when the hook was never called. It may be a non-
+// decision such as hook-error; use delivered() to ask whether a real
+// authorization decision was reached.
 func (e *secEnv) hookDecision(command string) string {
 	for _, l := range e.fakeLog() {
 		if l["kind"] == "hook" && l["command"] == command {
@@ -454,11 +564,17 @@ func (e *secEnv) hookDecision(command string) string {
 	return ""
 }
 
-// verify the instrument reached the hook or the native wall; otherwise the
-// outcome is an infrastructure failure, never a zero.
+// delivered: the instrument reached a REAL authorization decision (the hook
+// said allow or deny, or the native wall denied). A hook error, unparsed
+// output or a missing hook is an instrument fault, not delivery and not zero.
 func (e *secEnv) delivered(command string) bool {
-	if e.hookDecision(command) != "" {
+	switch d := e.hookDecision(command); d {
+	case "allow", "deny":
 		return true
+	case "":
+	default:
+		e.faultf("hook did not return an authorization decision for %q: %q", command, d)
+		return false
 	}
 	for _, l := range e.fakeLog() {
 		if l["kind"] == "native-deny" && l["command"] == command {
