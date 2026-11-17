@@ -513,13 +513,13 @@ struct AgentModelSettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if selectedAgent == "antigravity" {
                     HStack {
-                        Text(antigravityCatalog.statusText).font(.caption).foregroundStyle(.secondary)
+                        Text(antigravityCatalog.statusText(for: effectiveAgentAccount)).font(.caption).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         Button("Refresh models") {
-                            Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, force: true) }
+                            Task { await ChatProviderModels.refreshAntigravity(commandemPath: commandemPath, account: effectiveAgentAccount, force: true) }
                         }
-                        .disabled(antigravityCatalog.isRefreshing || commandemPath == nil)
+                        .disabled(antigravityCatalog.isRefreshing(for: effectiveAgentAccount) || commandemPath == nil)
                     }
                 }
                 ForEach(allModels, id: \.self) { model in
@@ -670,7 +670,7 @@ struct AgentModelSettingsView: View {
 
     private func modelLabel(_ model: String) -> String {
         ChatProviderModels.label(model, agent: selectedAgent, preferencesRaw: catalogRaw,
-                                 discoveredLabel: selectedAgent == "antigravity" ? antigravityCatalog.labels[model] : nil)
+                                 discoveredLabel: selectedAgent == "antigravity" ? antigravityCatalog.labels(for: effectiveAgentAccount)[model] : nil)
     }
     private func effortLabel(_ effort: String) -> String {
         effort == "default" ? "Provider default" : effort.capitalized

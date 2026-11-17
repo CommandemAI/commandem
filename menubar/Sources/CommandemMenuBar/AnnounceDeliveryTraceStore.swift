@@ -53,14 +53,19 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
         return shared
     }
     private let directory: URL
+    private let archiveDirectory: URL
     private let now: @Sendable () -> Date
     private let queue = DispatchQueue(label: "commandem.announce-delivery", qos: .utility)
     private let admission = NSLock()
     private var pending = 0
     private var failure: Refusal?
 
-    init(directory: URL, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.directory = directory; self.now = now
+    /// `archiveDirectory` defaults to the sibling `announce-archive` of `directory`
+    /// (never a global), so every instance has a destination tied to its own root.
+    init(directory: URL, archiveDirectory: URL? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.directory = directory
+        self.archiveDirectory = archiveDirectory ?? AnnounceArchive.directory(forLive: directory)
+        self.now = now
     }
     fileprivate func selectedTime() -> Date { now() }
     fileprivate static func validID(_ value: String) -> Bool {
@@ -129,7 +134,13 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
         var record: Record
         if let prior = try read(id: id, directory: fd) { record = prior }
         else {
-            guard try noteCount(directory: fd) < Self.maxNotes else { throw Refusal.noteCapacity }
+            if try noteCount(directory: fd) >= Self.maxNotes {
+                // Rotate the oldest COMPLETED notes to the archive and keep
+                // recording. Active notes stay live; capacity is refused only
+                // when nothing can be archived (archive failure or all active).
+                try rotateCompleted(directory: fd)
+                guard try noteCount(directory: fd) < Self.maxNotes else { throw Refusal.noteCapacity }
+            }
             record = Record(schema_version: 1, id: id, selected_at: NamedAnnounceRecord.stamp(selected),
                 confirmation_deadline: NamedAnnounceRecord.stamp(selected.addingTimeInterval(30)),
                 receivers: [], overflow_count: 0)
@@ -176,6 +187,42 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
         }
         record.receivers[index] = receiver
         try write(record, directory: fd)
+    }
+    // Rotation frees a batch at once so the directory scan below is paid once
+    // per `rotationBatch` new notes, not on every note at the cap.
+    static let rotationBatch = 50
+    private func isCompleted(_ record: Record) -> Bool {
+        record.receivers.allSatisfy { r in
+            r.stages.contains { $0.stage == .retired || $0.stage == .privacyRefused || $0.stage == .providerAcknowledged }
+        }
+    }
+    private func rotateCompleted(directory fd: Int32) throws {
+        let copy = dup(fd)
+        guard copy >= 0 else { throw Refusal.storage }
+        guard let stream = fdopendir(copy) else { Darwin.close(copy); throw Refusal.storage }
+        rewinddir(stream) // a dup'd descriptor shares its offset with earlier scans
+        var ids: [String] = []
+        while let entry = readdir(stream) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { String(cString: $0) }
+            }
+            if name.hasSuffix(".json") { ids.append(String(name.dropLast(5))) }
+        }
+        closedir(stream)
+        var done: [Record] = []
+        for id in ids where Self.validID(id) {
+            if let record = try? read(id: id, directory: fd), isCompleted(record) { done.append(record) }
+        }
+        done.sort { $0.selected_at == $1.selected_at ? $0.id < $1.id : $0.selected_at < $1.selected_at }
+        let target = max(ids.count - (Self.maxNotes - Self.rotationBatch), 1)
+        var removed = false
+        defer { if removed { fsync(fd) } }
+        for record in done.prefix(target) {
+            do { try AnnounceArchive.append(kind: .trace, id: record.id, reason: .rotated, record: record, directory: archiveDirectory) }
+            catch { throw Refusal.noteCapacity } // archive failed: keep live, report capacity
+            guard unlinkat(fd, record.id + ".json", 0) == 0 else { throw Refusal.storage }
+            removed = true
+        }
     }
     private func validate(_ record: Record) throws {
         guard record.schema_version == 1, Self.validID(record.id), record.overflow_count >= 0,
@@ -249,6 +296,7 @@ final class AnnounceDeliveryTraceStore: @unchecked Sendable {
         guard copy >= 0 else { throw Refusal.storage }
         guard let stream = fdopendir(copy) else { Darwin.close(copy); throw Refusal.storage }
         defer { closedir(stream) }
+        rewinddir(stream) // a dup'd descriptor shares its offset with earlier scans
         var entries = 0, count = 0
         while let entry = readdir(stream) {
             let name = withUnsafePointer(to: &entry.pointee.d_name) {

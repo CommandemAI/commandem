@@ -161,7 +161,7 @@ final class ComposerProviderPillProfileForwardingTests: XCTestCase {
     }
 
     func testUnsupportedProviderNeverEvaluatesSuppliedProfileItems() throws {
-        for provider in ["local", "api:synthetic", "antigravity"] {
+        for provider in ["local", "api:synthetic", "grok"] {
             let input = Inputs(agent: provider)
             try withPill(input, items: {
                 input.builds += 1

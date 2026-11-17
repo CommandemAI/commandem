@@ -124,6 +124,18 @@ for b in .build/"${CONFIG}"/*.bundle; do
   fi
   cp -R "$b" "${APP}/Contents/Resources/"
 done
+# Sparkle 2 is a dynamic framework the executable links, so every bundle must
+# carry it or dyld refuses to launch the app. Embedding it does NOT enable
+# updates: the updater starts only when Info.plist has SUFeedURL and
+# SUPublicEDKey, which only scripts/package-app.sh writes. The executable's
+# SwiftPM rpath points at the build folder, so add the in-bundle one.
+SPARKLE_SRC=".build/${CONFIG}/Sparkle.framework"
+[ -d "${SPARKLE_SRC}" ] || { echo "build.sh: ${SPARKLE_SRC} missing after the build; cannot embed Sparkle." >&2; exit 1; }
+mkdir -p "${APP}/Contents/Frameworks"
+ditto "${SPARKLE_SRC}" "${APP}/Contents/Frameworks/Sparkle.framework"
+if ! otool -l "${APP}/Contents/MacOS/Commandem" | grep -q "@executable_path/../Frameworks"; then
+  install_name_tool -add_rpath "@executable_path/../Frameworks" "${APP}/Contents/MacOS/Commandem"
+fi
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
 
 # Stamp the bundle version from git, the way `make install` already stamps the

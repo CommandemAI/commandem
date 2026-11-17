@@ -81,6 +81,7 @@ final class LocalIntegrationTests: XCTestCase {
         try """
         #!/bin/sh
         export COMMANDEM_HOME=\(quote(state.path))
+        export COMMANDEM_SUPPORT_DIR=\(quote(state.path))
         export COMMANDEM_SELF_BIN=\(quote(turnFixture.path))
         exec \(quote(cli)) "$@"
         """.write(to: shim, atomically: true, encoding: .utf8)

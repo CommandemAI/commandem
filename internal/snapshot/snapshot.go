@@ -31,6 +31,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/cache"
 	"github.com/Scarcrux/commandem/internal/codescan"
 	"github.com/Scarcrux/commandem/internal/continuation"
+	"github.com/Scarcrux/commandem/internal/contract"
 	"github.com/Scarcrux/commandem/internal/links"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/monitor"
@@ -135,11 +136,12 @@ func ghIsOnPath() bool {
 // Snapshot is the merged cross-source view that drives both status
 // rendering and the stream protocol. Populated by Fetch.
 type Snapshot struct {
-	Projects   []project.Project
-	GitData    map[string]project.GitStatus
-	GHData     map[string]project.GHStatus
-	ClaudeData map[string]project.ClaudeStatus
-	VSCodeData map[string]bool
+	SourceAvailability *contract.SourceAvailability `json:"source_availability,omitempty"`
+	Projects           []project.Project
+	GitData            map[string]project.GitStatus
+	GHData             map[string]project.GHStatus
+	ClaudeData         map[string]project.ClaudeStatus
+	VSCodeData         map[string]bool
 	// Offline is true when network-dependent sources (gh) returned
 	// empty results, suggesting the machine has no connectivity.
 	// The cache may still have served stale data for those sources.
@@ -399,6 +401,13 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 	}
 	fanoutErr := fctx.Err()
 	if fanoutErr != nil {
+		reason := contract.SourceAvailabilityFanoutDeadline
+		if errors.Is(fanoutErr, context.Canceled) {
+			reason = contract.SourceAvailabilityFanoutCancelled
+		}
+		snap.SourceAvailability = &contract.SourceAvailability{
+			Source: contract.SourceAvailabilityPolaris, State: contract.SourceAvailabilityIncomplete, Reason: reason,
+		}
 		cause := fmt.Sprintf("source snapshot incomplete: fan-out interrupted (%v); incomplete results were not cached", fanoutErr)
 		for i := range snap.Projects {
 			if snap.Projects[i].Error != "" {

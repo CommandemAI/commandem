@@ -139,6 +139,8 @@ const legacyDirName = "polaris"
 var migrateAttempts sync.Map // newDir (string) -> *sync.Once
 
 // Dir is Commandem's application-support base. Resolution, in order:
+//   - COMMANDEM_SUPPORT_DIR (or legacy POLARIS_SUPPORT_DIR): the narrow app/test
+//     override, with ~/ expansion, matching the Swift support resolver.
 //   - COMMANDEM_HOME (or legacy POLARIS_HOME): use it verbatim -- the explicit
 //     override a headless/Docker node sets to a mounted volume (`-e
 //     COMMANDEM_HOME=/data -v vol:/data`), so all state lands in one place.
@@ -153,7 +155,7 @@ func Dir() string {
 
 func resolveDir(migrate bool) string {
 	if h := homeOverride(); h != "" {
-		return h
+		return guardTestResolvedPath(h)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -161,14 +163,14 @@ func resolveDir(migrate bool) string {
 	}
 	if runtime.GOOS == "darwin" {
 		base := filepath.Join(home, "Library", "Application Support")
-		newDir := filepath.Join(base, dirName)
+		newDir := guardTestResolvedPath(filepath.Join(base, dirName))
 		if migrate {
 			onceAny, _ := migrateAttempts.LoadOrStore(newDir, &sync.Once{})
 			onceAny.(*sync.Once).Do(func() { migrateLegacyDir(base, newDir) })
 		} else if _, err := os.Stat(newDir); os.IsNotExist(err) {
 			legacy := filepath.Join(base, legacyDirName)
 			if info, err := os.Stat(legacy); err == nil && info.IsDir() {
-				return legacy
+				return guardTestResolvedPath(legacy)
 			}
 		}
 		return newDir
@@ -191,15 +193,15 @@ func resolveDir(migrate bool) string {
 			// Production behavior (testing.Testing() false, or HOME never
 			// touched) is unaffected: it falls through to the real
 			// windowsStateDir call below exactly as before.
-			return filepath.Join(h, ".local", "share", dirName)
+			return guardTestResolvedPath(filepath.Join(h, ".local", "share", dirName))
 		}
-		return windowsStateDir(home, os.Getenv("LOCALAPPDATA"))
+		return guardTestResolvedPath(windowsStateDir(home, os.Getenv("LOCALAPPDATA")))
 	}
 	// Linux / other: XDG Base Directory.
 	if xdg := strings.TrimSpace(os.Getenv("XDG_DATA_HOME")); xdg != "" {
-		return filepath.Join(xdg, dirName)
+		return guardTestResolvedPath(filepath.Join(xdg, dirName))
 	}
-	return filepath.Join(home, ".local", "share", dirName)
+	return guardTestResolvedPath(filepath.Join(home, ".local", "share", dirName))
 }
 
 // windowsStateDir resolves commandem's Windows state directory to
@@ -226,9 +228,9 @@ func windowsStateDir(home, localAppData string) string {
 	return filepath.Join(home, ".local", "share", dirName)
 }
 
-// homeOverride reads the explicit support-dir override (COMMANDEM_HOME, or the
-// legacy POLARIS_HOME). Read directly here -- Dir() can run before the env
-// aliasing in main -- and cleaned of a trailing slash.
+// homeOverride reads narrow SUPPORT_DIR overrides before HOME overrides, like
+// Swift's CommandemSupportDir. Read directly here because Dir can precede main's
+// environment aliasing. Only the narrow override expands ~/; HOME stays verbatim.
 //
 // Under testing.Testing(), a value that is merely INHERITED from the
 // environment that launched the test binary (unchanged since package init)
@@ -236,6 +238,14 @@ func windowsStateDir(home, localAppData string) string {
 // value -- see testguard.go's inheritedStaleOverride for why. Production
 // behavior (testing.Testing() false) is unaffected.
 func homeOverride() string {
+	for _, k := range []string{"COMMANDEM_SUPPORT_DIR", "POLARIS_SUPPORT_DIR"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			if inheritedStaleOverride(k, v) {
+				continue
+			}
+			return filepath.Clean(ExpandHome(v))
+		}
+	}
 	for _, k := range []string{"COMMANDEM_HOME", "POLARIS_HOME"} {
 		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
 			if inheritedStaleOverride(k, v) {
@@ -273,7 +283,7 @@ func Path(parts ...string) string {
 	if base == "" {
 		return ""
 	}
-	return filepath.Join(append([]string{base}, parts...)...)
+	return guardTestResolvedPath(filepath.Join(append([]string{base}, parts...)...))
 }
 
 // InspectionPath resolves state without moving the legacy support directory.
@@ -284,7 +294,7 @@ func InspectionPath(parts ...string) string {
 	if base == "" {
 		return ""
 	}
-	return filepath.Join(append([]string{base}, parts...)...)
+	return guardTestResolvedPath(filepath.Join(append([]string{base}, parts...)...))
 }
 
 // LogDir is where `commandem run` writes detached run-command logs:
@@ -301,14 +311,14 @@ func LogDir() string {
 		// forward-slash override became "\data\commandem\logs" on
 		// Windows), inconsistent with Dir() for the identical input --
 		// found via a native Windows ARM64 run, 2026-10-15.
-		return h + "/logs"
+		return guardTestResolvedPath(h + "/logs")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
 	if runtime.GOOS == "darwin" {
-		return filepath.Join(home, "Library", "Logs")
+		return guardTestResolvedPath(filepath.Join(home, "Library", "Logs"))
 	}
 	if runtime.GOOS == "windows" {
 		// Previously MISSING entirely (found via a native Windows ARM64
@@ -320,12 +330,12 @@ func LogDir() string {
 		// %LOCALAPPDATA%\commandem. Same test-isolation case as Dir()
 		// above, for the same reason.
 		if h := testHomeOverride(); h != "" {
-			return filepath.Join(h, ".local", "state", dirName, "logs")
+			return guardTestResolvedPath(filepath.Join(h, ".local", "state", dirName, "logs"))
 		}
-		return filepath.Join(windowsStateDir(home, os.Getenv("LOCALAPPDATA")), "logs")
+		return guardTestResolvedPath(filepath.Join(windowsStateDir(home, os.Getenv("LOCALAPPDATA")), "logs"))
 	}
 	if xdg := strings.TrimSpace(os.Getenv("XDG_STATE_HOME")); xdg != "" {
-		return filepath.Join(xdg, dirName, "logs")
+		return guardTestResolvedPath(filepath.Join(xdg, dirName, "logs"))
 	}
-	return filepath.Join(home, ".local", "state", dirName, "logs")
+	return guardTestResolvedPath(filepath.Join(home, ".local", "state", dirName, "logs"))
 }

@@ -1,0 +1,53 @@
+import Foundation
+
+/// Display-only interpretation of a provider refusal. Never supplies a reset to
+/// QuotaHold, its timer, the resume controller, or an automatic send.
+enum ChatUsageLimitPresentation {
+    static func title(provider: String, account: String?) -> String {
+        guard let account, !account.isEmpty else {
+            return "\(provider) · account not reported · usage limit"
+        }
+        return "\(provider) · \(account) · usage limit"
+    }
+
+    static func resetHint(structuredReset: Date?, reason: String, now: Date,
+                          timeZone: TimeZone = .current) -> String? {
+        guard let reset = structuredReset ?? absoluteResetHint(in: reason, timeZone: timeZone) else { return nil }
+        var style = Date.FormatStyle.dateTime
+            .month(.abbreviated).day().hour(.defaultDigits(amPM: .abbreviated)).minute()
+            .locale(Locale(identifier: "en_US_POSIX"))
+        style.timeZone = timeZone
+        let label = reset.formatted(style)
+        return reset > now ? "Available after \(label)" : "Reported reset: \(label)"
+    }
+
+    // Recognize the Codex absolute timestamp as a display hint, including its
+    // English ordinal. Bounded input, validated components, no shell or URL use.
+    private static let absolute = try? NSRegularExpression(
+        pattern: #"try\s+again\s+at\s+([a-z]+)\s*(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})\s+(\d{1,2}):(\d{2})\s*([ap]m)\b"#,
+        options: .caseInsensitive)
+    private static let months = ["jan": 1, "january": 1, "feb": 2, "february": 2,
+        "mar": 3, "march": 3, "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6,
+        "jul": 7, "july": 7, "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+        "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12]
+
+    static func absoluteResetHint(in reason: String, timeZone: TimeZone = .current) -> Date? {
+        let text = String(reason.prefix(4096)) as NSString
+        guard let match = absolute?.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)),
+              match.numberOfRanges == 7 else { return nil }
+        func value(_ index: Int) -> String { text.substring(with: match.range(at: index)).lowercased() }
+        guard let month = months[value(1)], let day = Int(value(2)),
+              let year = Int(value(3)), (1970...9999).contains(year),
+              let hour = Int(value(4)), (1...12).contains(hour),
+              let minute = Int(value(5)), (0...59).contains(minute) else { return nil }
+        let hour24 = hour % 12 + (value(6) == "pm" ? 12 : 0)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let wanted = DateComponents(year: year, month: month, day: day, hour: hour24, minute: minute)
+        guard let date = calendar.date(from: wanted) else { return nil }
+        let actual = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        guard actual.year == year, actual.month == month, actual.day == day,
+              actual.hour == hour24, actual.minute == minute else { return nil }
+        return date
+    }
+}

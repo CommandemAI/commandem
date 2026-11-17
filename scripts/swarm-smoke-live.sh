@@ -37,6 +37,8 @@ cleanup() { [[ "$KEEP" == 1 ]] || rm -rf "$WORK"; }
 trap cleanup EXIT
 
 export COMMANDEM_HOME="$WORK/support"
+# This study owns its support root even when launched from an isolated app.
+unset COMMANDEM_SUPPORT_DIR POLARIS_SUPPORT_DIR
 if [[ "$AGENT" == local ]]; then
   export POLARIS_LOCAL_LLM_URL=${POLARIS_LOCAL_LLM_URL:-http://localhost:11434/v1}
   export POLARIS_LOCAL_LLM_MODEL="$MODEL"

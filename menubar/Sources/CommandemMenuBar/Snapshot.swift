@@ -274,7 +274,7 @@ enum Snapshot {
         let model = CommandemModel(
             notificationCenter: NotificationCenterStore(defaults: ReviewQueueFixtureDefaults()),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
-        let stream = CommandemStream(model: model)
+        let stream = CommandemStream(model: model, diagnosticsSink: { _ in })
         var event: [String: Any] = [
             "event": "snapshot",
             "projects": [
@@ -367,7 +367,7 @@ enum Snapshot {
             if index < 2 { row["pending_approvals"] = index == 0 ? 2 : 1 }
             return row
         }
-        let stream = CommandemStream(model: model)
+        let stream = CommandemStream(model: model, diagnosticsSink: { _ in })
         let snapshot: [String: Any] = [
             "event": "snapshot", "projects": projects, "review_total": 7,
         ]
@@ -3426,6 +3426,15 @@ enum Snapshot {
                 "fixture-flash-high\tFixture Flash (High)\nfixture-pro\tFixture Pro\nfixture-fast\tFixture Fast")
                 .background(Color(nsColor: .windowBackgroundColor))
         }
+        for (suffix, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            trace("26j-antigravity-account-profile-\(suffix)")
+            shot("26j-antigravity-account-profile-\(suffix)", into: dir, size: CGSize(width: 600, height: 820)) {
+                ProviderAccountView(accountFixtureProvider: "antigravity",
+                                    accounts: ["default", "work-agy"], selected: "work-agy")
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .preferredColorScheme(scheme)
+            }
+        }
         let antigravityFixture = AntigravityCatalogState()
         _ = antigravityFixture.accept(Data(#"{"agent":"antigravity","models":["fixture-flash-high","fixture-pro","fixture-fast"],"model_labels":{"fixture-flash-high":"Fixture Flash (High)","fixture-pro":"Fixture Pro","fixture-fast":"Fixture Fast"},"catalog_status":"available","catalog_text":"Synthetic model catalog"}"#.utf8))
         trace("26i-antigravity-setup-models")
@@ -5527,7 +5536,7 @@ enum Snapshot {
                            tasks: [RoadmapTask(title: "Red test", done: true, state: nil), RoadmapTask(title: "Green test", done: false, state: nil)]),
             RoadmapMission(stableID: "m-0000a003", title: "Per-project Done folding", status: "next", note: nil, campaign: "Prove the moat"),
             RoadmapMission(stableID: "m-0000a004", title: "Gate the Mission from the panel", status: "next", note: "Preflight, never auto-run.", pinned: true),
-            RoadmapMission(stableID: "m-0000a005", title: "Teams of persona tabs", status: "later", note: nil),
+            RoadmapMission(stableID: "m-0000a005", title: "Crews of persona tabs", status: "later", note: nil),
             RoadmapMission(stableID: "m-0000a006", title: "Security persona rename", status: "later", note: nil),
             RoadmapMission(stableID: "m-0000a007", title: "Plan Missions document list", status: "done", note: "Shipped 2026-11-11.", campaign: "Ship publicly"),
             RoadmapMission(stableID: "m-0000a008", title: "One-line bubble alignment fix", status: "done", note: nil),
@@ -9861,7 +9870,7 @@ extension Snapshot {
         let model = CommandemModel(
             notificationCenter: NotificationCenterStore(defaults: ReviewQueueFixtureDefaults()),
             synchronizeManifestPreferences: false, manifestMirrorSync: { _ in })
-        let stream = CommandemStream(model: model)
+        let stream = CommandemStream(model: model, diagnosticsSink: { _ in })
         let event: [String: Any] = ["event": "snapshot", "projects": rows, "review_total": 0]
         stream.handle(line: try! JSONSerialization.data(withJSONObject: event))
         model.streamConnected = true

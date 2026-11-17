@@ -9,6 +9,9 @@ final class AgentIconTests: XCTestCase {
         XCTAssertEqual(AgentIconKind.resolve("codex"), .codex)
         XCTAssertEqual(AgentIconKind.resolve("gemini"), .gemini)
         XCTAssertEqual(AgentIconKind.resolve("antigravity"), .antigravity)
+        XCTAssertEqual(AgentIconKind.resolve("copilot"), .copilot)
+        XCTAssertEqual(AgentIconKind.copilot.monogram, "CP")
+        XCTAssertEqual(AgentIconKind.copilot.displayName, "GitHub Copilot")
         XCTAssertEqual(AgentIconKind.resolve("local"), .local)
         XCTAssertEqual(AgentIconKind.resolve("grok"), .grok)
     }
@@ -17,6 +20,7 @@ final class AgentIconTests: XCTestCase {
         XCTAssertEqual(AgentIconKind.resolve("acp:claude"), .claude)
         XCTAssertEqual(AgentIconKind.resolve("acp:codex"), .codex)
         XCTAssertEqual(AgentIconKind.resolve("acp:gemini"), .gemini)
+        XCTAssertEqual(AgentIconKind.resolve("acp:copilot"), .copilot)
         XCTAssertEqual(AgentIconKind.resolve("acp:future-adapter"), .acp)
         XCTAssertEqual(AgentIconKind.resolve("acp:claude --other"), .acp)
         XCTAssertEqual(AgentIconKind.resolve("not-a-provider"), .unknown)

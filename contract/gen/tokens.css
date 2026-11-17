@@ -29,12 +29,21 @@
 
   --cm-provider-claude-light: #9F5034;
   --cm-provider-claude-dark: #D89573;
-  --cm-provider-codex-light: #4B4B4B;
-  --cm-provider-codex-dark: #BFBFBF;
-  --cm-provider-gemini-light: #1BAF7A;
-  --cm-provider-gemini-dark: #199E70;
+  --cm-provider-codex-light: #10A37F;
+  --cm-provider-codex-dark: #10A37F;
+  --cm-provider-gemini-light: #4285F4;
+  --cm-provider-gemini-dark: #4285F4;
+  --cm-provider-antigravity-light: #537FC4;
+  --cm-provider-antigravity-dark: #537FC4;
+  --cm-provider-copilot-light: #8534F3;
+  --cm-provider-copilot-dark: #8534F3;
   --cm-provider-other-light: #A6A49E;
   --cm-provider-other-dark: #6B6963;
+
+  --cm-provider-gemini-gradient-stop-0: #4285F4;
+  --cm-provider-gemini-gradient-stop-1: #EA4335;
+  --cm-provider-gemini-gradient-stop-2: #FBBC04;
+  --cm-provider-gemini-gradient-stop-3: #34A853;
 
   --cm-accent-blue: #0A84FF;
   --cm-accent-indigo: #5E5CE6;

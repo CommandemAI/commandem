@@ -165,7 +165,7 @@ final class ChatStartupHistoryTests: XCTestCase {
             let watchBefore = (try? String(contentsOf: watchPath, encoding: .utf8)) ?? ""
             let beganWall = Date()
             let began = ProcessInfo.processInfo.systemUptime
-            let stream = CommandemStream(model: f.model)
+            let stream = CommandemStream(model: f.model, diagnosticsSink: { _ in })
             let snapshot: [String: Any] = ["event": "snapshot", "stale": false, "projects": projects.map { ["name": $0, "working_dir": f.root.path] }]
             stream.handle(line: try JSONSerialization.data(withJSONObject: snapshot))
             let dispatchMS = Int((ProcessInfo.processInfo.systemUptime - began) * 1000)
@@ -390,7 +390,7 @@ final class ChatStartupHistoryTests: XCTestCase {
             let late = f.root.appendingPathComponent("owned-first.json")
             let data = try String(contentsOf: late, encoding: .utf8).replacingOccurrences(of: "Owned saved row", with: "LATE PASSIVE ROW")
             try data.write(to: late, atomically: false, encoding: .utf8)
-            let stream = CommandemStream(model: f.model)
+            let stream = CommandemStream(model: f.model, diagnosticsSink: { _ in })
             stream.handle(line: try JSONSerialization.data(withJSONObject: ["event": "snapshot", "stale": false,
                 "projects": [["name": f.project, "working_dir": f.root.path]]]))
             let entered = await self.wait {
@@ -465,7 +465,7 @@ final class ChatStartupHistoryTests: XCTestCase {
             let before = (try? String(contentsOf: watchPath, encoding: .utf8)) ?? ""
             RenderWatch.start()
             let began = ProcessInfo.processInfo.systemUptime
-            let stream = CommandemStream(model: f.model)
+            let stream = CommandemStream(model: f.model, diagnosticsSink: { _ in })
             stream.handle(line: try JSONSerialization.data(withJSONObject: ["event": "snapshot", "stale": false,
                 "projects": [["name": f.project, "working_dir": f.root.path]]]))
             let ready = await self.wait {

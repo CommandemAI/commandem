@@ -57,7 +57,7 @@ final class MascotMoodUpdateTests: XCTestCase {
         XCTAssertEqual(bearMood(model), .working)
     }
 
-    func testBearMoodPicksFailedOverEverythingButOffline() throws {
+    func testBearMoodPicksFreshFailedOverWorking() throws {
         let model = CommandemModel()
         model.streamConnected = true
         // A failed run outranks a merely-active project (model.projects
@@ -153,7 +153,7 @@ final class MascotMoodUpdateTests: XCTestCase {
     private func projWithAgentPhase(_ name: String, phase: String) throws -> CommandemProject {
         let dict: [String: Any] = [
             "name": name, "working_dir": "/tmp/\(name)",
-            "agent": ["phase": phase],
+            "agent": ["phase": phase, "updated_at": ISO8601DateFormatter().string(from: Date())],
         ]
         let data = try JSONSerialization.data(withJSONObject: dict)
         return try JSONDecoder().decode(CommandemProject.self, from: data)

@@ -75,5 +75,6 @@ struct OverviewActivityCard: View {
             Text("Recorded tokens across agent archives, including chats and subagents. Volume measures activity, not quality.")
                 .font(HomeType.secondary).foregroundStyle(HomeType.secondaryColor)
         })
+        .providerColourPreference()
     }
 }

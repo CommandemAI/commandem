@@ -119,6 +119,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
     @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
 
     @Environment(\.transcriptLook) private var look
+    @Environment(\.transcriptPalette) private var providerPalette
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(ThemePrefs.accentKey) private var accentName = "system"
     @ThemeGeneration private var themeGeneration
@@ -137,6 +138,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         s.apply(look: look)
         s.dark = colorScheme == .dark
         s.accentName = accentName
+        s.providerSeeds = providerPalette?.providerSeeds ?? .production
         _ = themeGeneration
         return s
     }

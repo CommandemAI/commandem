@@ -56,7 +56,11 @@ final class NamedAnnounceHistoryPruneTests: XCTestCase {
             guard let base = b.baseAddress, mkdtemp(base) != nil else { return nil }
             return String(cString: base)
         })
-        let dir = URL(fileURLWithPath: path, isDirectory: true)
+        let root = URL(fileURLWithPath: path, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: root) }
+        let dir = root.appendingPathComponent("announce_named", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
         let encoder = JSONEncoder()
         for i in 0..<count {
             let r = record("history-\(i)", resolved: NamedAnnounceRecord.stamp(now.addingTimeInterval(-3500 + Double(i))), now: now)

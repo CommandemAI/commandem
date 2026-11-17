@@ -109,6 +109,26 @@ type StreamHelloEvent struct {
 	SchemaVersion int       `json:"schema_version"`
 }
 
+// SourceAvailability reports an OBSERVED interruption of the polaris project
+// aggregate. nil/absent means not reported, never measured complete. Polaris
+// names sources.polaris (registry plus augmentations), not GitHub alone.
+type SourceAvailability struct {
+	Source SourceAvailabilitySource `json:"source"`
+	State  SourceAvailabilityState  `json:"state"`
+	Reason SourceAvailabilityReason `json:"reason"`
+}
+
+type SourceAvailabilitySource string
+type SourceAvailabilityState string
+type SourceAvailabilityReason string
+
+const (
+	SourceAvailabilityPolaris         SourceAvailabilitySource = "polaris"
+	SourceAvailabilityIncomplete      SourceAvailabilityState  = "incomplete"
+	SourceAvailabilityFanoutDeadline  SourceAvailabilityReason = "fanout_deadline"
+	SourceAvailabilityFanoutCancelled SourceAvailabilityReason = "fanout_cancelled"
+)
+
 // StreamSnapshotEvent is the full project list with merged source state,
 // re-emitted whenever it changes (or the keepalive floor elapses).
 // Offline/FleetAttention/SmartGroups/Stale/AsOf are all additive and
@@ -116,12 +136,13 @@ type StreamHelloEvent struct {
 // SnapshotOffline/SnapshotFleet/SnapshotFull/SnapshotStale doc comments
 // for exactly when each is set).
 type StreamSnapshotEvent struct {
-	Event          string                 `json:"event"`
-	TS             time.Time              `json:"ts"`
-	Projects       []StreamProject        `json:"projects"`
-	Offline        bool                   `json:"offline,omitempty"`
-	FleetAttention []FleetAttentionItem   `json:"fleet_attention,omitempty"`
-	SmartGroups    []SmartGroupMembership `json:"smart_groups,omitempty"`
+	Event              string                 `json:"event"`
+	TS                 time.Time              `json:"ts"`
+	Projects           []StreamProject        `json:"projects"`
+	Offline            bool                   `json:"offline,omitempty"`
+	SourceAvailability *SourceAvailability    `json:"source_availability,omitempty"`
+	FleetAttention     []FleetAttentionItem   `json:"fleet_attention,omitempty"`
+	SmartGroups        []SmartGroupMembership `json:"smart_groups,omitempty"`
 	// Stale + AsOf: this snapshot was sourced from a PERSISTED prior fetch
 	// (the cold-start first-paint path), not the live fan-out. See
 	// internal/stream.Encoder.SnapshotStale.

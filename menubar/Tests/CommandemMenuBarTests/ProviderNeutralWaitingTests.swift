@@ -28,6 +28,9 @@ final class ProviderNeutralWaitingTests: XCTestCase {
         model.projects = [try project(["chat_waiting_input": true, "chat_waiting_agent": "codex"])]
         XCTAssertEqual(bearMood(model), .waitingInput)
         model.projects = [try project(["chat_waiting_input": true, "bucket": "attention"])]
+        XCTAssertEqual(bearMood(model), .waitingInput)
+        XCTAssertEqual(model.attentionProjects.count, 1, "Waiting mood preserves the Needs you attention count")
+        model.projects = [try project(["bucket": "attention"])]
         XCTAssertEqual(bearMood(model), .attention(1))
         model.projects = [try project()]
         XCTAssertEqual(bearMood(model), .working)

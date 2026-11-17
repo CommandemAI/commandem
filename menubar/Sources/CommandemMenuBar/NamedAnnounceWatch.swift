@@ -116,6 +116,15 @@ enum NamedAnnounceWatch {
 // no drain waits for a pipe callback. Unacknowledged claims stay uncertain.
 actor NamedAnnounceDrain {
     private var draining = false
+    // Change detection: a tick re-reads the directory only when its signature
+    // moved (every enqueue and transition bumps the directory mtime) or the
+    // fallback interval elapsed. Otherwise the last pending list is reused, so
+    // an unchanged store costs one fstat, while records still waiting for a
+    // lane or for their creation time are re-evaluated exactly as before.
+    private var cachedSignature: NamedAnnounceStore.DirectorySignature?
+    private var cachedPending: [NamedAnnounceRecord] = []
+    private var lastFullScan: Date?
+    static let fallbackScanInterval: TimeInterval = 60
 
     func drain(directory: URL, now: @escaping @Sendable () -> Date = { Date() },
                select: @escaping @Sendable (NamedAnnounceRecord) async -> NamedAnnounceWatch.LiveLane?,
@@ -127,7 +136,7 @@ actor NamedAnnounceDrain {
         // Once per tick, at the end: it also covers anything the previous tick
         // left, and an unchanged directory is skipped inside pruneHistory.
         defer { try? NamedAnnounceStore.pruneHistory(directory: directory) }
-        guard let records = try? NamedAnnounceStore.pending(directory: directory, now: now()) else { return }
+        guard let records = pendingRecords(directory: directory, now: now()) else { return }
         for record in records {
             guard (try? NamedAnnounceStore.current(record, directory: directory)) != nil else { continue }
             let currentTime = now()
@@ -150,6 +159,24 @@ actor NamedAnnounceDrain {
                 await finish(claimed, succeeded: succeeded, now: now(), directory: directory)
             }
         }
+    }
+
+    private func pendingRecords(directory: URL, now: Date) -> [NamedAnnounceRecord]? {
+        let signature = NamedAnnounceStore.directorySignature(directory: directory)
+        if let signature, signature == cachedSignature, let last = lastFullScan,
+           now.timeIntervalSince(last) >= 0, now.timeIntervalSince(last) < Self.fallbackScanInterval {
+            return cachedPending
+        }
+        // Signature is taken BEFORE the read: a racing write changes it and
+        // forces the next tick to rescan.
+        guard let records = try? NamedAnnounceStore.pending(directory: directory, now: now) else {
+            cachedSignature = nil
+            return nil
+        }
+        cachedSignature = signature
+        cachedPending = records
+        lastFullScan = now
+        return records
     }
 
     private func finish(_ claimed: NamedAnnounceRecord, succeeded: Bool,
