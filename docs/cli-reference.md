@@ -1888,7 +1888,7 @@ Configure the standard directive modules (privacy/secrets/finish/commit) that `b
 | flag | meaning |
 |---|---|
 | `--disable` | Disable a module by id (same ids as --enable; run `onboard` to list them). |
-| `--enable` | Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|causal|validate-sample|lanes). |
+| `--enable` | Enable a module by id (core: privacy|secrets|finish|commit; bundled: ask-options|workbench|roadmap|board|no-publish|background-wait|rename-folder|american-spelling|reply-headings|causal|validate-sample|lanes). |
 | `--json` | Emit machine-readable JSON. |
 | `--preview` | Print the rendered directive text for the enabled modules. |
 | `--set` | Set a param: <module>.<param>=<value> (privacy.pseudonym=..., finish.tests=local|remote). |
