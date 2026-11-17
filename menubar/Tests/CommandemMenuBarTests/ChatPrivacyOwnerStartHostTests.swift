@@ -97,7 +97,7 @@ final class ChatPrivacyOwnerStartHostTests: XCTestCase {
             defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
             ChatAutoContinuePrefs.setDefaultOn(false)
             ChatAutoContinuePrefs.setArmed(false, for: project)
-            defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+            defaults.set(false, forKey: RelaunchResumePrefs.key)
             ChatAgentPrefs.setAgent("codex", for: namespace)
             AgentAccountPrefs.set("default", agent: "codex", for: project, preferenceKey: namespace)
             ChatPickPrefs.setPick(.fresh, for: namespace, agent: "codex")

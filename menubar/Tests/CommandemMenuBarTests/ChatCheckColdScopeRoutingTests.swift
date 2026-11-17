@@ -122,7 +122,7 @@ final class ChatCheckColdScopeRoutingTests: XCTestCase {
         defaults.set(false, forKey: ChatTransportPrefs.enabledKey)
         ChatAutoContinuePrefs.setDefaultOn(false)
         ChatAutoContinuePrefs.setArmed(false, for: project)
-        defaults.set("off", forKey: ChatAutoContinuePrefs.restartModeKey)
+        defaults.set(false, forKey: RelaunchResumePrefs.key)
         ChatAutoContinuePrefs.setArmed(false, for: decoy)
         let registry = ChatRegistry.shared
         guard registry.allChats().isEmpty else {
