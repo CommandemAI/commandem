@@ -20,13 +20,15 @@ struct ChatTabHoverSnapshot {
     /// Stored requested configuration only; never a provider permission report.
     let requestedMode: String?
     let permanentNames: ChatTabNameLookup?
+    /// Small qualifier under the model line (Local: configured but unconfirmed).
+    let modelNote: String?
 
     init(project: String, agentLabel: String, modelLabel: String, resolvedModelID: String? = nil,
          effortLabel: String, account: String? = nil, stateLabel: String,
          lastActivity: Date? = nil, contextDetail: String? = nil, turnCount: Int? = nil,
          turnCountIsLowerBound: Bool = false, pendingApprovals: Int? = nil,
          weeklyQuota: ComposerWeeklyQuotaPresentation? = nil, requestedMode: String? = nil,
-         permanentNames: ChatTabNameLookup? = nil) {
+         permanentNames: ChatTabNameLookup? = nil, modelNote: String? = nil) {
         self.project = project
         self.agentLabel = agentLabel
         self.modelLabel = modelLabel
@@ -42,6 +44,7 @@ struct ChatTabHoverSnapshot {
         self.weeklyQuota = weeklyQuota
         self.requestedMode = requestedMode
         self.permanentNames = permanentNames
+        self.modelNote = modelNote
     }
 
     var requestedModeDetail: String {
@@ -82,6 +85,13 @@ struct ChatTabHoverCard: View {
         snapshot.permanentNames?.detailText
     }
 
+    static func summaryLine(agentLabel: String, modelLabel: String, effortLabel: String) -> String {
+        [agentLabel, modelLabel, effortLabel]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             Text(snapshot.project).font(Typography.projectName)
@@ -89,8 +99,13 @@ struct ChatTabHoverCard: View {
                 Text(detail).font(.caption.monospaced())
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(snapshot.agentLabel + " · " + snapshot.modelLabel + " · " + snapshot.effortLabel)
+            Text(Self.summaryLine(agentLabel: snapshot.agentLabel, modelLabel: snapshot.modelLabel,
+                                  effortLabel: snapshot.effortLabel))
                 .font(.caption).fixedSize(horizontal: false, vertical: true)
+            if let note = snapshot.modelNote, !note.isEmpty {
+                Text(note).font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(snapshot.requestedModeDetail).font(.caption)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Provider-effective mode is not reported.").font(.caption2).foregroundStyle(.secondary)

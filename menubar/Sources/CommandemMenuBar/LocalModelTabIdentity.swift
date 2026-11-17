@@ -7,9 +7,18 @@ struct LocalModelTabIdentity: Equatable, Sendable {
     let server: String?
     let tier: String?
     var serverUnavailable = false
+    /// False when the model comes only from the user's configuration and the
+    /// local server has not confirmed it (catalog not loaded, or it does not list it).
+    var confirmed = true
+
+    static let unconfirmedNote = "selected; not yet confirmed by the local server"
 
     var title: String { model ?? "Local (no model)" }
     var tooltip: String {
+        let base = baseTooltip
+        return model != nil && !confirmed ? base + " (" + Self.unconfirmedNote + ")" : base
+    }
+    private var baseTooltip: String {
         if let model {
             guard let server else {
                 return "Local model · \(model) · server unknown · \(tier ?? "unknown") tier. Server details are not yet available from the local catalog."
@@ -39,6 +48,7 @@ final class LocalModelTabCache: @unchecked Sendable {
         var tiers: [String: String] = [:]
         var serverUnavailable = false
         var hasModels = false
+        var models: Set<String> = []
     }
     private let lock = NSLock()
     private var catalog = Catalog()
@@ -64,6 +74,7 @@ final class LocalModelTabCache: @unchecked Sendable {
         let models = value.models.prefix(1024).compactMap(Self.token)
         next.serverUnavailable = !["ready", "no_models"].contains(value.state)
         next.hasModels = value.state == "ready" && !models.isEmpty
+        next.models = Set(models)
         next.defaultModel = value.evidence.prefix(1024).first(where: { $0.isDefault && models.contains($0.model) })?.model
             ?? models.first
         for row in value.evidence.prefix(1024) {
@@ -79,16 +90,18 @@ final class LocalModelTabCache: @unchecked Sendable {
         let snapshot = catalog
         let last = namespace.flatMap { reported[Data($0.utf8)] }
         lock.unlock()
-        // A received turn identifies its model even before catalog discovery,
-        // or after a stale catalog reported an unreachable server. Configuration
-        // alone still needs a usable catalog before it can name a model.
+        // Precedence: a model a turn reported, then the user's configured
+        // model (named even before the catalog loads, so a selection is never
+        // dropped), then the catalog's default when a usable catalog exists.
         let observed = Self.token(actual) ?? last
-        let selected = observed ?? Self.token(configured) ?? snapshot.defaultModel
-        let model = observed ?? (snapshot.server != nil && snapshot.hasModels ? selected : nil)
+        let loaded = snapshot.server != nil && snapshot.hasModels
+        let model = observed ?? Self.token(configured) ?? (loaded ? snapshot.defaultModel : nil)
+        let confirmed = observed != nil || (loaded && model.map { snapshot.models.contains($0) } == true)
         return LocalModelTabIdentity(model: model,
                                      server: snapshot.server,
                                      tier: snapshot.hasModels ? model.flatMap { snapshot.tiers[$0] } : nil,
-                                     serverUnavailable: snapshot.serverUnavailable)
+                                     serverUnavailable: snapshot.serverUnavailable,
+                                     confirmed: confirmed)
     }
 
     func record(model: String, namespace: String) {
