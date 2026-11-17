@@ -57,8 +57,10 @@ func Admit(env Lookup) (Config, error) {
 	if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 || !owned(fi) {
 		return c, refusal("unowned_root")
 	}
+	// The runner resolves SUPPORT_DIR before HOME. Both bindings must name the
+	// same state root so the admitted brake and registry remain authoritative.
 	c = Config{Root: root, Home: filepath.Join(root, "commandem"),
-		Support: filepath.Join(root, "swift-support"), Codex: filepath.Join(root, "codex"),
+		Support: filepath.Join(root, "commandem"), Codex: filepath.Join(root, "codex"),
 		Claude: filepath.Join(root, "claude"), Workspaces: filepath.Join(root, "workspaces")}
 	for name, want := range map[string]string{"COMMANDEM_HOME": c.Home,
 		"COMMANDEM_SUPPORT_DIR": c.Support, "CODEX_HOME": c.Codex, "CLAUDE_CONFIG_DIR": c.Claude,
