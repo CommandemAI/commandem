@@ -91,6 +91,112 @@ extension Snapshot {
     }
     """
 
+
+    static let editorLangSamples: [(name: String, file: String, text: String)] = [
+        ("swift", "Greeter.swift", """
+        import Foundation
+
+        /// Greets a named user.
+        struct Greeter {
+            let name: String
+            func greet(times: Int = 1) -> String {
+                // repeat the greeting
+                (0..<times).map { _ in "hello, \\(name)" }.joined(separator: " ")
+            }
+        }
+
+        print(Greeter(name: "commandem").greet(times: 2))
+        """),
+        ("python", "greet.py", """
+        import sys
+
+        # Greet a named user.
+        def greet(name: str, times: int = 1) -> str:
+            \"\"\"Return the greeting.\"\"\"
+            return " ".join(f"hello, {name}" for _ in range(times))
+
+        if __name__ == "__main__":
+            print(greet(sys.argv[1] if len(sys.argv) > 1 else "commandem", 2))
+        """),
+        ("typescript", "greet.ts", """
+        // Greet a named user.
+        interface Options { times: number }
+
+        export function greet(name: string, opts: Options = { times: 1 }): string {
+          const parts: string[] = [];
+          for (let i = 0; i < opts.times; i++) {
+            parts.push(`hello, ${name}`);
+          }
+          return parts.join(" ");
+        }
+
+        console.log(greet("commandem", { times: 2 }));
+        """),
+        ("javascript", "greet.js", """
+        // Greet a named user.
+        function greet(name, times = 1) {
+          return Array.from({ length: times }, () => `hello, ${name}`).join(" ");
+        }
+
+        const result = greet("commandem", 2);
+        console.log(result, 42, true);
+        """),
+        ("yaml", "config.yaml", """
+        # Commandem project config
+        name: api-gateway
+        version: "2.4.1"
+        retries: 3
+        active: true
+        checks:
+          - go build ./...
+          - go test ./...
+        agent: &default
+          model: sonnet
+        """),
+        ("html", "index.html", """
+        <!-- landing page -->
+        <!DOCTYPE html>
+        <html lang="en">
+          <body class="home">
+            <h1 id="title">Hello, commandem</h1>
+            <a href="https://example.com">link</a>
+          </body>
+        </html>
+        """),
+        ("rust", "main.rs", """
+        // Greet a named user.
+        fn greet(name: &str, times: usize) -> String {
+            let one = format!("hello, {}", name);
+            vec![one; times].join(" ")
+        }
+
+        fn main() {
+            println!("{}", greet("commandem", 2));
+        }
+        """),
+        ("bash", "greet.sh", """
+        #!/usr/bin/env bash
+        # Greet a named user.
+        name="${1:-commandem}"
+        for i in 1 2; do
+          if [ -n "$name" ]; then
+            echo "hello, $name ($i)"
+          fi
+        done
+        """),
+        ("css", "site.css", """
+        /* page styles */
+        @media (min-width: 600px) {
+          .home h1 {
+            color: #3366cc;
+            margin: 0 auto;
+            font-size: 2rem;
+          }
+        }
+        """),
+        ("plain-fallback", "notes.xyz", "an unknown extension stays plain text\nfunc not() { highlighted }\n// still editable, still jumps\n"),
+    ]
+
     /// 120 lines, so a jump to line 100 must scroll to land on it.
     static let editorLangLongGo: String = (1...120).map { n in
         n % 10 == 0 ? "// marker \(n)" : "func line\(n)() { println(\"line \(n)\") }"
@@ -110,7 +216,10 @@ extension Snapshot {
             // Plain-text fallback (no grammar for .go yet) must still land on the line.
             ("code-far-line", { EditorLangHost(text: editorLangLongGo,
                                                url: URL(fileURLWithPath: "/tmp/commandem-fixture/long.go"), jump: 100) }),
-        ]
+        ] + editorLangSamples.map { sample in
+            (sample.name, { EditorLangHost(text: sample.text,
+                                           url: URL(fileURLWithPath: "/tmp/commandem-fixture/\(sample.file)"), jump: 1) })
+        }
         for dark in [false, true] {
             let suite = "editor-lang-snapshot-" + UUID().uuidString
             guard let defaults = ScratchDefaults(suiteName: suite) else { continue }
