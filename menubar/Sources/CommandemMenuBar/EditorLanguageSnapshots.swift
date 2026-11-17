@@ -91,6 +91,11 @@ extension Snapshot {
     }
     """
 
+    /// 120 lines, so a jump to line 100 must scroll to land on it.
+    static let editorLangLongGo: String = (1...120).map { n in
+        n % 10 == 0 ? "// marker \(n)" : "func line\(n)() { println(\"line \(n)\") }"
+    }.joined(separator: "\n")
+
     static func renderEditorLanguageSamples(into dir: String) {
         let priorTheme = ThemeStore.verificationOverride, priorPrefs = TestPrefsOverride.active
         defer { ThemeStore.verificationOverride = priorTheme; TestPrefsOverride.active = priorPrefs }
@@ -102,6 +107,9 @@ extension Snapshot {
             // A code file opened at a line, as the Files pane does from a link.
             ("code-at-line", { EditorLangHost(text: editorLangGo,
                                               url: URL(fileURLWithPath: "/tmp/commandem-fixture/main.go"), jump: 10) }),
+            // Plain-text fallback (no grammar for .go yet) must still land on the line.
+            ("code-far-line", { EditorLangHost(text: editorLangLongGo,
+                                               url: URL(fileURLWithPath: "/tmp/commandem-fixture/long.go"), jump: 100) }),
         ]
         for dark in [false, true] {
             let suite = "editor-lang-snapshot-" + UUID().uuidString
