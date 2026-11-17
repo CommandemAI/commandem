@@ -30,7 +30,7 @@ func logOnlyEnv(t *testing.T, manifest, setting string) string {
 	t.Setenv("COMMANDEM_PLUGIN", "")
 	ownerSeam(t)
 	dir := writeManifest(t, manifest)
-	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	t.Setenv("COMMANDEM_SUPPORT_DIR", os.Getenv("COMMANDEM_HOME"))
 	ResetAckMemory()
 	t.Cleanup(ResetAckMemory)
 	if setting != "" {
