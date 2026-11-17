@@ -129,6 +129,20 @@ import XCTest
         let before=f.value.batch.windowIDs;f.value.newer();XCTAssertTrue(f.value.batch.windowIDs==before,"Newer cannot invent rows across an unloaded gap")
         f.value.jumpLatest();XCTAssertFalse(f.value.batch.browsing)
     }
+    /// Owner report 2026-11-17 (Codex chats cannot scroll up): scrolling while a
+    /// read was in flight advanced the interaction epoch, and the finished page
+    /// was discarded as stale, so each attempt needed a fresh scroll-end.
+    func testAPageThatFinishesAfterMoreScrollingStillInstallsFromOneRead() async throws {
+        let f=try Fixture();defer{f.value.retire()}
+        f.value.older()
+        let t=try XCTUnwrap(f.native)
+        f.native = HistoryReadingWindow.Token(presentation: t.presentation, publication: t.publication, interaction: t.interaction &+ 1) // the owner keeps scrolling
+        await f.value.waitForPendingRead();f.settle()
+        XCTAssertNotEqual(f.value.batch.status,.viewportRequired,"a completed read must not be discarded for scrolling")
+        XCTAssertEqual(f.value.batch.windowIDs.count,800,"the older page installed")
+        let cursors=await f.reader.cursors
+        XCTAssertEqual(cursors,["0"],"exactly one read for the page")
+    }
     func testSelectionPreventsAnExplicitWindowStepAndSourceRead() async throws {
         let f=try Fixture();defer{f.value.retire()};try await f.firstPage()
         let before=f.value.batch.token;f.pins=[try XCTUnwrap(f.value.batch.windowIDs.last)]
