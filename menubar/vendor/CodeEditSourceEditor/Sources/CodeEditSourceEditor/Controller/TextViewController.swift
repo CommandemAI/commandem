@@ -7,7 +7,7 @@
 
 import AppKit
 import CodeEditTextView
-import CodeEditLanguages
+import CommandemLanguages
 import SwiftUI
 import Combine
 import TextFormation

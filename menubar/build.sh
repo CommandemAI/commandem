@@ -96,8 +96,8 @@ echo "Wrapping in ${APP}..."
 rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp ".build/${CONFIG}/CommandemMenuBar" "${APP}/Contents/MacOS/Commandem"
-# Copy SwiftPM per-target resource bundles (CodeEditLanguages' tree-sitter
-# grammars, SwiftTerm's) into Contents/Resources -- the Apple-standard home for
+# Copy SwiftPM per-target resource bundles (SwiftTerm's, and the tree-sitter
+# grammar packages') into Contents/Resources -- the Apple-standard home for
 # resource bundles, and the only in-.app location codesign will SEAL (a bundle
 # in Contents/MacOS or at the .app root makes `codesign` reject the whole app
 # with "bundle format unrecognized" / "unsealed contents in the bundle root",
@@ -108,22 +108,10 @@ cp ".build/${CONFIG}/CommandemMenuBar" "${APP}/Contents/MacOS/Commandem"
 # dev machine the copy here is belt-and-suspenders and the real load is from
 # .build. Keeping the copy in the sealed Resources dir means the day that
 # accessor (or a distribution build) needs an in-.app bundle, it's already
-# there and signed.
-for b in .build/"${CONFIG}"/*.bundle; do
-  [ -e "$b" ] || continue
-  # CodeEditLanguages fix (roadmap 54.1, the universal monochrome editor):
-  # upstream queryURL appends "Resources/" to a resourceURL that ALREADY ends
-  # in Resources under SwiftPM's bundle layout, so every highlight query
-  # resolved to .../Resources/Resources/... and silently loaded nothing --
-  # grammar present, zero token captures, plain text for every language. A
-  # relative self-symlink makes the doubled path resolve. Applied to the
-  # .build bundle (what the dev-machine accessor actually loads) before the
-  # sealed copy inherits it.
-  if [ -d "$b/Resources" ] && [ ! -e "$b/Resources/Resources" ]; then
-    ln -s . "$b/Resources/Resources"
-  fi
-  cp -R "$b" "${APP}/Contents/Resources/"
-done
+# there and signed. (The editor's highlight queries are compiled into
+# CommandemLanguages, so nothing in the editor path reads these bundles.)
+source ./copy-resource-bundles.sh
+copy_resource_bundles ".build/${CONFIG}" "${APP}/Contents/Resources"
 # Sparkle 2 is a dynamic framework the executable links, so every bundle must
 # carry it or dyld refuses to launch the app. Embedding it does NOT enable
 # updates: the updater starts only when Info.plist has SUFeedURL and
@@ -180,6 +168,11 @@ for helper in CommandemEmbed CommandemGenerate CommandemTouchID; do
   fi
 done
 python3 ../scripts/verify-architectures.py "${ARCH_ARTIFACTS[@]}"
+
+# Licence gate on the finished app: an unlicensed editor package (bundle or
+# code) must never ship. Fails the build instead of signing or installing it.
+python3 -I ../scripts/check_no_codeedit_languages.py app "${APP}" \
+  || { echo "build.sh: the app contains an unlicensed package; refusing to sign or install it." >&2; exit 1; }
 
 # Codesign the ASSEMBLED bundle. `swift build` only linker-signs the
 # executable, which leaves the bundle with `Info.plist=not bound` and no sealed
