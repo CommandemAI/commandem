@@ -45,6 +45,7 @@ type ModuleConfig struct {
 	ValidateSample   Toggle `toml:"validate_sample"`
 	Lanes            Toggle `toml:"lanes"`
 	AmericanSpelling Toggle `toml:"american_spelling"`
+	ReplyHeadings    Toggle `toml:"reply_headings"`
 }
 
 // Toggle is a plain on/off module.
