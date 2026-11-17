@@ -16,39 +16,37 @@ struct LimitSettingsSection: View {
     private struct Envelope: Decodable { let rule: Rule }
 
     let commandemPath: String?
-    @State private var rule = Rule()
+    /// Tests and snapshots supply a loaded rule and fixed menu data; production
+    /// leaves these nil and reads the Go contract.
+    var fixtureRule: Rule? = nil
+    var fixtureChoices: FallbackChoices? = nil
+    var fixtureWindows: [String]? = nil
+    /// Save goes through this seam so tests never invoke the real CLI.
+    var writer: ((String?, [String], String) async -> CommandemExec.Result)? = nil
+    @State private var limits = ManifestFields.Limits(on_exhausted: "stop", wait_max: "6h")
     @State private var loading = true
     @State private var saving = false
     @State private var status: String?
+    @State private var saveError: String?
 
     var body: some View {
         Group {
             if loading {
                 ProgressView().controlSize(.small)
             } else {
-                Picker("When provider quota is exhausted", selection: $rule.on_exhausted) {
-                    Text("Wait for reset").tag("wait")
-                    Text("Try fallback chain").tag("failover")
-                    Text("Return to queue").tag("queue")
-                    Text("Stop").tag("stop")
+                LimitRuleEditor(limits: $limits, allowInherit: false, commandemPath: commandemPath,
+                                saveError: saveError, choicesOverride: fixtureChoices,
+                                knownWindowsOverride: fixtureWindows) {
+                    Toggle("Notify when a limit rule activates",
+                           isOn: Binding(get: { limits.notify ?? true }, set: { limits.notify = $0 }))
                 }
-                TextField("Maximum wait", text: $rule.wait_max, prompt: Text("6h"))
-                TextField("Fallback chain (one account:, model:, or agent: link per line)",
-                          text: Binding(get: { rule.failover.joined(separator: "\n") },
-                                        set: { rule.failover = Self.lines($0) }), axis: .vertical)
-                    .lineLimit(2...5)
-                Picker("After the fallback chain", selection: $rule.then) {
-                    Text("Return to queue").tag("queue")
-                    Text("Stop").tag("stop")
-                }
-				TextField("Window overrides (one five_hour=wait entry per line)",
-				          text: Binding(get: { Self.mapLines(rule.windows) },
-				                        set: { rule.windows = Self.parseMap($0) }), axis: .vertical)
-					.lineLimit(2...5)
-                Toggle("Notify when a limit rule activates", isOn: $rule.notify)
                 HStack {
                     if saving { ProgressView().controlSize(.small) }
                     if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+                    if let saveError, LimitRuleModel.errorField(saveError) == .general {
+                        Text(saveError).font(.caption).foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     Spacer()
                     Button("Save for All Projects") { Task { await save() } }
                         .buttonStyle(.borderedProminent)
@@ -62,30 +60,16 @@ struct LimitSettingsSection: View {
         .task { await load() }
     }
 
-    private static func lines(_ raw: String) -> [String] {
-        raw.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-    }
-
-	private static func mapLines(_ values: [String: String]) -> String {
-		values.keys.sorted().map { "\($0)=\(values[$0]!)" }.joined(separator: "\n")
-	}
-
-	private static func parseMap(_ raw: String) -> [String: String] {
-		var parsed: [String: String] = [:]
-		for line in raw.split(whereSeparator: \.isNewline) {
-			let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-			if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty { parsed[parts[0]] = parts[1] }
-		}
-		return parsed
-	}
-
     private func load() async {
+        if let fixtureRule {
+            limits = Self.limits(from: fixtureRule)
+            loading = false
+            return
+        }
         let result = await CommandemExec.capture(commandemPath: commandemPath, ["limits", "--json"])
         if result.ok, let data = result.output.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(Envelope.self, from: data) {
-            rule = decoded.rule
+            limits = Self.limits(from: decoded.rule)
             status = nil
         } else {
             status = result.combined.isEmpty ? "Couldn't load limit settings." : result.combined
@@ -93,24 +77,28 @@ struct LimitSettingsSection: View {
         loading = false
     }
 
+    static func limits(from rule: Rule) -> ManifestFields.Limits {
+        ManifestFields.Limits(on_exhausted: rule.on_exhausted, wait_max: rule.wait_max,
+                              failover: rule.failover, then: rule.then, notify: rule.notify,
+                              windows: rule.windows)
+    }
+
     private func save() async {
         saving = true
         status = nil
-        let config = ManifestFields.Limits(on_exhausted: rule.on_exhausted,
-                                           wait_max: rule.wait_max,
-                                           failover: rule.failover,
-                                           then: rule.then,
-                                           notify: rule.notify,
-                                           windows: rule.windows)
-        guard let data = try? JSONEncoder().encode(config),
+        saveError = nil
+        guard let data = try? JSONEncoder().encode(limits),
               let json = String(data: data, encoding: .utf8) else {
-            status = "Couldn't encode the rule."
+            saveError = "Couldn't encode the rule."
             saving = false
             return
         }
-        let result = await CommandemExec.capture(commandemPath: commandemPath,
-                                                  ["limits", "set", "--json"], stdin: json)
-        status = result.ok ? "Saved." : (result.combined.isEmpty ? "Save failed." : result.combined)
+        let args = ["limits", "set", "--json"]
+        let result: CommandemExec.Result
+        if let writer { result = await writer(commandemPath, args, json) }
+        else { result = await CommandemExec.capture(commandemPath: commandemPath, args, stdin: json) }
+        if result.ok { status = "Saved." }
+        else { saveError = result.combined.isEmpty ? "Save failed." : result.combined }
         saving = false
         if result.ok { await load() }
     }
