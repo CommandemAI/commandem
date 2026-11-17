@@ -529,6 +529,68 @@ final class ChatHistoryPaging {
     // never claims quarantined Process/descriptor cleanup from awaiting a Task.
     func waitForPendingRead() async { let pending = task; await pending?.value }
 
+    // MARK: Reading memo (keep the reader's place across a tab switch)
+    //
+    // Trigger: owner, "why can i still not scroll up in codex chats", and the
+    // pager restarting when the tab changes. The window itself is tied to a
+    // native document that no longer exists after a switch, so only the PLACE is
+    // remembered: how many older pages were read and the anchor row's source id.
+    // Returning re-reads that many pages (bounded) and the position is
+    // approximate, never the exact offset.
+
+    /// The source identity only: generations and the chat object change on a
+    /// restart, the session does not.
+    struct ReadingSource: Equatable {
+        let commandemIdentity: String
+        let project: String
+        let workbench: Bool
+        let provider: String
+        let account: String
+        let session: String
+        init(_ scope: Store.Scope) {
+            commandemIdentity = scope.commandemIdentity; project = scope.project; workbench = scope.workbench
+            provider = scope.provider; account = scope.account; session = scope.session
+        }
+    }
+    struct ReadingMemo: Equatable {
+        let source: ReadingSource
+        let reads: Int
+        let anchorSourceID: String?
+    }
+    @ObservationIgnored private(set) var adoptedReads = 0
+
+    func readingMemo() -> ReadingMemo? {
+        guard batch.browsing, adoptedReads > 0, let scope = batch.scope else { return nil }
+        var anchor: String?
+        if let id = batch.anchorID {
+            anchor = (batch.paintedRows + batch.cachedRows).first { $0.id == id }?.source.sourceID
+        }
+        return ReadingMemo(source: ReadingSource(scope), reads: adoptedReads, anchorSourceID: anchor)
+    }
+
+    /// Re-read older pages until the remembered depth, at most `pageCap`
+    /// reads, off the main thread (each read is the existing async source
+    /// page) and never past a refusal. Returns how many pages are loaded.
+    @discardableResult
+    func resume(_ memo: ReadingMemo, pageCap: Int = 8, afterEachRead: @MainActor () -> Void = {}) async -> Int {
+        guard let scope = freshScope(), ReadingSource(scope) == memo.source, batch.browsing else { return adoptedReads }
+        let target = min(memo.reads, pageCap)
+        var intents = 0
+        while adoptedReads < target, intents < pageCap * 3 {
+            intents += 1
+            older()
+            await waitForPendingRead()
+            afterEachRead()
+            switch batch.status {
+            case .viewportRequired, .readerFailed, .publicationRefused, .cancelled, .restoreFailed, .retired, .unavailable:
+                return adoptedReads
+            default: break
+            }
+            if batch.availability == .end { break }
+        }
+        return adoptedReads
+    }
+
     /// Same painted content: presentation and publication match. The
     /// interaction epoch advances on every scroll event and is not content.
     static func sameContent(_ lhs: Window.Token, _ rhs: Window.Token) -> Bool {
@@ -677,6 +739,7 @@ final class ChatHistoryPaging {
         case .completed(.rejected(let rejection)):
             store = candidate; publish(status: .storeRejected(rejection))
         case .completed(.adopted):
+            adoptedReads += 1
             guard let adopted, case .page(let page)? = fetched.decoded else {
                 _ = store.fail(request, currentScope: currentScope, reason: "The history result was inconsistent.",
                                disposition: .invalidResponse)
