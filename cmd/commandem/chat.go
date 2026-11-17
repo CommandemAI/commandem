@@ -19,6 +19,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/chatchecks"
+	"github.com/Scarcrux/commandem/internal/instructions"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/support"
 	"path/filepath"
@@ -227,6 +228,13 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			cfg = routed
 			fmt.Fprintf(os.Stderr, "commandem: chat using %s at %s.\n", cfg.Name, cfg.WorkingDir)
 		}
+	}
+	// Disclose instruction files that came with a third-party clone. Best
+	// effort and never a refusal: the owner decides what to do with them.
+	for _, line := range instructions.SpawnDisclosure(
+		instructions.Env{Paths: instructions.DefaultPaths(), Runs: instructionRuns()},
+		instructions.Target{Project: cfg.Name, Dir: support.ExpandHome(cfg.WorkingDir), Homes: instructionHomes()}) {
+		fmt.Fprintf(os.Stderr, "commandem: %s\n", line)
 	}
 	chatPersona, personaErr := chatPersonaFromEnv(cfg.WorkingDir)
 	if personaErr != nil {

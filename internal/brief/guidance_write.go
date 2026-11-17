@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/instructions"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -283,6 +284,8 @@ func (p *GuidancePlan) Apply(origin WriteOrigin) (written int, err error) {
 			return finish("failed", "target_write_failed", failure)
 		}
 		file.temp, file.written = "", true
+		// Our own write: refresh the instruction fingerprint so it never reads as an outside edit.
+		instructions.RecordOwnWrite(instructions.DefaultPaths(), "", file.path, file.next)
 		written++
 	}
 	// Same best-effort parent-directory durability as AtomicWrite. The new

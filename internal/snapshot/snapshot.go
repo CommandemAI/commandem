@@ -32,6 +32,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/codescan"
 	"github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/contract"
+	"github.com/Scarcrux/commandem/internal/instructions"
 	"github.com/Scarcrux/commandem/internal/links"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/monitor"
@@ -448,6 +449,7 @@ func FetchFreshWithOptions(ctx context.Context, opts Options) (*Snapshot, error)
 		t = time.Now()
 		mergeMonitorState(snap.Projects, configs)
 		mergeLinksState(snap.Projects, configs)
+		mergeInstructionAlerts(snap.Projects)
 		snapshotTiming("merge-monitor-links", t)
 	}
 	// Merge dependency-vulnerability scan state from vulnscan.json. Unlike
@@ -1252,5 +1254,21 @@ func mergeWorkbenchState(projects []project.Project) {
 		if unlanded[i] {
 			projects[c.parentIdx].UnlandedWorkbenches = append(projects[c.parentIdx].UnlandedWorkbenches, c.agent)
 		}
+	}
+}
+
+// mergeInstructionAlerts sets InstructionAlerts from the unaccepted alert
+// events recorded in instruction_changes.jsonl (agent run, dependency install
+// or third-party clone writers only). One file read for all projects.
+func mergeInstructionAlerts(projects []project.Project) {
+	counts := map[string]int{}
+	for _, e := range instructions.Pending(instructions.DefaultPaths()) {
+		counts[e.Project]++
+	}
+	if len(counts) == 0 {
+		return
+	}
+	for i := range projects {
+		projects[i].InstructionAlerts = counts[projects[i].Name]
 	}
 }

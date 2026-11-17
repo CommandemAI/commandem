@@ -4,7 +4,7 @@ package activity
 // name. Kept here (not re-derived from the Kind* consts) so a caller can
 // validate a user-supplied value against a stable list without constructing
 // one at every call site.
-var ValidKinds = []string{KindCommit, KindRun, KindCheck, KindDeploy}
+var ValidKinds = []string{KindCommit, KindRun, KindCheck, KindDeploy, KindInstructionChange}
 
 // ValidSignificances is the closed set of Event.Significance values a
 // --significance/significance filter may name. SignificanceNone ("") is

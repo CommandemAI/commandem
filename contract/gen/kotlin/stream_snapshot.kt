@@ -115,6 +115,9 @@ data class Project (
     @SerialName("icon_image")
     val iconImage: String? = null,
 
+    @SerialName("instruction_alerts")
+    val instructionAlerts: Long? = null,
+
     @SerialName("is_periodic")
     val isPeriodic: Boolean? = null,
 

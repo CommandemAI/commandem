@@ -380,6 +380,8 @@ func Urgency(p project.Project) int {
 		return 77 // a critical/high dangerous pattern in the project's OWN code
 	case linksBroken(p):
 		return 75
+	case instructionAlerts(p):
+		return 74 // an instruction or memory file changed during an agent run, install or third-party clone
 	case budgetExceeded(p):
 		return 72 // configured project ceiling reached; intervene before provider quota
 	case phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.AwaitingContextReview):
@@ -607,6 +609,11 @@ func linksBroken(p project.Project) bool {
 	return p.Links != nil && !p.Links.OK && !p.Links.Errored
 }
 
+// instructionAlerts: an agent's instruction or memory file changed from an
+// agent run, a dependency install or a third-party clone and nobody has
+// accepted it. Owner and chat edits never set the count (deterministic Go).
+func instructionAlerts(p project.Project) bool { return p.InstructionAlerts > 0 }
+
 func budgetWarning(p project.Project) bool {
 	return p.TokenBudget != nil && p.TokenBudget.Limit > 0 && p.TokenBudget.Percent >= 80
 }
@@ -660,6 +667,9 @@ func baseBucket(p project.Project) string {
 		return BucketAttention
 	}
 	if linksBroken(p) {
+		return BucketAttention
+	}
+	if instructionAlerts(p) {
 		return BucketAttention
 	}
 	if budgetWarning(p) {
@@ -787,6 +797,13 @@ func Suggest(p project.Project) string {
 	}
 	if linksBroken(p) {
 		return fmt.Sprintf("broken links found - `commandem links %s`", p.Name)
+	}
+	if instructionAlerts(p) {
+		noun := "changes"
+		if p.InstructionAlerts == 1 {
+			noun = "change"
+		}
+		return fmt.Sprintf("%d instruction or memory file %s to review - `commandem instructions check %s`", p.InstructionAlerts, noun, p.Name)
 	}
 	if budgetExceeded(p) {
 		return fmt.Sprintf("tracked weekly tokens reached %d%% of the project budget - pause or raise budget_tokens_week after review",
@@ -927,6 +944,9 @@ func SuggestAction(p project.Project) contract.SuggestionAction {
 	}
 	if linksBroken(p) {
 		return contract.SuggestionAction{Kind: SuggestActionLinks, Ref: p.Name, Label: "View broken links"}
+	}
+	if instructionAlerts(p) {
+		return contract.SuggestionAction{Kind: SuggestActionLog, Ref: p.Name, Label: "Review instruction changes"}
 	}
 	if budgetExceeded(p) {
 		// Advisory only: Suggest's text is "pause or raise budget_tokens_week
