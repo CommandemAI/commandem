@@ -381,7 +381,7 @@ struct TranscriptFragmentHost: NSViewRepresentable {
         // check the project boundary, so it opens nothing.
         coordinator.onOpenFileRef = { ref in noteActions?.openFileRef?(ref) }
         coordinator.onOpenPath = noteActions?.openFile
-        coordinator.onProjectRoots = noteActions?.linkRoute?.projectRoots
+        coordinator.onProjectRoots = noteActions?.linkRoute?.ownProjectRoots
         coordinator.onOpenRoadmapRef = noteActions?.openRoadmapRef
         coordinator.onFlash = noteActions?.flash
         coordinator.onCopyToComposer = noteActions?.copyToComposer
