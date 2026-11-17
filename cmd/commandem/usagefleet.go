@@ -496,7 +496,7 @@ func foldFleetUsageRows(in fleetUsageInputs) []fleetUsageRow {
 		geminiAccounts = []fleetGeminiAccount{{Name: agentaccount.DefaultName, Source: "authentication not validated"}}
 	}
 	for _, account := range geminiAccounts {
-		g := fleetUsageRow{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnreported, Source: account.Source + "; quota percentage and reset are not reported by Gemini CLI"}
+		g := fleetUsageRow{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnreported, Source: account.Source + "; quota percentage and reset are not reported by Gemini"}
 		if len(geminiAccounts) == 1 {
 			g.AsOf, g.Freshness = fleetStamp(in.GeminiObserved), fleetAge(in.Now, in.GeminiObserved)
 			if in.ReceiptsError {

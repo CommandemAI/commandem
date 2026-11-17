@@ -15,6 +15,7 @@ var defaultOnHeadings = []string{
 	"Repository visibility: never publish without approval",
 	"Wait for background work without sleep loops",
 	"Renaming a project folder: migrate its chat history",
+	"Use American spelling",
 }
 
 var defaultOffHeadings = []string{

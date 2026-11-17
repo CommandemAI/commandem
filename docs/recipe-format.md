@@ -162,7 +162,7 @@ shadows a same-named builtin (removing it restores the builtin).
 ## Interop
 
 PRF stays a superset-with-adapters, not a walled garden. The mapping to the
-neighbouring formats (import adapters are the natural next rung):
+neighboring formats (import adapters are the natural next rung):
 
 | Format | Their unit | Maps to PRF as |
 |---|---|---|

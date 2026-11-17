@@ -149,7 +149,7 @@ final class ProjectUnreadOffReceivingTests: XCTestCase {
             let fill = try dominant(off.image, in: rect)
             let channels = [fill.redComponent, fill.greenComponent, fill.blueComponent]
             XCTAssertLessThanOrEqual(try XCTUnwrap(channels.max()) - (try XCTUnwrap(channels.min())), 0.025,
-                "Actual Off numeric unread capsule is still accent-coloured")
+                "Actual Off numeric unread capsule is still accent-colored")
             // The owned offscreen SwiftUI host publishes no native AX nodes
             // on this toolchain. Pin the real formatter and its source join;
             // never invent native publication from a raster or hidden swatch.

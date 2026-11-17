@@ -107,7 +107,7 @@ final class ChatLookParityTests: XCTestCase {
         let rl = TranscriptRowLook.resolve(look: shippedDefault(), bubbleName: "Blue", bodySize: 14, radius: 14)
         XCTAssertEqual(rl.user, .tint)
         XCTAssertTrue(rl.agentSoft)
-        XCTAssertEqual(rl.agentFillAlpha, 0.14, accuracy: 0.0001, "the soft agent fill, not the old grey 0.22")
+        XCTAssertEqual(rl.agentFillAlpha, 0.14, accuracy: 0.0001, "the soft agent fill, not the old gray 0.22")
         // Pane-relative, never the old fixed 560pt: a 704pt bubble at any wide pane.
         let wide = TranscriptLane.bubbleLane(pane: 1400, look: rl.lane, isUser: false, intrinsic: 5000)
         XCTAssertEqual(wide.width, 680 + 24, accuracy: 0.001)

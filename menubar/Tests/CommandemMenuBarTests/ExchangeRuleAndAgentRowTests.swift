@@ -71,7 +71,7 @@ final class ExchangeRuleAndAgentRowTests: XCTestCase {
     /// Seen red: the pre-fix rule draws a hairline above every later user header, in Conversation too.
     func testTheControlReproducesTheOwnerScreenshot() {
         TranscriptDoc.legacyExchangeRuleForTesting = true
-        XCTAssertEqual(rules(threeUsers, .conversation).count, 2, "legacy behaviour: a rule above each later user message")
+        XCTAssertEqual(rules(threeUsers, .conversation).count, 2, "legacy behavior: a rule above each later user message")
         TranscriptDoc.legacyExchangeRuleForTesting = false
         XCTAssertEqual(rules(threeUsers, .conversation), [])
     }

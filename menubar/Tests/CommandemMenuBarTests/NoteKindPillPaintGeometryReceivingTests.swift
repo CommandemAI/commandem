@@ -178,7 +178,7 @@ final class NoteKindPillPaintGeometryReceivingTests: XCTestCase {
                                 let actualHeight = try self.paintedHeight(painted, width: width)
                                 print("NOTE_KIND_PILL_ACTUAL_PAINT path=\(path) dark=\(dark) width=\(width) queued=\(queued) font=\(font.pointSize) nominal=\(self.nominalHeight(font)) paintedHeight=\(actualHeight) avatar=30 layoutPreserved=true")
                                 XCTAssertTrue(self.admits(actualHeight, expected: font),
-                                    "Actual kind pill must follow its10pt font with1pt padding per side (±2pt raster/leading), not its30pt neighbouring avatar")
+                                    "Actual kind pill must follow its10pt font with1pt padding per side (±2pt raster/leading), not its30pt neighboring avatar")
                             }
                         }
                     }

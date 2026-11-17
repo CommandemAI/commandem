@@ -32,7 +32,7 @@ type Agent struct {
 var registry = []Agent{
 	{Name: "claude", Bin: "claude", Label: "Claude Code", Install: "https://claude.com/claude-code"},
 	{Name: "codex", Bin: "codex", Label: "OpenAI Codex", Install: "npm i -g @openai/codex"},
-	{Name: "gemini", Bin: "gemini", Label: "Gemini CLI", Install: "npm i -g @google/gemini-cli"},
+	{Name: "gemini", Bin: "gemini", Label: "Gemini", Install: "npm i -g @google/gemini-cli"},
 	{Name: "copilot", Bin: "copilot", Label: "GitHub Copilot CLI", Install: "npm i -g @github/copilot"},
 	{Name: "aider", Bin: "aider", Label: "Aider", Install: "pipx install aider-chat"},
 	// Block's goose shares its binary name with pressly/goose (a database

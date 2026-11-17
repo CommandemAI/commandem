@@ -12,7 +12,7 @@
     },
     {
       "id": "gemini",
-      "label": "Gemini CLI",
+      "label": "Gemini",
       "summary": "Google's terminal agent (gemini). API key or Google account."
     },
     {
